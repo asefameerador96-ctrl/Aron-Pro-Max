@@ -1313,3 +1313,386 @@ Round b792475026..a7890c654 changes 11 files (+88/-36): DECISIONS.md (D-TKPI-20 
 - low: Merge with integration head 0baf2b4dda is not clean. `git merge-tree --write-tree a7890c654 0baf2b4dda` exits 1. The only conflicted path is DECISIONS.md: both sides appended entries near the file's tail (this branch D-TKPI-20; integration D-PAR-SR1-26..30 and later trains). Fix it by keeping both sides' entries. No code conflict.
 - low: New helper SrTargets.lastMonthWorkingDaysThrough returns 0 when through_date falls before the 1st of last month (a bundle built more than a month ahead). lms is then also 0, so lmads is 0/0. I did not check how StarProgress handles lmwd = 0. The contract text only promises null for the `ewd` divisor. Narrow edge case, and no test covers it.
 - low: The Star month-end test asserts `lmwd` only from the star object, not `calendar.last_month_working_days`. Both come from the same value, because SrStar.kt:73/87 uses `c.last_month_working_days`, so the gap is cosmetic.
+
+# T1 check of 780820b1ab (KPI by_pack category_code, contract 1.25.0, lows round), 2026-11-25
+
+Three Opus reviewers read the diff against the integration branch; nothing was built or run by them. Lane CI run 45539923487: all jobs green except Repository gates (Migrations step, stale base; the fix is in train 129), which skipped oasdiff, slices and Redocly.
+
+## figures-sql: PASS (blocking upheld 0)
+
+I read the diff of the two lane commits (026911530a, b611dd910d) against the integration branch, the request doc, and the landed phone's KpiModel.kt and RouteFigures.kt. Nothing was built or run.
+
+**The figures still add up.** In SrKpi.kt the by_pack maps are now keyed by PackKey(category, base_per_pack). Both sides group finer but read from the same sources as the brand totals:
+- **Target:** the same route_monthly_target query with the sku -> variant -> brand joins, now also grouped by s.category_code.
+- **Achieved:** the same figures lines and the same dim.skus brand and category, filtered on saleQty != 0. The brand total skips lines with no sale line, which adds the same sum.
+
+So for each brand the entries still add up exactly to the sent volume_target / volume_achieved. The cigarette-only Volume total (cigTarget / cigAchieved) is untouched. The match and lighter category rows now key on PackKey(code, pack), so each of their entries carries the row's own category.
+
+**Inactive SKUs, missing categories, ordering:**
+- SKUs of an inactive SKU or variant are counted, because neither the target SQL nor SrMemoFigures.dim filters on status. This was already true before the change.
+- A missing category cannot happen: the column is NOT NULL with a CHECK on the four values.
+- PackKey's equals, hashCode and compareTo agree, so the TreeMap order is deterministic.
+
+**Snapshot, scope and cost:** SrKpi.load still runs on the read-only repeatable-read handle h (BundleService line 543, inside the inSnapshot transaction) and reads only the bundle's own route ids. The query count is unchanged (one more GROUP BY column, no new query, no N+1). Bundle size grows by about 25 bytes per entry, and entries multiply only for brands that mix categories.
+
+**Older phones keep working:**
+- The landed phone parses with ignoreUnknownKeys and builds PackFigure from pack_factor, target and achieved only.
+- It always merges entries with the same pack_factor (groupBy, then sum) in KpiModel lines 79, 84 and 125, so a split pack-1 entry adds back to exactly what it showed before. It cannot show a different number.
+
+**Contract:** category_code is an optional, additive enum in openapi.yaml (1.25.0), the KpiPackFigure slice, INDEX.md and web/src/contract/openapi.d.ts, and they agree with each other. KpiPackFigure has additionalProperties false and the new member is declared. The version test is bumped to 1.25.0, not weakened.
+
+**b611dd910d** adds stronger assertions:
+- a pinned seed-calendar check;
+- a test that a bundle built on a Friday for Saturday anchors on the Friday;
+- checks of the Star figures (ewd, pads, growth_bp, lmads) on an empty month window;
+- descriptions for lms and lmads.
+
+The only removal is a doc-comment sentence (the PARKED POST /v1/sync/figures mention) in SrBundleFiguresIngestTest.kt; no assertion is weakened or deleted.
+
+The new tests prove the split by category and the labels. Their gaps, and one phone-side follow-up, are in the lows.
+
+Lows:
+- SrKpiByPackCategoryTest never checks the two totals that matter most. For the mixed brand it should check that the by_pack entries add up to the brand's volume_target / volume_achieved (2037 / 415), and that KPI volume.target / volume.achieved still count only the cigarette SKUs (2007 / 403), with the match SKU's 30 / 12 left out. Those figures are correct in the code (both sides use the same joins and the same dim.skus brand and category, now just split more finely), but no test pins them.
+- In test 1 the check on the big cigarette pack only runs when the seeded cigarette SKU's base_per_pack is not 1. If the seed ever had a pack of 1, the cigarette pack-1 entry would merge with MIXCIG1 and the test would fail loudly rather than pass weakly, so this is only a readability point. Asserting cigPack != 1 up front would be clearer.
+- anInactiveSkuAndAnInactiveVariantAreCountedAndLabelledLikeAnyOther would also have passed before this change, apart from the category_code label. Neither the target SQL nor SrMemoFigures.dim has ever filtered on status. It is a useful regression guard but does not prove anything new.
+- The `rs.getString(3) ?: ""` and `sku.category ?: ""` fallbacks, which leave category_code out of an entry, can never run. app.sku.category_code is NOT NULL with a CHECK that allows only the four enum values (V0003). Harmless, but the comment could say so, or the code could fail fast instead.
+- The order of by_pack entries is now category first, then pack size (TreeMap with PackKey.compareTo); before it was pack size only. It is deterministic and identical for single-category brands, and the landed phone groups by pack_factor, so order does not matter to it. The order is not documented in KpiPackFigure.
+- Phone side, not this lane: KpiModel's cigarette-volume pack check (flatMap of the cigarette brands' byPack) still includes the match and lighter entries of a mixed brand. Once category_code arrives the phone should filter entries to category_code == cigarette, or the packet total falls back to sticks for such brands. That is the same as today, so it is not a regression.
+
+## contract-compat: PASS (blocking upheld 0)
+
+Verdict: PASS. Contract 1.25.0 is purely additive and optional, and no phone build, landed or pending, can show a wrong number because of the new shape.
+
+**Contract**
+- `KpiPackFigure` gains only an optional `category_code`.
+- Its enum (cigarette, bidi, match, lighter) is exactly the CHECK on app.sku.category_code in V0003.
+- `required` is unchanged, and `contract/openapi.yaml`, `contract/slices/schemas/KpiPackFigure.yaml` and `web/src/contract/openapi.d.ts` (`category_code?:`) agree.
+- `RouteStar.yaml` changed in its descriptions only (of `lms` and `lmads`); the shape is the same.
+- `contract/slices/INDEX.md` and the version test (versionIs1250) are bumped. No other version constant needs it.
+- Every Android JSON parser uses `ignoreUnknownKeys` or reads by field, so the extra member does no harm.
+
+**Server (backend/sync/.../SrKpi.kt)**
+- Both by_pack target queries add `s.category_code` to SELECT and GROUP BY. They stay batched with `route_id = ANY(:r)`: one query per section, no N+1, inside the existing `load(h, ...)` handle, so the snapshot and the rep's routes are unchanged.
+- Achieved is keyed by `dim.skus[..].category`. That is the same column, read from an unfiltered SKU table, so inactive SKUs and variants are counted.
+- The only change is that a former (brand, pack) bucket is split by category. The split entries sum exactly to the old entry, so they still add up to the brand's `volume_target` / `volume_achieved`.
+- BLM category rows have one category each, so their figures are identical to before.
+
+**Phone**
+- The landed phone (the integration branch) has no KpiModel and does not read KPI by_pack at all. Only AsthaModel reads by_pack, and that is Astha's own `by_pack`, a different schema.
+- The pending phone (lane android-sr-programmes) parses `PackFigure(pack_factor, target, achieved)` as a list (RouteFigures.kt:120), with no map. Then:
+  - `merge`, the cigarette total and the category rows use `groupBy { packFactor }` and sum.
+  - `packTotal` is linear per entry, with an LCM denominator that is safe when a pack size repeats.
+  - So two entries with the same pack_factor give exactly what the old merged entry gave. Nothing is overwritten.
+- Worked example (the new test's brand): cigarette 20s 2000/400, match pack 1 30/12, cigarette pack 1 7/3.
+  - Old server: [{1, 37/15}, {20, 2000/400}].
+  - New server: [{cig,1,7/3}, {cig,20,2000/400}, {match,1,30/12}].
+  - On the phone the brand is mixed, so `brandCategory` is absent and the row shows a dash and no percentage. This is unchanged.
+  - If the match SKU were inactive, `resolvedCategory` would see the tree's SKUs sum to 2007 against 2037 and return null, so again a dash.
+  - The brand is excluded from the cigarette pack check either way, so the volume total falls back to sticks exactly as before.
+- The worst case is the existing dash or "unit not clear", never a wrong figure.
+
+**Tests**
+- No test was weakened or deleted. SrBundleFiguresIngestTest only drops a doc-comment sentence, and SrBundleThroughAndSnapshotTest gains a calendar-assumption guard, a Friday-anchor test and Star empty-window asserts.
+- The new SrKpiByPackCategoryTest uses real memos and the real BundleService.
+
+Files reviewed: `/home/user/Aron-Pro-Max/backend/sync/src/main/kotlin/com/aktcl/aron/backend/sync/SrKpi.kt`, `/home/user/Aron-Pro-Max/contract/openapi.yaml`, `/home/user/Aron-Pro-Max/contract/slices/schemas/KpiPackFigure.yaml`, `/home/user/Aron-Pro-Max/contract/slices/schemas/RouteStar.yaml`, `/home/user/Aron-Pro-Max/web/src/contract/openapi.d.ts`, `/home/user/Aron-Pro-Max/backend/app/src/test/kotlin/com/aktcl/aron/backend/app/SrKpiByPackCategoryTest.kt`, plus the phone's KpiModel.kt and RouteFigures.kt on lane android-sr-programmes.
+
+Lows:
+- SrKpiByPackCategoryTest (new) never asserts that the mixed brand's by_pack entries add up to that brand's volume_target / volume_achieved (expected 2037 / 415). It checks each entry on its own but not the invariant the request depends on. One line would cover it: sum of p target/achieved == brand volume_target/volume_achieved.
+- SrProgrammesEndToEndTest:93 still turns by_pack into a map with `associate { pack_factor to achieved }`. With 1.25.0 a mixed brand has two entries with the same pack_factor, so the map overwrites one of them. The seed has no mixed brand today, and if one appears the test fails loudly (the sum assert on line 95 also catches it), so nothing is hidden. It should still key by (category_code, pack_factor), the same way the server does now.
+- Entry order inside by_pack changed from pack size to (category, pack size) because the TreeMap is keyed by PackKey. The contract states no order and no phone code depends on it (KpiModel uses groupBy and sums; AsthaModel sorts its own list). Deploying this changes the bundle bytes once, which costs one extra resend per route, not a wrong figure. The order could be stated in the KpiPackFigure description.
+- `PackKey(rs.getString(3) ?: "")` and the `if (key.category.isNotEmpty())` that drops category_code cannot be reached: V0003 has app.sku.category_code NOT NULL with CHECK IN (cigarette, bidi, lighter, match), which is exactly the contract enum. This is harmless dead defence; a comment saying why it is there would help.
+
+## tests: PASS (blocking upheld 0)
+
+PASS: nothing blocking. I checked by reading the code only; nothing was run, in line with the read-only rule.
+
+SrKpi.kt: by_pack is now keyed by (category, pack). Both the target query and the achieved sides read the same rows as the brand and category totals, so nothing is double-counted. The entries still add up to volume_target / volume_achieved: both target sums use the same route_monthly_target rows, only grouped by category as well, and both achieved sides count the same sold quantity. sku.category_code is NOT NULL and restricted to the four enum values. It is the same queries with one more grouping column, run on the same handle, so the reads stay inside the snapshot and the rep's routes, and no new query is added. category_code is optional and not in `required`, and it is the same in openapi.yaml, the KpiPackFigure slice and openapi.d.ts. The landed phone (RouteFigures/KpiModel) ignores the field and sums by_pack per pack_factor. That gives exactly the old single entry, so an older phone shows no wrong figure.
+
+Tests:
+- SrKpiByPackCategoryTest, mixed-brand test: does what its name says. It gets a cigarette pack-1 entry and a match pack-1 entry with separate figures, plus the big cigarette pack. On the old code it would throw on the missing category_code.
+- SrKpiByPackCategoryTest, inactive test: counts and labels the inactive SKU and the inactive variant.
+- Neither test checks that the entries add up to the brand totals (low).
+- SrBundleFiguresIngestTest: only a KDoc sentence was removed; no assertion was touched.
+- AmoManualContractTest: version bump only; nothing weakened.
+- Friday-anchor and empty-window tests: they use fixed Instants on an AronClock, and the hand-worked counts are right (6 / false / 20 out of 26; ewd 0, pads and growth_bp null, lmads 0.000).
+- The pinned seed calendar asserts its assumptions. The only seed that depends on the wall clock (06, rolling targets from now()) returns early under the test profile, so no test reads the real date.
+
+The lows are test strength and two inaccurate assertion messages.
+
+Lows:
+- SrKpiByPackCategoryTest never checks that a brand's by_pack entries add up to that brand's volume_target / volume_achieved, though the request asks for exactly that. In the code they still add up: the volume and by_pack target sums come from the same route_monthly_target rows, only grouped more finely, and the achieved sides count the same sold quantity. One line in aBrandThatMixesCategories... (sum of target == volume_target, sum of achieved == volume_achieved) would prove it.
+- SrProgrammesEndToEndTest:93 builds a map keyed by pack_factor alone (`associate { pack_factor to achieved }`). Since 1.25.0 one brand can have two entries with the same pack_factor (cigarette 1 and match 1). The map would then keep only one of them, and the comparison on line 94 could silently miss the other. The Mirpur fixture probably has no such brand today; keying by (category_code, pack_factor) would make this safe. Line 95 compares sums and is not affected.
+- SrKpiByPackCategoryTest, last check of the mixed-brand test: the match category row's by_pack entries saying 'match' is true by construction. catPacks only ever holds match and lighter rows keyed by their own category, so this check proves nothing new.
+- anInactiveSkuAndAnInactiveVariantAreCountedAndLabelledLikeAnyOther is a regression guard, not a proof of a change: the target query and SrMemoFigures.dim never filtered on status, so the old code counted these too. It also does not check the brand total. The name is accurate.
+- The `if (cigPack != 1)` guard in the mixed-brand test: if the first cigarette SKU had pack 1, the c1 check would fail first (cig and cig1 would merge), so the guarded branch is never the deciding one. Harmless, but the assumption should be pinned with an explicit assert.
+- SrBundleThroughAndSnapshotTest empty-window message says 'no memo in January'. There is a cigarette memo on 2027-01-30. lmads is 0.000 only because the Star counts match SKUs by default (SrStar sku_category). It should say 'no match memo'.
+- Friday-anchor test message says 'Sat 9 .. Sat 30 minus Fridays 15, 22, 29 remain'. The count of 20 is right, but the range is Sat 9 .. Sun 31 (2027-01-31 is a Sunday).
+- No contract test pins KpiPackFigure.category_code as optional (absent from `required`) with the four-value enum. AmoManualContractTest only bumps the version (1.24.0 to 1.25.0, history line appended, nothing weakened). No test shows that the old phone's per-pack_factor sum is unchanged for a mixed brand; by reading the code, RouteFigures/KpiModel group by packFactor and sum, so the result is identical to the 1.24.0 single entry.
+
+## Confirming pass on the final diff 780820b1ab..3684b63db3 (lead, 2026-11-25 04:50 UTC): PASS
+
+Read in full by the lead (small diff): SrKpi.kt replaces the two unreachable `?: ""` fallbacks by `checkNotNull` (app.sku.category_code is NOT NULL with a CHECK in V0003; SrMemoFigures reads the same column) and always sends category_code; KpiPackFigure documents the entry order; SrKpiByPackCategoryTest gains the by_pack sums (2037/415), the cigarette-only total (2007/403) and `cigPack != 1`; dash-perf.spec.ts keeps all four assertions and its budgets unchanged, wrapped so that a failure attaches the LCP entries and a request timeline and then rethrows. Lane CI run 45546501979: 18 of 18 green (lane's report), Repository gates ran Migrations, oasdiff, slices and Redocly; the gate printed "migrations base: 2d64ac3f87... (lane branch lane/sr-targets-server: merge-base ...; 1 merge-base(s))", the first proof of the new base rule on a real lane that had been red on the stale base. Lands in the next server train at 3684b63db3. Note for the final account: a fail-fast on the bundle path is acceptable only because the schema makes it unreachable.
+
+
+# T1 check of aba1b10ec8 (campaign achievement over all SKUs, per-outlet cut flag, Star SKU list; contract 1.26.0), 2026-11-25
+
+Three Opus reviewers read the diff; nothing built or run by them. Lane CI run 45571391822 18/18 (lane's report).
+
+## campaign-figures: PASS (blocking raised 0, upheld 0)
+
+I found no blocking issue in SrCampaigns.kt at aba1b10ec8.
+
+What goes into the sales query: `pairs` now comes from `skuTargets`, not from `shown`. That covers every (outlet, SKU) target row of the chosen campaign (lowest programme id), for outlets inside each route's 150-outlet cap. The rows were already filtered with `camps[outlet].programmeId == programme_id` before this point, so SKUs of a campaign that is not chosen cannot leak in. The exception is a SKU that both campaigns share: it counts because it is the chosen campaign's own SKU. Other outlets cannot leak in, because the unnest join is on (outlet, sku) and `outlet_id = ANY` is limited to the bundle's campaign outlets.
+
+What did not change in SrMemoFigures.forOutletPairs:
+- The window is first-of-month through `through`.
+- Only active memos count (status active, line_count > 0, not voided), and voided lines are excluded.
+- Only sale lines count. Free goods, superseded memos and the bundle date stay out.
+- The memo count is still distinct memo UUIDs per outlet that have a sale line of any SKU of the chosen campaign, now over the wider SKU set. One memo carrying several campaign SKUs counts once (it is a HashSet).
+
+Achieved and remaining: achievedStd sums `sold` over all of the outlet's campaign SKUs, so it matches the target, which is also the whole campaign's. Remaining is still Targets.remaining(target, achieved). Quantities stay in base units.
+
+The flags:
+- The per-outlet `truncated` is set only when the outlet has more than 20 SKU targets or a second active campaign. It is emitted only when true.
+- The route-level `campaigns_truncated` is now `ids.size > maxOutlets || rows.any{truncated}`. Since rows = ids.take(maxOutlets), that is the same condition as before (outlet cap OR any shown outlet with more than 20 SKUs OR more than one campaign).
+
+Effect on the landed phone build:
+- On an untruncated route nothing changes. Every outlet there has 20 SKUs or fewer, so `pairs` equals the old shown set and the figures are byte-identical.
+- On a truncated route the phone already dashes Achievement and Remaining, so no landed build shows a different number.
+- The phone ignores unknown fields. The contract change is additive: an optional boolean-or-null, with no migration.
+
+Snapshot: no new query was added. It is the same three queries on the same handle, and BundleService was not touched.
+
+Queries stay bounded: still three queries, no N+1. Pairs are bounded by the primary key on outlet_campaign_sku_target.
+
+The new test aCutSkuTableStillCountsEveryCampaignSkuAndOnlyTheCutOutletsAreFlagged would fail on the old code: the sales sit on SKUs 21 and 22, so the old code returns achieved 0 instead of 12, and 0 memos instead of 2. The test does not touch skuA, which o2's setup sale uses, so 12 is the right figure. It cleans up in `finally`. No existing test was weakened or deleted.
+
+The low items are a stale KDoc in forOutletPairs, an untested per-outlet flag on the second-campaign branch, a pair bound that depends on catalogue size rather than a fixed cap, and a stale `achievedPartial` doc on the phone.
+
+Lows:
+- Stale KDoc: SrMemoFigures.forOutletPairs (backend/sync/.../SrMemoFigures.kt l.91) still says "Only the pairs asked for are read, so a figure can never count a SKU the table does not show". After this change the caller sends every SKU target of the chosen campaign, including SKUs past the 20-row cut, so the sentence is now false. It should say the read covers the chosen campaign's SKUs. Result's KDoc (SrCampaigns l.30) also leaves out the second-campaign case (moreThanOne), which was already missing before this change.
+- Test gap: no test checks the per-outlet `truncated` flag when an outlet has a second active campaign that is not shown (the `oid in moreThanOne` branch). aSecondCampaignOnTheOutletNeverMixesItsMemosIntoTheShownOne asserts only the route-level flag. Nothing combines a cut SKU table with a second campaign that sells a SKU outside the chosen campaign. The code is correct here (the filter on chosen programmeId comes before the pairs are built), but no test pins it.
+- Cost bound is now data-bound per outlet instead of 20 per outlet: pairs <= (sum over routes of min(150, campaign outlets)) x (that outlet's SKU target rows of the chosen campaign). The primary key (programme_id, month, outlet_id, sku_id) caps it at the catalogue size per outlet. Example: 150 outlets x 40 SKUs gives 6,000 pairs as two bigint arrays in one unnest join, plus one outlet_id = ANY array. It is still one query and nothing changes on the phone payload (`skus` stays cut at 20). The skuTargets query already read every one of these rows before this change. An explicit cap or a note in the docs/04 budget would make the bound visible.
+- The phone's OutletCampaignView.achievedPartial doc on lane/android-sr-programmes still says the server's achieved covers only the sent SKUs. The server figure is now complete, so the phone's dash on a cut route is conservative but no longer needed. The phone lane could use the per-outlet flag later and show the complete figures. Wrong numbers are not possible today because the route-level flag is set in exactly the same cases as before.
+
+## star-and-contract: FAIL (blocking raised 1, upheld 1)
+
+The 1.26.0 contract change is purely additive and optional, and it matches across contract/openapi.yaml, the RouteCampaign.yaml and RouteStar.yaml slices, INDEX.md (version and sizes) and web/src/contract/openapi.d.ts. No new member is in a required list. additionalProperties:false is kept and the new properties are declared, so ContractConformanceTest still accepts the bundle. AmoManualContractTest pins 1.26.0, and its history string was extended, not weakened.
+
+In SrStar.kt, unit_divisor is always emitted and is always 1 or more: num() takes values of 0 or more, then takeIf >= 1, else 1. sku_category is absent exactly when the parsed id list is non-empty, and that is the same condition the STD accept function uses, so the payload and the figure agree even when every listed id fails to parse. sku_ids come only from the chosen programme's own rules (no leak of other programmes' SKUs), are capped at 500, and sku_ids_truncated is set only above 500.
+
+The landed phone parser is unaffected. RouteFigures.kt is identical on the integration branch and on origin/lane/android-sr-programmes. It uses ignoreUnknownKeys and reads named members only, so it ignores unit_divisor, sku_category, sku_ids, sku_ids_truncated and the per-outlet truncated flag. OutletTargetModel still dashes achievement whenever campaigns_truncated is set, and that flag is still raised for every cut outlet.
+
+Blocking: the new SrStarBundleTest case claims in its name that the STD counts exactly the listed SKUs, but it asserts nothing about std, and its fixture has no in-window sale that could tell the explicit list apart from the category rule. Lows: no check of the rule-supplied sku_ids (catalogue, duplicates, values below 1) or of sku_category against the enum; no test at the 500/501 boundary; the order of sku_ids is not documented.
+
+### UPHELD: New Star test claims the STD counts exactly the listed SKUs but never checks the STD
+
+backend/app/src/test/kotlin/com/aktcl/aron/backend/app/SrStarBundleTest.kt
+
+anExplicitSkuListIsCarriedInsteadOfTheCategoryAndTheStdCountsExactlyThoseSkus checks only that sku_ids == the two listed SKU ids, that sku_category is absent and that unit_divisor == "1". It never reads `std` or `lms`. The fixture also cannot tell the cases apart. With date 2026-12-10, through is 2026-12-09, and the only December memos (m5 dated 2026-12-10, m6 dated 2026-12-31, both on the first match SKU) fall outside the window, so the STD is 0 whatever the accept rule does. That is a test that does not prove what its name claims. Fix: put sales in the window on a listed SKU and on an unlisted SKU of the same category (for example the third match SKU), and on another route or after through_date. Then assert that std equals only the listed sales divided by unit_divisor, or rename the test so it no longer claims the STD part.
+
+Lows:
+- SrStar.kt: sku_ids are parsed from the free-text rule `sku_ids` with toLongOrNull and never checked against app.sku. The list is not deduplicated and 0 or negative values are not rejected. So the wire can carry ids that break `Id` (minimum 1), duplicates, or SKUs that are not in the catalogue, and `ids.size > 500` (which sets sku_ids_truncated) counts duplicates and junk entries. There is no scope leak, since the ids come only from the chosen programme's own rules, and the STD cannot double-count because the match is a membership test (`sku in ids`). Suggest distinct(), filtering to ids >= 1 (ideally to dim.skus), and checking the rule when it is written.
+- SrStar.kt: sku_category is the raw rule string (default "match") with no check against the contract enum [cigarette, bidi, match, lighter]. An admin typo such as "matches" would put a value outside the enum on the wire. ContractConformanceTest would then fail, and the STD would silently be 0. Validate the value on programme write, or emit it only when it is a known category_code.
+- No test covers the MAX_SKU_IDS boundary: sku_ids_truncated absent at 500 ids and true at 501 with 500 carried. The code is correct (take(500) plus size > 500), but nothing pins it.
+- sku_ids order follows the order of the rule text. It is deterministic but not sorted, and the contract does not say which order it uses.
+- Scope note: pairs in SrCampaigns now cover every SKU target of the chosen campaign for each outlet. The cap is the catalogue size, not MAX_SKUS. It is still a single join query with no N+1, and the payload is unchanged (the table is still cut at 20), so it is acceptable at pilot size. Worth stating the expected upper bound.
+
+## tests-3: FAIL (blocking raised 1, upheld 1)
+
+Test lens on aba1b10ec8. The campaign test does prove its claim: a cut SKU table (22 targets, sales only on SKUs 21 and 22) still counts STD 12 and 2 memos, and it would fail if the pairs came from the cut table. It also proves the flagged outlet, the unflagged outlet (key absent) and the route flag. The other-campaign-same-outlet exclusion is covered only by the existing uncut test, and remaining is not asserted on the cut outlet. Star: the category branch (unit_divisor 1000, sku_category match, no sku_ids) is checked through the bundle. The explicit-list branch checks only the wire members, yet its name claims STD counts exactly those SKUs. STD is never asserted, it is 0 in the window, and the listed SKUs are match SKUs, so a fallback to the category rule could not be caught. That is the one blocking item: rename the test or add discriminating sales and assert STD. The 500 / sku_ids_truncated boundary is untested. AmoManualContractTest is only the version bump to 1.26.0; nothing is weakened or deleted. The tests do not depend on the wall clock.
+
+### UPHELD: The new Star test's name claims the STD counts exactly the listed SKUs, but the test never checks STD
+
+/home/user/Aron-Pro-Max/backend/app/src/test/kotlin/com/aktcl/aron/backend/app/SrStarBundleTest.kt
+
+`anExplicitSkuListIsCarriedInsteadOfTheCategoryAndTheStdCountsExactlyThoseSkus` (lines ~97-114) checks only three things: `sku_ids` equals the two ids, `sku_category` is absent, and `unit_divisor` is "1". It never reads `std`. It also cannot prove it as built. The date is 2026-12-10, so through is 2026-12-09, and no setup memo falls in 2026-12-01..09, so STD is 0 whatever the rule is. On top of that, the two listed ids come from `category_code = 'match' ORDER BY id LIMIT 2`, so the list and the default match category select the same SKUs and a regression back to the category rule would look the same. The brief counts a test that does not prove what it claims as blocking. Fix: either rename the test to cover only the wire members, or add in-window sales (for example on 2026-12-05) on (a) a listed SKU, (b) a match SKU that is not listed and (c) a non-match SKU that is listed, then assert STD = a + c. Use unit_divisor 1 so the base-unit numbers read straight.
+
+Lows:
+- Campaign test aCutSkuTableStillCountsEveryCampaignSkuAndOnlyTheCutOutletsAreFlagged holds up on its main claim. It takes SKUs by id (OFFSET 3 LIMIT 22). skuTargets is ordered by sku_id, so `shown` holds skus[0..19], and the sales on skus[20] (7) and skus[21] (5) fall in the cut part. If the pairs came from `shown`, STD achieved would be 0 instead of 12 and the memo count 0 instead of 2, so the test would fail. It also proves the cut outlet o2 carries truncated=true, the whole outlet o1 has no `truncated` key at all (a `false` value would fail assertEquals(null, ...)), and the route-level campaigns_truncated is true.
+- Campaign test: `remaining` is not checked on the cut outlet (STD 2200-12=2188, memo 9-2=7). Add both so remaining/achieved consistency is proven on the new path.
+- Campaign test: the case 'a SKU of another campaign of the same outlet is NOT counted' is not tested together with a cut table. It is still covered: the existing aSecondCampaignOnTheOutletNeverMixesItsMemosIntoTheShownOne (o1, programme p2 owning SKU C) still asserts STD 390 and memos 7, and it runs through the same `.filter { camps[it[0]]?.programmeId == it[1] }` that now feeds `pairs`. The o2 set-up sale of skuA (5000, not a p22 SKU) also shows that an out-of-campaign SKU at the cut outlet stays out (12, not 5012). A second campaign at o2 that owns one of the cut-range SKUs would make this explicit.
+- Campaign test: the through_date and voided-line exclusions are not re-tested for the cut-range SKUs (they are covered for skuA/skuB in setUp). This is acceptable because the same forOutletPairs query handles every pair.
+- Star: the 500-SKU boundary (MAX_SKU_IDS take(500) plus sku_ids_truncated=true when there are more than 500) has no test. That leaves one new wire path, sku_ids_truncated, untested against the 'every sync path tested' rule. Add a rule listing 501 ids and assert the array has 500 items and the flag is set, plus a 500-id case with no flag.
+- Star: sku_category is written straight from rules.str("sku_category"). A rule value outside the contract enum (cigarette/bidi/match/lighter) would put an off-enum value on the wire. No test covers it, and duplicate ids in the rule string would also be carried unchanged.
+- The new Star test calls SrStar.load/SrTargets.load directly on a plain handle, not through BundleService.inSnapshot. That is fine for a unit check, but it does not show the new members inside the bundle snapshot (the extended bundle test covers only the category branch).
+- AmoManualContractTest: only the version pin changed (versionIs1250 -> versionIs1260, 1.25.0 -> 1.26.0, with history text added). Nothing is weakened and no test is deleted. Both changed test classes add tests and remove none.
+- Wall clock: both test classes use a fixed AronClock (2027-01-03T02:00Z) and literal dates. DB now() appears only as voided_at and an insert timestamp, where only its presence matters, so the results do not depend on the wall clock. The new campaign test cleans up by tombstoning its memo lines rather than deleting them, which matches the existing convention.
+
+
+# Confirming T1 pass on 45cb7ec4dc (T-KPI4 round 1), 2026-11-25: PASS
+
+Two Opus reviewers read the diff against aba1b10ec8; nothing built or run by them. Lane CI run 45578041351 green (lane's report); the Migrations step was skipped there because no db file changed.
+
+## star-consistency: PASS
+
+Verdict PASS, no blocking findings. I checked SrStar.kt at 45cb7ec4dc for each rule shape. One accept set feeds STD, LMS and the projection (StarProgress.compute takes std/lms from the same accept), and the same set decides what goes on the wire.
+
+- **(a) Valid explicit list:** accept = membership of the cleaned ids, and sku_ids carries the same ids in ascending order.
+- **(b) List with duplicates, zero/negative and unknown ids:** cleanSkuIds drops non-numeric, < 1 and not-in-dim ids, removes duplicates and sorts. The cleaned list feeds both accept and the wire. Unknown ids could never match a sale line anyway, so dropping them does not change the STD.
+- **(c) List with no usable id:** accept falls back to `dim.skus[sku]?.category == category`, the same branch as having no list, and sku_category goes on the wire when it is in the enum. The fallback is logged.
+- **(d) No list, valid category:** the category rule is used and sku_category is sent.
+- **(e) No list, category outside the enum:** accept compares against the raw string. The V0003 CHECK limits app.sku.category_code to cigarette/bidi/lighter/match, so the raw string matches no SKU. The STD is truly 0 and the row omits sku_category, which is consistent.
+- **(f) More than 500 cleaned ids:** the STD counts every cleaned id while the wire carries the first 500 ascending plus sku_ids_truncated. The cap now counts the cleaned list, as the contract text says.
+
+The catalogue check reads SrMemoFigures.Dim, which is already loaded. BundleService.kt:546 passes the bundle's own dim and figures, so there is no new query and nothing outside the snapshot or unbounded.
+
+The contract change is description text only and stays 1.26.0. The OpenAPI file, the slice and openapi.d.ts agree.
+
+The tests are strengthened, not weakened:
+- The explicit-list test now seeds sales in the window (700 on the listed cigarette, 40 on the listed match), an unlisted match SKU with 9000, and a sale on the bundle date, and asserts std = 740.000.
+- New tests cover the cleaning and fallback, the cap at 500 and 501 (with duplicates and unknown ids not counted towards it), and an out-of-enum versus a valid category.
+- SrCampaignsBundleTest adds the per-outlet truncated assertion in the second-campaign branch, and a new test combines a cut 22-SKU table with a second campaign. That test proves the two cut SKUs count (12) and the second campaign's SKUs do not.
+
+The low findings are mainly test coverage gaps and one contract wording gap for a row that carries neither field.
+
+Lows:
+- (e) An out-of-enum sku_category with no usable id list gives a row with neither sku_ids nor sku_category. The phone then has no SKU set for 'today on this phone'. The contract says sku_category is absent and the STD counts no SKU, but it never says what the phone should do when both fields are absent (show nothing). Consider a sentence in the RouteStar description.
+- aCategoryOutsideTheContractEnumIsOmittedNeverSentAndAValidOneRides asserts std = 0.000 without seeding any sale in the window, so it would also pass if the accept function counted every SKU. The property holds only because the app.sku CHECK in V0003 (category_code IN the four) means no SKU can carry 'cigar'. Seeding one sale in the window would make the test prove what its name says.
+- theSkuListIsCleanedBeforeTheCapAndCarriedAscending checks only the wire list. It does not check that the STD of the cleaned rule (or of the all-unusable fallback, MBLS-NOIDS) counts the same set. The code uses one accept set, so this is coverage, not a bug.
+- (f) More than 500 cleaned ids: the STD counts every listed SKU while the phone gets 500 ids and sku_ids_truncated = true, so a phone-side 'today' figure can undercount SKUs it was not sent. This is disclosed by the flag and the contract, and it is unchanged from the reviewed design. The phone must treat the flag as 'local figure incomplete'.
+- A sku_ids rule given as a JSON array or number-array (not a comma string) reads as null through str(), so the rule silently falls to the category with no log. The programme contract allows scalar rule values only, so this is minor.
+- Both log.warn calls fire on every bundle build for every affected route. With a misconfigured programme across many routes that is repeated noise. Programme id, route id and the category string are not personal data or secrets, and the raw sku_ids text is not logged.
+
+## tests-4: PASS
+
+Head 45cb7ec4dc on top of aba1b10ec8 (read-only review): nothing blocking.
+
+Explicit-list test. Bundle date 2026-12-10 cuts at through = 2026-12-09.
+- The listed cigarette (700, 12-03) and the listed match SKU (40, 12-05) are inside the window.
+- The unlisted match SKU (9000, 12-04) is inside the window but not listed. The cigarette sale of 5000 on 12-10 is outside.
+- setUp's December memos (12-10 and 12-31, on the first match SKU, which is also the listed one) are both outside the window.
+- The fixture stores qty_base = qty (pack_factor 1) and the rule sets unit_divisor 1, so STD = 740 gives "740.000".
+- The default `match` category rule would give 40 + 9000 = 9040, so the test tells the two rules apart.
+- The cigarette SKU really is outside the default category.
+
+Code. cleanSkuIds trims each entry, then keeps only longs >= 1 that exist in dim.skus. dim.skus is the in-memory catalogue already read for the bundle, so no new query is added. It then makes the list distinct and sorts it.
+- The cap and the flag count the cleaned list.
+- accept() and the wire both use the same cleaned `ids`. When `ids` is empty, the STD uses the category rule and the wire carries that same category if it is in the enum. Otherwise the wire carries neither, and the STD is 0, because the V0003 CHECK limits category_code to exactly the four enum values.
+- So the STD set and the set sent to the phone match in every case except the documented, flagged >500 case.
+
+Contract. Only description text changed, still 1.26.0. The slice size 5811 in INDEX.md matches the file.
+
+Tests. No assertion was removed or weakened; the old explicit-list checks are kept, with the order now ascending, and the STD assertion is added.
+- The cleaning, 500/501/500+100 and enum tests prove what their names say.
+- The new second-campaign per-outlet `truncated` assertion covers the moreThanOne branch.
+- The combined 22-SKU + second-campaign test recomputes to 12 STD, 2 memos and 2188 remaining.
+- No wall clock is used: AronClock is fixed, and DB now() appears only in received_at and voided_at.
+
+Low items are listed separately. The main ones are the bad-category test's vacuous STD == 0 assertion (no in-window sales) and a misleading warning text when sku_ids are present.
+
+Lows:
+- SrStarBundleTest.aCategoryOutsideTheContractEnumIsOmittedNeverSentAndAValidOneRides: the assertion std == "0.000" ("and the STD counts no SKU") proves nothing. Bundle date 2026-12-10 gives the window 2026-12-01..09. The setUp December memos fall on 2026-12-10 and 2026-12-31, and the explicit-list test voids its own memos in `finally`, so a VALID category would also give 0.000. The test name does not claim the STD part, which is why this is low. Seeding one in-window sale (for example a match SKU on 2026-12-05) would make it prove something. The code is still consistent: the V0003 CHECK limits app.sku.category_code to exactly the four enum values, so an off-enum rule category can never match a SKU.
+- SrStar.kt: when sku_category is outside the enum but sku_ids holds usable ids, the warning still says 'the STD counts no SKU'. That is false, because the explicit list applies. The wire is correct (sku_ids is sent and sku_category is absent, so the two agree); only the log text is wrong.
+- SrStar.kt logging: both warnings fire on every bundle build for every route of a misconfigured programme. At fleet size that is one line per rep per build. The admin-typed category text is echoed with no length cap. It is programme configuration, not personal data or a secret, so the logging rule holds; deduplicating the warning or truncating the echoed text would help.
+- sku_ids_truncated (>500 cleaned ids): the STD counts every cleaned id while the phone receives only the first 500 in ascending order, so the two sets differ. This is the documented, flagged behaviour from the earlier round, and the change does not widen it. The flag now counts the cleaned list. theCapCountsTheCleanedListAt500And501 pins 500 (with junk and duplicates), 501, and 500 valid + 100 unknown; the old code would have flagged that last case at 600 raw entries.
+- SrCampaignsBundleTest.aCutTableWithASecondCampaignNeverCountsASkuOutsideTheChosenCampaign: the figures check out against the fixture. The chosen campaign has 22 SKUs at OFFSET 3, so skuA and skuC are not in it. Its sales are skus[20]=7 and skus[21]=5, giving STD 12 and 2 memos. The 5000 of skuA (setUp, 2027-01-02, o2) and the 300 of skuC belong to the second campaign and would give 5312 if they were mixed in. remaining = 2200 - 12 = 2188 is asserted. Two gaps: `truncated` is true here from both conditions (SKU cut and moreThanOne), so it does not separate them; and memo remaining (9 - 2 = 7) is not asserted.
+- aSecondCampaignOnTheOutletNeverMixesItsMemosIntoTheShownOne: the new per-outlet `truncated` assertion does test the moreThanOne branch on its own, since o1 has only 2 SKU targets, well under the cap of 20.
+- Explicit-list test: LMS is not asserted. Under the list, LMS would include setUp m7 (2026-11-30, matchSku = listedMatch, 55555), which is another number that would separate the list rule from the category rule. Like the cleaning and cap tests, it calls SrStar.load directly on a plain handle rather than through the bundle snapshot.
+
+# c59291c016 (T-KPI4 round 2: tests, log text, contract wording), 2026-11-25: PASS (lead's own read)
+
+Against the integration branch da7fd7b1f5 the only production change is in SrStar.kt logging: each misconfiguration is logged once per programme per bundle build, and the off-enum category warning says the STD still counts the listed sku_ids when a list exists. The accept function, the figures and the wire fields are untouched. RouteStar description text gains two sentences; contract stays 1.26.0. Tests now assert the STD in the cleaning, fallback and off-enum cases (lane's report; test file diff 40 lines, not re-run here). Lane CI run 45596209542 green (lane's report; Migrations step skipped because no db file changed). Rides the next server train; nothing depends on it.
+
+
+# T1 check of 4aee68ef54 (truncated on every campaign entry, campaigns_outlets_truncated; contract 1.27.0), 2026-11-25: PASS
+
+Two Opus reviewers read the diff against the integration branch e56764a5c3 and both phone builds (e56764a5c3 and cbd39e2447); nothing built or run by them. Lane CI run 45607049194 18/18 (lane's report), Migrations step ran with one merge-base.
+
+## compat: PASS
+
+PASS on compatibility. I checked every claim against the code at 4aee68ef54, e56764a5c3 and cbd39e2447. The server change (SrCampaigns.kt:77, :83; BundleService.kt:585) adds no query: the same two reads run inside the existing snapshot, and SrStar.kt changes only logging.
+
+**Present outlets are complete on the server whether or not the route is capped.** The outlet cap only chooses which outlets are listed. For every listed outlet, the achieved STD is summed over all of that outlet's campaign SKUs (`skuTargets[oid]`, not the 20 shown), and the memo count comes from the full pair list. `truncated` is true only when that outlet's SKU table is cut or a second campaign is hidden (`cut = size > maxSkus || oid in moreThanOne`).
+
+What each phone shows under the new server:
+
+| Server state | Integration phone (e56764a5c3), present outlet | cbd39e2447 phone, present outlet | Outlet missing because of the cap |
+|---|---|---|---|
+| No cut | Full figures (it never reads the per-entry flag; unchanged) | `perOutletCut` is true (every entry has a non-null false), nothing cut, full figures. Before this change it got the same through the absent-flag path. | Not applicable |
+| Outlet A with 22 SKUs | Every outlet dashed (conservative, unchanged) | A: outletCut, so STD and memo shown (complete on the server), category totals dashed, pg_ot_cut_outlet note. Other outlets: complete. | Not applicable |
+| Second campaign not shown | Same as the row above | Same as the row above | Not applicable |
+| Over the 150-outlet cap, no outlet cut | Every present outlet dashed (unchanged) | Treats the route as 1.26.0+ with no outlet cut and shows full figures. Those figures are complete, as shown above. With a 1.26.0 server this phone dashed them conservatively; the change makes it correct and less conservative, never falsely complete. | Both phones: `mine` is empty and campaigns_truncated is true, so `OutletTargetData(empty, true)` gives the empty answer with the cut note. The route-level campaigns_truncated is still honoured on both. |
+| Capped route and a cut outlet | Every present outlet dashed | Cut outlet as in the 22-SKU row; uncut outlets complete | Empty answer with the cut note |
+
+**Contract consistency holds across all files.**
+- RouteCampaign.truncated is optional and [boolean, null] in the yaml slice and openapi.yaml, `truncated?: boolean | null` in the d.ts, and not in `required`.
+- The phone parsers read it as `Boolean?` through `o.bool`, so an older server that omits it still parses.
+- campaigns_outlets_truncated is [boolean, null] and optional in RouteSnapshot.yaml, openapi.yaml and the d.ts. It is `Boolean? = null` in both WireDtos.kt and BundleDtos.kt.
+- The old WireDtos still parses the new member, because WireJson and RouteFigures' lenient parser both set `ignoreUnknownKeys = true`; neither phone parser consumes it.
+- A new optional member in additionalProperties: false objects is additive, so a minor bump to 1.27.0 is right. It matches openapi.yaml, INDEX.md and the renamed version test (`versionIs1270`).
+- INDEX byte sizes match the files: RouteCampaign 1964, RouteSnapshot 8548, RouteStar 6147.
+
+**Tests are not weakened.** The one changed assertion (null to false for an uncut entry) follows the new shape. The new test proves both flags and the OR at the SrCampaigns level.
+
+No blocking state found.
+
+Lows:
+- Wire shape vs contract wording: the bundle is encoded with ResponseJson (backend/platform/.../Http.kt:55, explicitNulls = true), so the null value of `campaigns_outlets_truncated` is sent on EVERY route as "campaigns_outlets_truncated":null (about 34 bytes raw per route). The contract and DTO KDoc say "present only when true" / "absent otherwise". This is the same convention as the existing campaigns_truncated, targets_truncated and star_truncated, and the [boolean, null] type allows it, so nothing breaks. The wording and the byte estimate should still say null-or-true.
+- Added bytes: `"truncated":false,` is 18 bytes raw on every campaign entry, so at most 150 x 18 = 2.7 KB raw per capped route; it gzips to almost nothing. Add the route-level null above. Because the new member changes the per-route section hash (BundleDelta.kt:141), every phone re-downloads its route sections once after deploy. That is a one-time delta, not a size regression.
+- Test gap: the new test everyEntryCarriesTruncatedAndTheRouteSaysWhenOutletsThemselvesAreMissing proves `outletsTruncated` only by calling SrCampaigns.load directly (maxOutlets = 1). The BundleService mapping `campaigns_outlets_truncated = outletsTruncated.takeIf { it }` is proven end to end only for the null case, not for true. A bundle-level assertion would close this. The name of the test is otherwise accurate.
+- SrCampaigns Result: the OR now tests `it["truncated"]?.toString() == "true"` on the JsonPrimitive. This is correct, but `cut` is already computed per row, so carrying it directly would be less fragile.
+- No phone reads campaigns_outlets_truncated yet. Both phone builds still rely on campaigns_truncated (the OR) for an outlet missing from the list, which is correct. The new member is purely informational today.
+
+## server-tests: PASS
+
+Reviewed SrCampaigns.kt, BundleService.kt, BundleDtos.kt, WireDtos.kt, the three contract files plus the web d.ts, and SrCampaignsBundleTest at 4aee68ef54, against e56764a5c3. I also read both phone consumers (e56764a5c3 and cbd39e2447). Nothing blocking.
+
+(1) outletsTruncated is true exactly when `ids.size > maxOutlets`, where ids is the route's campaign outlets after the one-campaign-per-outlet pick, sorted. This is the same expression that already fed the OR. campaigns_truncated is still the OR in every case it was before. The old code had `ids.size > maxOutlets || rows.any { it["truncated"] != null }` and emitted the member only when true. The new code has `|| rows.any { it["truncated"]?.toString() == "true" }`, and JsonPrimitive(true).toString() is "true", so the two are equivalent. The per-entry `cut` expression is unchanged.
+
+(2) BundleService emits the new member with `.takeIf { it }`, so it is present only when true. No new query was added. The only change is a mapping of the Result already computed inside the same snapshot handle (BundleService line 544 is unchanged). SrMemoFigures, skuTargets and the camps queries are untouched.
+
+(3) Bytes added: `"truncated":false,` is 18 bytes raw per uncut outlet. That is at most about 2.7 KB raw at 150 outlets and about 1.26 KB at the 70-outlet dense budget case, and it gzips to almost nothing. The existing size test copies every member of the real row, so it now counts the new member too. The route member adds about 35 bytes, and only when true.
+
+(4) The contract change is additive. The new member is optional `[boolean, 'null']` in openapi.yaml and RouteSnapshot.yaml, with identical text in the web d.ts. It is a nullable defaulted field in both BundleDtos.RouteSnapshot and the shared WireDtos.RouteSnapshot (`Boolean? = null`, so phone parsing does not break). RouteCampaign.truncated keeps its type and stays optional. The version is 1.27.0 in openapi.yaml, INDEX.md and AmoManualContractTest. The RouteStar.yaml and d.ts RouteStar text changes are the already-reviewed description round.
+
+(5) Phones:
+- e56764a5c3 (landed) ignores per-entry truncated and dashes on campaigns_truncated. That flag is unchanged, so behaviour is identical.
+- cbd39e2447 parses truncated with `booleanOrNull`, so false is non-null and perOutletCut is true. On a route cut only by the outlet cap, the shown outlets now carry false and are shown complete. That is correct: their tables and figures are whole, and the figures cover every route's memos at the outlet. An outlet beyond the cap is absent, and the phone shows the empty answer with the cut note. An outlet with truncated = true is still dashed. The second-campaign case is still flagged true per entry. Neither phone build shows a partial figure as complete.
+
+(6) Tests:
+- everyEntryCarriesTruncated... would fail against the old behaviour: the `!!` on an absent member throws, and Result.outletsTruncated does not exist there, so it would not compile.
+- It covers: an uncut outlet is false; the route member is absent when nothing is cut; maxOutlets = 1 over the campaign outlets o1 and o2 keeps only o1, with the shown row false, outletsTruncated true and truncated true; uncapped gives 2 rows, both flags false and every entry false.
+- The second-campaign test adds the null assertion on the new member.
+- One assertion changed from null to false, which is the intended behaviour change and makes the test stronger, not weaker. No test was deleted.
+
+(7) `git diff c59291c016 4aee68ef54` on SrStar.kt is empty, and SrStarBundleTest is also unchanged since c59291c016.
+
+Relevant files: /home/user/Aron-Pro-Max/backend/sync/src/main/kotlin/com/aktcl/aron/backend/sync/SrCampaigns.kt, /home/user/Aron-Pro-Max/backend/sync/src/main/kotlin/com/aktcl/aron/backend/sync/BundleService.kt, /home/user/Aron-Pro-Max/backend/app/src/test/kotlin/com/aktcl/aron/backend/app/SrCampaignsBundleTest.kt.
+
+Lows:
+- The route-level wire member `campaigns_outlets_truncated` = true is only proven on SrCampaigns.Result (capped.outletsTruncated via a direct load with maxOutlets = 1). No test goes through bundle() to check that BundleService's `campaigns[r.routeId]?.outletsTruncated?.takeIf { it }` mapping puts true on the RouteSnapshot. The bundle-level checks only assert the absent (null) cases. The mapping is a one-line mirror of the existing campaigns_truncated line, so the risk is small, but the test name says 'the route says', and at the route level only the Result is checked.
+- The new test reuses o2 with skuA. The class set-up already sells 5000 of skuA at o2 (a non-campaign outlet until now), so in the 'whole' load o2's achieved STD is not zero. No assertion depends on that figure, so this is harmless. A reader may still be surprised by it.
+- The batch row 00000000-0000-4000-8000-00000000b0c5 is inserted ON CONFLICT DO NOTHING and never deleted. That matches the b0c4 pattern in the other tests, so it is consistent but leaves a row behind.
+- The 1.27.0 RouteCampaign.truncated text says 'its presence tells the phone this is a 1.26+ route'. Strictly, a 1.26.0 server sends it only on cut entries, so presence marks a 1.26+ route and absence on every entry marks a pre-1.27 route. cbd39e2447's perOutletCut KDoc still describes the 1.26.0 rule. That is accurate but could mention that 1.27.0 sends the member always. This is a docs nit only.
+
+# 9ee153683c (follow-ups on 4aee68ef54, merged with train 135), 2026-11-25: PASS (lead's own read)
+
+Production diff against 4aee68ef54: SrCampaigns.kt sets a local `anyCut` where each row's `cut` is computed and uses it in the route flag instead of reading the JSON member back (the row list is built eagerly, so the flag is set before the Result is constructed); BundleDtos.kt KDoc only. Contract text "true or null" for campaigns_outlets_truncated, still 1.27.0. New bundle-level test with more than 150 campaign outlets (lane's report; not re-run here). No db or Android file differs from the integration branch. Lane CI run 45612156597 green with Infra validation skipped (lane's report). This is the head for the next server train.
+
+Agreed with the lane for a later round (T1, not built yet): memo kind and lines must agree (zero_sale if and only if line_count = 0); a memo that breaks it is quarantined with a typed detail, as an arithmetic mismatch is, never rejected or dropped; stored rows are counted on dev first and tagged for review; a database constraint only after that count is 0.
+
+# c9b552d6ba (dash-drill test and copy; zero_sale rule), 2026-11-25: PASS, 0 blocking (3 read-only lenses + lead's read)
+
+Lenses: web (Sonnet), zero_sale inside the ingest (Opus, T1), zero_sale blast radius over every memo producer (Opus, T1). None ran a test. Lane CI 45634655699 green (lead's read of the jobs API: 17 success, Infra validation skipped). The lead read the production diff of MemoChecks.kt and the fixture change.
+
+Web: the test counts every non-prefetch data read from the moment the page registers its 30 000 ms interval; zero reads up to mount + 29 999 ms, at least one by mount + 31 s; fails readably when no 30 s interval is registered. No retry, skip or widened budget added. Copy says 30 seconds in English and Bangla; the unit test derives the number from REFRESH_MS.
+
+zero_sale rule: both directions; uses the header's stated line_count so upload order does not change the verdict; family held together; a resend is answered from the registry before the check, so no second quarantine item. Only two kinds exist in the contract and the database; a missing kind or count is left to the existing checks. The one Android producer (SaleCommitter, used by SR and AMO) sets kind and count from the same list, so no phone memo trips the rule; paper backfill, smoke and load generator agree with it.
+
+Limits: rows stored before the rule are not re-checked (count on dev still to run); a memo held under this rule cannot be plain-accepted (money holds never are); a pilot phone holding an unsynced memo from a build before 2026-10-07 would be held, not lost (judged very unlikely, not measured).
+
+Lows for the lane's next round: recordMismatch shows only the kind detail when money is also wrong on a header-first upload (collect both, call once); detail prefix differs between the two paths; the children-exceed check hides the kind detail; KDoc "a reviewer decides" should say what a reviewer can actually do; stale "60 s" comment at the top of the spec; the cached token in IngestRulesCheckerTest depends on no test revoking the session.
+
+# 691b18fe5f (detail text follow-up, discard-only test, count SQL), 2026-11-25: PASS, 0 blocking (2 Opus read-only lenses + lead's read)
+
+Decision and outcome code are unchanged for every memo header payload (kind ok/wrong x money ok/wrong/missing field: table in the checker result); only the detail text changes. recordMismatch has one caller (IngestService step 8). The only consumer that matches on the "memo <uuid>: " lead (heldChildren) excludes the parent's own item, so nothing new is picked up. tools/ops/memo-kind-lines-count.sql returns three counts only; not run. No test was run by the reviewers; lane CI 45650217361 green by the lane's report.
+
+Lows: when a money member is missing the detail is the bare "unreadable money member" without the uuid or the kind problem, so the KDoc sentence "every problem found, the same on both paths" is too wide; one section of the new test passed before the change too.
+
+Rides the next server train (140) after Android train 139.
+
+# 3705b9ac6e (delta on 691b18fe5f), 2026-11-25: PASS (lead's own read)
+
+recordMismatch memo branch: the money members are read in their own runCatching, so a missing member gives "unreadable money member" joined with the kind problem under the "memo <uuid>: " lead. A missing member was a non-null result before and is one now: decision and code unchanged. Lane CI 45655020874 green by the lane's report; not run by the lead. Head for server train 140.

@@ -100,13 +100,17 @@ class IngestRulesCheckerTest {
     private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
     private fun JsonObject.p(k: String, v: JsonElement) = JsonObject(this + ("payload" to JsonObject(this["payload"]!!.jsonObject + (k to v))))
 
+    // NO test in this class may revoke, log out or disable the session or the user: every test shares this token.
+    private var cachedToken: String? = null   // one login per class: the per-username login limiter allows 10 per window and this class has more tests than that
+
     private suspend fun HttpClient.token(): String {
+        cachedToken?.let { return it }
         val r = post("/v1/auth/login") {
             contentType(ContentType.Application.Json); header("X-App-Version", "1.0.9+9")
             setBody("""{"username":"sr1001","password":"$password","client":"app_sr","device_uuid":"$devPhone"}""")
         }
         assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
-        return json(r.bodyAsText())["access_token"]!!.jsonPrimitive.content
+        return json(r.bodyAsText())["access_token"]!!.jsonPrimitive.content.also { cachedToken = it }
     }
 
     private fun gz(s: String): ByteArray = ByteArrayOutputStream().also { o -> GZIPOutputStream(o).use { it.write(s.toByteArray()) } }.toByteArray()
@@ -260,6 +264,84 @@ class IngestRulesCheckerTest {
         assertEquals(listOf("accepted", "accepted"), codes(client.ok(token, batch(fam.take(2)))), "visit and memo header")
         assertEquals(List(fam.size - 2) { "accepted" }, codes(client.ok(token, batch(fam.drop(2)))), "the late children")
         assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '$memo' AND net_mtk < 0 AND cardinality(COALESCE(server_flags, '{}')) = 0"))
+    }
+
+    // memo kind and line count must agree (zero_sale iff line_count = 0): quarantined arithmetic_mismatch, never rejected, never stored half way.
+    private fun kindLines(uuid: String) = count("SELECT count(*) FROM app.sync_quarantine WHERE client_uuid = '$uuid' AND code = 'arithmetic_mismatch' AND detail LIKE '%memo_kind_lines:%'")
+
+    @Test
+    fun checkerAZeroSaleMemoThatCarriesLinesIsQuarantinedWithItsFamily() = testApplication {
+        app()
+        val token = client.token()
+        val fam = memoFamily(twoLines()).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("zero_sale")) }
+        val memo = fam[1].s("client_uuid")
+        val c = codes(client.ok(token, batch(fam)))
+        assertEquals("quarantined:arithmetic_mismatch", c[1], "the memo: $c"); assertEquals("quarantined:arithmetic_mismatch", c[2], "its lines are held with it: $c")
+        assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '$memo'"), "nothing of the memo is stored")
+        assertEquals(1, kindLines(memo), "one quarantine item with the typed detail")
+    }
+
+    @Test
+    fun checkerASaleMemoWithNoLinesIsQuarantinedAndNormalKindsAreUnchanged() = testApplication {
+        app()
+        val token = client.token()
+        val bad = memoFamily(emptyList()).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("sale")) }
+        assertEquals("quarantined:arithmetic_mismatch", codes(client.ok(token, batch(bad)))[1], "a 'sale' that states line_count 0")
+        assertEquals(1, kindLines(bad[1].s("client_uuid")))
+        val sale = memoFamily(twoLines()); val zero = memoFamily(emptyList())
+        assertEquals(List(sale.size) { "accepted" }, codes(client.ok(token, batch(sale))), "a normal sale is stored")
+        assertEquals(List(zero.size) { "accepted" }, codes(client.ok(token, batch(zero))), "a normal zero sale is stored")
+    }
+
+    @Test
+    fun checkerAZeroSaleHeaderThatStatesLinesIsQuarantinedWhenItComesFirstAndAReUploadAddsNothing() = testApplication {
+        app()
+        val token = client.token()
+        val fam = memoFamily(twoLines()).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("zero_sale")) }
+        val memo = fam[1].s("client_uuid")
+        // the header alone first (its lines come later): the header check holds on its own
+        assertEquals("quarantined:arithmetic_mismatch", codes(client.ok(token, batch(fam.take(2))))[1])
+        val items = count("SELECT count(*) FROM app.sync_quarantine WHERE client_uuid = '$memo'")
+        assertEquals(1, items)
+        // the phone resends the same header: no second quarantine item and no stored memo
+        client.ok(token, batch(fam.take(2)))
+        assertEquals(items, count("SELECT count(*) FROM app.sync_quarantine WHERE client_uuid = '$memo'"), "a re-upload of the same quarantined memo adds no second item")
+        assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '$memo'"))
+        // and the whole family again, in one batch
+        client.ok(token, batch(fam))
+        assertEquals(1, count("SELECT count(*) FROM app.sync_quarantine WHERE client_uuid = '$memo'"), "still one item for the memo after the family is resent")
+        assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '$memo'"))
+    }
+
+    private fun detailOf(uuid: String) = fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT detail FROM app.sync_quarantine WHERE client_uuid = CAST(:c AS uuid) ORDER BY id LIMIT 1").bind("c", uuid).mapTo(String::class.java).one() }
+
+    @Test
+    fun checkerTheKindDetailCarriesTheMemoUuidAndEveryProblemOnBothPathsAndWithExcessChildren() = testApplication {
+        app()
+        val token = client.token()
+        // header first (record path), wrong on BOTH the kind and the money equation (paid + due != net): both are in one detail, behind the memo uuid
+        val both = memoFamily(twoLines()).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("zero_sale")).p("paid_mtk", JsonPrimitive(1)) }
+        val bm = both[1].s("client_uuid")
+        client.ok(token, batch(both.take(2)))
+        val d1 = detailOf(bm)
+        assertTrue(d1.startsWith("memo $bm: "), d1); assertTrue("memo_kind_lines: zero_sale memo states line_count 2" in d1 && "paid_mtk + due_mtk" in d1, d1)
+        // the whole family (family path): the same lead and the kind problem
+        val fam = memoFamily(twoLines()).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("zero_sale")) }
+        val fm = fam[1].s("client_uuid")
+        client.ok(token, batch(fam))
+        val d2 = detailOf(fm)
+        assertTrue(d2.startsWith("memo $fm: memo_kind_lines: "), d2)
+        // more children than the header states AND a wrong kind (line_count 1 with kind zero_sale, two lines sent): the exceed branch carries the kind problem too
+        val excess = memoFamily(twoLines(), lineCount = 1, grossDelta = -twoLines()[1].let { it.qty * it.price }).toMutableList().also { it[1] = it[1].p("memo_kind", JsonPrimitive("zero_sale")) }
+        val em = excess[1].s("client_uuid")
+        client.ok(token, batch(excess))
+        val d3 = detailOf(em)
+        assertTrue(d3.startsWith("memo $em: memo_kind_lines: zero_sale memo states line_count 1; children"), d3)
+        // a header missing a money member: the kind problem is not lost behind the bare "unreadable money member", and the uuid leads (the pure check, as the ingest calls it)
+        val noGross = JsonObject(fam[1]["payload"]!!.jsonObject.filterKeys { it != "gross_mtk" })
+        val unreadable = com.aktcl.aron.backend.sync.MemoChecks.recordMismatch("memo", noGross, fm)
+        assertEquals("memo $fm: memo_kind_lines: zero_sale memo states line_count 2; unreadable money member", unreadable)
+        assertEquals("memo $fm: unreadable money member", com.aktcl.aron.backend.sync.MemoChecks.recordMismatch("memo", JsonObject(noGross + ("memo_kind" to JsonPrimitive("sale"))), fm), "no kind problem: only the money one, still behind the uuid")
     }
 
     // F-SYS-062 / s7.4 "line_count = the number of child records": more lines than the header states, all in one batch.
