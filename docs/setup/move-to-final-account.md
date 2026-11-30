@@ -28,9 +28,9 @@ asks; they are never committed, never defaults, never written to a file.
 | 2 bootstrap | resource group **`rg-aron-final`** (+ the empty scope-probe group), deploy identity `sp-aron-github-final` limited to that group (Contributor + role-conditioned RBAC Administrator), the OIDC trust for the GitHub environment **`azure-final`** only (classic and id-qualified subject), resource providers; writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (secrets) and `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION`, `ARON_ALERT_EMAILS` (variables) **into `azure-final` only**. **Refuses a subscription that holds `rg-aron-dev`** (that is the test account). The subscription id has no default | `infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -Environment azure-final -AlertEmails "<monitored-address>"` |
 | 3 switch | repository variable `ARON_FINAL_ACCOUNT=true`: the only repository-wide value. The test account's dev ignores it | `gh variable set ARON_FINAL_ACCOUNT --body true` |
 | 4 app-release | the GitHub environment `app-release` (the owner approves an APK release; tags `app-v*` only; no Azure identity). Nothing else of the governance script runs: no `main`, no branch protection, no `azure-stage`/`azure-prod` | `tools\github-governance.ps1 -AppReleaseOnly` |
-| 5 deploy | dispatches workflow **deploy** with `environment=final` from the integration branch and waits (30 to 60 minutes the first time) | Actions > deploy > Run workflow, branch = integration branch, environment `final` |
-| 6 host | reads the API host from the deployment and sets the repository variable `ARON_PROD_API_BASE_URL` to it (`release-app.yml` reads it; the test account never sets it); health-checks it | `gh variable set ARON_PROD_API_BASE_URL --body "$(AZURE_RESOURCE_GROUP=rg-aron-final infra/scripts/print-api-host.sh)"` |
-| 7 APK | reports which release signing secrets (`ANDROID_SIGNING_*`) are still missing; with `-TagRelease` it pushes the tag `app-v0.1.0-pilot.1`, which makes `release-app.yml` build, sign and publish the SR, AMO and TSO APKs once the owner approves `app-release` | push an `app-v*` tag |
+| 5 deploy | dispatches workflow **deploy** with `environment=final` from the integration branch, remembers the ids of the runs that existed before and watches the new one (no clock comparison), and waits (30 to 60 minutes the first time) | Actions > deploy > Run workflow, branch = integration branch, environment `final` |
+| 6 host | reads the API host from the deployment with `az` (not bash: WSL's bash does not see the Windows login) and sets the repository variable `ARON_PROD_API_BASE_URL` to it (`release-app.yml` reads it; the test account never sets it); health-checks it | `gh variable set ARON_PROD_API_BASE_URL --body "$(AZURE_RESOURCE_GROUP=rg-aron-final infra/scripts/print-api-host.sh)"` |
+| 7 APK | reports which release signing secrets (`ANDROID_SIGNING_*`) are still missing; with `-TagRelease` it checks the tag against the pattern `release-app.yml` accepts (`app-vX.Y.Z`, default `app-v0.1.0`; a pilot suffix would push a tag that builds nothing) and pushes it, which makes `release-app.yml` build, sign and publish the SR, AMO and TSO APKs once the owner approves `app-release` | push an `app-v*` tag |
 
 ### How the environment is named and wired
 
@@ -90,8 +90,9 @@ gh secret set MAPS_ANDROID_KEY                --env app-release     # the APK's 
 gh secret set GOOGLE_SERVICES_JSON            --env app-release
 ```
 
-Until the first three are set in `azure-final`, a deploy falls back to the repository-wide TEST values of the same name (it would copy
-the test Firebase account into the final Key Vault): set them **before the first deploy** if push is wanted. `ci.yml` keeps reading the
+**Plainly, for the owner: until these are set in `azure-final`, the `final` environment runs on the TEST account's Maps, Firebase (push) and Play Integrity
+values**, because a job reads a repository-wide value when its environment has none of that name (the test Firebase account would be copied into the final
+Key Vault). That is fine for a first look and wrong for real users: set them **before the first deploy** if you want final values from the start, otherwise set them and redeploy. `ci.yml` keeps reading the
 repository values for the dev APKs. The signing secrets `ANDROID_SIGNING_KEYSTORE_BASE64`, `_KEYSTORE_PASSWORD`, `_KEY_ALIAS`, `_KEY_PASSWORD` stay
 repository-wide (one release key for both accounts: `docs/24` D24-49).
 

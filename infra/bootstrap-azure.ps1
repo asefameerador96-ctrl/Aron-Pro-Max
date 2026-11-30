@@ -207,8 +207,20 @@ Step "Writing settings into GitHub environment $Environment of $Repo"
 if ($Environment -in @('azure-dev', 'azure-final')) {
   # The test account's environment and the pilot environment of the final account: created here (integration branch only).
   $envBody = Join-Path $env:TEMP 'gh-environment.json'
-  '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
-    Set-Content -Path $envBody -Encoding ascii
+  # A re-run must not strip protection the owner added (a required reviewer, a wait timer): read the environment first and send those back.
+  $keep = @{ deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } }
+  $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $cur = gh api "repos/$Repo/environments/$Environment" 2>$null | ConvertFrom-Json
+  $ErrorActionPreference = $prevPref
+  if ($cur -and $cur.protection_rules) {
+    $rev = @()
+    foreach ($rule in $cur.protection_rules) {
+      if ($rule.type -eq 'required_reviewers') { foreach ($r in $rule.reviewers) { $rev += @{ type = $r.type; id = $r.reviewer.id } } }
+      if ($rule.type -eq 'wait_timer') { $keep['wait_timer'] = $rule.wait_timer }
+    }
+    if ($rev.Count -gt 0) { $keep['reviewers'] = $rev; Write-Host "Keeping $($rev.Count) required reviewer(s) already on $Environment." }
+  }
+  $keep | ConvertTo-Json -Depth 6 | Set-Content -Path $envBody -Encoding ascii
   gh api --method PUT "repos/$Repo/environments/$Environment" --input $envBody | Out-Null; Check 'create environment'
   Remove-Item $envBody -Force
   $policies = gh api "repos/$Repo/environments/$Environment/deployment-branch-policies" --jq '.branch_policies[].name'
@@ -234,12 +246,14 @@ if ($repoWide -contains 'AZURE_RESOURCE_GROUP') {
 
 # 7. A snapshot of regional compute quota, so heavy load tests cannot starve live services.
 Step "Saving a compute-quota snapshot for $Location"
-$q = "quota-$Location.txt"
+# In the temp folder, never in the repository checkout (a public repository: nothing generated is left where `git add -A` finds it).
+$q = Join-Path $env:TEMP "aron-quota-$Location.txt"
 az vm list-usage --location $Location -o json | ConvertFrom-Json |
   Where-Object { $_.name.value -like '*ores*' } |
   Select-Object @{n='name'; e={$_.name.localizedValue}}, @{n='used'; e={$_.currentValue}}, limit |
   Format-Table -AutoSize | Out-File -Encoding utf8 $q
-Write-Host "Saved $q (send me its contents)."
+Write-Host "Saved $q"
+Get-Content $q | Write-Host
 
 Step 'Done'
 Write-Host @"

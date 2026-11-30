@@ -3894,9 +3894,10 @@ class FinalPilotEnvironment(unittest.TestCase):
                     "infra/scripts/print-api-host.sh", "docs/setup/move-to-final-account.md", ".github/workflows/deploy.yml"):
             body = self.text(rel)
             for m in self.GUID.finditer(body):
+                # Only Azure built-in ROLE definition ids (public constants) may appear: those of lib/naming.bicep and the RBAC Administrator id on its own line.
                 line = body[body.rfind("\n", 0, m.start()) + 1:body.find("\n", m.end())]
-                # Azure built-in ROLE definition ids are public constants, named in a comment or as the RBAC Administrator id.
-                self.assertTrue("#" in line or "rbacAdmin" in line, f"{rel}: a GUID (subscription, tenant or object id) in a public repository: {line.strip()[:60]}")
+                known = m.group(0).lower() in self.text("infra/lib/naming.bicep").lower() or line.lstrip().lower().startswith("$rbacadmin =")
+                self.assertTrue(known, f"{rel}: a GUID (subscription, tenant or object id) in a public repository: {line.strip()[:60]}")
             self.assertIsNone(re.search(r"[\w.+-]+@(?!aron\.invalid)[\w-]+\.[a-z]{2,}", body), f"{rel}: an e-mail address")
 
     def test_deploy_sh_final_is_guarded_three_ways(self):
@@ -4008,6 +4009,72 @@ class FinalPilotEnvironment(unittest.TestCase):
         self.assertIn("allowSharedKeyAccess: false", b)
         self.assertIn("defaultAction: 'Deny'", b)
         self.assertIn("rg-aron-final", self.text("infra/scripts/apsis-landing.sh"))
+
+    def test_ops_diagnose_validate_step_accepts_empty_defaults_and_refuses_bad_names(self):
+        import subprocess
+        w = self.text(".github/workflows/ops-diagnose.yml")
+        step = w[w.index("- name: Validate the inputs"):]
+        run = step[step.index("run: |\n") + len("run: |\n"):]
+        lines = []
+        for ln in run.splitlines():
+            if ln.startswith("          "):
+                lines.append(ln[10:])
+            else:
+                break
+        script = "\n".join(lines)
+        base = {"SINCE": "", "UNTIL": "", "JOB_PREFIX": "", "WORKER_APP": "", "API_APP": ""}
+
+        def go(**kw):
+            return subprocess.run(["bash", "-e", "-c", script], env={**os.environ, **base, **kw}, capture_output=True, text=True, timeout=30).returncode
+        self.assertEqual(go(), 0, "the workflow's own defaults are empty: a default run must pass")
+        self.assertEqual(go(JOB_PREFIX="caj-aron-dev-migrate", WORKER_APP="ca-aron-dev-worker", API_APP="ca-aron-dev-api"), 0)
+        self.assertNotEqual(go(API_APP="ca-aron-dev-api'; x"), 0)
+        self.assertNotEqual(go(WORKER_APP="Bad_Name"), 0)
+        self.assertNotEqual(go(SINCE="yesterday"), 0)
+
+    def test_release_tag_default_matches_the_release_app_guard_and_is_checked_before_tagging(self):
+        guard = re.search(r"\[\[ \"\$\{REF\}\" =~ (\^refs/tags/app-v\S+?\$) \]\]", self.text(".github/workflows/release-app.yml"))
+        self.assertIsNotNone(guard, "the guard regex of release-app.yml was not found")
+        rx = guard.group(1).replace("^refs/tags/", "^")
+        m = self.text("tools/final-move.ps1")
+        default = re.search(r"\[string\]\$ReleaseTag = '([^']+)'", m).group(1)
+        self.assertRegex(default, rx, "the default release tag must be one release-app.yml builds")
+        self.assertIn("-notmatch '" + rx + "'", m, "final-move checks exactly the pattern of the guard")
+        self.assertLess(m.index("-notmatch '" + rx + "'"), m.index("Step 2 'Bootstrap"), "checked before anything is created")
+        self.assertNotIn("pilot", default)
+        self.assertNotIn("pilot.1", self.text("docs/setup/move-to-final-account.md"))
+
+    def test_final_move_picks_the_deploy_run_by_id_not_by_clock_and_reads_the_host_with_az(self):
+        m = self.text("tools/final-move.ps1")
+        self.assertNotIn("[datetime]", m)
+        self.assertNotIn("$since", m)
+        self.assertIn("$before -notcontains [string]$r.databaseId", m)
+        self.assertLess(m.index("$before = @("), m.index("gh workflow run deploy.yml"), "existing runs are remembered BEFORE the dispatch")
+        s6 = m[m.index("Step 6 'API host"):m.index("Step 7 'Release APK")]
+        self.assertNotRegex(s6, r"(?m)^[^#\n]*\bbash\b", "step 6 uses az, not bash")
+        self.assertIn("az deployment group show -g rg-aron-final -n aron-apps", s6)
+
+    def test_bootstrap_keeps_reviewers_on_rerun_and_leaves_no_file_in_the_repository(self):
+        b = self.text("infra/bootstrap-azure.ps1")
+        self.assertLess(b.index('gh api "repos/$Repo/environments/$Environment" 2>$null'), b.index('gh api --method PUT "repos/$Repo/environments/$Environment"'))
+        self.assertIn("$keep['reviewers'] = $rev", b)
+        self.assertIn('Join-Path $env:TEMP "aron-quota-$Location.txt"', b)
+        self.assertNotIn('"quota-$Location.txt"', b)
+
+    def test_ci_parses_every_own_powershell_script_and_runs_the_analyzer_at_error_severity(self):
+        ci = self.text(".github/workflows/ci.yml")
+        self.assertIn("-RequiredVersion 1.22.0", ci)
+        self.assertIn("./tools/ci/ps-check.ps1", ci)
+        self.assertIn("tools/[^/]*\\.ps1$", ci, "a change to a tools/*.ps1 script runs the infra job")
+        ps = self.text("tools/ci/ps-check.ps1")
+        self.assertIn("[System.Management.Automation.Language.Parser]::ParseFile", ps)
+        self.assertIn("Invoke-ScriptAnalyzer -Path $f -Severity Error", ps)
+        self.assertIn("-notlike '.claude/skills/*'", ps)
+        self.assertIn("exit 1", ps)
+
+    def test_runbook_says_plainly_that_final_uses_the_test_secrets_until_set(self):
+        r = self.text("docs/setup/move-to-final-account.md")
+        self.assertIn("runs on the TEST account's Maps, Firebase (push) and Play Integrity", r)
 
     def test_runbook_has_no_device_owner_steps_and_names_three_owner_actions(self):
         r = self.text("docs/setup/move-to-final-account.md")
