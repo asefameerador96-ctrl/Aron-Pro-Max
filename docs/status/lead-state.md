@@ -555,3 +555,9 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Landed today (25 Nov): trains 129 to 140. Live: contract 1.27.0, migrations V0213, last APK aron-release-signed-dev-2598.
 - Active: L-A14 (loyalty merge round), A-GATE9 (gates small round), integrator. Idle with handover: T-KPI4, A-PROG5, A-SIZE1, INFRA1.
 - Next trains: Android = gates-3 + programmes 2649bf4cc (comment/handover); server = loyalty 1.28.0 after the lead's check.
+
+## 2026-11-30 22:46 UTC (back after the gap, D-LEAD-STALL-03)
+- Lead session idle 2026-11-25 18:50 to 2026-11-30 22:41 UTC (worker restarts). INT and live build unchanged: 85abe78170 (train 140). Usage read: seven_day allowed, reset 2026-12-01 18:00 UTC.
+- A-GATE9 6383a3dd06 PASS (recorded today). Train 141 = lane/lead-train141 e5efe25f78 = INT + docs + gates-3 6383a3dd06 + programmes 2649bf4cc (Android + one CI report step; 779 D-lines); lane CI check 23:25 UTC, then GO.
+- L-A14 session_014mnioPNfx8ThzeV7X8jtev BLOCKED since 25 Nov 17:40 on a Bash permission prompt (local PostgreSQL start); not worked around; owner told. Replaced by L-A15 session_014mnioKsCLR6a3E5MMnskHs (same branch; rule: no local database, DB tests in lane CI).
+- Active: L-A15, integrator (liveness to check at GO). Idle with handover: T-KPI4, A-PROG5, A-GATE9, A-SIZE1, INFRA1.
