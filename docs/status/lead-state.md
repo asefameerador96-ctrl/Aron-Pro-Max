@@ -599,3 +599,10 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - The cloud lead saw "LOCAL LEAD ACTIVE" (session_014mnioMikPf7WCKUntxSrAA) and stops: no further GO, its train 142 check is cancelled, the two-hourly check is off.
 - Started by the cloud lead minutes before it saw the takeover, now YOURS: W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi) and S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions), both cloud lanes on Sonnet, each sends a PROPOSAL first; F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z (lane/infra-final) is building. All three were told to report to the new lead. Keep them or replace them with your own sub-agents, but do not run both.
 - Owner, after your takeover line (D-OWNER-UAT-01): UAT and the pilot must start within seven days (2026-12-07), and token use must drop. The section above gives the day plan the cloud lead proposed.
+
+## 2026-12-01 00:00 UTC (new lead, session_014mnioMikPf7WCKUntxSrAA)
+- Cloud lead's hand-off message received and checked against this file and D-OWNER-UAT-01 (UAT and pilot by 2026-12-07; token use down).
+- **Train 142 pushed**: integration branch 2c8e094655 = fast-forward of lane/lead-train142 0d66e2d172 + the train row; landed by the lead itself (no integrator session). Lane CI 46535471679 green 18/18 but on the previous head 2ee26c8f05 (0d66e2d172 differs by 3 deleted DECISIONS.md lines only; docs-only, no run of its own). Lead's own read of the production diff: PASS. Integration CI and the deploy: being watched, NOT yet verified.
+- Lanes KEPT (not replaced, to save tokens): W-TGT1 (lane/portal-target-kpi) and S-PROMO1 (lane/promotions), both proposal first, no branch pushed yet; F-INFRA2 (lane/infra-final 0fabae7bbf, handover written).
+- T1 review of lane/infra-final 0fabae7bbf started (one Opus reader, read only). The final-Azure script is not run before it passes, and it has never been parsed by PowerShell.
+- Still blocked from this container: everything on the laptop (dump structure, documents, running the Azure script).
