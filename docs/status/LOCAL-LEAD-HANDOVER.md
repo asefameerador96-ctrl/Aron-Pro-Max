@@ -32,6 +32,14 @@ The owner wants the lead and its lanes to run on the owner's laptop, not in clou
 4. ECC (github.com/affaan-m/ecc) may be used to save tokens: review first; nothing of it that adds hooks or agents is committed to this PUBLIC repository or touches CI without a review.
 5. MySQL to PostgreSQL conversion: preserve, profile, load raw to staging, transform (masters first), reconcile against the vendor's counts, owner sign-off. Design in `docs/status/apsis-migration.md` on the lane branch.
 
+## Do these YOURSELF on the laptop; do not hand them to the owner (owner, 2026-11-30: "why do you keep giving me tasks?")
+The cloud lead could not run anything on the laptop and kept asking the owner to do it. You are on the laptop: do it.
+- Dump structure: read ONLY the `CREATE TABLE ... ) ENGINE` block at the top of each `.sql` file under "D:\Aron Docs and Screens" (stream the file and stop at the `) ENGINE` line; never read on into the INSERT rows) and write names, types and file sizes to a file OUTSIDE the repository. Or run `tools/apsis-migration/apsis-migration.py profile` from `lane/apsis-migration` (structure only, refuses to write inside a git work tree). Then write the gap list (vendor's Aron against ours) for the owner.
+- Documents and screenshots in that folder: read them in place; put only sanitised specs into the repository.
+- Final Azure: when the lane's script is ready, run it yourself; the owner only signs in (`az login` with MFA, `gh auth login`) and types the subscription id and alert address when the script asks.
+- Decisions 1 to 21: apply the lead's recommended option for each unless the owner answers otherwise, and list what was chosen.
+Ask the owner only for what needs their own hands: sign-ins with MFA, the phones for the device walk, approvals.
+
 ## Rules that must not be lost
 - Never print or store a secret; the repository is public; no personal data, no raw master workbook, no dump rows anywhere in it.
 - Never skip, disable or loosen a test, widen a timeout or relax a gate.
