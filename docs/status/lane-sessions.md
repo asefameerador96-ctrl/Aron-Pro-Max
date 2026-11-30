@@ -274,3 +274,4 @@ Dependents merge origin/lane/ui-kit (not wait for INT). Parity proof per lane: d
 - L-A14 session_014mnioPNfx8ThzeV7X8jtev lane/portal-loyalty-api-c (started 2026-11-25, Sonnet)
 - A-GATE9 session_014mnioLA4Lw6VzX4uNod5p6 lane/android-gates-3 (started 2026-11-25, Sonnet)
 - L-A15 session_014mnioKsCLR6a3E5MMnskHs lane/portal-loyalty-api-c (started 2026-11-30, Sonnet; replaces L-A14, blocked on a permission prompt)
+- F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z lane/infra-final (started 2026-11-30, Sonnet; one pilot-size environment in the final account, proposal first)
