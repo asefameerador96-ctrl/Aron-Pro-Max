@@ -350,3 +350,197 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - apsis-migration 610d46d45: third review running (wf_eb8f3954-959).
 - P-SR1b / P-SR2b: both refused the relayed approval (correct); owner must type the push line inside each session; told the owner.
 - Train 122: waiting for the integrator's report.
+
+## 2026-11-18 14:35
+- Train 122b: lane/lead-train122 c13cf70a7, dispatched ci 44314621214 green; integrator pushed INT = ffbe8d6fd; deploy running (report pending). First head 5b379eb52 failed NoSecretsInRepoTest on a sample string in a lead review file (fixed; scratchpad nosecrets.py now run on the docs tree before each docs commit).
+- New lane L-A13 session_014mnioNoE3DBHVP3ANu1PPV (lane/portal-loyalty-api-c; L-A12 retired at 37ddbcbd + handover): bulk lock-table fix + 8 items.
+- Reviews done: loyalty 37ddbcbd (1 blocking: 20,000 advisory locks); sr-targets-server c30c52c63 (5 points: quarantine release, memo_count text, Star rule, status file, truncated tests) -> T-KPI3; android-sr-programmes 6d527e200 (6 blocking in quarter chips / retake) -> A-PROG3; apsis 610d46d45 third FAIL -> plan changed to PHASE 1 preserve + profile only; ops-diagnose-api 4d072962 PASS.
+- Binding rule added for both figure families: a quarantined memo is never added by the phone; awaiting until a resolution/ack reaches it.
+- After 122 lands: merge-INT word to A-GATE8, A-PROG3, T-KPI3, L-A13, SV6 (ops-diagnose-api), M-APSIS1, F-INFRA1, P-TSO; then train 123 = ops-diagnose-api (server, no migration) once merged and green.
+
+## 2026-11-18 15:10
+- TRAIN 122 LANDED: INT ffbe8d6fd (lane/lead-train122 c13cf70a7 + row). Lane run 44314621214 green ("no leaks found", NoSecretsInRepoTest success); integration ci 44317441385 green first attempt; deploy #362 (44320074955) success; SR smoke passed; health build ffbe8d6fd. PITR point 2026-11-18T14:08:32Z. APK aron-release-signed-dev-2446 41980321 B. Migrate console: ops-diagnose run 44324055563 being read (0208 -> 0209 expected).
+- Merge-INT word sent: SV6 (ops-diagnose-api = train 123), A-GATE8, L-A13, M-APSIS1, F-INFRA1, P-TSO (merged: 113f138c, ci running), A-PROG3, T-KPI3.
+- sr-targets-server c6c799b69: server figure holds; phone rule by inference FAILS again (7 holes) -> ruling: EXACT BY IDENTITY (phone sends probe uuids, server answers which are IN the figure in the same snapshot). T-KPI3 to spike/prove first. A-PROG3 told to keep arithmetic behind serverHolds(uuid).
+- android-sr-programmes 85b992cfd: FAIL (5: quarantine added, gift_choice type, redemption set cut by month, quarter key year, final-month rule). Last round on this path, else remove fetched months.
+- apsis phase 1 profile 9b0556171: FAIL (value lists leak; parser skips; quadratic regex; unbounded memory) -> ruling: NO value lists in automatic output; profile-values per named column, owner-run.
+- F-INFRA1 asked for a 'Whole-subscription move' section (D-OWNER-AZURE-MOVE-01).
+- 15:15 train 122 migrate console read (ops-diagnose 44324055563): schema was 0208, migrated to "0209 - attendance closed by comment", "Successfully applied 1 migration ... now at version v0209", 187 validated, exit 0; no ERROR in the migrate console or the worker section.
+
+## 2026-11-18 16:30
+- Train 123 (ops-diagnose-api 7b8e22c6f): lane/lead-train123 a442f89cd ci green (44329850806); integrator pushed INT = 77873a8ea; report (deploy, migrate console) pending. First live run of the NEW ops-diagnose owed after it.
+- Train 124 (Android) BUILT, NOT yet GO: lane/lead-train124 0433b5511 = INT 77873a8ea + docs + android-gates-2 c64e60fb (final check PASS) + android-sr-programmes 1f9e2fa7d (final delta PASS, lane ci 44336641888 green). 687 D-lines. Five files changed by both lanes auto-merged: combined-merge check running (wf_6376a3c2-b55). GO only after that check, the train branch ci, and the train 123 cycle is complete.
+- Loyalty aae4a9648: landing gate PASS, one blocking (allow_overdraw bulk debit unlocked) -> L-A13 round; then server train (contract 1.23.0, no migration).
+- sr-targets-server b24178100: identity design + POST /v1/sync/figures; final numbers given: migrations V0210..V0213, contract 1.24.0 after loyalty lands; full review running (wf_bee42ccd-516).
+- apsis phase 1 profile 83d1f1ba9: NO LEAK; fails on usability (triggers, binary literals, partitions, column-list INSERT, single-file dump) -> round sent.
+- A-PROG3 holds the phone side of the identity probe locally (not pushed) until train 124 lands.
+- Owner still owes: two push approvals (P-SR1b, P-SR2b), laptop Azure inventory, old-account end date, same-tenant yes/no, FTP reachability, dump form (one file or per table), the 17 decisions (tomorrow).
+
+## 2026-11-18 16:50
+- TRAIN 123 LANDED: INT 77873a8ea; lane ci 44329850806 green; integration ci 44333199564 green (Android/web jobs skipped by the gate: no APK artefact); deploy #363 (44336717638) success; smoke passed; health build 77873a8ea; PITR 2026-11-18T15:37:53Z; no migration.
+- FIRST LIVE RUN of the new ops-diagnose (44341474466): nothing personal/secret in the output; PostgreSQL sections and system logs work; BUT all four Log Analytics console queries fail: KQL SyntaxError at 'kind' (reserved word) -> NO migrate/worker/API console and so NO migration proof from the workflow until fixed. Run was green although four sections failed. Fix round sent to SV6 (rename column, keyword static check, failed sections make the job red, diagnostic settings category, do not echo the query). LESSON: nine review rounds never executed the KQL; a static keyword check and a live run on dev belong BEFORE landing a diagnostics change (run it from the train branch is impossible: the workflow is integration-branch only; so the first live run is the acceptance, and the old version must stay usable until then).
+- Train 124 (Android): combined-merge check PASS (docs/reviews/train124-combined-merge-2026-11-18.md); GO sent; lane ci 44341259057 running on 0433b5511. Android-only: needs no migrate console.
+- Next SERVER trains (loyalty 1.23.0 no migration; targets V0210..V0213 with migrations) need the diagnose fix landed FIRST or together (the fix can ride the loyalty train; the targets train must not go before the console works).
+
+## 2026-11-18 17:20
+- TRAIN 124 LANDED (Android: gates-2 c64e60fb + SR programmes 1f9e2fa7d): INT 0aa547b62; lane ci 44341259057 green; integration ci 44344358786 green; deploy #364 (44347162539) ran REAL (shared/rules changed) and succeeded; smoke passed; health build 0aa547b62; PITR 2026-11-18T16:32:14Z. Migrate console WAS in the deploy log: pre-flight nothing to do, validated 187, current version 0209, up to date, 0 applied. APK aron-release-signed-dev-2480 42136377 B (+156056 B vs train 122). Size gate WARNED (not failed): sr-release per-ABI +7.7..8.5 %, amo-release +9.4..10.5 % vs baseline (warn above +5 %); asked A-PROG3 why AMO grew.
+- Loyalty d18ff776d: final delta PASS -> train 125 (server, contract 1.23.0, no migration) to build on 0aa547b62.
+- ops-diagnose fix: a17b9f7f had nullif (not a KQL function) -> fixed at 531cf508; check PASS except pre-flight action lines spelled 'preflight' are dropped -> one-line round with SV6; rides train 125 if ready, else 126. The live run after it lands is the acceptance.
+- sr-targets-server 18fd2ab9b (REFUSED state, removal uuid, V0210..V0213): re-review running (wf_2116e44b-816). Contract 1.24.0 after loyalty lands. Must not land before the diagnose console works (migrations) OR the deploy-log console is accepted as proof (it showed the Flyway lines for train 124).
+- apsis profile eabd24fbb: fifth and final review of the hand reader running (wf_f4b5aa34-a0f); MySQL-restore alternative documented, not built. Owner asked for the FTP file listing (names and sizes only).
+- Device walk owed: gates (A-GATE8 writing steps), integrity, SR programmes.
+
+## 2026-11-18 18:05 UTC
+
+- **Train 125 LANDED**: INT 2c7ff3c1bd (loyalty d18ff776d, contract 1.23.0, no migration; ops-diagnose-api 9ed5ce5d). ci 44354925535 green first attempt, deploy 44357959948 (#365) green, SR smoke passed, health build matches. APK aron-release-signed-dev-2488 42,139,813 B (+3,436 B vs train 124).
+- **ops-diagnose fix ACCEPTED LIVE**: run 44362585631 on INT, window 17:15..17:50Z, green, no failed section, no query error; migrate/worker/API console queries returned rows. Migrate console: pre-flight nothing to do, flyway validated 187, current version 0209, up to date, 0 applied. This is the schema proof for train 125 (the deploy log had no migrate console this time). Open small points: activity-log section prints a blank body instead of an explicit "no rows"; unexplained "(plain) error line" rows (1 migrate, 1 API, 3 worker; text withheld by design) - to look at from a private terminal with the final account, not from the public log.
+- Small rounds checked (workflow wf_e618edcc-7f1, 2 Opus lenses each, blocking verified 3/3): gates-2 337e2e79 = production correct, ONE BLOCKING (deleted visit-commit order assertions in EveryWriterIsGatedTest) + 7 lows, sent to A-GATE8, does not land yet. SR programmes eb3b470e7 = PASS, 5 lows sent; lane answered with d762c3aa1 (INT merged + 5 lows; the edit-after-through_date fallback is new logic and needs a short check before it rides a train).
+- T-KPI3 told to merge INT 2c7ff3c1bd, contract 1.24.0, V0210..V0213, then report 'checked'; my T1 review follows. L-A13 told to merge INT and do post-landing lows.
+- Not walked on a device: everything from trains 121..125.
+
+## 2026-11-18 18:35 UTC
+
+- Owner answers: both SR parity pushes approved inside the sessions (P-SR2b at 5395d93a3, ci 44367801816 running; P-SR1b working). Old Azure ends maybe 25 Nov; DIFFERENT tenant; FTP office-only; dump listing "attached" but nothing arrived; migrate as-is first, size the final account later (D-OWNER-AZURE-MOVE-02, D-OWNER-APSIS-FTP-02). Owner will run the laptop inventory, walk the 18 steps tomorrow, answer the 17 decisions later (reminder set), portal brief in a few more days.
+- T-KPI3 at 0260c195f (contract 1.24.0, V0210..V0213): T1 review workflow wf_04fdc277-939 running.
+- L-A13 8e807fd1b (post-landing round, run 44363350651 green by its report): needs a short check, rides next server train.
+- A-PROG3 d762c3aa1: ci red only on Sr/AmoLatePolicyTest wall-clock window (00:00..00:10 Dhaka); failed job re-run once; clock pin assigned to A-GATE8 with its blocking fix.
+
+## 2026-11-18 19:35 UTC
+
+- Train 126 built (Android only): gates-2 45178efa + programmes d762c3aa1 + parity-sr-1 b08c3782; D-LEAD-TRAIN-126-01; GO to the integrator. Follow-ups after landing: A-GATE8 fixes the SR outlet-request photo claim before the gate (pre-existing) + Gradle input gaps; A-PROG3 fixes the 3-chain fallback double count; P-SR1b lows round; P-SR2b (7924c154c, 31 goldens changed, 16 conflicts resolved) merges INT again, then my review.
+- T-KPI3: confirming check of bfd2efd1d = 4 blocking (month-end anchor, RouteCalendar text, caches inside the snapshot, two stale doc lines); waiting for its next head.
+- CI note: web summary job failed twice on run 44372290509 with GitHub artifact storage 503 (egress limit); other runs passed; watch on the train run.
+
+## 2026-11-18 20:05 UTC
+
+- **Train 126 LANDED** (Android only): INT 0baf2b4dd. Lane ci 44379713186 green (19 rows, no re-run, no 503), INT ci 44382424499 (#2507) green, deploy #366 skipped by design (nothing deployable changed), health stays on build 2c7ff3c1b. APK aron-release-signed-dev-2507 42,155,997 B (+16,184 B). 13 goldens added, none modified. Size gate: 10 warnings (sr +8.0..8.8 %, amo +9.4..10.5 % vs the 6 Nov baseline; fail line +15 %); growth looks real, not a stale baseline; A-INT3 asked for a breakdown (no baseline change).
+- T-KPI3 third pass on b79247502: 3 blocking (Star last month not cut at through, unclamped anchor text, count tests assert only a sum). L-A13 8e807fd1b: 1 blocking (race latch reads server-wide pg_locks). Both sent.
+- After-landing rounds sent: A-GATE8 (SR outlet-request gate before photo claims + inputs; 7550ce14 fixture clock), A-PROG3 (3-chain fallback double count), P-SR1b (lows), P-SR2b (merge INT, then my review).
+- Not walked on a device: trains 121..126.
+
+## 2026-11-18 21:12 UTC
+
+- **Train 127 LANDED** (server, T1): INT 71941f7fc. Lane ci 44387855991 green (19 rows; every Repository gates step read: migrations 'order: 4 new migration(s)', oasdiff '0 breaking, 1.23.0 -> 1.24.0', slices up to date, Redocly valid), INT ci 44391010429 (#2516) green, deploy 44394153062 (#367) green: PITR 2026-11-18T20:49:29Z, migrate job caj-aron-dev-migrate-byiz9bk 'migrations succeeded' (console NOT in the deploy log), worker --0000247, SR smoke passed, health build 71941f7fc. APK aron-release-signed-dev-2516 42,155,413 B. e2e 383 of 383. ops-diagnose dispatched for 20:44..21:10Z to read the migrate console (0209 -> 0213).
+- Train 128 (Android) built: gates-2 b8bc2a70 + programmes d6ab7faef + parity-sr-1 abe7415d; D-LEAD-TRAIN-128-01.
+- P-SR2b ed947557c reviewed: 3 blocking (stale Slide pop-up state, Back discards QC without asking, golden without its dialog); fixed locally, holding for train 128.
+- L-A13 690a43fb6 PASS; rides the next server train after merging INT. T-KPI3 lows round local (b611dd910).
+- A-INT3 size reductions 026037794: only ~45 KB per app; sr +7.3 %, amo +8.6 %; owner decision 18 (reset baseline or keep the warning). The OkHttp public-suffix asset drop needs a short check before it lands.
+- Owner list: 17 decisions + item 18; laptop inventory; dump listing (attachment did not arrive); device walk tomorrow; portal brief.
+
+## 2026-11-18 21:25 UTC
+
+- **Train 127 migration proof** (ops-diagnose run 44398163195, window 20:44..21:10Z, green, no failed section): migrate execution caj-aron-dev-migrate-byiz9bk: pre-flight nothing to do (V0191, V0199 not pending), flyway validated 191, current version 0209, migrating to 0210, 0211, 0212, 0213, 'applied 4, now at 0213', about 2.6 s. PostgreSQL log in the window: 0 ERROR/FATAL, no lock waits, no cancelled statements. API: 0 ERROR/WARN rows; two ProbeFailed warnings at 21:01:54 and 21:01:59 while the new revision started, ready at 21:02:10. Worker: revision --0000247 running, 1 replica; ONE WARN row from logger aron.main at 20:50:51 (text withheld by design, cause unknown); KEDA ScaledObjectCheckFailed warnings during the roll. Plain 'error line' rows at each container start (1 migrate, 1 API, 4 worker): unexplained, same pattern as on train 125; to read from a private terminal.
+- Train 128 (Android) with the integrator: lane/lead-train128 68b105cfcd.
+
+## 2026-11-18 21:40 UTC
+
+- **Train 128 LANDED** (Android only): INT 664eb9161. Lane ci 44398259383 green (19 rows, no re-run; e2e 382 passed, 1 FLAKY, name being read), INT ci 44400812349 (#2523) green, deploy #368 skipped by design, health stays on 71941f7fc. APK aron-release-signed-dev-2523 42,156,877 B (+1,464 B). Goldens: 3 modified, 1 added as expected. Size gate: same 10 warnings (sr +8.0..8.8 %, amo +9.4..10.6 %). The five gate test classes could not be confirmed by name in the CI log (tasks executed, build successful): A-GATE8 asked to print a per-class summary.
+- After-landing: A-PROG3 starts the target/KPI/Star screens in slices; P-SR2b merges INT and pushes its three fixes, then re-review; A-GATE8 small round (sweep blind spots, summary line); P-SR1b done, idle.
+- CI gate flaw found via T-KPI3: lane migrations base = last green run of the branch, never moves; contract steps skipped behind it. Fix assigned to INFRA1 (lane/ci-migrations-base, D-CI-MIGRATIONS-BASE-01), T1 check by the lead before landing.
+- Next server train: T-KPI3 372acbd58 (lows) + L-A13 (after its merge round), both need a short check.
+
+## 2026-11-24 18:55 UTC
+
+- **Stall 18 Nov 21:40 to 24 Nov 18:00 UTC: weekly usage limit.** The allowance that reset on 17 Nov was spent in about 28 hours (eight lanes in parallel plus large checker workflows). Nothing was lost on origin; unpushed local lane commits may be gone if containers were replaced (P-SR2b 7b361e54, 5535f6fa; A-PROG3 c67e47548, f9ee09dea): lanes told to check and redo.
+- **Pacing rule from now (D-LEAD-PACE-03, lead's own):** at most THREE lanes working at once; one train per day unless a blocking fix needs more; checker workflows sized to the diff (one lens + refuters for small rounds; full panels only for T1 code); the two-hourly check stays silent and cheap. Review the rule when a get_session read shows the week more than half unused at mid-week.
+- Wave 1 (running): P-SR2b (push the three review fixes after merging INT), A-PROG3 (slice 1 of target/KPI/Star/campaign screens), INFRA1 (state of the CI migrations-base fix; readiness note for the new Azure account, no Azure access).
+- Wave 2 (after wave 1 reports): T-KPI3 372acbd58 short check + dash-perf measurement fix; L-A13 merge round; A-GATE8 small round; A-INT3 026037794 short check. Then one server train and one Android train.
+- P-SR1b shows "needs input: confirm push of 6e5ace77 despite the lead's do-not-push": left as is; the lead's instruction stands until the next Android train is planned.
+- Owner rows open: old Azure account end stated as "maybe 25 November" (tomorrow), laptop inventory not received, dump listing not received, 17 decisions + item 18, device walk, portal brief. Reminder delivered today (it was due 19 Nov and sat in the queue during the stall).
+
+## 2026-11-25 03:45 UTC
+
+- **Train 129 handed to the integrator** (GO sent 03:40): lane/lead-train129 a47b861f2e = INT 664eb9161 + lead docs + lane/ci-migrations-base 39ee78df5 + lane/android-parity-sr-2 9b9546a96. No server, db, contract or web change. Verify on landing: pushed sha, integration CI per job, deploy skipped or unchanged, APK name and size.
+- **Programmes lane NOT in train 129** (D-LEAD-TRAIN-129-02): SrApp.kt conflict with the parity lane's hook screens. A-PROG3 (session_014mnioMCDLry9MUsj6oF3Ka) retired with a handover at 1d9058a3f (code a9be020c0, final recheck passed). Successor **A-PROG4 = session_014mnioQKRmjp7FThuksVkoC**: waits for my "train 129 landed" message, then merges INT, resolves the conflict (real screens replace hooks), takes three small lows; that merge is reviewed before the next Android train; then screens 21 and 50.
+- **T-KPI3** (session_014mnioQ69orMsmNhwJntrJC) restarted 03:00: merge INT, dash-perf measurement fix, category_code on KPI by_pack (additive contract), answers on negative achieved and the Star SKU list. No report yet.
+- **INFRA1**: told to stay idle until the landing; follow-up lows after it (empty-list guard in the loop; lint only files absent from every base).
+- **Reviewer workflows:** agents that ran shell experiments stalled on approvals three times. Reviewers are now read-only (git show/diff, Grep, Read); the lead runs experiments itself from a script file in the scratchpad.
+- Active lanes now: T-KPI3, A-PROG4 (waiting), integrator. Wave 2 still to start: L-A13 merge round, A-GATE8 small round, A-INT3 026037794 short check.
+- Owner: no message since 18 Nov. Open: old Azure account (stated end 25 Nov), laptop inventory, dump listing, decisions 1 to 19 (19 = one decimal vs whole numbers for stick SKUs), device walk, portal brief.
+
+## 2026-11-25 04:10 UTC
+
+- **Train 129 LANDED**: INT 2d64ac3f87 (one push, fast-forward of a47b861f2e + train row). Integration CI 45540278299: 18 of 18 jobs green (lead's own read of the jobs API), e2e 383 passed, 0 flaky. Deploy #369 (run 45542056072) ran for real (unexpected: no server change; the integrator guesses the ci.yml change made every area run) and succeeded: 0 migrations, worker 0 restarts, SR slice smoke passed. Health read by the lead at 04:07: ok, build 2d64ac3f87. APK aron-release-signed-dev-2540 42,200,310 B (+0.10 % on train 128).
+- **Lead's miss:** the train branch had no lane CI run before the GO (two quick pushes to lane/lead-train129; no run on a47b861f2e). The integration run was the first proof. From now on the GO message names the lane CI run of the train head, or says explicitly that none is required.
+- Not verified: migrate and start-up consoles (not in the log), the size gate warning table, anything on a device.
+- Told after the landing: A-PROG4 (round 1: merge, SrApp.kt conflict, three lows), T-KPI3 (merge, test lows, dash-perf evidence attachment; T1 passed at 780820b1a, short confirming pass on the final diff), INFRA1 (follow-up: empty-list guard, lint only files absent from every base).
+- Next trains: server train = T-KPI3 (contract 1.25.0) + L-A13 merge round (not yet restarted) + INFRA1 follow-up; Android train = A-PROG4 round 1 (+ A-GATE8 small round, A-INT3 size commit when checked).
+
+## 2026-11-25 06:10 UTC
+
+- **Train 130 LANDED**: INT 218d11f6bc (fast-forward of c594bb029b + row). Lane CI of the train head 45548479428 18/18 (read by the lead before the GO); integration CI 45553394669 green (web and infra jobs skipped by the filter); deploy #370 ran and succeeded (0 migrations, worker 0 restarts, SR smoke passed); health read by the lead: build 218d11f6bc. APK aron-release-signed-dev-2547 42,259,381 B (+0.14 %).
+- **Size gate: 10 warnings, no failure.** sr-release +10.0 to +11.0 % per ABI (universal +6.4 %), amo-release +9.5 to +10.6 %, tso within 0.5 %. Warn is +5 %, fail +15 %: SR has about 4 points of room. A-INT3's reduction commit 026037794 (about 45 KB per app) is unchecked and not landed; owner item 18 (baseline) open.
+- Not verified: migrate and start-up consoles, test names, any device.
+- **Train 131** (server) being built: T-KPI3 3684b63db + CI follow-up 2a013a5b8.
+- A-PROG4 told to push its local round (screen 21 with parity look, screen 50 record, KPI lows) after merging INT.
+
+## 2026-11-25 07:35 UTC
+
+- **Train 131 LANDED**: INT 2767ef1eaa (fast-forward of 06aa916abc + row). Lane CI of the train head 45557920686 18/18; integration CI 45563267780 18/18 (lead's read); oasdiff "0 breaking change(s) ... 1.24.0 -> 1.25.0"; deploy #371 succeeded (0 migrations, worker 0 restarts, SR smoke passed); health read by the lead: build 2767ef1eaa. APK aron-release-signed-dev-2552 42,259,607 B. Not observable: a live KPI by_pack entry with category_code (the smoke does not print it); migrate and start-up consoles.
+- **Train 132** (Android) being built: programmes e7307cd8c (screen 21 passed at 6b0fdc2e0). A-PROG4 (session_014mnioQKRmjp7FThuksVkoC) retired with a handover; a successor is needed only for new programme work (phone use of category_code, Star today line once the server sends the SKU list).
+- Server follow-ups for T-KPI3 or a successor: campaign achievement over ALL campaign SKUs when the list is cut + a per-outlet cut flag; Star SKU list in the bundle; then the phone uses category_code.
+- Waiting: A-INT3 guard round on the APK size commit. Not restarted: L-A13 (loyalty merge round), A-GATE8 (small round).
+- Owner questions open (no owner message since 18 Nov): 1 to 18 as before; 19 one decimal vs whole numbers for stick SKUs; 20 multi-month selection on the target screen; 21 campaign STD per category vs one cross-category number. Plus the old Azure account (stated end 25 Nov; still serving deploys at 07:27 UTC today), laptop inventory, dump listing, device walk, portal brief.
+
+## 2026-11-25 08:15 UTC
+
+- **GO for train 132** sent: lane/lead-train132 7d12b16300 (lane CI 45568535116, 18/18 read by the lead). Android only.
+- **T-KPI3 retired** with a handover at 43606d20d (code aba1b10ec, contract 1.26.0; T1: campaign figures and contract PASS, one blocking test item on the Star STD + lows, docs/reviews/sr-targets-server-2026-11-18.md). Successor **T-KPI4 = session_014mnioN3zGmESJS59jfdbfn** on lane/sr-targets-server: round 1 = the Star STD test, SKU list cleaning and enum validation, campaign flag tests.
+- Active lanes: T-KPI4, A-INT3 (guard round, no report yet), integrator. Idle with passed work: none. Retired today: A-PROG3, A-PROG4, T-KPI3.
+- Next: verify train 132; T1 confirm T-KPI4's round, then a server train (contract 1.26.0); then a programmes successor to use category_code, the per-outlet cut flag and the Star SKU list on the phone.
+
+## 2026-11-25 08:25 UTC
+
+- **Train 132 LANDED**: INT 3b9f6e6883 (fast-forward of 7d12b16300 + row). Lane CI 45568535116 18/18; integration CI 45574176330 green with non-Android jobs skipped by the filter (lead's read); deploy #372 skipped by design (live build stays 2767ef1eaa). APK aron-release-signed-dev-2558 42,277,015 B (+0.04 %). Size gate: 10 warnings, no failure; sr-release armeabi-v7a +11.5 % (highest), arm64-v8a +10.6 %; amo about +10 %; tso -0.5 %.
+- Four trains today (129 to 132). On the integration branch now: CI migration gate (every merge-base), SR parity fixes, SR programme screens (SKU target, Home STD, KPI dashboard, brand-wise KPI, Lifting Star, outlet target page and pop-up), KPI by_pack category_code (contract 1.25.0).
+- Not verified for any of them: a device; migrate/start-up consoles; a live by_pack entry.
+
+## 2026-11-25 10:20 UTC
+
+- **Train 133 LANDED**: INT da7fd7b1f5 (fast-forward of 2efcbb9bf3 + row). Lane CI 45580513429 18/18; integration CI 45587315871 green (lead's read); oasdiff "0 breaking change(s) ... 1.25.0 -> 1.26.0"; deploy #373 succeeded (no migration files, worker 0 restarts, SR smoke passed); health read by the lead: build da7fd7b1f5. APK aron-release-signed-dev-2564 42,277,070 B. Not observable live: the new campaign figures, the per-outlet flag and the RouteStar fields (lane tests only).
+- **Train 134** (Android + CI gate) being built: size lane f30ce2d2a.
+- T-KPI4 told it may push its local round 596e3ecbc after merging INT (tests, log text, contract wording); short check, then it rides the next server train.
+- Next lane to start: programmes successor (phone uses category_code, the per-outlet cut flag, complete campaign achievement, Star SKU list for "today on this phone").
+- 10:25 UTC: train 134 branch lane/lead-train134 0a03c0af61 pushed (lane CI pending; GO check scheduled 10:59). **A-PROG5 = session_014mnioLoU8DBxKWHJjJov1b** started on lane/android-sr-programmes: slice 1 KPI uses category_code; slice 2 outlet target uses the per-outlet flag and the complete achievement; slice 3 Lifting Star "today on this phone". One slice per push, review between slices. Active lanes: T-KPI4, A-PROG5, integrator. A-SIZE1 idle until train 134 lands.
+
+## 2026-11-25 11:15 UTC
+
+- **Train 134 LANDED**: INT e56764a5c3 (fast-forward of 0a03c0af61 + row). Lane CI 45593725977 18/18; integration CI 45598409642 all green (lead's read); both new gate steps ran on both runs ("okhttp public-suffix scan: clean (581 files)", "self-test ok"); deploy #374 skipped by design (live build stays da7fd7b1f5, train 133). APK aron-release-signed-dev-2570 42,047,128 B (229,942 B smaller, -0.54 %). Size gate: sr arm64-v8a +9.8 %, armeabi-v7a +10.6 %; amo +8.6 to +9.6 %; tso about -1.3 %. Baseline untouched; owner item 18 still open.
+- Six trains today (129 to 134). Not verified for any: a device; identical rendering of the minified icons beyond the numeric path comparison and the screenshot job's verdict; the asset's absence inside the CI-built APKs (lane's local listing only).
+- A-PROG5: slice 1 passed at 0cf576b41a (rides the next Android train with slice 2); slice 2 being built. T-KPI4: c59291c01 passed, rides the next server train. A-SIZE1: done, idle.
+
+## 2026-11-25 12:20 UTC
+
+- **Train 135 LANDED**: INT 5d4e76b179 (fast-forward of becf6c0a7a + row). Lane CI 45605234246 18/18 with ONE flaky e2e test (382 passed, 1 flaky; a Haiku reader is identifying it; the train changes no web file); integration CI 45610153982 green, non-Android jobs skipped by the filter (lead's read); deploy #375 skipped by design (live build da7fd7b1f5, train 133). APK aron-release-signed-dev-2578 42,051,497 B. Size gate sr arm64-v8a +9.9 %, armeabi-v7a +10.7 %.
+- Seven trains today (129 to 135).
+- T-KPI4: 4aee68ef54 passed T1 (contract 1.27.0); told to push its three follow-ups (2e6053443) so train 136 carries one head; short confirming pass, then train 136 (server).
+- A-PROG5: slice 3 (Lifting Star today line) sent back with two blocking wiring items (route-less memos on every route's Star; category map from active SKUs only); rides the next Android train after the recheck.
+
+## 2026-11-25 13:10 UTC
+- Train 136 LANDED: INT 382c729a08 (Android only, Lifting Star today line). Integration run 45617240748 green, deploy 45619784383 skipped by design, live build stays da7fd7b1f5. APK aron-release-signed-dev-2582 42,056,037 B (+4,540 B on train 135). Nothing walked on a device.
+- Train 137 being built: INT + docs + lane/sr-targets-server 9ee153683c (contract 1.27.0, 0 migrations). Wait for its lane CI, then GO.
+- Agreed with T-KPI4, not built: memo kind and lines must agree, quarantine on mismatch (T1 review before landing). Dash-drill 30 s vs 60 s: lane reports evidence first.
+- A-PROG5 may push its held round (9be601ff9 local) now that 136 has landed.
+
+## 2026-11-25 14:36 UTC
+- Train 137 LANDED and DEPLOYED: INT 5f4efb7ee1, integration run 45627670190 green (383 e2e, 0 flaky), deploy 45630824536 real, SR slice smoke passed, live build 5f4efb7ee1 (lead's own health read). Contract 1.27.0 live. Not verified: migrate and start-up consoles (not in the log); the 1.27.0 members in a live response.
+- Programmes lane: 355bfe83d8 PASS (review file); round 3 local 93f0ed57 (dash / lower bound, short-count note); told to merge INT, consume 1.27.0 flags, push once. Next Android train = that head after review.
+- Targets server lane: released to push web commits (dash-drill test anchored on the page's own 30 s interval, copy "every 30 seconds" en+bn) then the zero_sale pair (6e508d489, 358a677f8) for T1 review. Web-only train from sha W; zero_sale lands only after the lead's checker pass.
+
+## 2026-11-25 15:25 UTC
+- Programmes lane ec48c3684d PASS (f2a9669dd8 failed on a cached 1.26.0 bundle shape; fixed). Next Android train (139) = INT after 138 + docs + ec48c3684d.
+- Train 138 (lane/lead-train138 24b10ffbaa: dash-drill + 30 s copy + zero_sale rule) in lane CI; GO when green. Targets server lane holds 740ee423c locally (lows; discard-only finding pinned by a test).
+- Lesson: fetch the lane branch with the explicit refspec BEFORE every checker workflow and pin the full sha in the prompt.
+
+## 2026-11-25 16:00 UTC
+- Train 138 LANDED and DEPLOYED: INT 6cee5275a2, integration run 45644189128 green (383 e2e, 0 flaky), deploy 45646532945 real, smoke passed and its sale was accepted (not held by the new kind rule), live build 6cee5275a2 (lead's own read). Not verified: migrate/start-up consoles; the 30 s note on a screen; stored rows on dev against the kind rule (count query prepared, not run).
+- Lanes released: targets server pushes 740ee423c (lows); programmes pushes lows + per-route reading (accepted) + device-walk list. Train 139 (Android) after the lead's review of the programmes delta on ec48c3684d.
+
+## 2026-11-25 16:48 UTC
+- Train 139 (lane/lead-train139 3707212bb9 = INT 6cee5275a2 + docs + programmes b38ea3405e, Android only): lane CI 45652195725 18/18 green, GO sent.
+- Next: server train 140 = INT after 139 + docs + lane/sr-targets-server 3705b9ac6e (detail text only, PASS). After 140 both lanes have nothing open: T-KPI4 handover written; A-PROG5 writing its handover.
+- Owed to the owner in the evening report: device-walk list docs/status/sr-programmes-device-walk.md (on INT after train 139).
+
+## 2026-11-25 17:00 UTC
+- Train 139 LANDED: INT a6d449ab6f (Android only), integration run 45657587039 green, deploy skipped by design, live build stays 6cee5275a2. APK aron-release-signed-dev-2598 42,059,297 B. Size gate: sr +9.9..+10.9 % (universal +6.3 %), amo +8.6..+9.6 % (universal +5.3 %), tso -0.7..-1.4 %; warnings only (owner item 18 open). Device-walk list on INT: docs/status/sr-programmes-device-walk.md. Nothing walked on a device.
+- Train 140 being built (server, targets lane 3705b9ac6e).

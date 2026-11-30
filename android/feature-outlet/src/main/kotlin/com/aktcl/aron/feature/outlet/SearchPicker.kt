@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronTokens
+import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.aron.AronField
 
@@ -66,6 +68,8 @@ fun filterPickItems(items: List<PickItem>, query: String): List<PickItem> {
 fun SearchPickerField(
     title: String, searchHint: String, items: List<PickItem>, selected: PickItem?, onPick: (PickItem) -> Unit, tag: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, emptyText: String? = null, isError: Boolean = false,
+    /** The manual's round status marker before a chosen outlet (screenshots 43, 44); its colour only repeats what the label already says. */
+    leadingDot: Color? = null,
 ) {
     val look = LocalAronLook.current
     var open by rememberSaveable(tag) { mutableStateOf(false) }
@@ -84,6 +88,9 @@ fun SearchPickerField(
                 .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M).testTag(SearchPickerTags.field(tag)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (leadingDot != null) {
+                Box(Modifier.padding(end = 10.dp).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(leadingDot))
+            }
             Text(
                 selected?.label ?: title, Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyLarge, color = if (selected != null) look.ink else look.inkMuted,
@@ -97,36 +104,44 @@ fun SearchPickerField(
 
 @Composable
 private fun PickerDialog(title: String, searchHint: String, items: List<PickItem>, emptyText: String?, onDismiss: () -> Unit, onPick: (PickItem) -> Unit) {
-    val look = LocalAronLook.current
     var query by rememberSaveable { mutableStateOf("") }
-    val shown = remember(items, query) { filterPickItems(items, query) }
     val clear = stringResource(R.string.out_pick_clear)
     val none = emptyText ?: stringResource(R.string.out_pick_none) // read outside the dialog window (its context may not carry the app language)
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFFEBE5F0)).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = look.ink)
-            AronField(
-                query, { query = it }, searchHint, Modifier.fillMaxWidth(), fieldModifier = Modifier.testTag(SearchPickerTags.DIALOG_SEARCH),
-                trailing = if (query.isNotEmpty()) ({
-                    Box(Modifier.clickable(role = Role.Button) { query = "" }.semantics { contentDescription = clear }.testTag(SearchPickerTags.DIALOG_CLEAR).padding(8.dp)) {
-                        Icon(AronIcons.Close, contentDescription = null, tint = look.inkMuted)
-                    }
-                }) else null,
-            )
-            if (shown.isEmpty()) {
-                Text(none, style = MaterialTheme.typography.bodyMedium, color = look.inkMuted, modifier = Modifier.padding(vertical = AronTokens.Space.M))
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().testTag(SearchPickerTags.DIALOG_LIST)) {
-                    items(shown, key = { it.key }) { it0 ->
-                        Text(
-                            it0.label,
-                            Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clickable(role = Role.Button) { onPick(it0) }.padding(vertical = 12.dp, horizontal = 4.dp).testTag(SearchPickerTags.item(it0.key)),
-                            style = MaterialTheme.typography.bodyLarge, color = look.ink,
-                        )
-                    }
+    Dialog(onDismissRequest = onDismiss) { PickerSheet(title, searchHint, items, query, { query = it }, none, clear, onPick) }
+}
+
+/**
+ * The inside of the picker's dialog (manual 43): the title, the search box with its clear cross, and the list (or [none]). Stateless, so the golden can record it without a
+ * dialog window (a focused text field in a window keeps the test clock from idling); the dialog above only holds [query].
+ */
+@Composable
+fun PickerSheet(title: String, searchHint: String, items: List<PickItem>, query: String, onQuery: (String) -> Unit, none: String, clear: String, onPick: (PickItem) -> Unit) {
+    val look = LocalAronLook.current
+    val colors = com.aktcl.aron.core.ui.LocalAronColors.current
+    val shown = remember(items, query) { filterPickItems(items, query) }
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(28.dp)).background(if (colors.sunlight) colors.surfaceSolid else AronLook.LavenderPanel).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, color = look.ink)
+        AronField(
+            query, onQuery, searchHint, Modifier.fillMaxWidth(), fieldModifier = Modifier.testTag(SearchPickerTags.DIALOG_SEARCH),
+            trailing = if (query.isNotEmpty()) ({
+                Box(Modifier.clickable(role = Role.Button) { onQuery("") }.semantics { contentDescription = clear }.testTag(SearchPickerTags.DIALOG_CLEAR).padding(8.dp)) {
+                    Icon(AronIcons.Close, contentDescription = null, tint = look.inkMuted)
+                }
+            }) else null,
+        )
+        if (shown.isEmpty()) {
+            Text(none, style = MaterialTheme.typography.bodyMedium, color = look.inkMuted, modifier = Modifier.padding(vertical = AronTokens.Space.M))
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().testTag(SearchPickerTags.DIALOG_LIST)) {
+                items(shown, key = { it.key }) { it0 ->
+                    Text(
+                        it0.label,
+                        Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clickable(role = Role.Button) { onPick(it0) }.padding(vertical = 12.dp, horizontal = 4.dp).testTag(SearchPickerTags.item(it0.key)),
+                        style = MaterialTheme.typography.bodyLarge, color = look.ink,
+                    )
                 }
             }
         }

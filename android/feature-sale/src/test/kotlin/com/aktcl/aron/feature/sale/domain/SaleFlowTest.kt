@@ -95,6 +95,65 @@ class SaleFlowTest {
         assertThrows(IllegalStateException::class.java) { kotlinx.coroutines.runBlocking { f.setQuantity(100, 6, QtyUnit.STICK) } }
     }
 
+    /**
+     * D-AGATE-22 (item 3): a Save that landed in Room while its coroutine was cancelled before the screen state was set; the call is closed in between. The retry finds the memo
+     * in Room by the draft's own memo UUID and returns it (no second memo, no "nothing was saved").
+     */
+    @Test fun aRetryAfterACancelledSaveReturnsTheStoredMemoEvenWhenTheCallWasClosedInBetween() = runTest {
+        val store = MemStore(); val v = visit()
+        var closed = false
+        val f = SaleFlow(store, { _, _ -> Fx.catalog.values.toList() }, committer(), isCallClosed = { closed })
+        f.start(v); f.setQuantity(100, 5, QtyUnit.STICK)
+        val s = f.state.value
+        val landed = committer().commit(s.draft!!, s.catalog, null, emptyMap()) // the Save reached Room; the flow never heard of it
+        assertEquals(1, seq)
+        closed = true // the phone (or the rep) closed the call in the gap
+        val again = f.commit()
+        assertEquals(landed.memoUuid, again.memoUuid); assertEquals(landed.memoNo, again.memoNo)
+        assertEquals("no second memo was written", 1, seq)
+        assertNull("the draft is gone", store.load(v.visitUuid))
+        assertEquals(again, f.state.value.committed)
+    }
+
+    /** D-AGATE-25 (lead low 7): the stored memo comes back, and when the draft was changed after the unheard Save the state SAYS the later changes were not saved. */
+    @Test fun aReplayAfterAnUnheardSaveSaysWhenTheDraftWasChangedMeanwhile() = runTest {
+        val store = MemStore(); val v = visit()
+        val changed = flow(store); changed.start(v); changed.setQuantity(100, 5, QtyUnit.STICK)
+        val s = changed.state.value
+        val landed = committer().commit(s.draft!!, s.catalog, null, emptyMap()) // the Save reached Room; the flow never heard of it
+        changed.setQuantity(100, 6, QtyUnit.STICK) // the rep kept editing
+        val back = changed.commit()
+        assertEquals(landed.memoNo, back.memoNo)
+        assertEquals(true, changed.state.value.laterChangesNotSaved)
+        // the same replay with the draft as it was: nothing to say
+        val store2 = MemStore(); val v2 = visit()
+        val same = flow(store2); same.start(v2); same.setQuantity(100, 5, QtyUnit.STICK)
+        val s2 = same.state.value
+        committer().commit(s2.draft!!, s2.catalog, null, emptyMap())
+        same.commit()
+        assertEquals(false, same.state.value.laterChangesNotSaved)
+    }
+
+    /** D-AGATE-26: the replay notice compares LINES: two SKUs at the same price with their quantities swapped leave both totals as they were, and the later change is still said not to be saved. */
+    @Test fun aReplayWithSwappedQuantitiesAndEqualTotalsStillSaysTheChangeWasNotSaved() = runTest {
+        val a = Fx.maxr.copy(drp = null); val b = Fx.maxr.copy(skuId = 107, code = "MAXR10B", name = "MaxR B", drp = null)
+        val custom = listOf(a, b).associateBy { it.skuId }
+        val store = MemStore()
+        val u = ClientIds.newUuid(); val (vis, fx) = Fx.visit(u)
+        val repo = CaptureRepository(db) { "2026-10-05T04:36:00.000Z" }
+        repo.recordVisitOpen(vis, fx); Fx.seedStock(repo, catalog = custom)
+        val v = SaleVisit(u, 50001, 10231, Fx.DATE, "outlet")
+        val f = SaleFlow(store, { _, _ -> custom.values.toList() }, committer())
+        f.start(v); f.setQuantity(100, 5, QtyUnit.STICK); f.setQuantity(107, 3, QtyUnit.STICK)
+        val s = f.state.value
+        val landed = committer().commit(s.draft!!, s.catalog, null, emptyMap()) // stored: 5 of A, 3 of B; the flow never heard of it
+        f.setQuantity(100, 3, QtyUnit.STICK); f.setQuantity(107, 5, QtyUnit.STICK) // the rep swapped them
+        assertEquals("the totals are the same", landed.netMtk, f.state.value.review!!.totals.netMtk)
+        val back = f.commit()
+        assertEquals(landed.memoNo, back.memoNo)
+        assertEquals("the lines differ although the totals do not", true, f.state.value.laterChangesNotSaved)
+    }
+
     @Test fun aBlockedVisitCannotSellAndNothingIsCreated() = runTest {
         val store = MemStore(); val f = flow(store)
         assertThrows(IllegalStateException::class.java) { kotlinx.coroutines.runBlocking { f.start(visit().copy(canSell = false)) } }

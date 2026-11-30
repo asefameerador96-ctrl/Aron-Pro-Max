@@ -3754,6 +3754,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/route-kpi-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One route's KPI targets of a month (memo target and allocated KPI per brand, and the month row). */
+        get: operations["listRouteKpiTargets"];
+        /**
+         * Validate (dry_run) or commit KPI targets (brand memo targets and allocated KPI, month allocation and CPR), upsert by route, brand and month.
+         * @description Same guarantees as `putRouteTargets`: `dry_run: true` validates and writes nothing; `dry_run: false` needs `change_reason`, commits all rows or none, is idempotent by `batch_uuid` (same content replays, other content or user is 409; the idempotency record is shared with the route target upload) and never rewrites a past Dhaka month. A member left OUT of a row keeps the stored value (`kpi_alloc_mtk` of a brand row, `cpr_target_bp` and `cpr_alloc_mtk` of a month row; a new row gets 0 or null); an explicit null clears a CPR value. A `campaign_sku_rows` row needs its campaign row (outlet, programme and month) in the same batch or already stored, else `campaign_row_missing`. Errors point at `body.brand_rows/<i>/<member>` or `body.month_rows/<i>/<member>`. Money is integer milli-taka; CPR target is basis points. The volume target stays in `putRouteTargets`. Audited as entity `route_kpi_target`.
+         */
+        put: operations["putRouteKpiTargets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/devices/{device_id}/replace": {
         parameters: {
             query?: never;
@@ -4190,6 +4211,50 @@ export interface paths {
          * @description Permission module `loyalty`, `w` grant (SUPERADMIN, or ADMIN with `w`). A repeat of a `batch_uuid` returns the first counts; the same `batch_uuid` with different rows is `409` (1.13.0). A `tier_code` must be one of the current version's tiers when it has any; an outlet that does not exist is `400` (the writers hold no geography scope; WM, DMO and TSO cannot write). An enrolment never overlaps another of the same programme and outlet (`409`); an ended programme takes no new enrolments (`409`).
          */
         put: operations["putProgrammeEnrolments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/programmes/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bulk points adjustment by file, with a dry-run preview, then the apply (idempotent by batch_uuid, all-or-nothing).
+         * @description From 1.23.0. Same permission, scope and rules as `postProgrammeAdjustment`, for up to 20,000 rows `{outlet_id, points, expires_on?}` (an outlet at most once per file). With `dry_run: true` the file is validated and the answer reports `valid`, the totals and the row errors (`errors[]`: row index, column, code; the first 200, with `error_count` and `errors_truncated` beyond) and nothing is written (no ledger row, no audit row). With `dry_run: false` the same checks run and any error refuses the whole file (`400`, or `403` when only the scope is wrong, with the pointer of the first bad row); otherwise every row is posted in one transaction under `source_id` `<batch_uuid>:<row index>` with ONE audit row for the batch. A repeat of a posted `batch_uuid` with the same rows is `200` with `replayed` true and `posted` 0; the same `batch_uuid` with other rows is `409`. An ended or draft programme takes no new batch (`409`). Debit rows are checked against the balance as on the single post (`allow_overdraw` at batch level; the dry run reports `would_overdraw` with the balance; an apply refuses the whole file with `409`). Only the outlets of DEBIT rows are locked (one statement, in sorted order; `allow_overdraw` or not); a file may carry at most 2,000 debit rows (`400`, pointer `body.rows`, error code `too_many_debit_rows`, already at the dry run: split the file; credit rows are neither locked nor counted). The audit row of a batch lists the rows that went below zero (`overdrawn`: row, outlet_id, balance_before; at most 200) beside `overdrawn_rows`. When the database has no free lock slots the apply is `503` `ERR_SERVICE_UNAVAILABLE` and nothing is written. A replay is judged on the stored rows only.
+         */
+        put: operations["putProgrammeAdjustments"];
+        /**
+         * Load or correct the points of one outlet in a programme (one signed ledger row, reason required).
+         * @description From 1.23.0. Permission module `loyalty`, `w` grant (SUPERADMIN, or ADMIN with `w`); every other role is `403`. Writes ONE `adjustment` row of the append-only points ledger: a signed non-zero `points` (a credit, or a debit with a negative sign), the optional `expires_on` (not before today's Dhaka business date; an expiring credit is lapsed by the ledger job) and a required `reason`, together with a hash-chained audit row in the same transaction. The business date is today (Dhaka). No earning rule is applied: the amount is what the admin enters. IDEMPOTENT by `request_uuid` (the ledger's `source_id`): a repeat of the same request is `200` with the stored row and adds nothing; the same `request_uuid` with another outlet, amount or expiry is `409`. A repeat is answered even after the programme has ended (the scope is judged first, the state after). Scope, server side: the programme must be in the caller's reach (else `404`) and the outlet must exist (`400`) and lie in the programme's scope (the current version's wing, division, territory, zone or route nodes; a programme with none covers every outlet) and the caller's reach, else `403` with pointer `body.outlet_id`. Only an `active` programme takes points (`409` `ERR_REQUEST_STATE`; a draft or an ended one does not). A DEBIT that would take the outlet's balance below zero is `409` `ERR_CONFLICT` (error code `would_overdraw`, the current `balance_points` in the problem body) unless the request carries `allow_overdraw: true`. The reason is plain text, stored in the audit row only. An outlet with no CURRENT enrolment in the programme (every kind, a campaign programme included) is `400` `not_enrolled`, because the bundle shows a balance only for an enrolled outlet; this is the lead's ruling and the owner may change it; a debit carries no `expires_on` (`400` `debit_has_no_expiry`). A genuine resend of a `request_uuid` is answered before the scope is judged; the same uuid used as a `batch_uuid` is `409`. EVERY debit (a guarded one and one with `allow_overdraw`, single or bulk) takes the ledger job's per-outlet lock and reads the balance in one statement under it, so two concurrent ADMIN debits and a ledger-job pass are serialised: they cannot both pass the guard, and the `overdraw` flag and `balance_before` are decided under the lock; a phone redemption arriving at the same instant is NOT serialised with it (redemptions are field facts and are never refused): the ledger job's next pass and the `overdrawn` flag of the bundle show the result. A credit takes no lock. A debit that goes below zero with `allow_overdraw` is flagged `overdraw` on the ledger row and recorded (`allow_overdraw`, `balance_before`) in the audit row. A token of an ADMIN without the `modules` claim is refused (`403`) here.
+         */
+        post: operations["postProgrammeAdjustment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/programmes/{id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The points ledger of a programme (newest first), with the reason of each portal adjustment.
+         * @description From 1.23.0. Ledger rows are outlet data, cut to the caller's server-side reach exactly as `listProgrammeEnrolments`: SUPERADMIN, ADMIN with the `r` grant and NATIONAL read all; WM, DMO and TSO see the rows of the outlets of their zones and routes; a BRAND user is refused `403`. A programme outside the caller's reach is `404`. Optional filters `outlet_id` and `source_type`. `reason` is set on `adjustment` rows only (from their audit row).
+         */
+        get: operations["listProgrammeLedger"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -6634,6 +6699,18 @@ export interface components {
                 rows: number;
             }[];
         };
+        BundleGeoName: {
+            id: components["schemas"]["Id"];
+            code: string;
+            name: string;
+            name_bn: string | null;
+        };
+        BundleGeography: {
+            wing: components["schemas"]["BundleGeoName"];
+            division: components["schemas"]["BundleGeoName"];
+            territory: components["schemas"]["BundleGeoName"];
+            zone: components["schemas"]["BundleGeoName"];
+        };
         BundleUser: {
             user_id: components["schemas"]["Id"];
             username: components["schemas"]["Username"];
@@ -6648,6 +6725,8 @@ export interface components {
             zone_id?: number | null;
             /** Format: int64 */
             territory_id?: number | null;
+            /** @description From 1.22.0, additive. The names (English and Bangla) of the user's OWN zone, territory, division and wing, once per bundle (not per outlet row), derived server-side from the user's home zone (or the zone of the first route when there is none); null when the user has no zone. The Astha shop-wise card shows them. */
+            geography?: components["schemas"]["BundleGeography"] | null;
             /** @description Policy versions the user accepted (F-SYS-075), earliest acceptance per version. The phone seeds its consent flag from it and does not show the notice again. */
             consents?: {
                 /** @enum {string} */
@@ -6786,7 +6865,7 @@ export interface components {
             std_unit: "stick" | "piece" | "dozen";
             memo_target: number;
         };
-        /** @description Month-to-date achievement known to the server; the phone adds its own unsynced sales on top. */
+        /** @description Month-to-date achievement read from the accepted memos through `through_date`; the figures rule is stated once in `RouteSnapshot` (`as_of` is informational). */
         AchievementRow: {
             scope_type: components["schemas"]["TargetScopeType"];
             scope_id: components["schemas"]["Id"];
@@ -6795,10 +6874,326 @@ export interface components {
             product_id: components["schemas"]["Id"];
             /** Format: int64 */
             achieved_qty_base: number;
+            /** @description Memos with ANY non-voided line of the SKU (free lines included); `achieved_qty_base` counts sale lines only. See the figures rule in `RouteSnapshot`. */
             memo_count: number;
             as_of: components["schemas"]["Timestamp"];
+            /** @description Last Dhaka business date the figure covers: the last CLOSED day when the bundle was built (the bundle date minus one day, or yesterday for a bundle built ahead while today is still open). The bundle date's own memos are never in a server figure. What the phone shows is stated once, as the figures rule in the description of `RouteSnapshot`. Contract 1.24.0, optional. */
+            through_date?: components["schemas"]["BusinessDate"];
         };
-        /** @description Per-route section of the bundle; replaced as a whole when the route is added to the user. */
+        /** @description Working-day numbers of the bundle month for the route (read at the route's zone path: the division and wing weekend and the holidays of its levels, as data). From these the phone derives ADS, TADS, PADS and RADS. Contract 1.24.0. */
+        RouteCalendar: {
+            month: components["schemas"]["Month"];
+            /** @description Working days of the month. */
+            working_days: number;
+            /** @description Working days of the bundle month from the 1st up to the day before the ANCHOR day: the day after `through_date`, but never before the 1st of the bundle month (on an ordinary day that is the bundle date; for a bundle built ahead it is the day still open, e.g. a bundle for Saturday built on Thursday has `through_date` Wednesday and the anchor is Thursday; a bundle for Monday 1 February built on Sunday 31 January has `through_date` 30 January and the anchor is 1 February). */
+            elapsed_working_days_before_today: number;
+            /** @description Working days of the bundle month after the ANCHOR day: the day after `through_date`, but never before the 1st of the bundle month (on an ordinary day that is the bundle date; for a bundle built ahead it is the day still open, e.g. a bundle for Saturday built on Thursday has `through_date` Wednesday and the anchor is Thursday; a bundle for Monday 1 February built on Sunday 31 January has `through_date` 30 January and the anchor is 1 February), to the end of the month. Elapsed + today (1 when working) + remaining = `working_days`. */
+            remaining_working_days_after_today: number;
+            /** @description Whether the ANCHOR day: the day after `through_date`, but never before the 1st of the bundle month (on an ordinary day that is the bundle date; for a bundle built ahead it is the day still open, e.g. a bundle for Saturday built on Thursday has `through_date` Wednesday and the anchor is Thursday; a bundle for Monday 1 February built on Sunday 31 January has `through_date` 30 January and the anchor is 1 February) is a working day (read from the bundle month's own calendar). */
+            today_is_working: boolean;
+            /** @description Working days of last month that have CLOSED at the cut: all of them once `through_date` is past the end of last month, else those up to `through_date` (a bundle built ahead on the last day of the month). */
+            last_month_working_days: number;
+            through_date: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+        };
+        KpiBrandTargetWriteRow: {
+            route_code: string;
+            brand_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            memo_target: number;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            kpi_alloc_mtk: number;
+        };
+        KpiMonthTargetWriteRow: {
+            route_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            /** Format: int64 */
+            kpi_alloc_mtk: number;
+            cpr_target_bp?: number | null;
+            /** Format: int64 */
+            cpr_alloc_mtk?: number | null;
+        };
+        KpiProgrammeTargetWriteRow: {
+            route_code: string;
+            programme_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            target_qty: components["schemas"]["Decimal3"];
+        };
+        KpiCampaignTargetWriteRow: {
+            outlet_code: string;
+            programme_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            std_target: components["schemas"]["Decimal3"];
+            memo_target: number;
+        };
+        KpiCampaignSkuTargetWriteRow: {
+            outlet_code: string;
+            programme_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            sku_code: string;
+            /** Format: int64 */
+            qty_base: number;
+        };
+        RouteKpiTargetWrite: {
+            batch_uuid: components["schemas"]["Uuid"];
+            dry_run: boolean;
+            change_reason?: string;
+            brand_rows?: components["schemas"]["KpiBrandTargetWriteRow"][];
+            month_rows?: components["schemas"]["KpiMonthTargetWriteRow"][];
+            programme_rows?: components["schemas"]["KpiProgrammeTargetWriteRow"][];
+            campaign_rows?: components["schemas"]["KpiCampaignTargetWriteRow"][];
+            campaign_sku_rows?: components["schemas"]["KpiCampaignSkuTargetWriteRow"][];
+        };
+        RouteKpiTargetPreview: {
+            batch_uuid: components["schemas"]["Uuid"];
+            brand_rows: number;
+            month_rows: number;
+            programme_rows: number;
+            campaign_rows: number;
+            campaign_sku_rows: number;
+            errors: {
+                /** @enum {string} */
+                section: "brand_rows" | "month_rows" | "programme_rows" | "campaign_rows" | "campaign_sku_rows";
+                row: number;
+                column: string;
+                code: string;
+            }[];
+            errors_truncated: boolean;
+            /** @description Rows that are accepted but probably not what was meant: `campaign_without_skus` (a campaign row with no SKU row in the batch or stored: the app would show STD and memo achieved 0). Optional. */
+            warnings?: {
+                /** @enum {string} */
+                section: "brand_rows" | "month_rows" | "programme_rows" | "campaign_rows" | "campaign_sku_rows";
+                row: number;
+                column: string;
+                code: string;
+            }[];
+            warnings_truncated?: boolean;
+        };
+        RouteKpiTargetList: {
+            route_code: string;
+            month: components["schemas"]["RouteTargetMonth"];
+            brand_rows: {
+                brand_code: string;
+                brand_name: string;
+                memo_target: number;
+                /** Format: int64 */
+                kpi_alloc_mtk: number;
+            }[];
+            programme_rows: {
+                programme_code: string;
+                programme_name: string;
+                target_qty: components["schemas"]["Decimal3"];
+            }[];
+            /** @description Outlets of the route with an outlet campaign target for the month (at most 500, by outlet code), so an operator can verify a campaign upload. Contract 1.24.0, optional. */
+            campaign_rows?: {
+                outlet_code: string;
+                programme_code: string;
+                programme_name: string;
+                std_target: components["schemas"]["Decimal3"];
+                memo_target: number;
+            }[];
+            /** @description SKU targets (base units) of those outlets for the month (at most 500). Contract 1.24.0, optional. */
+            campaign_sku_rows?: {
+                outlet_code: string;
+                programme_code: string;
+                sku_code: string;
+                /** Format: int64 */
+                qty_base: number;
+            }[];
+            month_row: null | {
+                /** Format: int64 */
+                kpi_alloc_mtk: number;
+                cpr_target_bp: number | null;
+                /** Format: int64 */
+                cpr_alloc_mtk: number | null;
+            };
+        };
+        /** @description Brand-wise KPI of the SR (screens 60 and 61) for the Dhaka month of the bundle date, server figures through `through_date` (never today; the rule for the phone is the figures rule of `RouteSnapshot`). Volume in base units, money in integer milli-taka, percentages in basis points (null when the target is 0). `achieved_mtk`, `achievement_bp` and every `kpi_today_mtk` are null until the owner defines them. Contract 1.24.0. */
+        RouteKpi: {
+            month: components["schemas"]["Month"];
+            through_date: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+            /** Format: int64 */
+            allocated_mtk: number | null;
+            /** Format: int64 */
+            achieved_mtk: number | null;
+            /** Format: int64 */
+            achievement_bp: number | null;
+            volume: components["schemas"]["KpiTotal"];
+            memo: components["schemas"]["KpiTotal"];
+            brands: components["schemas"]["KpiBrand"][];
+            brands_truncated: boolean;
+            categories: components["schemas"]["KpiCategory"][];
+            cpr: components["schemas"]["KpiCpr"] | null;
+        };
+        /** @description Target, achievement and percentage of a KPI total (sums of the brand rows). */
+        KpiTotal: {
+            /** Format: int64 */
+            target: number;
+            /** Format: int64 */
+            achieved: number;
+            /** Format: int64 */
+            bp: number | null;
+        };
+        /** @description One brand row of the KPI screens. */
+        KpiBrand: {
+            brand_id: components["schemas"]["Id"];
+            /**
+             * Format: int64
+             * @description Sum of the route targets of the brand SKUs in base units.
+             */
+            volume_target: number;
+            /** Format: int64 */
+            volume_achieved: number;
+            /** Format: int64 */
+            volume_bp: number | null;
+            /** Format: int64 */
+            memo_target: number;
+            /**
+             * Format: int64
+             * @description Memos containing the brand, once per memo.
+             */
+            memo_achieved: number;
+            /** Format: int64 */
+            memo_bp: number | null;
+            /** Format: int64 */
+            kpi_alloc_mtk: number;
+            /**
+             * Format: int64
+             * @description Null until the owner defines it.
+             */
+            kpi_today_mtk: number | null;
+            /** @description Target and achieved per pack size (`base_per_pack` of the SKUs), base units, ordered by pack_factor, only sizes with a target or a sale; the phone shows one line per pack size (20s and 10s apart, owner rule 5). The entries add up to volume_target and volume_achieved. */
+            by_pack: components["schemas"]["KpiPackFigure"][];
+        };
+        /** @description Volume of a category row (match and lighter). */
+        KpiCategory: {
+            /** @enum {string} */
+            category_code: "match" | "lighter";
+            /** Format: int64 */
+            volume_target: number;
+            /** Format: int64 */
+            volume_achieved: number;
+            /** Format: int64 */
+            volume_bp: number | null;
+            /** @description Target and achieved per pack size (`base_per_pack` of the SKUs), base units, ordered by pack_factor, only sizes with a target or a sale; the phone shows one line per pack size (20s and 10s apart, owner rule 5). The entries add up to volume_target and volume_achieved. */
+            by_pack: components["schemas"]["KpiPackFigure"][];
+        };
+        KpiPackFigure: {
+            /** @description Base units (sticks or pieces) in one pack of the SKUs counted in this entry (the SKU `base_per_pack`). */
+            pack_factor: number;
+            /**
+             * @description The category of the SKUs counted in this entry (the SKU `category_code`). The entries of a list are ordered by category code (alphabetical: bidi, cigarette, lighter, match), then by `pack_factor` ascending. An entry counts ONE category and ONE pack size, so a brand whose SKUs mix categories (a 20s cigarette and a match SKU) has one entry per category and pack size, never sticks and dozens in the same entry; the phone shows each entry in its category's unit. SKUs of an inactive or discontinued variant are counted and labelled like any other. Contract 1.25.0, optional: absent from an older server (the phone then resolves the category from its product tree).
+             * @enum {string}
+             */
+            category_code?: "cigarette" | "bidi" | "match" | "lighter";
+            /** Format: int64 */
+            target: number;
+            /** Format: int64 */
+            achieved: number;
+        };
+        /** @description CPR (call productivity) block; achieved is null until the owner defines the source. */
+        KpiCpr: {
+            /** Format: int64 */
+            target_bp: number | null;
+            /** Format: int64 */
+            alloc_mtk: number | null;
+            /** Format: int64 */
+            achieved_bp: number | null;
+        };
+        /** @description Campaign target and achievement of one outlet for the Dhaka month (screen 21, outlet target pop-up and page). STD and SKU quantities are base units; memo achievement counts distinct active memos of the outlet with a campaign SKU line. Server figures through `through_date` (never today; the rule for the phone is the figures rule of `RouteSnapshot`). Contract 1.24.0. */
+        RouteCampaign: {
+            outlet_id: components["schemas"]["Id"];
+            programme_id: components["schemas"]["Id"];
+            label_en: string;
+            label_bn: string | null;
+            month: components["schemas"]["Month"];
+            through_date: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+            /** @description SENT ON EVERY ENTRY from 1.27.0 (true or false; absent from an older server, so its presence tells the phone this is a 1.26+ route). True when THIS outlet's `skus` table is cut at the SKU cap or another active campaign of the outlet is not shown; the figures `std` and `memo` still cover ALL the shown campaign's SKUs of the outlet, so a cut table never under-reports the achieved STD or the memo count. The route-level `campaigns_truncated` stays the OR of these and the outlet cap; `campaigns_outlets_truncated` says the outlet list itself was cut. Contract 1.26.0 (always sent from 1.27.0), optional. */
+            truncated?: boolean | null;
+            std: components["schemas"]["CampaignFigure"];
+            memo: components["schemas"]["CampaignFigure"];
+            skus: components["schemas"]["CampaignSku"][];
+        };
+        CampaignFigure: {
+            /**
+             * Format: int64
+             * @description STD in base units (the STD target is rounded half up to a whole base unit) or the memo count.
+             */
+            target: number;
+            /** Format: int64 */
+            achieved: number;
+            /**
+             * Format: int64
+             * @description max(target - achieved, 0).
+             */
+            remaining: number;
+        };
+        CampaignSku: {
+            sku_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            target_qty_base: number;
+            /** Format: int64 */
+            sold_qty_base: number;
+        };
+        /** @description Match Box Lifting Star snapshot of the SR for the Dhaka month (screen 62). Quantities are Decimal3 in the programme unit (base units divided by the programme unit divisor); percentages are basis points (growth signed); money is integer milli-taka. Server figures through `through_date` (never today). The amounts are shown, never applied to a memo. A row with neither `sku_ids` nor `sku_category` (the programme names a category outside the enum and lists no usable SKU) gives the phone no SKU rule: it shows no "today on this phone" line for the Star. Contract 1.24.0. */
+        RouteStar: {
+            programme_id: components["schemas"]["Id"];
+            programme_code: string;
+            name_en: string;
+            name_bn: string | null;
+            month: components["schemas"]["Month"];
+            through_date: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+            sr_name: string | null;
+            sr_code: string | null;
+            route_name: string;
+            /** @description The programme unit divisor: base units divided by it give the programme unit of `target`, `std`, `lms` (default 1). Contract 1.26.0, optional. */
+            unit_divisor?: number | null;
+            /**
+             * @description The SKU category whose SALE lines the STD and LMS count (the programme rule `sku_category`, default match). Absent when `sku_ids` lists the SKUs, and absent when the rule names a category outside this enum (the server logs it; the STD then counts no SKU). With `sku_ids` and `unit_divisor` it lets the phone show "today on this phone" for the Star as a separate, labelled figure, never added into `std`. Contract 1.26.0, optional.
+             * @enum {string|null}
+             */
+            sku_category?: "cigarette" | "bidi" | "match" | "lighter" | null;
+            /** @description The explicit SKU ids the STD and LMS count (the programme rule `sku_ids`), present only when the rules list them; then `sku_category` is absent. The list is cleaned on the server (distinct, existing in the catalogue) and ordered ASCENDING BY ID. Contract 1.26.0, optional. */
+            sku_ids?: components["schemas"]["Id"][] | null;
+            /** @description True when the CLEANED rule list (distinct, existing SKUs) holds more than 500 ids and `sku_ids` holds the first 500 in ascending id order (the STD itself counts all of them); absent otherwise. When true, the phone's local "today on this phone" figure is incomplete (it can only match the 500 SKUs carried). Contract 1.26.0, optional. */
+            sku_ids_truncated?: boolean | null;
+            /** @description Working days of last month that have CLOSED at the cut (all of them once `through_date` is past the end of last month; up to `through_date` for a bundle built ahead on the last day of the month); the divisor of `lmads`, over the same days as `lms`. */
+            lmwd: number;
+            /** @description Working days of the month. */
+            wd: number;
+            /** @description Elapsed working days under the single day-count convention (SkuProgress.dayCounts) of the calendar anchor, `max(through_date + 1, the 1st of the bundle month)`; 0 when the window is empty (the 1st of the month), and the figures that divide by it are then null, never zero. */
+            ewd: number;
+            target: components["schemas"]["Decimal3"];
+            std: components["schemas"]["Decimal3"];
+            projection: components["schemas"]["Decimal3"] | null;
+            /**
+             * Format: int64
+             * @description Projection over target.
+             */
+            achievement_bp: number | null;
+            /** @description Last month's sold quantity in the programme unit, over the CLOSED days of last month: FINAL only once last month has closed (all of it once `through_date` is past its end); a bundle built ahead on the last day of a month holds the days up to `through_date` only (the same days as `lmwd`). */
+            lms: components["schemas"]["Decimal3"];
+            /** @description Last month's average daily sold quantity, `lms` divided by `lmwd`: FINAL only once last month has closed. Null when `lmwd` is 0 (no closed working day of last month at the cut, e.g. a bundle built ahead on the first day of a month whose first days are all non-working), never zero by default; a Decimal3 `0.000` means a real zero (no sale over the closed working days). */
+            lmads: components["schemas"]["Decimal3"] | null;
+            pads: components["schemas"]["Decimal3"] | null;
+            /** Format: int64 */
+            growth_bp: number | null;
+            status_en: string;
+            status_bn: string;
+            achieved_slab: string | null;
+            /** Format: int64 */
+            slab_amount_mtk: number | null;
+            projected_slab: string | null;
+            /** Format: int64 */
+            projected_amount_mtk: number | null;
+        };
+        /** @description Per-route section of the bundle; replaced as a whole when the route is added to the user. THE FIGURES RULE for the SR programme sections `targets`, `achievement_mtd`, `calendar`, `kpi`, `star` and `campaigns` (contract 1.24.0; the ONE place this rule is stated; D-LEAD-FIGURES-SIMPLE-01). WHAT THE SERVER FIGURE IS. Every figure of these sections (achievement, KPI volumes, memo counts and `by_pack`, Star STD, campaign STD and memo) is computed from the accepted memos with a business date from the 1st of the bundle `month` up to and including `through_date` (the last CLOSED Dhaka day when the bundle was built: the bundle date minus one day, or yesterday for a bundle built ahead while today is still open), status active, memo lines not voided, read in ONE repeatable-read snapshot straight from the memo tables. Today's memos are never in a figure, and neither is any day that has not ended when the bundle is built (a bundle built ahead on Thursday for Saturday has `through_date` = Wednesday, not Friday). On the 1st of a month `through_date` is in the previous month while `month` is the new one: the window is empty and every figure is zero; the phone labels it as from the 1st, never as complete through the last day of last month. Working-day counts are anchored on `max(through_date + 1, the 1st of the bundle month)` (for a bundle for Monday 1 February built on Sunday 31 January: `through_date` 30 January, anchor 1 February, so the counts are 0 / true / 23 with a Friday weekend and no holiday). Star's last month (`lms`, `lmwd`, `lmads`) covers the CLOSED days of last month: all of it once `through_date` is past its end; for a bundle built ahead on its last day, `lms` and `lmwd` count only the days up to `through_date`, so `lmads` divides the same days. A working-day declaration (holiday, make-up day, weekend) made between a prefetch and the build on the day changes the counts: the later build wins. DEFINITIONS: quantities (`achieved_qty_base`, brand and category `volume_*`, `by_pack`, Star STD, campaign STD and SKU `sold_qty_base`) are SALE lines only; `achievement_mtd.memo_count` counts a memo once per SKU when it has ANY non-voided line of that SKU (free lines included); a KPI brand `memo_achieved` and a campaign `memo` count a memo once when it has a SALE line of the brand (campaign: of a shown campaign SKU). Brand sums use ONE hierarchy, the current product tree, for target and figure alike. Campaign figures are the outlet's: every route's memos at the outlet through `through_date`. Another SR's sales at a shared outlet are in the figure; that SR's unsynced and today's memos are not. THE PHONE: the figures are the server's, COMPLETE through `through_date`; the phone shows them with that date. Separately it may show 'today on this phone' = its own live memos dated after `through_date`, computed only from local data and labelled as such, and a count of its memos of earlier days that the server has not confirmed. It never adds unconfirmed earlier-day memos into a figure and never subtracts from a server figure. `as_of` is INFORMATIONAL only (the newest `received_at` among the memos read, the epoch when none) and is never used in arithmetic. Day counts: `calendar.elapsed_working_days_before_today`, `calendar.remaining_working_days_after_today` and `calendar.today_is_working` describe the working days; a zero divisor gives no figure, never zero. Volumes are base units (sticks, pieces, dozens): packets, dozens and boxes are shown from `targets`, `achievement_mtd` and the `by_pack` lists, never converted from a stick sum of mixed pack sizes. */
         RouteSnapshot: {
             route_id: components["schemas"]["Id"];
             route_snapshot_version: number;
@@ -6816,6 +7211,22 @@ export interface components {
             targets: components["schemas"]["TargetRow"][];
             achievement_mtd: components["schemas"]["AchievementRow"][];
             day_state: components["schemas"]["RouteDayState"];
+            /** @description Working-day numbers for the SR programme screens (N-2). Null or absent for TSO/AMO zone bundles. Contract 1.24.0, optional. */
+            calendar?: components["schemas"]["RouteCalendar"] | null;
+            /** @description Brand-wise KPI for screens 60 and 61 (N-5). Null or absent for zone bundles. Contract 1.24.0, optional. */
+            kpi?: components["schemas"]["RouteKpi"] | null;
+            /** @description Outlets of the route enrolled in an active campaign for the month (N-3), with the outlet target pop-up figures and the SKU table. Empty or absent otherwise. At most 150 outlets and 20 SKUs each (lowest outlet id first); `campaigns_truncated` says when more existed. Contract 1.24.0, optional. */
+            campaigns?: components["schemas"]["RouteCampaign"][] | null;
+            /** @description True when the route had more campaign outlets (over 150), an outlet more campaign SKUs (over 20) or more than one active campaign (only the lowest programme id is sent) than were sent; never silent. Contract 1.24.0, optional. */
+            campaigns_truncated?: boolean | null;
+            /** @description True or null (never false) when the route had more than 150 campaign outlets and the list `campaigns` was cut at 150 (lowest outlet id first), so OUTLETS ARE MISSING. Null or absent: the list holds every campaign outlet of the route (an entry with `truncated` true is still a complete outlet whose SKU table is cut). `campaigns_truncated` stays the OR of every cut. Contract 1.27.0, optional. */
+            campaigns_outlets_truncated?: boolean | null;
+            /** @description True when `targets` or `achievement_mtd` had more than 500 rows and were cut; never silent. Contract 1.24.0, optional. */
+            targets_truncated?: boolean | null;
+            /** @description True when the route had more than one active superstar programme with a target; only the lowest programme id is in `star`. Contract 1.24.0, optional. */
+            star_truncated?: boolean | null;
+            /** @description Match Box Lifting Star snapshot (N-8); absent or null when the route has no target for an active superstar programme. Contract 1.24.0, optional. */
+            star?: components["schemas"]["RouteStar"] | null;
             /**
              * Format: int64
              * @description The route's assigned SR on the bundle date (`meta.valid_for_business_date`): the same SR that `GET /v1/routes` names for the route on that date (its first `assignees` entry with role SR, a cover assignment before the primary one); null when the route is vacant (no SR assigned; the TSO app shows "SR Not Set"). Sent in the TSO bundle so Assign Task works offline (lead rulings R-W-06, R-W-12); other bundles may omit it. Contract 1.10.0, optional.
@@ -10256,7 +10667,7 @@ export interface components {
             outlet_id: components["schemas"]["Id"];
             programme_id: components["schemas"]["Id"];
             visit_client_uuid?: components["schemas"]["Uuid"] | null;
-            /** @description Balance the phone showed (bundle balance minus local unsynced redemptions). */
+            /** @description Balance the phone showed (bundle balance minus local unsynced redemptions). INFORMATIONAL: it is stored as sent (a display fact; the database refuses a negative value) and is never compared with the ledger, which is the server's balance; an overdraw is accepted whatever it says. A phone whose balance is already negative sends 0 (clamped). */
             balance_before_points: number;
             points_total: number;
             /** @description Cash-back points (at most cfg.loyalty.cash_max_points). */
@@ -10541,6 +10952,125 @@ export interface components {
             rows: components["schemas"]["ProgrammeEnrolment"][];
             change_reason: components["schemas"]["ChangeReason"];
         };
+        /** @description From 1.23.0. */
+        ProgrammeAdjustmentWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            outlet_id: components["schemas"]["Id"];
+            /** @description Signed, never 0: a credit is positive, a debit negative. */
+            points: number;
+            reason: components["schemas"]["ChangeReason"];
+            /**
+             * Format: date
+             * @description Last day the credited points count (not before today, Dhaka); null or absent = no expiry.
+             */
+            expires_on?: string | null;
+            /**
+             * @description A debit that would take the balance (the figure of `loyalty[].balance_points`, unposted phone redemptions included) below zero is `409` unless this is true (the overdraw policy is the owner`s to decide).
+             * @default false
+             */
+            allow_overdraw: boolean;
+        };
+        /** @description From 1.23.0. */
+        ProgrammeAdjustmentRow: {
+            outlet_id: components["schemas"]["Id"];
+            points: number;
+            /** Format: date */
+            expires_on?: string | null;
+        };
+        /** @description From 1.23.0. */
+        ProgrammeAdjustmentBatch: {
+            batch_uuid: components["schemas"]["Uuid"];
+            /** @description true = validate and report, write nothing. */
+            dry_run: boolean;
+            change_reason: components["schemas"]["ChangeReason"];
+            /**
+             * @description As on the single post, for every debit row of the file.
+             * @default false
+             */
+            allow_overdraw: boolean;
+            rows: components["schemas"]["ProgrammeAdjustmentRow"][];
+        };
+        ProgrammeAdjustmentRowError: {
+            /** @description Zero-based index in `rows`. */
+            row: number;
+            /** @description The member at fault (`outlet_id`, `points`, `expires_on`) or `row`. */
+            column: string;
+            /** @description Stable code: required, not_an_integer, out_of_range, zero, duplicate, not_found, out_of_scope, not_enrolled, in_the_past, debit_has_no_expiry, would_overdraw, too_many_debit_rows, invalid_value ... */
+            code: string;
+            /**
+             * Format: int64
+             * @description With `would_overdraw`: the balance before the file.
+             */
+            balance_points?: number;
+        };
+        /** @description From 1.23.0. The dry-run report carries `valid`, the totals and `errors`; the apply result carries `posted`. */
+        ProgrammeAdjustmentBatchResult: {
+            batch_uuid: components["schemas"]["Uuid"];
+            dry_run: boolean;
+            rows: number;
+            /** @description Apply only: ledger rows written now (0 on a replay). */
+            posted?: number;
+            /** @description The batch was posted before (an apply answers it with posted 0; a dry run says so). */
+            replayed: boolean;
+            /**
+             * Format: int64
+             * @description Sum of the valid rows points.
+             */
+            total_points: number;
+            /** @description Dry run only: no row error and the programme can take the batch (or it is a replay). */
+            valid?: boolean;
+            /** @description Dry run only. */
+            outlets?: number;
+            /**
+             * Format: int64
+             * @description Dry run only.
+             */
+            credit_points?: number;
+            /**
+             * Format: int64
+             * @description Dry run only (negative or 0).
+             */
+            debit_points?: number;
+            /**
+             * @description Dry run only.
+             * @enum {string}
+             */
+            programme_status?: "draft" | "active" | "inactive";
+            /** @description Dry run only: the first 200 row errors. */
+            errors?: components["schemas"]["ProgrammeAdjustmentRowError"][];
+            /** @description Dry run only: the total number of row errors (more than `errors` carries when `errors_truncated`). */
+            error_count?: number;
+            /** @description Dry run only. */
+            errors_truncated?: boolean;
+        };
+        /** @description From 1.23.0. One row of the append-only points ledger. */
+        LedgerEntry: {
+            /** Format: int64 */
+            ledger_id: number;
+            /** @description adjustment, redemption, redemption_void, expiry, ... */
+            source_type: string;
+            /** @description For an adjustment: the request_uuid, or `<batch_uuid>:<row index>` for a bulk row. */
+            source_id: string;
+            outlet_id: components["schemas"]["Id"];
+            programme_id: components["schemas"]["Id"];
+            points: number;
+            business_date: components["schemas"]["BusinessDate"];
+            /** Format: date */
+            expires_on: string | null;
+            /** @description Portal adjustments carry `portal`, and `overdraw` when the debit took the balance below zero (allowed with `allow_overdraw`). */
+            flags: string[];
+            /** @description The audit reason of an adjustment; null on other rows. */
+            reason: string | null;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description From 1.23.0. */
+        LedgerPage: {
+            programme_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            programme_status: "draft" | "active" | "inactive";
+            items: components["schemas"]["LedgerEntry"][];
+            next_cursor: string | null;
+        };
         Gift: {
             gift_id: components["schemas"]["Id"];
             programme_id: components["schemas"]["Id"];
@@ -10591,6 +11121,8 @@ export interface components {
             outlet_id: components["schemas"]["Id"];
             programme_id: components["schemas"]["Id"];
             league_label: string | null;
+            /** @description From 1.22.0, additive. The outlet's tier in this programme at the business date (`programme_enrolment.tier_code`, an Astha tier or Superstar slab); null when the enrolment names none. The phone needs it to judge a gift against the tier (`gift.tier_codes`) before the outlet has chosen a gift (a `gift_assignment` row exists only after the first choice). */
+            tier_code?: string | null;
             /** @description Every ledger row posted so far for the outlet and programme (`expiry` rows included), MINUS the points of stored, non-voided redemptions the ledger job has not posted yet (so an acknowledged redemption is in the figure at once), read in one snapshot. There is NO business-date cut. The phone subtracts its own redemptions that had not been acknowledged when it sent the request (the one phone rule of `ProgrammesSection`). Points lapse only when the ledger job has posted their expiry row (replayed in business-date order; a debit never consumes a credit that had lapsed on its date; a later credit first settles unfunded debt); before then the balance may still include points past their date. A negative balance means the outlet is overdrawn. Transients (the first three are gone after the next ledger-job pass, at most about ten minutes): a debit that synced late with an earlier business date is in the figure before the expiry give-back it causes is posted (the figure is LESS favourable until then); a redemption voided after it was posted keeps its debit until the pass posts the reversal (LESS favourable); and points whose date has passed stay in the figure until the first pass after Dhaka midnight posts their expiry row; and, the fourth, a backdated adjustment whose transaction committed late is found at the latest by the first pass of the next Dhaka day (up to one Dhaka day): until then only the expiry correction it causes is off, while the balance sum is exact (the adjustment row is in the sum as soon as it is committed). */
             balance_points: number;
             /** @description 1.17.0. True exactly when `balance_points` is below zero: a negative balance is the overdraw signal. Derived on read, never stored on a ledger row. */
@@ -10614,6 +11146,10 @@ export interface components {
             outlet_id?: number | null;
             /** Format: int64 */
             brand_id?: number | null;
+            /** @description From 1.22.0, additive and OPTIONAL (absent when not sent). The display name of the brand (`brand_id` is the product-tree node id of the brand level), sent ONLY when that node is not active, i.e. not among the bundle's `products.nodes` (an active brand is named there; a row costs no extra bytes), so the phone never shows an id for an inactive brand. */
+            brand_name?: string;
+            /** @description From 1.22.0, additive and OPTIONAL. The Bangla display name of the brand, sent with `brand_name` when the node has one. */
+            brand_name_bn?: string;
             month: components["schemas"]["Month"];
             std_target: components["schemas"]["Decimal3"];
             std_achieved: components["schemas"]["Decimal3"];
@@ -10699,18 +11235,22 @@ export interface components {
             gift_id: components["schemas"]["Id"];
             qty: number;
             photos_captured: number;
+            /** @description From 1.23.0, additive and optional (an older server omits it). The unit numbers (1..qty, ascending, at most `qty` entries) that already hold a non-duplicate, non-voided photo of this redemption and gift, from any phone or the TSO; `photos_captured` is kept for old phones and is the size of this array on a server that sends both (units above `qty`, units of a voided or flagged photo and photos without a unit are in neither). When the member is ABSENT (an older server) the phone falls back to the `photos_captured` count: it offers the next `qty - photos_captured` units in order and cannot tell which units are open. The phone offers exactly the open units. Same bound and snapshot as the rest of the section. */
+            units_captured?: number[];
         };
-        /** @description Programme data for the user's routes (docs/24 s4.10, s4.14), 1.15.0: an object when a programme is active in the user's reach, else the bundle member is null. Cut to the outlets and routes of the bundle (token scope). `loyalty.balance_points` and `expiring_points` are integer points: everything the server held when the bundle was built (`as_of_date` is display only; see `LoyaltyBalance`; the phone subtracts its own redemptions not acknowledged when it sent the request); `astha_targets` carry server achievement (units in `AsthaTargetRow`; `astha_as_of` is the display time); a hidden tile (flags cfg.flag.astha_ui, loyalty_ui, superstar_ui) sends no rows. `astha_targets` carries only the CURRENT month of the bundle's business date (earlier or later months of the quarter are read online with `listAsthaTargets`), only outlets enrolled in an active Astha programme, and no row whose targets and achievements are all zero; it is bounded at 1,000 rows per user: past that the server sends the first 1,000, logs a warning and sets `astha_truncated` true, which the phone shows (never a silent cut). Budget for a 120-outlet SR: the whole section at most 300 KB raw and 32 KB gzip (docs/04). `gifts[].image_url` is always null in the bundle: the phone resolves a gift picture from `gifts[].image_asset_id` with `GET /v1/sku-images/{asset_id}`. ACHIEVEMENT RULE (the one rule; every other description refers here). Server guarantee: every figure of this section is read in ONE read-only REPEATABLE READ snapshot on the primary database, and it includes every memo of this user whose sync acknowledgement was sent before this bundle request was received. Phone rule: the phone adds its own memos that had NOT been acknowledged when it SENT this bundle request, keyed by memo_uuid, recomputed from scratch after each bundle; the SAME rule covers the loyalty balances: every `loyalty` figure includes every redemption of this user acknowledged before the request was received (and everything the ledger holds, with no business-date cut), and the phone subtracts its own redemptions that had NOT been acknowledged when it sent the request, keyed by redemption uuid; the phone never uploads records while a bundle request is in flight (single-flight sync), and if an acknowledgement arrives during the request it discards the section's achievement and refetches. `astha_as_of` and a row's `as_of` are display only ("data as of"), never part of the rule. Caps are never silent: `truncated_sections` names any of programmes (50), loyalty (11,000 balances), gifts (200), gift_assignments (2,000) or pending_gift_verifications (500) that was cut, and `astha_truncated` the 1,000-row Astha bound. */
+        /** @description Programme data for the user's routes (docs/24 s4.10, s4.14), 1.15.0: an object when a programme is active in the user's reach, else the bundle member is null. Cut to the outlets and routes of the bundle (token scope). `loyalty.balance_points` and `expiring_points` are integer points: everything the server held when the bundle was built (`as_of_date` is display only; see `LoyaltyBalance`; the phone subtracts its own redemptions not acknowledged when it sent the request); `astha_targets` carry server achievement (units in `AsthaTargetRow`; `astha_as_of` is the display time); a hidden tile (flags cfg.flag.astha_ui, loyalty_ui, superstar_ui) sends no rows. `astha_targets` carries the whole CURRENT QUARTER of the bundle's business date (its three months, so the quarter and month views work offline; from 1.22.0, before that only the current month), only outlets enrolled in an active Astha programme, and no row whose targets and achievements are all zero; it is bounded at 1,000 rows per user IN ALL: the current month is filled first, then the other months in order, and past the bound the server sends what fits, logs a warning, sets `astha_truncated` true and names every month that is incomplete in `astha_truncated_months` (`YYYY-MM`), which the phone shows and reads online with `listAsthaTargets` (never a silent cut). Budget for a 120-outlet SR: the whole section at most 300 KB raw and 32 KB gzip (docs/04). `gifts[].image_url` is always null in the bundle: the phone resolves a gift picture from `gifts[].image_asset_id` with `GET /v1/sku-images/{asset_id}`. ACHIEVEMENT RULE (the one rule; every other description refers here). Server guarantee: every figure of this section is read in ONE read-only REPEATABLE READ snapshot on the primary database, and it includes every memo of this user whose sync acknowledgement was sent before this bundle request was received. Phone rule, recomputed from scratch after each bundle and keyed by memo_uuid: (1) no timestamp is compared anywhere in this rule (`astha_as_of` and a row's `as_of` are display only, "data as of"); (2) the phone adds only its own memos that had NOT been acknowledged when it SENT the bundle request; (3) the phone subtracts a memo that WAS acknowledged before it sent the request but which it has since voided or superseded locally, and a void or edit that is HELD (quarantined) is never applied by the phone; (4) the phone sends no bundle request while an upload batch is in flight and uploads no records while a bundle request is in flight (single-flight sync, both directions), and if an acknowledgement arrives during the request it discards the section's achievement and refetches; (5) a memo whose last server answer is `quarantined` (held for review, or waiting for a parent) is never added: it is shown as awaiting, and it counts as acknowledged, and is in the server figure, only once a resolution `accepted` or `accepted_with_fix`, or an `accepted` or `duplicate` acknowledgement, has reached the phone before a bundle request (a reviewer's accept and the waiting sweep commit the memo with no upload acknowledgement, so adding every unacknowledged memo would count it twice); a resolution `discarded` (a `return_to_device` also arrives as `discarded`) removes it. The same rules cover the loyalty balances, a redemption being treated like a memo and keyed by redemption uuid: every `loyalty` figure includes every redemption of this user acknowledged before the request was received (and everything the ledger holds, with no business-date cut), and clause (5) covers a held redemption too: it stays subtracted once, shown as held, until a resolution or an acknowledgement has reached the phone. This phone arithmetic stays the rule for this section (the earlier plan to replace it with a per-uuid server answer, an identity probe, is PARKED, D-LEAD-FIGURES-SIMPLE-01). Caps are never silent: `truncated_sections` names any of programmes (50), loyalty (11,000 balances), gifts (200), gift_assignments (2,000) or pending_gift_verifications (500) that was cut, and `astha_truncated` (with `astha_truncated_months`) the 1,000-row Astha bound. */
         ProgrammesSection: {
             programmes: components["schemas"]["Programme"][];
             loyalty: components["schemas"]["LoyaltyBalance"][];
             gifts: components["schemas"]["Gift"][];
-            /** @description 1.15.0. Display only ("data as of"), never part of the achievement rule: the newest memo ingest (receipt or status change) among the outlets of the rows actually sent, for the month of the business date; the Dhaka start of the month when there is none. Rows carry no `as_of` in the bundle, to save bytes. */
+            /** @description 1.15.0. Display only ("data as of"), never part of the achievement rule: the newest memo ingest (receipt or status change) among the outlets of the rows actually sent, for the quarter of the business date (before 1.22.0: the month); the Dhaka start of the quarter when there is none. Rows carry no `as_of` in the bundle, to save bytes. */
             astha_as_of: components["schemas"]["Timestamp"];
             /** @description 1.15.0 (values `gift_assignments` and `pending_gift_verifications`: 1.17.0). Which of `programmes`, `loyalty`, `gifts`, `gift_assignments`, `pending_gift_verifications` was cut at its cap (50, 11,000, 200, 2,000, 500); empty when none. A cut is also logged by the server. The phone shows a notice. */
             truncated_sections: ("programmes" | "loyalty" | "gifts" | "gift_assignments" | "pending_gift_verifications")[];
-            /** @description 1.15.0. True when the user's routes had more than 1,000 Astha rows for the month and the list was cut; the phone shows a notice and reads the rest with `listAsthaTargets`. */
+            /** @description 1.15.0. True when the user's routes had more Astha rows (for the quarter from 1.22.0, before that for the month) than the bound of 1,000 and the list was cut; the phone shows a notice and reads the rest with `listAsthaTargets`. `astha_truncated_months` says which months. */
             astha_truncated: boolean;
+            /** @description From 1.22.0, additive. The months of the quarter whose rows were cut in whole or in part (empty when `astha_truncated` is false); a month not named here is complete FOR THE OUTLETS ENROLLED TODAY ON TODAY'S ROUTES: a row of a past month is not sent (and the month is not named) when the outlet's enrolment ended earlier in the quarter or its target row still carries an old route; `listAsthaTargets` has the same route and enrolment filter, so the limit is the same online. A month the bound cut is named even when the cut left it with no row sent. */
+            astha_truncated_months?: components["schemas"]["Month"][];
             astha_targets: components["schemas"]["AsthaTargetRow"][];
             gift_assignments: components["schemas"]["GiftAssignment"][];
             pending_gift_verifications: components["schemas"]["PendingGiftVerification"][];
@@ -19005,6 +19545,64 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    listRouteKpiTargets: {
+        parameters: {
+            query: {
+                route_code: string;
+                /** @description Month as YYYY-MM; default the current Dhaka month. */
+                month?: components["schemas"]["RouteTargetMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The route's rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteKpiTargetList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    putRouteKpiTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteKpiTargetWrite"];
+            };
+        };
+        responses: {
+            /** @description Preview (dry_run) or commit result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteKpiTargetPreview"] | components["schemas"]["RouteTargetCommitResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     replaceDevice: {
         parameters: {
             query?: never;
@@ -19927,6 +20525,110 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    putProgrammeAdjustments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgrammeAdjustmentBatch"];
+            };
+        };
+        responses: {
+            /** @description The dry-run report, or the result of the apply. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgrammeAdjustmentBatchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    postProgrammeAdjustment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgrammeAdjustmentWrite"];
+            };
+        };
+        responses: {
+            /** @description A repeat of the same request; the stored row, nothing added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntry"];
+                };
+            };
+            /** @description Posted now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listProgrammeLedger: {
+        parameters: {
+            query?: {
+                outlet_id?: components["schemas"]["Id"];
+                source_type?: string;
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of ledger rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listGifts: {

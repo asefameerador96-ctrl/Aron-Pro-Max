@@ -170,13 +170,57 @@ class GiftPhotoRecordsTest {
             }?.get("pending_gift_verifications")?.jsonArray?.map { it.jsonObject }?.singleOrNull { it["redemption_client_uuid"]!!.jsonPrimitive.content == red }
             val before = assertNotNull(pending())
             assertEquals("3", before["qty"]!!.jsonPrimitive.content); assertEquals("0", before["photos_captured"]!!.jsonPrimitive.content)
+            assertEquals(emptyList(), before["units_captured"]!!.jsonArray.toList(), "S-1: no unit photographed yet")
             val p1 = photo(null, 90, unit = red to 1); val dup = photo(null, 50, unit = red to 1); val p2 = photo(null, 40, unit = red to 2)
             for (p in listOf(p1, dup, p2)) ack(sync(sr, listOf(p)), cu(p)).let { assertEquals("accepted", it.status(), it.toString()) }
             val mid = assertNotNull(pending(), "a partial submit leaves the gift listed")
             assertEquals("2", mid["photos_captured"]!!.jsonPrimitive.content, "the flagged duplicate of unit 1 is not counted")
+            assertEquals(listOf(1, 2), mid["units_captured"]!!.jsonArray.map { it.jsonPrimitive.content.toInt() }, "S-1: exactly the units that hold a non-duplicate photo, ascending (the duplicate of unit 1 adds nothing)")
             val p3 = photo(null, 30, unit = red to 3); sync(sr, listOf(p3))
             assertNull(pending(), "all three units photographed")
             assertTrue(one("SELECT count(*) FROM app.gift_photo WHERE redemption_client_uuid = '$red'") == 4L)
+        }
+    }
+
+    private var s1Seq = 0
+    private fun pendingRow(red: String): JsonObject? = world.fresh.db.jdbi.withHandle<JsonObject?, Exception> { h ->
+        BundleProgrammes.section(h, com.aktcl.aron.backend.platform.Reach(userId, com.aktcl.aron.contract.Role.SR, today, false, emptySet(), setOf(route), true, emptyList()), listOf(route), setOf(outlet), today, BundleProgrammes.Flags(true, true, true), 1)
+    }?.get("pending_gift_verifications")?.jsonArray?.map { it.jsonObject }?.singleOrNull { it["redemption_client_uuid"]!!.jsonPrimitive.content == red }
+    private fun units(r: JsonObject?) = r!!["units_captured"]!!.jsonArray.map { it.jsonPrimitive.content.toInt() }
+    private suspend fun io.ktor.client.HttpClient.sendUnit(red: String, unit: Int): JsonObject = with(world) { photo(null, 100 + 7L * (++s1Seq), unit = red to unit, flat = lat + 0.00001 * (50 + s1Seq)).also { p -> ack(sync(sr, listOf(p)), cu(p)).let { assertEquals("accepted", it.status(), it.toString()) } } }
+
+    @Test
+    fun pendingVerificationsUnitsCapturedAndMembershipComeFromOneFilteredSet() = world.withApi {
+        with(world) {
+            // A gap: units 1 and 3 of 4 hold a photo, unit 2 and 4 are open.
+            val gap = redemption(outlet, listOf(cGift to 4))
+            sendUnit(gap, 1); sendUnit(gap, 3)
+            assertEquals(listOf(1, 3), units(pendingRow(gap)), "a gap [1,3]: the phone offers exactly the open units 2 and 4")
+            assertEquals("2", pendingRow(gap)!!["photos_captured"]!!.jsonPrimitive.content)
+            // A unit above qty is stored flagged (unit_out_of_range) and counts for nothing.
+            val above = photo(null, 400, unit = gap to 9, flat = lat + 0.0007); assertEquals("accepted", ack(sync(sr, listOf(above)), cu(above)).status()); assertEquals("unit_out_of_range", flag(above)["check_flag"])
+            assertEquals(listOf(1, 3), units(pendingRow(gap)), "a unit above qty is not a captured unit")
+            assertEquals("2", pendingRow(gap)!!["photos_captured"]!!.jsonPrimitive.content)
+            // A voided photo does not count: unit 2 is photographed, then the photo is voided.
+            val two = sendUnit(gap, 2)
+            assertEquals(listOf(1, 2, 3), units(pendingRow(gap)))
+            exec("UPDATE app.gift_photo SET voided_at = now() WHERE client_uuid = CAST('${cu(two)}' AS uuid)")
+            assertEquals(listOf(1, 3), units(pendingRow(gap)), "a voided photo is not a captured unit")
+            assertEquals("2", pendingRow(gap)!!["photos_captured"]!!.jsonPrimitive.content)
+            // A refused photo (its line was refused: stored and flagged parent_refused) does not count either; the gift stays listed.
+            val refused = redemption(outlet, listOf(cGift to 2), lineCount = 2)
+            exec("INSERT INTO app.ingest_registry (client_uuid, record_type, family_uuid, payload_sha256, status, outcome_code, user_id, first_batch_uuid) SELECT gen_random_uuid(), 'redemption_line', family_uuid, decode(repeat('00', 32), 'hex'), 'rejected', 'schema_invalid', $userId, gen_random_uuid() FROM app.redemption WHERE client_uuid = CAST('$refused' AS uuid)")
+            val rp = photo(null, 450, unit = refused to 1, flat = lat + 0.0009); assertEquals("accepted", ack(sync(sr, listOf(rp)), cu(rp)).status()); assertEquals("parent_refused", flag(rp)["check_flag"])
+            assertEquals(emptyList(), units(pendingRow(refused)), "a refused photo is not a captured unit"); assertEquals("0", pendingRow(refused)!!["photos_captured"]!!.jsonPrimitive.content)
+            // The stale case of the lead's review: two lines of one gift (2 + 2 = qty 4), photos for units 3 and 4, then one line is voided (qty 2). The photos of 3 and 4 stay non-duplicate in the table,
+            // but they are above the CURRENT qty: they must neither hide the open units 1 and 2 (the row stays listed) nor be offered.
+            val stale = redemption(outlet, listOf(cGift to 2)); addLine(stale, cGift, 2)
+            sendUnit(stale, 3); sendUnit(stale, 4)
+            assertEquals("4", pendingRow(stale)!!["qty"]!!.jsonPrimitive.content); assertEquals(listOf(3, 4), units(pendingRow(stale)), "qty 4 before the void")
+            exec("UPDATE app.redemption_line SET voided_at = now() WHERE client_uuid = (SELECT client_uuid FROM app.redemption_line WHERE redemption_client_uuid = CAST('$stale' AS uuid) ORDER BY id LIMIT 1)")
+            val after = assertNotNull(pendingRow(stale), "the units 1 and 2 are open: the gift stays listed although two photos are stored")
+            assertEquals("2", after["qty"]!!.jsonPrimitive.content); assertEquals("0", after["photos_captured"]!!.jsonPrimitive.content)
+            assertEquals(emptyList(), units(after), "units above the current qty are not offered")
         }
     }
 
@@ -611,7 +655,8 @@ class GiftPhotoRecordsTest {
             val bd = today.minusDays(15)
             val v = record("visit", """{"visit_kind":"sr_call","outlet_id":$outlet,"opened_at":"${java.time.Instant.now()}","sequence_no":1,"planned":true,"fix":${fixOk.replace("PURPOSE", "visit_open")},
                 "geo":{"verdict":"in_range","distance_m":38.4,"radius_m_used":100,"max_accuracy_m_used":100,"location_basis":"master","action":"sale_allowed"}}""", routeId = route, cu = visit, family = visit, secondsAgo = oldSecs)
-            val m = record("memo", """{"visit_client_uuid":"$visit","outlet_id":$outlet,"memo_no":"sr1001-${bd.toString().substring(2).replace("-", "")}-5901","memo_kind":"sale","committed_at":"${java.time.Instant.now()}",
+            // the parent memo has no lines, so its kind is zero_sale (the ingest rule: zero_sale iff line_count 0; the phone writes it that way); the test is about the due collection held for it
+            val m = record("memo", """{"visit_client_uuid":"$visit","outlet_id":$outlet,"memo_no":"sr1001-${bd.toString().substring(2).replace("-", "")}-5901","memo_kind":"zero_sale","committed_at":"${java.time.Instant.now()}",
                 "price_list_date":"$bd","price_type":"outlet","gross_mtk":0,"offer_discount_mtk":0,"drp_discount_mtk":0,"qc_deduction_mtk":0,"round_adj_mtk":0,"net_mtk":0,"paid_mtk":0,"due_mtk":0,"is_credit":false,
                 "line_count":0,"discount_line_count":0,"qc_line_count":0,"offer_version_ids":[],"rounding_mode":"half_up_paisa"}""", routeId = route, cu = memo, family = visit, rank = 1, secondsAgo = oldSecs)
             val d = record("due_collection", """{"outlet_id":$outlet,"against_memo_client_uuid":"$memo","against_memo_no":"x","against_memo_business_date":"$bd","amount_mtk":1000,"is_full_settlement":false,"outstanding_before_mtk":100000,"payment_mode":"cash","visit_client_uuid":"$otherVisit"}""",
