@@ -581,3 +581,10 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - 23:45 UTC: train 141 LANDED: INT 2bb9085fbb, integration CI 46533193341 success, deploy run 46535146305 success (Android only; live build stays 85abe78170, lead's own read). Integrator's written report not yet received. Train 142 (server: loyalty 6d87be9ac9) being built; needs a FRESH integrator (old one at 576 k context).
 - 23:55 UTC: LEAD'S MISS: merging the integration branch into the docs branch left conflict markers in DECISIONS.md and `git add -A` committed them (cfa824251b); the first train 142 push carried them. Repaired in 5db0b0a36d and train branch 0d66e2d172 (0 markers repo-wide, 784 D-lines, 0 duplicates, 0 lost). RULE: after every `git merge` in the docs worktree check the exit status and `git diff --name-only --diff-filter=U` BEFORE any `git add -A`.
 - Train 142 = lane/lead-train142 0d66e2d172 (INT 2bb9085fbb + docs + loyalty 6d87be9ac9); lane CI check scheduled; fresh integrator at GO.
+
+## 2026-11-30 23:40 UTC (D-OWNER-UAT-01: UAT and pilot by 2026-12-07; cut token use)
+- New lanes (Sonnet, proposal first): W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi), S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions). Running: F-INFRA2. Train 142 check at 00:00 UTC (fresh integrator needed at GO).
+- Two-hourly check is OFF (owner: token burn). Lanes report by message; the lead acts on reports only.
+- Review rule from now: Workflow reviews only for T1 diffs (money, sync, security, infra, migrations), one lens plus refuters; other diffs get the lead's own read.
+- Plan by day: 1 Dec Azure script + proposals ruled; 2 Dec owner sign-in, final account up; 2-5 Dec target/KPI pages and promotions slices land daily; 6 Dec regression + UAT pack; 7 Dec UAT and pilot start. After: Apsis history, fleet sizing.
+- Local lead cards queued (task_5706f89a, task_98a0c416); owner reported not seeing a card. Cloud lead continues until "LOCAL LEAD ACTIVE" appears.
