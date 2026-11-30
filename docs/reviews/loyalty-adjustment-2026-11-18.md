@@ -524,3 +524,5 @@ Lows: one older overlap test still resets its flag outside finally and uses fixe
 Ready for the next server train. The lead has not done its own confirming read of this diff: do that before it lands (T1).
 
 Added 2026-11-30: the older session L-A14 (its permission prompt was answered after five days) ran the full local gate on its own merge of the same four commits with train 140: :db:test, every :backend:*:test (385 test classes), :shared:contract:jvmTest, web vitest 2164 passed, tsc, eslint, loyalty e2e 26 passed, all green by its report. It was told to discard its merge; nothing of it was pushed.
+
+Lead's confirming read of the production diff (2026-11-30): PASS. Key built in one place and equal to the old string; flags computed in one pass over the parsed rows by their own index; AsthaQuarter delegates to the shared function.
