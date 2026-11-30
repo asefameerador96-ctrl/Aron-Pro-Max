@@ -17,7 +17,7 @@ The owner wants the lead and its lanes to run on the owner's laptop, not in clou
 ## State at hand-over (2026-11-30 about 23:15 UTC)
 - Live on the TEST Azure account: train 140, build 85abe78170. Health: `https://fde-aron-dev-7i7g53-gpgaa3fpgrhmdgaz.z03.azurefd.net/v1/health`.
 - Train 141 (Android gates round + programmes comment): GO given, integration branch moved to 2bb9085fbb; the landing report was not yet verified by the lead. Verify: integration CI green on that head, deploy skipped by design, health build unchanged.
-- `lane/portal-loyalty-api-c` 6d87be9ac9 (loyalty points adjustment, merged with the integration branch, no contract or migration change): lane CI green on a second attempt; a T1 review was started by the cloud lead; if no result is recorded in `docs/reviews/`, run the review again before it lands (pair lock shared by AdminLoyalty and LoyaltyLedgerJob; AsthaQuarter dates).
+- `lane/portal-loyalty-api-c` 6d87be9ac9 (loyalty points adjustment, merged with the integration branch, no contract or migration change): lane CI green on a second attempt; T1 review PASS recorded in docs/reviews/loyalty-adjustment-2026-11-18.md; the lead's own confirming read of the diff is still owed before it lands (pair lock shared by AdminLoyalty and LoyaltyLedgerJob; AsthaQuarter dates).
 - `lane/infra-final` (final Azure, one pilot-size environment named `final`): proposal accepted with rulings (see lead-state 23:20 and the lane's status file); the lane was building. Nothing has run against Azure.
 - Idle lanes with handovers: targets server (`lane/sr-targets-server`), SR programmes (`lane/android-sr-programmes`), gates (`lane/android-gates-3`), APK size, Apsis migration (`lane/apsis-migration`, phase 1: preserve and profile).
 
