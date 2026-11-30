@@ -555,3 +555,27 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Landed today (25 Nov): trains 129 to 140. Live: contract 1.27.0, migrations V0213, last APK aron-release-signed-dev-2598.
 - Active: L-A14 (loyalty merge round), A-GATE9 (gates small round), integrator. Idle with handover: T-KPI4, A-PROG5, A-SIZE1, INFRA1.
 - Next trains: Android = gates-3 + programmes 2649bf4cc (comment/handover); server = loyalty 1.28.0 after the lead's check.
+
+## 2026-11-30 22:46 UTC (back after the gap, D-LEAD-STALL-03)
+- Lead session idle 2026-11-25 18:50 to 2026-11-30 22:41 UTC (worker restarts). INT and live build unchanged: 85abe78170 (train 140). Usage read: seven_day allowed, reset 2026-12-01 18:00 UTC.
+- A-GATE9 6383a3dd06 PASS (recorded today). Train 141 = lane/lead-train141 e5efe25f78 = INT + docs + gates-3 6383a3dd06 + programmes 2649bf4cc (Android + one CI report step; 779 D-lines); lane CI check 23:25 UTC, then GO.
+- L-A14 session_014mnioPNfx8ThzeV7X8jtev BLOCKED since 25 Nov 17:40 on a Bash permission prompt (local PostgreSQL start); not worked around; owner told. Replaced by L-A15 session_014mnioKsCLR6a3E5MMnskHs (same branch; rule: no local database, DB tests in lane CI).
+- Active: L-A15, integrator (liveness to check at GO). Idle with handover: T-KPI4, A-PROG5, A-GATE9, A-SIZE1, INFRA1.
+
+## 2026-11-30 22:50 UTC (owner message, plan sent, awaiting approval)
+- OWNER (30 Nov): dump and all rebuild material are on the laptop at "D:\Aron Docs and Screens"; the FINAL Azure account is in hand: take access and plan the move; build the target, KPI and promotion portal; plan first, work only after approval; ECC (github.com/affaan-m/ecc) may be installed to save tokens.
+- Lead's plan sent (not approved yet): 1 folder access via Remote Control (laptop folders currently not offered to cloud sessions) and inventory; dump = names and sizes only, copied laptop to private storage in the final account; 2 final Azure: az login with MFA on the laptop, bootstrap script (OIDC, no stored secret), pilot-size shape, empty database, old account untouched until confirmed; pipeline gaps of lane/infra-final first; 3 portal: target + KPI pages, promotion setup/approval/reporting (lifts the docs/27 deferral for the portal); 4 ECC: recommended not to install wholesale (public repo, CI holds the signing key), cherry-pick after review if wanted.
+- Open decisions put to the owner: region (default Southeast Asia), one environment first or stage + prod, budget cap and alert e-mail, whether a promotion changes the memo price now, ECC skip or cherry-pick.
+- Integrator session alive (idle, context 576 k: recycle after train 141). Train 141 lane CI 46529983782 running.
+
+## 2026-11-30 23:20 UTC (owner answers: D-OWNER-FINAL-AZURE-02, -PROMO-01, -APSIS-DUMP-02, -ECC-01)
+- Plan approved by the answers: SEA, one pilot-size environment, USD 5,000 cap, promotions change the memo, ECC allowed. Alert e-mail not given (asked).
+- Owner added "Aron Docs and Screens" to Remote Control, but list_computer_folders reports it (and the other three) as not_available to cloud sessions; cannot attach. Way forward put to the owner: a Claude session ON the laptop in that folder runs tools/apsis-migration profile (structure only) and hands back the sanitised profile; docs and screens copied to the Drive folder.
+- Owner asked: MySQL to PostgreSQL conversion plan (answered from lane/apsis-migration design), and whether the cloud sessions can move to local (answered: not as-is; state lives in the repository).
+- 23:03 UTC: train 141 lane CI 46529983782 18/18 green, GO sent (integrator to write its handover after; fresh integrator for train 142). F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z started on lane/infra-final (proposal before coding). Active: L-A15, F-INFRA2, integrator.
+
+## 2026-11-30 23:40 UTC
+- OWNER: asked to move the session to local, then to another account (Foundry); then "no need now, I will tell you when needed": the cloud lead CONTINUES. LOCAL-LEAD-HANDOVER.md stays as a ready hand-over; a card "Aron lead (local)" (task_5706f89a) is queued in the owner's app and must not be started unless the owner decides to move. Lanes told to carry on (F-INFRA2, integrator).
+- Loyalty 6d87be9ac9 T1 PASS (review file); lead's confirming read owed before the server train.
+- Owner asked for a completion and go-live date: answered with dated milestones and what they depend on.
+- 23:45 UTC: train 141 LANDED: INT 2bb9085fbb, integration CI 46533193341 success, deploy run 46535146305 success (Android only; live build stays 85abe78170, lead's own read). Integrator's written report not yet received. Train 142 (server: loyalty 6d87be9ac9) being built; needs a FRESH integrator (old one at 576 k context).
