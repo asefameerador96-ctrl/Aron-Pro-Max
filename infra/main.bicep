@@ -16,8 +16,8 @@ import { names, suffixFor, secretNames } from 'lib/naming.bicep'
 @minLength(2)
 @maxLength(8)
 param namePrefix string = 'aron'
-@description('dev = test account; stage and prod = final account (docs/30 s1).')
-@allowed(['dev', 'stage', 'prod'])
+@description('dev = test account; final = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02); stage and prod = the dormant two-environment design (docs/30 s1).')
+@allowed(['dev', 'stage', 'prod', 'final'])
 param environmentName string
 @description('Azure region. Defaults to the resource group region (bootstrap: AZURE_LOCATION, southeastasia).')
 param location string = resourceGroup().location
@@ -93,6 +93,8 @@ param postgresAdminPassword string
 // Front Door
 @allowed(['Standard_AzureFrontDoor', 'Premium_AzureFrontDoor'])
 param frontDoorSku string
+@description('false = Front Door without a WAF policy (final pilot environment). Default true: every other profile keeps its WAF.')
+param wafEnabled bool = true
 @allowed(['Detection', 'Prevention'])
 param wafMode string = 'Prevention'
 @allowed(['Block', 'Log'])
@@ -276,6 +278,7 @@ module frontDoor 'modules/frontdoor.bicep' = if (deployFrontDoor) {
     wafPolicyName: n.wafPolicy
     logAnalyticsId: monitoring.outputs.logAnalyticsId
     sku: frontDoorSku
+    wafEnabled: wafEnabled
     wafMode: wafMode
     managedRuleSetAction: wafManagedRuleSetAction
     ipRateLimitPer5Min: wafIpRateLimitPer5Min

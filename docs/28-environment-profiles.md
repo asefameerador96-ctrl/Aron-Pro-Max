@@ -43,3 +43,10 @@ Rules for this exception:
 | Build once and promote the CI-scanned image (AUD-DG-06) | staging and prod make it matter | `infra/README.md`, "Not in this version" |
 | 8,500-user load proof, geo-restore (RB-52) | only the final account has the size | `docs/setup/move-to-final-account.md` |
 | Data-lake storage SKU: `Standard_ZRS` in `infra/params/stage.bicepparam` and `prod.bicepparam` (test account: `Standard_LRS`, D-INFRA-LAKE-01, 2026-10-28) | zone redundancy needs the sponsor's written yes before the first final-account deploy; the sponsor question is open | `infra/modules/lake.bicep`, `docs/status/infra.md` |
+
+## The final account starts as ONE pilot-size environment (owner, 2026-11-30, D-OWNER-FINAL-AZURE-02)
+
+Profile `final` (`infra/params/final*.bicepparam`, group `rg-aron-final`, GitHub environment `azure-final`): the shape of dev (VNet, private PostgreSQL,
+Front Door Standard) minus every redundancy and fleet-size item: no zone or geo redundancy, no replica, no Premium, no WAF, 5 to 10 users, budget cap
+USD 5,000 a month. Stage and prod stay as parameter files and are not deployed until the owner asks for fleet sizing. The move is `tools/final-move.ps1`;
+see `docs/setup/move-to-final-account.md`.

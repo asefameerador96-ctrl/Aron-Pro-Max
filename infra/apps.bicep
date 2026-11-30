@@ -12,8 +12,8 @@ targetScope = 'resourceGroup'
 import { names, suffixFor, secretNames, roles } from 'lib/naming.bicep'
 
 param namePrefix string = 'aron'
-@description('dev = test account; stage and prod = final account (docs/30 s1).')
-@allowed(['dev', 'stage', 'prod'])
+@description('dev = test account; final = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02); stage and prod = the dormant two-environment design (docs/30 s1).')
+@allowed(['dev', 'stage', 'prod', 'final'])
 param environmentName string
 @description('Per-environment lab grant key pair (D-OWNER-MDM-02): the api reads the private half as ARON_LAB_GRANT_KEY from Key Vault. Off in dev (its key is made by tools/make-lab-grant-key.sh); on in stage and prod, where infra/scripts/seed-secrets.sh creates the vault secret once.')
 param labGrantEnabled bool = false
@@ -146,6 +146,9 @@ var serverEnv = environmentName == 'dev' ? 'dev' : 'prod'
 
 var commonEnv = [
   { name: 'ARON_ENV', value: serverEnv }
+  // The real environment name (dev, stage, prod, final): the server ignores it today (it knows dev and prod only); it makes a replica's
+  // environment readable in `az containerapp show` and is there for the backend to echo in /v1/health and logs (D-FINAL-INFRA-19).
+  { name: 'ARON_ENV_NAME', value: environmentName }
   { name: 'ARON_BUILD', value: build }
   { name: 'ARON_BLOB_ACCOUNT', value: st.name }
   { name: 'ARON_BLOB_CONTAINER_MEDIA', value: 'media' }
@@ -207,6 +210,7 @@ resource migrate 'Microsoft.App/jobs@2025-07-01' = {
           env: [
             { name: 'ARON_ROLE', value: 'migrate' }
             { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
             { name: 'ARON_BUILD', value: build }
             // Flyway takes a session-level advisory lock, so it connects directly (5432), not through PgBouncer.
             { name: 'ARON_DB_URL', secretRef: 'db-direct-url' }
@@ -342,6 +346,7 @@ resource apsisLoader 'Microsoft.App/jobs@2025-07-01' = if (apsisLoaderEnabled) {
           resources: { cpu: json('2.0'), memory: '4Gi' }
           env: [
             { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
             { name: 'ARON_DB_URL', secretRef: 'db-direct-url' }
             { name: 'ARON_APSIS_DUMP_URL', value: apsisDumpContainerUrl }
             { name: 'ARON_APSIS_REPORTS_URL', value: apsisReportsContainerUrl }
@@ -543,6 +548,7 @@ resource web 'Microsoft.App/containerApps@2025-07-01' = if (deployWeb) {
             { name: 'PORT', value: '3000' }
             { name: 'HOSTNAME', value: '0.0.0.0' }
             { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
             // The BFF calls the API on the same public address as every other client (Front Door when there is one).
             { name: 'ARON_API_BASE_URL', value: 'https://${apiHost}' }
             // Seals the BFF session cookies; the web server refuses to start in production without it.

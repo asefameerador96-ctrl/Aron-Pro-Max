@@ -30,13 +30,13 @@ cd "$(dirname "$0")/.." || exit 1
 # PROFILE picks the parameter files (infra/params/<profile>*.bicepparam); ENV_NAME is the environment in resource
 # names. dev-lite is the cheap TEST profile of the same dev environment (docs/28), so both deploy the dev names.
 PROFILE="${1:-dev}"
-case "$PROFILE" in dev|dev-lite|stage|stage-lite|prod) ;; *) die "profile must be dev, dev-lite, stage, stage-lite or prod, was $PROFILE" ;; esac
+case "$PROFILE" in dev|dev-lite|final|stage|stage-lite|prod) ;; *) die "profile must be dev, dev-lite, final, stage, stage-lite or prod, was $PROFILE" ;; esac
 ENV_NAME="${PROFILE%-lite}"
 # stage and prod exist only in the FINAL account (docs/28, docs/30 s1): nothing deploys them while the owner has not
 # switched the final account on (repository variable ARON_FINAL_ACCOUNT=true; deploy.yml passes it, a person exports it).
 # deploy.yml and promote-prod.yml check the same switch, so this is the third and last line.
 case "$PROFILE" in
-  stage|stage-lite|prod) [ "${ARON_FINAL_ACCOUNT:-}" = true ] || die "profile $PROFILE is deployed only in the final Azure account: ARON_FINAL_ACCOUNT is not true (docs/28)" ;;
+  final|stage|stage-lite|prod) [ "${ARON_FINAL_ACCOUNT:-}" = true ] || die "profile $PROFILE is deployed only in the final Azure account: ARON_FINAL_ACCOUNT is not true (docs/28)" ;;
 esac
 need AZURE_RESOURCE_GROUP "the resource group to deploy into"
 need ARON_ALERT_EMAILS "who receives the budget and platform alerts"
@@ -44,11 +44,16 @@ RG="$AZURE_RESOURCE_GROUP"
 # stage and prod: the signed-in subscription must be the one this environment was bootstrapped for (AZURE_SUBSCRIPTION_ID of the
 # GitHub environment; a person exports it), so a shell still pointed at the TEST subscription can never deploy a final profile.
 case "$PROFILE" in
-  stage|stage-lite|prod)
+  final|stage|stage-lite|prod)
     need AZURE_SUBSCRIPTION_ID "the subscription this environment belongs to (GitHub environment secret; the signed-in az account must be it)"
     signed_sub="$(az account show --query id -o tsv 2>/dev/null)" || die "az is not signed in"
     [ "${signed_sub,,}" = "${AZURE_SUBSCRIPTION_ID,,}" ] || die "the signed-in subscription is not the one of the ${ENV_NAME} environment (AZURE_SUBSCRIPTION_ID); nothing was changed" ;;
 esac
+# final: the resource group name is fixed (the bootstrap creates exactly this one), so a variable pointed at the test group can never deploy it.
+if [ "$PROFILE" = final ]; then
+  [ "$RG" = rg-aron-final ] || die "profile final deploys only into rg-aron-final, was $RG"
+  case "${AZURE_LOCATION:-southeastasia}" in southeastasia) ;; *) die "profile final is Southeast Asia (D-OWNER-FINAL-AZURE-02), AZURE_LOCATION was ${AZURE_LOCATION}" ;; esac
+fi
 SHA="${GIT_SHA:-$(git rev-parse HEAD)}"
 RUN_MIGRATIONS="${RUN_MIGRATIONS:-true}"
 ROLLBACK_SHA="${ROLLBACK_SHA:-}"
@@ -868,7 +873,7 @@ summary "| Commit | ${SHA}$([ -n "$ROLLBACK_SHA" ] && echo ' (ROLLBACK)') |"
 summary "| API | https://${API_HOST}/v1/health |"
 # The phones' API host (the APK is built against ARON_PROD_API_BASE_URL) must be the host the server itself publishes as
 # ARON_PUBLIC_API_URL, which is this one. Said in the summary; a prod deploy that finds the two different warns loudly.
-if [ "$ENV_NAME" = prod ]; then
+if [ "$ENV_NAME" = prod ] || [ "$ENV_NAME" = final ]; then
   if [ -z "${ARON_PROD_API_BASE_URL:-}" ]; then
     summary "| Phone API origin | https://${API_HOST} (set the repository variable ARON_PROD_API_BASE_URL to exactly this before tagging an app release) |"
   elif [ "${ARON_PROD_API_BASE_URL%/}" = "https://${API_HOST}" ]; then
@@ -881,7 +886,7 @@ fi
 summary "| Backend image | ${BACKEND_IMAGE} |"
 # The lab grant PUBLIC key (not a secret) is published here because the Key Vault is RBAC-only and nobody but the pipeline identity may
 # read its secrets: this row is how the owner gets the half that is built into that environment's APK (docs/setup/move-to-final-account.md s5).
-if [[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]; then
+if [[ "$ENV_NAME" == stage || "$ENV_NAME" == prod || "$ENV_NAME" == final ]]; then
   lab_pub="$(az keyvault secret show --vault-name "$KV" --name aron-lab-grant-public --query value -o tsv 2>/dev/null || true)"
   summary "| Lab grant public key (${ENV_NAME}; not a secret) | ${lab_pub:-NOT READABLE: the seeding step did not run} |"
 fi

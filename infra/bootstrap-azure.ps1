@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  One-time Azure + GitHub setup for ONE Aron environment (dev, stage or prod). Run it once per environment on your laptop.
+  One-time Azure + GitHub setup for ONE Aron environment (dev, final, stage or prod). Run it once per environment on your laptop.
 
 .DESCRIPTION
   Creates an isolated resource group and a GitHub-only identity that can deploy
@@ -20,7 +20,9 @@
 
   Run (test account, the original behaviour):
       .\infra\bootstrap-azure.ps1 -SubscriptionId <test-subscription-id>
-  Run (final account; run tools/github-governance.ps1 FIRST: it creates azure-stage and azure-prod with their reviewer):
+  Run (the ONE pilot environment of the final account, D-OWNER-FINAL-AZURE-02; tools/final-move.ps1 runs this for you):
+      .\infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -Environment azure-final -AlertEmails "<monitored-address>"
+  Run (the dormant two-environment design; run tools/github-governance.ps1 FIRST: it creates azure-stage and azure-prod with their reviewer):
       .\infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -ResourceGroup rg-aron-stage `
         -Environment azure-stage -AppName sp-aron-github-stage -AlertEmails "<monitored-address>"
       .\infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -ResourceGroup rg-aron-prod `
@@ -37,9 +39,10 @@ param(
   [string]$ResourceGroup  = '',
   [string]$Repo           = 'asefameerador96-ctrl/Aron-Pro-Max',
   # azure-dev (test account), azure-stage or azure-prod (final account). The OIDC subjects below name this environment.
-  [ValidateSet('azure-dev', 'azure-stage', 'azure-prod')]
+  [ValidateSet('azure-dev', 'azure-final', 'azure-stage', 'azure-prod')]
   [string]$Environment    = 'azure-dev',
-  # azure-dev only: the only branch the environment (and so the Azure identity) accepts deployments from. azure-stage
+  # azure-dev and azure-final: the only branch the environment (and so the Azure identity) accepts deployments from (the integration branch;
+  # azure-final has NO required reviewer for now, D-FINAL-INFRA-15). azure-stage
   # (main) and azure-prod (server-v* and app-v* tags) get their policies from tools/github-governance.ps1.
   [string]$Branch         = 'claude/wonderful-thompson-k6ejnf',
   [string]$AppName        = '',
@@ -61,10 +64,12 @@ if ($Environment -ne 'azure-dev' -and ($ResourceGroup -match '-dev$' -or $AppNam
   throw "environment $Environment must not use the test names ($ResourceGroup, $AppName): leave -ResourceGroup and -AppName out, or give final names."
 }
 
+if ($Environment -eq 'azure-final' -and $ResourceGroup -ne 'rg-aron-final') { throw "azure-final deploys only into rg-aron-final (infra/deploy.sh refuses any other group), was $ResourceGroup." }
+
 # FIRST, before anything is created in Azure: a final environment must already exist on GitHub with its required reviewer (made by
 # tools/github-governance.ps1). `gh api` writes a 404 to stderr, which Windows PowerShell 5.1 turns into a terminating error under
 # 'Stop', so the probe runs under 'Continue'.
-if ($Environment -ne 'azure-dev') {
+if ($Environment -in @('azure-stage', 'azure-prod')) {
   $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
   $reviewers = gh api "repos/$Repo/environments/$Environment" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length' 2>$null
   $ghExit = $LASTEXITCODE; $ErrorActionPreference = $prev
@@ -199,8 +204,8 @@ foreach ($c in $creds) {
 # 6. Tell GitHub (these three values are identifiers, not passwords). Everything goes into the GitHub ENVIRONMENT of this
 #    run, so a second bootstrap (the final account) never overwrites the first (the test account).
 Step "Writing settings into GitHub environment $Environment of $Repo"
-if ($Environment -eq 'azure-dev') {
-  # The test account's environment: created here exactly as before (integration branch only).
+if ($Environment -in @('azure-dev', 'azure-final')) {
+  # The test account's environment and the pilot environment of the final account: created here (integration branch only).
   $envBody = Join-Path $env:TEMP 'gh-environment.json'
   '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
     Set-Content -Path $envBody -Encoding ascii

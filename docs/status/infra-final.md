@@ -4,7 +4,14 @@ Lane F-INFRA1, branch `lane/infra-final` (from INT `a4691a06`, train 120), writt
 subscription ids, tenant ids, e-mail addresses, phone numbers or names appear here; placeholders are written
 `<like-this>`.
 
-## HANDOVER (read this first; lane F-INFRA1 is FINISHED until the owner decides)
+## UPDATE 2026-11-30 (lane F-INFRA2): the owner decided, the move is ONE pilot environment
+
+D-OWNER-FINAL-AZURE-02: final account in hand, Southeast Asia, ONE pilot-size environment (`final`), USD 5,000 a month cap, laptop sign-in
+with MFA, OIDC for GitHub, empty database. Everything F-INFRA1 built for stage and prod stays, dormant. **Read section 8 first**; the
+runbook is `docs/setup/move-to-final-account.md` (rewritten), the owner's one script is `tools/final-move.ps1`. Decisions
+`D-FINAL-INFRA-15` to `-21`. Sections 1 to 7 below describe the two-environment design and are kept as the audit trail.
+
+## HANDOVER (F-INFRA1; superseded by the update above where they differ)
 
 - **State:** all four deliverables, the lead's reviews (round 1 FAIL, rounds 2 to 4) and their fixes are on `lane/infra-final`. Nothing ran against Azure; no resource was created, changed or deleted; no deploy, promote or reset workflow was dispatched; no pull request, `main` untouched.
 - **Waiting on the owner:** D1 to D9 (section 3d and 6), and the release flow / first promotion to `main` (step 0 of the owner list); the secret-scan allow-list entry for the false positive at `bfd0087c8:infra/validate.sh:generic-api-key:80` (the lead asked; ci stays red on that range until it is answered).
@@ -253,3 +260,40 @@ A restore or a copy exists in the new account **and was exercised** (a restore d
 ### 7.5 Questions the inventory must answer
 
 1. Same tenant for old and new subscription? 2. How many resource groups, resources and of which types; which are Aron and which are other products? 3. For every non-Aron product: owner, purpose, data size, availability expectation, can it stop for an hour, which DNS names and certificates (managed or uploaded) does it use? 4. Which resources have locks, soft delete, purge protection, private endpoints or VNet integration (these decide move versus redeploy)? 5. Which role assignments and service principals outside Aron depend on the old subscription id (pipelines, other GitHub repositories, SaaS integrations)? 6. Reservations, savings plans, Marketplace plans, support plan and budgets: what ends with the subscription? 7. Which resources are in the new subscription's quota limits (cores, vCores, regional capacity) and does the new region offer the same SKUs? 8. What must be exported before the old account ends (logs, audit, cost history, backups with long retention)? 9. Who confirms each product, and what is the last date the old account may exist?
+
+## 8. The one pilot environment `final` (lane F-INFRA2, 2026-11-30)
+
+**What exists in the repository (offline-verified):** `infra/params/final.bicepparam` and `final.apps.bicepparam`; `environmentName` `final` allowed in
+`main.bicep` and `apps.bicep`; `wafEnabled` (default true) in `main.bicep` and `modules/frontdoor.bicep`; `ARON_ENV_NAME` on every app and job;
+`infra/deploy.sh final` (switch, subscription, group `rg-aron-final`, region); `deploy.yml`, `whatif.yml`, `ops-diagnose.yml` and
+`infra/scripts/final-account-guard.sh` accept `final` (manual dispatch, integration branch only); `infra/bootstrap-azure.ps1 -Environment azure-final`
+(environment-scoped values, no real id as a default, refuses the test subscription); `tools/final-move.ps1` (the owner's single script);
+`tools/github-governance.ps1 -AppReleaseOnly`; `infra/scripts/print-api-host.sh`; `infra/scripts/apsis-landing.sh` accepts `rg-aron-final`;
+`infra/tests/check_infra.py` class `FinalPilotEnvironment` (12 tests) and the adapted older tests; the runbook.
+
+**Monthly cost of the pilot shape (estimates, Southeast Asia list prices as read in `docs/28` and `docs/status/infra.md`; live-only: the real number is in Cost Management):**
+
+| Line | About USD / month |
+|---|---|
+| PostgreSQL D2ds_v5, no HA, 128 GiB SSD v2 (3,000 IOPS), 14-day backups, no geo copy | 150 to 190 |
+| Front Door Standard (base fee about 35 plus a little transfer), **no WAF, no Premium** | 40 to 60 |
+| Container Apps (api 1 to 2 x 0.5 vCPU, worker 0.25, web 0 to 1), VNet-injected, not zone redundant | 25 to 45 |
+| Log Analytics (1 GB a day cap), Key Vault, Basic registry, LRS storage, metric alerts | 15 to 30 |
+| **Total expected** | **about 250 to 330** |
+
+The budget is USD 5,000 (alerts at 50, 90, 100 % and a 100 % forecast): a cap that e-mails, it does not stop spending, and the pilot is far below it.
+**WAF, Front Door Premium, zone-redundant HA, a read replica and log-search alert rules are later owner decisions**; each is one parameter and one deploy.
+
+**What changes with `ARON_ENV=prod` versus dev** (audit of `backend/`): only the database URL becoming mandatory, the registry default
+`cfg.device.require_enrolled=true` (pilot phones must be enrolled, or the owner switches it off in the portal), the master-data loader being permitted, and
+the enrolment label. No SMS, push fan-out limit or fleet-size scheduler depends on it. Nothing in the backend echoes `ARON_ENV_NAME` yet (request to the lead).
+
+**What can ONLY be proven in the final account (nothing below ran, and nothing in this lane touched Azure):**
+the bootstrap (OIDC trust, role conditions, provider registration, the refusal of the test subscription); the `final` what-if and first deploy
+(that Front Door Standard with `wafEnabled=false` creates no security policy and still routes; that PostgreSQL D2ds_v5 on SSD v2 without HA is accepted in
+Southeast Asia; VNet-injected Container Apps with a /24 subnet; Key Vault seeding; the migrations on the empty database; `dblogins`); the budget and its alerts
+(the subscription's cost policy must be on); the API host being the Front Door host and equal to `ARON_PUBLIC_API_URL`; the health gate through Front Door; the
+Apsis landing deploy and its private endpoint; `tools/final-move.ps1` itself (written without a PowerShell runtime in this container: not executed, not
+syntax-checked by a parser; the CI job that lints PowerShell, if any, is the only check); the release APK build against the host; quotas (none requested
+for the pilot). Offline, this lane proves: the templates compile and lint, the compiled parameters have the pilot shape, every guard refuses what it must (tests run the
+real scripts with a faked `az`/`gh`), no real identifier is in the files, and the test account's workflows and values are untouched.

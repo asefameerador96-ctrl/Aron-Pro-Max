@@ -21,7 +21,7 @@ on:
       environment:
         description: Profile to diagnose
         type: choice
-        options: [dev, stage]
+        options: [dev, final, stage]
         default: dev
       since:
         description: Window start, UTC (e.g. 2026-11-05T09:40:00Z); empty = 3 hours ago
@@ -58,7 +58,7 @@ jobs:
     name: Diagnose ${{ inputs.environment }} (read-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: ${{ inputs.environment == 'stage' && 'azure-stage' || 'azure-dev' }}
+    environment: ${{ inputs.environment == 'final' && 'azure-final' || (inputs.environment == 'stage' && 'azure-stage' || 'azure-dev') }}
     env:
       PROFILE: ${{ inputs.environment }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -73,6 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+          ARON_FINAL_REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
         run: infra/scripts/final-account-guard.sh "${PROFILE}"
       - name: Validate the inputs (fixed patterns, before anything is queried)
         run: |

@@ -15,7 +15,10 @@ param(
   [string]$BaselineSha = 'aac06e0',          # first green deploy through Front Door (CI run 37489113157)
   [string]$BaselineTag = 'baseline-2026-10-06',
   [int]$OwnerId = 252441038,                   # GitHub user id of the owner (required reviewer for prod)
-  [switch]$MakePrivate                          # also change the repository visibility from public to private
+  [switch]$MakePrivate,                         # also change the repository visibility from public to private
+  # Only the app-release GitHub environment (owner approves; tags app-v* only) and nothing else: tools/final-move.ps1 uses it, so the pilot
+  # move does not create main, protect it or create the dormant azure-stage / azure-prod environments (D-FINAL-INFRA-15).
+  [switch]$AppReleaseOnly
 )
 $ErrorActionPreference = 'Stop'
 function Step([string]$m) { Write-Host "`n== $m" -ForegroundColor Cyan }
@@ -33,6 +36,16 @@ function Api([string]$method, [string]$url, [string]$bodyJson) {
     Write-Warning "gh api $method $url failed (exit $LASTEXITCODE): $($out -join ' ')"
   }
   $out
+}
+
+if ($AppReleaseOnly) {
+  Step 'Environment app-release only (owner approves; tags app-v* only)'
+  $appOnly = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
+  Api PUT "repos/$Repo/environments/app-release" $appOnly | Out-Null
+  Api POST "repos/$Repo/environments/app-release/deployment-branch-policies" (@{ name = 'app-v*'; type = 'tag' } | ConvertTo-Json) | Out-Null
+  if ($script:ApiFailures -gt 0) { throw "$($script:ApiFailures) GitHub call(s) failed (see the warnings above)" }
+  Write-Host 'environment app-release ready'
+  return
 }
 
 if ($MakePrivate) {

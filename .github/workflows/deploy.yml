@@ -44,9 +44,9 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Profile (infra/params/<profile>*.bicepparam); dev = rehearsal (existing resources), dev-lite = cheap TEST profile, stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs ARON_FINAL_ACCOUNT=true and the azure-stage environment with its reviewer). prod is never offered here (it deploys only through promote-prod.yml).
+        description: Profile (infra/params/<profile>*.bicepparam); dev = rehearsal (existing resources), dev-lite = cheap TEST profile, final = the ONE pilot-size environment of the FINAL account (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1), stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs ARON_FINAL_ACCOUNT=true and the azure-stage environment with its reviewer). prod is never offered here (it deploys only through promote-prod.yml).
         type: choice
-        options: [dev, dev-lite, stage, stage-lite]
+        options: [dev, dev-lite, final, stage, stage-lite]
         default: dev
       run_migrations:
         description: Run the database migrations job before the apps (untick only to redeploy apps without a migration)
@@ -85,7 +85,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev') }}
+    environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || ((inputs.environment || 'dev') == 'final' && 'azure-final' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev')) }}
     env:
       ENV_NAME: ${{ inputs.environment || 'dev' }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -110,11 +110,26 @@ jobs:
         env:
           REF: ${{ github.ref }}
           FINAL: ${{ vars.ARON_FINAL_ACCOUNT }}
+          REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
           GH_TOKEN: ${{ github.token }}
         run: |
           # docs/30 s2: dev and dev-lite come from the integration branch; stage only from main; prod only from a release
           # tag on main, through promote-prod.yml (the azure-prod environment adds the required approver).
-          if [[ "${ENV_NAME}" == stage* ]] || [ "${ENV_NAME}" = prod ]; then
+          if [ "${ENV_NAME}" = final ]; then
+            # The ONE pilot environment of the final account (D-OWNER-FINAL-AZURE-02): manual dispatch from the integration branch only, with the
+            # switch on. A required reviewer is NOT demanded now (the owner is the only human; lead ruling D-FINAL-INFRA-15) unless the repository
+            # variable ARON_FINAL_REQUIRE_REVIEWER is true: the switch turned on before the Apsis load or the first real user.
+            [ "${FINAL}" = "true" ] || { echo "::error::no final before the final account is switched on (ARON_FINAL_ACCOUNT, docs/28)"; exit 1; }
+            [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] || { echo "::error::final deploys only by manual dispatch, not by ${GITHUB_EVENT_NAME}"; exit 1; }
+            if [ "${REQUIRE_REVIEWER}" = "true" ]; then
+              reviewers="$(gh api "repos/${GITHUB_REPOSITORY}/environments/azure-final" \
+                --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null)" \
+                || { echo "::error::cannot read the GitHub environment azure-final; refusing to deploy final"; exit 1; }
+              if ! [[ "${reviewers}" =~ ^[0-9]+$ ]] || [ "${reviewers}" -lt 1 ]; then
+                echo "::error::ARON_FINAL_REQUIRE_REVIEWER is true but azure-final has no required reviewer; run tools/github-governance.ps1"; exit 1
+              fi
+            fi
+          elif [[ "${ENV_NAME}" == stage* ]] || [ "${ENV_NAME}" = prod ]; then
             # The final account only, and only into a GitHub environment that exists WITH a required reviewer: GitHub
             # creates a missing environment unprotected on first use, which would deploy without the owner's approval.
             # Fails closed: an unreadable answer is a refusal. Runs before any Azure sign-in.
@@ -128,7 +143,9 @@ jobs:
               exit 1
             fi
           fi
-          if [ "${ENV_NAME}" = prod ]; then
+          if [ "${ENV_NAME}" = final ]; then
+            [ "${REF}" = "refs/heads/${INTEGRATION_BRANCH}" ] || { echo "::error::final deploys only from ${INTEGRATION_BRANCH}, not ${REF}"; exit 1; }
+          elif [ "${ENV_NAME}" = prod ]; then
             # prod only in the final account and only through promote-prod (its checks: tag on main, CI green, staging
             # soak). In a called workflow GITHUB_WORKFLOW is the caller's name.
             [ "${FINAL}" = "true" ] || { echo "::error::no prod before the final account exists (ARON_FINAL_ACCOUNT, docs/28)"; exit 1; }

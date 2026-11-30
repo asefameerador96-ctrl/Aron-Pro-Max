@@ -5,7 +5,7 @@
 #                                    signed-in context, which would always match); must equal the signed-in subscription;
 #   - --ack "<phrase>"               the exact phrase below;
 #   - the TEST subscription is recognised by its resource group rg-aron-dev and refused outright;
-#   - the final subscription must hold rg-aron-stage or rg-aron-prod (it was bootstrapped).
+#   - the final subscription must hold rg-aron-final (the pilot environment) or rg-aron-stage or rg-aron-prod (it was bootstrapped).
 # Usage:
 #   infra/scripts/apsis-landing.sh deploy --final-subscription-id <id> --ack "<phrase>" --region <region> --owner-ip <ipv4> \
 #       [--log-workspace-id <id>] [--pe-subnet-id <id> --dns-zone-id <id>] [--loader-principal-id <id>]
@@ -55,11 +55,12 @@ group_exists() {
 dev_state="$(group_exists rg-aron-dev)" || exit 1
 prod_state="$(group_exists rg-aron-prod)" || exit 1
 stage_state="$(group_exists rg-aron-stage)" || exit 1
+final_state="$(group_exists rg-aron-final)" || exit 1
 if [ "$dev_state" = true ]; then
   die "this subscription holds rg-aron-dev: it is the TEST account. The dump may enter only the final account; nothing was created or uploaded"
 fi
-if [ "$prod_state" != true ] && [ "$stage_state" != true ]; then
-  die "neither rg-aron-prod nor rg-aron-stage exists here: this is not a bootstrapped final subscription; nothing was created or uploaded"
+if [ "$prod_state" != true ] && [ "$stage_state" != true ] && [ "$final_state" != true ]; then
+  die "none of rg-aron-final, rg-aron-prod, rg-aron-stage exists here: this is not a bootstrapped final subscription; nothing was created or uploaded"
 fi
 note "subscription confirmed as the final one"
 

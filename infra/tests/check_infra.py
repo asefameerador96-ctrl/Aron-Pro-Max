@@ -542,9 +542,9 @@ class SizingParameters(unittest.TestCase):
         self.assertEqual(params("stage.apps.parameters.json")["environmentName"], "stage")
         # D-FINAL-INFRA-03: stage is deployable (final account only); prod is still never offered by hand.
         d = (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8")
-        self.assertIn('case "$PROFILE" in dev|dev-lite|stage|stage-lite|prod) ;;', d)
+        self.assertIn('case "$PROFILE" in dev|dev-lite|final|stage|stage-lite|prod) ;;', d)
         options = self.wf("deploy.yml").split("options:")[1].split("\n")[0]
-        self.assertEqual(options.strip(), "[dev, dev-lite, stage, stage-lite]")
+        self.assertEqual(options.strip(), "[dev, dev-lite, final, stage, stage-lite]")
         self.assertNotIn("prod", options, "AUD-DG-08: no manual prod deploy (promote-prod only)")
 
     def test_promotion_workflows_are_inert_until_the_final_account(self):
@@ -655,7 +655,7 @@ class Workflows(unittest.TestCase):
         self.assertNotRegex(d, r"client-secret|creds:", "OIDC only, no client secret")
         for sname in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
             self.assertIn(f"secrets.{sname}", d)
-        self.assertIn("environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev') }}", d,
+        self.assertIn("environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || ((inputs.environment || 'dev') == 'final' && 'azure-final' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev')) }}", d,
                       "dev and dev-lite keep azure-dev; stage and prod have their own environments")
         self.assertIn(f"INTEGRATION_BRANCH: {INTEGRATION_BRANCH}", d)
         # The exact guard (an inverted comparison would let every other branch deploy).
@@ -752,12 +752,12 @@ class Workflows(unittest.TestCase):
         self.assertIn("workflow_dispatch:", w)
         self.assertNotIn("push:", w)
         # D-FINAL-INFRA-09: environment-aware; dev still means azure-dev from the integration branch, the rest goes through the guard script.
-        self.assertIn("environment: ${{ inputs.environment == 'stage' && 'azure-stage' || 'azure-dev' }}", w)
+        self.assertIn("environment: ${{ inputs.environment == 'final' && 'azure-final' || (inputs.environment == 'stage' && 'azure-stage' || 'azure-dev') }}", w)
         # Superseded by the integration branch's default-deny (D-OPS-DIAGNOSE-API-06): no profile prints free text; names default from the profile.
         self.assertIn('JOB_PREFIX="${JOB_PREFIX:-caj-aron-${PROFILE}-migrate}"', w)
         self.assertIn('run: infra/scripts/final-account-guard.sh "${PROFILE}"', w)
         self.assertLess(w.index("final-account-guard.sh"), w.index("azure/login@"), "the guard runs before any Azure sign-in")
-        self.assertIn("options: [dev, stage]", w)
+        self.assertIn("options: [dev, final, stage]", w)
         guard = (ROOT / "infra" / "scripts" / "final-account-guard.sh").read_text(encoding="utf-8")
         self.assertIn('[ "$ref" = "refs/heads/claude/wonderful-thompson-k6ejnf" ]', guard)
         self.assertIn('[ "${ARON_FINAL_ACCOUNT:-}" = true ]', guard)
@@ -3304,8 +3304,8 @@ class FinalAccountStage(unittest.TestCase):
         self.assertIn("infra/scripts/whatif-guard.py", w)
         self.assertIn("Omits what deploy.sh prepares from live state", w)
         self.assertIn("  actions: read\n", w)
-        self.assertIn("options: [dev, dev-lite, stage, stage-lite]", w, "prod is not offered: azure-prod admits server-v* tags only")
-        self.assertIn("environment: ${{ startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-dev' }}", w)
+        self.assertIn("options: [dev, dev-lite, final, stage, stage-lite]", w, "prod is not offered: azure-prod admits server-v* tags only")
+        self.assertIn("environment: ${{ inputs.environment == 'final' && 'azure-final' || (startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-dev') }}", w)
 
     def test_guard_script_refuses_outside_the_final_account(self):
         import subprocess
@@ -3340,7 +3340,7 @@ class FinalAccountStage(unittest.TestCase):
         for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
             self.assertIn(f"gh secret set {name}", b)
         self.assertEqual(len(re.findall(r"gh (?:secret|variable) set \w+\s+--env \$Environment", b)), 6)
-        self.assertIn("[ValidateSet('azure-dev', 'azure-stage', 'azure-prod')]", b)
+        self.assertIn("[ValidateSet('azure-dev', 'azure-final', 'azure-stage', 'azure-prod')]", b)
         self.assertRegex(b, r"\[Parameter\(Mandatory = \$true\)\]\s*\n\s*\[ValidatePattern\([^\n]*\n\s*\[string\]\$SubscriptionId,")
         # Only the built-in Azure role definition ids (the commented list of the conditional RBAC grant) may appear.
         roles = {"7f951dda-4ed3-4680-a7ca-43fe172d538d", "8311e382-0749-4cb8-b61a-304f252e45ec", "4633458b-17de-408a-b874-0445c86b69e6",
@@ -3350,7 +3350,7 @@ class FinalAccountStage(unittest.TestCase):
         self.assertEqual(guids - roles, set(), "no subscription or tenant id in a public repository")
         # the final account's environments are made by the governance script (with their reviewer), never by the bootstrap
         self.assertIn("run tools/github-governance.ps1 first", b)
-        self.assertIn("if ($Environment -eq 'azure-dev') {", b)
+        self.assertIn("if ($Environment -in @('azure-dev', 'azure-final')) {", b)
 
     def test_read_replica_is_asked_for_only_after_the_first_backup(self):
         d = self.deploy_sh()
@@ -3422,7 +3422,7 @@ class FinalAccountStage(unittest.TestCase):
         text = json.dumps(load("apps.json"))
         self.assertIn("ARON_LAB_GRANT_KEY", text)
         seed = (ROOT / "infra" / "scripts" / "seed-secrets.sh").read_text(encoding="utf-8")
-        block = seed[seed.index('if [[ "${PROFILE:-}" == stage || "${PROFILE:-}" == stage-lite || "${PROFILE:-}" == prod ]]; then'):seed.index("# Dev seed accounts")]
+        block = seed[seed.index('if [[ "${PROFILE:-}" == final || "${PROFILE:-}" == stage || "${PROFILE:-}" == stage-lite || "${PROFILE:-}" == prod ]]; then'):seed.index("# Dev seed accounts")]
         self.assertIn('note "aron-lab-grant-key present (kept)"', block, "generated once")
         self.assertIn('grep -q "SecretNotFound"', block, "only a definite not-found creates a new key")
         self.assertIn("die ", block)
@@ -3652,7 +3652,7 @@ class AccountBoundary(unittest.TestCase):
 
     def test_lab_grant_halves_are_written_public_first_and_published_in_the_deploy_summary(self):
         seed = (ROOT / "infra" / "scripts" / "seed-secrets.sh").read_text(encoding="utf-8")
-        block = seed[seed.index('if [[ "${PROFILE:-}" == stage || "${PROFILE:-}" == stage-lite || "${PROFILE:-}" == prod ]]; then'):seed.index("# Dev seed accounts")]
+        block = seed[seed.index('if [[ "${PROFILE:-}" == final || "${PROFILE:-}" == stage || "${PROFILE:-}" == stage-lite || "${PROFILE:-}" == prod ]]; then'):seed.index("# Dev seed accounts")]
         self.assertLess(block.index("put_file aron-lab-grant-public"), block.index("put_file aron-lab-grant-key"), "public half first")
         self.assertIn("re-derived from the private key", block, "a vault with only the private half is healed")
         self.assertNotRegex(block, r"echo[^\n]*lab-heal|cat[^\n]*lab-heal")
@@ -3676,15 +3676,16 @@ class AccountBoundary(unittest.TestCase):
                             "  'group exists --name rg-aron-dev'*) echo \"$FAKE_HAS_DEV\";;\n"
                             "  'group exists --name rg-aron-prod'*) echo \"$FAKE_HAS_PROD\";;\n"
                             "  'group exists --name rg-aron-stage'*) echo false;;\n"
+                            "  'group exists --name rg-aron-final'*) echo \"${FAKE_HAS_FINAL:-false}\";;\n"
                             "  'ad signed-in-user show'*) echo 00000000-0000-0000-0000-000000000001;;\n"
                             "esac\n")
             fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
 
-            def run(args, sub=good, dev="false", prod="true"):
+            def run(args, sub=good, dev="false", prod="true", final="false"):
                 log = Path(d) / "log"
                 log.write_text("")
                 env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "FAKE_SUB": sub, "FAKE_HAS_DEV": dev,
-                       "FAKE_HAS_PROD": prod, "FAKE_LOG": str(log)}
+                       "FAKE_HAS_PROD": prod, "FAKE_HAS_FINAL": final, "FAKE_LOG": str(log)}
                 r = subprocess.run(["bash", wrapper, *args], env=env, capture_output=True, text=True, timeout=60)
                 return r, log.read_text()
             base = ["deploy", "--final-subscription-id", good, "--ack", ack, "--region", "r", "--owner-ip", "203.0.113.7"]
@@ -3694,13 +3695,15 @@ class AccountBoundary(unittest.TestCase):
                 ("no subscription id", ["deploy", "--ack", ack, "--region", "r", "--owner-ip", "203.0.113.7"], {}),
                 ("signed in elsewhere", base, {"sub": other}),
                 ("the TEST account (holds rg-aron-dev)", base, {"dev": "true"}),
-                ("not bootstrapped (no rg-aron-prod/stage)", base, {"prod": "false"}),
+                ("not bootstrapped (no rg-aron-final/prod/stage)", base, {"prod": "false"}),
             ]
             for name, args, kw in cases:
                 r, log = run(args, **kw)
                 self.assertNotEqual(r.returncode, 0, f"{name}: {r.stdout}{r.stderr}")
                 for write in ("group create", "deployment group create", "storage"):
                     self.assertNotIn(write, log, f"{name}: nothing may be created or uploaded before the guard passes")
+            r, log = run(base, prod="false", final="true")
+            self.assertEqual(r.returncode, 0, "a subscription bootstrapped only for the pilot environment (rg-aron-final) is accepted: " + r.stdout + r.stderr)
             r, log = run(base)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("group create --subscription " + good + " --name rg-aron-apsis-landing", log)
@@ -3833,6 +3836,185 @@ class DevApplicationsAreUntouchedByTheLoader(unittest.TestCase):
             self.assertEqual(p.get("apsisLoaderDbSecretName", ""), "", f)
             self.assertEqual(p.get("apsisLoaderImage", ""), "", f)
         self.assertEqual(res["apsisSecret"]["name"], "[format('{0}/{1}', variables('n').keyVault, variables('apsisSecretName'))]")
+
+
+class FinalPilotEnvironment(unittest.TestCase):
+    """D-OWNER-FINAL-AZURE-02 / D-FINAL-INFRA-15..21: the ONE pilot-size environment `final` of the final account."""
+
+    GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+
+    def text(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    def test_final_profile_is_pilot_sized_not_redundant_and_capped_at_5000(self):
+        p = params("final.parameters.json")
+        self.assertEqual(p["environmentName"], "final")
+        self.assertEqual(p["location"], "southeastasia")
+        for k, v in (("privateNetworking", True), ("deployFrontDoor", True), ("frontDoorSku", "Standard_AzureFrontDoor"), ("wafEnabled", False),
+                     ("frontDoorPrivateLink", False), ("postgresHaMode", "Disabled"), ("postgresGeoRedundantBackup", False),
+                     ("postgresReadReplica", False), ("containerEnvZoneRedundant", False), ("storageSku", "Standard_LRS"),
+                     ("lakeStorageSku", "Standard_LRS"), ("registrySku", "Basic"), ("enableLogAlerts", False), ("budgetAmount", 5000),
+                     ("deployBudget", True)):
+            self.assertEqual(p[k], v, k)
+        self.assertEqual(p["postgresSkuName"], "Standard_D2ds_v5")
+        self.assertEqual(p["postgresStorageSizeGb"], 128)
+        self.assertTrue(p["privateEndpointSubnetPrefix"], "the Apsis landing endpoint needs its subnet")
+        ap = params("final.apps.parameters.json")
+        self.assertEqual(ap["environmentName"], "final")
+        self.assertEqual(ap["frontDoorEnabled"], True)
+        self.assertEqual(ap["labGrantEnabled"], True)
+        self.assertTrue(ap["dbPerAppLogins"])
+        self.assertLessEqual(ap["apiMaxReplicas"], 2)
+        src = self.text("infra/params/final.apps.bicepparam")
+        self.assertNotIn("param devSeed = true", src, "no dev seed in the final account (deploy.sh reads exactly this line)")
+        self.assertNotIn("ARON_PG_READ_REPLICA", self.text("infra/params/final.bicepparam"))
+
+    def test_waf_is_optional_and_every_other_profile_keeps_it(self):
+        main = load("main.json")
+        self.assertEqual(main["parameters"]["wafEnabled"]["defaultValue"], True)
+        self.assertIn("final", main["parameters"]["environmentName"]["allowedValues"])
+        self.assertIn("final", load("apps.json")["parameters"]["environmentName"]["allowedValues"])
+        fd, bound = module("main.json", "frontdoor")
+        self.assertEqual(bound["wafEnabled"]["value"], "[parameters('wafEnabled')]")
+        (waf,) = resources_of(fd, "Microsoft.Network/FrontDoorWebApplicationFirewallPolicies")
+        (sec,) = resources_of(fd, "Microsoft.Cdn/profiles/securityPolicies")
+        self.assertEqual(waf["condition"], "[parameters('wafEnabled')]")
+        self.assertEqual(sec["condition"], "[parameters('wafEnabled')]")
+        for f in ("dev", "dev-lite", "stage", "stage-lite", "prod"):
+            self.assertNotEqual(params(f"{f}.parameters.json").get("wafEnabled"), False, f"{f} keeps its WAF")
+
+    def test_the_environment_name_travels_next_to_the_server_environment(self):
+        apps = json.dumps(load("apps.json"))
+        self.assertGreaterEqual(apps.count('"ARON_ENV_NAME"'), 3)
+        self.assertEqual(self.text("infra/apps.bicep").count("name: 'ARON_ENV_NAME'"), 4, "api/web shared list, worker, migrate and the third job")
+        self.assertIn("'dev' : 'prod'", self.text("infra/apps.bicep"), "final runs with prod semantics (the backend knows dev and prod only)")
+
+    def test_no_real_identifier_in_anything_this_move_adds(self):
+        for rel in ("infra/params/final.bicepparam", "infra/params/final.apps.bicepparam", "tools/final-move.ps1", "infra/bootstrap-azure.ps1",
+                    "infra/scripts/print-api-host.sh", "docs/setup/move-to-final-account.md", ".github/workflows/deploy.yml"):
+            body = self.text(rel)
+            for m in self.GUID.finditer(body):
+                line = body[body.rfind("\n", 0, m.start()) + 1:body.find("\n", m.end())]
+                # Azure built-in ROLE definition ids are public constants, named in a comment or as the RBAC Administrator id.
+                self.assertTrue("#" in line or "rbacAdmin" in line, f"{rel}: a GUID (subscription, tenant or object id) in a public repository: {line.strip()[:60]}")
+            self.assertIsNone(re.search(r"[\w.+-]+@(?!aron\.invalid)[\w-]+\.[a-z]{2,}", body), f"{rel}: an e-mail address")
+
+    def test_deploy_sh_final_is_guarded_three_ways(self):
+        d = self.text("infra/deploy.sh")
+        self.assertIn('final|stage|stage-lite|prod) [ "${ARON_FINAL_ACCOUNT:-}" = true ] || die', d)
+        self.assertIn('[ "$RG" = rg-aron-final ] || die', d)
+        self.assertIn("southeastasia) ;;", d)
+        self.assertIn("the signed-in subscription is not the one of the", d)
+        import subprocess
+        base = {k: v for k, v in os.environ.items() if k not in ("AZURE_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ARON_FINAL_ACCOUNT")}
+        r = subprocess.run(["bash", str(ROOT / "infra" / "deploy.sh"), "final"], env=dict(base, AZURE_RESOURCE_GROUP="rg-aron-final", ARON_ALERT_EMAILS="x@example.com"),
+                           capture_output=True, text=True, cwd=ROOT, timeout=60)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("deployed only in the final Azure account", r.stdout + r.stderr, "switch off: refused before any Azure call")
+
+    def test_deploy_workflow_final_is_manual_integration_branch_and_environment_scoped(self):
+        w = self.text(".github/workflows/deploy.yml")
+        self.assertIn("options: [dev, dev-lite, final, stage, stage-lite]", w)
+        self.assertIn("(inputs.environment || 'dev') == 'final' && 'azure-final'", w)
+        first = w[w.index("- name: Deploy only from the integration branch"):w.index("- name: Check the Azure secrets and variables exist")]
+        self.assertIn('if [ "${ENV_NAME}" = final ]; then', first)
+        self.assertIn('[ "${FINAL}" = "true" ]', first)
+        self.assertIn('[ "${GITHUB_EVENT_NAME}" = workflow_dispatch ]', first)
+        self.assertIn('[ "${REF}" = "refs/heads/${INTEGRATION_BRANCH}" ]', first)
+        self.assertIn("REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}", first)
+        self.assertLess(w.index('if [ "${ENV_NAME}" = final ]'), w.index("azure/login@"), "guard before any Azure sign-in")
+        # final never rides the automatic ci-triggered deploy: that path always deploys `dev` (inputs are null)
+        self.assertIn("ENV_NAME: ${{ inputs.environment || 'dev' }}", w)
+        # the test account's repository-wide values are not touched: no workflow step writes secrets or variables
+        for name in ("deploy.yml", "whatif.yml", "ops-diagnose.yml"):
+            self.assertNotIn("gh secret set", self.text(f".github/workflows/{name}"))
+            self.assertNotIn("gh variable set", self.text(f".github/workflows/{name}"))
+
+    def test_guard_script_admits_final_only_from_the_integration_branch_with_the_switch(self):
+        import subprocess, tempfile, stat
+        guard = str(ROOT / "infra" / "scripts" / "final-account-guard.sh")
+        integ = "refs/heads/claude/wonderful-thompson-k6ejnf"
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!/usr/bin/env bash\necho \"${FAKE_REVIEWERS:-0}\"\n")
+            gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+
+            def run(ref=integ, final="true", req="", reviewers="0"):
+                env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "GITHUB_REF": ref, "GITHUB_REPOSITORY": "o/r",
+                       "ARON_FINAL_ACCOUNT": final, "ARON_FINAL_REQUIRE_REVIEWER": req, "FAKE_REVIEWERS": reviewers}
+                return subprocess.run(["bash", guard, "final"], env=env, capture_output=True, text=True, timeout=30).returncode
+            self.assertEqual(run(), 0)
+            self.assertNotEqual(run(final=""), 0, "switch off")
+            self.assertNotEqual(run(ref="refs/heads/main"), 0, "only the integration branch")
+            self.assertNotEqual(run(ref="refs/tags/server-v1.0.0"), 0)
+            self.assertNotEqual(run(req="true", reviewers="0"), 0, "reviewer switch on, no reviewer: refused")
+            self.assertEqual(run(req="true", reviewers="1"), 0)
+
+    def test_bootstrap_writes_only_into_the_environment_and_refuses_the_test_names(self):
+        b = self.text("infra/bootstrap-azure.ps1")
+        self.assertIn("-ne 'rg-aron-final'", b)
+        for line in b.splitlines():
+            if line.startswith(("gh secret set", "gh variable set")):
+                self.assertIn("--env $Environment", line, "repository-wide write: " + line)
+        self.assertIn("[Parameter(Mandatory = $true)]", b)
+        self.assertNotRegex(b, r"\[string\]\$SubscriptionId\s*=")
+        self.assertIn("this subscription holds rg-aron-dev", b)
+        self.assertIn("if ($Environment -in @('azure-dev', 'azure-final')) {", b, "the pilot environment is created like dev, without a reviewer")
+
+    def test_final_move_script_is_one_idempotent_stop_on_first_failure_script(self):
+        m = self.text("tools/final-move.ps1")
+        self.assertIn("Read-Host 'Final Azure subscription id", m)
+        self.assertIn("Read-Host 'Monitored e-mail address", m)
+        self.assertNotRegex(m, r"\$sub\s*=\s*'")
+        self.assertNotIn("Out-File", m)
+        self.assertNotIn("Set-Content", m)
+        order = ["Step 1 'Checks'", "Step 2 'Bootstrap", "Step 3 'Switch", "Step 4 'GitHub environment app-release", "Step 5 'Deploy",
+                 "Step 6 'API host", "Step 7 'Release APK"]
+        pos = [m.index(o) for o in order]
+        self.assertEqual(pos, sorted(pos))
+        self.assertIn("-Environment azure-final", m)
+        self.assertIn("-AppReleaseOnly", m)
+        self.assertIn("gh variable set ARON_FINAL_ACCOUNT --body true", m)
+        self.assertIn("gh variable set ARON_PROD_API_BASE_URL", m)
+        self.assertIn("-f environment=final", m)
+        self.assertIn("gh run watch $runId --exit-status", m)
+        self.assertIn("function Fail", m)
+        self.assertNotIn("--env azure-dev", m)
+        self.assertNotRegex(m, r"gh (secret|variable) set AZURE_")
+        g = self.text("tools/github-governance.ps1")
+        self.assertIn("[switch]$AppReleaseOnly", g)
+        self.assertLess(g.index("if ($AppReleaseOnly)"), g.index("if ($MakePrivate)"), "app-release only runs before main, protection and stage/prod")
+
+    def test_print_api_host_reads_the_apps_deployment_and_changes_nothing(self):
+        import subprocess, tempfile, stat
+        script = str(ROOT / "infra" / "scripts" / "print-api-host.sh")
+        src = self.text("infra/scripts/print-api-host.sh")
+        for w in (" create", " update", " delete", " set "):
+            self.assertNotIn("az" + w, src)
+        with tempfile.TemporaryDirectory() as d:
+            az = Path(d) / "az"
+            az.write_text("#!/usr/bin/env bash\necho \"$FAKE_HOST\"\n")
+            az.chmod(az.stat().st_mode | stat.S_IEXEC)
+            env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"]}
+            ok = subprocess.run(["bash", script], env={**env, "FAKE_HOST": "fde-aron-final-abc123.z01.azurefd.net"}, capture_output=True, text=True, timeout=30)
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            self.assertEqual(ok.stdout.strip(), "https://fde-aron-final-abc123.z01.azurefd.net")
+            bad = subprocess.run(["bash", script], env={**env, "FAKE_HOST": ""}, capture_output=True, text=True, timeout=30)
+            self.assertNotEqual(bad.returncode, 0)
+
+    def test_apsis_landing_is_private_entra_only_and_accepts_the_pilot_group(self):
+        b = self.text("infra/apsis-landing.bicep")
+        self.assertIn("allowBlobPublicAccess: false", b)
+        self.assertIn("allowSharedKeyAccess: false", b)
+        self.assertIn("defaultAction: 'Deny'", b)
+        self.assertIn("rg-aron-final", self.text("infra/scripts/apsis-landing.sh"))
+
+    def test_runbook_has_no_device_owner_steps_and_names_three_owner_actions(self):
+        r = self.text("docs/setup/move-to-final-account.md")
+        self.assertIn("## The owner does three things", r)
+        self.assertIn("no device owner, no provisioning QR, no factory reset", r)
+        self.assertIn("USD 5,000", r)
+        self.assertIn("ARON_FINAL_REQUIRE_REVIEWER", r)
 
 
 if __name__ == "__main__":
