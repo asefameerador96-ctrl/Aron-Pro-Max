@@ -1087,11 +1087,63 @@ class AdminLoyaltyTest {
         try { adj(prog, adminW, adjBody(o1, 10, u)).expect(HttpStatusCode.OK) } finally { sql("UPDATE app.outlet SET zone_id = ${fx["zoneA"]} WHERE id = $o1") }
     }
 
-    /** A latch the hook waits on only while [armed]: a barrier of [parties] transactions that all reached the point after their balance read (bounded, so a lock that works lets the first one go on after the bound). */
-    private class Overlap(parties: Int) {
-        val barrier = java.util.concurrent.CyclicBarrier(parties)
+    /**
+     * Holds each transaction after its balance read until EITHER all [parties] have read (no pair lock: the transactions really overlap) OR another transaction of THIS test is seen WAITING for
+     * the pair lock (the lock works: it makes the others wait). No fixed delay: the condition decides, and a 10 s safety bound only keeps a broken test from hanging.
+     * The waiting probe is exact: only an ungranted advisory lock in THIS database whose key is one of the pair keys of the test (`loyalty:<outlet>:<programme>`, the classid/objid halves of
+     * hashtextextended) opens the latch. Other test JVMs share the server (gradle runs modules in parallel; every FreshDb takes a server-wide advisory DDL lock), so [arm] also parks a FOREIGN
+     * waiter on an unrelated advisory key in this database for the whole race: a probe that looked at any waiter would open early, and with the pair lock removed the tests would then pass.
+     * Pool bound: see [arm] (one shared probe connection, so 3 held transactions + probe + foreign holder + foreign waiter = 6 of 8). The pair keys come from the shared LoyaltyPairLock.key, the function production uses.
+     */
+    private inner class Overlap(private val parties: Int) {
+        private val arrived = java.util.concurrent.atomic.AtomicInteger()
         @Volatile var armed = false
-        fun hook(stage: String) { if (armed && stage == "after_balance_read") try { barrier.await(2, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) { /* bound reached or barrier broken: the lock made them wait */ } }
+        @Volatile private var keys: List<String> = emptyList()
+        private var holder: org.jdbi.v3.core.Handle? = null
+        private var waiter: Thread? = null
+        private var waiterHandle: org.jdbi.v3.core.Handle? = null
+        private var probe: org.jdbi.v3.core.Handle? = null          // ONE probe connection for every party (used under its own monitor)
+        private val foreignKey = 7_424_242L
+
+        /** Pool use while armed: the held transactions (at most [parties], 3) + this probe + the foreign holder + the foreign waiter = 6 of the pool's 8. */
+        fun arm(vararg pairKeys: String) {
+            try {
+                keys = pairKeys.toList()
+                probe = env.fresh.db.jdbi.open()
+                // a foreign advisory waiter in this very database: held by `holder`, waited on by a second connection
+                holder = env.fresh.db.jdbi.open().also { h -> h.begin(); h.createQuery("SELECT pg_advisory_xact_lock(:k)").bind("k", foreignKey).mapTo(String::class.java).findOne() }
+                waiterHandle = env.fresh.db.jdbi.open()
+                waiter = Thread { try { waiterHandle!!.begin(); waiterHandle!!.createQuery("SELECT pg_advisory_xact_lock(:k)").bind("k", foreignKey).mapTo(String::class.java).findOne() } catch (_: Exception) { /* closed at disarm */ } }.also { it.isDaemon = true; it.start() }
+                val until = System.nanoTime() + 10_000_000_000L
+                while (!foreignWaiting() && System.nanoTime() < until) java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L)
+                check(foreignWaiting()) { "the foreign waiter is not parked" }
+                arrived.set(0); armed = true
+            } catch (e: Throwable) { disarm(); throw e }      // a failed arm gives its connections back before the failure is reported
+        }
+
+        fun disarm() {
+            armed = false
+            holder?.let { runCatching { it.rollback() }; it.close() }; waiter?.join(5_000); waiterHandle?.let { runCatching { it.rollback() }; it.close() }; probe?.close()
+            holder = null; waiter = null; waiterHandle = null; probe = null
+        }
+
+        private fun foreignWaiting() = probe!!.let { p -> synchronized(p) {
+            p.createQuery("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objsubid = 1 AND classid::bigint = 0 AND objid::bigint = :k)").bind("k", foreignKey).mapTo(Boolean::class.java).one()
+        } }
+
+        private fun someoneWaitsForThePairLock(): Boolean = probe!!.let { p -> synchronized(p) {
+            p.createQuery("SELECT EXISTS (SELECT 1 FROM pg_locks l CROSS JOIN unnest(CAST(:k AS text[])) AS key(t) WHERE l.locktype = 'advisory' AND NOT l.granted AND l.objsubid = 1 " +
+                "AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database()) " +
+                "AND l.classid::bigint = ((hashtextextended(key.t, 0) >> 32) & 4294967295) AND l.objid::bigint = (hashtextextended(key.t, 0) & 4294967295))")
+                .bindArray("k", String::class.java, keys).mapTo(Boolean::class.java).one()
+        } }
+
+        fun hook(stage: String) {
+            if (!armed || stage != "after_balance_read") return
+            arrived.incrementAndGet()
+            val until = System.nanoTime() + 10_000_000_000L
+            while (arrived.get() < parties && !someoneWaitsForThePairLock() && System.nanoTime() < until) java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L)
+        }
     }
 
     @Test
@@ -1100,17 +1152,16 @@ class AdminLoyaltyTest {
         app(hook = { stage, _ -> overlap.hook(stage) }) {
             val prog = activeProg(); val o1 = fx["L-O1"]!!
             adj(prog, adminW, adjBody(o1, 100)).expect(HttpStatusCode.Created)
-            // Three -80 debits (two admins, a single beside a bulk). The barrier holds each transaction after its balance read until all three have read, so WITHOUT the pair lock all three would read 100
-            // and all pass; WITH it only one can be past the lock at a time (the barrier then times out for the first, which goes on): exactly one is posted, the others are 409; the ledger ends at 20, never -140.
-            overlap.armed = true
-            val codes = kotlinx.coroutines.coroutineScope {
+            // Three -80 debits (two admins, a single beside a bulk). The latch holds each transaction after its balance read until all three have read, so WITHOUT the pair lock all three would read 100
+            // and all pass; WITH it only one can be past the lock at a time (the latch opens for the first once another is seen waiting for the pair lock): exactly one is posted, the others are 409; the ledger ends at 20, never -140.
+            overlap.arm(com.aktcl.aron.backend.platform.LoyaltyPairLock.key(o1, prog))
+            val codes = try { kotlinx.coroutines.coroutineScope {
                 listOf(
                     async(kotlinx.coroutines.Dispatchers.IO) { adj(prog, adminW, adjBody(o1, -80)).status.value },
                     async(kotlinx.coroutines.Dispatchers.IO) { adj(prog, super1, adjBody(o1, -80)).status.value },
                     async(kotlinx.coroutines.Dispatchers.IO) { bulk(prog, adminW, bulkBody(uuid(), false, brow(o1, -80))).status.value },
                 ).awaitAll()
-            }
-            overlap.armed = false
+            } } finally { overlap.disarm() }
             assertEquals(1, codes.count { it == 201 || it == 200 }, "exactly one debit passes: $codes"); assertEquals(2, codes.count { it == 409 }, "$codes")
             assertEquals(20, balance(prog, o1))
             assertEquals(1, count("SELECT count(*) FROM app.loyalty_ledger WHERE programme_id = $prog AND outlet_id = $o1 AND points = -80 AND 'portal' = ANY(flags) AND NOT ('overdraw' = ANY(flags))"))
@@ -1132,7 +1183,7 @@ class AdminLoyaltyTest {
             // The ledger job's pair lock held by another transaction (a pass in progress): the debit waits, and when that pass has stored a redemption the balance it reads is the lower one.
             val holder = env.fresh.db.jdbi.open()
             holder.begin()
-            holder.createQuery("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))) x").bind("k", "loyalty:$o1:$prog").mapTo(Int::class.java).one()
+            holder.createQuery("SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))) x").bind("k", com.aktcl.aron.backend.platform.LoyaltyPairLock.key(o1, prog)).mapTo(Int::class.java).one()
             val u = uuid()
             armed.set(true)
             val status = kotlinx.coroutines.coroutineScope {
@@ -1234,13 +1285,12 @@ class AdminLoyaltyTest {
             val prog = activeProg(); val o1 = fx["L-O1"]!!
             adj(prog, adminW, adjBody(o1, 100)).expect(HttpStatusCode.Created)
             val batch = uuid()
-            overlap.armed = true
-            val (single, bulkCode) = kotlinx.coroutines.coroutineScope {
+            overlap.arm(com.aktcl.aron.backend.platform.LoyaltyPairLock.key(o1, prog))
+            val (single, bulkCode) = try { kotlinx.coroutines.coroutineScope {
                 val a = async(kotlinx.coroutines.Dispatchers.IO) { adj(prog, adminW, adjBody(o1, -80)).status.value }
                 val b = async(kotlinx.coroutines.Dispatchers.IO) { bulk(prog, super1, bulkBody(batch, false, brow(o1, -50), allow = true)).status.value }
                 a.await() to b.await()
-            }
-            overlap.armed = false
+            } } finally { overlap.disarm() }
             assertEquals(200, bulkCode)
             // Either the single ran first (201, balance 20, the allowed bulk row then goes below zero and IS flagged with balance_before 20) or the bulk ran first (balance 50, the single is a 409).
             // WITHOUT the lock both read 100 and both post: balance -30 with no flag on any row.
@@ -1257,12 +1307,11 @@ class AdminLoyaltyTest {
         app(hook = { stage, _ -> overlap.hook(stage) }) {
             val prog = activeProg(); val o1 = fx["L-O1"]!!
             adj(prog, adminW, adjBody(o1, 10)).expect(HttpStatusCode.Created)
-            overlap.armed = true
-            val codes = kotlinx.coroutines.coroutineScope {
+            overlap.arm(com.aktcl.aron.backend.platform.LoyaltyPairLock.key(o1, prog))
+            val codes = try { kotlinx.coroutines.coroutineScope {
                 listOf(async(kotlinx.coroutines.Dispatchers.IO) { bulk(prog, adminW, bulkBody(uuid(), false, brow(o1, -8), allow = true)).status.value },
                     async(kotlinx.coroutines.Dispatchers.IO) { bulk(prog, super1, bulkBody(uuid(), false, brow(o1, -8), allow = true)).status.value }).awaitAll()
-            }
-            overlap.armed = false
+            } } finally { overlap.disarm() }
             assertEquals(listOf(200, 200), codes)
             assertEquals(-6, balance(prog, o1))
             assertEquals(1, count("SELECT count(*) FROM app.loyalty_ledger WHERE programme_id = $prog AND outlet_id = $o1 AND points = -8 AND 'overdraw' = ANY(flags)"), "exactly the second is flagged (WITHOUT the lock both read 10 and none is)")
