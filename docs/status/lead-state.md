@@ -582,9 +582,23 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - 23:55 UTC: LEAD'S MISS: merging the integration branch into the docs branch left conflict markers in DECISIONS.md and `git add -A` committed them (cfa824251b); the first train 142 push carried them. Repaired in 5db0b0a36d and train branch 0d66e2d172 (0 markers repo-wide, 784 D-lines, 0 duplicates, 0 lost). RULE: after every `git merge` in the docs worktree check the exit status and `git diff --name-only --diff-filter=U` BEFORE any `git add -A`.
 - Train 142 = lane/lead-train142 0d66e2d172 (INT 2bb9085fbb + docs + loyalty 6d87be9ac9); lane CI check scheduled; fresh integrator at GO.
 
+<<<<<<< HEAD
 ## 2026-11-30 23:40 UTC (D-OWNER-UAT-01: UAT and pilot by 2026-12-07; cut token use)
 - New lanes (Sonnet, proposal first): W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi), S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions). Running: F-INFRA2. Train 142 check at 00:00 UTC (fresh integrator needed at GO).
 - Two-hourly check is OFF (owner: token burn). Lanes report by message; the lead acts on reports only.
 - Review rule from now: Workflow reviews only for T1 diffs (money, sync, security, infra, migrations), one lens plus refuters; other diffs get the lead's own read.
 - Plan by day: 1 Dec Azure script + proposals ruled; 2 Dec owner sign-in, final account up; 2-5 Dec target/KPI pages and promotions slices land daily; 6 Dec regression + UAT pack; 7 Dec UAT and pilot start. After: Apsis history, fleet sizing.
 - Local lead cards queued (task_5706f89a, task_98a0c416); owner reported not seeing a card. Cloud lead continues until "LOCAL LEAD ACTIVE" appears.
+=======
+## 2026-11-30 23:35 UTC — LOCAL LEAD ACTIVE (owner's order, given twice; session_014mnioMikPf7WCKUntxSrAA)
+- The new lead has taken over. From this line on the cloud lead (session_01MbUQSxrP7AB9tbyANjUTPS) gives no new GO; cloud lanes finish their round, push, write their handover and stop.
+- HONEST NOTE ON WHERE THIS RUNS: the owner started this session as the local lead, but it runs in a cloud container (Linux, no `D:` drive), not on LAPTOP-NFHF8PRK. list_computer_folders still reports all four laptop folders as not_available to cloud sessions. The owner was told before this line was written and repeated the order.
+- Therefore BLOCKED until a session runs on the laptop itself or the folder can be attached: the Apsis dump structure and gap list, the documents and screenshots in "D:\Aron Docs and Screens", running the final-Azure script after the owner's sign-in. Nothing of these was done or seen.
+- Not blocked, done from here: lead duties in the repository (train 142 lane CI read and landing by the integrator procedure, review of `lane/infra-final`, decisions 1 to 21 by the recommended options, the target/KPI/promotion portal lanes). Lanes run as sub-agents of this session, not as new cloud sessions.
+- State found: docs branch 8beefc0189; integration branch 2bb9085fbb (train 141); live build 85abe78170 (train 140); train 142 = lane/lead-train142 0d66e2d172, not landed.
+>>>>>>> origin/lane/lead-docs-1022
+
+## 2026-11-30 23:45 UTC (cloud lead's last entry: hand-off complete)
+- The cloud lead saw "LOCAL LEAD ACTIVE" (session_014mnioMikPf7WCKUntxSrAA) and stops: no further GO, its train 142 check is cancelled, the two-hourly check is off.
+- Started by the cloud lead minutes before it saw the takeover, now YOURS: W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi) and S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions), both cloud lanes on Sonnet, each sends a PROPOSAL first; F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z (lane/infra-final) is building. All three were told to report to the new lead. Keep them or replace them with your own sub-agents, but do not run both.
+- Owner, after your takeover line (D-OWNER-UAT-01): UAT and the pilot must start within seven days (2026-12-07), and token use must drop. The section above gives the day plan the cloud lead proposed.
