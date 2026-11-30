@@ -110,9 +110,57 @@ function filterParams(b: Record<string, unknown> | null): URLSearchParams {
 }
 const colorOf = (g: number) => (g < 70 ? "red" : g <= 90 ? "amber" : "green");
 
+const wingOfTerr = (t: number) => DIVS[TERRS.find((x) => x.id === t)!.division - 1]![1] + 1;
+
+/** GET /v1/dashboards/targets (getTargetAchievement): monthly target and achievement of a node inside the caller's reach, 403 outside it (lane portal-target-kpi). */
+function targetsAnswer(x: DashCtx): boolean {
+  const { user, send, problem, url } = x;
+  const q = url.searchParams;
+  const month = q.get("month") ?? "2026-10";
+  const level = q.get("level");
+  const nodeId = Number(q.get("node_id") ?? 0);
+  const reach = scopeZones(user.role, new URLSearchParams());
+  const inNode = (z: (typeof ZONES)[number]) => level === "wing" ? wingOfTerr(z.territory) === nodeId : level === "division" ? TERRS.find((t) => t.id === z.territory)!.division === nodeId : level === "territory" ? z.territory === nodeId : level === "zone" ? z.id === nodeId : true;
+  const zs = reach.filter(inNode);
+  if (level && level !== "national" && zs.length === 0) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
+  const cats = (user.role === "BRAND" ? ["cigarette"] : ["cigarette", "bidi", "lighter", "match"]) as (keyof typeof SALES_TARGET)[];
+  const E = 14, N = 31;
+  const rowsOf = (zz: typeof ZONES) => {
+    const share = zz.reduce((s, z) => s + z.weight, 0) / TOTAL_W;
+    return cats.map((c, i) => {
+      const T = Math.round(SALES_TARGET[c] * 30 * share);
+      const A = Math.round(T * (0.55 + 0.07 * i));
+      const T1 = Math.round((T * E) / N);
+      const pack = c === "cigarette" || c === "bidi" ? 20 : c === "match" ? 1 : 25;
+      const unit = c === "cigarette" || c === "bidi" ? "pack" : c === "lighter" ? "box" : "dozen";
+      const dec = (n: number) => (Math.round(n * 1000) / 1000).toFixed(3);
+      const bp = (a: number, b: number) => (b === 0 ? null : Math.round((a * 10000) / b));
+      return {
+        product_level: "category", product_id: 1 + i, name: CATS[CATS.findIndex((k) => k[0] === c)]![1], unit: C[c], category_code: c,
+        target_qty: dec(T), achieved_qty: dec(A), tilldate_target_qty: dec(T1), remaining_qty: dec(Math.max(T - A, 0)),
+        achievement_pct: bp(A, T), target_qty_base: T, achieved_qty_base: A, tilldate_target_qty_base: T1, remaining_qty_base: Math.max(T - A, 0), remaining_tilldate_qty_base: Math.max(T1 - A, 0),
+        achievement_pct_bp: bp(A, T), tilldate_achievement_pct_bp: bp(A, T1),
+        report_unit: unit, target_qty_report: dec(T / pack), achieved_qty_report: dec(A / pack), tilldate_target_qty_report: dec(T1 / pack), remaining_qty_report: dec(Math.max(T - A, 0) / pack), remaining_tilldate_qty_report: dec(Math.max(T1 - A, 0) / pack),
+      };
+    });
+  };
+  const home = !level || level === "national"
+    ? (user.role === "TSO" ? { type: "territory", id: 1 } : user.role === "DMO" ? { type: "division", id: 1 } : user.role === "WM" ? { type: "wing", id: 1 } : { type: "national", id: 0 })
+    : { type: level, id: nodeId };
+  const zsHome = reach.filter((z) => (home.type === "wing" ? wingOfTerr(z.territory) === home.id : home.type === "division" ? TERRS.find((t) => t.id === z.territory)!.division === home.id : home.type === "territory" ? z.territory === home.id : true));
+  const name = home.type === "national" ? "National" : home.type === "wing" ? WINGS[home.id - 1] : home.type === "division" ? DIVS[home.id - 1]![0] : home.type === "territory" ? `Territory ${home.id}` : `Zone ${home.id}`;
+  const body: Record<string, unknown> = {
+    month, as_of: new Date().toISOString(), node: { type: home.type, id: home.id, code: null, name }, tilldate_basis: "calendar_days", rows: rowsOf(zsHome),
+    day: `${month}-14`, elapsed_days: E, period_days: N, last_updated_at: null,
+  };
+  if (q.get("children") === "zone") body.children = zsHome.map((z) => ({ node: { type: "zone", id: z.id, code: `Z${z.id}`, name: z.name }, elapsed_days: E, period_days: N, rows: rowsOf([z]) }));
+  return send(200, body), true;
+}
+
 /** The national dashboard operations of contract 1.4.0 (lane backend-reports): POST cards, GET filter options, route map, sale position. */
 export async function handleNational(x: DashCtx): Promise<boolean> {
   const { path, method, user, send, problem, url } = x;
+  if (path === "/v1/dashboards/targets" && method === "GET") return targetsAnswer(x);
   const media = /^\/v1\/media\/([0-9a-f-]{36})\/read-url$/.exec(path);
   if (media && method === "GET") return send(200, { url: PHOTO, expires_at: new Date(Date.now() + 300_000).toISOString() }), true;
   const national = path.startsWith("/v1/dashboards/national/");
