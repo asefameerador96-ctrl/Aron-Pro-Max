@@ -573,3 +573,8 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Owner added "Aron Docs and Screens" to Remote Control, but list_computer_folders reports it (and the other three) as not_available to cloud sessions; cannot attach. Way forward put to the owner: a Claude session ON the laptop in that folder runs tools/apsis-migration profile (structure only) and hands back the sanitised profile; docs and screens copied to the Drive folder.
 - Owner asked: MySQL to PostgreSQL conversion plan (answered from lane/apsis-migration design), and whether the cloud sessions can move to local (answered: not as-is; state lives in the repository).
 - 23:03 UTC: train 141 lane CI 46529983782 18/18 green, GO sent (integrator to write its handover after; fresh integrator for train 142). F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z started on lane/infra-final (proposal before coding). Active: L-A15, F-INFRA2, integrator.
+
+## 2026-11-30 23:40 UTC
+- OWNER: asked to move the session to local, then to another account (Foundry); then "no need now, I will tell you when needed": the cloud lead CONTINUES. LOCAL-LEAD-HANDOVER.md stays as a ready hand-over; a card "Aron lead (local)" (task_5706f89a) is queued in the owner's app and must not be started unless the owner decides to move. Lanes told to carry on (F-INFRA2, integrator).
+- Loyalty 6d87be9ac9 T1 PASS (review file); lead's confirming read owed before the server train.
+- Owner asked for a completion and go-live date: answered with dated milestones and what they depend on.
