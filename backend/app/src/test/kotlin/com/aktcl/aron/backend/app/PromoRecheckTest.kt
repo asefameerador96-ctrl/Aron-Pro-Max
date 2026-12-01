@@ -428,6 +428,38 @@ class PromoRecheckTest {
         assertEquals(before, nodes())
     }
 
+    /**
+     * D-PROMO-SLAB-01: a TIERED percent offer is recomputed by the server with the same tier the phone used (the shared calculation over the stored `rule`), at both sides of a boundary, and a claim of
+     * another tier's rate, or of a tier the quantity is not in, is quarantined as any other mismatch. The offer is scoped to a sub-channel no outlet has, which the test outlet takes for the
+     * duration, so no other test sees it.
+     */
+    @Test
+    fun aTieredOfferIsRecomputedWithTheTierOfTheQuantityAndAWrongTierIsQuarantined() {
+        val rule = """{"tiers":[{"from_qty_base":20,"to_qty_base":39,"discount_bp":100},{"from_qty_base":40,"to_qty_base":null,"discount_bp":300}]}"""
+        val (vid, special, old) = fresh.db.jdbi.inTransaction<Triple<Long, Long, Long?>, Exception> { h ->
+            val sc = h.createQuery("INSERT INTO app.sub_channel (channel, code, name) VALUES ('GT', 'SC-TIER', 'Tier test') RETURNING id").mapTo(Long::class.java).one()
+            val v = offer(h, "PROMO-TIER", "pct_discount", "rule, ", "'$rule'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'sub_channel', $sc)")
+            val was = h.createQuery("SELECT sub_channel_id FROM app.outlet WHERE id = $outletId").mapTo(Long::class.javaObjectType).one()
+            Triple(v, sc, was)
+        }
+        fun at(bp: Long) = fun(qty: Long) = Money.divHalfUp(gross(qty) * bp, 10_000)
+        fun claim(qty: Long, value: Long) = sale(qty, listOf(D("offer", qty, value, vid)), listOf(vid))
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET sub_channel_id = $special WHERE id = $outletId") }
+        try {
+            // the tier of the quantity: 39 is the last of the first tier (1%), 40 the first of the open tier (3%)
+            val a = claim(39, at(100)(39)); assertEquals("accepted", send(a).ack(a[1]))
+            val b = claim(40, at(300)(40)); assertEquals("accepted", send(b).ack(b[1]))
+            assertEquals(at(300)(40), count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(b[1])}'"))
+            // the other tier's rate, or a rate below the first threshold, is a mismatch and nothing is stored
+            quarantined(claim(40, at(100)(40)))
+            quarantined(claim(39, at(300)(39)))
+            quarantined(claim(19, at(100)(19)))
+        } finally {
+            fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET sub_channel_id = ${old ?: "NULL"} WHERE id = $outletId") }
+        }
+    }
+
     /** S-R3 B5: committed_at is the phone's own clock: its Dhaka date must be the business date or the next day, and the offer must have gone live before the business day ENDED. */
     @Test
     fun aForgedCommittedAtCannotReachAnOfferThatWentLiveAfterTheBusinessDay() {

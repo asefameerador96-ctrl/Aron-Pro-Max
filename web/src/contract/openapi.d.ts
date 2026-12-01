@@ -9954,6 +9954,8 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
+            tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
                 product_level: components["schemas"]["ProductLevel"];
                 product_id: components["schemas"]["Id"];
@@ -9988,6 +9990,20 @@ export interface components {
             made_by_you?: boolean;
             /** @description Pack size of every SKU the rule names (the reward SKU and `sku`-level qualifying products), so a client can show base-unit fields in field units (packets, boxes, dozens) without a second call (1.12.0). */
             sku_units?: components["schemas"]["OfferSkuUnit"][];
+        };
+        /** @description One quantity tier of a promotion (1.32.0, D-PROMO-SLAB-01), in BASE units (sticks, pieces, dozens; never packets): it applies to a line whose bought quantity q has `from_qty_base` <= q and (`to_qty_base` is null or q <= `to_qty_base`), both ends inclusive, and its benefit applies to the whole line quantity. Exactly one of `discount_bp` (pct_discount, basis points of the line gross, rounded once half up), `discount_mtk_per_unit` (amount_per_unit, integer milli-taka per base unit, capped at the line gross) or `reward_qty_base` (free_qty, free units of the SAME SKU per block of the offer's `threshold_qty_base` bought, never more than bought) is set, the one the offer type uses. */
+        OfferTier: {
+            /** Format: int64 */
+            from_qty_base: number;
+            /**
+             * Format: int64
+             * @description Last quantity of the tier, or null for the open-ended last tier.
+             */
+            to_qty_base: number | null;
+            discount_bp?: number | null;
+            /** Format: int64 */
+            discount_mtk_per_unit?: number | null;
+            reward_qty_base?: number | null;
         };
         /** @description How one SKU named by an offer is counted in the field (docs/34 s4.2), so the portal can show a base-unit member in both units. */
         OfferSkuUnit: {
@@ -10026,6 +10042,8 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
+            tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
                 product_level: components["schemas"]["ProductLevel"];
                 product_id: components["schemas"]["Id"];
@@ -10080,6 +10098,8 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
+            tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying: {
                 product_level: components["schemas"]["ProductLevel"];
                 product_id: components["schemas"]["Id"];
@@ -10123,6 +10143,8 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
+            tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying?: {
                 product_level: components["schemas"]["ProductLevel"];
                 product_id: components["schemas"]["Id"];

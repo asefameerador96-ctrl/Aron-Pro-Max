@@ -25,6 +25,9 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -214,11 +217,108 @@ class AdminOffersTest {
     }
 
     /** D-PROMO-V1-03 (S-PROMO1): free goods are the SAME product as the bought goods in v1; a reward SKU the offer does not qualify on is refused at publish with its own code and a Bangla + English message. */
-    /** v1 limit (D-PROMO-V1-04, lead ruling): slabs come after UAT; until then publish refuses a `rule` member, so no slab can be stored and silently ignored. */
+    /** The server answers a tier with every benefit member (the unused ones null); compare the tiers without the nulls, `to_qty_base` kept as a value. */
+    private fun tiersEq(expected: String, actual: kotlinx.serialization.json.JsonElement) {
+        fun norm(e: kotlinx.serialization.json.JsonElement) = JsonArray(e.jsonArray.map { t -> JsonObject(t.jsonObject.filterKeys { k -> k == "to_qty_base" || t.jsonObject.getValue(k) !is JsonNull }.let { m -> if ("to_qty_base" in m) m else m + ("to_qty_base" to JsonNull) }) })
+        assertEquals(norm(kotlinx.serialization.json.Json.parseToJsonElement(expected)), norm(actual))
+    }
+
+    /** D-PROMO-SLAB-01: the old `rule` member stays unknown (400); quantity tiers are the `tiers` member, stored and returned in every read. */
     @Test
-    fun aSlabRuleIsRefusedAtPublishUntilSlabsAreSupported() = app {
+    fun aRuleMemberStaysRefusedAndTiersAreStoredAndReturned() = app {
         val slab = ""","rule":{"slabs":[{"from_qty_base":20,"bp":300}]}"""
         create(adminW, createBody(extra = slab)).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+        val tiers = """[{"from_qty_base":20,"to_qty_base":39,"discount_bp":100},{"from_qty_base":40,"to_qty_base":null,"discount_bp":300}]"""
+        val r = create(adminW, createBody(discount = """"tiers":$tiers""", qualifying = "[${q("sku", fx["s1"]!!)}]"))
+        r.expect(HttpStatusCode.Created)
+        val o = r.obj()
+        val id = o.getValue("id").jsonPrimitive.content
+        tiersEq(tiers, o.getValue("tiers"))
+        assertTrue(o["discount_bp"] == null || o["discount_bp"].toString() == "null", "a tiered version has no flat rate")
+        // jsonb keeps its own key order, so the stored rule is compared as JSON
+        assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("""{"tiers":$tiers}"""), kotlinx.serialization.json.Json.parseToJsonElement(scalar("SELECT rule::text FROM app.offer_version WHERE offer_id = $id")))
+        call(HttpMethod.Get, "/v1/admin/offers/$id", super1).also { it.expect(HttpStatusCode.OK); tiersEq(tiers, it.obj().getValue("tiers")) }
+        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { it.expect(HttpStatusCode.OK); tiersEq(tiers, it.obj().getValue("items").jsonArray.first().jsonObject.getValue("tiers")) }
+        // a flat offer carries an empty list
+        create(adminW).also { it.expect(HttpStatusCode.Created); assertEquals(0, it.obj().getValue("tiers").jsonArray.size) }
+        // a replay of the same call answers the first result with the tiers
+        val body = createBody(discount = """"tiers":$tiers""")
+        val first = create(adminW, body); first.expect(HttpStatusCode.Created)
+        create(adminW, body).also { it.expect(HttpStatusCode.Created); assertEquals(first.obj().getValue("id"), it.obj().getValue("id")) }
+    }
+
+    /** D-PROMO-SLAB-01: the tier rules are judged on the server at save (the same shared validation as the vectors), each refusal naming the tier and the member. */
+    @Test
+    fun tiersThatOverlapLeaveAGapOrMixAFlatRateAreRefusedAtSave() = app {
+        fun tiers(vararg t: String) = """"tiers":[${t.joinToString(",")}]"""
+        fun bp(f: Long, t: Long?, v: Int) = """{"from_qty_base":$f,"to_qty_base":${t ?: "null"},"discount_bp":$v}"""
+        suspend fun refuse(body: String, code: String, pointer: String) {
+            val r = create(adminW, body); r.expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", pointer)
+            assertEquals(code, r.obj().getValue("errors").jsonArray.first().jsonObject.getValue("code").jsonPrimitive.content, pointer)
+        }
+        refuse(createBody(discount = tiers(bp(10, 50, 100), bp(50, null, 300))), "tier_overlap", "body.tiers[1].from_qty_base")
+        refuse(createBody(discount = tiers(bp(10, 49, 100), bp(51, null, 300))), "tier_gap", "body.tiers[1].from_qty_base")
+        refuse(createBody(discount = tiers(bp(10, 49, 100), bp(50, 99, 300))), "tier_last_not_open", "body.tiers[1].to_qty_base")
+        refuse(createBody(discount = tiers(bp(50, null, 100), bp(10, null, 300))), "tiers_not_ascending", "body.tiers[1].from_qty_base")
+        refuse(createBody(discount = tiers(bp(10, null, 100)) + ""","discount_bp":500"""), "not_applicable_with_tiers", "body.discount_bp")
+        refuse(createBody(discount = tiers(bp(10, null, 100)) + ""","threshold_qty_base":5"""), "threshold_not_applicable_with_tiers", "body.threshold_qty_base")
+        refuse(createBody(discount = tiers("""{"from_qty_base":10,"to_qty_base":null,"discount_mtk_per_unit":5}""")), "tier_benefit_required", "body.tiers[0].discount_bp")
+        refuse(createBody(discount = tiers("""{"from_qty_base":10,"to_qty_base":null,"discount_bp":5,"color":1}""")), "unknown_field", "body.tiers[0].color")
+        refuse(createBody(discount = tiers("""{"to_qty_base":null,"discount_bp":5}""")), "required", "body.tiers[0].from_qty_base")
+        refuse(createBody(discount = tiers(bp(10, null, 10_001))), "out_of_range", "body.tiers[0].discount_bp")
+        refuse(createBody(discount = """"tiers":"x""""), "not_an_array", "body.tiers")
+        // whole packs: SKU 1 is 20 per pack, so a tier cannot start at 30
+        refuse(createBody(discount = tiers(bp(30, null, 100)), qualifying = "[${q("sku", fx["s1"]!!)}]"), "not_a_multiple_of_pack_factor", "body.tiers[0].from_qty_base")
+        create(adminW, createBody(discount = tiers(bp(40, null, 100)), qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.Created)
+        // free goods: the block is the threshold, a reward above it is refused, tiers carry the reward and no flat reward may sit beside them
+        val free = """"reward_sku_id":${fx["s1"]},"threshold_qty_base":40"""
+        fun fr(f: Long, t: Long?, v: Int) = """{"from_qty_base":$f,"to_qty_base":${t ?: "null"},"reward_qty_base":$v}"""
+        create(adminW, createBody(type = "free_qty", discount = free + "," + tiers(fr(40, 79, 20), fr(80, null, 40)), qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.Created)
+        refuse(createBody(type = "free_qty", discount = free + "," + tiers(fr(40, null, 60)), qualifying = "[${q("sku", fx["s1"]!!)}]"), "exceeds_threshold", "body.tiers[0].reward_qty_base")
+        refuse(createBody(type = "free_qty", discount = free + "," + tiers(fr(20, null, 20)), qualifying = "[${q("sku", fx["s1"]!!)}]"), "tier_below_threshold", "body.tiers[0].from_qty_base")
+        refuse(createBody(type = "free_qty", discount = free + ""","reward_qty_base":20,""" + tiers(fr(40, null, 20)), qualifying = "[${q("sku", fx["s1"]!!)}]"), "not_applicable_with_tiers", "body.reward_qty_base")
+        // the same-SKU rule still holds with tiers
+        refuse(createBody(type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"threshold_qty_base":40,""" + tiers(fr(40, null, 10)), qualifying = "[${q("sku", fx["s1"]!!)}]"), "reward_not_a_qualifying_sku", "body.reward_sku_id")
+    }
+
+    /** D-PROMO-SLAB-01: an edit of a draft can change the tiers, switch to a flat rate and back; each edit is a new version and the tier list is part of "nothing changed". */
+    @Test
+    fun aDraftsTiersCanBeEditedAndTheEditIsANewVersion() = app {
+        val id = createId(createBody(discount = """"tiers":[{"from_qty_base":10,"to_qty_base":null,"discount_bp":100}]"""))
+        fun etag() = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        val two = """[{"from_qty_base":10,"to_qty_base":49,"discount_bp":100},{"from_qty_base":50,"to_qty_base":null,"discount_bp":300}]"""
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":$two,"change_reason":"$why"}""", etag()).also {
+            it.expect(HttpStatusCode.OK); tiersEq(two, it.obj().getValue("tiers")); assertEquals(2, it.obj().getValue("version_no").jsonPrimitive.content.toInt())
+        }
+        // the same tiers again change nothing
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":$two,"change_reason":"$why"}""", etag()).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body")
+        // a bad edit over stored tiers is refused with the same codes
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":[{"from_qty_base":10,"to_qty_base":50,"discount_bp":100},{"from_qty_base":50,"to_qty_base":null,"discount_bp":300}],"change_reason":"$why"}""", etag())
+            .expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.tiers[1].from_qty_base")
+        // a flat rate beside the stored tiers is refused until the tiers are removed
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","discount_bp":500,"change_reason":"$why"}""", etag()).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.discount_bp")
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":null,"discount_bp":500,"change_reason":"$why"}""", etag()).also {
+            it.expect(HttpStatusCode.OK); assertEquals(0, it.obj().getValue("tiers").jsonArray.size); assertEquals(500, it.obj().getValue("discount_bp").jsonPrimitive.content.toInt())
+        }
+        assertEquals(3, count("SELECT count(*) FROM app.offer_version WHERE offer_id = $id"))
+        assertEquals("{}", scalar("SELECT rule::text FROM app.offer_version WHERE offer_id = $id AND version_no = 3"))
+    }
+
+    /** D-PROMO-SLAB-01: the database keeps the tier shape coherent even for a row written around the API (V0215). */
+    @Test
+    fun theDatabaseRefusesATieredVersionWithAFlatRateOrNoRateAtAll() {
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('TIER-DB', 'TEST', 'draft')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'TIER-DB'").toLong()
+        val head = "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, stacking, rule"
+        val tail = "'exclusive'"
+        fun insert(cols: String, vals: String, rule: String) = sql("$head$cols) VALUES ($oid, ${seq.incrementAndGet()}, 'pct_discount', 'line', 't', DATE '$from', DATE '$to', $tail, '$rule'::jsonb$vals)")
+        fun refusal(block: () -> Unit): String = runCatching(block).exceptionOrNull()?.let { e -> generateSequence(e) { it.cause }.joinToString(" | ") { it.message.orEmpty() } } ?: "accepted"
+        val tiers = """{"tiers":[{"from_qty_base":10,"to_qty_base":null,"discount_bp":100}]}"""
+        insert("", "", tiers)                                    // tiers and no flat rate: accepted
+        insert(", discount_bp", ", 500", "{}")                   // the plain flat rule is unchanged
+        assertTrue(refusal { insert("", "", "{}") }.contains("offer_version_pct_rate"), "a percent version needs a rate or tiers")
+        assertTrue(refusal { insert(", discount_bp", ", 300", tiers) }.contains("offer_version_tiers_exclusive"), "tiers and a flat rate together")
+        assertTrue(refusal { insert("", "", """{"tiers":[]}""") }.contains("offer_version"), "an empty tier list")
     }
 
     @Test

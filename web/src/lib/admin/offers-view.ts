@@ -4,7 +4,7 @@ import { formatNumber, t, type Locale, type MessageKey } from "@/lib/i18n";
 import { formatMtkExact } from "./money";
 import { formatBp, type DisplayUnit, perBaseToPerField, splitBase, unitCtx, type Offer, type OfferVersion, type OfferSkuUnit, type UnitCtx } from "./offers";
 
-type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base">;
+type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base"> & { tiers?: Offer["tiers"] };
 
 /** Unit of the qualifying products: known only when every product is a SKU and all share one pack (else base units). */
 export function qualifyingUnit(r: Pick<Rule, "qualifying">, units: readonly OfferSkuUnit[] | undefined): UnitCtx | null {
@@ -45,12 +45,28 @@ export function amountPerUnitText(locale: Locale, mtkPerBase: number, u: UnitCtx
 /** One line for the list and the detail: "12.50% off", "Tk 2.000 off per packet", "Buy 3 packets (60 sticks), get 1 packet free". */
 export function valueText(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string {
   const q = qualifyingUnit(o, o.sku_units);
+  if (o.tiers && o.tiers.length > 0) return t(locale, "disc.value.tiers", { n: o.tiers.length });
   if (o.offer_type === "pct_discount" && o.discount_bp != null) return t(locale, "disc.value.pct", { pct: formatBp(locale, o.discount_bp) });
   if (o.offer_type === "amount_per_unit" && o.discount_mtk_per_unit != null) return t(locale, "disc.value.amount", { amount: amountPerUnitText(locale, o.discount_mtk_per_unit, q), unit: unitWord(locale, q) });
   if (o.offer_type === "free_qty" && o.threshold_qty_base != null && o.reward_qty_base != null) {
     return t(locale, "disc.value.free", { qty: qtyText(locale, o.threshold_qty_base, q), reward: qtyText(locale, o.reward_qty_base, rewardUnit(o, o.sku_units)) });
   }
   return t(locale, "disc.value.none");
+}
+
+/** One line per quantity tier (contract 1.32.0): "20 packets (400 sticks) to 39 packets: 1.00% off"; the last tier is open-ended. Empty for a flat offer. */
+export function tierLines(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string[] {
+  const tiers = o.tiers ?? [];
+  const q = qualifyingUnit(o, o.sku_units);
+  const r = rewardUnit(o, o.sku_units);
+  return tiers.map((x) => {
+    const from = qtyText(locale, x.from_qty_base, q);
+    const range = x.to_qty_base == null ? t(locale, "disc.tier.open", { from }) : t(locale, "disc.tier.range", { from, to: qtyText(locale, x.to_qty_base, q) });
+    if (x.discount_bp != null) return t(locale, "disc.tier.pct", { range, pct: formatBp(locale, x.discount_bp) });
+    if (x.discount_mtk_per_unit != null) return t(locale, "disc.tier.amount", { range, amount: amountPerUnitText(locale, x.discount_mtk_per_unit, q), unit: unitWord(locale, q) });
+    if (x.reward_qty_base != null && o.threshold_qty_base != null) return t(locale, "disc.tier.free", { range, reward: qtyText(locale, x.reward_qty_base, r), block: qtyText(locale, o.threshold_qty_base, q) });
+    return range;
+  });
 }
 
 export const typeLabel = (locale: Locale, type: Offer["offer_type"] | OfferVersion["offer_type"]): string => t(locale, `disc.type.${type}`);

@@ -2,6 +2,7 @@ package com.aktcl.aron.feature.sale.domain
 
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoOffer
+import com.aktcl.aron.rules.PromoSlabStep
 import com.aktcl.aron.rules.PromoType
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.LocalDate
@@ -31,16 +32,24 @@ object PromoBundle {
 
     private fun one(o: JsonObject): PromoOffer? {
         if (o.str("level") != "line") return null
-        // an offer that carries a rule this phone does not know (`rule`, `slabs`: slabs come after UAT) is SKIPPED, never priced as a flat rate: the server would not recompute it the same way
+        // quantity tiers (contract 1.32.0, D-PROMO-SLAB-01) are priced; an offer that carries a rule this phone does not know (`rule`, `slabs`) is SKIPPED, never priced as a flat rate: the server would not recompute it the same way
         if (listOf("rule", "slabs").any { k -> o[k].let { v -> v != null && v !is kotlinx.serialization.json.JsonNull && !(v is JsonArray && v.isEmpty()) && !(v is JsonObject && v.isEmpty()) } }) return null
         val type = PromoType.entries.firstOrNull { it.wire == o.str("offer_type") } ?: return null
         val qualifying = (o["qualifying"] as? JsonArray).orEmpty().mapNotNull { q -> obj(q)?.let { ProductRef(it.str("product_level") ?: return@let null, it.long("product_id") ?: return@let null) } }.toSet()
         val scope = (o["scope"] as? JsonArray).orEmpty().mapNotNull { q -> obj(q)?.let { ScopeRef(it.str("node_type") ?: return@let null, it.long("node_id") ?: return@let null) } }.toSet()
+        // a tier list the shared rules refuse (overlap, two benefits) makes the PromoOffer constructor throw: the offer is skipped, never priced on a guess
+        val tiers = (o["tiers"] as? JsonArray).orEmpty().map { t ->
+            val x = obj(t) ?: return null
+            PromoSlabStep(
+                fromQtyBase = x.long("from_qty_base") ?: return null, bp = x.long("discount_bp")?.toInt(), mtkPerUnit = x.long("discount_mtk_per_unit"),
+                toQtyBase = x.long("to_qty_base"), rewardQtyBase = x.long("reward_qty_base"),
+            )
+        }
         return PromoOffer(
             offerId = o.long("id") ?: return null, offerVersionId = o.long("offer_version_id") ?: return null, type = type,
             validFrom = LocalDate.parse(o.str("valid_from") ?: return null), validTo = LocalDate.parse(o.str("valid_to") ?: return null),
             thresholdQtyBase = o.long("threshold_qty_base"), discountBp = o.long("discount_bp")?.toInt(), discountMtkPerUnit = o.long("discount_mtk_per_unit"),
-            rewardSkuId = o.long("reward_sku_id"), rewardQtyBase = o.long("reward_qty_base"), qualifying = qualifying, scope = scope,
+            rewardSkuId = o.long("reward_sku_id"), rewardQtyBase = o.long("reward_qty_base"), qualifying = qualifying, scope = scope, slabs = tiers,
         )
     }
 

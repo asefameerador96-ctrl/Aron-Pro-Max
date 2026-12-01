@@ -12,6 +12,7 @@ export type OfferVersion = Schemas["OfferVersion"];
 export type OfferWrite = Schemas["OfferWrite"];
 export type OfferPatch = Schemas["OfferPatch"];
 export type OfferSkuUnit = Schemas["OfferSkuUnit"];
+export type OfferTier = Schemas["OfferTier"];
 export type OfferStatus = Schemas["OfferStatus"];
 export type OfferType = Offer["offer_type"];
 
@@ -140,15 +141,19 @@ export interface OfferForm {
   rewardSku: string;
   /** Free quantity of the reward SKU, field units when its unit is known, else base. */
   rewardQty: string;
+  /** Quantity tiers (contract 1.32.0, D-PROMO-SLAB-01); empty = a flat offer. Each row is where a tier STARTS (`from`, field units when known) and its benefit
+   *  (`benefit`: percent text, taka per field unit, or free quantity, by the offer type). A tier ends where the next one starts, and the last is open-ended, so the
+   *  form cannot overlap or leave a gap: `to_qty_base` is derived on save, never typed. */
+  tiers: { from: string; benefit: string }[];
   qualifying: { product_level: (typeof PRODUCT_LEVELS)[number]; product_id: number }[];
   scope: { node_type: (typeof SCOPE_NODE_TYPES)[number] | string; node_id: number }[];
   /** A quantity field entered in BASE units although the SKU has a pack size: set when an existing value is not a whole number of packs
    *  (65 sticks on a pack of 20), so it is never truncated to a field unit (no rounding on a conversion that feeds a write). */
-  inBase: { threshold: boolean; reward: boolean };
+  inBase: { threshold: boolean; reward: boolean; /** The tiers' starting quantities are entered in base units (one of them is not a whole number of packs). */ tiers?: boolean };
   reason: string;
 }
 
-export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", rewardQty: "", qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
+export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
 
 /** Base units per entered unit of a field: the pack factor, or 1 when the unit is unknown or the field is entered in base units. */
 export const effFactor = (ctx: UnitCtx | null, forcedBase: boolean): number => (ctx && !forcedBase ? ctx.packFactor : 1);
@@ -172,7 +177,7 @@ export interface FormUnits {
   reward: UnitCtx | null;
 }
 
-export type FieldErrorCode = "required" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long";
+export type FieldErrorCode = "required" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long" | "tier_order";
 export interface FieldError { field: string; code: FieldErrorCode }
 
 const len = (s: string): number => Array.from(s.trim()).length;
@@ -204,11 +209,16 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
   let threshold_qty_base: number | null = null;
   let reward_sku_id: number | null = null;
   let reward_qty_base: number | null = null;
+  const tiered = f.tiers.length > 0 && f.offer_type !== "drp_slide";
+  let tiers: OfferTier[] = [];
+  if (tiered) tiers = tiersToWire(f, units, err);
   if (f.offer_type === "pct_discount") {
-    discount_bp = percentToBp(f.percent);
-    if (discount_bp === null) err("percent", f.percent.trim() ? "range" : "required");
+    if (!tiered) {
+      discount_bp = percentToBp(f.percent);
+      if (discount_bp === null) err("percent", f.percent.trim() ? "range" : "required");
+    }
   } else if (f.offer_type === "amount_per_unit") {
-    if (!f.perUnit.trim()) err("perUnit", "required");
+    if (tiered) { /* the tiers carry the amounts */ } else if (!f.perUnit.trim()) err("perUnit", "required");
     else {
       discount_mtk_per_unit = units.qualifying ? perFieldTakaToPerBase(f.perUnit, units.qualifying.packFactor) : takaToMtk(f.perUnit); // per-unit amounts are never "forced base": a price per packet divides exactly or is refused
       if (discount_mtk_per_unit === null || discount_mtk_per_unit < 1) {
@@ -226,7 +236,7 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     if (!f.rewardSku) err("rewardSku", "required");
     else if (!Number.isInteger(sku) || sku < 1) err("rewardSku", "invalid");
     else reward_sku_id = sku;
-    if (!f.rewardQty.trim()) err("rewardQty", "required");
+    if (tiered) { /* the tiers carry the free quantities; the bought quantity above is the block they repeat on */ } else if (!f.rewardQty.trim()) err("rewardQty", "required");
     else {
       reward_qty_base = fieldQtyToBase(f.rewardQty, effFactor(units.reward, f.inBase.reward));
       if (reward_qty_base === null) err("rewardQty", "invalid");
@@ -253,11 +263,50 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     scope: f.scope.map((s) => ({ node_type: s.node_type as OfferWrite["scope"][number]["node_type"], node_id: s.node_id })),
     stacking: f.stacking,
     change_reason: f.reason.trim(),
+    ...(tiers.length > 0 ? { tiers } : {}),
   };
   return { errors, body };
 }
 
-export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking"] as const;
+/** The tier rows as the wire `tiers`: starting quantities in base units, each tier ending one before the next starts, the last open-ended; the benefit of the offer's type.
+ *  Rows that are not valid numbers, or that do not start strictly above the row before, are reported on `tiers.<i>.from` / `tiers.<i>.benefit` (the server judges the rest). */
+function tiersToWire(f: OfferForm, units: FormUnits, err: (field: string, code: FieldErrorCode) => void): OfferTier[] {
+  const factor = effFactor(units.qualifying, f.inBase.tiers ?? false);
+  const rewardFactor = effFactor(units.reward, f.inBase.reward);
+  const rows = f.tiers.map((row, i) => {
+    const from = fieldQtyToBase(row.from, factor);
+    if (from === null) err(`tiers.${i}.from`, row.from.trim() ? "invalid" : "required");
+    let benefit: Pick<OfferTier, "discount_bp" | "discount_mtk_per_unit" | "reward_qty_base"> | null = null;
+    if (f.offer_type === "pct_discount") {
+      const bp = percentToBp(row.benefit);
+      benefit = bp === null ? null : { discount_bp: bp };
+    } else if (f.offer_type === "amount_per_unit") {
+      const m = units.qualifying ? perFieldTakaToPerBase(row.benefit, units.qualifying.packFactor) : takaToMtk(row.benefit);
+      benefit = m === null || m < 1 ? null : { discount_mtk_per_unit: m };
+    } else {
+      const q = fieldQtyToBase(row.benefit, rewardFactor);
+      benefit = q === null ? null : { reward_qty_base: q };
+    }
+    if (benefit === null) err(`tiers.${i}.benefit`, row.benefit.trim() ? (f.offer_type === "amount_per_unit" && units.qualifying && takaToMtk(row.benefit) !== null ? "not_exact" : "invalid") : "required");
+    return { from, benefit };
+  });
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1]?.from;
+    if (r.from !== null && prev != null && r.from <= prev) err(`tiers.${i}.from`, "tier_order");
+  });
+  return rows.map((r, i) => {
+    const next = rows[i + 1]?.from;
+    return { from_qty_base: r.from ?? 0, to_qty_base: next == null ? null : next - 1, ...(r.benefit ?? {}) } as OfferTier;
+  });
+}
+
+/** One tier of the server as the wire members of the one benefit it carries (a stored tier is compared to an edited one member for member). */
+const normTier = (t: OfferTier): OfferTier => ({
+  from_qty_base: t.from_qty_base, to_qty_base: t.to_qty_base ?? null,
+  ...(t.discount_bp != null ? { discount_bp: t.discount_bp } : {}), ...(t.discount_mtk_per_unit != null ? { discount_mtk_per_unit: t.discount_mtk_per_unit } : {}), ...(t.reward_qty_base != null ? { reward_qty_base: t.reward_qty_base } : {}),
+});
+
+export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers"] as const;
 export type RuleSnapshot = Pick<OfferWrite, (typeof RULE_MEMBERS)[number]>;
 
 /** The rule of an offer exactly as the server holds it (base units, milli-taka, basis points): the reference an edit is diffed against. */
@@ -267,15 +316,16 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
     threshold_qty_base: o.threshold_qty_base ?? null, discount_bp: o.discount_bp ?? null, discount_mtk_per_unit: o.discount_mtk_per_unit ?? null,
     reward_sku_id: o.reward_sku_id ?? null, reward_qty_base: o.reward_qty_base ?? null,
     qualifying: o.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })), scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })), stacking: o.stacking,
+    ...(o.tiers && o.tiers.length > 0 ? { tiers: o.tiers.map(normTier) } : {}),
   };
 }
 
 /** The rule members only one offer type edits (the form fills just the current type's). Others may legally hold a stored value
  *  (a percentage offer that also carries a threshold): an edit that keeps the type must leave them exactly as stored. */
 const TYPE_MEMBERS: Record<OfferType, readonly (typeof RULE_MEMBERS)[number][]> = {
-  pct_discount: ["discount_bp"],
-  amount_per_unit: ["discount_mtk_per_unit"],
-  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base"],
+  pct_discount: ["discount_bp", "tiers"],
+  amount_per_unit: ["discount_mtk_per_unit", "tiers"],
+  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers"],
   drp_slide: [],
 };
 const ALL_TYPE_MEMBERS = new Set<string>(Object.values(TYPE_MEMBERS).flat());
@@ -308,6 +358,15 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
   };
   const th = qty(o.threshold_qty_base, q);
   const rw = qty(o.reward_qty_base, r);
+  // the tiers: starting quantities in the qualifying unit when EVERY one is a whole number of packs, else all in base units (never truncated)
+  const tierList = o.tiers ?? [];
+  const tierBase = !!q && tierList.some((t) => t.from_qty_base % q.packFactor !== 0);
+  const tierRows = tierList.map((t) => ({
+    from: String(q && !tierBase ? t.from_qty_base / q.packFactor : t.from_qty_base),
+    benefit: t.discount_bp != null ? bpText(t.discount_bp)
+      : t.discount_mtk_per_unit != null ? mtkText(q ? perBaseToPerField(t.discount_mtk_per_unit, q.packFactor) : t.discount_mtk_per_unit)
+      : t.reward_qty_base != null ? qty(t.reward_qty_base, r).text : "",
+  }));
   return {
     ...seed,
     code: "code" in o ? o.code : code,
@@ -324,8 +383,9 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     threshold: th.text,
     rewardSku: seed.rewardSku,
     rewardQty: rw.text,
+    tiers: tierRows,
     scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
-    inBase: { threshold: th.forced, reward: rw.forced },
+    inBase: { threshold: th.forced, reward: rw.forced, tiers: tierBase },
     reason: "",
   };
 }
@@ -352,6 +412,30 @@ export function reunit(next: OfferForm, prev: OfferForm, before: FormUnits, afte
         out.inBase.threshold = false;
       }
     }
+  }
+  // the tier rows: starting quantities (and per-unit amounts) follow the qualifying unit, free quantities the reward unit; each keeps its BASE value
+  if (prev.tiers.length > 0 && !same(before.qualifying, after.qualifying)) {
+    const bases = prev.tiers.map((r) => fieldQtyToBase(r.from, effFactor(before.qualifying, prev.inBase.tiers ?? false)));
+    const ok = !!after.qualifying && bases.every((b) => b !== null && b % after.qualifying!.packFactor === 0);
+    out.tiers = prev.tiers.map((r, i) => {
+      const b = bases[i] ?? null;
+      let benefit = r.benefit;
+      if (prev.offer_type === "amount_per_unit" && r.benefit.trim()) {
+        const perBase = before.qualifying ? perFieldTakaToPerBase(r.benefit, before.qualifying.packFactor) : takaToMtk(r.benefit);
+        benefit = perBase !== null ? mtkText(after.qualifying ? perBaseToPerField(perBase, after.qualifying.packFactor) : perBase) : "";
+      }
+      return { from: b === null ? "" : String(ok ? b / after.qualifying!.packFactor : b), benefit };
+    });
+    out.inBase.tiers = !!after.qualifying && !ok;
+  }
+  if (prev.tiers.length > 0 && prev.offer_type === "free_qty" && !same(before.reward, after.reward)) {
+    const bases = out.tiers.map((r) => fieldQtyToBase(r.benefit, effFactor(before.reward, prev.inBase.reward)));
+    const ok = !!after.reward && bases.every((b) => b !== null && b % after.reward!.packFactor === 0);
+    out.tiers = out.tiers.map((r, i) => {
+      const b = bases[i] ?? null;
+      return { ...r, benefit: b === null ? "" : String(ok ? b / after.reward!.packFactor : b) };
+    });
+    out.inBase.reward = !!after.reward && !ok;
   }
   if (!same(before.reward, after.reward) && prev.rewardQty.trim()) {
     const base = fieldQtyToBase(prev.rewardQty, effFactor(before.reward, prev.inBase.reward));
@@ -388,11 +472,16 @@ export function nextStatuses(status: OfferStatus, role: Role | undefined, grants
 
 /** The form field a server error pointer names: `body.discount_bp`, `/discount_bp` and `discount_bp` all mean the member `discount_bp`; `body.qualifying/0/...` the member `qualifying`. */
 export function serverField(pointer: string): string {
-  return (pointer.replace(/^(body[./]|\/)/, "").split(/[/.]/)[0] ?? "");
+  return (pointer.replace(/^(body[./]|\/)/, "").split(/[/.[]/)[0] ?? "");
 }
 
 /** The server's v1 field codes (400 ERR_VALIDATION) with a message of their own; any other code keeps the generic "not valid". */
-const SERVER_CODES = ["not_a_multiple_of_pack_factor", "exceeds_threshold", "reward_not_a_qualifying_sku", "before_valid_from", "past", "not_supported", "channel_not_supported", "not_applicable", "required"] as const;
+const SERVER_CODES = [
+  "not_a_multiple_of_pack_factor", "exceeds_threshold", "reward_not_a_qualifying_sku", "before_valid_from", "past", "not_supported", "channel_not_supported", "not_applicable", "required",
+  // quantity tiers (1.32.0)
+  "tier_overlap", "tier_gap", "tiers_not_ascending", "tier_last_not_open", "tier_open_not_last", "tier_to_before_from", "tier_benefit_required", "tier_benefit_not_applicable", "tier_below_threshold",
+  "tiers_empty", "tiers_too_many", "threshold_required_with_tiers", "threshold_not_applicable_with_tiers", "not_applicable_with_tiers",
+] as const;
 export type ServerErrorKey = `disc.srv.${(typeof SERVER_CODES)[number]}` | "disc.err.invalid";
 export function serverErrorKey(code: string | undefined): ServerErrorKey {
   return (SERVER_CODES as readonly string[]).includes(code ?? "") ? (`disc.srv.${code}` as ServerErrorKey) : "disc.err.invalid";

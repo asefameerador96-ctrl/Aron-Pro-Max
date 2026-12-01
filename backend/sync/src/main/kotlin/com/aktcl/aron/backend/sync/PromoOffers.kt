@@ -2,6 +2,7 @@ package com.aktcl.aron.backend.sync
 
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoOffer
+import com.aktcl.aron.rules.PromoSlabStep
 import com.aktcl.aron.rules.PromoType
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.toKotlinLocalDate
@@ -33,7 +34,7 @@ object PromoOffers {
 
     private const val SELECT = """
         SELECT o.id AS offer_id, o.code, o.group_code, o.status, o.version AS row_version, v.id AS vid, v.version_no, v.offer_type, v.level, v.title_en, v.title_bn,
-               v.valid_from, v.valid_to, v.threshold_qty_base, v.discount_bp, v.discount_mtk_per_unit, v.reward_sku_id, v.reward_qty_base, v.stacking, (o.current_version_id = v.id) AS is_current
+               v.valid_from, v.valid_to, v.threshold_qty_base, v.discount_bp, v.discount_mtk_per_unit, v.reward_sku_id, v.reward_qty_base, v.stacking, (o.current_version_id = v.id) AS is_current, v.rule::text AS rule_json
           FROM app.offer_version v JOIN app.offer o ON o.id = v.offer_id """
 
     /** The version rows of [ids] (any status), in id order; an id with no row is simply missing from the result, and a row the shared rule refuses is returned in [Loaded.invalid]. */
@@ -53,6 +54,33 @@ object PromoOffers {
     }
 
     private val GEOGRAPHY = setOf("wing", "division", "territory", "zone", "route")
+
+    /**
+     * The quantity tiers (contract 1.32.0, D-PROMO-SLAB-01) of a version's `rule` jsonb, `{"tiers":[{"from_qty_base":..,"to_qty_base":..|null,"discount_bp"|"discount_mtk_per_unit"|"reward_qty_base":..}]}`, as the
+     * calculator's steps; empty for `{}` or null. A list the shared rules refuse (overlap, two benefits) throws here, so [build] marks that version invalid and it is never served or recomputed on a guess.
+     */
+    fun tiersFromRule(rule: String?): List<PromoSlabStep> {
+        val arr = (rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject)?.get("tiers") as? JsonArray ?: return emptyList()
+        fun JsonObject.l(k: String): Long? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toLong()
+        return arr.map { e ->
+            val t = e as JsonObject
+            PromoSlabStep(t.l("from_qty_base")!!, t.l("discount_bp")?.toInt(), t.l("discount_mtk_per_unit"), t.l("to_qty_base"), t.l("reward_qty_base"))
+        }
+    }
+
+    /** The version row of the offer tables as the ONE shared [PromoOffer] (null = a type the calculator does not know); throws when the shared rules refuse the row. The phone reads the served JSON into the same value. */
+    fun promoOffer(
+        offerId: Long, versionId: Long, typeWire: String, from: LocalDate, to: LocalDate, threshold: Long?, bp: Int?, mtk: Long?, rewardSku: Long?, rewardQty: Long?,
+        qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?,
+    ): PromoOffer? {
+        val t = PromoType.entries.firstOrNull { it.wire == typeWire } ?: return null
+        return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule))
+    }
+
+    private fun tierJson(t: PromoSlabStep): JsonObject = buildJsonObject {
+        put("from_qty_base", t.fromQtyBase); put("to_qty_base", t.toQtyBase?.let { JsonPrimitive(it) } ?: JsonNull)
+        t.bp?.let { put("discount_bp", it) }; t.mtkPerUnit?.let { put("discount_mtk_per_unit", it) }; t.rewardQtyBase?.let { put("reward_qty_base", it) }
+    }
 
     /** The scope chain (wing, division, territory, zone, route) of each route in [routeIds]. */
     private fun routeChains(h: Handle, routeIds: Collection<Long>): Map<Long, Set<ScopeRef>> =
@@ -95,10 +123,8 @@ object PromoOffers {
             val rewardSku = long("reward_sku_id"); val rewardQty = long("reward_qty_base")
             val code = rs.getString("code"); val group = rs.getString("group_code"); val status = rs.getString("status"); val level = rs.getString("level")
             val tEn = rs.getString("title_en"); val tBn = rs.getString("title_bn"); val stacking = rs.getString("stacking"); val rv = rs.getInt("row_version"); val vn = rs.getInt("version_no"); val cur = rs.getBoolean("is_current")
-            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? {
-                val t = PromoType.entries.firstOrNull { it.wire == type } ?: return null
-                return PromoOffer(offerId, vid, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, q, s)
-            }
+            val rule = rs.getString("rule_json")
+            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? = promoOffer(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty, q, s, rule)
             Raw(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty,
                 { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn, cur) } },
                 { q, s -> if (PromoType.entries.none { it.wire == type }) "offer_type $type is not a v1 promotion type" else runCatching { offer(q, s) }.exceptionOrNull()?.message },
@@ -132,6 +158,7 @@ object PromoOffers {
             put("reward_qty_base", o.rewardQtyBase?.let { JsonPrimitive(it) } ?: JsonNull)
             put("qualifying", JsonArray(o.qualifying.sortedWith(compareBy({ it.level }, { it.id })).map { buildJsonObject { put("product_level", it.level); put("product_id", it.id) } }))
             put("scope", JsonArray(o.scope.sortedWith(compareBy({ it.type }, { it.id })).map { buildJsonObject { put("node_type", it.type); put("node_id", it.id) } }))
+            put("tiers", JsonArray(o.slabs.map { tierJson(it) }))
             put("stacking", r.stacking); put("status", r.status); put("version", r.rowVersion)
             put("offer_version_id", o.offerVersionId); put("version_no", r.versionNo)
         }

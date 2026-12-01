@@ -509,10 +509,19 @@ fun ReviewScreen(
                 if (totalsQuantity) perUnitKindQuantity(review)?.let { add(SummaryTotal(stringResource(R.string.review_total_qty), it)) }
                 add(SummaryTotal(stringResource(R.string.review_gross), moneyGlued(t.grossMtk)))
                 // D-OWNER-PROMO-01: one row per applied offer with its own name (Bangla when the admin gave one), else the plain discount row
-                if (review.promo.isNotEmpty()) review.promo.forEach { p ->
+                if (review.promo.isNotEmpty()) review.promo.forEachIndexed { pi, p ->
                     val title = review.offerTitles[p.offerVersionId]?.let { if (LocalAppLanguage.current == AppLanguage.BN) it.bn?.takeIf { b -> b.isNotBlank() } ?: it.en else it.en }
-                    val sku = review.lines.getOrNull(p.lineIndex)?.sku?.code
-                    add(SummaryTotal(listOfNotNull(title ?: stringResource(R.string.review_offer_discount), sku).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
+                    val sku = review.lines.getOrNull(p.lineIndex)?.sku
+                    // the applied quantity tier (D-PROMO-SLAB-01), in the unit the rep counts in: "from 2 packets"
+                    val tier = review.promoTiers.getOrNull(pi)?.let { t ->
+                        sku?.let { s ->
+                            val whole = t.fromQtyBase % s.entry.factor == 0L
+                            val qty = if (whole) localizedNumber(s.entry.fromBase(t.fromQtyBase)) else localizedNumber(t.fromQtyBase)
+                            val unit = entryUnitLabel(if (whole) s.entryLabelKey else com.aktcl.aron.rules.EntryUnits.baseLabelKey(s.categoryCode))
+                            stringResource(R.string.review_offer_tier, stringResource(R.string.review_qty_unit, qty, unit))
+                        }
+                    }
+                    add(SummaryTotal(listOfNotNull(title ?: stringResource(R.string.review_offer_discount), sku?.code, tier).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
                 } else if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
                 if (t.drpDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_drp_discount), negMoney(moneyGlued(t.drpDiscountMtk))))
                 if (t.qcDeductionMtk != 0L) add(SummaryTotal(stringResource(R.string.review_qc), negMoney(moneyGlued(t.qcDeductionMtk))))

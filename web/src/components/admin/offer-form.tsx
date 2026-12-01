@@ -19,7 +19,7 @@ export interface Option { value: string; label: string }
 export interface SkuOption { id: number; label: string; unit: SkuUnit }
 type NodeType = (typeof SCOPE_NODE_TYPES)[number];
 
-const POINTER_FIELD: Record<string, string> = { code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope" };
+const POINTER_FIELD: Record<string, string> = { code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers" };
 
 export function OfferFormView({ mode, offerId, version, initial, original, skus, productNodes, nodes, backHref }: { mode: "create" | "edit"; offerId?: number; version?: number; initial: OfferForm; original?: RuleSnapshot; skus: SkuOption[]; productNodes: Record<"category" | "brand" | "variant", Option[]>; nodes: Record<NodeType, Option[]>; backHref: string }) {
   const { t, problem, locale } = useI18n();
@@ -126,6 +126,11 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
   const rewardUnit = rewardUnits && f.inBase.reward ? baseWord(locale, rewardUnits) : unitWord(locale, rewardUnits);
   // The base figure (and, for a base entry, the packs and remainder) beside the typed quantity.
   const baseHint = (text: string, factor: number, ctx: typeof qualUnits): string | undefined => (ctx && /^\d+$/.test(text.trim()) ? qtyText(locale, Number(text) * factor, ctx) : undefined);
+  const tiered = f.tiers.length > 0;
+  // quantity tiers (contract 1.32.0): where each tier starts, in the qualifying unit (or base units when one start is not a whole number of packs)
+  const tierUnit = qualUnits && !f.inBase.tiers ? unitWord(locale, qualUnits) : baseWord(locale, qualUnits);
+  const tierBenefitLabel = f.offer_type === "pct_discount" ? t("disc.form.tier_benefit_pct") : f.offer_type === "amount_per_unit" ? t("disc.form.tier_benefit_amount", { unit: unitWord(locale, qualUnits) }) : t("disc.form.tier_benefit_free", { unit: rewardUnit });
+  const setTier = (i: number, patch: Partial<OfferForm["tiers"][number]>) => set("tiers", f.tiers.map((row, k) => (k === i ? { ...row, ...patch } : row)));
   const thresholdBase = baseHint(f.threshold, thresholdFactor, qualUnits);
   const rewardBase = baseHint(f.rewardQty, rewardFactor, rewardUnits);
 
@@ -191,28 +196,61 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
 
       <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="of-rule-h">
         <h2 id="of-rule-h" className="text-heading text-primary">{t(`disc.type.${f.offer_type}` as MessageKey)}</h2>
-        {f.offer_type === "pct_discount" ? (
+        {f.offer_type === "pct_discount" && !tiered ? (
           <Field label={t("disc.form.percent")} htmlFor="of-percent" required hint={t("disc.form.percent_hint")} error={fieldError("percent")}>
             <input id="of-percent" inputMode="decimal" value={f.percent} onChange={(ev) => set("percent", ev.target.value)} className={inputClass} />
           </Field>
         ) : null}
-        {f.offer_type === "amount_per_unit" ? (
+        {f.offer_type === "amount_per_unit" && !tiered ? (
           <Field label={perUnitLabel} htmlFor="of-per-unit" required hint={t("disc.form.per_unit_hint")} error={fieldError("perUnit")}>
             <input id="of-per-unit" inputMode="decimal" value={f.perUnit} onChange={(ev) => set("perUnit", ev.target.value)} className={inputClass} />
           </Field>
         ) : null}
         {f.offer_type === "free_qty" ? (
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label={t("disc.form.threshold", { unit: thresholdUnit })} htmlFor="of-threshold" required hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
+            <Field label={tiered ? t("disc.form.threshold_block", { unit: thresholdUnit }) : t("disc.form.threshold", { unit: thresholdUnit })} htmlFor="of-threshold" required hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
               <input id="of-threshold" inputMode="numeric" value={f.threshold} onChange={(ev) => set("threshold", ev.target.value)} className={inputClass} />
             </Field>
             <span aria-hidden="true" className="hidden md:block" />
             <Field label={t("disc.form.reward_sku")} htmlFor="of-reward-sku" required error={fieldError("rewardSku")}>
               {sel("of-reward-sku", f.rewardSku, (v) => setUnitInput({ rewardSku: v }), skus.map((s) => ({ value: String(s.id), label: s.label })))}
             </Field>
-            <Field label={t("disc.form.reward_qty", { unit: rewardUnit })} htmlFor="of-reward-qty" required hint={rewardBase ?? undefined} error={fieldError("rewardQty")}>
-              <input id="of-reward-qty" inputMode="numeric" value={f.rewardQty} onChange={(ev) => set("rewardQty", ev.target.value)} className={inputClass} />
-            </Field>
+            {tiered ? null : (
+              <Field label={t("disc.form.reward_qty", { unit: rewardUnit })} htmlFor="of-reward-qty" required hint={rewardBase ?? undefined} error={fieldError("rewardQty")}>
+                <input id="of-reward-qty" inputMode="numeric" value={f.rewardQty} onChange={(ev) => set("rewardQty", ev.target.value)} className={inputClass} />
+              </Field>
+            )}
+          </div>
+        ) : null}
+        {f.offer_type !== "drp_slide" ? (
+          <div className="space-y-3 border-t border-black/10 pt-4" data-testid="of-tiers">
+            <label htmlFor="of-tiers-on" className="flex items-center gap-2 text-body">
+              <input id="of-tiers-on" type="checkbox" checked={tiered} onChange={(ev) => set("tiers", ev.target.checked ? [{ from: "", benefit: "" }] : [])} />
+              <span>{t("disc.form.tiers_use")}</span>
+            </label>
+            {tiered ? (
+              <>
+                <p className="text-caption text-secondary">{t("disc.form.tiers_hint")}</p>
+                {errors.tiers ? <p role="alert" data-testid="error-tiers" className="text-xs font-medium text-red-700">{errors.tiers}</p> : null}
+                <ol className="space-y-3">
+                  {f.tiers.map((row, i) => {
+                    const next = f.tiers[i + 1];
+                    return (
+                      <li key={i} className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]" data-testid={`of-tier-${i}`}>
+                        <Field label={`${t("disc.form.tier_n", { n: i + 1 })} · ${t("disc.form.tier_from", { unit: tierUnit })}`} htmlFor={`of-tier-from-${i}`} required hint={next ? t("disc.form.tier_ends", { to: `${next.from || "?"} ${tierUnit}` }) : t("disc.form.tier_open")} error={fieldError(`tiers.${i}.from`)}>
+                          <input id={`of-tier-from-${i}`} inputMode="numeric" value={row.from} onChange={(ev) => setTier(i, { from: ev.target.value })} className={inputClass} />
+                        </Field>
+                        <Field label={tierBenefitLabel} htmlFor={`of-tier-benefit-${i}`} required error={fieldError(`tiers.${i}.benefit`)}>
+                          <input id={`of-tier-benefit-${i}`} inputMode="decimal" value={row.benefit} onChange={(ev) => setTier(i, { benefit: ev.target.value })} className={inputClass} />
+                        </Field>
+                        <Button type="button" variant="text" onClick={() => set("tiers", f.tiers.filter((_, k) => k !== i))} aria-label={t("disc.form.tier_remove", { n: i + 1 })}>×</Button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <Button type="button" variant="secondary" onClick={() => set("tiers", [...f.tiers, { from: "", benefit: "" }])} testId="of-add-tier">{t("disc.form.tier_add")}</Button>
+              </>
+            ) : null}
           </div>
         ) : null}
       </section>
