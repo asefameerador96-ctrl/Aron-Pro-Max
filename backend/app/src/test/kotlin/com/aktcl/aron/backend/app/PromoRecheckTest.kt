@@ -163,7 +163,7 @@ class PromoRecheckTest {
         return recs
     }
 
-    private fun send(records: List<JsonObject>): SyncBatchResponse = ingest.ingest(
+    private fun send(records: List<JsonObject>, via: IngestService = ingest): SyncBatchResponse = via.ingest(
         Uploader(sr, Role.SR, 1, device.first, device.second, null),
         SyncBatchRequest(
             batch_uuid = uuid(), device_uuid = device.second, schema_version = 1, app_version = "1.0.9+9", trigger = "manual",
@@ -403,7 +403,9 @@ class PromoRecheckTest {
             b to v
         }
         val forged = pctClaim(version, bp = 4000, envRoute = other)
-        val res = send(forged)
+        // a fresh service: the uploader's routes are cached per instance, and route B was assigned just now
+        val fresher = IngestService(fresh.db, DbServerConfig(fresh.db, RegistryDefaults(), clock), SqlReachResolver(fresh.db, GeoRepository(fresh.db, clock), clock), clock)
+        val res = send(forged, fresher)
         assertEquals("quarantined arithmetic_mismatch", res.ack(forged[1]), "the outlet is on its own route, not on B: " + res.acks.toString())
         assertEquals(0, stored(forged))
     }
