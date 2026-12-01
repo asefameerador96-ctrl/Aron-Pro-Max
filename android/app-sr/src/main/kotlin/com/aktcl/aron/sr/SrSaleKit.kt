@@ -119,6 +119,7 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
             taken
         },
         isCallClosed = { d -> dao.visitClosesOn(d.businessDate).any { it.visitClientUuid == d.visitUuid } }, // D-AGATE-19
+        promoSource = com.aktcl.aron.feature.sale.domain.PromoSource { outletId, date -> reads.promo(outletId, date) }, // D-OWNER-PROMO-01
     )
 
     /** When each call was started (the SR tapped Yes on the start prompt); read when the visit closes. */

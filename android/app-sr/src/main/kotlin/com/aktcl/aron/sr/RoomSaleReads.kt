@@ -20,6 +20,8 @@ import com.aktcl.aron.feature.memo.domain.SummaryLine
 import com.aktcl.aron.feature.memo.domain.SummaryMemo
 import com.aktcl.aron.feature.memo.domain.SummarySku
 import com.aktcl.aron.feature.memo.ui.RoomMemoStore
+import com.aktcl.aron.feature.sale.domain.PromoBundle
+import com.aktcl.aron.feature.sale.domain.PromoContext
 import com.aktcl.aron.feature.sale.domain.SaleSku
 import com.aktcl.aron.rules.JourneyCallInput
 import com.aktcl.aron.rules.EntrySpec
@@ -37,14 +39,28 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
     /** SKUs with a positive price of [priceType] on [date]; stock held = issued + adjusted - QC returned - sold - reward packs on live memos; zero when the SKU has no stock row. */
     suspend fun catalog(date: String, priceType: String): List<SaleSku> {
         val stock = StockTracker.of(db, date)
-        return reference.skus().mapNotNull { s ->
+        val skuList = reference.skus()
+        val refs = PromoBundle.skuRefs(reference.section("products"), skuList.associate { it.skuId to it.variantId }) // D-OWNER-PROMO-01: offers that qualify on a brand or category
+        return skuList.mapNotNull { s ->
             val p = db.referenceDao().priceOn(s.skuId, priceType, date) ?: return@mapNotNull null
             SaleSku(
                 skuId = s.skuId, code = s.code, categoryCode = s.categoryCode, name = s.shortName, nameBn = s.nameBn, baseUnit = s.baseUnit,
                 packFactor = s.basePerPack, unitPriceMtk = p.amountMtk, pricePerQty = p.perBaseQty, priceValidFrom = p.validFrom, entryUnitDefault = s.entryUnitDefault,
                 stockBase = stock[s.skuId]?.current ?: 0L, // no stock entry today = zero (D-OWNER-PREREQ-01 rule 2)
+                productRefs = refs[s.skuId] ?: setOf(com.aktcl.aron.rules.ProductRef("sku", s.skuId)),
             )
         }.filter { it.isOfferable } // D-SALE-ZERO-PRICE-01: a zero price is never offered on Sale (Stock still shows the SKU)
+    }
+
+    /**
+     * D-OWNER-PROMO-01: the live offers of the stored bundle and the outlet's scope chain, read once when a sale opens; null when the bundle carries no readable offer (an older server, or none
+     * live), so the sale prices exactly as before. Local rows only.
+     */
+    suspend fun promo(outletId: Long, date: String): PromoContext? {
+        val offers = PromoBundle.offers(reference.section("offers")).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
+        if (offers.isEmpty()) return null
+        val outlet = db.referenceDao().outlet(outletId) ?: return null
+        return PromoContext(offers, PromoBundle.outletNodes(reference.section("user"), outlet.routeId, outlet.subChannelId))
     }
 
     /** Today's summary from stored memo rows and the stock tracker (never from the screen). */
