@@ -27,6 +27,13 @@ data class SaleVisit(
 /** Source of the day's priced SKUs with current stock; production reads Room (bundle prices, stock tracker). */
 fun interface SaleCatalog { suspend fun skus(businessDate: String, priceType: String): List<SaleSku> }
 
+/** The promotions context of one outlet visit (D-OWNER-PROMO-01): the live offers and the outlet's scope chain; null when the bundle carries no offers. Production reads Room. */
+fun interface PromoSource {
+    suspend fun context(outletId: Long, businessDate: String): PromoContext?
+    /** The stored sale lines and promotion rows of the memo an edit will replace (null: none, or the memo is not on this phone). */
+    suspend fun original(memoUuid: String): OriginalPromo? = null
+}
+
 data class SaleUiState(
     val visit: SaleVisit? = null,
     val draft: SaleDraft? = null,
@@ -81,6 +88,8 @@ class SaleFlow(
      * Production: Room (`visit_close` of the draft's visit and date).
      */
     private val isCallClosed: suspend (SaleDraft) -> Boolean = { false },
+    /** D-OWNER-PROMO-01: read once at [start] for the draft's own date, so the review and the save price the same promotions. Null: no promotions (an older wiring). */
+    private val promoSource: PromoSource? = null,
 ) {
     private val lock = Mutex()
     private val ui = MutableStateFlow(SaleUiState())
@@ -89,6 +98,15 @@ class SaleFlow(
     /** The catalog as Room gave it (stock with every live memo subtracted) and the memo already given back into [ui]'s catalog. */
     private var rawCatalog: Map<Long, SaleSku> = emptyMap()
     private var givenBackFor: String? = null
+    /** The promotions of the open sale, read at [start]; the review, the completeQc check and the commit all use this one value. */
+    private var promo: PromoContext? = null
+
+    /** The promotions of an open sale: the live offers and the outlet, plus the memo being edited (its offers stand while the lines are unchanged). Null when there is nothing at all. */
+    private suspend fun promoFor(outletId: Long, businessDate: String, editing: String?): PromoContext? {
+        val ctx = promoSource?.context(outletId, businessDate)
+        val orig = editing?.let { promoSource?.original(it) }
+        return if (orig == null) ctx else (ctx ?: PromoContext(emptyList(), emptySet())).copy(original = orig)
+    }
 
     /** [editing] is the memo an edit will supersede (null for a new sale); a resumed edit draft names it itself. */
     suspend fun start(visit: SaleVisit, editing: String? = null) = lock.withLock {
@@ -104,6 +122,7 @@ class SaleFlow(
         // the stock and prices are read for the DRAFT's own date (the memo's date, which the saving transaction reads too): a draft opened before
         // midnight and resumed after it still shows the figures the save will check
         rawCatalog = catalogSource.skus(committer.stockDate(loaded.businessDate, loaded.routeId), loaded.priceType).associateBy { it.skuId }
+        promo = promoFor(loaded.outletId, loaded.businessDate, editing ?: loaded.edit?.supersedesMemoUuid)
         val draft = SaleDraftOps.sanitizeQc(loaded).also { if (it != loaded) store.save(it) }
         // a QC-locked draft cannot become an edit (beginEdit refuses it): nothing of another memo's stock is given back into its catalog
         val catalog = withGiveBack(if (draft.qcCompleted) null else editing ?: draft.edit?.supersedesMemoUuid)
@@ -129,8 +148,11 @@ class SaleFlow(
         if (sku != null && qty > 0) {
             val unitBase = runCatching { com.aktcl.aron.rules.Quantity.toBase(1, unit, sku.packFactor.toLong()) }.getOrNull()
             if (unitBase != null) {
-                val free = (sku.stockBase - (SaleReviewCalculator.rewardBaseBySku(checkNotNull(s.draft) { "no sale in progress" }, s.catalog)[skuId] ?: 0L)).coerceAtLeast(0L)
+                val d = checkNotNull(s.draft) { "no sale in progress" }
+                val free = (sku.stockBase - (SaleReviewCalculator.rewardBaseBySku(d, s.catalog)[skuId] ?: 0L)).coerceAtLeast(0L)
                 set = minOf(qty, free / unitBase)
+                // the free goods of an offer leave the bag too: step down until the line plus its free units fit what is held
+                while (set > 0 && set * unitBase + SaleReviewCalculator.freeUnitsFor(sku, set * unitBase, d.businessDate, promo) > free) set--
             }
         }
         // the quantity that stands: what was set, or, when the draft refused the change (QC-locked), the line as it is
@@ -152,8 +174,9 @@ class SaleFlow(
         val d0 = checkNotNull(ui.value.draft) { "no sale in progress" }
         if (d0.qcCompleted) { ui.value = ui.value.copy(notice = SaleNotice.Locked); return@withLock false }
         if (givenBackFor != edit.supersedesMemoUuid) {
+            promo = promoFor(d0.outletId, d0.businessDate, edit.supersedesMemoUuid)
             val catalog = withGiveBack(edit.supersedesMemoUuid)
-            ui.value = ui.value.copy(catalog = catalog, review = SaleReviewCalculator.review(d0, catalog, qcCapMtkBySku()))
+            ui.value = ui.value.copy(catalog = catalog, review = SaleReviewCalculator.review(d0, catalog, qcCapMtkBySku(), promo = promo))
         }
         editLocked { it.copy(edit = edit) }
     }
@@ -169,7 +192,7 @@ class SaleFlow(
         val s = ui.value
         val d = checkNotNull(s.draft) { "no sale in progress" }
         // a QC the review would refuse (above the cap, or taking the sale below zero) is never locked in: the rep could not undo it
-        val r = SaleReviewCalculator.review(d, s.catalog, qcCapMtkBySku())
+        val r = SaleReviewCalculator.review(d, s.catalog, qcCapMtkBySku(), promo = promo)
         if (r.problems.any { it is ReviewProblem.QcAboveCap || it is ReviewProblem.NetNegative || it is ReviewProblem.TooManyQcRows }) return@withLock
         editLocked { SaleDraftOps.completeQc(it) }
     }
@@ -200,7 +223,7 @@ class SaleFlow(
             throw ReviewNotCommittable(problems)
         }
         val result = try {
-            committer.commit(draft, s.catalog, editFix, qcCapMtkBySku())
+            committer.commit(draft, s.catalog, editFix, qcCapMtkBySku(), promo)
         } catch (e: com.aktcl.aron.core.database.repo.EditTargetSupersededException) {
             // another edit already replaced the memo this one would replace: nothing was written, the rep is told what to do
             val problems = listOf<ReviewProblem>(ReviewProblem.EditTargetSuperseded)
@@ -278,7 +301,7 @@ class SaleFlow(
             if (e is IllegalStateException || e is IllegalArgumentException) throw DraftRefusedException(e.message, e)
             throw e
         }
-        val review = SaleReviewCalculator.review(next, s.catalog, qcCapMtkBySku()) // computed before saving: a failure is never persisted
+        val review = SaleReviewCalculator.review(next, s.catalog, qcCapMtkBySku(), promo = promo) // computed before saving: a failure is never persisted
         store.save(next)
         ui.value = SaleUiState(s.visit, next, s.catalog, review, null, qcCapMtkBySku())
         return true
@@ -288,7 +311,7 @@ class SaleFlow(
     fun noteRefusal() { ui.value = ui.value.copy(notice = SaleNotice.Refused) }
 
     private fun publish(visit: SaleVisit, draft: SaleDraft, catalog: Map<Long, SaleSku>, committed: CommittedSale?) {
-        ui.value = SaleUiState(visit, draft, catalog, SaleReviewCalculator.review(draft, catalog, qcCapMtkBySku()), committed, qcCapMtkBySku())
+        ui.value = SaleUiState(visit, draft, catalog, SaleReviewCalculator.review(draft, catalog, qcCapMtkBySku(), promo = promo), committed, qcCapMtkBySku())
     }
 }
 

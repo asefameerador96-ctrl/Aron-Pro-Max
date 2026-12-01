@@ -1,0 +1,201 @@
+package com.aktcl.aron.rules
+
+import kotlinx.datetime.LocalDate
+
+/**
+ * Promotions that change the memo price (D-OWNER-PROMO-01), the ONE calculation shared by the phone and the server re-check.
+ * Pure integer maths on milli-taka; every discount is rounded ONCE per line, half up ([Money.divHalfUp]); no floats.
+ *
+ * v1 rules (S-PROMO1 proposal): the `offer_type`s of the offer table with no new type: percent of the line gross, milli-taka per
+ * base unit, and free goods of the SAME SKU (buy X get Y free, repeating). A quantity slab is a percent or per-unit offer with
+ * [PromoSlabStep]s: the rate of the highest step reached applies to the WHOLE line quantity (not marginal). Stacking is exclusive:
+ * at most ONE offer per line, the largest value wins, a tie goes to the lowest offer id, then version id.
+ * The offer total is the exact sum of the line values, so [MemoMath] is unchanged: `net = roundToPaisa(gross - offer - drp - qc)`.
+ *
+ * Scope rule (S1-R1): an offer's scope nodes fall into three groups: geography (`wing`, `division`, `territory`, `zone`, `route`), `channel` and `sub_channel`.
+ * The outlet must match AT LEAST ONE node of EVERY group the offer names (AND across the groups present, OR within a group). `outletNodes` must therefore carry the
+ * outlet's FULL ancestor chain (its wing, division, territory, zone and route) plus its channel and sub-channel; a missing ancestor makes an offer scoped at that level
+ * not match. Free-goods lines never earn an offer. Extreme numbers never throw: a discount is capped at the line gross and free units at the bought quantity.
+ */
+enum class PromoType(val wire: String) { PCT_DISCOUNT("pct_discount"), AMOUNT_PER_UNIT("amount_per_unit"), FREE_QTY("free_qty") }
+
+/** A product node a line belongs to or an offer qualifies on: [level] is `category`, `brand`, `variant` or `sku`. */
+data class ProductRef(val level: String, val id: Long)
+
+/** A geography/channel node an offer is scoped to or an outlet sits in: [type] is `wing`, `division`, `territory`, `zone`, `route`, `channel`, `sub_channel`. */
+data class ScopeRef(val type: String, val id: Long)
+
+/** One quantity step of a slab: from [fromQtyBase] base units the rate applies (exactly one of [bp] / [mtkPerUnit], matching the offer type). */
+data class PromoSlabStep(val fromQtyBase: Long, val bp: Int? = null, val mtkPerUnit: Long? = null) {
+    init {
+        require(fromQtyBase >= 1) { "fromQtyBase must be >= 1" }
+        require((bp != null) != (mtkPerUnit != null)) { "a slab step has exactly one of bp / mtkPerUnit" }
+        require(bp == null || bp in 1..10_000) { "bp must be 1..10000" }
+        require(mtkPerUnit == null || mtkPerUnit >= 1) { "mtkPerUnit must be >= 1" }
+    }
+}
+
+/** One published offer VERSION (immutable once active); [offerVersionId] is what a memo records in `offer_version_ids`. */
+data class PromoOffer(
+    val offerId: Long,
+    val offerVersionId: Long,
+    val type: PromoType,
+    val validFrom: LocalDate,
+    val validTo: LocalDate,
+    val thresholdQtyBase: Long? = null,
+    val discountBp: Int? = null,
+    val discountMtkPerUnit: Long? = null,
+    val rewardSkuId: Long? = null,
+    val rewardQtyBase: Long? = null,
+    /** Empty = every product. */
+    val qualifying: Set<ProductRef> = emptySet(),
+    /** Empty = everywhere. */
+    val scope: Set<ScopeRef> = emptySet(),
+    /** Ascending steps; non-empty turns a percent or per-unit offer into a slab. */
+    val slabs: List<PromoSlabStep> = emptyList(),
+) {
+    init {
+        require(validTo >= validFrom) { "validTo must be >= validFrom" }
+        require(thresholdQtyBase == null || thresholdQtyBase >= 1) { "thresholdQtyBase must be >= 1" }
+        require(slabs.zipWithNext().all { (a, b) -> a.fromQtyBase < b.fromQtyBase }) { "slab steps must ascend strictly" }
+        when (type) {
+            PromoType.PCT_DISCOUNT -> {
+                require(slabs.isNotEmpty() || (discountBp ?: 0) in 1..10_000) { "pct_discount needs discountBp or slabs" }
+                require(slabs.all { it.bp != null }) { "pct_discount slab steps carry bp" }
+            }
+            PromoType.AMOUNT_PER_UNIT -> {
+                require(slabs.isNotEmpty() || (discountMtkPerUnit ?: 0) >= 1) { "amount_per_unit needs discountMtkPerUnit or slabs" }
+                require(slabs.all { it.mtkPerUnit != null }) { "amount_per_unit slab steps carry mtkPerUnit" }
+            }
+            PromoType.FREE_QTY -> {
+                require(slabs.isEmpty()) { "free_qty has no slabs" }
+                require(thresholdQtyBase != null && (rewardQtyBase ?: 0) >= 1) { "free_qty needs thresholdQtyBase and rewardQtyBase" }
+            }
+        }
+    }
+
+    /**
+     * False for a version the calculator ignores (publish refuses the same shapes): a percent or per-unit rate together with slabs, or a member foreign to the type
+     * (a per-unit rate or reward on a percent offer, a percent or reward on a per-unit offer, a rate on a free-goods offer).
+     */
+    val wellFormed: Boolean
+        get() = when (type) {
+            PromoType.PCT_DISCOUNT -> (slabs.isEmpty() || discountBp == null) && discountMtkPerUnit == null && rewardSkuId == null && rewardQtyBase == null
+            PromoType.AMOUNT_PER_UNIT -> (slabs.isEmpty() || discountMtkPerUnit == null) && discountBp == null && rewardSkuId == null && rewardQtyBase == null
+            PromoType.FREE_QTY -> discountBp == null && discountMtkPerUnit == null
+        }
+}
+
+/** One sale line as the offers see it: [productRefs] must hold the line's sku, variant, brand and category refs. */
+data class PromoLine(
+    val skuId: Long,
+    val qtyBase: Long,
+    val grossMtk: Long,
+    val unitPriceMtk: Long,
+    val pricePerQty: Long = 1L,
+    val productRefs: Set<ProductRef> = setOf(ProductRef("sku", skuId)),
+    /** A free-goods (or any non-sale) line: it never earns an offer. */
+    val free: Boolean = false,
+) {
+    init {
+        require(qtyBase >= 0 && grossMtk >= 0 && unitPriceMtk >= 0) { "line numbers must be >= 0" }
+        require(pricePerQty >= 1) { "pricePerQty must be >= 1" }
+    }
+}
+
+/** One applied offer on one line. A free-goods row ([kind] FREE_GOODS) has [qtyBase] = the free units and [valueMtk] = their list value. */
+data class PromoApplied(
+    val lineIndex: Int,
+    val offerId: Long,
+    val offerVersionId: Long,
+    val kind: DiscountKind,
+    val skuId: Long,
+    val qtyBase: Long,
+    val valueMtk: Long,
+    /** The bought quantity the offer was measured on. */
+    val basisQtyBase: Long,
+) {
+    fun toDiscountLine(): DiscountLine = DiscountLine(skuId, qtyBase, valueMtk, kind)
+}
+
+data class PromoResult(val applied: List<PromoApplied>) {
+    /** Sum of every applied value: the memo's `offer_discount_mtk` (free-goods values are offset by their free line's gross). */
+    val offerDiscountMtk: Long get() = applied.fold(0L) { a, p -> checkedAdd(a, p.valueMtk) }
+    /** Distinct offer version ids, ascending: the memo's `offer_version_ids`. */
+    val offerVersionIds: List<Long> get() = applied.map { it.offerVersionId }.distinct().sorted()
+    fun discountLines(): List<DiscountLine> = applied.map { it.toDiscountLine() }
+}
+
+object Promotions {
+    private val GEOGRAPHY = setOf("wing", "division", "territory", "zone", "route")
+
+    /**
+     * True when [o] is live on [businessDate] (inclusive both ends) and its scope matches [outletNodes]: AND across the groups the scope names (geography, channel,
+     * sub_channel), OR within a group; an empty scope is everywhere.
+     */
+    fun eligible(o: PromoOffer, businessDate: LocalDate, outletNodes: Set<ScopeRef>): Boolean {
+        if (businessDate < o.validFrom || businessDate > o.validTo) return false
+        if (o.scope.isEmpty()) return true
+        val groups = o.scope.groupBy { if (it.type in GEOGRAPHY) "geography" else it.type }
+        return groups.values.all { nodes -> nodes.any { it in outletNodes } }
+    }
+
+    /**
+     * Applies [offers] to the [lines] of one memo on [businessDate] (the Dhaka date of the commit) for an outlet in [outletNodes]. At most one applied row per line; the
+     * result is sorted by line index and does not depend on the order of [offers]. Ignored, deterministically: a version that is not [PromoOffer.wellFormed], every version of an
+     * offer id that has TWO live versions on the date, and free goods of another SKU than the line (cross-SKU, out of v1).
+     */
+    fun apply(lines: List<PromoLine>, offers: List<PromoOffer>, businessDate: LocalDate, outletNodes: Set<ScopeRef>): PromoResult {
+        val live = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
+        val out = ArrayList<PromoApplied>()
+        lines.forEachIndexed { i, line ->
+            if (line.free) return@forEachIndexed
+            var best: PromoApplied? = null
+            for (o in live) {
+                val c = runCatching { candidate(i, line, o) }.getOrNull() ?: continue // an arithmetic overflow never stops a sale: that offer simply gives nothing
+                val b = best
+                if (b == null || c.valueMtk > b.valueMtk ||
+                    (c.valueMtk == b.valueMtk && (c.offerId < b.offerId || (c.offerId == b.offerId && c.offerVersionId < b.offerVersionId)))
+                ) best = c
+            }
+            best?.let { out += it }
+        }
+        return PromoResult(out)
+    }
+
+    /** `divHalfUp(gross x bp, 10000)` without overflow: the whole multiples of 10,000 of the gross are exact, only the remainder is rounded. */
+    private fun pctOf(gross: Long, bp: Int): Long {
+        val whole = gross / 10_000L; val rest = gross % 10_000L
+        return checkedAdd(checkedMul(whole, bp.toLong()), Money.divHalfUp(rest * bp.toLong(), 10_000L))
+    }
+
+    private fun candidate(i: Int, line: PromoLine, o: PromoOffer): PromoApplied? {
+        if (line.qtyBase < 1) return null
+        if (o.qualifying.isNotEmpty() && o.qualifying.none { it in line.productRefs }) return null
+        val q = line.qtyBase
+        if (o.thresholdQtyBase != null && o.type != PromoType.FREE_QTY && q < o.thresholdQtyBase) return null
+        fun row(kind: DiscountKind, qty: Long, value: Long, allowZero: Boolean = false) =
+            if (value < 0L || (value == 0L && !allowZero)) null else PromoApplied(i, o.offerId, o.offerVersionId, kind, line.skuId, qty, value, q)
+        return when (o.type) {
+            PromoType.PCT_DISCOUNT -> {
+                val bp = if (o.slabs.isNotEmpty()) o.slabs.lastOrNull { q >= it.fromQtyBase }?.bp else o.discountBp
+                if (bp == null) null else row(DiscountKind.OFFER, q, minOf(pctOf(line.grossMtk, bp), line.grossMtk))
+            }
+            PromoType.AMOUNT_PER_UNIT -> {
+                val per = if (o.slabs.isNotEmpty()) o.slabs.lastOrNull { q >= it.fromQtyBase }?.mtkPerUnit else o.discountMtkPerUnit
+                // cap BEFORE multiplying: per > gross / q means q x per > gross
+                if (per == null) null else row(DiscountKind.OFFER, q, if (per > line.grossMtk / q) line.grossMtk else q * per)
+            }
+            PromoType.FREE_QTY -> {
+                if (o.rewardSkuId != null && o.rewardSkuId != line.skuId) return null // cross-SKU: out of v1
+                val times = q / o.thresholdQtyBase!!
+                if (times < 1) return null
+                val reward = o.rewardQtyBase!!
+                // never more free than bought (a bound against a bad offer; publish also bounds the reward), cap before multiplying
+                val free = if (reward > q / times) q else times * reward
+                // a zero-priced SKU still gives its free units, valued 0 (lead ruling S1-R1)
+                row(DiscountKind.FREE_GOODS, free, Money.lineGrossMtk(free, line.unitPriceMtk, line.pricePerQty), allowZero = true)
+            }
+        }
+    }
+}

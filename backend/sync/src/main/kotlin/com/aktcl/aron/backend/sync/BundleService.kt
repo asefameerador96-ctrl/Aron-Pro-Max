@@ -178,7 +178,8 @@ class BundleService(
                 code_lists = codeLists(h, date, user.role), // tso-manual B3: a code limited by attrs.roles reaches those roles only
                 products = products(h),
                 prices = prices(h, date, date.plusDays(horizonDays.toLong())),
-                offers = emptyList(),
+                // D-OWNER-PROMO-01 (S-PROMO1): the live offers of the caller's geography, for the phone to compute the memo offer line offline (SR only; the others never sell).
+                offers = if (p.role != Role.SR) emptyList() else PromoOffers.activeFor(h, date, date.plusDays(horizonDays.toLong()), plans.map { it.routeId }).map { PromoOffers.json(it) },
                 calendar = CalendarSection(weekend.sorted(), holidays(h, date, date.plusDays(horizonDays.toLong()), zones)),
                 templates = emptyList(),
                 routes = routes,

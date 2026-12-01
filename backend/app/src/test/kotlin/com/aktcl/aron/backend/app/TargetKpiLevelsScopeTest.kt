@@ -185,9 +185,15 @@ class TargetKpiLevelsScopeTest {
                 assertTrue(r.bodyAsText().contains("ERR_OUT_OF_SCOPE"), "$path: ${r.bodyAsText().take(200)}")
             }
         }
-        // the other wing never shows up among the WM's children either
-        val kids = client.read(t, "/dashboards/kpi?month=$month").obj().getValue("children").jsonArray.map { it.jsonObject.getValue("node").jsonObject.getValue("id").jsonPrimitive.long }
-        assertFalse(xtsWing in kids, "the WM's KPI children list another wing")
+        // The WM's default node is its own wing, so the children are DIVISIONS (ids of another table than the wing id: compare type and id, never the bare id,
+        // and the code/name too): none is the other wing's division, and the other wing's wing node is not the answer's node.
+        val answer = client.read(t, "/dashboards/kpi?month=$month").obj()
+        assertEquals("wing", answer.nodeType(), "the WM's top node is its wing")
+        assertTrue(answer.getValue("node").jsonObject.getValue("id").jsonPrimitive.long != xtsWing, "the WM's node is the other wing")
+        val kids = answer.getValue("children").jsonArray.map { it.jsonObject.getValue("node").jsonObject }
+        assertTrue(kids.isNotEmpty() && kids.all { it.getValue("type").jsonPrimitive.content == "division" }, "children of a wing are divisions")
+        assertFalse(kids.any { it.getValue("id").jsonPrimitive.long == xtsDivision }, "the WM's KPI children list the other wing's division")
+        assertFalse(kids.any { (it["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "Xts Division" }, "the other wing's division by name")
     }
 
     @Test

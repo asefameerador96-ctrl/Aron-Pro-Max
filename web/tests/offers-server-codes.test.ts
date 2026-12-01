@@ -22,8 +22,11 @@ describe("server pointers and codes of the offer form", () => {
     expect(serverErrorKey("something_new")).toBe("disc.err.invalid");
     expect(serverErrorKey(undefined)).toBe("disc.err.invalid");
   });
+  it("no flag label contains the word From, which would make getByLabel('From') ambiguous on the flagged-memos filter", () => {
+    for (const f of KNOWN_FLAGS) expect(/from/i.test((en as Record<string, string>)[`flagged.flag.${f}`] ?? ""), f).toBe(false);
+  });
   it("the promotion flags of flagged memos have English and Bangla labels", () => {
-    for (const f of ["promo_mismatch", "promo_not_applied"]) {
+    for (const f of ["promo_mismatch", "promo_not_applied", "promo_incomplete"]) {
       expect((KNOWN_FLAGS as readonly string[]).includes(f)).toBe(true);
       expect((en as Record<string, string>)[`flagged.flag.${f}`]).toBeTruthy();
       expect((bn as Record<string, string>)[`flagged.flag.${f}`]).toBeTruthy();

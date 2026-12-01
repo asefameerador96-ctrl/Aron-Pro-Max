@@ -494,12 +494,20 @@ fun ReviewScreen(
             outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
                 Text(l, color = look.ink, fontSize = if (i == 0) 17.sp else 14.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
             }
+            // M1 / M2: the rep is told when an edit changed the discount, or when the offers could not be applied to this outlet
+            if (review.discountChanged) Text(stringResource(R.string.review_discount_changed), color = look.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (review.offersNotApplied) Text(stringResource(R.string.review_offers_not_applied), color = look.ink, fontSize = 14.sp)
             val byCategory = review.lines.groupBy { it.sku.categoryCode to it.sku.entryLabelKey }.toList().sortedWith(compareBy({ categoryRank(it.first.first) }, { it.first.second }))
             // the net is printed once, at the bottom of the table card (the Summary reference); the Print button sits on the grey page
             val totals = buildList {
                 if (totalsQuantity) perUnitKindQuantity(review)?.let { add(SummaryTotal(stringResource(R.string.review_total_qty), it)) }
                 add(SummaryTotal(stringResource(R.string.review_gross), moneyGlued(t.grossMtk)))
-                if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
+                // D-OWNER-PROMO-01: one row per applied offer with its own name (Bangla when the admin gave one), else the plain discount row
+                if (review.promo.isNotEmpty()) review.promo.forEach { p ->
+                    val title = review.offerTitles[p.offerVersionId]?.let { if (LocalAppLanguage.current == AppLanguage.BN) it.bn?.takeIf { b -> b.isNotBlank() } ?: it.en else it.en }
+                    val sku = review.lines.getOrNull(p.lineIndex)?.sku?.code
+                    add(SummaryTotal(listOfNotNull(title ?: stringResource(R.string.review_offer_discount), sku).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
+                } else if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
                 if (t.drpDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_drp_discount), negMoney(moneyGlued(t.drpDiscountMtk))))
                 if (t.qcDeductionMtk != 0L) add(SummaryTotal(stringResource(R.string.review_qc), negMoney(moneyGlued(t.qcDeductionMtk))))
                 add(SummaryTotal(stringResource(R.string.review_net), moneyGlued(t.netMtk)))
@@ -512,6 +520,13 @@ fun ReviewScreen(
                 headers = listOf(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value)),
                 rows = byCategory.flatMap { (_, ls) ->
                     ls.map { l -> SummaryRow(l.sku.code, listOf(entryUnitLabel(l.sku.entryLabelKey), localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
+                } + review.freeLines.map { f -> // free goods of an offer: a priced line offset by the offer row of the totals, so the net does not move
+                    SummaryRow(
+                        f.sku.code + " " + stringResource(R.string.review_free_suffix),
+                        // a whole number of packets in the entry unit; anything else in base units, never cut down to a smaller whole number
+                        if (f.qtyBase % f.sku.entry.factor == 0L) listOf(entryUnitLabel(f.sku.entryLabelKey), localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk))
+                        else listOf(entryUnitLabel(com.aktcl.aron.rules.EntryUnits.baseLabelKey(f.sku.categoryCode)), localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
+                    )
                 },
                 subtotals = byCategory.mapNotNull { (key, ls) ->
                     val code = key.first

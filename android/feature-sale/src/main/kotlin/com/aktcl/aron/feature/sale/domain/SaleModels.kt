@@ -3,6 +3,7 @@ package com.aktcl.aron.feature.sale.domain
 import com.aktcl.aron.rules.EntrySpec
 import com.aktcl.aron.rules.EntryUnits
 import com.aktcl.aron.rules.PriceType
+import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.QtyUnit
 import kotlinx.serialization.Serializable
 
@@ -31,6 +32,8 @@ data class SaleSku(
     val entryUnitDefault: String = if (baseUnit == "dozen") "dozen" else "pack",
     /** `cfg.sale.allow_loose_base_units` (default false): sticks and pieces are not typed, only whole packets, boxes and dozens. */
     val allowLoose: Boolean = false,
+    /** The product nodes this SKU sits under (its own sku, variant, brand and category refs), for the offers that qualify on a product (D-OWNER-PROMO-01). */
+    val productRefs: Set<ProductRef> = setOf(ProductRef("sku", skuId)),
 ) {
     /** How this SKU is counted in the field: the unit typed, shown, totalled, printed and synced, and the base units per unit. */
     val entry: EntrySpec get() = EntryUnits.resolve(baseUnit, packFactor, entryUnitDefault, allowLoose)

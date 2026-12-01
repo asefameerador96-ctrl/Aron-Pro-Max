@@ -83,6 +83,7 @@
     <string name="print_unit_box">box</string>
     <string name="print_unit_dozen">dozen</string>
     <string name="print_unit_stick">stick</string>
+    <string name="print_unit_free">(free)</string>
     <string name="print_unit_piece">piece</string>
     <!-- D-PRINT-02: Settings > Printer diagnostics -->
     <string name="diag_title">Printer diagnostics</string>

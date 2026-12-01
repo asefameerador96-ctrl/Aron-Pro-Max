@@ -12,7 +12,7 @@ export type FlaggedMemo = Schemas["FlaggedMemoView"];
 export const FLAGGED_MEMO_ROLES = ["SUPERADMIN", "ADMIN", "NATIONAL", "WM", "DMO", "TSO"] as const satisfies readonly Role[];
 
 /** Flags documented in contract 1.8.0 (`MemoServerFlag`); the field is a string, so any other value is shown as given. */
-export const KNOWN_FLAGS = ["zero_price_line", "price_mismatch", "arithmetic_mismatch", "pack_factor_mismatch", "promo_mismatch", "promo_not_applied"] as const;
+export const KNOWN_FLAGS = ["zero_price_line", "price_mismatch", "arithmetic_mismatch", "pack_factor_mismatch", "promo_mismatch", "promo_not_applied", "promo_incomplete"] as const;
 
 /** The contract's range cap: `to` is at most 92 days after `from`. */
 export const MAX_RANGE_DAYS = 92;

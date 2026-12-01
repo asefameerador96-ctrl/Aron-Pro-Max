@@ -281,8 +281,8 @@ object MemoChecks {
         if (type !in CHILD_TYPES) return
         val split = h.createQuery(
             """
-            SELECT m.line_count = (SELECT count(*) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid)
-               AND m.discount_line_count = (SELECT count(*) FROM app.memo_discount d WHERE d.memo_client_uuid = m.client_uuid)
+            SELECT m.line_count = (SELECT count(*) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid AND l.voided_at IS NULL)
+               AND m.discount_line_count = (SELECT count(*) FROM app.memo_discount d WHERE d.memo_client_uuid = m.client_uuid AND d.voided_at IS NULL)
                AND m.qc_line_count = (SELECT count(*) FROM app.qc_entry_line q WHERE q.memo_client_uuid = m.client_uuid AND q.applied_to_memo) AS complete,
                m.gross_mtk = COALESCE((SELECT sum(l.gross_mtk) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid), 0)
                AND m.offer_discount_mtk = COALESCE((SELECT sum(d.value_mtk) FROM app.memo_discount d WHERE d.memo_client_uuid = m.client_uuid AND d.kind <> 'drp'), 0)
@@ -292,6 +292,14 @@ object MemoChecks {
             """.trimIndent(),
         ).bind("m", memo).map { rs, _ -> rs.getBoolean(1) to rs.getBoolean(2) }.findOne().orElse(null) ?: return
         if (split.first && !split.second) flag(h, memo, "arithmetic_mismatch")
+        if (split.first) {
+            // S-R2 B3: a family that arrived in pieces is judged by the SAME promotion check as a whole family, once it is complete (flag only: the memo is stored and printed).
+            // Each step runs in its own savepoint (S-R4 L1): a SQL error there can neither abort the transaction nor hide its cause.
+            PromoRecheck.guarded(h, "stored") {
+                if (PromoRecheck.checkStored(h, memo) != null) { flag(h, memo, "arithmetic_mismatch"); flag(h, memo, "promo_mismatch") }
+            }
+            PromoRecheck.guarded(h, "under") { PromoRecheck.flagIfUnderDiscounted(h, memo) } // an offer that applied but was not claimed: accepted, counted as `promo_not_applied`
+        }
         // D-18 on a header stored before recordMismatch checked the sign; idempotent, so a replayed child is a no-op.
         val negative = h.createQuery("SELECT net_mtk < 0 AND gross_mtk <> 0 FROM app.memo WHERE client_uuid = CAST(:m AS uuid)")
             .bind("m", memo).mapTo(Boolean::class.java).findOne().orElse(false)
@@ -299,8 +307,8 @@ object MemoChecks {
         // More stored children than the header counts: a split family that went wrong.
         val over = h.createQuery(
             """
-            SELECT m.line_count < (SELECT count(*) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid)
-                OR m.discount_line_count < (SELECT count(*) FROM app.memo_discount d WHERE d.memo_client_uuid = m.client_uuid)
+            SELECT m.line_count < (SELECT count(*) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid AND l.voided_at IS NULL)
+                OR m.discount_line_count < (SELECT count(*) FROM app.memo_discount d WHERE d.memo_client_uuid = m.client_uuid AND d.voided_at IS NULL)
                 OR m.qc_line_count < (SELECT count(*) FROM app.qc_entry_line q WHERE q.memo_client_uuid = m.client_uuid AND q.applied_to_memo)
             FROM app.memo m WHERE m.client_uuid = CAST(:m AS uuid) LIMIT 1
             """.trimIndent(),

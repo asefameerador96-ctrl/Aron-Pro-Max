@@ -402,6 +402,8 @@ private fun checkRule(s: Spec) {
             if (s.rewardSku == null) adminBad("body.reward_sku_id", "required")
             if (s.rewardQty == null) adminBad("body.reward_qty_base", "required")
             if (s.threshold == null) adminBad("body.threshold_qty_base", "required")
+            // S-PROMO1 (S1-R1): never more free than bought; the calculator also caps the free units at the bought quantity
+            if (s.rewardQty != null && s.threshold != null && s.rewardQty > s.threshold) adminBad("body.reward_qty_base", "exceeds_threshold")
             if (s.bp != null) adminBad("body.discount_bp", "not_applicable")
             if (s.mtk != null) adminBad("body.discount_mtk_per_unit", "not_applicable")
         }
@@ -423,7 +425,28 @@ private fun refsExist(h: Handle, s: Spec) {
         val table = when (type) { "wing" -> "app.wing"; "division" -> "app.division"; "territory" -> "app.territory"; "zone" -> "app.zone"; "route" -> "app.route"; "sub_channel" -> "app.sub_channel"; else -> adminBad("body.scope[$i]", "channel_not_supported") }
         if (!h.exists("SELECT 1 FROM $table WHERE id = :i", id)) adminBad("body.scope[$i]", "not_found")
     }
+    // last, so every older check keeps its own pointer: the v1 same-SKU rule for free goods
+    if (s.type == "free_qty") s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
 }
+
+/**
+ * v1 limit (D-PROMO-V1-03): free goods are the SAME SKU as the bought line, so the reward SKU must be one the offer qualifies on (its sku, variant, brand or category is
+ * listed; an empty list means every product). A cross-SKU reward would publish and then never apply, so publish and activation refuse it, in both languages.
+ */
+internal const val REWARD_NOT_QUALIFYING = "reward_not_a_qualifying_sku"
+private const val REWARD_NOT_QUALIFYING_MSG = "The free goods must be the same product as the bought goods: pick a reward SKU that the offer qualifies on. / বিনামূল্যের পণ্য অবশ্যই ক্রয় করা পণ্যের একই হতে হবে: অফারের যোগ্য পণ্যের মধ্য থেকে পুরস্কারের SKU বাছুন।"
+
+private fun rewardQualifies(h: Handle, rewardSku: Long, qualifying: List<Pair<String, Long>>): Boolean {
+    if (qualifying.isEmpty()) return true
+    val refs = h.createQuery(
+        "SELECT s.id, s.variant_id, b.id, c.id FROM app.sku s JOIN app.product_node v ON v.id = s.variant_id JOIN app.product_node b ON b.id = v.parent_id " +
+            "JOIN app.product_node sg ON sg.id = b.parent_id JOIN app.product_node c ON c.id = sg.parent_id WHERE s.id = :s",
+    ).bind("s", rewardSku).map { rs, _ -> setOf("sku" to rs.getLong(1), "variant" to rs.getLong(2), "brand" to rs.getLong(3), "category" to rs.getLong(4)) }.findOne().orElse(emptySet())
+    return qualifying.any { it in refs }
+}
+
+private fun rewardNotQualifying(pointer: String): Nothing =
+    throw ApiProblem(ProblemCode.ERR_VALIDATION, "invalid $pointer", errors = listOf(FieldError(pointer, REWARD_NOT_QUALIFYING, REWARD_NOT_QUALIFYING_MSG)))
 
 private fun Handle.exists(sql: String, id: Long): Boolean = createQuery(sql).bind("i", id).mapTo(Int::class.java).findOne().isPresent
 
@@ -591,6 +614,9 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
             ifMatchGiven?.let { if (it != cur.version) preconditionFailed(cur.version) }
             val allowed = (cur.status == "draft" && to == "active") || (cur.status == "active" && to == "inactive")
             if (!allowed) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "a ${cur.status} programme cannot move to $to (allowed: draft to active, active to inactive)")
+            // a free_qty version stored before the v1 same-SKU rule (a draft with a cross-SKU reward) cannot be activated: it would never apply
+            if (to == "active" && cur.offer_type == "free_qty" && cur.reward_sku_id != null && !rewardQualifies(h, cur.reward_sku_id, cur.qualifying.map { it.product_level to it.product_id }))
+                rewardNotQualifying("reward_sku_id")
             if (to == "active" && LocalDate.parse(cur.valid_to).isBefore(today(d)))
                 throw ApiProblem(ProblemCode.ERR_VALIDATION, "the programme ended on ${cur.valid_to}; make a new version with a later valid_to first", errors = listOf(FieldError("valid_to", "past")))
             h.createUpdate("INSERT INTO app.offer_status_change (offer_id, from_status, to_status, request_uuid, reason, actor, result_row_version) VALUES (:o, :f, :t, :u, :r, :a, :rr)")

@@ -14,7 +14,8 @@ data class SummaryMemo(
     val netMtk: Long,
 )
 
-data class SummaryLine(val skuId: Long, val qtyBase: Long, val grossMtk: Long)
+/** [kind] `sale`, or `promo_free` for the free goods of an offer (D-OWNER-PROMO-01): the Summary counts SALE lines only, as the Sales Submit table and the server do; the free goods leave the bag, so they come off the return. */
+data class SummaryLine(val skuId: Long, val qtyBase: Long, val grossMtk: Long, val kind: String = "sale")
 
 /** A discount component of a memo: [skuId] null for memo-level; [kind] is `offer`, `free_goods` or `drp`. */
 data class SummaryDiscount(val skuId: Long?, val valueMtk: Long, val kind: String)
@@ -86,14 +87,16 @@ object DaySummaryCalculator {
     ): DaySummary {
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
         val live = memos.filter { it.memoUuid !in superseded }
-        val skuIds = (live.flatMap { m -> m.lines.map { it.skuId } } + issuedBase.keys).toSortedSet()
+        val skuIds = (live.flatMap { m -> m.lines.filter { it.kind == "sale" }.map { it.skuId } } + issuedBase.keys).toSortedSet()
         val rows = skuIds.map { id ->
             val sku = skus[id]
-            val withSku = live.filter { m -> m.lines.any { it.skuId == id } }
-            val qty = live.sumOf { m -> m.lines.filter { it.skuId == id }.sumOf { it.qtyBase } }
-            val value = live.sumOf { m -> m.lines.filter { it.skuId == id }.sumOf { it.grossMtk } }
-            val disc = live.sumOf { m -> m.discounts.filter { it.skuId == id && it.kind != "drp" }.sumOf { it.valueMtk } }
-            val ret = ((issuedBase[id] ?: 0L) - qty - (qcReturnBase[id] ?: 0L)).coerceAtLeast(0L)
+            val withSku = live.filter { m -> m.lines.any { it.skuId == id && it.kind == "sale" } }
+            val qty = live.sumOf { m -> m.lines.filter { it.skuId == id && it.kind == "sale" }.sumOf { it.qtyBase } }
+            val value = live.sumOf { m -> m.lines.filter { it.skuId == id && it.kind == "sale" }.sumOf { it.grossMtk } }
+            // the free goods of an offer (a `promo_free` line and its `free_goods` row) are out of the sold, value and discount figures, which still add up (the row equals the line), but they left the bag
+            val freeQty = live.sumOf { m -> m.lines.filter { it.skuId == id && it.kind == "promo_free" }.sumOf { it.qtyBase } }
+            val disc = live.sumOf { m -> m.discounts.filter { it.skuId == id && it.kind != "drp" && it.kind != "free_goods" }.sumOf { it.valueMtk } }
+            val ret = ((issuedBase[id] ?: 0L) - qty - freeQty - (qcReturnBase[id] ?: 0L)).coerceAtLeast(0L)
             val spec = entryOf(id)
             val cat = sku?.categoryCode ?: ""
             SkuSummaryRow(
@@ -113,12 +116,12 @@ object DaySummaryCalculator {
         }
         // Memo-level offers (no SKU) form their own "" category row so the Discount column reconciles with the
         // "discount and others" line.
-        val memoLevel = live.sumOf { m -> m.discounts.filter { it.skuId == null && it.kind != "drp" }.sumOf { it.valueMtk } }
+        val memoLevel = live.sumOf { m -> m.discounts.filter { it.skuId == null && it.kind != "drp" && it.kind != "free_goods" }.sumOf { it.valueMtk } }
         val cats = if (memoLevel == 0L) skuCats else (skuCats.filter { it.categoryCode != "" } + skuCats.filter { it.categoryCode == "" } +
             CategorySummaryRow("", 0, 0, memoLevel, -memoLevel, 0)).let { l ->
             l.filter { it.categoryCode != "" } + l.filter { it.categoryCode == "" }.reduce { a, b -> CategorySummaryRow("", a.qtyBase + b.qtyBase, a.valueMtk + b.valueMtk, a.discountMtk + b.discountMtk, a.discountedValueMtk + b.discountedValueMtk, a.returnQtyBase + b.returnQtyBase, a.qtyEntered + b.qtyEntered, a.returnEntered + b.returnEntered, if (a.unitKey == b.unitKey) a.unitKey else "", a.qtyRemBase + b.qtyRemBase, a.returnRemBase + b.returnRemBase) }
         }
-        val gross = live.sumOf { m -> m.lines.sumOf { it.grossMtk } }
+        val gross = live.sumOf { m -> m.lines.filter { it.kind == "sale" }.sumOf { it.grossMtk } }
         val net = live.sumOf { it.netMtk }
         return DaySummary(rows, cats, gross, gross - net, net, live.size)
     }

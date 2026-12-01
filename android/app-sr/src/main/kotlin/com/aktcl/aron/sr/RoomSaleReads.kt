@@ -20,6 +20,10 @@ import com.aktcl.aron.feature.memo.domain.SummaryLine
 import com.aktcl.aron.feature.memo.domain.SummaryMemo
 import com.aktcl.aron.feature.memo.domain.SummarySku
 import com.aktcl.aron.feature.memo.ui.RoomMemoStore
+import com.aktcl.aron.feature.sale.domain.OriginalPromo
+import com.aktcl.aron.feature.sale.domain.PromoOriginals
+import com.aktcl.aron.feature.sale.domain.PromoBundle
+import com.aktcl.aron.feature.sale.domain.PromoContext
 import com.aktcl.aron.feature.sale.domain.SaleSku
 import com.aktcl.aron.rules.JourneyCallInput
 import com.aktcl.aron.rules.EntrySpec
@@ -37,15 +41,36 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
     /** SKUs with a positive price of [priceType] on [date]; stock held = issued + adjusted - QC returned - sold - reward packs on live memos; zero when the SKU has no stock row. */
     suspend fun catalog(date: String, priceType: String): List<SaleSku> {
         val stock = StockTracker.of(db, date)
-        return reference.skus().mapNotNull { s ->
+        val skuList = reference.skus()
+        val refs = PromoBundle.skuRefs(reference.section("products"), skuList.associate { it.skuId to it.variantId }) // D-OWNER-PROMO-01: offers that qualify on a brand or category
+        return skuList.mapNotNull { s ->
             val p = db.referenceDao().priceOn(s.skuId, priceType, date) ?: return@mapNotNull null
             SaleSku(
                 skuId = s.skuId, code = s.code, categoryCode = s.categoryCode, name = s.shortName, nameBn = s.nameBn, baseUnit = s.baseUnit,
                 packFactor = s.basePerPack, unitPriceMtk = p.amountMtk, pricePerQty = p.perBaseQty, priceValidFrom = p.validFrom, entryUnitDefault = s.entryUnitDefault,
                 stockBase = stock[s.skuId]?.current ?: 0L, // no stock entry today = zero (D-OWNER-PREREQ-01 rule 2)
+                productRefs = refs[s.skuId] ?: setOf(com.aktcl.aron.rules.ProductRef("sku", s.skuId)),
             )
         }.filter { it.isOfferable } // D-SALE-ZERO-PRICE-01: a zero price is never offered on Sale (Stock still shows the SKU)
     }
+
+    /**
+     * D-OWNER-PROMO-01: the live offers of the stored bundle and the outlet's scope chain, read once when a sale opens; null when the bundle carries no readable offer (an older server, or none
+     * live), so the sale prices exactly as before. Local rows only.
+     */
+    suspend fun promo(outletId: Long, date: String): PromoContext? {
+        val json = reference.section("offers")
+        val offers = PromoBundle.offers(json).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
+        if (offers.isEmpty()) return null
+        val titles = PromoBundle.titles(json)
+        // an outlet that is on no route of this bundle (found by search) cannot be priced offline: no offer is applied and the review says so (the server accepts and counts it, `promo_not_applied`)
+        val outlet = db.referenceDao().outlet(outletId) ?: return PromoContext(offers, emptySet(), titles, outletKnown = false)
+        // the server resolved each offer's geography into the routes of this bundle, so the outlet's route and sub-channel are all the scope the phone needs (any zone)
+        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), titles)
+    }
+
+    /** The memo an edit will replace, as stored ([PromoOriginals]); null when it is not on this phone. */
+    suspend fun promoOriginal(memoUuid: String): OriginalPromo? = PromoOriginals.read(dao, memoUuid)
 
     /** Today's summary from stored memo rows and the stock tracker (never from the screen). */
     suspend fun summary(date: String): SummaryBundle {
@@ -56,7 +81,7 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val memos = store.memos(date)
         val issued = StockTracker.of(db, date).mapValues { (_, b) -> b.issued + b.adjusted - b.qcReturned }
         val sm = memos.map { m ->
-            SummaryMemo(m.memoUuid, m.supersedesUuid, m.lines.map { SummaryLine(it.skuId, it.qtyBase, it.grossMtk) }, m.discounts.map { SummaryDiscount(it.skuId, it.valueMtk, it.kind) }, m.qcDeductionMtk, m.netMtk)
+            SummaryMemo(m.memoUuid, m.supersedesUuid, m.lines.map { SummaryLine(it.skuId, it.qtyBase, it.grossMtk, it.lineKind) }, m.discounts.map { SummaryDiscount(it.skuId, it.valueMtk, it.kind) }, m.qcDeductionMtk, m.netMtk)
         }
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
         val live = memos.filter { it.memoUuid !in superseded }
@@ -91,9 +116,12 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
         val live = memos.filter { it.memoUuid !in superseded }
         val qc = dao.qcLinesOn(date).groupBy { it.skuId }.mapValues { (_, v) -> v.sumOf { it.qtyBase } }
+        // the contract's rule for the Sales Submit table (SubmitBusinessTotals, 1.14.0): the sold quantity is the `sale` lines only, so free goods (`promo_free`, D-OWNER-PROMO-01) are not in it, as on the server
+        val liveIds = live.map { it.memoUuid }.toSet()
+        val soldOnSaleLines = dao.linesOn(date).filter { it.memoClientUuid in liveIds && it.lineKind == "sale" }.groupBy { it.skuId }.mapValues { (_, v) -> v.sumOf { it.qtyBase } }
         return BusinessTotals(
             outletsVisited = dao.visitsOn(date).map { it.outletId }.toSet().size,
-            sold = rows(stock.mapValues { (_, b) -> b.sold }.filterValues { it != 0L }),
+            sold = rows(soldOnSaleLines.filterValues { it != 0L }),
             stockIssued = rows(stock.mapValues { (_, b) -> b.issued + b.adjusted }.filterValues { it != 0L }),
             qc = rows(qc.filterValues { it != 0L }),
             promotionMtk = live.sumOf { m -> m.discounts.sumOf { it.valueMtk } },

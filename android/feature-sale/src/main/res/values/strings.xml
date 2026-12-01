@@ -49,6 +49,9 @@
     <string name="review_qty_unit">%1$s %2$s</string>
     <string name="review_subtotal">Total %1$s</string>
     <string name="review_gross">Total</string>
+    <string name="review_discount_changed">The discount changed because the quantities changed.</string>
+    <string name="review_offers_not_applied">Offers are not applied to this outlet (it is not on your routes).</string>
+    <string name="review_free_suffix">(free)</string>
     <string name="review_offer_discount">Discount</string>
     <string name="review_drp_discount">Slide</string>
     <string name="review_qc">Total QC</string>

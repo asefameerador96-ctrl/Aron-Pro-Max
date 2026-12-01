@@ -51,3 +51,10 @@ A points-adjustment file takes one advisory pair lock per DEBIT row (credits tak
 ## Sizing note: KPI dashboard read (lane portal-target-kpi, contract 1.29.0)
 
 `GET /v1/dashboards/kpi` sums the SR app's KPI (`SrKpi.load`) over every route of the requested node and adds the JSON in the JVM. At the pilot (5 to 10 users, a few routes) that is cheap; a national read at 8,500 routes is the heaviest dashboard query in the system. Before the final account is sized for the fleet, move it to SQL-side aggregation (sum the target tables and the memo lines by brand per node in one pass) or put a cache in front keyed by node, month and last closed day. Measure the national read at the pilot first and record the numbers here.
+
+## The final account starts as ONE pilot-size environment (owner, 2026-11-30, D-OWNER-FINAL-AZURE-02)
+
+Profile `final` (`infra/params/final*.bicepparam`, group `rg-aron-final`, GitHub environment `azure-final`): the shape of dev (VNet, private PostgreSQL,
+Front Door Standard) minus every redundancy and fleet-size item: no zone or geo redundancy, no replica, no Premium, no WAF, 5 to 10 users, budget cap
+USD 5,000 a month. Stage and prod stay as parameter files and are not deployed until the owner asks for fleet sizing. The move is `tools/final-move.ps1`;
+see `docs/setup/move-to-final-account.md`.
