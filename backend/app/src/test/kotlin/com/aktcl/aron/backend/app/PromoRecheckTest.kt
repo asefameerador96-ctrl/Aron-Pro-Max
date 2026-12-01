@@ -112,11 +112,11 @@ class PromoRecheckTest {
     private fun count(q: String): Long = fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery(q).mapTo(Long::class.java).one() }
     private fun uuidOf(r: JsonObject) = (r["client_uuid"] as JsonPrimitive).content
 
-    private fun envelope(type: String, cu: String, family: String, rank: Int, payload: JsonObject) = buildJsonObject {
+    private fun envelope(type: String, cu: String, family: String, rank: Int, payload: JsonObject, route: Long = routeId) = buildJsonObject {
         val at = Instant.parse("2027-01-02T18:30:00Z").plusSeconds(minute.incrementAndGet() * 60L).toString()
         put("type", type); put("client_uuid", cu); put("family_uuid", family); put("rank", rank); put("schema_version", 1)
         put("business_date", day); put("captured_at", at); put("captured_elapsed_ms", 18330000); put("boot_count", 412)
-        put("clock_offset_ms", 0); put("captured_offline", true); put("route_id", routeId); put("bundle_version", "$day:3")
+        put("clock_offset_ms", 0); put("captured_offline", true); put("route_id", route); put("bundle_version", "$day:3")
         put("bundle_stale", false); put("config_version", 1)
         put("payload", payload)
     }
@@ -130,18 +130,19 @@ class PromoRecheckTest {
     private fun gross(qty: Long) = Money.lineGrossMtk(qty, sku[1], sku[2])
 
     /** A sale of [qty] sticks of the test SKU, [freeQty] free sticks as a promo_free line (0 = none), the stated [discounts] and [claimed] version ids; all money consistent with what is STATED. */
-    private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0, priceListDate: String = day, freePrice: Long? = null): List<JsonObject> {
-        val visit = uuid(); val memo = uuid(); val memoNo = "sr1001-270103-${seq.incrementAndGet()}"
+    private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0, priceListDate: String = day, freePrice: Long? = null,
+                     committedAt: String? = null, envRoute: Long = routeId, supersedes: String? = null, memoUuid: String = uuid()): List<JsonObject> {
+        val visit = uuid(); val memo = memoUuid; val memoNo = "sr1001-270103-${seq.incrementAndGet()}"
         val freeGross = if (freeQty > 0) Money.lineGrossMtk(freeQty, freePrice ?: sku[1], sku[2]) else 0L
         val gross = gross(qty) + freeGross
         val offer = discounts.sumOf { it.value }
         val raw = gross - offer; val net = Money.roundToPaisaHalfUp(raw)
         val nLines = 1 + (if (freeQty > 0) 1 else 0)
         val memoPayload = json(
-            """{"visit_client_uuid":"$visit","outlet_id":$outletId,"memo_no":"$memoNo","memo_kind":"sale","committed_at":"${Instant.parse("${day}T00:00:00Z").plusSeconds(60L * minute.incrementAndGet())}",
+            """{"visit_client_uuid":"$visit","outlet_id":$outletId,"memo_no":"$memoNo","memo_kind":"sale","committed_at":"${committedAt ?: Instant.parse("${day}T00:00:00Z").plusSeconds(60L * minute.incrementAndGet()).toString()}",
                "price_list_date":"$priceListDate","price_type":"outlet","gross_mtk":$gross,"offer_discount_mtk":$offer,"drp_discount_mtk":0,"qc_deduction_mtk":0,
                "round_adj_mtk":${net - raw},"net_mtk":$net,"paid_mtk":$net,"due_mtk":0,"is_credit":false,"line_count":$nLines,"discount_line_count":${discounts.size},"qc_line_count":0,
-               "offer_version_ids":${claimed.joinToString(",", "[", "]")},"rounding_mode":"half_up_paisa"}""",
+               "offer_version_ids":${claimed.joinToString(",", "[", "]")},"rounding_mode":"half_up_paisa"${supersedes?.let { ""","supersedes_client_uuid":"$it","edit_reason_code":"wrong_quantity"""" } ?: ""}}""",
         )
         val visitPayload = json(
             """{"visit_kind":"sr_call","outlet_id":$outletId,"opened_at":"${day}T03:41:00.120Z","sequence_no":1,"planned":true,"fix":$fix,
@@ -151,13 +152,13 @@ class PromoRecheckTest {
             """{"memo_client_uuid":"$memo","line_no":$no,"sku_id":${sku[0]},"line_kind":"$kind","qty_entered":$q,"unit_entered":"stick","pack_factor":1,"qty_base":$q,
                "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":$price,"price_per_qty":${sku[2]},"gross_mtk":${Money.lineGrossMtk(q, price, sku[2])}}""",
         )
-        val recs = mutableListOf(envelope("visit", visit, visit, 0, visitPayload), envelope("memo", memo, visit, 1, memoPayload), envelope("memo_line", uuid(), visit, 2, line(1, "sale", qty)))
-        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: sku[1]))
+        val recs = mutableListOf(envelope("visit", visit, visit, 0, visitPayload, envRoute), envelope("memo", memo, visit, 1, memoPayload, envRoute), envelope("memo_line", uuid(), visit, 2, line(1, "sale", qty), envRoute))
+        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: sku[1]), envRoute)
         discounts.forEach { d ->
             recs += envelope("memo_discount", uuid(), visit, 2, buildJsonObject {
                 put("memo_client_uuid", memo); put("kind", d.kind); put("sku_id", sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
                 d.version?.let { put("offer_version_id", it) }
-            })
+            }, envRoute)
         }
         return recs
     }
@@ -275,8 +276,8 @@ class PromoRecheckTest {
         assertEquals(0, stored(c))
     }
 
-    private fun pctClaim(version: Long, bp: Long = 1000, wrongBy: Long = 0, priceListDate: String = day) =
-        sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * bp, 10_000) + wrongBy, version)), listOf(version), priceListDate = priceListDate)
+    private fun pctClaim(version: Long, bp: Long = 1000, wrongBy: Long = 0, priceListDate: String = day, committedAt: String? = null, envRoute: Long = routeId, supersedes: String? = null, memoUuid: String = uuid()) =
+        sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * bp, 10_000) + wrongBy, version)), listOf(version), priceListDate = priceListDate, committedAt = committedAt, envRoute = envRoute, supersedes = supersedes, memoUuid = memoUuid)
 
     private fun quarantined(f: List<JsonObject>) { assertEquals("quarantined arithmetic_mismatch", send(f).ack(f[1])); assertEquals(0, stored(f)) }
 
@@ -361,30 +362,6 @@ class PromoRecheckTest {
         quarantined(half)
     }
 
-    /**
-     * M3 (S-R2): an outlet moved to another route after the phone priced the sale. The ingest itself holds any record whose outlet is outside the uploader's reach `scope_out_of_reach`
-     * before a promotion is looked at (so a promotion can never be the reason an honest memo of a moved outlet is held); the promotion check still reads the scope chain from the
-     * route the memo was sold on, so a memo that does pass the scope check (the outlet moved to a route the uploader also works) is judged by the same nodes the phone used.
-     */
-    @Test
-    fun theScopeChainOfAMemoIsTheRouteItWasSoldOnEvenIfTheOutletMovedSince() {
-        val moved = fresh.db.jdbi.withHandle<Long, Exception> { h ->
-            h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
-        }
-        fun nodes(hint: Long?) = fresh.db.jdbi.withHandle<Set<com.aktcl.aron.rules.ScopeRef>, Exception> { h -> PromoOffers.outletNodes(h, outletId, hint) }
-        val before = nodes(null)
-        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $moved WHERE id = $outletId") }
-        try {
-            assertTrue(com.aktcl.aron.rules.ScopeRef("route", moved) in nodes(null), "no hint: the outlet as it is now")
-            val sold = nodes(routeId)
-            assertTrue(com.aktcl.aron.rules.ScopeRef("route", routeId) in sold && com.aktcl.aron.rules.ScopeRef("route", moved) !in sold, "the route the memo was sold on")
-            assertEquals(before, sold, "the very nodes the phone used before the move")
-            assertEquals(nodes(null), nodes(moved), "a hint equal to the outlet's route changes nothing")
-        } finally {
-            fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $routeId WHERE id = $outletId") }
-        }
-    }
-
     /** M2 (S-R2): an offer scoped to a route reaches every route of the bundle: the served scope names each route that matches, the phone's route-only nodes equal the server's full chain. */
     @Test
     fun anOfferScopedToARouteIsServedForEachBundleRouteThatMatches() {
@@ -402,13 +379,94 @@ class PromoRecheckTest {
         assertEquals(setOf(com.aktcl.aron.rules.ScopeRef("route", other)), onlyOther.single { it.offerVersionIdOf() == version }.offer.scope)
     }
 
-    /** M1 (S-R2): an edit keeps the original memo's offer version although the offer was switched off since; the server accepts it under the went-live rule. */
+    /** M1 (S-R2/S-R3): a REAL edit (supersedes_client_uuid) keeps the original memo's offer version although the offer was switched off mid-day; the edit carries the original's business date and is accepted under the went-live rule. What bounds an edit in time: its business date (the ingest window), the day locks (Final Submit) and the date checks of the promotion header. */
     @Test
-    fun anEditKeepingAnOfferSwitchedOffMidDayIsAccepted() {
+    fun aRealEditKeepingAnOfferSwitchedOffMidDayIsAccepted() {
         val paused = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-PAUSED", "pct_discount", "discount_bp, ", "1000, ", "inactive", null, null, "2026-12-01", "2027-12-31", endedAt = "2027-01-03T09:00:00Z") }
-        val edit = pctClaim(paused)
+        val original = pctClaim(paused)
+        val first = send(original)
+        assertEquals(original.map { "accepted" }, original.map { first.ack(it) }, first.acks.toString())
+        val edit = pctClaim(paused, supersedes = uuidOf(original[1]), committedAt = "2027-01-03T10:00:00Z") // committed after the switch-off, same business date
         val res = send(edit)
         assertEquals(edit.map { "accepted" }, edit.map { res.ack(it) }, res.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(edit[1])}' AND supersedes_client_uuid = '${uuidOf(original[1])}'"))
+    }
+
+    /** S-R3 B6: the scope chain is the OUTLET's own route; a route_id the client names does not move it. An SR on routes A and B sells at an outlet of A with route_id = B and does not get B's offer. */
+    @Test
+    fun aForgedRouteIdDoesNotBringTheOfferOfAnotherRoute() {
+        val (other, version) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+            val b = h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-B', 'Route B', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
+            h.execute("INSERT INTO app.route_assignment (route_id, user_id, kind, valid_from, reason) VALUES ($b, $sr, 'primary', DATE '2026-01-01', 'test')")
+            val v = offer(h, "PROMO-ONLY-B", "pct_discount", "discount_bp, ", "4000, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $b)")
+            b to v
+        }
+        val forged = pctClaim(version, bp = 4000, envRoute = other)
+        val res = send(forged)
+        assertEquals("quarantined arithmetic_mismatch", res.ack(forged[1]), "the outlet is on its own route, not on B: " + res.acks.toString())
+        assertEquals(0, stored(forged))
+    }
+
+    /** B6, direct: an outlet moved to another route is judged on the route it is on NOW (server data), whatever route a record names. */
+    @Test
+    fun theScopeChainIsTheOutletsOwnRouteAfterAMove() {
+        val moved = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
+        }
+        fun nodes() = fresh.db.jdbi.withHandle<Set<com.aktcl.aron.rules.ScopeRef>, Exception> { h -> PromoOffers.outletNodes(h, outletId) }
+        val before = nodes()
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $moved WHERE id = $outletId") }
+        try {
+            assertTrue(com.aktcl.aron.rules.ScopeRef("route", moved) in nodes() && com.aktcl.aron.rules.ScopeRef("route", routeId) !in nodes())
+            assertTrue(com.aktcl.aron.rules.ScopeRef("route", routeId) in before)
+        } finally {
+            fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $routeId WHERE id = $outletId") }
+        }
+        assertEquals(before, nodes())
+    }
+
+    /** S-R3 B5: committed_at is the phone's own clock: its Dhaka date must be the business date or the next day, and the offer must have gone live before the business day ENDED. */
+    @Test
+    fun aForgedCommittedAtCannotReachAnOfferThatWentLiveAfterTheBusinessDay() {
+        val (late) = fresh.db.jdbi.withHandle<List<Long>, Exception> { h ->
+            // activated 2027-01-10: long after business date 2027-01-03 ended
+            listOf(offer(h, "PROMO-JAN10", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-01-10T00:00:00Z"))
+        }
+        quarantined(pctClaim(late, committedAt = "2027-02-01T00:00:00Z")) // committed_at forged forward (and the commit date is out of bounds)
+        quarantined(pctClaim(late, committedAt = "2027-01-10T12:00:00Z")) // a believable commit time for the activation, still a Jan 3 memo
+        // activated in the evening of the business day itself, after the commit: refused too (went live after the memo was committed)
+        val evening = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-EVE", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-01-03T12:00:00Z") }
+        quarantined(pctClaim(evening, committedAt = "2027-01-03T01:00:00Z"))
+        // a late straddling sale, committed the next Dhaka day after the offer went live in the business day: accepted
+        val ok = pctClaim(evening, committedAt = "2027-01-03T20:00:00Z") // 2027-01-04 02:00 Dhaka
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, res.acks.toString())
+    }
+
+    /** S-R3 B7: the header alone is judged at store time; a family that never completes is flagged at the day close. */
+    @Test
+    fun aHeaderAloneIsJudgedAtStoreAndAnIncompleteFamilyIsFlaggedAtTheDayClose() {
+        val gone = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-GONE2", "pct_discount", "discount_bp, ", "1000, ", "inactive", null, null, "2026-12-01", "2027-12-31", endedAt = "2027-01-02T10:00:00Z") }
+        val bad = pctClaim(gone)
+        val headerOnly = bad.take(2)
+        assertEquals("quarantined arithmetic_mismatch", send(headerOnly).ack(headerOnly[1]), "the header alone names a version that had ended")
+        assertEquals(0, stored(bad))
+        // a live claim whose discount row never comes: stored, then flagged when the day closes
+        val live = pctClaim(pctVersion)
+        send(live.take(3)) // visit, memo, line: the discount row is never sent
+        assertEquals(1, stored(live))
+        fresh.db.jdbi.useHandle<Exception> { h -> com.aktcl.aron.backend.sync.PromoRecheck.flagIncompleteAtDayClose(h, sr, java.time.LocalDate.parse(day)) }
+        assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(live[1])}' AND 'promo_mismatch' = ANY(server_flags) AND 'arithmetic_mismatch' = ANY(server_flags)"))
+        // and an offer discount stated with no version behind it is refused outright
+        val noVersion = sale(40, listOf(D("offer", 40, 1000, null)), emptyList())
+        quarantined(noVersion)
+    }
+
+    /** S-R3 low: a promo_free line on a memo that claims nothing is judged (its row is missing). */
+    @Test
+    fun aFreeLineOnAMemoThatClaimsNothingIsQuarantined() {
+        quarantined(sale(40, emptyList(), emptyList(), freeQty = 4))
     }
 
     /** Lead question: a memo flagged `promo_mismatch` or `promo_not_applied` is in the flagged-memos list of the portal (dw.v_memo_flags, which getFlaggedMemos reads). */

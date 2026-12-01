@@ -138,21 +138,14 @@ object PromoOffers {
     }
 
     /**
-     * The geography nodes an outlet sits in, as [ScopeRef]s: wing, division, territory, zone, route and sub-channel; empty when the outlet is unknown. ONE source for the zone, here and in
-     * [routeChains]: the zone of the outlet's ROUTE (the route is what the phone and the bundle know), the outlet's own zone only when it has no route.
+     * The geography nodes an outlet sits in, as [ScopeRef]s: wing, division, territory, zone, route and sub-channel; empty when the outlet is unknown. SERVER data only (S-R3 B6): the chain of
+     * the OUTLET's own route, never a route the client names (an SR on routes A and B could otherwise sell at an outlet of A with `route_id` B and take B's offer). ONE source for the zone, here
+     * and in [routeChains]: the zone of the outlet's route, the outlet's own zone only when it has no route.
      *
      * LIMIT (stated, not hidden): the nodes are read from the outlet as it is NOW. There is no outlet-assignment history to read the day of the memo from, so an outlet moved to another route or
-     * sub-channel after a memo was held gives a different answer on a re-run of that held family. A memo is judged once at upload and once when its family completes; both read the same live rows.
+     * sub-channel after the phone priced a sale makes a claim that no longer holds, and that memo is held for review (an honest mid-day move is held, accepted and stated in D-PROMO-V1-05).
      */
-    fun outletNodes(h: Handle, outletId: Long, soldOnRoute: Long? = null): Set<ScopeRef> {
-        val own = ownNodes(h, outletId)
-        val current = own.firstOrNull { it.type == "route" }?.id
-        if (soldOnRoute == null || soldOnRoute == current) return own
-        // S-R2 M3: the phone priced the sale on the route it worked (the record's `route_id`, which ingest has checked is a known route); an outlet moved to another route since
-        // keeps the chain of the route the memo was sold on. Sub-channel stays the outlet's own.
-        val chain = routeChains(h, listOf(soldOnRoute))[soldOnRoute] ?: return own
-        return own.filter { it.type == "sub_channel" }.toSet() + chain
-    }
+    fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> = ownNodes(h, outletId)
 
     private fun ownNodes(h: Handle, outletId: Long): Set<ScopeRef> =
         h.createQuery(
