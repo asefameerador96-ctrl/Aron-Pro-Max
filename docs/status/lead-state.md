@@ -646,3 +646,10 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 ## 2026-12-01 06:25 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
 - **Train 149 LANDED and DEPLOYED** (web: /promotions report page): INT fbd07c8a3b, CI 46585653815, deploy 46587371354, health build read by the lead. Not verified: the page against the real endpoint, Bangla visual.
 - All lanes idle or stopped. Nothing is in flight. The lead waits for the owner (laptop session, sign-ins, phone walk) or a lane message.
+
+## 2026-12-01 20:40 UTC (cloud lead session_01MbUQSxrP7AB9tbyANjUTPS, at the owner's word "do everything in this session")
+- **Train 150 LANDED and DEPLOYED** (web runtime image drops npm, npx, corepack; the image scan gate failed on npm's bundled cross-spawn 7.0.6, CVE-2026-137199): INT ca35a42754, lane CI 46715074354, health build read.
+- **Train 151 LANDED and DEPLOYED** (lane/promo-approval cefc4df3b6, lane/sr-target-gaps 74e23fc6ed, lane/ui-parity-fix 782f4389b9 via lane/lead-train151 e49515ea18, train CI 46728176546 all green): INT adfb16ad3f, CI 46731050638, deploy 46734407031, health build read. Contract 1.31.0, no migration. APK aron-release-signed-dev-2674 (42,084,570 B). One Opus read-only review per lane, 0 blocking. Not verified: any device walk, the refusal banner in a browser, absence figures (server does not send them yet).
+- Consequence for the owner (D-PROMO-APPROVAL-01): a promotion cannot be activated by the person who created or edited it; with one SUPERADMIN a second account is needed.
+- Round 2 in work as workflow lanes from e49515ea18: lane/promo-slabs (contract 1.32.0), lane/kpi-absence (1.33.0), lane/amo-parity-2, lane/tso-parity.
+- The other lead session (session_014mnioMikPf7WCKUntxSrAA) should not build a train while this entry is the latest; coordinate here first.
