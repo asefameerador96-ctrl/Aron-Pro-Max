@@ -11,6 +11,7 @@ dependencies {
         testImplementation(libs.bouncycastle.bcprov) { version { strictly(libs.versions.bouncycastle.get()) }; because("bcpkix declares a dynamic range; pinned exactly so resolution never reads maven-metadata.xml (a cached newer patch such as 1.80.2 no longer resolves in the test classpath; production classpaths do not hold bouncycastle)") }
     }
     implementation(project(":backend:platform"))
+    implementation(project(":backend:sync")) // DashboardKpi aggregates the SR app's SrKpi figures (one rule set, so the dashboard and the phone agree)
     implementation(libs.logback.classic)
     implementation(libs.fastexcel)
     implementation(libs.kotlinx.coroutines.core)

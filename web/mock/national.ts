@@ -112,9 +112,61 @@ const colorOf = (g: number) => (g < 70 ? "red" : g <= 90 ? "amber" : "green");
 
 const wingOfTerr = (t: number) => DIVS[TERRS.find((x) => x.id === t)!.division - 1]![1] + 1;
 
+/** GET /v1/dashboards/kpi (getDashboardKpi, contract 1.29.0): the SR app's KPI summed over a node inside the caller's reach, 403 outside it (lane portal-target-kpi). */
+function kpiAnswer(x: DashCtx): boolean {
+  const { user, send, problem, url } = x;
+  const q = url.searchParams;
+  const month = q.get("month") ?? "2026-10";
+  const level = q.get("level");
+  const nodeId = Number(q.get("node_id") ?? 0);
+  const brandUser = user.role === "BRAND";
+  const reach = scopeZones(user.role, new URLSearchParams());
+  const inNode = (z: (typeof ZONES)[number], lv: string | null, id: number) => lv === "wing" ? wingOfTerr(z.territory) === id : lv === "division" ? TERRS.find((t) => t.id === z.territory)!.division === id : lv === "territory" ? z.territory === id : lv === "zone" ? z.id === id : true;
+  const home = !level || level === "national"
+    ? (user.role === "TSO" ? { type: "territory", id: 1 } : user.role === "DMO" ? { type: "division", id: 1 } : user.role === "WM" ? { type: "wing", id: 1 } : { type: "national", id: 0 })
+    : { type: level, id: nodeId };
+  const zs = reach.filter((z) => inNode(z, home.type, home.id));
+  if (level && level !== "national" && zs.length === 0) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
+  const share = (zz: typeof ZONES) => zz.reduce((s, z) => s + z.weight, 0) / TOTAL_W;
+  const bp = (a: number, b: number) => (b === 0 ? null : Math.round((a * 10000) / b));
+  const own = brandUser ? BRANDS.filter((b) => OWN_BRANDS.includes(b[0])) : BRANDS;
+  const figures = (zz: typeof ZONES) => {
+    const f = share(zz);
+    const rows = own.map((b, i) => {
+      const vt = Math.round(b[3] * 30 * f), va = Math.round(vt * (0.5 + 0.05 * (i % 6)));
+      const mt = Math.round(b[4] * f * 3), ma = Math.round(mt * (0.45 + 0.04 * (i % 7)));
+      return { brand_id: 100 + i, name: b[1], name_bn: null, volume_target: vt, volume_achieved: va, volume_bp: bp(va, vt), memo_target: mt, memo_achieved: ma, memo_bp: bp(ma, mt), kpi_alloc_mtk: Math.round(2_000_000 * f * (1 + (i % 3))), kpi_today_mtk: null, by_pack: [] };
+    });
+    const sum = (k: "volume_target" | "volume_achieved" | "memo_target" | "memo_achieved") => rows.reduce((a, r) => a + r[k], 0);
+    const total = (t: number, a: number) => ({ target: t, achieved: a, bp: bp(a, t) });
+    return {
+      rows,
+      allocated_mtk: brandUser ? null : Math.round(5_700_000 * 30 * f), achieved_mtk: null, achievement_bp: null,
+      volume: brandUser ? null : total(sum("volume_target"), sum("volume_achieved")), memo: total(sum("memo_target"), sum("memo_achieved")),
+      cpr_alloc_mtk: brandUser ? null : Math.round(600_000 * 30 * f),
+    };
+  };
+  const top = figures(zs);
+  const groupBy = home.type === "national" ? "wing" : home.type === "wing" ? "division" : home.type === "division" ? "territory" : home.type === "territory" ? "zone" : "route";
+  const keyOf = (z: (typeof ZONES)[number]) => groupBy === "wing" ? wingOfTerr(z.territory) : groupBy === "division" ? TERRS.find((t) => t.id === z.territory)!.division : groupBy === "territory" ? z.territory : z.id;
+  const nameOf = (id: number) => groupBy === "wing" ? WINGS[id - 1]! : groupBy === "division" ? DIVS[id - 1]![0] : groupBy === "territory" ? `Territory ${id}` : `Zone ${id}`;
+  const children = groupBy === "route"
+    ? zs.slice(0, 1).flatMap((z) => [1, 2].map((n) => { const f = figures([z]); return { node: { type: "route", id: z.id * 10 + n, code: `R-${z.id}-0${n}`, name: `Route ${z.id}-${n}` }, sr_name: `SR ${z.id}${n}`, routes: 1, allocated_mtk: f.allocated_mtk, achieved_mtk: null, achievement_bp: null, volume: f.volume, memo: f.memo, cpr_alloc_mtk: f.cpr_alloc_mtk }; }))
+    : [...new Set(zs.map(keyOf))].sort((a, b) => a - b).map((id) => { const zz = zs.filter((z) => keyOf(z) === id); const f = figures(zz); return { node: { type: groupBy, id, code: null, name: nameOf(id) }, routes: zz.length, allocated_mtk: f.allocated_mtk, achieved_mtk: null, achievement_bp: null, volume: f.volume, memo: f.memo, cpr_alloc_mtk: f.cpr_alloc_mtk }; });
+  const name = home.type === "national" ? "National" : home.type === "wing" ? WINGS[home.id - 1] : home.type === "division" ? DIVS[home.id - 1]![0] : home.type === "territory" ? `Territory ${home.id}` : `Zone ${home.id}`;
+  const cats = brandUser ? [] : [{ category_code: "lighter", volume_target: 132_300, volume_achieved: 66_000, volume_bp: 4989, by_pack: [] }, { category_code: "match", volume_target: 64_500, volume_achieved: 30_000, volume_bp: 4651, by_pack: [] }];
+  const stamp = new Date().toISOString();
+  return send(200, {
+    month, through_date: `${month}-13`, as_of: stamp, node: { type: home.type, id: home.id, code: null, name }, routes: zs.length * 2, routes_with_kpi: zs.length * 2,
+    allocated_mtk: top.allocated_mtk, achieved_mtk: null, achievement_bp: null, volume: top.volume, memo: top.memo, cpr_alloc_mtk: top.cpr_alloc_mtk,
+    brands: top.rows, categories: cats, children, children_truncated: false,
+  }), true;
+}
+
 /** GET /v1/dashboards/targets (getTargetAchievement): monthly target and achievement of a node inside the caller's reach, 403 outside it (lane portal-target-kpi). */
 function targetsAnswer(x: DashCtx): boolean {
   const { user, send, problem, url } = x;
+  if (user.role === "BRAND") return send(403, problem(403, "ERR_FORBIDDEN")), true; // the server refuses a BRAND user: no brand-filtered target read yet (TARGET_ROLES)
   const q = url.searchParams;
   const month = q.get("month") ?? "2026-10";
   const level = q.get("level");
@@ -123,7 +175,7 @@ function targetsAnswer(x: DashCtx): boolean {
   const inNode = (z: (typeof ZONES)[number]) => level === "wing" ? wingOfTerr(z.territory) === nodeId : level === "division" ? TERRS.find((t) => t.id === z.territory)!.division === nodeId : level === "territory" ? z.territory === nodeId : level === "zone" ? z.id === nodeId : true;
   const zs = reach.filter(inNode);
   if (level && level !== "national" && zs.length === 0) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
-  const cats = (user.role === "BRAND" ? ["cigarette"] : ["cigarette", "bidi", "lighter", "match"]) as (keyof typeof SALES_TARGET)[];
+  const cats = ["cigarette", "bidi", "lighter", "match"] as (keyof typeof SALES_TARGET)[];
   const E = 14, N = 31;
   const rowsOf = (zz: typeof ZONES) => {
     const share = zz.reduce((s, z) => s + z.weight, 0) / TOTAL_W;
@@ -161,6 +213,7 @@ function targetsAnswer(x: DashCtx): boolean {
 export async function handleNational(x: DashCtx): Promise<boolean> {
   const { path, method, user, send, problem, url } = x;
   if (path === "/v1/dashboards/targets" && method === "GET") return targetsAnswer(x);
+  if (path === "/v1/dashboards/kpi" && method === "GET") return kpiAnswer(x);
   const media = /^\/v1\/media\/([0-9a-f-]{36})\/read-url$/.exec(path);
   if (media && method === "GET") return send(200, { url: PHOTO, expires_at: new Date(Date.now() + 300_000).toISOString() }), true;
   const national = path.startsWith("/v1/dashboards/national/");

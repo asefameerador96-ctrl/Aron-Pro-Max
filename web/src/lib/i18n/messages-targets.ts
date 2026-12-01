@@ -23,7 +23,7 @@ const pairs = {
   "tgt.level.route": ["Route", "রুট"],
   "tgt.drill": ["Open a lower level", "নিচের স্তর খুলুন"],
   "tgt.drill.none": ["No lower level here.", "এখানে নিচের স্তর নেই।"],
-  "tgt.up": ["Up one level", "এক স্তর উপরে"],
+  "tgt.up": ["My top area", "আমার শীর্ষ এলাকা"],
   "tgt.zones": ["Zones", "জোনসমূহ"],
   "tgt.col.product": ["Product", "পণ্য"],
   "tgt.col.target": ["Target", "টার্গেট"],

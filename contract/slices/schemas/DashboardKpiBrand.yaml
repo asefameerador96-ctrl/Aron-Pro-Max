@@ -1,0 +1,76 @@
+DashboardKpiBrand:
+  type: object
+  description: One brand row of the KPI dashboard, summed over the routes of the node (contract 1.29.0).
+  required:
+  - brand_id
+  - name
+  - name_bn
+  - volume_target
+  - volume_achieved
+  - volume_bp
+  - memo_target
+  - memo_achieved
+  - memo_bp
+  - kpi_alloc_mtk
+  - kpi_today_mtk
+  - by_pack
+  additionalProperties: false
+  properties:
+    brand_id:
+      $ref: '#/components/schemas/Id'
+    name:
+      type: string
+      maxLength: 120
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 120
+    volume_target:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Sum of the route targets of the brand SKUs in base units.
+    volume_achieved:
+      type: integer
+      format: int64
+      minimum: 0
+    volume_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+    memo_target:
+      type: integer
+      format: int64
+      minimum: 0
+    memo_achieved:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Memos containing the brand, once per memo, summed over the routes.
+    memo_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+    kpi_alloc_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    kpi_today_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Null until the owner defines it.
+    by_pack:
+      type: array
+      maxItems: 40
+      description: Target and achieved per pack size and category, base units (as the SR KPI), only entries with
+        a target or a sale.
+      items:
+        $ref: '#/components/schemas/KpiPackFigure'

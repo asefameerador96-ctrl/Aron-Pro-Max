@@ -32,10 +32,9 @@ test("a TSO sees the own territory with one card per zone, and a node outside th
   await expect(page.getByTestId("forbidden")).toBeVisible();
 });
 
-test("a brand user sees own brands' category only", async ({ page }) => {
+test("a brand user is refused: the server has no brand-filtered target read", async ({ page }) => {
   await open(page, ["brand1", "brand-pass-1"]);
-  await expect(page.getByTestId("tgt-row-cigarette")).toBeVisible();
-  await expect(page.getByTestId("tgt-row-bidi")).toHaveCount(0);
+  await expect(page.getByTestId("forbidden")).toBeVisible();
 });
 
 test("only a writer sees the link to set targets", async ({ page }) => {
@@ -56,4 +55,29 @@ test("an admin changes one target: check, then save with a reason, and the list 
   await page.getByTestId("rt-edit-save").click();
   await expect(page.getByTestId("rt-edit-banner")).toContainText("saved");
   await expect(page.getByText("3,600").first()).toBeVisible();
+});
+
+test("the KPI page: a national user drills wing by wing, a TSO sees the own territory's zones, a brand user sees own brands without totals", async ({ page }) => {
+  await open(page, ["nat1", "nat-pass-1"], "/kpi?month=2026-10");
+  await expect(page.getByTestId("kpi-page")).toBeVisible();
+  await expect(page.getByTestId("kpi-node")).toContainText("National");
+  await expect(page.getByTestId("kpi-card")).toBeVisible();
+  await expect(page.getByTestId("kpi-brands")).toBeVisible();
+  await page.getByTestId("kpi-children").getByRole("link", { name: /Dhaka/ }).first().click();
+  await expect(page.getByTestId("kpi-node")).toContainText("Wing: Dhaka");
+  await page.goto("/kpi?month=2026-10&level=wing&node_id=2");
+  await expect(page.getByTestId("kpi-node")).toContainText("Wing: Chattogram");
+});
+
+test("the KPI page refuses a node outside the reach and cuts a brand user to own brands", async ({ page }) => {
+  await open(page, ["tso334", "tso-pass-1"], "/kpi?month=2026-10");
+  await expect(page.getByTestId("kpi-node")).toContainText("Territory");
+  await page.goto("/kpi?month=2026-10&level=wing&node_id=2");
+  await expect(page.getByTestId("forbidden")).toBeVisible();
+  await page.goto("/");
+  await page.context().clearCookies();
+  await loginOk(page, "brand1", "brand-pass-1");
+  await page.goto("/kpi?month=2026-10");
+  await expect(page.getByTestId("kpi-brand-note")).toBeVisible();
+  await expect(page.getByTestId("kpi-categories")).toHaveCount(0);
 });

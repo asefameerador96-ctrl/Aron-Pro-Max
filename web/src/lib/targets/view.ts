@@ -48,15 +48,18 @@ export function drillChoices(f: FilterOptions, node: { type: string; id: number 
   }
 }
 
-/** Link to a node of the page (national drops the node id). */
-export function targetHref(month: string, level: TargetLevel | null, id: number | null): string {
+/** Link to a node of a dashboard page (national drops the node id). */
+export function nodeHref(path: "/targets" | "/kpi", month: string, level: TargetLevel | null, id: number | null): string {
   const p = new URLSearchParams({ month });
   if (level && level !== "national" && id !== null) {
     p.set("level", level);
     p.set("node_id", String(id));
   }
-  return `/targets?${p.toString()}`;
+  return `${path}?${p.toString()}`;
 }
+
+/** Link to a node of the target page. */
+export const targetHref = (month: string, level: TargetLevel | null, id: number | null): string => nodeHref("/targets", month, level, id);
 
 /** A Decimal3 string as a number for display; null when it is not one. */
 export function dec3(s: string | null | undefined): number | null {
