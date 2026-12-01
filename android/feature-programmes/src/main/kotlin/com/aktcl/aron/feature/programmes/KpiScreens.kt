@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,11 @@ object KpiTags {
     fun brand(id: Long) = "kpi_brand_$id"
     fun category(code: String) = "kpi_category_$code"
     const val SUMMARY = "kpi_summary"
+    const val ABSENT_OVER = "kpi_absent_over"
+    const val ABSENT_OK = "kpi_absent_ok"
+    const val DETAIL = "kpi_detail"
+    const val DETAIL_BACK = "kpi_detail_back"
+    fun detail(key: String) = "kpi_detail_$key"
 }
 
 private val Amber = Color(0xFFE0A000)
@@ -79,8 +86,8 @@ data class KpiToday(val volume: FieldQty?, val memos: Long)
 
 /**
  * KPI Dashboard (manual 60): the month card, then Volume, Memo, BLM and CPR sections, all the SERVER's figures as sent, complete through their last closed day. Money the owner has not defined yet
- * (achieved KPI, its percentage, KPI today, achieved CPR) is a dash in the manual's own layout, never a number made up here. The warning about absence is NOT built (the bundle carries no absence
- * count, docs/requests/sr-kpi-absence-count.md). [data] null is the empty state; loading and error belong to the host.
+ * (achieved KPI, its percentage, KPI today, achieved CPR) is a dash in the manual's own layout, never a number made up here. The warning about absence shows the SERVER's absent-days count against its limit
+ * (`absent_days`, `absent_limit_days`, docs/requests/sr-kpi-absence-count.md); until the server sends them nothing is shown (never an invented zero). [data] null is the empty state; loading and error belong to the host.
  */
 @Composable
 fun KpiDashboardScreen(
@@ -99,6 +106,7 @@ fun KpiDashboardScreen(
         Note(if (data.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(data.throughDate, locale)), KpiTags.THROUGH)
         if (unconfirmedEarlier > 0) Note(countText(R.plurals.pg_tgt_unconfirmed, unconfirmedEarlier, locale), KpiTags.UNCONFIRMED)
         if (data.incomplete) Note(stringResource(R.string.pg_kpi_incomplete), KpiTags.INCOMPLETE)
+        AbsenceWarning(KpiModel.absence(data), locale)
         MonthCard(data, locale)
         Section(
             KpiKind.VOLUME, stringResource(R.string.pg_kpi_volume_title), look.red, KpiModel.bpText(data.volume.bp, locale),
@@ -132,6 +140,18 @@ fun KpiDashboardScreen(
 @Composable private fun Note(text: String, tag: String) {
     val look = LocalAronLook.current
     Text(text, Modifier.testTag(tag), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
+}
+
+/** The absence line above the month card (manual 60): a warning when the server's count is over its limit, else the plain rule with the count; nothing when the server sent no count. */
+@Composable private fun AbsenceWarning(a: Absence?, locale: UiLocale) {
+    if (a == null) return
+    val look = LocalAronLook.current
+    val days = Formats.digits(a.days.toString(), locale); val limit = Formats.digits(a.limit.toString(), locale)
+    Text(
+        stringResource(if (a.over) R.string.pg_kpi_absent_over else R.string.pg_kpi_absent_ok, days, limit),
+        Modifier.fillMaxWidth().testTag(if (a.over) KpiTags.ABSENT_OVER else KpiTags.ABSENT_OK).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp),
+        style = TextStyle(fontSize = 14.sp, fontWeight = if (a.over) FontWeight.Bold else FontWeight.Medium, color = if (a.over) look.red else look.purple),
+    )
 }
 
 /** The month card (deep purple): the month, the days elapsed of the working days, and the three tiles; every undefined figure is a dash. */
@@ -279,8 +299,10 @@ private fun Section(
  * its two percentages. For [KpiKind.BLM] the rows are the match and lighter categories. A dash percentage is a dash, never 0.
  */
 @Composable
-fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Modifier = Modifier, offline: Boolean = false) {
+fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Modifier = Modifier, offline: Boolean = false, initialBrandId: Long? = null) {
     val look = LocalAronLook.current
+    // "Tap a brand for detail" (manual 61): the brand's own page replaces the list on this screen; the choice survives rotation
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(initialBrandId) }
     Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (offline) Note(stringResource(R.string.pg_tgt_offline), KpiTags.OFFLINE)
         if (data == null) {
@@ -289,6 +311,8 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
             }
             return@Column
         }
+        val detail = if (kind == KpiKind.BLM) null else open?.let { id -> data.brands.firstOrNull { it.brandId == id } }
+        if (detail != null) { BrandDetail(detail, locale, { open = null }); return@Column }
         val volumeFirst = kind != KpiKind.MEMO
         Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().testTag(KpiTags.SUMMARY).clip(RoundedCornerShape(16.dp)).background(look.card).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -320,7 +344,7 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
                 // a brand of several categories (a 1.25.0 server) shows each in its own unit, never added; the separator is a separator, not a sum
                 val target = if (volumeFirst) (if (b.volumeTarget == null && perCategory.isNotEmpty()) perCategory.joinToString(stringResource(R.string.pg_kpi_part_sep)) else b.volumeTarget?.let { KpiModel.qtyText(it, locale) + " " + unitWord(it.unitKey) }) ?: (Percent.DASH + " (" + stringResource(R.string.pg_kpi_unit_unknown) + ")")
                 else Formats.integer(b.memoTarget, locale) + " " + unitWord("memo")
-                BrandRow(KpiTags.brand(b.brandId), b.name?.text(locale) ?: "#${b.brandId}", stringResource(R.string.pg_kpi_target_line, target, KpiModel.takaText(b.kpiTodayMtk, locale)), if (volumeFirst) cols else cols.reversed())
+                BrandRow(KpiTags.brand(b.brandId), b.name?.text(locale) ?: "#${b.brandId}", stringResource(R.string.pg_kpi_target_line, target, KpiModel.takaText(b.kpiTodayMtk, locale)), if (volumeFirst) cols else cols.reversed()) { open = b.brandId }
             }
         }
         if (data.incomplete) Note(stringResource(R.string.pg_kpi_incomplete), KpiTags.INCOMPLETE)
@@ -336,9 +360,9 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
     }
 }
 
-@Composable private fun BrandRow(tag: String, name: String, line: String, columns: List<Pair<String, String>>) {
+@Composable private fun BrandRow(tag: String, name: String, line: String, columns: List<Pair<String, String>>, onClick: (() -> Unit)? = null) {
     val look = LocalAronLook.current
-    Row(Modifier.fillMaxWidth().testTag(tag).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().testTag(tag).then(if (onClick != null) Modifier.semantics { role = Role.Button }.clickable(onClick = onClick) else Modifier).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, style = TextStyle(fontSize = 18.sp, color = look.ink))
             Text(line, style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
@@ -349,5 +373,64 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
                 Text(v, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.red))
             }
         }
+    }
+}
+
+/**
+ * One brand's detail page (manual 61, "Tap a brand for detail"): volume target, achieved and percentage in the brand's own unit (a brand of several categories shows each in its own unit, a brand whose unit
+ * the phone cannot tell a dash with a note), memo target, achieved and percentage, and the brand's KPI (allocated, achieved today: a dash until the owner defines it). Every figure is the server's as sent;
+ * a figure the server did not send is a dash, never 0. [onBack] returns to the list.
+ */
+@Composable
+private fun BrandDetail(b: KpiBrandRow, locale: UiLocale, onBack: () -> Unit) {
+    val look = LocalAronLook.current
+    val dash = Percent.DASH
+    @Composable fun withUnit(q: FieldQty?): String = q?.let { KpiModel.qtyText(it, locale) + " " + unitWord(it.unitKey) } ?: dash
+    Column(Modifier.fillMaxWidth().testTag(KpiTags.DETAIL).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        com.aktcl.aron.core.ui.aron.AronTextButton(stringResource(R.string.pg_kpi_all_brands), onBack, Modifier.testTag(KpiTags.DETAIL_BACK))
+        Text(b.name?.text(locale) ?: "#${b.brandId}", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.purple))
+        DetailCard(stringResource(R.string.pg_kpi_volume), look.red) {
+            if (b.volumeTarget != null) {
+                DetailLine("volume_target", stringResource(R.string.pg_kpi_detail_target), withUnit(b.volumeTarget))
+                DetailLine("volume_achieved", stringResource(R.string.pg_kpi_detail_achieved), withUnit(b.volumeAchieved))
+            } else if (b.categoryVolumes.isNotEmpty()) {
+                // a brand of several categories: each in its own unit, never added
+                b.categoryVolumes.forEach { c ->
+                    DetailLine("category_${c.categoryCode}", partCategoryName(c.categoryCode), if (c.target == null) dash else withUnit(c.achieved) + " / " + withUnit(c.target))
+                }
+            } else {
+                DetailLine("volume_target", stringResource(R.string.pg_kpi_detail_target), dash + " (" + stringResource(R.string.pg_kpi_unit_unknown) + ")")
+            }
+            DetailLine("volume_pct", stringResource(R.string.pg_kpi_detail_pct), KpiModel.bpText(b.volumeBp, locale))
+        }
+        DetailCard(stringResource(R.string.pg_kpi_memo), Amber) {
+            DetailLine("memo_target", stringResource(R.string.pg_kpi_detail_target), Formats.integer(b.memoTarget, locale) + " " + unitWord("memo"))
+            DetailLine("memo_achieved", stringResource(R.string.pg_kpi_detail_achieved), b.memoAchieved?.let { Formats.integer(it, locale) + " " + unitWord("memo") } ?: dash)
+            DetailLine("memo_pct", stringResource(R.string.pg_kpi_detail_pct), KpiModel.bpText(b.memoBp, locale))
+        }
+        DetailCard(stringResource(R.string.pg_kpi_detail_kpi), look.purple) {
+            DetailLine("kpi_alloc", stringResource(R.string.pg_kpi_allocated), KpiModel.takaText(b.kpiAllocMtk, locale))
+            DetailLine("kpi_today", stringResource(R.string.pg_kpi_kpi_today), KpiModel.takaText(b.kpiTodayMtk, locale))
+        }
+        if (b.kpiTodayMtk == null) Note(stringResource(R.string.pg_kpi_detail_not_sent), KpiTags.detail("not_sent"))
+    }
+}
+
+@Composable private fun DetailCard(title: String, accent: Color, content: @Composable () -> Unit) {
+    val look = LocalAronLook.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(look.card)) {
+        Row(Modifier.fillMaxWidth().background(accent.copy(alpha = 0.10f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).heightIn(min = 22.dp).background(accent))
+            Text(title, Modifier.padding(horizontal = 10.dp), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Medium, color = look.ink))
+        }
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable private fun DetailLine(key: String, label: String, value: String) {
+    val look = LocalAronLook.current
+    Column(Modifier.fillMaxWidth().testTag(KpiTags.detail(key))) {
+        Text(label, style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
+        Text(value, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = look.red))
     }
 }

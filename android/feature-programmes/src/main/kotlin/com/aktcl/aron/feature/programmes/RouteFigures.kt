@@ -47,6 +47,11 @@ data class KpiCpr(val targetBp: Long?, val allocMtk: Long?, val achievedBp: Long
 data class RouteKpi(
     val month: String, val throughDate: String, val asOf: String?, val allocatedMtk: Long?, val achievedMtk: Long?, val achievementBp: Long?,
     val volume: KpiTotal, val memo: KpiTotal, val brands: List<KpiBrand>, val brandsTruncated: Boolean, val categories: List<KpiCategory>, val cpr: KpiCpr?,
+    /**
+     * `absent_days` and `absent_limit_days` (docs/requests/sr-kpi-absence-count.md; not in the contract yet, read leniently): the server's count of working days without an accepted check-in through [throughDate] and
+     * the limit above which the SR is not considered for the month's KPI bonus. Null when the server sends neither (today's servers): the screen then shows no warning, never an invented zero.
+     */
+    val absentDays: Int? = null, val absentLimitDays: Int? = null,
 )
 
 /** `RouteSnapshot.star` (Match Box Lifting Star, screen 62). Decimal3 members are thousandths of the programme unit; null where a divisor is 0 (a dash, never 0). */
@@ -172,6 +177,7 @@ data class RouteFigures(
                 KpiCategory(c.str("category_code") ?: return@mapNotNull null, c.long("volume_target") ?: return@mapNotNull null, c.long("volume_achieved") ?: return@mapNotNull null, c.long("volume_bp"), packs(c))
             },
             (o["cpr"] as? JsonObject)?.let { KpiCpr(it.long("target_bp"), it.long("alloc_mtk"), it.long("achieved_bp")) },
+            o.int("absent_days")?.takeIf { it >= 0 }, o.int("absent_limit_days")?.takeIf { it >= 0 },
         )
 
         private fun star(o: JsonObject): RouteStar? = RouteStar(

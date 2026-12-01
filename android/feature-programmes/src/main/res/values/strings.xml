@@ -206,6 +206,19 @@
     <string name="pg_kpi_unit_memo">memo</string>
     <string name="pg_kpi_empty">No KPI is set for this month.</string>
     <string name="pg_kpi_incomplete">Some routes have no KPI in this download or a brand list was cut: the percentages over several routes are not shown.</string>
+    <string name="pg_kpi_absent_over">Warning: you were absent %1$s working days this month, more than the %2$s days allowed. An SR absent more than %2$s days in a month is not considered for that month\'s KPI bonus.</string>
+    <string name="pg_kpi_absent_ok">Absent working days this month: %1$s (limit %2$s). An SR absent more than %2$s days in a month is not considered for that month\'s KPI bonus.</string>
+    <string name="pg_kpi_all_brands">All brands</string>
+    <string name="pg_kpi_detail_kpi">KPI</string>
+    <string name="pg_kpi_detail_target">Target</string>
+    <string name="pg_kpi_detail_achieved">Achieved</string>
+    <string name="pg_kpi_detail_pct">Achievement</string>
+    <string name="pg_kpi_detail_not_sent">The server has not sent this figure.</string>
+    <plurals name="pg_months_total">
+        <item quantity="one">%1$s month chosen.</item>
+        <item quantity="other">Total of the %1$s chosen months.</item>
+    </plurals>
+    <string name="pg_months_partial">Some chosen months are not on this phone yet; the figures cover the other months.</string>
     <string name="pg_kpi_unit_unknown">unit not clear</string>
     <string name="pg_kpi_brands_cut">The download was cut: some brands are not shown.</string>
     <string name="pg_kpi_volume_left_out">A match or lighter brand whose figures the phone cannot match is not listed here; see it under Memo.</string>

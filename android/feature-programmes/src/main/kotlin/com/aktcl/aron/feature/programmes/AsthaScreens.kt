@@ -69,6 +69,8 @@ object AsthaTags {
     const val MONTH_RETRY = "astha_month_retry"
     const val SUB_STD = "astha_sub_std"
     const val SUB_MEMO = "astha_sub_memo"
+    const val MONTHS_TOTAL = "astha_months_total"
+    const val MONTHS_PARTIAL = "astha_months_partial"
     fun month(m: String) = "astha_month_$m"
     fun row(brandId: Long?) = "astha_row_${brandId ?: "all"}"
 }
@@ -90,7 +92,9 @@ fun AsthaMenuScreen(onTarget: () -> Unit, onGift: (() -> Unit)?, modifier: Modif
 }
 
 /** A starting selection of the target page (restores a screen, seeds a golden); every member optional. */
-data class AsthaSelection(val year: Int? = null, val quarter: Int? = null, val month: String? = null, val memoTab: Boolean = false)
+data class AsthaSelection(val year: Int? = null, val quarter: Int? = null, val month: String? = null, val memoTab: Boolean = false,
+    /** Several chosen months (`YYYY-MM`); when not empty they replace [month]. */
+    val months: List<String> = emptyList())
 
 /**
  * The Astha target page (manual 48 right, 49, 50). [data] null means no programme is active (the empty state, never a crash). The year,
@@ -158,7 +162,10 @@ private fun ColumnScope.TargetBody(data: AsthaData?, locale: UiLocale, currentYe
     val quarterNames = androidx.compose.ui.res.stringArrayResource(R.array.pg_quarters)
     var year by rememberSaveable(outletId) { mutableStateOf(initial.year) }
     var quarter by rememberSaveable(outletId) { mutableStateOf(initial.quarter) }
-    var month by rememberSaveable(outletId) { mutableStateOf(initial.month) }
+    // the chosen months, a comma-joined list (rememberSaveable keeps a String); tapping a month chip adds it, tapping it again removes it (manual 50: one month or several)
+    var chosen by rememberSaveable(outletId) { mutableStateOf((initial.months.ifEmpty { listOfNotNull(initial.month) }).distinct().sorted().joinToString(",")) }
+    val picked = chosen.split(',').filter { it.isNotEmpty() }
+    val toggle: (String) -> Unit = { m -> chosen = (if (m in picked) picked - m else picked + m).distinct().sorted().joinToString(",") }
     var memoTab by rememberSaveable(outletId) { mutableStateOf(initial.memoTab) }
         if (data == null) { EmptyNote(stringResource(R.string.pg_no_programme)); return }
         if (startMonth == null) {
@@ -167,9 +174,10 @@ private fun ColumnScope.TargetBody(data: AsthaData?, locale: UiLocale, currentYe
             val held = data.rows.map { it.month }.distinct().sortedDescending()
             if (held.isEmpty()) { EmptyNote(stringResource(R.string.pg_no_data)); return }
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                held.forEach { m -> AronChoiceChip(m, month == m, { month = m }, Modifier.testTag(AsthaTags.month(m))) }
+                held.forEach { m -> AronChoiceChip(m, m in picked, { toggle(m) }, Modifier.testTag(AsthaTags.month(m))) }
             }
-            val hm = month ?: return
+            val hm = picked.filter { it in held }
+            if (hm.isEmpty()) return
             MonthTables(data, hm, outletId, locale, memoTab, { memoTab = it })
             return
         }
@@ -179,13 +187,13 @@ private fun ColumnScope.TargetBody(data: AsthaData?, locale: UiLocale, currentYe
         val yearPicker: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.pg_pick_year), style = label(look.ink))
-                AronDropdown(years, year, { year = it; quarter = null; month = null }, { it.toString() }, Modifier.testTag(AsthaTags.YEAR), placeholder = stringResource(R.string.pg_year))
+                AronDropdown(years, year, { year = it; quarter = null; chosen = "" }, { it.toString() }, Modifier.testTag(AsthaTags.YEAR), placeholder = stringResource(R.string.pg_year))
             }
         }
         val quarterPicker: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.pg_pick_quarter), style = label(look.ink))
-                AronDropdown((1..4).toList(), quarter, { quarter = it; month = null }, { quarterNames[it - 1] }, Modifier.testTag(AsthaTags.QUARTER), placeholder = stringResource(R.string.pg_quarter), enabled = year != null)
+                AronDropdown((1..4).toList(), quarter, { quarter = it; chosen = "" }, { quarterNames[it - 1] }, Modifier.testTag(AsthaTags.QUARTER), placeholder = stringResource(R.string.pg_quarter), enabled = year != null)
             }
         }
         // each picker has its own weighted column: AronDropdown fills the width it is given, so a bare pair would let the first take the row
@@ -200,17 +208,17 @@ private fun ColumnScope.TargetBody(data: AsthaData?, locale: UiLocale, currentYe
         androidx.compose.runtime.LaunchedEffect(quarterKey, lacking) { if (lacking) onQuarter?.invoke(quarterKey) }
         Text(stringResource(R.string.pg_pick_month), style = label(look.ink))
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            months.forEach { m -> AronChoiceChip(monthNames[m.substring(5, 7).toInt() - 1], month == m, { month = m }, Modifier.testTag(AsthaTags.month(m))) }
+            months.forEach { m -> AronChoiceChip(monthNames[m.substring(5, 7).toInt() - 1], m in picked, { toggle(m) }, Modifier.testTag(AsthaTags.month(m))) }
         }
-        val m = month
-        if (m == null) return
-        MonthTables(data, m, outletId, locale, memoTab, { memoTab = it }, quarterState[quarterKey], { onQuarter?.invoke(quarterKey) })
+        val sel = picked.filter { it in months }
+        if (sel.isEmpty()) return
+        MonthTables(data, sel, outletId, locale, memoTab, { memoTab = it }, quarterState[quarterKey], { onQuarter?.invoke(quarterKey) })
 }
 
 /** The sub-tabs and the table of one month of the route (outletId null) or of one outlet, with the month's own notes. */
 @Composable
 private fun ColumnScope.MonthTables(
-    data: AsthaData, m: String, outletId: Long?, locale: UiLocale, memoTab: Boolean, setMemoTab: (Boolean) -> Unit,
+    data: AsthaData, months: List<String>, outletId: Long?, locale: UiLocale, memoTab: Boolean, setMemoTab: (Boolean) -> Unit,
     fetchState: QuarterFetch? = null, onRetry: () -> Unit = {},
 ) {
     val look = LocalAronLook.current
@@ -219,13 +227,15 @@ private fun ColumnScope.MonthTables(
         SegTab(stringResource(R.string.pg_sub_std), !memoTab, { setMemoTab(false) }, Modifier.weight(1f).testTag(AsthaTags.SUB_STD))
         SegTab(stringResource(R.string.pg_sub_memo), memoTab, { setMemoTab(true) }, Modifier.weight(1f).testTag(AsthaTags.SUB_MEMO))
     }
-    val brandRows = data.brandRows(m, outletId, locale)
-    val allBrand = data.allBrandRow(m, outletId)
+    val brandRows = data.brandRowsFor(months, outletId, locale)
+    val allBrand = data.allBrandRowFor(months, outletId)
+    val known = { m: String -> m in data.fetchedMonths || data.rows.any { it.month == m } }
+    if (months.size > 1) Text(countText(R.plurals.pg_months_total, months.size, locale), Modifier.testTag(AsthaTags.MONTHS_TOTAL), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
     if (brandRows.isEmpty() && allBrand == null) {
         // a month the phone never downloaded is not zero: say so. A month the server was asked about and holds nothing for is "no data"; a read in progress or failed says so.
         val st = fetchState
         when {
-            m in data.fetchedMonths || data.rows.any { it.month == m } -> EmptyNote(stringResource(R.string.pg_no_data))
+            months.all(known) -> EmptyNote(stringResource(R.string.pg_no_data))
             st == QuarterFetch.LOADING -> EmptyNote(stringResource(R.string.pg_month_loading), AsthaTags.MONTH_LOADING)
             st == QuarterFetch.FAILED -> {
                 EmptyNote(stringResource(R.string.pg_month_failed))
@@ -237,18 +247,23 @@ private fun ColumnScope.MonthTables(
     }
     if (big) StackedCards(data, brandRows, allBrand, memoTab, locale)
     else if (!memoTab) StdTable(data, brandRows, locale) else MemoTable(allBrand, locale)
-    data.asOfOf(m)?.let { asOf ->
-        val date = com.aktcl.aron.rules.Formats.digits(DhakaTime.dateOf(asOf) ?: "—", locale)
+    // several months: some may not be on this phone; the figures cover the others and the page says so (a month never downloaded is not zero)
+    if (months.size > 1 && months.any { !known(it) }) Text(stringResource(R.string.pg_months_partial), Modifier.testTag(AsthaTags.MONTHS_PARTIAL), style = small(look.inkMuted))
+    // the "data as of" of the OLDEST chosen month's read (the figures are only as fresh as that); the note about an open or unsettled month follows the first such month
+    val shown = months.filter { data.asOfOf(it) != null }
+    shown.minByOrNull { data.asOfOf(it)!! }?.let { m ->
+        val date = com.aktcl.aron.rules.Formats.digits(DhakaTime.dateOf(data.asOfOf(m)!!) ?: "—", locale)
         // a month read while it was still open can have grown since: say so
-        val fm = data.fetchedMonths[m]
-        val res = when { fm == null || fm.isFinal(m) -> R.string.pg_as_of; !fm.endedAtRead(m) -> R.string.pg_as_of_open; else -> R.string.pg_as_of_unsettled }
+        val worst = shown.firstOrNull { data.fetchedMonths[it]?.isFinal(it) == false } ?: m
+        val fm = data.fetchedMonths[worst]
+        val res = when { fm == null || fm.isFinal(worst) -> R.string.pg_as_of; !fm.endedAtRead(worst) -> R.string.pg_as_of_open; else -> R.string.pg_as_of_unsettled }
         Text(stringResource(res, date), Modifier.testTag(AsthaTags.AS_OF), style = small(look.inkMuted))
     }
     // this phone's own memos of the month that were outstanding when the read was sent: not in the figure, shown until a newer read is stored
-    data.fetchedMonths[m]?.awaiting?.takeIf { it > 0 && !data.fetchedMonths.getValue(m).isFinal(m) }?.let { n ->
+    months.sumOf { m -> data.fetchedMonths[m]?.takeIf { !it.isFinal(m) }?.awaiting ?: 0 }.takeIf { it > 0 }?.let { n ->
         Text(countText(R.plurals.pg_awaiting_memos, n, locale), Modifier.testTag(AsthaTags.MONTH_AWAITING), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
     }
-    if (data.cutShort(m)) Text(stringResource(R.string.pg_truncated), Modifier.testTag(AsthaTags.TRUNCATED), style = small(look.inkMuted))
+    if (months.any { data.cutShort(it) }) Text(stringResource(R.string.pg_truncated), Modifier.testTag(AsthaTags.TRUNCATED), style = small(look.inkMuted))
 }
 
 @Composable private fun EmptyNote(text: String, tag: String = AsthaTags.EMPTY) {
