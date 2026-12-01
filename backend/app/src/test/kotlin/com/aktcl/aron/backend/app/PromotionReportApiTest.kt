@@ -191,8 +191,9 @@ class PromotionReportApiTest {
         return memoNo
     }
 
-    private suspend fun HttpClient.token(user: String): String = world.login(this, ApiWorld.Caller(user, "web", null)) ?: error("no token for $user")
-    private suspend fun HttpClient.read(t: String, path: String): HttpResponse = get("/v1$path") { bearerAuth(t); header("X-App-Version", ApiWorld.APP_VERSION) }
+    private val tokens = java.util.concurrent.ConcurrentHashMap<String, String>()   // one login per user: a login per call would run into the login rate limit
+    private suspend fun HttpClient.token(user: String): String = tokens[user] ?: (world.login(this, ApiWorld.Caller(user, "web", null)) ?: error("no token for $user")).also { tokens[user] = it }
+    private suspend fun HttpClient.read(t: String, path: String, device: String? = null): HttpResponse = get("/v1$path") { bearerAuth(t); header("X-App-Version", ApiWorld.APP_VERSION); device?.let { header("X-Device-Id", it) } }
     private suspend fun HttpResponse.obj(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
     private fun JsonObject.items() = getValue("items").jsonArray.map { it.jsonObject }
     private fun JsonObject.str(k: String) = getValue(k).jsonPrimitive.contentOrNull
@@ -315,14 +316,14 @@ class PromotionReportApiTest {
         application { aronApi(world.wiring) }
         val c = createClient {}
         val path = "/dashboards/promotions?from=$day&to=$day"
-        val tokens = listOf(
-            "ADMIN without reports" to c.token("qaprnoreports"),
-            "SR" to (world.login(c, ApiWorld.Caller("sr1001", "app_sr", ApiWorld.SR_PHONE)) ?: error("no token for sr1001")),
-            "AMO" to (world.login(c, ApiWorld.Caller("amo1001", "app_amo", ApiWorld.AMO_PHONE)) ?: error("no token for amo1001")),
-            "SUPPORT" to c.token("support1001"),
+        val callers = listOf(
+            Triple("ADMIN without reports", c.token("qaprnoreports"), null),
+            Triple("SR", world.login(c, ApiWorld.Caller("sr1001", "app_sr", ApiWorld.SR_PHONE)) ?: error("no token for sr1001"), ApiWorld.SR_PHONE),
+            Triple("AMO", world.login(c, ApiWorld.Caller("amo1001", "app_amo", ApiWorld.AMO_PHONE)) ?: error("no token for amo1001"), ApiWorld.AMO_PHONE),
+            Triple("SUPPORT", c.token("support1001"), null),
         )
-        for ((who, t) in tokens) {
-            val r = c.read(t, path)
+        for ((who, t, device) in callers) {
+            val r = c.read(t, path, device)
             assertEquals(HttpStatusCode.Forbidden, r.status, "$who: ${r.bodyAsText()}")
             assertEquals("ERR_FORBIDDEN", r.obj().str("code"), who)
         }
