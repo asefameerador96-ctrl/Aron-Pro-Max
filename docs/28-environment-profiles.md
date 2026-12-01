@@ -47,3 +47,10 @@ Rules for this exception:
 ## Sizing note: points adjustment and the shared lock table (lane portal-loyalty-api, D-LOY-API-38, -40)
 
 A points-adjustment file takes one advisory pair lock per DEBIT row (credits take none) and a file may carry at most 2,000 debit rows. Advisory locks live in PostgreSQL's shared lock table, sized `max_locks_per_transaction` (64 by default) x (`max_connections` + prepared transactions); on a small test server (about 50 connections) that is roughly 3,000 to 4,000 slots, so two concurrent 2,000-debit applies, or one beside a heavy sync, can still reach SQLSTATE 53200. The API answers that with a clean 503 and writes nothing. RE-CHECK at final-account size: read the real `max_connections` and `max_locks_per_transaction` of the final server and keep the per-file cap (2,000, one constant `MAX_DEBIT_ROWS` with the web and mock twins) comfortably below the slots left after the sync and ledger-job load.
+
+## The final account starts as ONE pilot-size environment (owner, 2026-11-30, D-OWNER-FINAL-AZURE-02)
+
+Profile `final` (`infra/params/final*.bicepparam`, group `rg-aron-final`, GitHub environment `azure-final`): the shape of dev (VNet, private PostgreSQL,
+Front Door Standard) minus every redundancy and fleet-size item: no zone or geo redundancy, no replica, no Premium, no WAF, 5 to 10 users, budget cap
+USD 5,000 a month. Stage and prod stay as parameter files and are not deployed until the owner asks for fleet sizing. The move is `tools/final-move.ps1`;
+see `docs/setup/move-to-final-account.md`.

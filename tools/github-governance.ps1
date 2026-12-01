@@ -15,7 +15,10 @@ param(
   [string]$BaselineSha = 'aac06e0',          # first green deploy through Front Door (CI run 37489113157)
   [string]$BaselineTag = 'baseline-2026-10-06',
   [int]$OwnerId = 252441038,                   # GitHub user id of the owner (required reviewer for prod)
-  [switch]$MakePrivate                          # also change the repository visibility from public to private
+  [switch]$MakePrivate,                         # also change the repository visibility from public to private
+  # Only the app-release GitHub environment (owner approves; tags app-v* only) and nothing else: tools/final-move.ps1 uses it, so the pilot
+  # move does not create main, protect it or create the dormant azure-stage / azure-prod environments (D-FINAL-INFRA-15).
+  [switch]$AppReleaseOnly
 )
 $ErrorActionPreference = 'Stop'
 function Step([string]$m) { Write-Host "`n== $m" -ForegroundColor Cyan }
@@ -33,6 +36,16 @@ function Api([string]$method, [string]$url, [string]$bodyJson) {
     Write-Warning "gh api $method $url failed (exit $LASTEXITCODE): $($out -join ' ')"
   }
   $out
+}
+
+if ($AppReleaseOnly) {
+  Step 'Environment app-release only (owner approves; tags app-v* only)'
+  $appOnly = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
+  Api PUT "repos/$Repo/environments/app-release" $appOnly | Out-Null
+  Api POST "repos/$Repo/environments/app-release/deployment-branch-policies" (@{ name = 'app-v*'; type = 'tag' } | ConvertTo-Json) | Out-Null
+  if ($script:ApiFailures -gt 0) { throw "$($script:ApiFailures) GitHub call(s) failed (see the warnings above)" }
+  Write-Host 'environment app-release ready'
+  return
 }
 
 if ($MakePrivate) {
@@ -70,7 +83,8 @@ $protection = @{
       'Release APKs and APK size gate',
       'Web (lint, types, tests, build, e2e)',
       'Container images (build and runtime smoke)',
-      'Infra validation (Bicep, workflows)'
+      'Infra validation (Bicep, workflows)',
+      'Windows PowerShell 5.1 (parse and self-test)'
     )
   }
   enforce_admins = $false
@@ -81,8 +95,15 @@ $protection = @{
   allow_deletions = $false
   required_conversation_resolution = $true
 } | ConvertTo-Json -Depth 6
-Api PUT "repos/$Repo/branches/main/protection" $protection | Out-Null
-Write-Host 'main protection set'
+# A re-run must never replace the LIVE required checks (the live list has more checks than the list above: e2e and analytics
+# shards) with this script's older list. Protection that exists is left exactly as it is; change it by hand after re-reading it.
+gh api "repos/$Repo/branches/main/protection" 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) {
+  Write-Host 'main protection already exists: NOT touched (re-read its required checks in Settings > Branches before the first gate pull request)'
+} else {
+  Api PUT "repos/$Repo/branches/main/protection" $protection | Out-Null
+  Write-Host 'main protection set'
+}
 
 Step "Protect the integration branch ($Int) from force-push and deletion only (lanes keep pushing directly: no PR, no required checks)"
 $intProtection = @{
@@ -96,20 +117,25 @@ $intProtection = @{
 Api PUT "repos/$Repo/branches/$Int/protection" $intProtection | Out-Null
 Write-Host "${Int}: force-push and deletion blocked"
 
-Step 'Environments for the final account: azure-stage (from main) and azure-prod (owner approves, release tags server-v* only). azure-dev is left alone.'
-# Names match deploy.yml, promote-prod.yml and the OIDC federated subjects (infra lane). A job that the changes filter skips
-# reports success, so no required check stays pending.
-$stageBody = @{ deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
+Step 'Environments for the final account: azure-stage (from main, owner approves) and azure-prod (owner approves; tags server-v*) and app-release (owner approves; tags app-v*). azure-dev is left alone.'
+# Names match deploy.yml, promote-prod.yml, release-app.yml and the OIDC federated subjects (infra lane). deploy.yml refuses
+# a stage or prod run whose environment has no required reviewer (D-FINAL-INFRA-03), so BOTH carry the owner as reviewer.
+# Run this BEFORE the first workflow run that names them: GitHub creates a missing environment unprotected.
+$stageBody = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
 Api PUT "repos/$Repo/environments/azure-stage" $stageBody | Out-Null
 Api POST "repos/$Repo/environments/azure-stage/deployment-branch-policies" (@{ name = 'main'; type = 'branch' } | ConvertTo-Json) | Out-Null
-Write-Host 'environment azure-stage ready (branch main only)'
+Write-Host 'environment azure-stage ready (owner is the required reviewer; branch main only)'
 $prodBody = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
 Api PUT "repos/$Repo/environments/azure-prod" $prodBody | Out-Null
 Api POST "repos/$Repo/environments/azure-prod/deployment-branch-policies" (@{ name = 'server-v*'; type = 'tag' } | ConvertTo-Json) | Out-Null
-Write-Host 'environment azure-prod ready (owner is the required reviewer; tags server-v* only)'
-# AUD-DG-08: one set of names (azure-dev, azure-stage, azure-prod). This script only creates and updates; it never
+# release-app.yml runs its release job in its OWN environment app-release (final Maps and Firebase values, owner approves, tags
+# app-v* only). It has no Azure identity: no federated credential trusts it, so an app-v* job can never sign in to Azure.
+$appBody = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
+Api PUT "repos/$Repo/environments/app-release" $appBody | Out-Null
+Api POST "repos/$Repo/environments/app-release/deployment-branch-policies" (@{ name = 'app-v*'; type = 'tag' } | ConvertTo-Json) | Out-Null
+Write-Host 'environment app-release ready (owner is the required reviewer; tags app-v* only)'
+# AUD-DG-08: one set of names (azure-dev, azure-stage, azure-prod, app-release). This script only creates and updates; it never
 # deletes. An unexpected environment is reported to the lead, not removed here.
-}
 
 Step 'Secret scanning and push protection (only where the plan supports it)'
 try {

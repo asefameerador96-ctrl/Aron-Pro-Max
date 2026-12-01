@@ -1,0 +1,53 @@
+path: /v1/dashboards/kpi
+method: get
+operation:
+  tags:
+  - dashboards
+  operationId: getDashboardKpi
+  summary: Brand-wise KPI of a node (the SR app's KPI summed over the node's routes), contract 1.29.0.
+  description: 'The numbers of the SR app''s KPI screens (month card, brand rows, category rows) summed over the
+    routes of a node of the caller''s reach, so the portal and the
+
+    phone agree: targets are the admin uploads (`route-targets`, `route-kpi-targets`), achievement is the accepted
+    memos of the Dhaka month through the last CLOSED
+
+    day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month
+    has no achievement). Without `level` and `node_id` the node
+
+    is the caller''s top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes
+    one level down (national: wings, wing: divisions, division:
+
+    territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only;
+    match and lighter volume is `categories`. Percentages are integer
+
+    basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the
+    owner has not defined achieved KPI money.
+
+    A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk`
+    and `volume` (no brand dimension) are null and `categories`
+
+    is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN
+    read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
+
+    '
+  parameters:
+  - name: month
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/Month'
+  - $ref: '#/components/parameters/GeoLevelQuery'
+  - $ref: '#/components/parameters/NodeIdQuery'
+  responses:
+    '200':
+      description: KPI figures of the node.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/DashboardKpi'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

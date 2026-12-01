@@ -1,4 +1,7 @@
+import { AuditHistory } from "@/components/admin/audit-history";
+import { RouteTargetEdit } from "@/components/admin/route-target-edit";
 import { RouteTargetsUpload } from "@/components/admin/route-targets-upload";
+import type { AuditEntry } from "@/contract/types";
 import { DataTable, type Column } from "@/components/admin/kit/data-table";
 import { FilterBar } from "@/components/admin/kit/filter-bar";
 import { apiGet, Card, NextLink, one, PageHeading, qs, type SearchParams } from "@/components/admin/kit/page";
@@ -31,6 +34,10 @@ export default async function RouteTargetsPage({ searchParams }: { searchParams:
   const cursor = one(sp.cursor, 200);
   const list = await apiGet<{ items: TargetItem[]; next_cursor: string | null }>("/v1/admin/route-targets", session.at, { month, limit: 100, cursor });
   if (!list.ok) return onApiFailure(list.status, list.problem, locale);
+  // The audit read belongs to the `config` module (AdminModules: /v1/admin/audit/**): an ADMIN with targets but without config would only get a 403,
+  // so the panel is left out for them rather than saying "could not be loaded" (a targets-scoped audit read is a contract change for the lead).
+  const showAudit = canSee(grants, "config");
+  const hist = showAudit ? await apiGet<{ items: AuditEntry[] }>("/v1/admin/audit", session.at, { entity: "route_target", limit: 20 }) : null;
   const columns: Column<TargetItem>[] = [
     { key: "route", header: t(locale, "rt.col.route"), render: (r) => `${r.route_code} · ${r.route_name}` },
     { key: "sku", header: t(locale, "rt.col.sku"), render: (r) => r.sku_code },
@@ -49,11 +56,17 @@ export default async function RouteTargetsPage({ searchParams }: { searchParams:
       ) : (
         <p className="text-sm text-slate-600">{t(locale, "rt.read_only")}</p>
       )}
+      {canOp("route-targets.commit", session.user.role) && canWriteModule(grants, "targets") ? (
+        <Card>
+          <RouteTargetEdit currentMonth={current} />
+        </Card>
+      ) : null}
       <Card title={t(locale, "rt.list_title")} data>
         <FilterBar controls={[{ param: "month", label: t(locale, "rt.month"), kind: "search", value: month }]} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/route-targets" />
         <DataTable columns={columns} rows={list.data.items} rowKey={(r) => `${r.route_code}|${r.sku_code}|${r.month}`} empty={t(locale, "rt.list_empty")} caption={t(locale, "rt.list_title")} />
         <NextLink href={next} label={t(locale, "common.next")} />
       </Card>
+      {hist ? <AuditHistory entries={hist.ok ? hist.data.items : []} failed={!hist.ok} locale={locale} /> : null}
     </div>
   );
 }

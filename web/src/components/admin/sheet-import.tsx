@@ -14,7 +14,7 @@ import { ReasonField, REASON_MIN_LENGTH } from "./kit/reason-field";
 const MAX_FILE = 5 * 1024 * 1024;
 const SHOWN = 200;
 
-async function callOp(op: string, body: Record<string, unknown>, reason?: string): Promise<{ ok: true; data: unknown } | { ok: false; status: number; problem: Partial<Problem> }> {
+export async function callOp(op: string, body: Record<string, unknown>, reason?: string): Promise<{ ok: true; data: unknown } | { ok: false; status: number; problem: Partial<Problem> }> {
   try {
     const res = await fetch("/api/bff/admin-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op, body, ...(reason ? { reason } : {}) }) });
     const json = (await res.json().catch(() => ({}))) as { data?: unknown } & Partial<Problem>;

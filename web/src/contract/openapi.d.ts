@@ -1806,6 +1806,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dashboards/kpi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brand-wise KPI of a node (the SR app's KPI summed over the node's routes), contract 1.29.0.
+         * @description The numbers of the SR app's KPI screens (month card, brand rows, category rows) summed over the routes of a node of the caller's reach, so the portal and the
+         *     phone agree: targets are the admin uploads (`route-targets`, `route-kpi-targets`), achievement is the accepted memos of the Dhaka month through the last CLOSED
+         *     day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month has no achievement). Without `level` and `node_id` the node
+         *     is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes one level down (national: wings, wing: divisions, division:
+         *     territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only; match and lighter volume is `categories`. Percentages are integer
+         *     basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the owner has not defined achieved KPI money.
+         *     A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk` and `volume` (no brand dimension) are null and `categories`
+         *     is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
+         */
+        get: operations["getDashboardKpi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/risk-signals": {
         parameters: {
             query?: never;
@@ -7094,6 +7121,99 @@ export interface components {
             target: number;
             /** Format: int64 */
             achieved: number;
+        };
+        /** @description One brand row of the KPI dashboard, summed over the routes of the node (contract 1.29.0). */
+        DashboardKpiBrand: {
+            brand_id: components["schemas"]["Id"];
+            name: string;
+            name_bn: string | null;
+            /**
+             * Format: int64
+             * @description Sum of the route targets of the brand SKUs in base units.
+             */
+            volume_target: number;
+            /** Format: int64 */
+            volume_achieved: number;
+            /** Format: int64 */
+            volume_bp: number | null;
+            /** Format: int64 */
+            memo_target: number;
+            /**
+             * Format: int64
+             * @description Memos containing the brand, once per memo, summed over the routes.
+             */
+            memo_achieved: number;
+            /** Format: int64 */
+            memo_bp: number | null;
+            /** Format: int64 */
+            kpi_alloc_mtk: number;
+            /**
+             * Format: int64
+             * @description Null until the owner defines it.
+             */
+            kpi_today_mtk: number | null;
+            /** @description Target and achieved per pack size and category, base units (as the SR KPI), only entries with a target or a sale. */
+            by_pack: components["schemas"]["KpiPackFigure"][];
+        };
+        /** @description The totals of one node one level below the answer's node (contract 1.29.0). */
+        DashboardKpiChild: {
+            node: components["schemas"]["NodeRef"];
+            /** @description Only on a route node: the SR assigned to the route on the date the figures run to. */
+            sr_name?: string | null;
+            routes: number;
+            /** Format: int64 */
+            allocated_mtk: number | null;
+            /**
+             * Format: int64
+             * @description Always null until the owner defines achieved KPI money.
+             */
+            achieved_mtk: number | null;
+            /**
+             * Format: int64
+             * @description Always null until the owner defines achieved KPI money.
+             */
+            achievement_bp: number | null;
+            volume: components["schemas"]["KpiTotal"] | null;
+            memo: components["schemas"]["KpiTotal"];
+            /** Format: int64 */
+            cpr_alloc_mtk: number | null;
+        };
+        /** @description KPI figures of a node of the caller's reach (contract 1.29.0, `GET /v1/dashboards/kpi`): the SR app's brand-wise KPI summed over the node's routes. */
+        DashboardKpi: {
+            month: components["schemas"]["Month"];
+            /** @description The last CLOSED business date the achievement runs to (before the first of the month: no achievement yet). */
+            through_date: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+            node: components["schemas"]["NodeRef"];
+            /** @description Routes of the node in the caller's reach. */
+            routes: number;
+            /** @description Routes that have any KPI target or sale in the month. */
+            routes_with_kpi: number;
+            /**
+             * Format: int64
+             * @description Sum of the routes' month allocations; null when no route has one and for a BRAND user.
+             */
+            allocated_mtk: number | null;
+            /**
+             * Format: int64
+             * @description Always null until the owner defines achieved KPI money.
+             */
+            achieved_mtk: number | null;
+            /**
+             * Format: int64
+             * @description Always null until the owner defines achieved KPI money.
+             */
+            achievement_bp: number | null;
+            /** @description Cigarette volume total in base units; null for a BRAND user. */
+            volume: components["schemas"]["KpiTotal"] | null;
+            memo: components["schemas"]["KpiTotal"];
+            /** Format: int64 */
+            cpr_alloc_mtk: number | null;
+            brands: components["schemas"]["DashboardKpiBrand"][];
+            categories: components["schemas"]["KpiCategory"][];
+            children: components["schemas"]["DashboardKpiChild"][];
+            /** @description True when the node has more than 300 children (sorted by name; the first 300 are shown). */
+            children_truncated: boolean;
         };
         /** @description CPR (call productivity) block; achieved is null until the owner defines the source. */
         KpiCpr: {
@@ -15513,6 +15633,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TargetAchievement"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getDashboardKpi: {
+        parameters: {
+            query: {
+                month: components["schemas"]["Month"];
+                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
+                level?: components["parameters"]["GeoLevelQuery"];
+                /** @description Id of the node at `level` (omit for national). */
+                node_id?: components["parameters"]["NodeIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description KPI figures of the node. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardKpi"];
                 };
             };
             400: components["responses"]["BadRequest"];

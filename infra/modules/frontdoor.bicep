@@ -6,6 +6,8 @@ param tags object
 param profileName string
 param endpointName string
 param wafPolicyName string
+@description('false = no WAF policy and no security policy (the pilot-size final environment, D-FINAL-INFRA-16: WAF is a later owner decision). The per-device rate limit in the API is unaffected.')
+param wafEnabled bool = true
 param logAnalyticsId string
 @allowed(['Standard_AzureFrontDoor', 'Premium_AzureFrontDoor'])
 param sku string
@@ -80,7 +82,7 @@ var methodRule = [
   }
 ]
 
-resource waf 'Microsoft.Network/FrontDoorWebApplicationFirewallPolicies@2024-02-01' = {
+resource waf 'Microsoft.Network/FrontDoorWebApplicationFirewallPolicies@2024-02-01' = if (wafEnabled) {
   name: wafPolicyName
   location: 'global'
   tags: tags
@@ -111,13 +113,13 @@ resource waf 'Microsoft.Network/FrontDoorWebApplicationFirewallPolicies@2024-02-
   }
 }
 
-resource security 'Microsoft.Cdn/profiles/securityPolicies@2024-09-01' = {
+resource security 'Microsoft.Cdn/profiles/securityPolicies@2024-09-01' = if (wafEnabled) {
   parent: profile
   name: 'waf'
   properties: {
     parameters: {
       type: 'WebApplicationFirewall'
-      wafPolicy: { id: waf.id }
+      wafPolicy: { id: waf!.id }
       associations: [
         {
           domains: [{ id: endpoint.id }]
