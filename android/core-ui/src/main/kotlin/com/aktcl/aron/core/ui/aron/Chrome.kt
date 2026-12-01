@@ -391,15 +391,18 @@ private fun StepSquare(fill: Color, plus: Boolean, onClick: () -> Unit, contentD
     }
 }
 
+/** The AMO sale card's step green (owner screenshot amo/24: both minus and plus are green). Dark enough for a white glyph. */
+val AmoStepGreen = Color(0xFF4E9A1E)
+
 /** The red rounded-square minus (36 dp drawn, 48 dp touch target; PARITY-SPEC s2.5). It stays red at zero ([enabled] = false: no-op, TalkBack says disabled), as on sr/stock.webp. */
 @Composable
-fun AronMinus(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    StepSquare(LocalAronLook.current.minus, plus = false, onClick, contentDescription, enabled, modifier, keepColour = true)
+fun AronMinus(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Color? = null) =
+    StepSquare(fill ?: LocalAronLook.current.minus, plus = false, onClick, contentDescription, enabled, modifier, keepColour = true)
 
 /** The purple rounded-square plus (36 dp drawn, 48 dp touch target; PARITY-SPEC s2.5). */
 @Composable
-fun AronPlus(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    StepSquare(LocalAronLook.current.purple, plus = true, onClick, contentDescription, enabled, modifier)
+fun AronPlus(onClick: () -> Unit, contentDescription: String, modifier: Modifier = Modifier, enabled: Boolean = true, fill: Color? = null) =
+    StepSquare(fill ?: LocalAronLook.current.purple, plus = true, onClick, contentDescription, enabled, modifier)
 
 /**
  * The white info card at the top of Summary (sr/summary.png): a dark round "i", the [text] at the top, and an optional [trailing]
