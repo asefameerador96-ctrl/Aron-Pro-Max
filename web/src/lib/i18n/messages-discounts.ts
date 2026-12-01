@@ -144,7 +144,16 @@ const pairs = {
   "disc.status.super_only": ["Only a Super Admin can activate a draft.", "শুধু সুপার অ্যাডমিন খসড়া সক্রিয় করতে পারেন।"],
   "disc.status.done_active": ["The programme is active.", "কর্মসূচি সক্রিয় হয়েছে।"],
   "disc.status.done_inactive": ["The programme has ended.", "কর্মসূচি শেষ হয়েছে।"],
-  "disc.status.field_note": ["Activating does not change the field: the apps still show no offer.", "সক্রিয় করলে মাঠে কিছু বদলায় না: অ্যাপে এখনও কোনো অফার দেখা যাবে না।"],
+  "disc.status.field_note": ["Activation is final: an active programme cannot be changed. To change it, end it and create a new one. The apps get an active programme with their next bundle.", "সক্রিয়করণ চূড়ান্ত: সক্রিয় কর্মসূচি বদলানো যায় না। বদলাতে হলে এটি শেষ করে নতুন একটি তৈরি করুন। অ্যাপ পরের বান্ডেলে সক্রিয় কর্মসূচি পায়।"],
+  "disc.srv.not_a_multiple_of_pack_factor": ["The quantity must be a whole number of packs of the product.", "পরিমাণ পণ্যের প্যাকের পূর্ণসংখ্যা হতে হবে।"],
+  "disc.srv.exceeds_threshold": ["The free quantity cannot be more than the quantity bought.", "বিনামূল্যের পরিমাণ কেনা পরিমাণের বেশি হতে পারে না।"],
+  "disc.srv.reward_not_a_qualifying_sku": ["The free product must be the same product that is bought (one of the qualifying products).", "বিনামূল্যের পণ্য যে পণ্য কেনা হয় সেটিই হতে হবে (যোগ্য পণ্যগুলোর একটি)।"],
+  "disc.srv.before_valid_from": ["The end date is before the start date.", "শেষের তারিখ শুরুর তারিখের আগে।"],
+  "disc.srv.past": ["This date is already past.", "এই তারিখ আগেই পেরিয়ে গেছে।"],
+  "disc.srv.not_supported": ["This type is not available yet.", "এই ধরন এখনও চালু হয়নি।"],
+  "disc.srv.channel_not_supported": ["A channel cannot be chosen yet; use a sub-channel or a geography node.", "চ্যানেল এখনও বাছাই করা যায় না; সাব-চ্যানেল বা ভৌগোলিক এলাকা বেছে নিন।"],
+  "disc.srv.not_applicable": ["This field does not apply to the chosen type.", "বেছে নেওয়া ধরনে এই ঘর প্রযোজ্য নয়।"],
+  "disc.srv.required": ["This field is required.", "এই ঘরটি পূরণ করতে হবে।"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type DiscountMessageKey = keyof typeof pairs;

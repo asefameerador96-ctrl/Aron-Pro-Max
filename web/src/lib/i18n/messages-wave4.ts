@@ -321,6 +321,8 @@ const pairs = {
   "flagged.flag.price_mismatch": ["Price mismatch", "দাম মিলছে না"],
   "flagged.flag.arithmetic_mismatch": ["Arithmetic mismatch", "হিসাব মিলছে না"],
   "flagged.flag.pack_factor_mismatch": ["Pack size mismatch", "প্যাক সাইজ মিলছে না"],
+  "flagged.flag.promo_mismatch": ["Discount differs from the programme", "ছাড় কর্মসূচির সাথে মিলছে না"],
+  "flagged.flag.promo_not_applied": ["Programme not applied", "কর্মসূচি প্রয়োগ হয়নি"],
   "flagged.paging": ["Pages of flagged memos", "ফ্ল্যাগ করা মেমোর পাতা"],
   "flagged.first_page": ["First page", "প্রথম পাতা"],
   "flagged.end": ["End of the list", "তালিকার শেষ"],

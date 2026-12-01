@@ -385,3 +385,15 @@ export function nextStatuses(status: OfferStatus, role: Role | undefined, grants
   if (status === "active" && canWriteOffers(role, grants)) out.push("inactive");
   return out;
 }
+
+/** The form field a server error pointer names: `body.discount_bp`, `/discount_bp` and `discount_bp` all mean the member `discount_bp`; `body.qualifying/0/...` the member `qualifying`. */
+export function serverField(pointer: string): string {
+  return (pointer.replace(/^(body[./]|\/)/, "").split(/[/.]/)[0] ?? "");
+}
+
+/** The server's v1 field codes (400 ERR_VALIDATION) with a message of their own; any other code keeps the generic "not valid". */
+const SERVER_CODES = ["not_a_multiple_of_pack_factor", "exceeds_threshold", "reward_not_a_qualifying_sku", "before_valid_from", "past", "not_supported", "channel_not_supported", "not_applicable", "required"] as const;
+export type ServerErrorKey = `disc.srv.${(typeof SERVER_CODES)[number]}` | "disc.err.invalid";
+export function serverErrorKey(code: string | undefined): ServerErrorKey {
+  return (SERVER_CODES as readonly string[]).includes(code ?? "") ? (`disc.srv.${code}` as ServerErrorKey) : "disc.err.invalid";
+}
