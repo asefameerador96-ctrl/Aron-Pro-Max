@@ -25,13 +25,13 @@ import java.time.YearMonth
  * - the SR is absent on such a day when the server holds no check-in of the SR for that business date (`app.attendance_event`, kind `check_in`, not voided, by `user_id`;
  *   the unique index `attendance_event_once` makes it one per user and date). Approved leave and a half day are NOT treated differently: the office has no leave-as-present rule from the owner yet, so a leave day
  *   without a check-in is an absent day (open question for the owner, listed in the request file);
- * - the limit is `cfg.kpi.absent_limit_days` (global, admin portal settings, default 2 = the manual); read from the database INSIDE the bundle snapshot, never through the process-wide
+ * - the limit is `cfg.target.kpi_absent_limit_days` (global, admin portal settings, default 2 = the manual); read from the database INSIDE the bundle snapshot, never through the process-wide
  *   config cache (rule C3 of the bundle builder), like the global weekend.
  * A route with no SR (and a route with no `kpi` object at all) carries neither member: nothing is invented. An empty window (the 1st of the month: `through_date` is the last day of the month before) counts 0.
  * Never accepts a client id.
  */
 object SrKpiAbsence {
-    const val LIMIT_KEY = "cfg.kpi.absent_limit_days"
+    const val LIMIT_KEY = "cfg.target.kpi_absent_limit_days"
     const val DEFAULT_LIMIT = 2
 
     /** Working days of `[from, through]` (clamped to [month]) at [cal] with no date in [checkIns]. An empty window counts 0. */

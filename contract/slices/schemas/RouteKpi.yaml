@@ -80,5 +80,5 @@ RouteKpi:
       minimum: 0
       maximum: 31
       description: 'Contract 1.33.0, optional. The limit above which the SR is not considered for the month''s KPI
-        bonus: the global KPI absence-limit setting (admin portal settings, area kpi, default 2 = the manual). The
-        warning applies when `absent_days` is MORE than this.'
+        bonus: the global KPI absence-limit setting (admin portal settings, area target, default 2 = the manual).
+        The warning applies when `absent_days` is MORE than this.'

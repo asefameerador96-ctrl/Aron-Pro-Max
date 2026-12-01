@@ -68,7 +68,7 @@ class SrKpiAbsenceBundleTest {
         val geo = GeoRepository(fresh.db, clock)
         route = BundleService(fresh.db, config, SqlRoutePlanner(fresh.db, geo, config), clock, reach = SqlReachResolver(fresh.db, geo, clock))
             .bundle(AronPrincipal(sr, "sr1001", Role.SR, 0, "api", null, null, "sr", emptyList(), false, emptyList(), "j", clock.now().plusSeconds(600)), LocalDate.parse("2027-01-14"), "1.0.0+1").full.routes.first().route_id
-        otherUser = q("SELECT id FROM app.app_user WHERE username <> 'sr1001' AND role = 'SR' ORDER BY id LIMIT 1")
+        otherUser = q("SELECT id FROM app.app_user WHERE id <> $sr ORDER BY id LIMIT 1")
         // A KPI month row makes the route carry a `kpi` object in both months (the absence members ride inside it).
         x("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) VALUES ('00000000-0000-4000-8000-00000000b0a1', decode(repeat('ab', 32), 'hex'), 2, $sr)")
         x("INSERT INTO app.route_kpi_month (route_id, month, kpi_alloc_mtk, batch_uuid) VALUES ($route, DATE '2027-01-01', 1000000, '00000000-0000-4000-8000-00000000b0a1'), ($route, DATE '2027-02-01', 1000000, '00000000-0000-4000-8000-00000000b0a1')")
@@ -102,10 +102,10 @@ class SrKpiAbsenceBundleTest {
     @Test
     fun theLimitIsTheAdminSettingGlobalAndEditable() {
         x("INSERT INTO app.cfg_version (config_version, kind, committed_by, summary) SELECT max(config_version) + 1, 'change', (SELECT id FROM app.app_user WHERE username = 'aron.system'), 'kpi absent limit test' FROM app.cfg_version")
-        x("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, reason) SELECT 'cfg.kpi.absent_limit_days', 'global', 0, '5'::jsonb, TIMESTAMPTZ '2027-01-01T00:00:00Z', max(config_version), 'test' FROM app.cfg_version")
+        x("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, reason) SELECT 'cfg.target.kpi_absent_limit_days', 'global', 0, '5'::jsonb, TIMESTAMPTZ '2027-01-01T00:00:00Z', max(config_version), 'test' FROM app.cfg_version")
         try {
             assertEquals(5, jan14().int("absent_limit_days"))
-        } finally { x("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2027-01-02T00:00:00Z' WHERE key = 'cfg.kpi.absent_limit_days'") }
+        } finally { x("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2027-01-02T00:00:00Z' WHERE key = 'cfg.target.kpi_absent_limit_days'") }
         assertEquals(2, jan14().int("absent_limit_days"), "the setting ended: back to the default")
     }
 

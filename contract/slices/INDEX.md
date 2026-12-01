@@ -253,7 +253,7 @@ Source: contract/openapi.yaml, version 1.33.0.
 - `schemas/RouteKpiTargetWrite.yaml` (958 B)
 - `schemas/RouteKpiTargetPreview.yaml` (2121 B)
 - `schemas/RouteKpiTargetList.yaml` (3372 B)
-- `schemas/RouteKpi.yaml` (2522 B)
+- `schemas/RouteKpi.yaml` (2525 B)
 - `schemas/KpiTotal.yaml` (431 B)
 - `schemas/KpiBrand.yaml` (1616 B)
 - `schemas/KpiCategory.yaml` (973 B)
