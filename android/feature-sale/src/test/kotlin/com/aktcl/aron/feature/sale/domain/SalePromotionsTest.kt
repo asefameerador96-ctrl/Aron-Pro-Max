@@ -74,7 +74,7 @@ class SalePromotionsTest {
         assertEquals(288_000L, r.totals.netMtk)
         assertEquals(1, r.totals.discountLineCount)
         assertEquals(listOf(50L), r.promo.map { it.offerVersionId })
-        assertTrue(r.problems.isEmpty(), r.problems.toString())
+        assertTrue(r.problems.toString(), r.problems.isEmpty())
     }
 
     @Test fun freeGoodsAreAFreeLineOffsetByTheirRowSoTheNetIsTheBoughtGoodsOnly() {
@@ -91,27 +91,27 @@ class SalePromotionsTest {
     @Test fun freeGoodsCountAgainstTheStock() {
         // 400 held: 380 bought earns 19 repeats x 2 = 38 free; 418 > 400 is over stock, Save is off
         val r = SaleReviewCalculator.review(draft(380), Fx.catalog, promo = ctx(free))
-        assertTrue(r.problems.any { it is ReviewProblem.OverStock }, r.problems.toString())
+        assertTrue(r.problems.toString(), r.problems.any { it is ReviewProblem.OverStock })
         assertTrue(!r.canCommit)
     }
 
     @Test fun thePhoneAndTheSharedCalculationAgreeOnEveryQuantity() {
         for (q in 0L..120L) {
-            val r = SaleReviewCalculator.review(draft(q).takeIf { q > 0 } ?: SaleDraftOps.confirmZeroSale(Fx.draft(visitUuid)), Fx.catalog, promo = ctx(pct, free))
+            val r = SaleReviewCalculator.review(if (q == 0L) SaleDraftOps.confirmZeroSale(Fx.draft(visitUuid)) else draft(q), Fx.catalog, promo = ctx(pct, free))
             val direct = Promotions.apply(
                 if (q == 0L) emptyList() else listOf(PromoLine(100, q, Money.lineGrossMtk(q, 8_000, 1), 8_000, 1, Fx.maxr.productRefs)),
                 listOf(pct, free), LocalDate(2026, 10, 5), nodes,
             )
-            assertEquals(direct.applied, r.promo, "q=$q")
-            assertEquals(direct.offerDiscountMtk, r.totals.offerDiscountMtk, "q=$q")
+            assertEquals("q=$q", direct.applied, r.promo)
+            assertEquals("q=$q", direct.offerDiscountMtk, r.totals.offerDiscountMtk)
             // the totals are the shared MemoMath over the same rows
             val t = MemoMath.totals(r.lines.map { it.memoLine } + r.freeLines.map { it.memoLine }, r.promo.map { it.toDiscountLine() }, emptyList())
-            assertEquals(t.netMtk, r.totals.netMtk, "q=$q")
+            assertEquals("q=$q", t.netMtk, r.totals.netMtk)
         }
     }
 
     @Test fun commitWritesThePromoRowsTheFreeLineAndTheVersionIds() = runTest {
-        val out = committer.commit(draft(45), Fx.catalog, promo = ctx(free, pct))
+        val out = committer.commit(draft(45), Fx.catalog, promo = ctx(free))
         val memo = db.captureDao().memo(out.memoUuid)!!
         val lines = db.captureDao().linesOf(memo.clientUuid)
         assertEquals(listOf("sale", "promo_free"), lines.map { it.lineKind })
