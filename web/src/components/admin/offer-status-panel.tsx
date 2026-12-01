@@ -10,7 +10,8 @@ import type { Problem } from "@/contract/types";
 import { nextAttempt, REASON_MIN } from "@/lib/admin/offers";
 import { ReasonField } from "./kit/reason-field";
 
-export function OfferStatusPanel({ offerId, moves, pastEnd, superOnlyNote }: { offerId: number; moves: ("active" | "inactive")[]; pastEnd: boolean; superOnlyNote: boolean }) {
+// `madeByYou` (Offer.made_by_you, contract 1.31.0): the caller created or edited this programme, so the server will refuse its activation (maker is not checker); the button is shown disabled with the reason.
+export function OfferStatusPanel({ offerId, moves, pastEnd, superOnlyNote, madeByYou = false }: { offerId: number; moves: ("active" | "inactive")[]; pastEnd: boolean; superOnlyNote: boolean; madeByYou?: boolean }) {
   const { t, problem } = useI18n();
   const router = useRouter();
   const [open, setOpen] = useState<"active" | "inactive" | null>(null);
@@ -44,7 +45,9 @@ export function OfferStatusPanel({ offerId, moves, pastEnd, superOnlyNote }: { o
         router.refresh();
         return;
       }
-      setBanner({ tone: "danger", text: problem(data.code) });
+      // 403 with the field code `maker_is_checker`: a stale page (the state changed after it loaded) still ends in the clear refusal
+      const makerRefused = res.status === 403 && (data.errors ?? []).some((e) => e.code === "maker_is_checker");
+      setBanner({ tone: "danger", text: makerRefused ? t("disc.status.maker_refused") : problem(data.code) });
     } catch {
       setBanner({ tone: "danger", text: t("error.network") });
     } finally {
@@ -58,11 +61,12 @@ export function OfferStatusPanel({ offerId, moves, pastEnd, superOnlyNote }: { o
       <h2 id="os-h" className="text-heading text-primary">{t("disc.status.heading")}</h2>
       {banner ? <Banner tone={banner.tone} role={banner.tone === "danger" ? "alert" : "status"} testId="offer-status-banner">{banner.text}</Banner> : null}
       {superOnlyNote ? <p className="text-body text-secondary" data-testid="os-super-only">{t("disc.status.super_only")}</p> : null}
+      {moves.includes("active") && madeByYou ? <p role="note" className="text-body text-secondary" data-testid="os-maker">{t("disc.status.maker_checker")}</p> : null}
       {moves.includes("active") && pastEnd ? <p role="note" className="text-body text-secondary" data-testid="os-past">{t("disc.status.past")}</p> : null}
       {open === null ? (
         <div className="flex flex-wrap gap-3">
           {moves.map((m) => (
-            <Button key={m} type="button" variant={m === "active" ? "primary" : "secondary"} aria-disabled={m === "active" && pastEnd ? true : undefined} onClick={() => { if (!(m === "active" && pastEnd)) setOpen(m); }} testId={`os-${m}`}>
+            <Button key={m} type="button" variant={m === "active" ? "primary" : "secondary"} aria-disabled={m === "active" && (pastEnd || madeByYou) ? true : undefined} onClick={() => { if (!(m === "active" && (pastEnd || madeByYou))) setOpen(m); }} testId={`os-${m}`}>
               {t(m === "active" ? "disc.status.activate" : "disc.status.end")}
             </Button>
           ))}

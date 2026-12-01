@@ -151,6 +151,11 @@ Offer:
       type: string
       format: date-time
       description: UTC instant the offer last changed (1.12.0).
+    made_by_you:
+      type: boolean
+      description: True when the caller created this offer or authored any of its versions (an edit); such a caller
+        may not activate it (maker is not checker, 1.31.0). Always sent by the server; per reader, never a statement
+        about anyone else.
     sku_units:
       type: array
       maxItems: 101

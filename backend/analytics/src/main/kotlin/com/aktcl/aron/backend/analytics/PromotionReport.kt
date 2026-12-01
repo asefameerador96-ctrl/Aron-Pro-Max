@@ -53,7 +53,8 @@ data class PromotionReport(
  *  - `memo_count` of a group is the distinct memos in THAT group: a memo with two offers counts in both offer rows; `totals.memo_count` counts every memo once.
  *  - A BRAND user reads only rows whose SKU belongs to its brands (the token's `brands`); a BRAND user without brands is 403 (fail closed). EVERY figure of the answer is cut the same way, totals included.
  *    `flag_counts` is memo-level (a flag says nothing about a brand), so it is null for a BRAND user: no figure a BRAND user sees includes another brand's rows.
- *  - `flag_counts` (every other level): distinct effective memos in scope and range carrying `promo_mismatch`, `promo_not_applied`, `promo_incomplete` (`dw.v_memo_flags`).
+ *  - `flag_counts` (every other level): distinct effective memos in scope and range carrying `promo_mismatch`, `promo_not_applied`, `promo_incomplete` (`dw.v_memo_flags`). With `offer_id` they narrow to the
+ *    effective memos that carry a promotion row of that offer (S-PROMO-APPROVAL); a memo flagged because no offer was applied carries none, so those flags read 0 for one offer.
  *  - `group_by` offer (default), day or route; the range is at most 92 days; rows are paged with `limit` and an opaque `cursor`.
  */
 class PromotionReportService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM) {
@@ -98,9 +99,11 @@ class PromotionReportService(private val db: Database, private val clock: AronCl
             val flags = if (brandUser) null else node.bind(
                 h.createQuery(
                     "SELECT count(*) FILTER (WHERE 'promo_mismatch' = ANY(f.flags)) AS a, count(*) FILTER (WHERE 'promo_not_applied' = ANY(f.flags)) AS b, count(*) FILTER (WHERE 'promo_incomplete' = ANY(f.flags)) AS c " +
-                        "FROM dw.v_memo_flags f WHERE f.is_effective AND f.business_date BETWEEN :from AND :to AND ${node.clause("f.zone_id", "f.route_id")}",
+                        "FROM dw.v_memo_flags f WHERE f.is_effective AND f.business_date BETWEEN :from AND :to AND ${node.clause("f.zone_id", "f.route_id")}" +
+                        // with an offer_id the counts narrow to the effective memos that carry that offer (a memo flagged because NO offer was applied carries none, so it is not counted)
+                        (if (offerId != null) " AND EXISTS (SELECT 1 FROM dw.v_memo_promotion pv WHERE pv.memo_id = f.memo_id AND pv.is_effective AND pv.offer_id = :offer)" else ""),
                 ),
-            ).bind("from", from).bind("to", to).map { rs, _ -> PromotionFlagCounts(rs.getLong("a"), rs.getLong("b"), rs.getLong("c")) }.one()
+            ).bind("from", from).bind("to", to).also { q -> offerId?.let { q.bind("offer", it) } }.map { rs, _ -> PromotionFlagCounts(rs.getLong("a"), rs.getLong("b"), rs.getLong("c")) }.one()
             PromotionReport(clock.now().wire(), from.toString(), to.toString(), groupBy, node.ref, totals, flags, page, next)
         }
     }

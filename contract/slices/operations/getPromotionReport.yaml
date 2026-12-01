@@ -15,7 +15,9 @@ operation:
     dates (Asia/Dhaka), both default to today, and `to` is at most 92 days after
 
     `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping
-    and leaves the others null. `offer_id` narrows to one offer. Money is integer
+    and leaves the others null. `offer_id` narrows to one offer, and (1.31.0) narrows `flag_counts` to the effective
+    memos that carry that offer (a memo flagged because NO offer was applied carries none, so `promo_not_applied`
+    and `promo_incomplete` read 0 for one offer). Money is integer
 
     milli-taka, quantities are base units. `memo_count` of a group is the distinct memos in THAT group: a memo carrying
     two offers counts in both offer rows, while `totals.memo_count` counts every

@@ -112,6 +112,13 @@ class PromotionReportApiTest {
             )
             h.execute("INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from, reason) SELECT id, 'national', 0, DATE '2026-01-01', 'qa' FROM app.app_user WHERE username = '$u'")
         }
+        // an ADMIN whose grants do not include `reports` (the module of /v1/dashboards/**), national scope otherwise like admin1001
+        h.execute(
+            "INSERT INTO app.app_user (username, full_name, role, designation, employee_code, locale, home_zone_id, pilot, must_change_password, password_hash) " +
+                "SELECT 'qaprnoreports', 'QA ADMIN', 'ADMIN', 'QA', 'QAPRNOREPORTS', 'en', home_zone_id, true, false, password_hash FROM app.app_user WHERE username = 'admin1001'",
+        )
+        h.execute("INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from, reason) SELECT id, 'national', 0, DATE '2026-01-01', 'qa' FROM app.app_user WHERE username = 'qaprnoreports'")
+        h.execute("INSERT INTO app.user_module_grant (user_id, module, access) SELECT id, 'users', 'r' FROM app.app_user WHERE username = 'qaprnoreports'")
         for ((u, b) in listOf("qaprbrand1" to brand1, "qaprbrand2" to brand2)) {
             h.execute("INSERT INTO app.user_brand_scope (user_id, brand_id, granted_by) SELECT u.id, $b, a.id FROM app.app_user u, app.app_user a WHERE u.username = '$u' AND a.username = 'superadmin1001'")
         }
@@ -285,5 +292,40 @@ class PromotionReportApiTest {
         val second = c.report("superadmin1001", "&limit=1&cursor=$cur")
         assertEquals(listOf(offer1, offer2), (first.items() + second.items()).map { it["offer_id"]!!.jsonPrimitive.content.toLong() })
         assertEquals(JsonNull, second["next_cursor"])
+    }
+
+    @Test
+    fun theFlagCountsNarrowToTheMemosThatCarryTheChosenOffer() = testApplication {
+        application { aronApi(world.wiring) }
+        val c = createClient {}
+        fun JsonObject.flags() = listOf(flag("promo_mismatch"), flag("promo_not_applied"), flag("promo_incomplete"))
+        // memo 801 (promo_mismatch) carries offer 1 and offer 2 rows; the not-applied and incomplete memos carry no offer row at all
+        assertEquals(listOf(1L, 1L, 1L), c.report("superadmin1001").flags(), "no offer: every effective flagged memo")
+        assertEquals(listOf(1L, 0L, 0L), c.report("superadmin1001", "&offer_id=$offer1").flags())
+        assertEquals(listOf(1L, 0L, 0L), c.report("superadmin1001", "&offer_id=$offer2").flags())
+        assertEquals(listOf(0L, 0L, 0L), c.report("superadmin1001", "&offer_id=${offer2 + 1000}").flags(), "an offer no memo carries")
+        // the narrowing keeps the caller's reach: the TSO's territory has memo 801 only
+        assertEquals(listOf(1L, 0L, 0L), c.report("tso1001", "&offer_id=$offer1").flags())
+        // the rows and totals were already narrowed by offer_id: unchanged
+        assertEquals(listOf(offer2), c.report("superadmin1001", "&offer_id=$offer2").items().map { it["offer_id"]!!.jsonPrimitive.content.toLong() })
+    }
+
+    @Test
+    fun anAdminWithoutTheReportsGrantSrAmoAndSupportAreRefused() = testApplication {
+        application { aronApi(world.wiring) }
+        val c = createClient {}
+        val path = "/dashboards/promotions?from=$day&to=$day"
+        val tokens = listOf(
+            "ADMIN without reports" to c.token("qaprnoreports"),
+            "SR" to (world.login(c, ApiWorld.Caller("sr1001", "app_sr", ApiWorld.SR_PHONE)) ?: error("no token for sr1001")),
+            "AMO" to (world.login(c, ApiWorld.Caller("amo1001", "app_amo", ApiWorld.AMO_PHONE)) ?: error("no token for amo1001")),
+            "SUPPORT" to c.token("support1001"),
+        )
+        for ((who, t) in tokens) {
+            val r = c.read(t, path)
+            assertEquals(HttpStatusCode.Forbidden, r.status, "$who: ${r.bodyAsText()}")
+            assertEquals("ERR_FORBIDDEN", r.obj().str("code"), who)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/v1$path") { header("X-App-Version", ApiWorld.APP_VERSION) }.status, "no token")
     }
 }
