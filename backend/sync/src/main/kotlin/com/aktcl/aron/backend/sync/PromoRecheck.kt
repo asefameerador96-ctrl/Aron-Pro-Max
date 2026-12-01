@@ -31,7 +31,7 @@ import java.time.ZoneId
  *
  * What this does NOT do, on purpose: a memo that claims NO promotion (an older app) is accepted exactly as before, so a promotion the phone did not apply is not invented here (the
  * server only counts it, `flagIfUnderDiscounted`). A family still waiting for children is not checked until it is complete. The best single offer is chosen among the CLAIMED versions only.
- * The outlet's nodes are read as the outlet is now (no assignment history exists; see [PromoOffers.outletNodes]).
+ * The outlet's nodes are read as the outlet is now, except the route: the memo's own `route_id` (the route the phone sold on) wins when the outlet moved since (no outlet assignment history exists; see [PromoOffers.outletNodes]).
  */
 object PromoRecheck {
     private val CHILD = setOf("memo_line", "memo_discount", "qc_line")
@@ -41,7 +41,7 @@ object PromoRecheck {
     /** The header facts the check needs, from a payload or from the stored memo row. */
     data class Header(
         val versionIds: List<Long>, val offerDiscountMtk: Long, val lineCount: Int, val discountLineCount: Int,
-        val priceListDate: LocalDate, val businessDate: LocalDate?, val committedAtMs: Long, val outletId: Long,
+        val priceListDate: LocalDate, val businessDate: LocalDate?, val committedAtMs: Long, val outletId: Long, val routeId: Long? = null,
     )
     data class PLine(val sku: Long, val qty: Long, val gross: Long, val price: Long, val per: Long, val kind: String)
     data class PDisc(val kind: String, val sku: Long?, val qty: Long?, val value: Long, val versionId: Long?)
@@ -60,7 +60,7 @@ object PromoRecheck {
                 val header = Header(
                     (p["offer_version_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }.orEmpty(), p.long("offer_discount_mtk") ?: 0L,
                     p.int("line_count") ?: -1, p.int("discount_line_count") ?: -1, LocalDate.parse(p.str("price_list_date")!!),
-                    memoRec.str("business_date")?.let { LocalDate.parse(it) }, java.time.OffsetDateTime.parse(p.str("committed_at")!!).toInstant().toEpochMilli(), p.long("outlet_id")!!,
+                    memoRec.str("business_date")?.let { LocalDate.parse(it) }, java.time.OffsetDateTime.parse(p.str("committed_at")!!).toInstant().toEpochMilli(), p.long("outlet_id")!!, memoRec.long("route_id"),
                 )
                 check(h, header, lines, discs)
             }.getOrElse { "promotion check unreadable: ${it.message}" } ?: continue
@@ -74,12 +74,13 @@ object PromoRecheck {
     /** The stored path: the SAME [check] over the rows of a stored memo whose family is complete; null when the memo is unknown or not complete yet. */
     fun checkStored(h: Handle, memoUuid: String): String? {
         val hd = h.createQuery(
-            "SELECT outlet_id, price_list_date, business_date, committed_at, offer_discount_mtk, offer_version_ids, line_count, discount_line_count FROM app.memo WHERE client_uuid = CAST(:m AS uuid)",
+            "SELECT outlet_id, price_list_date, business_date, committed_at, offer_discount_mtk, offer_version_ids, line_count, discount_line_count, route_id FROM app.memo WHERE client_uuid = CAST(:m AS uuid)",
         ).bind("m", memoUuid).map { rs, _ ->
             fun d(c: String) = rs.getDate(c).toLocalDate().let { LocalDate(it.year, it.monthValue, it.dayOfMonth) }
             Header(
                 (rs.getArray("offer_version_ids")?.array as? Array<*>)?.mapNotNull { (it as? Number)?.toLong() }.orEmpty(), rs.getLong("offer_discount_mtk"),
                 rs.getInt("line_count"), rs.getInt("discount_line_count"), d("price_list_date"), d("business_date"), rs.getTimestamp("committed_at").toInstant().toEpochMilli(), rs.getLong("outlet_id"),
+                rs.getLong("route_id").takeUnless { rs.wasNull() },
             )
         }.findOne().orElse(null) ?: return null
         val lines = h.createQuery("SELECT sku_id, qty_base, gross_mtk, base_price_mtk, price_per_qty, line_kind FROM app.memo_line WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY line_no")
@@ -116,7 +117,7 @@ object PromoRecheck {
             if (activatedAt.toEpochMilli() > hd.committedAtMs + CLOCK_SLACK_MS) return "promo_version_invalid: offer version $v went live at $activatedAt, after the memo was committed"
             if (endedAt != null && endedAt.isBefore(dayStart)) return "promo_version_invalid: offer version $v ended at $endedAt, before the memo's business day $bd"
         }
-        val nodes = PromoOffers.outletNodes(h, hd.outletId)
+        val nodes = PromoOffers.outletNodes(h, hd.outletId, hd.routeId)
         val refs = PromoOffers.productRefs(h, lines.filter { it.kind == "sale" }.map { it.sku })
         return problem(loaded.rows.map { it.offer }, hd.versionIds, lines, discs, hd.priceListDate, nodes, refs)
     }

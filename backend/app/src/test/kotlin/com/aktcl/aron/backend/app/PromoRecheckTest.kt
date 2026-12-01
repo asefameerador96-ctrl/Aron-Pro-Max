@@ -361,6 +361,63 @@ class PromoRecheckTest {
         quarantined(half)
     }
 
+    /** M3 (S-R2): an outlet moved to another route after the phone priced the sale; the honest memo is judged by the route it was sold on (the record's route_id), not quarantined. */
+    @Test
+    fun anOutletMovedToAnotherRouteAfterTheSaleDoesNotQuarantineAnHonestMemo() {
+        val (version, moved) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+            val v = offer(h, "PROMO-ROUTE", "pct_discount", "discount_bp, ", "2500, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $routeId)")
+            val r = h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
+            v to r
+        }
+        val f = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 2500, 10_000), version)), listOf(version))
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $moved WHERE id = $outletId") }
+        try {
+            val res = send(f)
+            assertEquals(f.map { "accepted" }, f.map { res.ack(it) }, res.acks.toString())
+        } finally {
+            fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $routeId WHERE id = $outletId") }
+        }
+    }
+
+    /** M2 (S-R2): an offer scoped to a route reaches every route of the bundle: the served scope names each route that matches, the phone's route-only nodes equal the server's full chain. */
+    @Test
+    fun anOfferScopedToARouteIsServedForEachBundleRouteThatMatches() {
+        val d = java.time.LocalDate.parse(day)
+        val (other, version) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+            val o = h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-OTHER', 'Other route', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
+            val v = offer(h, "PROMO-TWOROUTES", "pct_discount", "discount_bp, ", "1500, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $o)")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $routeId)")
+            o to v
+        }
+        val served = fresh.db.jdbi.withHandle<List<PromoOffers.Row>, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId, other)) }
+        assertEquals(setOf(com.aktcl.aron.rules.ScopeRef("route", routeId), com.aktcl.aron.rules.ScopeRef("route", other)), served.single { it.offerVersionIdOf() == version }.offer.scope)
+        val onlyOther = fresh.db.jdbi.withHandle<List<PromoOffers.Row>, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(other)) }
+        assertEquals(setOf(com.aktcl.aron.rules.ScopeRef("route", other)), onlyOther.single { it.offerVersionIdOf() == version }.offer.scope)
+    }
+
+    /** M1 (S-R2): an edit keeps the original memo's offer version although the offer was switched off since; the server accepts it under the went-live rule. */
+    @Test
+    fun anEditKeepingAnOfferSwitchedOffMidDayIsAccepted() {
+        val paused = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-PAUSED", "pct_discount", "discount_bp, ", "1000, ", "inactive", null, null, "2026-12-01", "2027-12-31", endedAt = "2027-01-03T09:00:00Z") }
+        val edit = pctClaim(paused)
+        val res = send(edit)
+        assertEquals(edit.map { "accepted" }, edit.map { res.ack(it) }, res.acks.toString())
+    }
+
+    /** Lead question: a memo flagged `promo_mismatch` or `promo_not_applied` is in the flagged-memos list of the portal (dw.v_memo_flags, which getFlaggedMemos reads). */
+    @Test
+    fun aPromoFlaggedMemoAppearsInTheFlaggedMemosView() {
+        val bad = pctClaim(pctVersion, wrongBy = 10_000)
+        send(bad.take(2)); send(bad.drop(2))
+        val listed = count("SELECT count(*) FROM dw.v_memo_flags v JOIN app.memo m ON m.id = v.memo_id WHERE m.client_uuid = '${uuidOf(bad[1])}' AND 'promo_mismatch' = ANY(v.flags) AND 'arithmetic_mismatch' = ANY(v.flags)")
+        assertEquals(1, listed)
+        val old = sale(40, emptyList(), emptyList())
+        send(old)
+        assertEquals(1, count("SELECT count(*) FROM dw.v_memo_flags v JOIN app.memo m ON m.id = v.memo_id WHERE m.client_uuid = '${uuidOf(old[1])}' AND 'promo_not_applied' = ANY(v.flags)"))
+    }
+
     @Test
     fun theBundleServesOnlyLiveActiveOffers() {
         fresh.db.jdbi.useHandle<Exception> { h ->

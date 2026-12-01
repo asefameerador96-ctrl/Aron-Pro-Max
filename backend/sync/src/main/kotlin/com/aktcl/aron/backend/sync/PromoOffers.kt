@@ -144,7 +144,17 @@ object PromoOffers {
      * LIMIT (stated, not hidden): the nodes are read from the outlet as it is NOW. There is no outlet-assignment history to read the day of the memo from, so an outlet moved to another route or
      * sub-channel after a memo was held gives a different answer on a re-run of that held family. A memo is judged once at upload and once when its family completes; both read the same live rows.
      */
-    fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> =
+    fun outletNodes(h: Handle, outletId: Long, soldOnRoute: Long? = null): Set<ScopeRef> {
+        val own = ownNodes(h, outletId)
+        val current = own.firstOrNull { it.type == "route" }?.id
+        if (soldOnRoute == null || soldOnRoute == current) return own
+        // S-R2 M3: the phone priced the sale on the route it worked (the record's `route_id`, which ingest has checked is a known route); an outlet moved to another route since
+        // keeps the chain of the route the memo was sold on. Sub-channel stays the outlet's own.
+        val chain = routeChains(h, listOf(soldOnRoute))[soldOnRoute] ?: return own
+        return own.filter { it.type == "sub_channel" }.toSet() + chain
+    }
+
+    private fun ownNodes(h: Handle, outletId: Long): Set<ScopeRef> =
         h.createQuery(
             "SELECT d.wing_id, t.division_id, z.territory_id, z.id, o.route_id, o.sub_channel_id FROM app.outlet o LEFT JOIN app.route r ON r.id = o.route_id " +
                 "JOIN app.zone z ON z.id = COALESCE(r.zone_id, o.zone_id) JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id WHERE o.id = :o",
