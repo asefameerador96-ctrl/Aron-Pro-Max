@@ -10,7 +10,10 @@ operation:
     whose `valid_to` is not in the past (Asia/Dhaka business date), else `400`. The move is recorded with its reason
     in the append-only status trail and in the audit log. Idempotent by `request_uuid`: a repeat returns the first
     result; the same `request_uuid` with a different move is `409`. Activating does not change the field: the bundle
-    `offers` array stays empty.'
+    `offers` array stays empty. Maker is not checker (1.31.0): activation by the user who created the offer or authored
+    any of its versions is refused `403` `ERR_FORBIDDEN` with the field error `body.to_status` / `maker_is_checker`;
+    the refusal is audited (`activate_refused`), nothing moves, and a different SUPERADMIN activates. An edit (a
+    new draft version) makes its author a maker too. Ending is not an activation and is not affected.'
   parameters:
   - $ref: '#/components/parameters/IdPath'
   - name: If-Match

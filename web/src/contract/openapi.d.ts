@@ -1763,7 +1763,7 @@ export interface paths {
          * @description The offer discounts and free goods the phone priced on memos (D-OWNER-PROMO-01), from the stable view `dw.v_memo_promotion` (V0214). Only EFFECTIVE rows count: the memo is active (not voided,
          *     not superseded by an edit, not data-voided) and the row itself is not voided. Scope from the token: the client never sends scope ids; without `node_id` the node is the caller's top reach
          *     node, and a `level`/`node_id` outside the caller's reach is 403 `ERR_OUT_OF_SCOPE`. `from` and `to` are business dates (Asia/Dhaka), both default to today, and `to` is at most 92 days after
-         *     `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping and leaves the others null. `offer_id` narrows to one offer. Money is integer
+         *     `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping and leaves the others null. `offer_id` narrows to one offer, and (1.31.0) narrows `flag_counts` to the effective memos that carry that offer (a memo flagged because NO offer was applied carries none, so `promo_not_applied` and `promo_incomplete` read 0 for one offer). Money is integer
          *     milli-taka, quantities are base units. `memo_count` of a group is the distinct memos in THAT group: a memo carrying two offers counts in both offer rows, while `totals.memo_count` counts every
          *     memo once, so the rows' `memo_count` may add up to more than the total. `discount_value_mtk` is the sum of the `offer` rows; `free_goods_qty_base` and `free_goods_value_mtk` sum the `free_goods`
          *     rows (the free units valued at list price, offset on the memo by their free line, so they are not a reduction of the net). `flag_counts` are the distinct effective memos in scope and range
@@ -2400,7 +2400,7 @@ export interface paths {
         put?: never;
         /**
          * Activate a draft or end an active offer (1.12.0).
-         * @description Allowed moves: draft -> active (SUPERADMIN only, as for prices), active -> inactive (SUPERADMIN, or ADMIN with the `w` grant on module `discounts`). Anything else is `409`. Activation needs a current version whose `valid_to` is not in the past (Asia/Dhaka business date), else `400`. The move is recorded with its reason in the append-only status trail and in the audit log. Idempotent by `request_uuid`: a repeat returns the first result; the same `request_uuid` with a different move is `409`. Activating does not change the field: the bundle `offers` array stays empty.
+         * @description Allowed moves: draft -> active (SUPERADMIN only, as for prices), active -> inactive (SUPERADMIN, or ADMIN with the `w` grant on module `discounts`). Anything else is `409`. Activation needs a current version whose `valid_to` is not in the past (Asia/Dhaka business date), else `400`. The move is recorded with its reason in the append-only status trail and in the audit log. Idempotent by `request_uuid`: a repeat returns the first result; the same `request_uuid` with a different move is `409`. Activating does not change the field: the bundle `offers` array stays empty. Maker is not checker (1.31.0): activation by the user who created the offer or authored any of its versions is refused `403` `ERR_FORBIDDEN` with the field error `body.to_status` / `maker_is_checker`; the refusal is audited (`activate_refused`), nothing moves, and a different SUPERADMIN activates. An edit (a new draft version) makes its author a maker too. Ending is not an activation and is not affected.
          */
         post: operations["setOfferStatus"];
         delete?: never;
@@ -9984,6 +9984,8 @@ export interface components {
              * @description UTC instant the offer last changed (1.12.0).
              */
             updated_at?: string;
+            /** @description True when the caller created this offer or authored any of its versions (an edit); such a caller may not activate it (maker is not checker, 1.31.0). Always sent by the server; per reader, never a statement about anyone else. */
+            made_by_you?: boolean;
             /** @description Pack size of every SKU the rule names (the reward SKU and `sku`-level qualifying products), so a client can show base-unit fields in field units (packets, boxes, dozens) without a second call (1.12.0). */
             sku_units?: components["schemas"]["OfferSkuUnit"][];
         };

@@ -338,7 +338,20 @@ class ContractConformanceTest {
                 body = { n, _, _ ->
                     n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("title_en", "QA offer renamed"); n.put("change_reason", "conformance check change")
                 }, capture = { _, b, x -> x["offer_row"] = b.path("version").asText() }),
-            "POST /v1/admin/offers/{}/status" to Fx(after = listOf("PATCH /v1/admin/offers/{}"), path = { _, x -> mapOf("id" to x.need("offer_id")) },
+            // Maker is not checker (contract 1.31.0): the offer above was created and edited by the callers who write, so the SUPERADMIN caller may not activate it. The activation therefore
+            // targets its own draft, made here by admin1001 (an ADMIN with the discounts grant), so the 200 answer is still exercised and the 403 maker refusal is validated on the other offer.
+            "POST /v1/admin/offers/{}/status" to Fx(after = listOf("PATCH /v1/admin/offers/{}"), path = { _, x -> mapOf("id" to x.need("offer_checked_id")) },
+                prepare = { client, x ->
+                    val admin = x.world.login(client, ApiWorld.Caller("admin1001", "web", null))
+                    val r = client.request("/v1/admin/offers") {
+                        method = HttpMethod.Post; contentType(ContentType.Application.Json); header("Authorization", "Bearer $admin"); header("X-App-Version", ApiWorld.APP_VERSION)
+                        setBody(
+                            """{"request_uuid":"${java.util.UUID.randomUUID()}","code":"QA-OFF-CHK-${java.util.UUID.randomUUID().toString().take(6)}","group_code":"QA","offer_type":"pct_discount","level":"line",
+                            "title_en":"QA offer to check","valid_from":"$FUTURE","valid_to":"${java.time.LocalDate.parse(FUTURE).plusDays(30)}","discount_bp":500,"qualifying":[],"scope":[],"stacking":"exclusive","change_reason":"conformance check checked offer"}""",
+                        )
+                    }
+                    x["offer_checked_id"] = ContractModel.json.readTree(r.bodyAsText()).path("id").asText()
+                },
                 body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("to_status", "active"); n.put("reason", "conformance check activation") }),
             // Loyalty portal (D-LOY-API-05): a programme draft is created, read, changed (row version as If-Match), enrolled into, activated by the SUPERADMIN; a gift is
             // added, read and changed (SUPERADMIN only). Every body is explicit: a generated one names tiers or members the closed schemas refuse.

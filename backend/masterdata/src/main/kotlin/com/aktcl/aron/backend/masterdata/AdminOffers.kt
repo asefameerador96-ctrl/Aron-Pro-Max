@@ -63,6 +63,8 @@ data class OfferOut(
     val reward_sku_id: Long?, val reward_qty_base: Int?, val qualifying: List<OfferQualOut>, val scope: List<OfferScopeOut>, val stacking: String,
     val status: String, val version: Int, val offer_version_id: Long, val version_no: Int, val change_reason: String?, val created_at: String,
     val updated_at: String, val sku_units: List<OfferSkuUnitOut>,
+    /** Contract 1.31.0: true when the caller created this offer or authored one of its versions, so it may not activate it (maker is not checker). */
+    val made_by_you: Boolean = false,
 )
 
 @Serializable
@@ -242,13 +244,29 @@ private fun versionOut(r: Row, e: Extras) = OfferVersionOut(
 )
 
 /** One offer shown with [versionId] (null = its current version). */
-private fun loadOffer(h: Handle, offerId: Long, versionId: Long? = null, vis: VisSql? = null, lock: Boolean = false): OfferOut? {
+private fun loadOffer(h: Handle, offerId: Long, versionId: Long? = null, vis: VisSql? = null, lock: Boolean = false, me: Long? = null): OfferOut? {
     val join = if (versionId == null) "v.id = o.current_version_id" else "v.id = :vid"
     val q = h.createQuery("$ROW_SELECT AND $join WHERE o.id = :o" + (vis?.let { " AND " + it.sql } ?: "") + if (lock) " FOR UPDATE OF o" else "").bind("o", offerId)
     if (versionId != null) q.bind("vid", versionId)
     val row = q.bindVis(vis).map { rs, _ -> rs.row() }.findOne().orElse(null) ?: return null
-    return offerOut(row, extras(h, listOf(row)))
+    return offerOut(row, extras(h, listOf(row))).let { if (me != null) markMine(h, me, it) else it }
 }
+
+/** The users who made an offer: its creator and the author of every version (a version is one edit). Maker is not checker: none of them may activate it. */
+private fun makersOf(h: Handle, offerId: Long): Set<Long> =
+    h.createQuery("SELECT created_by FROM app.offer WHERE id = :o AND created_by IS NOT NULL UNION SELECT created_by FROM app.offer_version WHERE offer_id = :o AND created_by IS NOT NULL")
+        .bind("o", offerId).mapTo(Long::class.java).set()
+
+/** Marks `made_by_you` on [offers] for [userId] (one query for the lot). */
+private fun markMine(h: Handle, userId: Long, offers: List<OfferOut>): List<OfferOut> {
+    if (offers.isEmpty()) return offers
+    val ids = h.createQuery(
+        "SELECT o.id FROM app.offer o WHERE o.id IN (<o>) AND (o.created_by = :u OR EXISTS (SELECT 1 FROM app.offer_version v WHERE v.offer_id = o.id AND v.created_by = :u))",
+    ).bindList("o", offers.map { it.id }).bind("u", userId).mapTo(Long::class.java).set()
+    return offers.map { if (it.id in ids) it.copy(made_by_you = true) else it }
+}
+
+private fun markMine(h: Handle, userId: Long, offer: OfferOut): OfferOut = markMine(h, userId, listOf(offer)).single()
 
 private fun listOffers(call: ApplicationCall, d: AdminOffersDeps): OfferPageOut {
     val p = call.offerPrincipal(write = false)
@@ -270,7 +288,7 @@ private fun listOffers(call: ApplicationCall, d: AdminOffersDeps): OfferPageOut 
         val rows = query.bindVis(vis).map { rs, _ -> rs.row() }.list()
         val page = rows.take(limit)
         val e = extras(h, page)
-        OfferPageOut(page.map { offerOut(it, e) }, if (rows.size > limit) page.last().id.toString() else null)
+        OfferPageOut(markMine(h, p.userId, page.map { offerOut(it, e) }), if (rows.size > limit) page.last().id.toString() else null)
     }
 }
 
@@ -278,7 +296,7 @@ private fun getOffer(call: ApplicationCall, d: AdminOffersDeps): OfferOut {
     val p = call.offerPrincipal(write = false)
     val id = call.pathId()
     return d.db.jdbi.withHandle<OfferOut, Exception> { h ->
-        loadOffer(h, id, vis = visSql(visibility(h, p, d, today(d)), "v")) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id in your reach")
+        loadOffer(h, id, vis = visSql(visibility(h, p, d, today(d)), "v"), me = p.userId) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id in your reach")
     }
 }
 
@@ -445,6 +463,10 @@ private fun rewardQualifies(h: Handle, rewardSku: Long, qualifying: List<Pair<St
     return qualifying.any { it in refs }
 }
 
+/** The field code of the maker-is-checker refusal of an activation (403 ERR_FORBIDDEN, pointer `body.to_status`), with its Bangla plus English message. */
+internal const val MAKER_IS_CHECKER = "maker_is_checker"
+private const val MAKER_IS_CHECKER_MSG = "The person who created or edited this programme cannot activate it: ask a different Super Admin. / যিনি এই কর্মসূচি তৈরি বা সম্পাদনা করেছেন তিনি এটি সক্রিয় করতে পারবেন না: অন্য একজন সুপার অ্যাডমিনকে বলুন।"
+
 private fun rewardNotQualifying(pointer: String): Nothing =
     throw ApiProblem(ProblemCode.ERR_VALIDATION, "invalid $pointer", errors = listOf(FieldError(pointer, REWARD_NOT_QUALIFYING, REWARD_NOT_QUALIFYING_MSG)))
 
@@ -533,7 +555,7 @@ private suspend fun createOffer(call: ApplicationCall, d: AdminOffersDeps): Pair
             lockRequest(h, uuid)
             priorRequest(h, uuid)?.let { prior ->
                 if (prior.fingerprint != fp || prior.versionNo != 1) throw conflict("request_uuid already used for a different call")
-                return@inTransaction firstResult(loadOffer(h, prior.offerId, prior.versionId)!!, "draft", prior.resultRow) to HttpStatusCode.Created
+                return@inTransaction firstResult(loadOffer(h, prior.offerId, prior.versionId, me = p.userId)!!, "draft", prior.resultRow) to HttpStatusCode.Created
             }
             if (uuidUsedByStatus(h, uuid)) throw conflict("request_uuid already used for a status change")
             if (h.createQuery("SELECT 1 FROM app.offer WHERE code = :c").bind("c", code).mapTo(Int::class.java).findOne().isPresent)
@@ -545,7 +567,7 @@ private suspend fun createOffer(call: ApplicationCall, d: AdminOffersDeps): Pair
             h.createUpdate("UPDATE app.offer SET current_version_id = :v WHERE id = :o").bind("v", vid).bind("o", id).execute()
             val after = JsonObject(specJson(spec) + mapOf("code" to JsonPrimitive(code), "group_code" to JsonPrimitive(group), "status" to JsonPrimitive("draft"), "version_no" to JsonPrimitive(1), "request_uuid" to JsonPrimitive(uuid.toString())))
             AuditWriter.write(h, p, "offer", id.toString(), "create", null, after, reason, call.requestId)
-            loadOffer(h, id)!! to HttpStatusCode.Created
+            loadOffer(h, id, me = p.userId)!! to HttpStatusCode.Created
         }
     }
 }
@@ -566,7 +588,7 @@ private suspend fun updateOffer(call: ApplicationCall, d: AdminOffersDeps): Offe
             lockRequest(h, uuid)
             priorRequest(h, uuid)?.let { prior ->
                 if (prior.fingerprint != fp || prior.offerId != id) throw conflict("request_uuid already used for a different call")
-                return@inTransaction firstResult(loadOffer(h, prior.offerId, prior.versionId)!!, "draft", prior.resultRow)
+                return@inTransaction firstResult(loadOffer(h, prior.offerId, prior.versionId, me = p.userId)!!, "draft", prior.resultRow)
             }
             if (uuidUsedByStatus(h, uuid)) throw conflict("request_uuid already used for a status change")
             val cur = loadOffer(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id")
@@ -584,7 +606,7 @@ private suspend fun updateOffer(call: ApplicationCall, d: AdminOffersDeps): Offe
                 JsonObject(specJson(before) + mapOf("version_no" to JsonPrimitive(cur.version_no))),
                 JsonObject(specJson(spec) + mapOf("version_no" to JsonPrimitive(no), "request_uuid" to JsonPrimitive(uuid.toString()))), reason, call.requestId,
             )
-            loadOffer(h, id)!!
+            loadOffer(h, id, me = p.userId)!!
         }
     }
 }
@@ -600,13 +622,15 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
     val ifMatchGiven: Int? = call.request.headers["If-Match"]?.let { call.ifMatch() }
     // Activation is the owner's decision (brief s8 Q3, as for prices): SUPERADMIN only. Ending is a write like any other.
     if (to == "active" && p.role != Role.SUPERADMIN) throw forbidden("only a SUPERADMIN activates a discount programme")
-    return mapDb {
+    var refused: ApiProblem? = null
+    val out = mapDb {
+        refused = null
         d.db.jdbi.inTransaction<OfferOut, Exception> { h ->
             lockRequest(h, uuid)
             h.createQuery("SELECT offer_id, to_status, reason, result_row_version FROM app.offer_status_change WHERE request_uuid = :u").bind("u", uuid)
                 .map { rs, _ -> arrayOf<Any?>(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4) as Int?) }.findOne().orElse(null)?.let { r ->
                     if (r[0] != id || r[1] != to || r[2] != reason) throw conflict("request_uuid already used for a different call")
-                    return@inTransaction firstResult(loadOffer(h, id)!!, to, r[3] as Int?)
+                    return@inTransaction firstResult(loadOffer(h, id, me = p.userId)!!, to, r[3] as Int?)
                 }
             if (uuidUsedByVersion(h, uuid)) throw conflict("request_uuid already used for a create or an update")
             val cur = loadOffer(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id")
@@ -614,6 +638,17 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
             ifMatchGiven?.let { if (it != cur.version) preconditionFailed(cur.version) }
             val allowed = (cur.status == "draft" && to == "active") || (cur.status == "active" && to == "inactive")
             if (!allowed) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "a ${cur.status} programme cannot move to $to (allowed: draft to active, active to inactive)")
+            // Maker is not checker (S-PROMO-APPROVAL, D-PROMO-APPROVAL-01): the user who created the offer or authored any of its versions (an edit) may not activate it.
+            // Judged on the server from the rows, after the replay and state checks. The refusal is audited (committed on its own: nothing else changes) and answered 403 below.
+            val makers = if (to == "active") makersOf(h, id) else emptySet()
+            if (to == "active" && p.userId in makers) {
+                AuditWriter.write(
+                    h, p, "offer", id.toString(), "activate_refused", auditObj("status" to cur.status),
+                    auditObj("status" to cur.status, "refused" to MAKER_IS_CHECKER, "request_uuid" to uuid.toString(), "makers" to JsonArray(makers.sorted().map { JsonPrimitive(it) })), reason, call.requestId,
+                )
+                refused = ApiProblem(ProblemCode.ERR_FORBIDDEN, "the user who created or edited this programme cannot activate it", errors = listOf(FieldError("body.to_status", MAKER_IS_CHECKER, MAKER_IS_CHECKER_MSG)))
+                return@inTransaction cur
+            }
             // a free_qty version stored before the v1 same-SKU rule (a draft with a cross-SKU reward) cannot be activated: it would never apply
             if (to == "active" && cur.offer_type == "free_qty" && cur.reward_sku_id != null && !rewardQualifies(h, cur.reward_sku_id, cur.qualifying.map { it.product_level to it.product_id }))
                 rewardNotQualifying("reward_sku_id")
@@ -624,9 +659,13 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
             h.createUpdate("UPDATE app.offer SET status = :t, updated_by = :by WHERE id = :o").bind("t", to).bind("by", p.userId).bind("o", id).execute()
             AuditWriter.write(
                 h, p, "offer", id.toString(), if (to == "active") "activate" else "end",
-                auditObj("status" to cur.status), auditObj("status" to to, "request_uuid" to uuid.toString()), reason, call.requestId,
+                auditObj("status" to cur.status), auditObj("status" to to, "request_uuid" to uuid.toString()) .let { a ->
+                    if (to == "active") JsonObject(a + mapOf("checker" to JsonPrimitive(p.userId), "makers" to JsonArray(makers.sorted().map { JsonPrimitive(it) }))) else a
+                }, reason, call.requestId,
             )
-            loadOffer(h, id)!!
+            loadOffer(h, id, me = p.userId)!!
         }
     }
+    refused?.let { throw it }
+    return out
 }

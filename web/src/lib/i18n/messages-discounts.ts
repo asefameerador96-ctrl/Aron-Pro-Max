@@ -142,6 +142,8 @@ const pairs = {
   "disc.status.cancel": ["Cancel", "বাতিল"],
   "disc.status.past": ["The end date is in the past, so it cannot be activated. Edit the draft first.", "শেষ তারিখ অতীতে, তাই সক্রিয় করা যাবে না। আগে খসড়া সম্পাদনা করুন।"],
   "disc.status.super_only": ["Only a Super Admin can activate a draft.", "শুধু সুপার অ্যাডমিন খসড়া সক্রিয় করতে পারেন।"],
+  "disc.status.maker_checker": ["You created or edited this programme, so you cannot activate it. Ask a different Super Admin to check and activate it.", "আপনি এই কর্মসূচি তৈরি বা সম্পাদনা করেছেন, তাই আপনি এটি সক্রিয় করতে পারবেন না। অন্য একজন সুপার অ্যাডমিনকে যাচাই করে সক্রিয় করতে বলুন।"],
+  "disc.status.maker_refused": ["The server refused the activation: the person who created or edited a programme cannot activate it. A different Super Admin must do it.", "সার্ভার সক্রিয়করণ প্রত্যাখ্যান করেছে: যিনি কর্মসূচি তৈরি বা সম্পাদনা করেছেন তিনি এটি সক্রিয় করতে পারবেন না। অন্য একজন সুপার অ্যাডমিনকে করতে হবে।"],
   "disc.status.done_active": ["The programme is active.", "কর্মসূচি সক্রিয় হয়েছে।"],
   "disc.status.done_inactive": ["The programme has ended.", "কর্মসূচি শেষ হয়েছে।"],
   "disc.status.field_note": ["Activation is final: an active programme cannot be changed. To change it, end it and create a new one. The apps get an active programme with their next bundle.", "সক্রিয়করণ চূড়ান্ত: সক্রিয় কর্মসূচি বদলানো যায় না। বদলাতে হলে এটি শেষ করে নতুন একটি তৈরি করুন। অ্যাপ পরের বান্ডেলে সক্রিয় কর্মসূচি পায়।"],

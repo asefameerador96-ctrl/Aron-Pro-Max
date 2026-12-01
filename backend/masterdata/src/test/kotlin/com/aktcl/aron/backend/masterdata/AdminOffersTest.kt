@@ -70,7 +70,7 @@ class AdminOffersTest {
     fun setUp() {
         env = SeededAdminDb()
         listOf("nat3001" to "NATIONAL", "brand3001" to "BRAND", "brand3002" to "BRAND", "wm3001" to "WM", "dmo3001" to "DMO", "tso3001" to "TSO", "tso3002" to "TSO", "tso3003" to "TSO",
-            "amo3001" to "AMO", "support3001" to "SUPPORT", "analyst3001" to "ANALYST", "admin3001" to "ADMIN", "admin3002" to "ADMIN", "admin3003" to "ADMIN").forEach { (u, r) ->
+            "amo3001" to "AMO", "support3001" to "SUPPORT", "analyst3001" to "ANALYST", "admin3001" to "ADMIN", "admin3002" to "ADMIN", "admin3003" to "ADMIN", "superadmin3001" to "SUPERADMIN", "superadmin3002" to "SUPERADMIN").forEach { (u, r) ->
             sql("INSERT INTO app.app_user (username, full_name, role, locale, pilot, must_change_password) VALUES ('$u', '$u', '$r', 'en', true, false)")
         }
         ids = env.fresh.db.jdbi.withHandle<Map<String, Long>, Exception> { h -> h.createQuery("SELECT username, id FROM app.app_user").map { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap() }
@@ -135,6 +135,9 @@ class AdminOffersTest {
     }
 
     private val super1 get() = tok("superadmin1001", Role.SUPERADMIN)
+    /** A second SUPERADMIN: the checker of every activation here (super1 makes the offers; maker is not checker). */
+    private val super2 get() = tok("superadmin3001", Role.SUPERADMIN)
+    private val super3 get() = tok("superadmin3002", Role.SUPERADMIN)
     private val adminW get() = tok("admin3001", Role.ADMIN, mapOf("discounts" to "w"))
     private val adminR get() = tok("admin3002", Role.ADMIN, mapOf("discounts" to "r"))
     private val adminNone get() = tok("admin3003", Role.ADMIN, mapOf("prices" to "w", "targets" to "w"))
@@ -239,7 +242,7 @@ class AdminOffersTest {
         )
         sql("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) SELECT id, 'sku', ${fx["s1"]} FROM app.offer_version WHERE offer_id = $oid")
         sql("UPDATE app.offer SET current_version_id = (SELECT id FROM app.offer_version WHERE offer_id = $oid) WHERE id = $oid")
-        call(HttpMethod.Post, "/v1/admin/offers/$oid/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""")
+        call(HttpMethod.Post, "/v1/admin/offers/$oid/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""")
             .expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "reward_sku_id")
         assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $oid"))
     }
@@ -307,10 +310,10 @@ class AdminOffersTest {
         assertEquals(first.headers["ETag"], late.headers["ETag"])
         // A request_uuid that made a status move cannot be reused for a create, and the reverse.
         val moved = createId(createBody()); val statusUuid = uuid()
-        call(HttpMethod.Post, "/v1/admin/offers/$moved/status", super1, """{"request_uuid":"$statusUuid","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.OK)
+        call(HttpMethod.Post, "/v1/admin/offers/$moved/status", super2, """{"request_uuid":"$statusUuid","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.OK)
         create(super1, createBody(code(), statusUuid)).expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
         val other = createId(createBody())
-        call(HttpMethod.Post, "/v1/admin/offers/$other/status", super1, """{"request_uuid":"$request","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
+        call(HttpMethod.Post, "/v1/admin/offers/$other/status", super2, """{"request_uuid":"$request","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
         assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $other"))
         // The same for an update: a PATCH with the uuid of a status move is a conflict and writes no version.
         val draft2 = createId(createBody()); val versionsBefore = count("SELECT count(*) FROM app.offer_version WHERE offer_id = $draft2")
@@ -376,7 +379,7 @@ class AdminOffersTest {
 
     // ------------------------------------------------------------------------------------------------ setOfferStatus
 
-    private suspend fun ApplicationTestBuilder.activate(id: Long, token: String = super1, request: String = uuid()) =
+    private suspend fun ApplicationTestBuilder.activate(id: Long, token: String = super2, request: String = uuid()) =
         call(HttpMethod.Post, "/v1/admin/offers/$id/status", token, """{"request_uuid":"$request","to_status":"active","reason":"$why"}""")
 
     @Test
@@ -385,53 +388,53 @@ class AdminOffersTest {
         activate(id, adminW).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN")
         // If-Match on the status call is optional; a stale one is 412 and moves nothing, the current one passes.
         val row = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""", row + 3).expect(HttpStatusCode.PreconditionFailed, "ERR_PRECONDITION_FAILED")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""", row + 3).expect(HttpStatusCode.PreconditionFailed, "ERR_PRECONDITION_FAILED")
         assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $id"))
         // The matching ETag passes: the move is made and the answer carries the new ETag (the row version after the move).
         val tmp = createId(createBody()); val tmpRow = scalar("SELECT version FROM app.offer WHERE id = $tmp").toInt()
-        val ok = call(HttpMethod.Post, "/v1/admin/offers/$tmp/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""", tmpRow)
+        val ok = call(HttpMethod.Post, "/v1/admin/offers/$tmp/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""", tmpRow)
         ok.expect(HttpStatusCode.OK)
         assertEquals("active", ok.obj().getValue("status").jsonPrimitive.content)
         assertEquals("\"${tmpRow + 1}\"", ok.headers["ETag"], "the new ETag")
         val request = uuid()
-        val r = activate(id, super1, request); r.expect(HttpStatusCode.OK)
+        val r = activate(id, super2, request); r.expect(HttpStatusCode.OK)
         val firstRow = r.obj().getValue("version")
         assertEquals("active", r.obj().getValue("status").jsonPrimitive.content)
         assertEquals("t", scalar("SELECT is_effective FROM dw.v_offer WHERE offer_id = $id"))
         assertEquals(1, count("SELECT count(*) FROM app.offer_status_change WHERE offer_id = $id AND from_status = 'draft' AND to_status = 'active' AND request_uuid = '$request' AND reason = '$why'"))
         assertEquals(1, count("SELECT count(*) FROM app.audit_log WHERE entity = 'offer' AND entity_id = '$id' AND action = 'activate'"))
         // Replay: the same answer, no second row. The same uuid for another move is a conflict.
-        activate(id, super1, request).expect(HttpStatusCode.OK)
+        activate(id, super2, request).expect(HttpStatusCode.OK)
         assertEquals(1, count("SELECT count(*) FROM app.offer_status_change WHERE offer_id = $id"))
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, """{"request_uuid":"$request","to_status":"inactive","reason":"$why"}""").expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"request_uuid":"$request","to_status":"inactive","reason":"$why"}""").expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
         // Activating again is a state conflict; ending is allowed to an ADMIN with the w grant, and a read-only ADMIN is refused.
-        activate(id, super1).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
+        activate(id, super2).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
         val end = """{"request_uuid":"${uuid()}","to_status":"inactive","reason":"Campaign finished early"}"""
         call(HttpMethod.Post, "/v1/admin/offers/$id/status", adminR, end).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN")
         call(HttpMethod.Post, "/v1/admin/offers/$id/status", adminW, end).expect(HttpStatusCode.OK)
         assertEquals("inactive", scalar("SELECT status FROM app.offer WHERE id = $id"))
         assertEquals("f", scalar("SELECT is_effective FROM dw.v_offer WHERE offer_id = $id"))
         // The activation replayed after the offer ended still answers the first result: active, at the first ETag.
-        val replayed = activate(id, super1, request); replayed.expect(HttpStatusCode.OK)
+        val replayed = activate(id, super2, request); replayed.expect(HttpStatusCode.OK)
         assertEquals("active", replayed.obj().getValue("status").jsonPrimitive.content)
         assertEquals(firstRow, replayed.obj().getValue("version"))
         // An ended offer cannot move again; a draft cannot be ended; nothing moves back to draft.
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, end.replace(Regex("\"request_uuid\":\"[^\"]+\""), "\"request_uuid\":\"${uuid()}\"")).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, end.replace(Regex("\"request_uuid\":\"[^\"]+\""), "\"request_uuid\":\"${uuid()}\"")).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
         activate(id).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
         val draft = createId(createBody())
-        call(HttpMethod.Post, "/v1/admin/offers/$draft/status", super1, end.replace(Regex("\"request_uuid\":\"[^\"]+\""), "\"request_uuid\":\"${uuid()}\"")).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
-        call(HttpMethod.Post, "/v1/admin/offers/$draft/status", super1, """{"request_uuid":"${uuid()}","to_status":"draft","reason":"$why"}""").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.to_status")
+        call(HttpMethod.Post, "/v1/admin/offers/$draft/status", super2, end.replace(Regex("\"request_uuid\":\"[^\"]+\""), "\"request_uuid\":\"${uuid()}\"")).expect(HttpStatusCode.Conflict, "ERR_REQUEST_STATE")
+        call(HttpMethod.Post, "/v1/admin/offers/$draft/status", super2, """{"request_uuid":"${uuid()}","to_status":"draft","reason":"$why"}""").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.to_status")
     }
 
     @Test
     fun statusRefusalsBadBodyUnknownOfferAndAnOfferWhoseWindowHasPassed() = app {
         val id = createId(createBody())
         fun body(extra: String) = """{"request_uuid":"${uuid()}",$extra}"""
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, body(""""to_status":"active","reason":"short"""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reason")
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, body(""""to_status":"active"""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reason")
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, """{"to_status":"active","reason":"$why"}""").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.request_uuid")
-        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, body(""""to_status":"active","reason":"$why","x":1""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.x")
-        call(HttpMethod.Post, "/v1/admin/offers/999999/status", super1, body(""""to_status":"active","reason":"$why"""")).expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, body(""""to_status":"active","reason":"short"""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reason")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, body(""""to_status":"active"""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reason")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"to_status":"active","reason":"$why"}""").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.request_uuid")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, body(""""to_status":"active","reason":"$why","x":1""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.x")
+        call(HttpMethod.Post, "/v1/admin/offers/999999/status", super2, body(""""to_status":"active","reason":"$why"""")).expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
         val old = createId(createBody(validFrom = longAgo, validTo = past))
         activate(old).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "valid_to")
         assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $old"))
@@ -551,5 +554,57 @@ class AdminOffersTest {
         assertEquals(0, count("SELECT count(*) FROM app.memo WHERE offer_discount_mtk <> 0"))
         assertEquals(0, count("SELECT count(*) FROM app.memo_discount"))
         assertEquals(0, count("SELECT count(*) FROM app.sku_price WHERE created_at > now() - interval '1 hour' AND publish_batch_uuid IS NOT NULL"))
+    }
+
+    // ------------------------------------------------------------------------------------------------ maker is not checker (S-PROMO-APPROVAL, contract 1.31.0)
+
+    private suspend fun ApplicationTestBuilder.mine(id: Long, token: String): Boolean =
+        call(HttpMethod.Get, "/v1/admin/offers/$id", token).also { it.expect(HttpStatusCode.OK) }.obj().getValue("made_by_you").jsonPrimitive.content.toBoolean()
+
+    @Test
+    fun theCreatorCannotActivateItsOwnProgrammeAndAnotherSuperAdminCan() = app {
+        val id = createId(createBody())   // made by superadmin1001
+        assertEquals(true, mine(id, super1)); assertEquals(false, mine(id, super2)); assertEquals(false, mine(id, tok("nat3001", Role.NATIONAL)), "a reader who made nothing")
+        val request = uuid()
+        val refused = activate(id, super1, request)
+        refused.expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN", "body.to_status")
+        val err = refused.obj().getValue("errors").jsonArray.first().jsonObject
+        assertEquals("maker_is_checker", err.getValue("code").jsonPrimitive.content)
+        assertTrue(err.getValue("message").jsonPrimitive.content.contains("সক্রিয়"), "the message carries the Bangla text")
+        // nothing moved; the refusal is in the audit trail with the actor; a retry is refused again
+        assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $id"))
+        assertEquals(0, count("SELECT count(*) FROM app.offer_status_change WHERE offer_id = $id"))
+        assertEquals(1, count("SELECT count(*) FROM app.audit_log WHERE entity = 'offer' AND entity_id = '$id' AND action = 'activate_refused' AND actor_user_id = ${ids.getValue("superadmin1001")}"))
+        activate(id, super1, request).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN", "body.to_status")
+        activate(id, super2, request).expect(HttpStatusCode.OK)
+        assertEquals("active", scalar("SELECT status FROM app.offer WHERE id = $id"))
+        assertEquals(1, count("SELECT count(*) FROM app.audit_log WHERE entity = 'offer' AND entity_id = '$id' AND action = 'activate' AND actor_user_id = ${ids.getValue("superadmin3001")} AND after ->> 'checker' = '${ids.getValue("superadmin3001")}'"))
+        // ending is not an activation: the maker may end its own active programme
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super1, """{"request_uuid":"${uuid()}","to_status":"inactive","reason":"Campaign finished early"}""").expect(HttpStatusCode.OK)
+    }
+
+    @Test
+    fun anEditResetsWhoMayActivateSoTheEditorBecomesAMakerToo() = app {
+        val id = createId(createBody())   // superadmin1001 made it
+        assertEquals(false, mine(id, super2))
+        val etag = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", super2, """{"request_uuid":"${uuid()}","discount_bp":650,"change_reason":"Committee raised the rate"}""", etag).expect(HttpStatusCode.OK)
+        // the editor (super2) is a maker from now on, the creator still is; the activation power super2 had before the edit is gone
+        assertEquals(true, mine(id, super2)); assertEquals(true, mine(id, super1)); assertEquals(false, mine(id, super3))
+        activate(id, super2).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN", "body.to_status")
+        activate(id, super1).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN", "body.to_status")
+        assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $id"))
+        // an ADMIN stays refused by role; a third SUPERADMIN who neither created nor edited it activates it
+        activate(id, adminW).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN")
+        activate(id, super3).expect(HttpStatusCode.OK)
+        assertEquals(2, count("SELECT count(*) FROM app.audit_log WHERE entity = 'offer' AND entity_id = '$id' AND action = 'activate_refused'"))
+        // an ADMIN's edit makes the ADMIN a maker; made_by_you is per reader and never true for a reader who made nothing
+        val other = createId(createBody())
+        val etag2 = scalar("SELECT version FROM app.offer WHERE id = $other").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$other", adminW, """{"request_uuid":"${uuid()}","discount_bp":700,"change_reason":"Committee raised the rate"}""", etag2).expect(HttpStatusCode.OK)
+        assertEquals(true, mine(other, adminW)); assertEquals(false, mine(other, adminR)); assertEquals(false, mine(other, super3))
+        val listed = call(HttpMethod.Get, "/v1/admin/offers?limit=500", adminW).obj().getValue("items").jsonArray.associate { it.jsonObject.getValue("id").jsonPrimitive.content.toLong() to it.jsonObject.getValue("made_by_you").jsonPrimitive.content.toBoolean() }
+        assertEquals(true, listed[other]); assertEquals(false, listed[id])
+        call(HttpMethod.Post, "/v1/admin/offers/999999/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
     }
 }

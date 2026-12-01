@@ -93,7 +93,7 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
           </ul>
         )}
       </Card>
-      {canWrite ? <OfferStatusPanel offerId={offer.id} moves={moves} pastEnd={activationBlocked(offer.valid_to, today)} superOnlyNote={offer.status === "draft" && moves.length === 0} /> : null}
+      {canWrite ? <OfferStatusPanel offerId={offer.id} moves={moves} pastEnd={activationBlocked(offer.valid_to, today)} superOnlyNote={offer.status === "draft" && moves.length === 0} madeByYou={offer.made_by_you === true} /> : null}
       <Card title={t(locale, "disc.detail.versions")} testId="offer-versions" data>
         {!versions.ok ? <p role="alert" className="text-body text-secondary" data-testid="versions-failed">{t(locale, "disc.detail.versions_failed")}</p> : versions.data.items.length === 0 ? <p className="text-body text-secondary">{t(locale, "disc.detail.versions_empty")}</p> : (
           <ol className="space-y-3">
