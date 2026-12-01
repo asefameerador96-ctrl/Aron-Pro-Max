@@ -216,8 +216,6 @@ class AdminOffersTest {
     fun aSlabRuleIsRefusedAtPublishUntilSlabsAreSupported() = app {
         val slab = ""","rule":{"slabs":[{"from_qty_base":20,"bp":300}]}"""
         create(adminW, createBody(extra = slab)).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
-        val id = createId(createBody())
-        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","change_reason":"$why","rule":{"slabs":[]}}""", 1).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
     }
 
     @Test

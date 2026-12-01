@@ -29,6 +29,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * S-PROMO1 slice 2 (D-OWNER-PROMO-01, money T1): the server re-check of the promotions a memo claims. A claimed promotion that the shared `Promotions.apply`
@@ -270,6 +271,8 @@ class PromoRecheckTest {
             val d = java.time.LocalDate.parse(day)
             PromoOffers.activeFor(h, d, d.plusDays(14), listOf(routeId)).map { it.code }
         }
-        assertEquals(listOf("PROMO-PCT", "PROMO-FREE").sorted(), codes.sorted())
+        // other tests of this class add their own live offers, so: the two basic ones are served, none of the ended, past, later or draft ones is
+        assertTrue(codes.containsAll(listOf("PROMO-PCT", "PROMO-FREE")), codes.toString())
+        assertTrue(codes.none { it in setOf("PROMO-ENDED", "PROMO-PAST", "PROMO-LATER", "PROMO-DRAFT") }, codes.toString())
     }
 }
