@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -30,7 +29,7 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class KpiAbsenceAndDetailTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val calendar = """"calendar":{"month":"2026-11","working_days":30,"elapsed_working_days_before_today":10,"remaining_working_days_after_today":20,"today_is_working":true,"last_month_working_days":26,"through_date":"2026-11-17","as_of":"x"}"""
     private fun brand(id: Int, vt: Long, va: Long, mt: Long, ma: Long, today: String = "null") =
@@ -126,6 +125,34 @@ class KpiAbsenceAndDetailTest {
         assertEquals(0, compose.onAllNodesWithTag(KpiTags.detail("not_sent")).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodesWithTag(KpiTags.SUMMARY).fetchSemanticsNodes().size) // the list is replaced by the detail
         compose.onNodeWithTag(KpiTags.DETAIL_BACK).performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(KpiTags.SUMMARY).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithTag(KpiTags.DETAIL).fetchSemanticsNodes().size)
+    }
+
+    private fun systemBack() { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; compose.waitForIdle() }
+
+    @Test fun systemBackFromABrandDetailReturnsToTheBrandListInsteadOfLeavingTheScreen() {
+        var hostBacks = 0
+        show { loc ->
+            // the host's own handler (leave the screen) is registered first, as the app's navigation does; the detail's handler must win while a detail is open
+            androidx.activity.compose.BackHandler { hostBacks++ }
+            BrandKpiScreen(build(), KpiKind.VOLUME, loc)
+        }
+        compose.onNodeWithTag(KpiTags.brand(1)).performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(KpiTags.DETAIL).assertIsDisplayed()
+        systemBack()
+        compose.onNodeWithTag(KpiTags.SUMMARY).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithTag(KpiTags.DETAIL).fetchSemanticsNodes().size)
+        assertEquals("Back from the detail must not reach the host", 0, hostBacks)
+        // on the list Back is the host's again
+        systemBack()
+        assertEquals(1, hostBacks)
+    }
+
+    @Test fun systemBackOnADetailOpenedFromTheDashboardSeeAllLinkAlsoReturnsToTheList() {
+        show { BrandKpiScreen(build(), KpiKind.MEMO, it, initialBrandId = 2) }
+        compose.onNodeWithTag(KpiTags.DETAIL).assertIsDisplayed()
+        systemBack()
         compose.onNodeWithTag(KpiTags.SUMMARY).assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithTag(KpiTags.DETAIL).fetchSemanticsNodes().size)
     }

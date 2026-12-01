@@ -541,7 +541,7 @@ class BundleService(
         val figures = if (srRoutes.isEmpty()) emptyMap() else SrMemoFigures.forRoutes(h, srRoutes, YearMonth.from(date).atDay(1), through)
         val dim = if (srRoutes.isEmpty()) null else SrMemoFigures.dim(h)
         val sr = SrTargets.load(h, plans.associate { it.routeId to it.zoneId }, date, now, null, through, figures)   // config = null: the global weekend is read from the database INSIDE the snapshot, never through the process-wide config cache (C3)
-        val kpi = SrKpi.load(h, srRoutes, date, through, figures, dim!!)
+        val kpi = SrKpiAbsence.addTo(h, SrKpi.load(h, srRoutes, date, through, figures, dim!!), plans.associate { it.routeId to it.zoneId }, srs.mapValues { it.value.first }, date, through, now)   // contract 1.33.0: absent_days, absent_limit_days
         val campaigns = SrCampaigns.load(h, outletIdsByRoute, date, through)
         val starDropped = HashSet<Long>()
         val star = SrStar.load(h, plans.mapNotNull { r -> sr[r.routeId]?.let { snap -> r.routeId to SrStar.RouteInfo(routeNames.getValue(r.routeId), srs[r.routeId]?.second, srs[r.routeId]?.first, snap.calendar) } }.toMap(), date, through, figures, dim, starDropped)
