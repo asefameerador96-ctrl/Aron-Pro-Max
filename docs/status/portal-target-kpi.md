@@ -14,6 +14,8 @@ Built (web, plus the one server read):
 - Server: `backend/analytics/.../DashboardKpi.kt` sums the SR bundle's `SrKpi.load` over the routes of the node; scope from the token (`resolveScopedNode`); BRAND cut to the token's `brands`.
 - Tests: `tests/targets-view.test.tsx`, `tests/kpi-view.test.tsx`, `tests/offers-server-codes.test.ts`, `e2e/targets.spec.ts`; backend `DashboardKpiTest`, `TargetKpiLevelsScopeTest` (one scope case per portal level on the real routes), rows in `AuthzAuditTest`, `PortalLevelsTest`, `scope-cases.txt`.
 
+Promotion report (branch `lane/portal-promo-report`, on integration 287f28f4f1): `/promotions` in the dashboards group, from the lead's brief: range (max 92 days), group by programme/day/route, programme filter, totals, the three flag counts linking into `/flagged-memos?flag=`, level/node drill, cursor paging, en+bn, mock + unit + e2e (`tests/promotions-view.test.tsx`, `e2e/promotions.spec.ts`). Web only; no server or contract change.
+
 Open items:
 1. Promotion REPORT page: no endpoint yet (S-PROMO1 plans it, contract 1.28.0 after its round). Build the page when the lead sends the shape.
 2. KPI read cost: a national read runs `SrKpi.load` for every route and sums in the JVM. Measure at the pilot; then SQL-side aggregation or a cache (docs/28, "KPI dashboard read"). No fleet claim is made.

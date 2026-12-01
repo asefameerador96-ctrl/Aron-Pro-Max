@@ -163,6 +163,52 @@ function kpiAnswer(x: DashCtx): boolean {
   }), true;
 }
 
+/** GET /v1/dashboards/promotions (getPromotionReport, contract 1.30.0): the promotions applied on memos of a node inside the caller's reach, 403 outside it (lane portal-promo-report). */
+function promotionsAnswer(x: DashCtx): boolean {
+  const { user, send, problem, url } = x;
+  const q = url.searchParams;
+  const level = q.get("level");
+  const nodeId = Number(q.get("node_id") ?? 0);
+  const brandUser = user.role === "BRAND";
+  const day = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+  const from = q.get("from") ?? today, to = q.get("to") ?? today;
+  const span = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  if (span < 0 || span > 92) return send(400, problem(400, "ERR_VALIDATION")), true;
+  const reach = scopeZones(user.role, new URLSearchParams());
+  const inNode = (z: (typeof ZONES)[number]) => level === "wing" ? wingOfTerr(z.territory) === nodeId : level === "division" ? TERRS.find((t) => t.id === z.territory)!.division === nodeId : level === "territory" ? z.territory === nodeId : level === "zone" ? z.id === nodeId : true;
+  const home = !level || level === "national"
+    ? (user.role === "TSO" ? { type: "territory", id: 1 } : user.role === "DMO" ? { type: "division", id: 1 } : user.role === "WM" ? { type: "wing", id: 1 } : { type: "national", id: 0 })
+    : { type: level, id: nodeId };
+  const zs = reach.filter((z) => home.type === "national" ? true : home.type === "wing" ? wingOfTerr(z.territory) === home.id : home.type === "division" ? TERRS.find((t) => t.id === z.territory)!.division === home.id : home.type === "territory" ? z.territory === home.id : z.id === home.id);
+  if (level && level !== "national" && reach.filter(inNode).length === 0) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
+  const share = zs.reduce((s, z) => s + z.weight, 0) / TOTAL_W * (brandUser ? 0.4 : 1);
+  const figs = (k: number, w = 1) => {
+    const memos = Math.round(40 * k * w * share) + 1;
+    const rows = memos * 2;
+    return { memo_count: memos, applied_rows: rows, discount_value_mtk: memos * 12_500, free_goods_qty_base: memos * 4, free_goods_value_mtk: memos * 6_000 };
+  };
+  const offerFilter = q.get("offer_id") ? Number(q.get("offer_id")) : null;
+  const offers = [{ id: 11, code: "PCT-5", en: "Five percent off", bn: "পাঁচ শতাংশ ছাড়" }, { id: 12, code: "BUY20GET2", en: "Buy 20 get 2", bn: "২০টি কিনলে ২টি ফ্রি" }, { id: 13, code: "PER-UNIT", en: "Tk 1 off per stick", bn: "প্রতি শলাকায় ১ টাকা ছাড়" }].filter((o) => offerFilter === null || o.id === offerFilter);
+  const group = q.get("group_by") ?? "offer";
+  const all = group === "day"
+    ? Array.from({ length: span + 1 }, (_, i) => ({ offer_id: null, offer_code: null, offer_title_en: null, offer_title_bn: null, day: day(from, i), route_id: null, figures: figs(1 + (i % 3), offers.length / 3) }))
+    : group === "route"
+      ? zs.slice(0, 12).map((z, i) => ({ offer_id: null, offer_code: null, offer_title_en: null, offer_title_bn: null, day: null, route_id: z.id * 10 + 1, figures: figs(1 + (i % 4), 0.3 * offers.length) }))
+      : offers.map((o, i) => ({ offer_id: o.id, offer_code: o.code, offer_title_en: o.en, offer_title_bn: o.bn, day: null, route_id: null, figures: figs(3 - i, 1) }));
+  const limit = Math.min(Number(q.get("limit") ?? 50), 200);
+  const offset = q.get("cursor") ? Number(Buffer.from(q.get("cursor")!, "base64url").toString("utf8")) || 0 : 0;
+  const items = all.slice(offset, offset + limit);
+  const next = offset + limit < all.length ? Buffer.from(String(offset + limit)).toString("base64url") : null;
+  const total = offers.reduce((a, _o, i) => { const f = figs(3 - i, 1); return { memo_count: a.memo_count + f.memo_count, applied_rows: a.applied_rows + f.applied_rows, discount_value_mtk: a.discount_value_mtk + f.discount_value_mtk, free_goods_qty_base: a.free_goods_qty_base + f.free_goods_qty_base, free_goods_value_mtk: a.free_goods_value_mtk + f.free_goods_value_mtk }; }, { memo_count: 0, applied_rows: 0, discount_value_mtk: 0, free_goods_qty_base: 0, free_goods_value_mtk: 0 });
+  const name = home.type === "national" ? "National" : home.type === "wing" ? WINGS[home.id - 1] : home.type === "division" ? DIVS[home.id - 1]![0] : home.type === "territory" ? `Territory ${home.id}` : `Zone ${home.id}`;
+  return send(200, {
+    as_of: new Date().toISOString(), from, to, group_by: group, node: { type: home.type, id: home.id, code: null, name }, totals: total,
+    flag_counts: brandUser ? null : { promo_mismatch: Math.round(5 * share) + 1, promo_not_applied: Math.round(3 * share) + 1, promo_incomplete: Math.round(2 * share) },
+    items, next_cursor: next,
+  }), true;
+}
+
 /** GET /v1/dashboards/targets (getTargetAchievement): monthly target and achievement of a node inside the caller's reach, 403 outside it (lane portal-target-kpi). */
 function targetsAnswer(x: DashCtx): boolean {
   const { user, send, problem, url } = x;
@@ -214,6 +260,7 @@ export async function handleNational(x: DashCtx): Promise<boolean> {
   const { path, method, user, send, problem, url } = x;
   if (path === "/v1/dashboards/targets" && method === "GET") return targetsAnswer(x);
   if (path === "/v1/dashboards/kpi" && method === "GET") return kpiAnswer(x);
+  if (path === "/v1/dashboards/promotions" && method === "GET") return promotionsAnswer(x);
   const media = /^\/v1\/media\/([0-9a-f-]{36})\/read-url$/.exec(path);
   if (media && method === "GET") return send(200, { url: PHOTO, expires_at: new Date(Date.now() + 300_000).toISOString() }), true;
   const national = path.startsWith("/v1/dashboards/national/");

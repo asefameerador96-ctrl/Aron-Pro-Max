@@ -35,6 +35,7 @@ export const DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "flagged-memos", labelKey: "menu.flagged_memos", href: "/flagged-memos", roles: FLAGGED_MEMO_ROLES, group: "main" },
   { id: "targets", labelKey: "menu.targets", href: "/targets", roles: NOT_SUPPORT.filter((r) => r !== "BRAND"), group: "main" },
   { id: "kpi", labelKey: "menu.kpi", href: "/kpi", roles: NOT_SUPPORT, group: "main" },
+  { id: "promotions", labelKey: "menu.promotions", href: "/promotions", roles: NOT_SUPPORT, group: "main" },
   { id: "leave", labelKey: "menu.leave", href: "/leave", roles: rolesFor("/leave"), group: "main" },
   { id: "routes", labelKey: "menu.routes", href: "/routes", roles: rolesFor("/routes"), group: "main" },
   { id: "tutorial", labelKey: "menu.tutorial", href: "/tutorial", roles: rolesFor("/tutorial"), group: "main" },
