@@ -227,7 +227,7 @@ section "containerapp start/stop commands available in this az"
 az containerapp -h 2>&1 | grep -E '^\s+(start|stop)\b' || echo "(no start/stop subcommands listed)"
 
 section "PostgreSQL server"
-server="$(az postgres flexible-server list -g "$RG" --query "[?starts_with(name,'psql-aron-')].name | [0]" -o tsv 2>/dev/null)"; src=$?
+server="$(az postgres flexible-server list -g "$RG" --query "[?starts_with(name,'psql-aron-') && !ends_with(name,'-r1') && !contains(name,'-drill-')].name | [0]" -o tsv 2>/dev/null)"; src=$?
 if [ "$src" -ne 0 ]; then note_failure; server=""; echo "(PostgreSQL server list FAILED, exit code $src: a failure, not an absent server)"; fi
 if [ -z "$server" ]; then [ "$src" -ne 0 ] || echo "(no psql-aron-* server in $RG)"; else
   echo "server: $server"

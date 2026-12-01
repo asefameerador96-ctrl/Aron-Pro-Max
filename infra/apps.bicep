@@ -9,12 +9,14 @@
 
 targetScope = 'resourceGroup'
 
-import { names, suffixFor, secretNames } from 'lib/naming.bicep'
+import { names, suffixFor, secretNames, roles } from 'lib/naming.bicep'
 
 param namePrefix string = 'aron'
-@description('dev = test account; stage and prod = final account (docs/30 s1).')
-@allowed(['dev', 'stage', 'prod'])
+@description('dev = test account; final = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02); stage and prod = the dormant two-environment design (docs/30 s1).')
+@allowed(['dev', 'stage', 'prod', 'final'])
 param environmentName string
+@description('Per-environment lab grant key pair (D-OWNER-MDM-02): the api reads the private half as ARON_LAB_GRANT_KEY from Key Vault. Off in dev (its key is made by tools/make-lab-grant-key.sh); on in stage and prod, where infra/scripts/seed-secrets.sh creates the vault secret once.')
+param labGrantEnabled bool = false
 param location string = resourceGroup().location
 param nameSuffix string = ''
 param tags object = {}
@@ -64,6 +66,18 @@ param apiReadinessPath string = '/v1/health/ready'
 // certificates. Public data; source URL and retrieval date in infra/params/attestation-roots.json.
 param attestationRootsSha256 array = loadJsonContent('params/attestation-roots.json').sha256
 
+// Apsis history loader (D-OWNER-APSIS-DUMP-01; the loader code is the apsis-migration lane's). Empty image = no loader and no
+// identity (every profile today). Final account only: the job needs the private database and the dump landing account's
+// private endpoint (docs/requests/apsis-dump-landing.md).
+@description('Image of the Apsis loader job, built by the apsis-migration lane and pushed to the registry; empty = no loader.')
+param apsisLoaderImage string = ''
+@description('Key Vault secret holding the loader\'s OWN least-privilege database URL (the apsis_loader login, db-lane work). Empty = no loader, even with an image: the loader is never shipped on the admin database URL.')
+param apsisLoaderDbSecretName string = ''
+@description('Blob URL of the apsis-dump container (dumpContainerUrl output of the owner-deployed landing template); a locator, not a secret.')
+param apsisDumpContainerUrl string = ''
+@description('Blob URL of the apsis-reports container (reportsContainerUrl output of the landing template).')
+param apsisReportsContainerUrl string = ''
+
 // worker sizing
 param workerCpu string = '1.0'
 param workerMemory string = '2Gi'
@@ -97,6 +111,11 @@ resource idWorker 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
 resource idMigrate 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = { name: n.idMigrate }
 resource idWeb 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = { name: n.idWeb }
 
+// Never in dev (the dump may enter only the final account): environmentName must not be dev, whatever the parameters say.
+// A NON-EMPTY name even when the loader is off: ARM validates the id of a conditional `existing` reference, and an empty name segment
+// would break every dev deploy (D-FINAL-INFRA-13). The placeholder is never read: the resources are under a false condition.
+var apsisSecretName = empty(apsisLoaderDbSecretName) ? 'apsis-loader-unused' : apsisLoaderDbSecretName
+var apsisLoaderEnabled = environmentName != 'dev' && !empty(apsisLoaderImage) && !empty(apsisLoaderDbSecretName)
 var kvSecretUrl = '${kv.properties.vaultUri}secrets/'
 // Which Key Vault secret each app's database URLs come from (docs/requests/db-runtime-roles.md).
 var perApp = dbPerAppLogins && !empty(psqlImage)
@@ -120,8 +139,16 @@ func kvSecret(name string, secret string, baseUrl string, identityId string) obj
 // back from ARON_BUILD for its ordering guard.
 var build = empty(buildId) ? last(split(backendImage, ':')) : buildId
 
+// The backend knows only two server environments, dev and prod (Settings.kt; any other value stops every replica at
+// start-up, and MigrationPreflight treats everything but the raw value `dev` as a final environment). Stage is
+// prod-shaped by design (docs/30 s1), so it runs with prod semantics; resource names keep the real environment name.
+var serverEnv = environmentName == 'dev' ? 'dev' : 'prod'
+
 var commonEnv = [
-  { name: 'ARON_ENV', value: environmentName }
+  { name: 'ARON_ENV', value: serverEnv }
+  // The real environment name (dev, stage, prod, final): the server ignores it today (it knows dev and prod only); it makes a replica's
+  // environment readable in `az containerapp show` and is there for the backend to echo in /v1/health and logs (D-FINAL-INFRA-19).
+  { name: 'ARON_ENV_NAME', value: environmentName }
   { name: 'ARON_BUILD', value: build }
   { name: 'ARON_BLOB_ACCOUNT', value: st.name }
   { name: 'ARON_BLOB_CONTAINER_MEDIA', value: 'media' }
@@ -144,11 +171,14 @@ var jwtSecretRefs = [
 ]
 // API only (N-027, docs/requests/backend-core-play-integrity-secret.md): Play Integrity decode account. The seeded
 // placeholder is one space, which the API reads as absent and then decodes with the FCM account (same Google project).
-var apiOnlySecretRefs = [
+var apiOnlySecretRefs = concat([
   { name: 'ARON_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON', secretRef: 'play-integrity-service-account' }
   // ARON_MFA_KEY_PREVIOUS is wired only during a real rotation (docs/runbooks/rotate-mfa-key.md): the API refuses a blank value.
   { name: 'ARON_MFA_KEY', secretRef: 'mfa-key' }
-]
+], labGrantEnabled ? [{ name: 'ARON_LAB_GRANT_KEY', secretRef: 'lab-grant-key' }] : [])
+// Final account only: the api signs per-device lab grants with this key; one key per environment, so a test server can
+// never sign a grant a production phone honours (docs/reviews/android-integrity-slice3-2026-11-18.md).
+var labGrantSecrets = labGrantEnabled ? [kvSecret('lab-grant-key', secretNames.labGrantKey, kvSecretUrl, idApi.id)] : []
 var appSecretRefs = [
   { name: 'ARON_FCM_SERVICE_ACCOUNT_JSON', secretRef: 'fcm-service-account' }
   { name: 'ARON_DB_READ_URL', secretRef: 'db-read-url' }
@@ -179,7 +209,8 @@ resource migrate 'Microsoft.App/jobs@2025-07-01' = {
           resources: { cpu: json('0.5'), memory: '1Gi' }
           env: [
             { name: 'ARON_ROLE', value: 'migrate' }
-            { name: 'ARON_ENV', value: environmentName }
+            { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
             { name: 'ARON_BUILD', value: build }
             // Flyway takes a session-level advisory lock, so it connects directly (5432), not through PgBouncer.
             { name: 'ARON_DB_URL', secretRef: 'db-direct-url' }
@@ -250,6 +281,84 @@ resource dblogins 'Microsoft.App/jobs@2025-07-01' = if (!empty(psqlImage)) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------------ apsis loader
+// A run-to-completion job in the VNet (the only way to reach the private database and, through snet-pe, the landing account).
+// Its OWN managed identity: AcrPull and Key Vault Secrets User here; Storage Blob Data Reader on apsis-dump and Contributor on
+// apsis-reports are granted by the owner on the landing account (loaderPrincipalIds of the landing template, output
+// apsisLoaderPrincipalId below). No secret is stored in the job: the database URL is a Key Vault reference and the dump is
+// read with the identity's Entra token. Manual trigger only, scale to zero by nature (it exists only while a run runs).
+// Logs: the loader prints counts and checksums only (its contract); nothing here turns verbose logging on.
+resource idApsis 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = if (apsisLoaderEnabled) {
+  name: n.idApsisLoader
+  location: location
+  tags: allTags
+}
+
+resource apsisAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (apsisLoaderEnabled) {
+  name: guid(acr.id, n.idApsisLoader, roles.acrPull)
+  scope: acr
+  properties: {
+    principalId: idApsis!.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.acrPull)
+  }
+}
+
+// Key Vault access scoped to the loader's ONE secret, not the whole vault.
+resource apsisSecret 'Microsoft.KeyVault/vaults/secrets@2024-11-01' existing = if (apsisLoaderEnabled) {
+  parent: kv
+  name: apsisSecretName
+}
+
+resource apsisKvRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (apsisLoaderEnabled) {
+  name: guid(kv.id, n.idApsisLoader, apsisSecretName, roles.keyVaultSecretsUser)
+  scope: apsisSecret
+  properties: {
+    principalId: idApsis!.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+  }
+}
+
+resource apsisLoader 'Microsoft.App/jobs@2025-07-01' = if (apsisLoaderEnabled) {
+  name: n.apsisLoaderJob
+  location: location
+  tags: allTags
+  dependsOn: [apsisAcrPull, apsisKvRead]
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${idApsis!.id}': {} } }
+  properties: {
+    environmentId: env.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      // A 52.5 GB load is hours (docs/status/apsis-migration.md: plan a 12-hour window); a stuck run must still end.
+      replicaTimeout: 43200
+      replicaRetryLimit: 0
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      registries: [{ server: acr.properties.loginServer, identity: idApsis!.id }]
+      secrets: [kvSecret('db-direct-url', apsisSecretName, kvSecretUrl, idApsis!.id)]
+    }
+    template: {
+      containers: [
+        {
+          name: 'apsis-loader'
+          image: apsisLoaderImage
+          resources: { cpu: json('2.0'), memory: '4Gi' }
+          env: [
+            { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
+            { name: 'ARON_DB_URL', secretRef: 'db-direct-url' }
+            { name: 'ARON_APSIS_DUMP_URL', value: apsisDumpContainerUrl }
+            { name: 'ARON_APSIS_REPORTS_URL', value: apsisReportsContainerUrl }
+            // Which identity AzureCredential / AzCopy MSI must use (the job has exactly one, but the client id is explicit).
+            { name: 'AZURE_CLIENT_ID', value: idApsis!.properties.clientId }
+          ]
+        }
+      ]
+    }
+  }
+}
+
 // ------------------------------------------------------------------------------------------------------------ api
 var prescaleRules = apiPrescaleReplicas > 0 ? [
   {
@@ -287,7 +396,7 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = if (deployServices) {
         traffic: [{ latestRevision: true, weight: 100 }]
       }
       registries: [{ server: acr.properties.loginServer, identity: idApi.id }]
-      secrets: [
+      secrets: concat([
         kvSecret('db-url', apiDbUrlSecret, kvSecretUrl, idApi.id)
         kvSecret('db-read-url', apiDbReadUrlSecret, kvSecretUrl, idApi.id)
         kvSecret('jwt-signing-key', secretNames.jwtSigningKey, kvSecretUrl, idApi.id)
@@ -295,7 +404,7 @@ resource api 'Microsoft.App/containerApps@2025-07-01' = if (deployServices) {
         kvSecret('fcm-service-account', secretNames.fcmServiceAccount, kvSecretUrl, idApi.id)
         kvSecret('play-integrity-service-account', secretNames.playIntegrityServiceAccount, kvSecretUrl, idApi.id)
         kvSecret('mfa-key', secretNames.mfaKey, kvSecretUrl, idApi.id)
-      ]
+      ], labGrantSecrets)
     }
     template: {
       containers: [
@@ -438,7 +547,8 @@ resource web 'Microsoft.App/containerApps@2025-07-01' = if (deployWeb) {
             { name: 'NODE_ENV', value: 'production' }
             { name: 'PORT', value: '3000' }
             { name: 'HOSTNAME', value: '0.0.0.0' }
-            { name: 'ARON_ENV', value: environmentName }
+            { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
             // The BFF calls the API on the same public address as every other client (Front Door when there is one).
             { name: 'ARON_API_BASE_URL', value: 'https://${apiHost}' }
             // Seals the BFF session cookies; the web server refuses to start in production without it.
@@ -633,6 +743,8 @@ resource appMetricAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a i
 }]
 
 output migrateJobName string = migrate.name
+output apsisLoaderPrincipalId string = !apsisLoaderEnabled ? '' : idApsis!.properties.principalId
+output apsisLoaderJobName string = !apsisLoaderEnabled ? '' : apsisLoader.name
 output dbLoginsJobName string = empty(psqlImage) ? '' : dblogins.name
 output dbPerAppLogins bool = perApp
 output apiFqdn string = deployServices ? api!.properties.configuration.ingress.fqdn : ''

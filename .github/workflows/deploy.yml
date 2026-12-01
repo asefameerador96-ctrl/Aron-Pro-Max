@@ -4,17 +4,22 @@
 #   - workflow_run: after a SUCCESSFUL ci run of a push to the integration branch, deploying exactly the commit that
 #     run tested (nothing untested is deployed; pull requests never deploy);
 #   - workflow_call from promote-prod (prod, final account only);
-#   - manual dispatch, from the integration branch only.
-# The GitHub environment azure-dev additionally allows deployments from the integration branch only
-# (infra/bootstrap-azure.ps1), so editing this file on another branch does not reach Azure.
+#   - manual dispatch: dev and dev-lite from the integration branch only; stage from main only (final account only).
+# The GitHub environments additionally restrict where a deployment may come from (azure-dev: the integration branch,
+# azure-stage: main, azure-prod: server-v* tags; infra/bootstrap-azure.ps1, tools/github-governance.ps1), so editing
+# this file on another branch does not reach Azure. stage and prod also need ARON_FINAL_ACCOUNT=true AND an existing
+# GitHub environment with a required reviewer (checked in the first step, fail closed; D-FINAL-INFRA-03).
 #
 # All deploy logic lives in infra/deploy.sh (the same one command a person runs); this file signs in, proves the
 # identity's scope, and calls it. Its concurrency group only queues deploys (ci runs are never touched). deploy.sh waits for
 # a running deployment instead and never replaces a deployed commit by one of its ancestors.
 #
-# Needs (created by infra/bootstrap-azure.ps1): secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID;
-# variables AZURE_RESOURCE_GROUP, AZURE_LOCATION, ARON_ALERT_EMAILS. Optional: variables ARON_BUDGET_AMOUNT,
-# ARON_NAME_SUFFIX; secrets FCM_SERVICE_ACCOUNT_JSON, PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (optional), MAPS_WEB_KEY.
+# Needs (created by infra/bootstrap-azure.ps1, scoped to the GitHub ENVIRONMENT of the profile, so the test account
+# and the final account coexist; an environment value wins over a repository value of the same name): secrets
+# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; variables AZURE_RESOURCE_GROUP, AZURE_LOCATION,
+# ARON_ALERT_EMAILS. Optional: variables ARON_BUDGET_AMOUNT, ARON_NAME_SUFFIX; secrets FCM_SERVICE_ACCOUNT_JSON,
+# PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (optional), MAPS_WEB_KEY. Repository variables (read by every workflow, no
+# environment): ARON_FINAL_ACCOUNT, ARON_PROD_API_BASE_URL.
 # Actions are pinned by commit SHA (tag in the comment), resolved with `git ls-remote` on 2026-10-05.
 
 name: deploy
@@ -39,9 +44,9 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Profile (infra/params/<profile>*.bicepparam); dev = rehearsal (existing resources), dev-lite = cheap TEST profile. prod is not offered until the final account exists (it deploys only through promote-prod.yml).
+        description: Profile (infra/params/<profile>*.bicepparam); dev = rehearsal (existing resources), dev-lite = cheap TEST profile, final = the ONE pilot-size environment of the FINAL account (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1), stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs ARON_FINAL_ACCOUNT=true and the azure-stage environment with its reviewer). prod is never offered here (it deploys only through promote-prod.yml).
         type: choice
-        options: [dev, dev-lite]
+        options: [dev, dev-lite, final, stage, stage-lite]
         default: dev
       run_migrations:
         description: Run the database migrations job before the apps (untick only to redeploy apps without a migration)
@@ -59,13 +64,16 @@ on:
 permissions:
   contents: read
   id-token: write
+  # Read the protection rules of the GitHub environment (the first step refuses an unprotected stage or prod environment).
+  actions: read
 
 env:
   INTEGRATION_BRANCH: claude/wonderful-thompson-k6ejnf
 
 jobs:
   deploy:
-    name: Deploy to ${{ inputs.environment || 'dev' }}
+    # stage-lite is the same environment as stage, so promote-prod's soak check finds the job under the name "Deploy to stage".
+    name: Deploy to ${{ inputs.environment == 'stage-lite' && 'stage' || inputs.environment || 'dev' }}
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     # One deploy per environment at a time, never cancelled mid-flight; GitHub keeps one pending run and a newer one
     # replaces it, so after a burst of pushes only the newest green head deploys. The group sits on the JOB (CI audit
@@ -77,7 +85,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || 'azure-dev' }}
+    environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || ((inputs.environment || 'dev') == 'final' && 'azure-final' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev')) }}
     env:
       ENV_NAME: ${{ inputs.environment || 'dev' }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -93,15 +101,51 @@ jobs:
       ROLLBACK_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.rollback_sha || '' }}
       # "HH:MM-HH:MM" Asia/Dhaka: no deploy while reps sell; unset until real users exist (rollbacks always allowed).
       ARON_DEPLOY_FREEZE_DHAKA: ${{ vars.ARON_DEPLOY_FREEZE_DHAKA }}
+      # The final-account switch and the phones' API host (deploy.sh refuses stage and prod without the switch, and
+      # compares the host it serves with the one the release APKs were built for).
+      ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+      ARON_PROD_API_BASE_URL: ${{ vars.ARON_PROD_API_BASE_URL }}
     steps:
-      - name: Deploy only from the integration branch (prod only from a server-v* release tag)
+      - name: Deploy only from the integration branch (stage only from main, prod only from a server-v* release tag)
         env:
           REF: ${{ github.ref }}
           FINAL: ${{ vars.ARON_FINAL_ACCOUNT }}
+          REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # docs/30 s2: dev and dev-lite come from the integration branch; prod only from a release tag on main, through
-          # promote-prod.yml (the azure-prod environment adds the required approver).
-          if [ "${ENV_NAME}" = prod ]; then
+          # docs/30 s2: dev and dev-lite come from the integration branch; stage only from main; prod only from a release
+          # tag on main, through promote-prod.yml (the azure-prod environment adds the required approver).
+          if [ "${ENV_NAME}" = final ]; then
+            # The ONE pilot environment of the final account (D-OWNER-FINAL-AZURE-02): manual dispatch from the integration branch only, with the
+            # switch on. A required reviewer is NOT demanded now (the owner is the only human; lead ruling D-FINAL-INFRA-15) unless the repository
+            # variable ARON_FINAL_REQUIRE_REVIEWER is true: the switch turned on before the Apsis load or the first real user.
+            [ "${FINAL}" = "true" ] || { echo "::error::no final before the final account is switched on (ARON_FINAL_ACCOUNT, docs/28)"; exit 1; }
+            [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] || { echo "::error::final deploys only by manual dispatch, not by ${GITHUB_EVENT_NAME}"; exit 1; }
+            if [ "${REQUIRE_REVIEWER}" = "true" ]; then
+              reviewers="$(gh api "repos/${GITHUB_REPOSITORY}/environments/azure-final" \
+                --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null)" \
+                || { echo "::error::cannot read the GitHub environment azure-final; refusing to deploy final"; exit 1; }
+              if ! [[ "${reviewers}" =~ ^[0-9]+$ ]] || [ "${reviewers}" -lt 1 ]; then
+                echo "::error::ARON_FINAL_REQUIRE_REVIEWER is true but azure-final has no required reviewer; run tools/github-governance.ps1"; exit 1
+              fi
+            fi
+          elif [[ "${ENV_NAME}" == stage* ]] || [ "${ENV_NAME}" = prod ]; then
+            # The final account only, and only into a GitHub environment that exists WITH a required reviewer: GitHub
+            # creates a missing environment unprotected on first use, which would deploy without the owner's approval.
+            # Fails closed: an unreadable answer is a refusal. Runs before any Azure sign-in.
+            [ "${FINAL}" = "true" ] || { echo "::error::no ${ENV_NAME} before the final account exists (ARON_FINAL_ACCOUNT, docs/28)"; exit 1; }
+            gh_env="azure-${ENV_NAME%-lite}"
+            reviewers="$(gh api "repos/${GITHUB_REPOSITORY}/environments/${gh_env}" \
+              --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null)" \
+              || { echo "::error::cannot read the GitHub environment ${gh_env} (does it exist? does this token have actions: read?); refusing to deploy ${ENV_NAME}"; exit 1; }
+            if ! [[ "${reviewers}" =~ ^[0-9]+$ ]] || [ "${reviewers}" -lt 1 ]; then
+              echo "::error::the GitHub environment ${gh_env} has no required reviewer; run tools/github-governance.ps1 first (docs/setup/move-to-final-account.md)"
+              exit 1
+            fi
+          fi
+          if [ "${ENV_NAME}" = final ]; then
+            [ "${REF}" = "refs/heads/${INTEGRATION_BRANCH}" ] || { echo "::error::final deploys only from ${INTEGRATION_BRANCH}, not ${REF}"; exit 1; }
+          elif [ "${ENV_NAME}" = prod ]; then
             # prod only in the final account and only through promote-prod (its checks: tag on main, CI green, staging
             # soak). In a called workflow GITHUB_WORKFLOW is the caller's name.
             [ "${FINAL}" = "true" ] || { echo "::error::no prod before the final account exists (ARON_FINAL_ACCOUNT, docs/28)"; exit 1; }
@@ -110,6 +154,9 @@ jobs:
               refs/tags/server-v[0-9]*) echo "prod release ${REF#refs/tags/}" ;;
               *) echo "::error::prod deploys only from a server-vX.Y.Z release tag through promote-prod.yml; this run is on ${REF}."; exit 1 ;;
             esac
+          elif [[ "${ENV_NAME}" == stage* ]]; then
+            # staging deploys what the daily gate merged into main (docs/30 s2 step 4), never an integration-branch commit
+            [ "${REF}" = "refs/heads/main" ] || { echo "::error::stage deploys only from main (the daily gate), not ${REF}"; exit 1; }
           elif [ "${REF}" != "refs/heads/${INTEGRATION_BRANCH}" ]; then
             echo "::error::Deploys run only from ${INTEGRATION_BRANCH}; this run is on ${REF}."
             exit 1
@@ -158,7 +205,7 @@ jobs:
       - name: Explain a failed sign-in
         if: failure() && steps.login.outcome == 'failure'
         run: |
-          echo "::error title=Azure sign-in (OIDC) failed::Usually the identity's federated credential does not match the subject GitHub presents (shown above as 'subject claim'). Re-run infra/bootstrap-azure.ps1 on the laptop: it trusts both the classic and the ID-qualified subject of the azure-dev environment. See infra/README.md, 'Sponsor steps'."
+          echo "::error title=Azure sign-in (OIDC) failed::Usually the identity's federated credential does not match the subject GitHub presents (shown above as 'subject claim'), or the environment's AZURE_* values are missing or belong to another account. Re-run infra/bootstrap-azure.ps1 on the laptop for THIS environment (azure-dev, azure-stage or azure-prod): it trusts both the classic and the ID-qualified subject of that environment. See infra/README.md, 'Sponsor steps'."
           exit 1
 
       - name: Azure CLI settings
@@ -173,6 +220,7 @@ jobs:
       - name: Deploy (infra/deploy.sh)
         env:
           GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON }}
           MAPS_WEB_KEY: ${{ secrets.MAPS_WEB_KEY }}

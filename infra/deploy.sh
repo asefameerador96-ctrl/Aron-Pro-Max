@@ -16,7 +16,9 @@
 # the image already in the registry for that commit, by digest: no build, no migrations, no infra stage, and the
 # ordering guard is bypassed on purpose.
 #
-# Environment: AZURE_RESOURCE_GROUP (required), ARON_ALERT_EMAILS (required, comma-separated), AZURE_LOCATION,
+# Environment: AZURE_SUBSCRIPTION_ID (stage and prod: must equal the signed-in subscription), ARON_PROD_API_BASE_URL (prod: the host the release APKs were built for; checked against the served host),
+# AZURE_RESOURCE_GROUP (required), ARON_ALERT_EMAILS (required, comma-separated), ARON_FINAL_ACCOUNT (must be
+# true for the profiles stage and prod), AZURE_LOCATION,
 # ARON_BUDGET_AMOUNT, ARON_NAME_SUFFIX, FCM_SERVICE_ACCOUNT_JSON, PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON, MAPS_WEB_KEY (all optional),
 # RUN_MIGRATIONS (true | false; default true), FORCE_INFRA (true = always run main.bicep), ROLLBACK_SHA (see above),
 # ARON_DEPLOY_FREEZE_DHAKA ("HH:MM-HH:MM" Asia/Dhaka; refuses a deploy inside that window, rollbacks excepted; unset
@@ -28,11 +30,30 @@ cd "$(dirname "$0")/.." || exit 1
 # PROFILE picks the parameter files (infra/params/<profile>*.bicepparam); ENV_NAME is the environment in resource
 # names. dev-lite is the cheap TEST profile of the same dev environment (docs/28), so both deploy the dev names.
 PROFILE="${1:-dev}"
-case "$PROFILE" in dev|dev-lite|prod) ;; *) die "profile must be dev, dev-lite or prod, was $PROFILE" ;; esac
+case "$PROFILE" in dev|dev-lite|final|stage|stage-lite|prod) ;; *) die "profile must be dev, dev-lite, final, stage, stage-lite or prod, was $PROFILE" ;; esac
 ENV_NAME="${PROFILE%-lite}"
+# stage and prod exist only in the FINAL account (docs/28, docs/30 s1): nothing deploys them while the owner has not
+# switched the final account on (repository variable ARON_FINAL_ACCOUNT=true; deploy.yml passes it, a person exports it).
+# deploy.yml and promote-prod.yml check the same switch, so this is the third and last line.
+case "$PROFILE" in
+  final|stage|stage-lite|prod) [ "${ARON_FINAL_ACCOUNT:-}" = true ] || die "profile $PROFILE is deployed only in the final Azure account: ARON_FINAL_ACCOUNT is not true (docs/28)" ;;
+esac
 need AZURE_RESOURCE_GROUP "the resource group to deploy into"
 need ARON_ALERT_EMAILS "who receives the budget and platform alerts"
 RG="$AZURE_RESOURCE_GROUP"
+# stage and prod: the signed-in subscription must be the one this environment was bootstrapped for (AZURE_SUBSCRIPTION_ID of the
+# GitHub environment; a person exports it), so a shell still pointed at the TEST subscription can never deploy a final profile.
+case "$PROFILE" in
+  final|stage|stage-lite|prod)
+    need AZURE_SUBSCRIPTION_ID "the subscription this environment belongs to (GitHub environment secret; the signed-in az account must be it)"
+    signed_sub="$(az account show --query id -o tsv 2>/dev/null)" || die "az is not signed in"
+    [ "${signed_sub,,}" = "${AZURE_SUBSCRIPTION_ID,,}" ] || die "the signed-in subscription is not the one of the ${ENV_NAME} environment (AZURE_SUBSCRIPTION_ID); nothing was changed" ;;
+esac
+# final: the resource group name is fixed (the bootstrap creates exactly this one), so a variable pointed at the test group can never deploy it.
+if [ "$PROFILE" = final ]; then
+  [ "$RG" = rg-aron-final ] || die "profile final deploys only into rg-aron-final, was $RG"
+  case "${AZURE_LOCATION:-southeastasia}" in southeastasia) ;; *) die "profile final is Southeast Asia (D-OWNER-FINAL-AZURE-02), AZURE_LOCATION was ${AZURE_LOCATION}" ;; esac
+fi
 SHA="${GIT_SHA:-$(git rev-parse HEAD)}"
 RUN_MIGRATIONS="${RUN_MIGRATIONS:-true}"
 ROLLBACK_SHA="${ROLLBACK_SHA:-}"
@@ -315,6 +336,31 @@ if [ -n "$pg_live" ]; then
   fi
 fi
 # <<< pg-live-zones
+# Read replica gate (stage and prod only; docs/33 B13.2 row 37). Premium SSD v2 must finish its first automatic backup
+# before an in-region replica can be created (Learn: "Premium SSD v2 storage option in Azure Database for PostgreSQL
+# flexible server"), so the replica is asked for only when it already exists or the primary has a completed backup;
+# otherwise this deploy runs without it and a later one adds it. Exported BEFORE the parameter comparison, so the
+# change re-runs the infra stage. dev and dev-lite take no part: their parameter files have no replica.
+# >>> pg-replica-gate (run in isolation by infra/tests/check_infra.py)
+unset ARON_PG_READ_REPLICA
+if [ -z "$ROLLBACK_SHA" ] && [[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]; then
+  pg_primary="$(printf '%s\n' "${pg_live:-}" | tr -d '\r' | awk -F'\t' 'NF { print $1; exit }')"
+  if [ -z "$pg_primary" ]; then
+    export ARON_PG_READ_REPLICA=false
+    note "read replica: not requested (the primary server does not exist yet)"
+  elif printf '%s\n' "${pg_all:-}" | tr -d '\r' | awk -F'\t' -v n="${pg_primary}-r1" '$1 == n { f = 1 } END { exit !f }'; then
+    export ARON_PG_READ_REPLICA=true
+    note "read replica: ${pg_primary}-r1 exists (kept)"
+  elif pg_backups="$(az postgres flexible-server backup list -g "$RG" -n "$pg_primary" --query 'length(@)' -o tsv 2>/dev/null)" \
+       && [[ "$pg_backups" =~ ^[0-9]+$ ]] && [ "$pg_backups" -ge 1 ]; then
+    export ARON_PG_READ_REPLICA=true
+    note "read replica: requested (the primary has ${pg_backups} completed backup(s))"
+  else
+    export ARON_PG_READ_REPLICA=false
+    echo "::warning::read replica not requested yet: ${pg_primary} has no completed backup (or the list could not be read); a later deploy adds it"
+  fi
+fi
+# <<< pg-replica-gate
 previous="$(az deployment group show -g "$RG" -n aron-infra --query properties.outputs -o json 2>/dev/null || true)"
 # The parameters main.bicep would get now (GitHub variables included), compared with the last successful run, so a
 # changed ARON_ALERT_EMAILS / ARON_BUDGET_AMOUNT / ARON_NAME_SUFFIX / AZURE_LOCATION also re-runs the infra stage.
@@ -388,6 +434,7 @@ else
   az deployment group what-if -g "$RG" --template-file infra/main.bicep \
     --parameters "infra/params/${PROFILE}.bicepparam" --no-pretty-print -o json > "$whatif_file" \
     || die "what-if of main.bicep failed (nothing was changed)"
+  ARON_ALLOW_REPLICA="$([[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]] && echo true || echo false)" \
   EXISTING_POSTGRES_IDS="$(az postgres flexible-server list -g "$RG" --query "[].id" -o tsv | tr '\n' ' ')" \
     infra/scripts/whatif-guard.py "$whatif_file" || die "what-if shows a change the guard refuses (nothing was changed)"
   note "main.bicep (budget start $ARON_BUDGET_START_DATE)"
@@ -824,7 +871,25 @@ summary "|---|---|"
 summary "| Resource group | ${RG} |"
 summary "| Commit | ${SHA}$([ -n "$ROLLBACK_SHA" ] && echo ' (ROLLBACK)') |"
 summary "| API | https://${API_HOST}/v1/health |"
+# The phones' API host (the APK is built against ARON_PROD_API_BASE_URL) must be the host the server itself publishes as
+# ARON_PUBLIC_API_URL, which is this one. Said in the summary; a prod deploy that finds the two different warns loudly.
+if [ "$ENV_NAME" = prod ] || [ "$ENV_NAME" = final ]; then
+  if [ -z "${ARON_PROD_API_BASE_URL:-}" ]; then
+    summary "| Phone API origin | https://${API_HOST} (set the repository variable ARON_PROD_API_BASE_URL to exactly this before tagging an app release) |"
+  elif [ "${ARON_PROD_API_BASE_URL%/}" = "https://${API_HOST}" ]; then
+    summary "| Phone API origin | https://${API_HOST} (matches ARON_PROD_API_BASE_URL) |"
+  else
+    summary "| Phone API origin | MISMATCH: server host https://${API_HOST}, release APK host ${ARON_PROD_API_BASE_URL} |"
+    echo "::warning::ARON_PROD_API_BASE_URL (${ARON_PROD_API_BASE_URL}) is not the API host this deploy serves (https://${API_HOST}); phones built for the other host cannot reach this server"
+  fi
+fi
 summary "| Backend image | ${BACKEND_IMAGE} |"
+# The lab grant PUBLIC key (not a secret) is published here because the Key Vault is RBAC-only and nobody but the pipeline identity may
+# read its secrets: this row is how the owner gets the half that is built into that environment's APK (docs/setup/move-to-final-account.md s5).
+if [[ "$ENV_NAME" == stage || "$ENV_NAME" == prod || "$ENV_NAME" == final ]]; then
+  lab_pub="$(az keyvault secret show --vault-name "$KV" --name aron-lab-grant-public --query value -o tsv 2>/dev/null || true)"
+  summary "| Lab grant public key (${ENV_NAME}; not a secret) | ${lab_pub:-NOT READABLE: the seeding step did not run} |"
+fi
 summary "| Web image | ${WEB_IMAGE:-none (no web/ yet)} |"
 summary "| Infrastructure | $([ "$skip_infra" = true ] && echo "unchanged, skipped" || echo deployed) |"
 # Read-only evidence for the what-if's recurring "Modify networkAcls" on the vault (D-INFRA-LAKE-05/06): the live ACLs
