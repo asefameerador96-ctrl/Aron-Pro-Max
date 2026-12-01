@@ -402,6 +402,8 @@ private fun checkRule(s: Spec) {
             if (s.rewardSku == null) adminBad("body.reward_sku_id", "required")
             if (s.rewardQty == null) adminBad("body.reward_qty_base", "required")
             if (s.threshold == null) adminBad("body.threshold_qty_base", "required")
+            // S-PROMO1 (S1-R1): never more free than bought; the calculator also caps the free units at the bought quantity
+            if (s.rewardQty != null && s.threshold != null && s.rewardQty > s.threshold) adminBad("body.reward_qty_base", "exceeds_threshold")
             if (s.bp != null) adminBad("body.discount_bp", "not_applicable")
             if (s.mtk != null) adminBad("body.discount_mtk_per_unit", "not_applicable")
         }

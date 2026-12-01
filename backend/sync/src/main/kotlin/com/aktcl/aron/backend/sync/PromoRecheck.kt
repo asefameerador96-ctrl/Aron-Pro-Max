@@ -68,10 +68,9 @@ object PromoRecheck {
         offers: List<PromoOffer>, memo: JsonObject, lines: List<JsonObject>, discounts: List<JsonObject>,
         businessDate: kotlinx.datetime.LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>,
     ): String? {
-        val sales = lines.filter { it.str("line_kind") == "sale" }
-        val promoLines = sales.map { l ->
+        val promoLines = lines.map { l ->
             val sku = l.long("sku_id")!!
-            PromoLine(sku, l.long("qty_base")!!, l.long("gross_mtk")!!, l.long("base_price_mtk")!!, l.long("price_per_qty")!!, refs[sku] ?: setOf(ProductRef("sku", sku)))
+            PromoLine(sku, l.long("qty_base")!!, l.long("gross_mtk")!!, l.long("base_price_mtk")!!, l.long("price_per_qty")!!, refs[sku] ?: setOf(ProductRef("sku", sku)), free = l.str("line_kind") != "sale")
         }
         val res = Promotions.apply(promoLines, offers, businessDate, nodes)
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
