@@ -34,7 +34,8 @@ DashboardKpi:
     routes:
       type: integer
       minimum: 0
-      description: Routes of the node in the caller's reach.
+      description: All routes of the node in the caller's reach, active or not (a retired route can still carry
+        a month's memos).
     routes_with_kpi:
       type: integer
       minimum: 0

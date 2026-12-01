@@ -52,6 +52,26 @@ class TargetKpiLevelsScopeTest {
     fun tearDown() { world.close() }
 
     private fun seed(h: Handle) {
+        // A second wing with its own division, territory, house, zone and route: no W-CEN caller (the WM) may reach it. It has no KPI rows.
+        h.execute(
+            """
+            INSERT INTO app.wing (code, name, name_bn) VALUES ('W-XTS', 'Xts Wing', 'এক্স উইং');
+            INSERT INTO app.division (code, name, name_bn, wing_id) SELECT 'D-XTS', 'Xts Division', 'এক্স বিভাগ', id FROM app.wing WHERE code = 'W-XTS';
+            INSERT INTO app.territory (code, name, name_bn, division_id) SELECT 'T-XTS', 'Xts North', 'এক্স উত্তর', id FROM app.division WHERE code = 'D-XTS';
+            INSERT INTO app.house (code, name, territory_id) SELECT 'H-XTS', 'Xts House', id FROM app.territory WHERE code = 'T-XTS';
+            INSERT INTO app.zone (code, name, name_bn, territory_id, house_id, dep_name)
+              SELECT 'Z-XTS', 'Xts', 'এক্স', t.id, hs.id, 'Xts DEP' FROM app.territory t, app.house hs WHERE t.code = 'T-XTS' AND hs.code = 'H-XTS';
+            INSERT INTO app.route (code, name, display_label, zone_id, kind, visit_kind, visit_days_mask, sequence_no)
+              SELECT 'XTS-SR-D', 'XTS-SR-D', 'Daily', z.id, 'sr', 'daily', 127, 1 FROM app.zone z WHERE z.code = 'Z-XTS';
+            """.trimIndent(),
+        )
+        // An ADMIN whose grants do not include `reports` (the module of /v1/dashboards/**).
+        h.execute(
+            "INSERT INTO app.app_user (username, full_name, role, designation, employee_code, locale, home_zone_id, pilot, must_change_password, password_hash) " +
+                "SELECT 'qaadminnr2', 'QA ADMIN', 'ADMIN', 'QA', 'QAADMINNR2', 'en', home_zone_id, true, false, password_hash FROM app.app_user WHERE username = 'admin1001'",
+        )
+        h.execute("INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from, reason) SELECT id, 'national', 0, DATE '2026-01-01', 'qa target kpi scope' FROM app.app_user WHERE username = 'qaadminnr2'")
+        h.execute("INSERT INTO app.user_module_grant (user_id, module, access) SELECT id, 'users', 'r' FROM app.app_user WHERE username = 'qaadminnr2'")
         for ((u, role, node) in listOf(
             Triple("qawm1001", "WM", "'wing', (SELECT id FROM app.wing WHERE code = 'W-CEN')"),
             Triple("qanational1001", "NATIONAL", "'national', 0"),
@@ -149,5 +169,49 @@ class TargetKpiLevelsScopeTest {
         assertFalse(o.toString().contains("\"brand_id\":$otherBrand,"), "another brand's row")
         // the other brand's memo target (2 routes x 10) is not in the BRAND user's total: own brand only
         assertEquals(20L, o.getValue("memo").jsonObject.getValue("target").jsonPrimitive.long)
+    }
+
+    @Test
+    fun aWingManagerIsRefusedAnotherWingOnBothReads() = testApplication {
+        application { aronApi(world.wiring) }
+        val t = client.token("qawm1001")
+        val xtsDivision = id("SELECT id FROM app.division WHERE code = 'D-XTS'")
+        val xtsTerritory = id("SELECT id FROM app.territory WHERE code = 'T-XTS'")
+        val xtsWing = id("SELECT id FROM app.wing WHERE code = 'W-XTS'")
+        for (q in listOf("division&node_id=$xtsDivision", "territory&node_id=$xtsTerritory", "wing&node_id=$xtsWing")) {
+            for (path in listOf("/dashboards/targets?month=$month&level=$q", "/dashboards/kpi?month=$month&level=$q")) {
+                val r = client.read(t, path)
+                assertEquals(HttpStatusCode.Forbidden, r.status, path)
+                assertTrue(r.bodyAsText().contains("ERR_OUT_OF_SCOPE"), "$path: ${r.bodyAsText().take(200)}")
+            }
+        }
+        // the other wing never shows up among the WM's children either
+        val kids = client.read(t, "/dashboards/kpi?month=$month").obj().getValue("children").jsonArray.map { it.jsonObject.getValue("node").jsonObject.getValue("id").jsonPrimitive.long }
+        assertFalse(xtsWing in kids, "the WM's KPI children list another wing")
+    }
+
+    @Test
+    fun anAdminWithoutTheReportsGrantIsRefusedOnBothReads() = testApplication {
+        application { aronApi(world.wiring) }
+        val t = client.token("qaadminnr2")
+        assertEquals(HttpStatusCode.Forbidden, client.read(t, "/dashboards/targets?month=$month").status)
+        assertEquals(HttpStatusCode.Forbidden, client.read(t, "/dashboards/kpi?month=$month").status)
+        // and the control: the ADMIN of the seed (no module claim restriction) reads
+        assertEquals(HttpStatusCode.OK, client.read(client.token("admin1001"), "/dashboards/kpi?month=$month").status)
+    }
+
+    @Test
+    fun aBrandUsersChildrenCarryOwnBrandsOnly() = testApplication {
+        application { aronApi(world.wiring) }
+        val o = client.read(client.token(brandUser), "/dashboards/kpi?month=$month").obj()
+        val kids = o.getValue("children").jsonArray.map { it.jsonObject }
+        assertTrue(kids.isNotEmpty())
+        // own brand only: 10 memos per route and brand, two KPI routes, so 20 over the children and the top; the other brand's 20 is nowhere
+        assertEquals(20L, kids.sumOf { it.getValue("memo").jsonObject.getValue("target").jsonPrimitive.long })
+        for (k in kids) {
+            assertEquals(JsonNull, k["volume"], "a child has no cigarette volume total for a BRAND user")
+            assertEquals(null, k.getValue("allocated_mtk").let { if (it is JsonNull) null else it.jsonPrimitive.long }, "no month allocation for a BRAND user")
+            assertEquals(null, k.getValue("cpr_alloc_mtk").let { if (it is JsonNull) null else it.jsonPrimitive.long })
+        }
     }
 }

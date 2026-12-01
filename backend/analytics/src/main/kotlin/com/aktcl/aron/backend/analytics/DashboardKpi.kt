@@ -48,7 +48,10 @@ private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this
  * - Brand rows carry the brand's name; a BRAND user reads only the brand rows of `app.user_brand_scope` (the token's `brands`): the month allocation, the CPR block,
  *   the category (BLM) rows and the cigarette volume total have no brand dimension, so they are null or empty for a BRAND user; the memo total is the sum of its own brands.
  * - `achieved_mtk`, `achievement_bp` are null: the owner has not defined "achieved KPI" (docs/reviews/sr-targets-server-2026-11-18.md question Q-F); nothing is invented.
- * Reading cost: every route of the node is read, so a national read at fleet size is the heaviest dashboard query (measure before the pilot widens; a cache is the follow-up).
+ * - `routes` counts every route of the node in `dw.dim_geo`, active or not (a retired route can still carry a month's memos); `routes_with_kpi` counts those with any target or sale.
+ * READING COST (must be settled before the fleet grows): a read loads [SrKpi.load] for EVERY route of the node and sums the JSON in the JVM, so a national read at
+ * 8,500 routes does that much work and memory per request. Before fleet size it must move to SQL-side aggregation (sum the target tables and the memo lines by brand per
+ * node in the database, one pass) or sit behind a cache keyed by (node, month, last closed day). Measure at the pilot first (`docs/28` section "KPI dashboard read").
  */
 class DashboardKpiService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM) {
 
