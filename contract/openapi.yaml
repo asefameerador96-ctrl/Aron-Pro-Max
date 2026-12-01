@@ -11938,9 +11938,9 @@ components:
       additionalProperties: false
       properties:
         memo_count: { type: integer, format: int64, minimum: 0, description: 'Distinct effective memos in the group; in `totals` every memo once, so the rows of a grouping may add up to more.' }
-        applied_rows: { type: integer, format: int64, minimum: 0, description: Promotion rows (an offer discount of a line, or free goods an offer gave). }
+        applied_rows: { type: integer, format: int64, minimum: 0, description: 'Promotion rows (an offer discount of a line, or free goods an offer gave).' }
         discount_value_mtk: { type: integer, format: int64, minimum: 0, description: Sum of the offer-discount rows. }
-        free_goods_qty_base: { type: integer, format: int64, minimum: 0, description: Free units given, in base units. }
+        free_goods_qty_base: { type: integer, format: int64, minimum: 0, description: 'Free units given, in base units.' }
         free_goods_value_mtk: { type: integer, format: int64, minimum: 0, description: The free units valued at list price (offset by their free line on the memo). }
     PromotionRow:
       type: object
@@ -11963,7 +11963,7 @@ components:
       properties:
         promo_mismatch: { type: integer, format: int64, minimum: 0, description: A claimed promotion the server could not reproduce (held for review). }
         promo_not_applied: { type: integer, format: int64, minimum: 0, description: An offer applied on the server's recomputation that the phone did not claim (an older app); accepted with discount 0. }
-        promo_incomplete: { type: integer, format: int64, minimum: 0, description: A family that never completed, or whose own child was refused for another reason. }
+        promo_incomplete: { type: integer, format: int64, minimum: 0, description: 'A family that never completed, or whose own child was refused for another reason.' }
     PromotionReport:
       type: object
       required: [as_of, from, to, group_by, node, totals, flag_counts, items, next_cursor]

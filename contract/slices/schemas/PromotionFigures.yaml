@@ -20,8 +20,7 @@ PromotionFigures:
       type: integer
       format: int64
       minimum: 0
-      description: Promotion rows (an offer discount of a line
-      or free goods an offer gave).: null
+      description: Promotion rows (an offer discount of a line, or free goods an offer gave).
     discount_value_mtk:
       type: integer
       format: int64
@@ -31,8 +30,7 @@ PromotionFigures:
       type: integer
       format: int64
       minimum: 0
-      description: Free units given
-      in base units.: null
+      description: Free units given, in base units.
     free_goods_value_mtk:
       type: integer
       format: int64

@@ -22,5 +22,4 @@ PromotionFlagCounts:
       type: integer
       format: int64
       minimum: 0
-      description: A family that never completed
-      or whose own child was refused for another reason.: null
+      description: A family that never completed, or whose own child was refused for another reason.
