@@ -78,17 +78,31 @@ class PromoRecheckTest {
         ingest = IngestService(fresh.db, DbServerConfig(fresh.db, RegistryDefaults(), clock), SqlReachResolver(fresh.db, GeoRepository(fresh.db, clock), clock), clock)
     }
 
-    /** One active offer with one version qualifying on the test SKU, everywhere; returns the version id. */
-    private fun offer(h: org.jdbi.v3.core.Handle, code: String, type: String, cols: String, vals: String, status: String, x: String?, y: String?, from: String, to: String): Long {
+    /**
+     * One offer with one version qualifying on the test SKU, everywhere; returns the version id. [status] `active` and `inactive` also write the status trail a real activation leaves
+     * (`app.offer_status_change`: activated at [activatedAt], ended at [endedAt]), because the re-check judges the times from it; `draft` writes none.
+     */
+    private fun offer(
+        h: org.jdbi.v3.core.Handle, code: String, type: String, cols: String, vals: String, status: String, x: String?, y: String?, from: String, to: String,
+        level: String = "line", activatedAt: String = "2026-12-01T00:00:00Z", endedAt: String = "2026-12-02T00:00:00Z",
+    ): Long {
         val offerId = h.createQuery("INSERT INTO app.offer (code, group_code, status) VALUES ('$code', 'TEST', '$status') RETURNING id").mapTo(Long::class.java).one()
-        val vid = h.createQuery(
-            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, ${cols}stacking) " +
-                "VALUES ($offerId, 1, '$type', 'line', '$code', DATE '$from', DATE '$to', ${vals}'exclusive') RETURNING id",
-        ).mapTo(Long::class.java).one()
+        val vid = version(h, offerId, 1, type, cols, vals, from, to, level)
         h.execute("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES ($vid, 'sku', ${sku[0]})")
         h.execute("UPDATE app.offer SET current_version_id = $vid WHERE id = $offerId")
+        if (status != "draft") {
+            val actor = h.createQuery("SELECT id FROM app.app_user WHERE username = 'aron.system'").mapTo(Long::class.java).one()
+            h.execute("INSERT INTO app.offer_status_change (offer_id, from_status, to_status, request_uuid, reason, actor, at) VALUES ($offerId, 'draft', 'active', gen_random_uuid(), 'activated for the test', $actor, TIMESTAMPTZ '$activatedAt')")
+            if (status == "inactive") h.execute("INSERT INTO app.offer_status_change (offer_id, from_status, to_status, request_uuid, reason, actor, at) VALUES ($offerId, 'active', 'inactive', gen_random_uuid(), 'ended for the test', $actor, TIMESTAMPTZ '$endedAt')")
+        }
         return vid
     }
+
+    private fun version(h: org.jdbi.v3.core.Handle, offerId: Long, no: Int, type: String, cols: String, vals: String, from: String, to: String, level: String = "line"): Long =
+        h.createQuery(
+            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, ${cols}stacking) " +
+                "VALUES ($offerId, $no, '$type', '$level', 'v$no', DATE '$from', DATE '$to', ${vals}'exclusive') RETURNING id",
+        ).mapTo(Long::class.java).one()
 
     @AfterAll
     fun tearDown() { RecordWriter.forgetColumns(); fresh.close() }
@@ -116,15 +130,16 @@ class PromoRecheckTest {
     private fun gross(qty: Long) = Money.lineGrossMtk(qty, sku[1], sku[2])
 
     /** A sale of [qty] sticks of the test SKU, [freeQty] free sticks as a promo_free line (0 = none), the stated [discounts] and [claimed] version ids; all money consistent with what is STATED. */
-    private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0): List<JsonObject> {
+    private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0, priceListDate: String = day, freePrice: Long? = null): List<JsonObject> {
         val visit = uuid(); val memo = uuid(); val memoNo = "sr1001-270103-${seq.incrementAndGet()}"
-        val gross = gross(qty) + (if (freeQty > 0) gross(freeQty) else 0)
+        val freeGross = if (freeQty > 0) Money.lineGrossMtk(freeQty, freePrice ?: sku[1], sku[2]) else 0L
+        val gross = gross(qty) + freeGross
         val offer = discounts.sumOf { it.value }
         val raw = gross - offer; val net = Money.roundToPaisaHalfUp(raw)
         val nLines = 1 + (if (freeQty > 0) 1 else 0)
         val memoPayload = json(
             """{"visit_client_uuid":"$visit","outlet_id":$outletId,"memo_no":"$memoNo","memo_kind":"sale","committed_at":"${Instant.parse("${day}T00:00:00Z").plusSeconds(60L * minute.incrementAndGet())}",
-               "price_list_date":"$day","price_type":"outlet","gross_mtk":$gross,"offer_discount_mtk":$offer,"drp_discount_mtk":0,"qc_deduction_mtk":0,
+               "price_list_date":"$priceListDate","price_type":"outlet","gross_mtk":$gross,"offer_discount_mtk":$offer,"drp_discount_mtk":0,"qc_deduction_mtk":0,
                "round_adj_mtk":${net - raw},"net_mtk":$net,"paid_mtk":$net,"due_mtk":0,"is_credit":false,"line_count":$nLines,"discount_line_count":${discounts.size},"qc_line_count":0,
                "offer_version_ids":${claimed.joinToString(",", "[", "]")},"rounding_mode":"half_up_paisa"}""",
         )
@@ -132,12 +147,12 @@ class PromoRecheckTest {
             """{"visit_kind":"sr_call","outlet_id":$outletId,"opened_at":"${day}T03:41:00.120Z","sequence_no":1,"planned":true,"fix":$fix,
                "geo":{"verdict":"in_range","distance_m":38.4,"radius_m_used":100,"max_accuracy_m_used":100,"location_basis":"master","action":"sale_allowed"}}""",
         )
-        fun line(no: Int, kind: String, q: Long) = json(
+        fun line(no: Int, kind: String, q: Long, price: Long = sku[1]) = json(
             """{"memo_client_uuid":"$memo","line_no":$no,"sku_id":${sku[0]},"line_kind":"$kind","qty_entered":$q,"unit_entered":"stick","pack_factor":1,"qty_base":$q,
-               "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":${sku[1]},"price_per_qty":${sku[2]},"gross_mtk":${gross(q)}}""",
+               "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":$price,"price_per_qty":${sku[2]},"gross_mtk":${Money.lineGrossMtk(q, price, sku[2])}}""",
         )
         val recs = mutableListOf(envelope("visit", visit, visit, 0, visitPayload), envelope("memo", memo, visit, 1, memoPayload), envelope("memo_line", uuid(), visit, 2, line(1, "sale", qty)))
-        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty))
+        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: sku[1]))
         discounts.forEach { d ->
             recs += envelope("memo_discount", uuid(), visit, 2, buildJsonObject {
                 put("memo_client_uuid", memo); put("kind", d.kind); put("sku_id", sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
@@ -258,6 +273,92 @@ class PromoRecheckTest {
         val c = sale(45, listOf(D("free_goods", 4, gross(4), cross)), listOf(cross), freeQty = 4)
         assertEquals("quarantined arithmetic_mismatch", send(c).ack(c[1]), "a cross-SKU reward is never computed, so the claim cannot match")
         assertEquals(0, stored(c))
+    }
+
+    private fun pctClaim(version: Long, bp: Long = 1000, wrongBy: Long = 0, priceListDate: String = day) =
+        sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * bp, 10_000) + wrongBy, version)), listOf(version), priceListDate = priceListDate)
+
+    private fun quarantined(f: List<JsonObject>) { assertEquals("quarantined arithmetic_mismatch", send(f).ack(f[1])); assertEquals(0, stored(f)) }
+
+    /** S-R2 B1: only a version that WENT LIVE can be claimed. */
+    @Test
+    fun aSupersededDraftVersionAndAMemoLevelVersionAreNotClaimable() {
+        val (v1, memoLevel, v2) = fresh.db.jdbi.withHandle<Triple<Long, Long, Long>, Exception> { h ->
+            // a draft edited (50 percent, then 5 percent) and then activated: only the second version ever went live
+            val offerId = h.createQuery("INSERT INTO app.offer (code, group_code, status) VALUES ('PROMO-EDITED', 'TEST', 'active') RETURNING id").mapTo(Long::class.java).one()
+            val first = version(h, offerId, 1, "pct_discount", "discount_bp, ", "5000, ", "2026-12-01", "2027-12-31")
+            val second = version(h, offerId, 2, "pct_discount", "discount_bp, ", "500, ", "2026-12-01", "2027-12-31")
+            listOf(first, second).forEach { h.execute("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES ($it, 'sku', ${sku[0]})") }
+            h.execute("UPDATE app.offer SET current_version_id = $second WHERE id = $offerId")
+            val actor = h.createQuery("SELECT id FROM app.app_user WHERE username = 'aron.system'").mapTo(Long::class.java).one()
+            h.execute("INSERT INTO app.offer_status_change (offer_id, from_status, to_status, request_uuid, reason, actor) VALUES ($offerId, 'draft', 'active', gen_random_uuid(), 'activated for the test', $actor)")
+            val ml = offer(h, "PROMO-MEMOLEVEL", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", level = "memo")
+            Triple(first, ml, second)
+        }
+        quarantined(pctClaim(v1, bp = 5000))
+        quarantined(pctClaim(memoLevel))
+        val ok = pctClaim(v2, bp = 500)
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, "the live version is claimable: " + res.acks.toString())
+        assertEquals(1, stored(ok))
+    }
+
+    @Test
+    fun anOfferNotYetLiveAtTheCommitOrEndedBeforeTheDayIsNotClaimableButOneEndedMidDayIs() {
+        val (later, endedBefore, endedMidDay) = fresh.db.jdbi.withHandle<Triple<Long, Long, Long>, Exception> { h ->
+            Triple(
+                offer(h, "PROMO-LATE", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-02-01T00:00:00Z"),
+                offer(h, "PROMO-GONE", "pct_discount", "discount_bp, ", "1000, ", "inactive", null, null, "2026-12-01", "2027-12-31", endedAt = "2027-01-02T10:00:00Z"), // before 2027-01-03 00:00 Dhaka (= 2027-01-02T18:00Z)
+                offer(h, "PROMO-MIDDAY", "pct_discount", "discount_bp, ", "1000, ", "inactive", null, null, "2026-12-01", "2027-12-31", endedAt = "2027-01-03T08:00:00Z"), // switched off during the day
+            )
+        }
+        quarantined(pctClaim(later)); quarantined(pctClaim(endedBefore))
+        val ok = pctClaim(endedMidDay)
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, "an honest phone holding the morning bundle: " + res.acks.toString())
+    }
+
+    /** S-R2 B2: the memo's own date is its business date or the day before. */
+    @Test
+    fun aPriceListDateOtherThanTheBusinessDateOrTheDayBeforeIsQuarantined() {
+        quarantined(pctClaim(pctVersion, priceListDate = "2027-01-01")) // two days back
+        quarantined(pctClaim(pctVersion, priceListDate = "2027-01-04")) // after
+        val before = pctClaim(pctVersion, priceListDate = "2027-01-02") // opened before Dhaka midnight
+        val res = send(before)
+        assertEquals(before.map { "accepted" }, before.map { res.ack(it) }, res.acks.toString())
+    }
+
+    /** S-R2 B3: a family that arrives in pieces is judged by the same check when it completes, in either order, and a replay changes nothing. */
+    @Test
+    fun aSplitFamilyIsJudgedWhenItCompletesInBothOrdersAndAReplayChangesNothing() {
+        fun flags(f: List<JsonObject>) = count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(f[1])}' AND 'arithmetic_mismatch' = ANY(server_flags) AND 'promo_mismatch' = ANY(server_flags)")
+        // header first, children later: over-discounted
+        val bad = pctClaim(pctVersion, wrongBy = 10_000)
+        send(bad.take(2)); assertEquals(1, stored(bad)); assertEquals(0, flags(bad), "not judged while children are missing")
+        send(bad.drop(2)); assertEquals(1, flags(bad), "judged when complete")
+        send(bad); send(bad.take(2)); send(bad.drop(2)); assertEquals(1, flags(bad), "a replay changes nothing")
+        assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(bad[1])}' AND cardinality(array_positions(server_flags, 'promo_mismatch')) = 1"), "each flag once")
+        // header first, children later: a right claim stays clean
+        val good = pctClaim(pctVersion)
+        send(good.take(2)); send(good.drop(2))
+        assertEquals(1, stored(good)); assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(good[1])}' AND 'promo_mismatch' = ANY(COALESCE(server_flags, '{}'))"))
+        // children first (held for their parent), then the header, then the children again
+        val bad2 = pctClaim(pctVersion, wrongBy = 10_000)
+        send(bad2.drop(2)); send(bad2.take(2)); send(bad2.drop(2))
+        assertEquals(1, stored(bad2)); assertEquals(1, flags(bad2))
+        val good2 = pctClaim(pctVersion)
+        send(good2.drop(2)); send(good2.take(2)); send(good2.drop(2))
+        assertEquals(1, stored(good2)); assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(good2[1])}' AND 'promo_mismatch' = ANY(COALESCE(server_flags, '{}'))"))
+    }
+
+    /** S-R2 B4: the free line is tied to its free_goods row by SKU, price and value, not by quantity alone. */
+    @Test
+    fun aFreeLinePricedAtZeroWhileItsRowCarriesTheFullValueIsQuarantined() {
+        val v = gross(4)
+        val zero = sale(45, listOf(D("free_goods", 4, v, freeVersion)), listOf(freeVersion), freeQty = 4, freePrice = 0)
+        quarantined(zero)
+        val half = sale(45, listOf(D("free_goods", 4, v, freeVersion)), listOf(freeVersion), freeQty = 4, freePrice = sku[1] / 2)
+        quarantined(half)
     }
 
     @Test
