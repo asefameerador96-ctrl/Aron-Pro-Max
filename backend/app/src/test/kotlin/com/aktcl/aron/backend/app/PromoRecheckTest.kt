@@ -361,22 +361,25 @@ class PromoRecheckTest {
         quarantined(half)
     }
 
-    /** M3 (S-R2): an outlet moved to another route after the phone priced the sale; the honest memo is judged by the route it was sold on (the record's route_id), not quarantined. */
+    /**
+     * M3 (S-R2): an outlet moved to another route after the phone priced the sale. The ingest itself holds any record whose outlet is outside the uploader's reach `scope_out_of_reach`
+     * before a promotion is looked at (so a promotion can never be the reason an honest memo of a moved outlet is held); the promotion check still reads the scope chain from the
+     * route the memo was sold on, so a memo that does pass the scope check (the outlet moved to a route the uploader also works) is judged by the same nodes the phone used.
+     */
     @Test
-    fun anOutletMovedToAnotherRouteAfterTheSaleDoesNotQuarantineAnHonestMemo() {
-        val (version, moved) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
-            val v = offer(h, "PROMO-ROUTE", "pct_discount", "discount_bp, ", "2500, ", "active", null, null, "2026-12-01", "2027-12-31")
-            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $routeId)")
-            val r = h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
-            // the moved-to route is one the uploader works too, so the move itself is no scope problem of the ingest (a route outside the reach is held scope_out_of_reach before any promotion is looked at)
-            h.execute("INSERT INTO app.route_assignment (route_id, user_id, kind, valid_from, reason) VALUES ($r, $sr, 'primary', DATE '2026-01-01', 'test')")
-            v to r
+    fun theScopeChainOfAMemoIsTheRouteItWasSoldOnEvenIfTheOutletMovedSince() {
+        val moved = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
         }
-        val f = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 2500, 10_000), version)), listOf(version))
+        fun nodes(hint: Long?) = fresh.db.jdbi.withHandle<Set<com.aktcl.aron.rules.ScopeRef>, Exception> { h -> PromoOffers.outletNodes(h, outletId, hint) }
+        val before = nodes(null)
         fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $moved WHERE id = $outletId") }
         try {
-            val res = send(f)
-            assertEquals(f.map { "accepted" }, f.map { res.ack(it) }, res.acks.toString())
+            assertTrue(com.aktcl.aron.rules.ScopeRef("route", moved) in nodes(null), "no hint: the outlet as it is now")
+            val sold = nodes(routeId)
+            assertTrue(com.aktcl.aron.rules.ScopeRef("route", routeId) in sold && com.aktcl.aron.rules.ScopeRef("route", moved) !in sold, "the route the memo was sold on")
+            assertEquals(before, sold, "the very nodes the phone used before the move")
+            assertEquals(nodes(null), nodes(moved), "a hint equal to the outlet's route changes nothing")
         } finally {
             fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET route_id = $routeId WHERE id = $outletId") }
         }
