@@ -159,7 +159,7 @@ object TsoKitTags {
 }
 
 /** The colour of a [TsoGradientButton]: Lime (Final Submit and plan actions), Blue (Submit ticket), Cyan (Login). */
-enum class TsoButtonStyle { Lime, Blue, Cyan }
+enum class TsoButtonStyle { Lime, LimeAcross, Blue, Cyan }
 
 /**
  * A full-width gradient action button (screenshots 5, 17, 24, 31) in the TSO look ([NightButton]): lime and cyan carry the navy
@@ -176,7 +176,7 @@ fun TsoGradientButton(
     /** A decorative glyph before the label (core-ui `AronIcons`), e.g. the picture of Browse Gallery (screenshot 43). */
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    val s = when (style) { TsoButtonStyle.Lime -> NightButtonStyle.Lime; TsoButtonStyle.Cyan -> NightButtonStyle.Cyan; TsoButtonStyle.Blue -> NightButtonStyle.Blue }
+    val s = when (style) { TsoButtonStyle.Lime -> NightButtonStyle.Lime; TsoButtonStyle.LimeAcross -> NightButtonStyle.LimeAcross; TsoButtonStyle.Cyan -> NightButtonStyle.Cyan; TsoButtonStyle.Blue -> NightButtonStyle.Blue }
     NightButton(text, onClick, modifier, style = s, enabled = enabled, busy = busy, icon = icon)
 }
 

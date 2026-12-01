@@ -108,4 +108,10 @@ object AronIcons {
     /** tso-manual X4b (R-W-12 (3)): a picture (Material "image"), the glyph of Browse Gallery on the feedback form (screenshot 43). */
     val Image by lazy { icon("image", "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z") }
     val Scatter by lazy { icon("scatter", "M12 2.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM12 18.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM2.5 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zM18.5 12a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zM5.3 4.2a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM18.7 16.6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM18.7 4.2a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2zM5.3 16.6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2z") }
+    /** TSO drawer (screenshot 9): two location pins joined by a line (Leave), own artwork. */
+    val TwoPins by lazy { icon("two_pins", "M7 2a4.5 4.5 0 0 0-4.5 4.5c0 3 4.5 7 4.5 7s4.5-4 4.5-7A4.5 4.5 0 0 0 7 2zM7 4.8a1.8 1.8 0 1 1 0 3.6a1.8 1.8 0 1 1 0-3.6zM17 2a4.5 4.5 0 0 0-4.5 4.5c0 3 4.5 7 4.5 7s4.5-4 4.5-7A4.5 4.5 0 0 0 17 2zM17 4.8a1.8 1.8 0 1 1 0 3.6a1.8 1.8 0 1 1 0-3.6zM6 16.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM18 16.8a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM7.5 18.2h9v1.6h-9z") }
+    /** TSO drawer (screenshot 9): a crosshair, two rings, a centre dot and four ticks (Target Status), own artwork. */
+    val Crosshair by lazy { icon("crosshair", "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15zM12 7a5 5 0 1 1 0 10a5 5 0 1 1 0-10zM12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6zM12 10.5a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3zM11.2 1h1.6v4h-1.6zM11.2 19h1.6v4h-1.6zM1 11.2h4v1.6H1zM19 11.2h4v1.6h-4z") }
+    /** TSO drawer (screenshot 9): a monitor showing chat lines (My Feedback), own artwork. */
+    val MonitorChat by lazy { icon("monitor_chat", "M3 3h18v13H3zM4.6 4.6v9.8h14.8V4.6zM7 7h10v1.4H7zM7 10h6v1.4H7zM9 18h6v1.6H9zM11.2 16h1.6v2h-1.6z") }
 }
