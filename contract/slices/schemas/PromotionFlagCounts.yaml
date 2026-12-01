@@ -1,0 +1,26 @@
+PromotionFlagCounts:
+  type: object
+  description: Distinct effective memos in scope and range carrying each promotion flag (`app.memo.server_flags`).
+  required:
+  - promo_mismatch
+  - promo_not_applied
+  - promo_incomplete
+  additionalProperties: false
+  properties:
+    promo_mismatch:
+      type: integer
+      format: int64
+      minimum: 0
+      description: A claimed promotion the server could not reproduce (held for review).
+    promo_not_applied:
+      type: integer
+      format: int64
+      minimum: 0
+      description: An offer applied on the server's recomputation that the phone did not claim (an older app); accepted
+        with discount 0.
+    promo_incomplete:
+      type: integer
+      format: int64
+      minimum: 0
+      description: A family that never completed
+      or whose own child was refused for another reason.: null

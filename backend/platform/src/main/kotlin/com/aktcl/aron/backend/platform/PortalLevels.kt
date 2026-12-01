@@ -62,6 +62,7 @@ object PortalLevels {
         Pattern("POST", "/v1/dashboards/national/channel-std"), Pattern("POST", "/v1/dashboards/national/breakdown"),
         Pattern("GET", "/v1/dashboards/national/filter-options"), Pattern("GET", "/v1/dashboards/national/freshness"),
         Pattern("POST", "/v1/dashboards/national/segment-share"),
+        Pattern("GET", "/v1/dashboards/promotions"),   // S-PROMO1 (contract 1.30.0): the handler cuts every figure to the token's brands, the flag counts are null for BRAND
         Pattern("GET", "/v1/dashboards/kpi"),   // portal-target-kpi (contract 1.29.0): the handler cuts the brand rows to `app.user_brand_scope` (the token's `brands`)
     )
 

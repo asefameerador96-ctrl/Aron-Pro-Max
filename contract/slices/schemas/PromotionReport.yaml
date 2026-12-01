@@ -1,0 +1,44 @@
+PromotionReport:
+  type: object
+  required:
+  - as_of
+  - from
+  - to
+  - group_by
+  - node
+  - totals
+  - flag_counts
+  - items
+  - next_cursor
+  additionalProperties: false
+  properties:
+    as_of:
+      $ref: '#/components/schemas/Timestamp'
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    group_by:
+      type: string
+      enum:
+      - offer
+      - day
+      - route
+    node:
+      $ref: '#/components/schemas/NodeRef'
+    totals:
+      $ref: '#/components/schemas/PromotionFigures'
+    flag_counts:
+      description: 'Null for a BRAND user: a flag is a memo-level fact, so no figure of another brand''s rows reaches
+        them.'
+      oneOf:
+      - $ref: '#/components/schemas/PromotionFlagCounts'
+      - type: 'null'
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/PromotionRow'
+    next_cursor:
+      oneOf:
+      - $ref: '#/components/schemas/PageCursor'
+      - type: 'null'
