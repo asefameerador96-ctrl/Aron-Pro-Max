@@ -182,13 +182,54 @@ class PromoRecheckTest {
         assertEquals(0, stored(f))
     }
 
+    /** Lead ruling: an older app's memo (no claim) on an outlet that HAS an active offer (PROMO-PCT qualifies on this SKU, everywhere) is accepted untouched: discount 0, no quarantine; it is only counted. */
     @Test
     fun aMemoClaimingNoPromotionIsStoredAsBefore() {
         val f = sale(40, emptyList(), emptyList()) // the older app: offer 0, no ids
         val res = send(f)
         assertEquals(f.map { "accepted" }, f.map { res.ack(it) }, res.acks.toString())
         assertEquals(0, count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(f[1])}'"))
+        assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(f[1])}' AND 'promo_not_applied' = ANY(server_flags)"), "counted, not refused")
+        // a memo that DID claim its offer is not counted
+        val ok = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 1000, 10_000), pctVersion)), listOf(pctVersion))
+        send(ok)
+        assertEquals(0, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(ok[1])}' AND 'promo_not_applied' = ANY(COALESCE(server_flags, '{}'))"))
     }
+
+    /**
+     * Lead ruling: a correct sale on a route outside the home zone is never quarantined. The server resolves an offer's geography against each bundle route's own chain and serves it as
+     * `route` nodes; the phone knows only route and sub-channel; both reach the same rows. Here the offer is scoped to the outlet's ZONE and to a zone the route is NOT in.
+     */
+    @Test
+    fun aZoneScopedOfferIsServedAsItsRoutesAndThePhoneAndServerPriceTheSame() {
+        val (inZone, otherZone) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+            val zone = h.createQuery("SELECT zone_id FROM app.route WHERE id = $routeId").mapTo(Long::class.java).one()
+            val other = h.createQuery("SELECT min(id) FROM app.zone WHERE id <> $zone").mapTo(Long::class.java).findOne().orElse(zone + 1000)
+            val inV = offer(h, "PROMO-ZONE", "pct_discount", "discount_bp, ", "2000, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($inV, 'zone', $zone)")
+            val outV = offer(h, "PROMO-OTHERZONE", "pct_discount", "discount_bp, ", "3000, ", "active", null, null, "2026-12-01", "2027-12-31")
+            h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($outV, 'zone', $other)")
+            inV to outV
+        }
+        val d = java.time.LocalDate.parse(day)
+        val served = fresh.db.jdbi.withHandle<List<PromoOffers.Row>, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)) }
+        val zoneRow = served.single { it.offerVersionIdOf() == inZone }
+        assertEquals(setOf(com.aktcl.aron.rules.ScopeRef("route", routeId)), zoneRow.offer.scope, "the zone became the route")
+        assertEquals(0, served.count { it.offerVersionIdOf() == otherZone }, "an offer of a zone no route of the bundle is in is not served")
+        // the sale prices the best live offer (the 20 percent zone offer beats the 10 percent one); the claim a phone makes with route + sub-channel only is accepted
+        val v = Money.divHalfUp(gross(40) * 2000, 10_000)
+        val f = sale(40, listOf(D("offer", 40, v, inZone)), listOf(inZone))
+        val res = send(f)
+        assertEquals(f.map { "accepted" }, f.map { res.ack(it) }, res.acks.toString())
+        val phoneSide = com.aktcl.aron.rules.Promotions.apply(
+            listOf(com.aktcl.aron.rules.PromoLine(sku[0], 40, gross(40), sku[1], sku[2])), listOf(zoneRow.offer, pctRow(d)), kotlinx.datetime.LocalDate.parse(day),
+            setOf(com.aktcl.aron.rules.ScopeRef("route", routeId)),
+        ).applied.single()
+        assertEquals(v, phoneSide.valueMtk); assertEquals(inZone, phoneSide.offerVersionId)
+    }
+
+    private fun PromoOffers.Row.offerVersionIdOf() = offer.offerVersionId
+    private fun pctRow(d: java.time.LocalDate) = fresh.db.jdbi.withHandle<com.aktcl.aron.rules.PromoOffer, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)).single { it.code == "PROMO-PCT" }.offer }
 
     @Test
     fun freeGoodsNeedTheirFreeLineAndLeaveTheNetUnchanged() {
@@ -227,7 +268,7 @@ class PromoRecheckTest {
         }
         val codes = fresh.db.jdbi.withHandle<List<String>, Exception> { h ->
             val d = java.time.LocalDate.parse(day)
-            PromoOffers.activeFor(h, d, d.plusDays(14), emptyList(), listOf(routeId), emptyList()).map { it.code }
+            PromoOffers.activeFor(h, d, d.plusDays(14), listOf(routeId)).map { it.code }
         }
         assertEquals(listOf("PROMO-PCT", "PROMO-FREE").sorted(), codes.sorted())
     }

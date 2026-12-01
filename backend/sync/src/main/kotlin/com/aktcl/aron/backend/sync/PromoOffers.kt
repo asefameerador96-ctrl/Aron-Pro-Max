@@ -41,28 +41,42 @@ object PromoOffers {
         if (ids.isEmpty()) Loaded(emptyList(), emptyMap())
         else build(h, h.createQuery("$SELECT WHERE v.id = ANY(:ids) ORDER BY v.id").bindArray("ids", Long::class.javaObjectType, ids.toList()))
 
-    /**
-     * The CURRENT version of every ACTIVE line-level offer of a v1 type that is live on some day in [date, horizon] (the same day rule the phone applies:
-     * `valid_from <= day <= valid_to`), narrowed to the caller's geography: a version with no geography node, with any node in the caller's wings, divisions, territories,
-     * zones or routes, or with any sub-channel node (the phone checks the outlet) is kept; the rest cannot match an outlet of this bundle.
-     */
-    fun activeFor(h: Handle, date: LocalDate, horizon: LocalDate, zoneIds: Collection<Long>, routeIds: Collection<Long>, chains: Collection<GeoNodes>): List<Row> {
-        val loaded = build(
-            h,
-            h.createQuery("$SELECT WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level = 'line' AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty') AND v.valid_to >= :d AND v.valid_from <= :hz ORDER BY o.id")
-                .bind("d", date).bind("hz", horizon),
-        )
-        loaded.invalid.forEach { (id, why) -> log.warn("offer version {} is not served in a bundle: {}", id, why) }
-        val geo = scopesOf(h, loaded.rows.map { it.offer.offerVersionId })
-        val wings = chains.map { it.wingId }.toSet(); val divisions = chains.map { it.divisionId }.toSet(); val territories = chains.map { it.territoryId }.toSet()
-        val mine = mapOf("wing" to wings, "division" to divisions, "territory" to territories, "zone" to zoneIds.toSet(), "route" to routeIds.toSet())
-        return loaded.rows.filter { r ->
-            val nodes = geo[r.offer.offerVersionId].orEmpty()
-            nodes.isEmpty() || nodes.any { (t, id) -> t == "sub_channel" || id in mine[t].orEmpty() }
-        }
+    private const val ACTIVE_WHERE = " WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level = 'line' AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty') AND v.valid_to >= :d AND v.valid_from <= :hz ORDER BY o.id"
+
+    /** The CURRENT version of every ACTIVE line-level offer of a v1 type that is live on some day in [date, horizon], with its TRUE scope. */
+    fun currentActive(h: Handle, date: LocalDate, horizon: LocalDate): List<Row> {
+        val loaded = build(h, h.createQuery(SELECT + ACTIVE_WHERE).bind("d", date).bind("hz", horizon))
+        loaded.invalid.forEach { (id, why) -> log.warn("offer version {} is not served: {}", id, why) }
+        return loaded.rows
     }
 
-    data class GeoNodes(val wingId: Long, val divisionId: Long, val territoryId: Long)
+    private val GEOGRAPHY = setOf("wing", "division", "territory", "zone", "route")
+
+    /** The scope chain (wing, division, territory, zone, route) of each route in [routeIds]. */
+    private fun routeChains(h: Handle, routeIds: Collection<Long>): Map<Long, Set<ScopeRef>> =
+        if (routeIds.isEmpty()) emptyMap()
+        else h.createQuery(
+            "SELECT r.id, d.wing_id, t.division_id, z.territory_id, r.zone_id FROM app.route r JOIN app.zone z ON z.id = r.zone_id " +
+                "JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id WHERE r.id = ANY(:r)",
+        ).bindArray("r", Long::class.javaObjectType, routeIds.toList()).map { rs, _ ->
+            rs.getLong(1) to setOf(ScopeRef("wing", rs.getLong(2)), ScopeRef("division", rs.getLong(3)), ScopeRef("territory", rs.getLong(4)), ScopeRef("zone", rs.getLong(5)), ScopeRef("route", rs.getLong(1)))
+        }.list().toMap()
+
+    /**
+     * What the phone is served for a bundle of [routeIds]: the live offers of [currentActive] whose geography reaches at least one of those routes. The phone knows only the route and
+     * sub-channel of the outlet it sells to, so each geography node of an offer's scope (wing, division, territory, zone or route) is RESOLVED here against each route's own chain and replaced
+     * by the matching `route` nodes: the same decision the server re-check takes from the outlet's full chain, whichever zone the route sits in (an SR on a covering assignment works routes
+     * of another zone than home). Channel and sub-channel nodes stay as they are (AND across the groups, `Promotions.eligible`).
+     */
+    fun activeFor(h: Handle, date: LocalDate, horizon: LocalDate, routeIds: Collection<Long>): List<Row> {
+        val chains = routeChains(h, routeIds)
+        return currentActive(h, date, horizon).mapNotNull { r ->
+            val geo = r.offer.scope.filter { it.type in GEOGRAPHY }
+            if (geo.isEmpty()) return@mapNotNull r
+            val reach = chains.filterValues { chain -> geo.any { it in chain } }.keys.sorted()
+            if (reach.isEmpty()) null else r.copy(offer = r.offer.copy(scope = (r.offer.scope - geo.toSet()) + reach.map { ScopeRef("route", it) }))
+        }
+    }
 
     private fun scopesOf(h: Handle, vids: List<Long>): Map<Long, List<Pair<String, Long>>> =
         if (vids.isEmpty()) emptyMap()

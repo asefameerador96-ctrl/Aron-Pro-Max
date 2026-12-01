@@ -499,7 +499,12 @@ fun ReviewScreen(
             val totals = buildList {
                 if (totalsQuantity) perUnitKindQuantity(review)?.let { add(SummaryTotal(stringResource(R.string.review_total_qty), it)) }
                 add(SummaryTotal(stringResource(R.string.review_gross), moneyGlued(t.grossMtk)))
-                if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
+                // D-OWNER-PROMO-01: one row per applied offer with its own name (Bangla when the admin gave one), else the plain discount row
+                if (review.promo.isNotEmpty()) review.promo.forEach { p ->
+                    val title = review.offerTitles[p.offerVersionId]?.let { if (LocalAppLanguage.current == AppLanguage.BN) it.bn?.takeIf { b -> b.isNotBlank() } ?: it.en else it.en }
+                    val sku = review.lines.getOrNull(p.lineIndex)?.sku?.code
+                    add(SummaryTotal(listOfNotNull(title ?: stringResource(R.string.review_offer_discount), sku).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
+                } else if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
                 if (t.drpDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_drp_discount), negMoney(moneyGlued(t.drpDiscountMtk))))
                 if (t.qcDeductionMtk != 0L) add(SummaryTotal(stringResource(R.string.review_qc), negMoney(moneyGlued(t.qcDeductionMtk))))
                 add(SummaryTotal(stringResource(R.string.review_net), moneyGlued(t.netMtk)))
@@ -512,6 +517,8 @@ fun ReviewScreen(
                 headers = listOf(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value)),
                 rows = byCategory.flatMap { (_, ls) ->
                     ls.map { l -> SummaryRow(l.sku.code, listOf(entryUnitLabel(l.sku.entryLabelKey), localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
+                } + review.freeLines.map { f -> // free goods of an offer: a priced line offset by the offer row of the totals, so the net does not move
+                    SummaryRow(f.sku.code + " " + stringResource(R.string.review_free_suffix), listOf(entryUnitLabel(f.sku.entryLabelKey), localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk)))
                 },
                 subtotals = byCategory.mapNotNull { (key, ls) ->
                     val code = key.first

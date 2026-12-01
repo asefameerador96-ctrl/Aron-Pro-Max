@@ -21,7 +21,10 @@ import com.aktcl.aron.rules.QtyUnit
  * What the review needs to price promotions (D-OWNER-PROMO-01): the live [offers] of the bundle and the outlet's FULL ancestor chain of scope nodes ([outletNodes]: wing, division,
  * territory, zone, route and sub-channel). The phone runs the SAME `Promotions.apply` as the server re-check; with no context (an older bundle, no offers) nothing changes.
  */
-data class PromoContext(val offers: List<PromoOffer>, val outletNodes: Set<ScopeRef>)
+data class PromoContext(val offers: List<PromoOffer>, val outletNodes: Set<ScopeRef>, val titles: Map<Long, OfferTitle> = emptyMap())
+
+/** An offer's title as the admin entered it (Bangla may be missing); the review shows it next to the discount. */
+data class OfferTitle(val en: String, val bn: String?)
 
 /** Free goods a promotion gives: a `promo_free` memo line priced like a sale line, offset by its `free_goods` discount row, so the net does not move. */
 data class FreeLine(val sku: SaleSku, val qtyBase: Long, val memoLine: MemoLine)
@@ -103,6 +106,8 @@ data class SaleReview(
     val promo: List<PromoApplied> = emptyList(),
     /** The free-goods lines of [promo], in line order. */
     val freeLines: List<FreeLine> = emptyList(),
+    /** Titles of the applied offers by offer version id, for the screen. */
+    val offerTitles: Map<Long, OfferTitle> = emptyMap(),
 ) {
     /** Saving is allowed only with no problems. */
     val canCommit: Boolean get() = problems.isEmpty()
@@ -205,6 +210,6 @@ object SaleReviewCalculator {
             if (paid < 0 || paid >= totals.netMtk) problems += ReviewProblem.PaidOutOfRange(paid, totals.netMtk)
         }
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
-        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines)
+        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty())
     }
 }

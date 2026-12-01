@@ -45,12 +45,9 @@ class PromoBundleTest {
         assertEquals(setOf(ProductRef("sku", 100), ProductRef("variant", 4)), PromoBundle.skuRefs(null, mapOf(100L to 4L))[100L])
     }
 
-    @Test fun outletNodesCarryRouteSubChannelAndTheUsersChain() {
-        val user = """{"user_id":1,"geography":{"wing":{"id":1,"code":"W","name":"w"},"division":{"id":2,"code":"D","name":"d"},"territory":{"id":3,"code":"T","name":"t"},"zone":{"id":4,"code":"Z","name":"z"}}}"""
-        assertEquals(
-            setOf(ScopeRef("route", 5), ScopeRef("sub_channel", 6), ScopeRef("wing", 1), ScopeRef("division", 2), ScopeRef("territory", 3), ScopeRef("zone", 4)),
-            PromoBundle.outletNodes(user, 5, 6),
-        )
-        assertEquals(setOf(ScopeRef("route", 5)), PromoBundle.outletNodes(null, 5, null))
+    @Test fun theOutletIsKnownByItsRouteAndSubChannelAndTitlesAreRead() {
+        assertEquals(setOf(ScopeRef("route", 5), ScopeRef("sub_channel", 6)), PromoBundle.outletNodes(5, 6))
+        assertEquals(setOf(ScopeRef("route", 5)), PromoBundle.outletNodes(5, null))
+        assertEquals(mapOf(50L to OfferTitle("t", null), 60L to OfferTitle("t", null)), PromoBundle.titles(offers))
     }
 }

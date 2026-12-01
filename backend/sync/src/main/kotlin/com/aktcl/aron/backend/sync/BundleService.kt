@@ -179,10 +179,7 @@ class BundleService(
                 products = products(h),
                 prices = prices(h, date, date.plusDays(horizonDays.toLong())),
                 // D-OWNER-PROMO-01 (S-PROMO1): the live offers of the caller's geography, for the phone to compute the memo offer line offline (SR only; the others never sell).
-                offers = if (p.role != Role.SR) emptyList() else PromoOffers.activeFor(
-                    h, date, date.plusDays(horizonDays.toLong()), zones, plans.map { it.routeId },
-                    chains(h, zones).values.map { PromoOffers.GeoNodes(it.wingId, it.divisionId, it.territoryId) },
-                ).map { PromoOffers.json(it) },
+                offers = if (p.role != Role.SR) emptyList() else PromoOffers.activeFor(h, date, date.plusDays(horizonDays.toLong()), plans.map { it.routeId }).map { PromoOffers.json(it) },
                 calendar = CalendarSection(weekend.sorted(), holidays(h, date, date.plusDays(horizonDays.toLong()), zones)),
                 templates = emptyList(),
                 routes = routes,

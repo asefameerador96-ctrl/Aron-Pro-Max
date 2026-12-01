@@ -82,4 +82,24 @@ object PromoRecheck {
         if (freeSold != freeLines) return "free goods lines $freeLines, recomputed $freeSold"
         return null
     }
+
+    /**
+     * The counter for the other direction (lead ruling, S-PROMO1): a stored, complete memo that states NO offer discount although a live offer WOULD have applied to its sale lines is
+     * ACCEPTED untouched (under-discounting is the old behaviour, an older app never applies offers) and only flagged `promo_not_applied`, so the count is one query on `app.memo.server_flags`.
+     * Idempotent; never throws into the ingest (a failure here is logged by the caller's runCatching and changes nothing).
+     */
+    fun flagIfUnderDiscounted(h: Handle, memoUuid: String) {
+        val m = h.createQuery("SELECT outlet_id, price_list_date, offer_discount_mtk FROM app.memo WHERE client_uuid = CAST(:m AS uuid)").bind("m", memoUuid)
+            .map { rs, _ -> Triple(rs.getLong(1), rs.getDate(2).toLocalDate(), rs.getLong(3)) }.findOne().orElse(null) ?: return
+        if (m.third != 0L) return
+        val offers = PromoOffers.currentActive(h, m.second, m.second).map { it.offer }
+        if (offers.isEmpty()) return
+        val lines = h.createQuery("SELECT sku_id, qty_base, gross_mtk, base_price_mtk, price_per_qty, line_kind FROM app.memo_line WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY line_no")
+            .bind("m", memoUuid).map { rs, _ -> Triple(rs.getLong(1), listOf(rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5)), rs.getString(6)) }.list()
+        if (lines.isEmpty()) return
+        val refs = PromoOffers.productRefs(h, lines.map { it.first })
+        val promoLines = lines.map { (sku, n, kind) -> PromoLine(sku, n[0], n[1], n[2], n[3], refs[sku] ?: setOf(ProductRef("sku", sku)), free = kind != "sale") }
+        val would = Promotions.apply(promoLines, offers, kotlinx.datetime.LocalDate(m.second.year, m.second.monthValue, m.second.dayOfMonth), PromoOffers.outletNodes(h, m.first))
+        if (would.applied.isNotEmpty()) MemoChecks.flagStored(h, memoUuid, "promo_not_applied")
+    }
 }

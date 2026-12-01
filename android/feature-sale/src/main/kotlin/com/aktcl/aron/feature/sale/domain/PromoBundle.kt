@@ -59,16 +59,16 @@ object PromoBundle {
         }
     }
 
-    /**
-     * The outlet's scope chain: its route and sub-channel plus the user's own wing, division, territory and zone (`user.geography`, once per bundle). The server derives the chain from
-     * the outlet itself; an SR whose route lies in another zone than the home zone would differ on a zone-scoped offer, and the server re-check then holds the memo for review (never drops it).
-     */
-    fun outletNodes(userJson: String?, routeId: Long, subChannelId: Long?): Set<ScopeRef> {
-        val g = obj((userJson?.let { runCatching { lenient.parseToJsonElement(it) }.getOrNull() } as? JsonObject)?.get("geography"))
-        val out = LinkedHashSet<ScopeRef>()
-        out += ScopeRef("route", routeId)
-        subChannelId?.let { out += ScopeRef("sub_channel", it) }
-        g?.let { geo -> for (t in listOf("wing", "division", "territory", "zone")) obj(geo[t])?.long("id")?.let { out += ScopeRef(t, it) } }
-        return out
+    /** The title of each served offer version (`offer_version_id` to English and Bangla), for the review screen. */
+    fun titles(offersJson: String?): Map<Long, OfferTitle> {
+        val arr = offersJson?.let { runCatching { lenient.parseToJsonElement(it) }.getOrNull() } as? JsonArray ?: return emptyMap()
+        return arr.mapNotNull { e -> obj(e)?.let { o -> o.long("offer_version_id")?.let { id -> o.str("title_en")?.let { id to OfferTitle(it, o.str("title_bn")) } } } }.toMap()
     }
+
+    /**
+     * The scope nodes the phone knows for the outlet it sells to: its route and its sub-channel. The server resolves every geography node of an offer (wing, division, territory, zone, route)
+     * against the routes of the bundle BEFORE serving it, as `route` nodes, so the route is all the phone needs, in whatever zone it sits (the server re-check uses the outlet's full chain and reaches the same answer).
+     */
+    fun outletNodes(routeId: Long, subChannelId: Long?): Set<ScopeRef> =
+        setOfNotNull(ScopeRef("route", routeId), subChannelId?.let { ScopeRef("sub_channel", it) })
 }

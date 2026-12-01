@@ -57,10 +57,12 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
      * live), so the sale prices exactly as before. Local rows only.
      */
     suspend fun promo(outletId: Long, date: String): PromoContext? {
-        val offers = PromoBundle.offers(reference.section("offers")).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
+        val json = reference.section("offers")
+        val offers = PromoBundle.offers(json).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
         if (offers.isEmpty()) return null
         val outlet = db.referenceDao().outlet(outletId) ?: return null
-        return PromoContext(offers, PromoBundle.outletNodes(reference.section("user"), outlet.routeId, outlet.subChannelId))
+        // the server resolved each offer's geography into the routes of this bundle, so the outlet's route and sub-channel are all the scope the phone needs (any zone)
+        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), PromoBundle.titles(json))
     }
 
     /** Today's summary from stored memo rows and the stock tracker (never from the screen). */

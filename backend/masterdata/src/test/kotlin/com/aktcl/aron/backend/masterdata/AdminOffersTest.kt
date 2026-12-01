@@ -211,6 +211,15 @@ class AdminOffersTest {
     }
 
     /** D-PROMO-V1-03 (S-PROMO1): free goods are the SAME product as the bought goods in v1; a reward SKU the offer does not qualify on is refused at publish with its own code and a Bangla + English message. */
+    /** v1 limit (D-PROMO-V1-04, lead ruling): slabs come after UAT; until then publish refuses a `rule` member, so no slab can be stored and silently ignored. */
+    @Test
+    fun aSlabRuleIsRefusedAtPublishUntilSlabsAreSupported() = app {
+        val slab = ""","rule":{"slabs":[{"from_qty_base":20,"bp":300}]}"""
+        create(adminW, createBody(extra = slab)).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+        val id = createId(createBody())
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","change_reason":"$why","rule":{"slabs":[]}}""", 1).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+    }
+
     @Test
     fun aCrossSkuFreeGoodsRewardIsRefusedAtPublishAndAStoredDraftCannotBeActivated() = app {
         val body = createBody(type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10,"threshold_qty_base":100""", qualifying = "[${q("sku", fx["s1"]!!)}]")

@@ -292,6 +292,7 @@ object MemoChecks {
             """.trimIndent(),
         ).bind("m", memo).map { rs, _ -> rs.getBoolean(1) to rs.getBoolean(2) }.findOne().orElse(null) ?: return
         if (split.first && !split.second) flag(h, memo, "arithmetic_mismatch")
+        if (split.first) runCatching { PromoRecheck.flagIfUnderDiscounted(h, memo) } // an offer that applied but was not claimed: accepted, counted as `promo_not_applied`
         // D-18 on a header stored before recordMismatch checked the sign; idempotent, so a replayed child is a no-op.
         val negative = h.createQuery("SELECT net_mtk < 0 AND gross_mtk <> 0 FROM app.memo WHERE client_uuid = CAST(:m AS uuid)")
             .bind("m", memo).mapTo(Boolean::class.java).findOne().orElse(false)
