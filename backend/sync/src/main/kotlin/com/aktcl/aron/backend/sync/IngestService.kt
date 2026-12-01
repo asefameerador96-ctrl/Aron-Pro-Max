@@ -90,6 +90,11 @@ class IngestService(
     private val generation: () -> String = { com.aktcl.aron.backend.platform.NIL_GENERATION },
     /** Type-specific rules and side effects registered by other modules (the ingest extension point). */
     private val handlers: RecordHandlers = RecordHandlers.NONE,
+    /**
+     * FAULT INJECTION for tests only: run on the handle first inside the promotion day-close step, so a test can make that step fail with a real database error. Constructor-injected and never
+     * set by the production wiring (`Wiring` leaves it null), so there is no global switch that could run SQL in a running server.
+     */
+    private val promoDayCloseFault: ((org.jdbi.v3.core.Handle) -> Unit)? = null,
 ) {
     private val log = LoggerFactory.getLogger("aron.sync.ingest")
     /** Creates a route-day ingest receives records for before the planning job or a bundle did (F-SYS-056). */
@@ -1514,7 +1519,7 @@ class IngestService(
                 if (r.type == "memo") memoDuplicateSuspect(h, ctx, r, payload, bd, routeId)
                 if (r.type == "memo" && MemoChecks.refusedZeroLine(h, r.clientUuid, ctx.up.userId)) MemoChecks.flagZeroPrice(h, r.clientUuid, ctx.up.userId)
                 MemoChecks.afterChildStored(h, r.type, payload)
-                if (r.type == "day_submit") PromoRecheck.guarded(h, "daycl") { PromoRecheck.flagIncompleteAtDayClose(h, ctx.up.userId, bd) } // S-R3 B7: a memo that states an offer discount and never completed is flagged at the day close
+                if (r.type == "day_submit") PromoRecheck.guarded(h, "daycl") { promoDayCloseFault?.invoke(h); PromoRecheck.flagIncompleteAtDayClose(h, ctx.up.userId, bd) } // S-R3 B7: a memo that states an offer discount and never completed is flagged at the day close
                 DuesLedger.afterStored(h, r.type, env, payload)
                 // Day states follow the record but never decide its outcome: a failure here is logged, the record stays stored.
                 h.savepoint("day_${r.index}")

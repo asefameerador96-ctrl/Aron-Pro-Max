@@ -513,21 +513,20 @@ class PromoRecheckTest {
         assertEquals(1, flagged(f, "promo_incomplete")); assertEquals(0, flagged(f, "promo_mismatch"))
     }
 
-    /** S-R4 L1: a failing flag statement (a real SQL error) leaves the day_submit stored and the transaction usable. */
+    /** S-R4 L1: a failing flag statement (a real SQL error, injected through the constructor of a test-only service) leaves the day_submit stored and the transaction usable. */
     @Test
     fun aFailingDayCloseFlagLeavesTheDaySubmitStoredAndTheTransactionUsable() {
-        com.aktcl.aron.backend.sync.PromoRecheck.testFaultSql = "SELECT 1/0"
-        try {
-            val submit = daySubmit()
-            val res = send(listOf(submit))
-            assertEquals("accepted", res.acks.single().status, "the day_submit is stored, not parked as server_error: " + res.acks.toString())
-            assertEquals(1, count("SELECT count(*) FROM app.ingest_registry WHERE client_uuid = CAST('${uuidOf(submit)}' AS uuid) AND status = 'accepted'"))
-        } finally {
-            com.aktcl.aron.backend.sync.PromoRecheck.testFaultSql = null
-        }
-        // and the next record of the same user goes through as usual
+        val faulty = IngestService(
+            fresh.db, DbServerConfig(fresh.db, RegistryDefaults(), clock), SqlReachResolver(fresh.db, GeoRepository(fresh.db, clock), clock), clock,
+            promoDayCloseFault = { h -> h.execute("SELECT 1/0") },
+        )
+        val submit = daySubmit()
+        val res = send(listOf(submit), faulty)
+        assertEquals("accepted", res.acks.single().status, "the day_submit is stored, not parked as server_error: " + res.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.ingest_registry WHERE client_uuid = CAST('${uuidOf(submit)}' AS uuid) AND status = 'accepted'"))
+        // and the next record of the same user goes through the same service as usual
         val next = pctClaim(pctVersion)
-        val res2 = send(next)
+        val res2 = send(next, faulty)
         assertEquals(next.map { "accepted" }, next.map { res2.ack(it) }, res2.acks.toString())
     }
 
