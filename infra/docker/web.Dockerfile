@@ -21,6 +21,9 @@ FROM ${NODE_IMAGE}
 # Debian security fixes newer than the pinned base (the Trivy gate in ci.yml fails on a fixable CRITICAL; on
 # 2026-10-07 the newest node:22-bookworm-slim still carried three in perl-base).
 RUN apt-get update && apt-get -y upgrade && apt-get clean && rm -rf /var/lib/apt/lists/*
+# The runtime only runs `node server.js`: npm, npx and corepack are not needed here and carry their own bundled packages
+# (the image scan failed on npm's bundled cross-spawn 7.0.6, CVE-2026-137199). Removed instead of patched.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /src/.next/standalone ./
