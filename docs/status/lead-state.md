@@ -625,4 +625,4 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - **Promotions** 05dfa8341f: Android re-review PASS; server re-review FAIL: B5 went-live judged against the client's committed_at (backdating), B6 scope chain from the client's route_id (the LEAD's own wrong ruling, corrected: outlet's own chain), B7 a never-completed family is never judged. Round S-R3 sent. Accepted v1 limits: mid-day outlet move and a stale bundle after an overnight end are HELD for review; device clock > 10 min slow right after activation is held.
 - GitHub: one CI job failed once with "HTTP 503: Egress is over the account limit" (artifact download, run 46548305845, passed on re-run). Owner told to check Actions usage/billing.
 - Container restarted once at about 01:50 UTC; worktrees under the scratchpad survived; watchers must be re-created after a restart.
-- Reviews this session: 12 Opus read-only reviews (infra 3, promotions 5, KPI 1, loyalty 0 new).
+- Reviews this session: 9 Opus read-only reviews (infra 3, promotions 5, KPI 1).
