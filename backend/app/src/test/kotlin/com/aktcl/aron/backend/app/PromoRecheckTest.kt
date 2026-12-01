@@ -434,7 +434,10 @@ class PromoRecheckTest {
             listOf(offer(h, "PROMO-JAN10", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-01-10T00:00:00Z"))
         }
         quarantined(pctClaim(late, committedAt = "2027-02-01T00:00:00Z")) // committed_at forged forward (and the commit date is out of bounds)
-        quarantined(pctClaim(late, committedAt = "2027-01-10T12:00:00Z")) // a believable commit time for the activation, still a Jan 3 memo
+        quarantined(pctClaim(late, committedAt = "2027-01-10T12:00:00Z")) // a believable commit time for the activation, still a Jan 3 memo (commit date out of bounds)
+        // the activation rule on its own: committed the next Dhaka day (in bounds), the offer activated after the business day ended but before that commit
+        val jan4 = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-JAN4", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-01-04T10:00:00Z") }
+        quarantined(pctClaim(jan4, committedAt = "2027-01-04T12:00:00Z"))
         // activated in the evening of the business day itself, after the commit: refused too (went live after the memo was committed)
         val evening = fresh.db.jdbi.withHandle<Long, Exception> { h -> offer(h, "PROMO-EVE", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, "2026-12-01", "2027-12-31", activatedAt = "2027-01-03T12:00:00Z") }
         quarantined(pctClaim(evening, committedAt = "2027-01-03T01:00:00Z"))
