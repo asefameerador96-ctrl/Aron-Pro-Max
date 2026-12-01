@@ -34,8 +34,11 @@ data class PromoContext(
 /** One promotion row of the memo being edited, as stored: kept verbatim while the edit leaves the sale lines alone. */
 data class OriginalRow(val skuId: Long, val kind: String, val qtyBase: Long, val valueMtk: Long, val offerId: Long, val offerVersionId: Long)
 
-/** The edited memo's sale lines `(sku, qtyBase)` and its promotion rows. */
-data class OriginalPromo(val saleLines: List<Pair<Long, Long>>, val rows: List<OriginalRow>)
+/** One sale line of the edited memo as stored: its unit price counts too, so a changed price is a changed line (the offers are priced again and the rep is told). */
+data class OriginalLine(val skuId: Long, val qtyBase: Long, val unitPriceMtk: Long, val pricePerQty: Long)
+
+/** The edited memo's sale lines and its promotion rows. */
+data class OriginalPromo(val saleLines: List<OriginalLine>, val rows: List<OriginalRow>)
 
 /** An offer's title as the admin entered it (Bangla may be missing); the review shows it next to the discount. */
 data class OfferTitle(val en: String, val bn: String?)
@@ -180,7 +183,8 @@ object SaleReviewCalculator {
                 promo.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), promo.outletNodes,
             ).applied
         val orig = promo?.original
-        val sameLines = orig != null && rawLines.map { it.sku.skuId to it.qtyBase }.sortedWith(compareBy({ it.first }, { it.second })) == orig.saleLines.sortedWith(compareBy({ it.first }, { it.second }))
+        val byLine = compareBy<OriginalLine>({ it.skuId }, { it.qtyBase }, { it.unitPriceMtk }, { it.pricePerQty })
+        val sameLines = orig != null && rawLines.map { OriginalLine(it.sku.skuId, it.qtyBase, it.sku.unitPriceMtk, it.sku.pricePerQty.toLong()) }.sortedWith(byLine) == orig.saleLines.sortedWith(byLine)
         val promoApplied = if (orig != null && sameLines) {
             val used = HashSet<Int>()
             orig.rows.mapNotNull { r ->
@@ -191,7 +195,8 @@ object SaleReviewCalculator {
         } else computed
         fun key(l: List<PromoApplied>) = l.map { listOf(it.offerVersionId, it.skuId, it.qtyBase, it.valueMtk, it.kind.wire).joinToString("|") }.sorted()
         val discountChanged = orig != null && !sameLines && key(computed) != orig.rows.map { listOf(it.offerVersionId, it.skuId, it.qtyBase, it.valueMtk, it.kind).joinToString("|") }.sorted()
-        val offersNotApplied = promo != null && !promo.outletKnown
+        // an edit whose lines stand keeps its original offers whatever the outlet is now: nothing was left unpriced, so nothing is said
+        val offersNotApplied = promo != null && !promo.outletKnown && !(orig != null && sameLines)
         val freeLines = promoApplied.filter { it.kind == DiscountKind.FREE_GOODS }.map { p ->
             val sku = rawLines[p.lineIndex].sku
             FreeLine(sku, p.qtyBase, MemoLine.priced(sku.skuId, p.qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong(), priceType))

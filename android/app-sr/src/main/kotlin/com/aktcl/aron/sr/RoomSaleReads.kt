@@ -21,7 +21,7 @@ import com.aktcl.aron.feature.memo.domain.SummaryMemo
 import com.aktcl.aron.feature.memo.domain.SummarySku
 import com.aktcl.aron.feature.memo.ui.RoomMemoStore
 import com.aktcl.aron.feature.sale.domain.OriginalPromo
-import com.aktcl.aron.feature.sale.domain.OriginalRow
+import com.aktcl.aron.feature.sale.domain.PromoOriginals
 import com.aktcl.aron.feature.sale.domain.PromoBundle
 import com.aktcl.aron.feature.sale.domain.PromoContext
 import com.aktcl.aron.feature.sale.domain.SaleSku
@@ -69,17 +69,8 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), titles)
     }
 
-    /** The memo an edit will replace, as stored: its sale lines and its offer and free-goods rows (M1: kept as they were while the lines stay). Null when the memo is not on this phone. */
-    suspend fun promoOriginal(memoUuid: String): OriginalPromo? {
-        if (dao.memo(memoUuid) == null) return null
-        val lines = dao.linesOf(memoUuid).filter { it.lineKind == "sale" }.map { it.skuId to it.qtyBase }
-        val rows = dao.discountsOf(memoUuid).filter { it.kind == "offer" || it.kind == "free_goods" }.mapNotNull { d ->
-            val sku = d.skuId ?: return@mapNotNull null
-            val version = d.offerVersionId ?: return@mapNotNull null
-            OriginalRow(sku, d.kind, d.qtyBase ?: 0L, d.valueMtk, d.offerId ?: 0L, version)
-        }
-        return OriginalPromo(lines, rows)
-    }
+    /** The memo an edit will replace, as stored ([PromoOriginals]); null when it is not on this phone. */
+    suspend fun promoOriginal(memoUuid: String): OriginalPromo? = PromoOriginals.read(dao, memoUuid)
 
     /** Today's summary from stored memo rows and the stock tracker (never from the screen). */
     suspend fun summary(date: String): SummaryBundle {
