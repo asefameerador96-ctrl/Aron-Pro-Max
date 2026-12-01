@@ -1,0 +1,57 @@
+DashboardKpiChild:
+  type: object
+  description: The totals of one node one level below the answer's node (contract 1.29.0).
+  required:
+  - node
+  - routes
+  - allocated_mtk
+  - achieved_mtk
+  - achievement_bp
+  - volume
+  - memo
+  - cpr_alloc_mtk
+  additionalProperties: false
+  properties:
+    node:
+      $ref: '#/components/schemas/NodeRef'
+    sr_name:
+      type:
+      - string
+      - 'null'
+      maxLength: 120
+      description: 'Only on a route node: the SR assigned to the route on the date the figures run to.'
+    routes:
+      type: integer
+      minimum: 0
+    allocated_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+    achieved_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Always null until the owner defines achieved KPI money.
+    achievement_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Always null until the owner defines achieved KPI money.
+    volume:
+      oneOf:
+      - $ref: '#/components/schemas/KpiTotal'
+      - type: 'null'
+    memo:
+      $ref: '#/components/schemas/KpiTotal'
+    cpr_alloc_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0

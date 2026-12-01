@@ -1,0 +1,93 @@
+DashboardKpi:
+  type: object
+  description: 'KPI figures of a node of the caller''s reach (contract 1.29.0, `GET /v1/dashboards/kpi`): the SR
+    app''s brand-wise KPI summed over the node''s routes.'
+  required:
+  - month
+  - through_date
+  - as_of
+  - node
+  - routes
+  - routes_with_kpi
+  - allocated_mtk
+  - achieved_mtk
+  - achievement_bp
+  - volume
+  - memo
+  - cpr_alloc_mtk
+  - brands
+  - categories
+  - children
+  - children_truncated
+  additionalProperties: false
+  properties:
+    month:
+      $ref: '#/components/schemas/Month'
+    through_date:
+      $ref: '#/components/schemas/BusinessDate'
+      description: 'The last CLOSED business date the achievement runs to (before the first of the month: no achievement
+        yet).'
+    as_of:
+      $ref: '#/components/schemas/Timestamp'
+    node:
+      $ref: '#/components/schemas/NodeRef'
+    routes:
+      type: integer
+      minimum: 0
+      description: Routes of the node in the caller's reach.
+    routes_with_kpi:
+      type: integer
+      minimum: 0
+      description: Routes that have any KPI target or sale in the month.
+    allocated_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Sum of the routes' month allocations; null when no route has one and for a BRAND user.
+    achieved_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Always null until the owner defines achieved KPI money.
+    achievement_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: Always null until the owner defines achieved KPI money.
+    volume:
+      oneOf:
+      - $ref: '#/components/schemas/KpiTotal'
+      - type: 'null'
+      description: Cigarette volume total in base units; null for a BRAND user.
+    memo:
+      $ref: '#/components/schemas/KpiTotal'
+    cpr_alloc_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+    brands:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/DashboardKpiBrand'
+    categories:
+      type: array
+      maxItems: 4
+      items:
+        $ref: '#/components/schemas/KpiCategory'
+    children:
+      type: array
+      maxItems: 300
+      items:
+        $ref: '#/components/schemas/DashboardKpiChild'
+    children_truncated:
+      type: boolean
+      description: True when the node has more than 300 children (sorted by name; the first 300 are shown).

@@ -78,9 +78,11 @@ describe("TargetTable", () => {
 });
 
 describe("menu and module", () => {
-  it("every portal role except SUPPORT sees the page; an ADMIN needs the reports module (the API's module for /v1/dashboards)", () => {
+  it("every portal role the API allows sees the page; an ADMIN needs the reports module (the API's module for /v1/dashboards)", () => {
     const has = (role: Parameters<typeof menuFor>[0]) => menuFor(role).some((s) => s.items.some((i) => i.href === "/targets"));
-    for (const r of ["SUPERADMIN", "ADMIN", "NATIONAL", "BRAND", "WM", "DMO", "TSO"] as const) expect(has(r), r).toBe(true);
+    for (const r of ["SUPERADMIN", "ADMIN", "NATIONAL", "WM", "DMO", "TSO"] as const) expect(has(r), r).toBe(true);
+    // BRAND is refused by the server (TARGET_ROLES: no brand-filtered target read), so the link is not shown; SUPPORT reads sync health only.
+    expect(has("BRAND")).toBe(false);
     expect(has("SUPPORT")).toBe(false);
     expect(moduleOfPage("/targets")).toBe("reports");
   });

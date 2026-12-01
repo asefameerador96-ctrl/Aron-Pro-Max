@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.27.0
+  version: 1.29.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.29.0 (lane portal-target-kpi, D-OWNER-PROMO-01; additive, no migration): new operation `getDashboardKpi` (`GET /v1/dashboards/kpi`) and schemas `DashboardKpi`, `DashboardKpiBrand`, `DashboardKpiChild`: the SR app's brand-wise KPI (`SrKpi`, the bundle's rule set) summed over the routes of a node of the caller's reach, with the next level as `children`. The tag stays `dashboards`; no existing schema changes.
     - 1.23.0 (PROVISIONAL, lane portal-loyalty-api, the portal points adjustment, D-LOY-API-35, and `PendingGiftVerification.units_captured`, D-LOY-API-36; no migration; additive only): three operations under `/v1/admin/programmes/{id}`, all in permission module `loyalty` (no module-map change): `postProgrammeAdjustment` (`POST .../adjustments`: one signed `adjustment` ledger row for an outlet, reason required, optional `expires_on`, idempotent by `request_uuid`), `putProgrammeAdjustments` (`PUT .../adjustments`: a bulk file with `dry_run` true = validate and report, nothing written, then the apply, all-or-nothing, idempotent by `batch_uuid`) and `listProgrammeLedger` (`GET .../ledger`: the ledger rows of the programme with the adjustment reason); a debit below zero needs `allow_overdraw: true` (`409` `would_overdraw` otherwise). New schemas `ProgrammeAdjustmentWrite`, `ProgrammeAdjustmentBatch`, `ProgrammeAdjustmentBatchResult`, `LedgerEntry` and `LedgerPage`. The phone path is unchanged: the bundle's `loyalty[].balance_points` is still the plain sum of the ledger rows, so a posted adjustment is in it from the next bundle. Rules added inside the provisional version (D-LOY-API-38): a bulk file carries at most 2,000 debit rows, allow_overdraw or not (`too_many_debit_rows`), an outlet must be enrolled for every programme kind (`not_enrolled`), and a full shared lock table is `503`.
     - 1.22.0 (PROVISIONAL, lane portal-loyalty-api, SR programme screens N-1, N-6, N-7, N-9; no migration; additive only): `ProgrammesSection.astha_targets` carries the whole current quarter under the one 1,000-row bound (the current month first) with the new `astha_truncated_months`; `LoyaltyBalance.tier_code`; `AsthaTargetRow.brand_name` and `brand_name_bn` (only for a brand that is not an active product node); `BundleUser.geography` (`BundleGeography`, `BundleGeoName`: the user's own wing, division, territory and zone names, once per bundle); `RedemptionPayload.balance_before_points` is described as informational (the minimum 0 is unchanged).
     - 1.21.0 (android-integrity, lane android-integrity, D-OWNER-MDM-02, `docs/requests/contract-1.21-android-integrity.md`; additive only): `GeoFix.signals` (anti-spoofing codes of a fix; an empty array means checked and clean, absent means unknown) and `DeviceStatusReport.integrity_events` (developer-options gate onsets); the lab exemption: operations `grantDeviceLabExemption` and `revokeDeviceLabExemption` (`PUT` and `DELETE /v1/admin/devices/{device_id}/lab-exemption`), `Device.lab_exemption` and `Device.lab_exemption_available`, schemas `LabExemption` and `LabExemptionRequest`, and the device-scoped config value `integrity.lab_exemption` (key prefix cfg.) of a full day bundle. The server checks the contents of `signals` and `integrity_events` at ingest (a malformed value is `schema_invalid`).
@@ -2733,6 +2734,37 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TargetAchievement' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/dashboards/kpi:
+    get:
+      tags: [dashboards]
+      operationId: getDashboardKpi
+      summary: Brand-wise KPI of a node (the SR app's KPI summed over the node's routes), contract 1.29.0.
+      description: |
+        The numbers of the SR app's KPI screens (month card, brand rows, category rows) summed over the routes of a node of the caller's reach, so the portal and the
+        phone agree: targets are the admin uploads (`route-targets`, `route-kpi-targets`), achievement is the accepted memos of the Dhaka month through the last CLOSED
+        day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month has no achievement). Without `level` and `node_id` the node
+        is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes one level down (national: wings, wing: divisions, division:
+        territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only; match and lighter volume is `categories`. Percentages are integer
+        basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the owner has not defined achieved KPI money.
+        A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk` and `volume` (no brand dimension) are null and `categories`
+        is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Month' }
+        - $ref: '#/components/parameters/GeoLevelQuery'
+        - $ref: '#/components/parameters/NodeIdQuery'
+      responses:
+        '200':
+          description: KPI figures of the node.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardKpi' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -10710,6 +10742,74 @@ components:
         category_code: { type: string, enum: [cigarette, bidi, match, lighter], description: 'The category of the SKUs counted in this entry (the SKU `category_code`). The entries of a list are ordered by category code (alphabetical: bidi, cigarette, lighter, match), then by `pack_factor` ascending. An entry counts ONE category and ONE pack size, so a brand whose SKUs mix categories (a 20s cigarette and a match SKU) has one entry per category and pack size, never sticks and dozens in the same entry; the phone shows each entry in its category''s unit. SKUs of an inactive or discontinued variant are counted and labelled like any other. Contract 1.25.0, optional: absent from an older server (the phone then resolves the category from its product tree).' }
         target: { type: integer, format: int64, minimum: 0 }
         achieved: { type: integer, format: int64, minimum: 0 }
+    DashboardKpiBrand:
+      type: object
+      description: One brand row of the KPI dashboard, summed over the routes of the node (contract 1.29.0).
+      required: [brand_id, name, name_bn, volume_target, volume_achieved, volume_bp, memo_target, memo_achieved, memo_bp, kpi_alloc_mtk, kpi_today_mtk, by_pack]
+      additionalProperties: false
+      properties:
+        brand_id: { $ref: '#/components/schemas/Id' }
+        name: { type: string, maxLength: 120 }
+        name_bn: { type: [string, 'null'], maxLength: 120 }
+        volume_target: { type: integer, format: int64, minimum: 0, description: 'Sum of the route targets of the brand SKUs in base units.' }
+        volume_achieved: { type: integer, format: int64, minimum: 0 }
+        volume_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
+        memo_target: { type: integer, format: int64, minimum: 0 }
+        memo_achieved: { type: integer, format: int64, minimum: 0, description: 'Memos containing the brand, once per memo, summed over the routes.' }
+        memo_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
+        kpi_alloc_mtk: { type: integer, format: int64, minimum: 0 }
+        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Null until the owner defines it. }
+        by_pack:
+          type: array
+          maxItems: 40
+          description: 'Target and achieved per pack size and category, base units (as the SR KPI), only entries with a target or a sale.'
+          items: { $ref: '#/components/schemas/KpiPackFigure' }
+    DashboardKpiChild:
+      type: object
+      description: The totals of one node one level below the answer's node (contract 1.29.0).
+      required: [node, routes, allocated_mtk, achieved_mtk, achievement_bp, volume, memo, cpr_alloc_mtk]
+      additionalProperties: false
+      properties:
+        node: { $ref: '#/components/schemas/NodeRef' }
+        sr_name: { type: [string, 'null'], maxLength: 120, description: 'Only on a route node: the SR assigned to the route on the date the figures run to.' }
+        routes: { type: integer, minimum: 0 }
+        allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }] }
+        memo: { $ref: '#/components/schemas/KpiTotal' }
+        cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
+    DashboardKpi:
+      type: object
+      description: 'KPI figures of a node of the caller''s reach (contract 1.29.0, `GET /v1/dashboards/kpi`): the SR app''s brand-wise KPI summed over the node''s routes.'
+      required: [month, through_date, as_of, node, routes, routes_with_kpi, allocated_mtk, achieved_mtk, achievement_bp, volume, memo, cpr_alloc_mtk, brands, categories, children, children_truncated]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/Month' }
+        through_date: { $ref: '#/components/schemas/BusinessDate', description: 'The last CLOSED business date the achievement runs to (before the first of the month: no achievement yet).' }
+        as_of: { $ref: '#/components/schemas/Timestamp' }
+        node: { $ref: '#/components/schemas/NodeRef' }
+        routes: { type: integer, minimum: 0, description: Routes of the node in the caller's reach. }
+        routes_with_kpi: { type: integer, minimum: 0, description: Routes that have any KPI target or sale in the month. }
+        allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sum of the routes'' month allocations; null when no route has one and for a BRAND user.' }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }], description: 'Cigarette volume total in base units; null for a BRAND user.' }
+        memo: { $ref: '#/components/schemas/KpiTotal' }
+        cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
+        brands:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/DashboardKpiBrand' }
+        categories:
+          type: array
+          maxItems: 4
+          items: { $ref: '#/components/schemas/KpiCategory' }
+        children:
+          type: array
+          maxItems: 300
+          items: { $ref: '#/components/schemas/DashboardKpiChild' }
+        children_truncated: { type: boolean, description: 'True when the node has more than 300 children (sorted by name; the first 300 are shown).' }
     KpiCpr:
       type: object
       description: CPR (call productivity) block; achieved is null until the owner defines the source.

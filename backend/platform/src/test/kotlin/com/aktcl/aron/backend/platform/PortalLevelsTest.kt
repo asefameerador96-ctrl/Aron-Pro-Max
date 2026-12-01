@@ -50,6 +50,8 @@ class PortalLevelsTest {
             Triple(Role.BRAND, "GET /v1/me/notifications", null), Triple(Role.BRAND, "POST /v1/me/notifications/read", null),
             Triple(Role.BRAND, "GET /v1/me/notifications/1", forbidden), Triple(Role.BRAND, "POST /v1/me/notifications", forbidden),
             Triple(Role.BRAND, "POST /v1/dashboards/national/segment-share", null), Triple(Role.BRAND, "GET /v1/dashboards/national/segment-share", forbidden),
+            // portal-target-kpi: BRAND reads the brand-cut KPI dashboard, never the target read (no brand-filtered target read) nor a write.
+            Triple(Role.BRAND, "GET /v1/dashboards/kpi", null), Triple(Role.BRAND, "GET /v1/dashboards/targets", forbidden), Triple(Role.BRAND, "POST /v1/dashboards/kpi", forbidden),
             Triple(Role.BRAND, "POST /v1/dashboards/national/cpr", forbidden), Triple(Role.BRAND, "POST /v1/dashboards/national/final-submit", forbidden),
             // Loyalty portal (D-LOY-API-05): BRAND reads programmes (list, one, versions) and gifts (list, one); never enrolments (outlet data), never a write.
             Triple(Role.BRAND, "GET /v1/admin/programmes", null), Triple(Role.BRAND, "GET /v1/admin/programmes/7", null), Triple(Role.BRAND, "GET /v1/admin/programmes/7/versions", null),

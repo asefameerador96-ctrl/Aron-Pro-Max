@@ -66,7 +66,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
             ))}
           </ul>
         )}
-        <Link href={targetHref(q.month, null, null)} className="text-body text-accent hover:underline">{t(locale, "tgt.level.national")}</Link>
+        <Link href={targetHref(q.month, null, null)} className="text-body text-accent hover:underline">{t(locale, "tgt.up")}</Link>
       </nav>
       {canEdit ? <p><Link href="/admin/route-targets" className="text-body text-accent hover:underline" data-testid="targets-edit-link">{t(locale, "tgt.edit_link")}</Link></p> : null}
     </div>

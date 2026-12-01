@@ -452,6 +452,8 @@ class AuthzAuditTest {
                 writers, headers = mapOf("If-Match" to "\"1\"")),
             // tso-manual B2: Target Status (contract 1.10.0, D-TSO-MAN-39) is served: the dashboard readers plus the AMO app (docs/24 s8.5 "R (app home)").
             RouteSpec("GET /v1/dashboards/targets", g, { "/v1/dashboards/targets?month=${day.take(7)}" }, null, dashDocs + "AMO"),
+            // portal-target-kpi (contract 1.29.0): the KPI dashboard is the dashboard readers' (the SR and AMO read it in their apps; BRAND is cut to its own brands in the handler).
+            RouteSpec("GET /v1/dashboards/kpi", g, { "/v1/dashboards/kpi?month=${day.take(7)}" }, null, dashDocs),
             // Contract only (Astha outlet-SKU entry deferred, docs/27): 404 for everyone.
             RouteSpec("POST /v1/web-entry/outlet-sku", p, { "/v1/web-entry/outlet-sku" }, { "{}" }, emptySet()),
             // tso-manual B1 (D-TSO-MAN-22): every signed-in caller lists and counts its own tickets; tso1001's ticket is read by its
@@ -622,6 +624,7 @@ class AuthzAuditTest {
                 idorProbe("GET /v1/dashboards/geo-validation", role, "node $level", g, "/v1/dashboards/geo-validation?from=$day&to=$day&level=$level&node_id=$id", null)
                 idorProbe("GET /v1/dashboards/daily-tracking", role, "node $level", g, "/v1/dashboards/daily-tracking?business_date=$day&level=$level&node_id=$id", null)
                 idorProbe("GET /v1/dashboards/targets", role, "node $level", g, "/v1/dashboards/targets?month=${day.take(7)}&level=$level&node_id=$id&children=zone", null)   // tso-manual B2
+                idorProbe("GET /v1/dashboards/kpi", role, "node $level", g, "/v1/dashboards/kpi?month=${day.take(7)}&level=$level&node_id=$id", null)   // portal-target-kpi
             }
         }
         // National writers: whole-country reach by role (ReachCalculator.nationalRoles); a body that mixes divisions must still be refused.

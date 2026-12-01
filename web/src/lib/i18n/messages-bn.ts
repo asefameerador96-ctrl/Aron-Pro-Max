@@ -4,6 +4,7 @@ import { tsomanBn } from "./messages-tsoman"; // tso-manual W1
 import { discBn } from "./messages-discounts"; // portal-discount-web
 import { loyBn } from "./messages-loyalty"; // portal-loyalty-web
 import { tgtBn } from "./messages-targets"; // portal-target-kpi
+import { kpiBn } from "./messages-kpi"; // portal-target-kpi
 // Bangla catalogue (the default locale). Same keys as messages-en.ts; tests/i18n.test.ts enforces parity and that
 // no Bangla value is empty or equal to its English text.
 import { dashBn } from "./messages-dash-bn";
@@ -452,6 +453,7 @@ export const bn: Record<MessageKey, string> = {
   ...discBn, // portal-discount-web
   ...loyBn, // portal-loyalty-web
   ...tgtBn, // portal-target-kpi
+  ...kpiBn, // portal-target-kpi
   "menu.admin.sr_lifecycle": "এসআর জীবনচক্র",
   "lifecycle.create.title": "এসআর তৈরি করুন",
   "lifecycle.create.hint": "এসআর ভূমিকা, ফোন নম্বর ও হোম জোনসহ ব্যবহারকারী যোগ করুন। অস্থায়ী পাসওয়ার্ড একবার দেখানো হয়।",
