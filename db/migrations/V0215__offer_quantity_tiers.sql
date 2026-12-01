@@ -25,15 +25,17 @@ BEGIN
   END IF;
 END $$;
 
+-- A CHECK passes on NULL, and `jsonb_typeof(rule -> 'tiers')` is NULL when there are no tiers, so each test of it is wrapped in COALESCE(.., false).
 ALTER TABLE app.offer_version
-  ADD CONSTRAINT offer_version_pct_rate CHECK (offer_type <> 'pct_discount' OR discount_bp IS NOT NULL OR jsonb_typeof(rule -> 'tiers') = 'array') NOT VALID,
-  ADD CONSTRAINT offer_version_per_unit_rate CHECK (offer_type <> 'amount_per_unit' OR discount_mtk_per_unit IS NOT NULL OR jsonb_typeof(rule -> 'tiers') = 'array') NOT VALID,
+  ADD CONSTRAINT offer_version_pct_rate CHECK (offer_type <> 'pct_discount' OR discount_bp IS NOT NULL OR COALESCE(jsonb_typeof(rule -> 'tiers') = 'array', false)) NOT VALID,
+  ADD CONSTRAINT offer_version_per_unit_rate CHECK (offer_type <> 'amount_per_unit' OR discount_mtk_per_unit IS NOT NULL OR COALESCE(jsonb_typeof(rule -> 'tiers') = 'array', false)) NOT VALID,
   ADD CONSTRAINT offer_version_reward CHECK (
     offer_type NOT IN ('free_qty', 'drp_slide')
-    OR (reward_sku_id IS NOT NULL AND threshold_qty_base IS NOT NULL AND (reward_qty_base IS NOT NULL OR jsonb_typeof(rule -> 'tiers') = 'array'))) NOT VALID,
+    OR (reward_sku_id IS NOT NULL AND threshold_qty_base IS NOT NULL AND (reward_qty_base IS NOT NULL OR COALESCE(jsonb_typeof(rule -> 'tiers') = 'array', false)))) NOT VALID,
   ADD CONSTRAINT offer_version_tiers_exclusive CHECK (
-    rule -> 'tiers' IS NULL OR (jsonb_typeof(rule -> 'tiers') = 'array' AND jsonb_array_length(rule -> 'tiers') BETWEEN 1 AND 20
-                                AND discount_bp IS NULL AND discount_mtk_per_unit IS NULL AND reward_qty_base IS NULL)) NOT VALID;
+    rule -> 'tiers' IS NULL
+    OR (CASE WHEN jsonb_typeof(rule -> 'tiers') = 'array' THEN jsonb_array_length(rule -> 'tiers') BETWEEN 1 AND 20 ELSE false END
+        AND discount_bp IS NULL AND discount_mtk_per_unit IS NULL AND reward_qty_base IS NULL)) NOT VALID;
 
 -- The four constraints are NOT VALID here (squawk: NOT VALID and VALIDATE in one transaction would block reads); V0216 validates them. A NOT VALID CHECK already
 -- applies to every new and changed row, and the table is append-only, so nothing can slip in between.

@@ -25,6 +25,9 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -214,6 +217,12 @@ class AdminOffersTest {
     }
 
     /** D-PROMO-V1-03 (S-PROMO1): free goods are the SAME product as the bought goods in v1; a reward SKU the offer does not qualify on is refused at publish with its own code and a Bangla + English message. */
+    /** The server answers a tier with every benefit member (the unused ones null); compare the tiers without the nulls, `to_qty_base` kept as a value. */
+    private fun tiersEq(expected: String, actual: kotlinx.serialization.json.JsonElement) {
+        fun norm(e: kotlinx.serialization.json.JsonElement) = JsonArray(e.jsonArray.map { t -> JsonObject(t.jsonObject.filterKeys { k -> k == "to_qty_base" || t.jsonObject.getValue(k) !is JsonNull }.let { m -> if ("to_qty_base" in m) m else m + ("to_qty_base" to JsonNull) }) })
+        assertEquals(norm(kotlinx.serialization.json.Json.parseToJsonElement(expected)), norm(actual))
+    }
+
     /** D-PROMO-SLAB-01: the old `rule` member stays unknown (400); quantity tiers are the `tiers` member, stored and returned in every read. */
     @Test
     fun aRuleMemberStaysRefusedAndTiersAreStoredAndReturned() = app {
@@ -224,12 +233,12 @@ class AdminOffersTest {
         r.expect(HttpStatusCode.Created)
         val o = r.obj()
         val id = o.getValue("id").jsonPrimitive.content
-        assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(tiers), o.getValue("tiers"))
+        tiersEq(tiers, o.getValue("tiers"))
         assertTrue(o["discount_bp"] == null || o["discount_bp"].toString() == "null", "a tiered version has no flat rate")
         // jsonb keeps its own key order, so the stored rule is compared as JSON
         assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("""{"tiers":$tiers}"""), kotlinx.serialization.json.Json.parseToJsonElement(scalar("SELECT rule::text FROM app.offer_version WHERE offer_id = $id")))
-        call(HttpMethod.Get, "/v1/admin/offers/$id", super1).also { it.expect(HttpStatusCode.OK); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(tiers), it.obj().getValue("tiers")) }
-        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { it.expect(HttpStatusCode.OK); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(tiers), it.obj().getValue("items").jsonArray.first().jsonObject.getValue("tiers")) }
+        call(HttpMethod.Get, "/v1/admin/offers/$id", super1).also { it.expect(HttpStatusCode.OK); tiersEq(tiers, it.obj().getValue("tiers")) }
+        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { it.expect(HttpStatusCode.OK); tiersEq(tiers, it.obj().getValue("items").jsonArray.first().jsonObject.getValue("tiers")) }
         // a flat offer carries an empty list
         create(adminW).also { it.expect(HttpStatusCode.Created); assertEquals(0, it.obj().getValue("tiers").jsonArray.size) }
         // a replay of the same call answers the first result with the tiers
@@ -279,7 +288,7 @@ class AdminOffersTest {
         fun etag() = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
         val two = """[{"from_qty_base":10,"to_qty_base":49,"discount_bp":100},{"from_qty_base":50,"to_qty_base":null,"discount_bp":300}]"""
         call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":$two,"change_reason":"$why"}""", etag()).also {
-            it.expect(HttpStatusCode.OK); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(two), it.obj().getValue("tiers")); assertEquals(2, it.obj().getValue("version_no").jsonPrimitive.content.toInt())
+            it.expect(HttpStatusCode.OK); tiersEq(two, it.obj().getValue("tiers")); assertEquals(2, it.obj().getValue("version_no").jsonPrimitive.content.toInt())
         }
         // the same tiers again change nothing
         call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","tiers":$two,"change_reason":"$why"}""", etag()).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body")
