@@ -107,9 +107,12 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
         val live = memos.filter { it.memoUuid !in superseded }
         val qc = dao.qcLinesOn(date).groupBy { it.skuId }.mapValues { (_, v) -> v.sumOf { it.qtyBase } }
+        // the contract's rule for the Sales Submit table (SubmitBusinessTotals, 1.14.0): the sold quantity is the `sale` lines only, so free goods (`promo_free`, D-OWNER-PROMO-01) are not in it, as on the server
+        val liveIds = live.map { it.memoUuid }.toSet()
+        val soldOnSaleLines = dao.linesOn(date).filter { it.memoClientUuid in liveIds && it.lineKind == "sale" }.groupBy { it.skuId }.mapValues { (_, v) -> v.sumOf { it.qtyBase } }
         return BusinessTotals(
             outletsVisited = dao.visitsOn(date).map { it.outletId }.toSet().size,
-            sold = rows(stock.mapValues { (_, b) -> b.sold }.filterValues { it != 0L }),
+            sold = rows(soldOnSaleLines.filterValues { it != 0L }),
             stockIssued = rows(stock.mapValues { (_, b) -> b.issued + b.adjusted }.filterValues { it != 0L }),
             qc = rows(qc.filterValues { it != 0L }),
             promotionMtk = live.sumOf { m -> m.discounts.sumOf { it.valueMtk } },
