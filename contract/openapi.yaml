@@ -10789,7 +10789,7 @@ components:
         through_date: { $ref: '#/components/schemas/BusinessDate', description: 'The last CLOSED business date the achievement runs to (before the first of the month: no achievement yet).' }
         as_of: { $ref: '#/components/schemas/Timestamp' }
         node: { $ref: '#/components/schemas/NodeRef' }
-        routes: { type: integer, minimum: 0, description: Routes of the node in the caller's reach. }
+        routes: { type: integer, minimum: 0, description: 'All routes of the node in the caller''s reach, active or not (a retired route can still carry a month''s memos).' }
         routes_with_kpi: { type: integer, minimum: 0, description: Routes that have any KPI target or sale in the month. }
         allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sum of the routes'' month allocations; null when no route has one and for a BRAND user.' }
         achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }

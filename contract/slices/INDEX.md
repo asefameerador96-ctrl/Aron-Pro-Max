@@ -260,7 +260,7 @@ Source: contract/openapi.yaml, version 1.29.0.
 - `schemas/KpiPackFigure.yaml` (1307 B)
 - `schemas/DashboardKpiBrand.yaml` (1690 B)
 - `schemas/DashboardKpiChild.yaml` (1267 B)
-- `schemas/DashboardKpi.yaml` (2474 B)
+- `schemas/DashboardKpi.yaml` (2551 B)
 - `schemas/KpiCpr.yaml` (509 B)
 - `schemas/RouteCampaign.yaml` (1964 B)
 - `schemas/CampaignFigure.yaml` (496 B)

@@ -10,7 +10,7 @@ import { Banner } from "@/components/kit/banner";
 import { Button } from "@/components/kit/button";
 import type { Problem } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
-import { LEVELS, OFFER_TYPES, PRODUCT_LEVELS, SCOPE_NODE_TYPES, STACKING, deriveUnits, diffPatch, effFactor, nextAttempt, reunit, validateForm, type FieldError, type OfferForm, type RuleSnapshot, type SkuUnit } from "@/lib/admin/offers";
+import { LEVELS, OFFER_TYPES, PRODUCT_LEVELS, SCOPE_NODE_TYPES, STACKING, deriveUnits, diffPatch, effFactor, nextAttempt, reunit, serverErrorKey, serverField, validateForm, type FieldError, type OfferForm, type RuleSnapshot, type SkuUnit } from "@/lib/admin/offers";
 import { baseWord, qtyText, unitWord } from "@/lib/admin/offers-view";
 import { Field, inputClass } from "./kit/field";
 import { ReasonField } from "./kit/reason-field";
@@ -82,9 +82,9 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
         return;
       }
       const serverErrors: Record<string, string> = {};
-      for (const pe of (data.errors ?? []) as { pointer: string }[]) {
-        const field = POINTER_FIELD[pe.pointer.replace(/^\//, "").split("/")[0] ?? ""];
-        if (field) serverErrors[field] = t("disc.err.invalid");
+      for (const pe of (data.errors ?? []) as { pointer: string; code?: string }[]) {
+        const field = POINTER_FIELD[serverField(pe.pointer)];
+        if (field) serverErrors[field] = t(serverErrorKey(pe.code));
       }
       setErrors(serverErrors);
       setBanner({ tone: "danger", text: res.status === 409 && mode === "edit" ? t("disc.draft_only") : problem(data.code) });

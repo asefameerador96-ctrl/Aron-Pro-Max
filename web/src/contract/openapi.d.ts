@@ -7185,7 +7185,7 @@ export interface components {
             through_date: components["schemas"]["BusinessDate"];
             as_of: components["schemas"]["Timestamp"];
             node: components["schemas"]["NodeRef"];
-            /** @description Routes of the node in the caller's reach. */
+            /** @description All routes of the node in the caller's reach, active or not (a retired route can still carry a month's memos). */
             routes: number;
             /** @description Routes that have any KPI target or sale in the month. */
             routes_with_kpi: number;
