@@ -4,28 +4,35 @@ Lane F-INFRA1, branch `lane/infra-final` (from INT `a4691a06`, train 120), writt
 subscription ids, tenant ids, e-mail addresses, phone numbers or names appear here; placeholders are written
 `<like-this>`.
 
-## HANDOVER 2026-11-30 (lane F-INFRA2; read this first)
+## HANDOVER 2026-12-01 (lane F-INFRA2, FINAL; read this first)
 
-**State.** Branch `lane/infra-final` = integration branch merged in + the one-pilot-environment work. Offline validation (`infra/validate.sh`) is green. **Nothing ran against Azure**; no
-deploy, promote or reset workflow was dispatched; no pull request; `main` untouched. The owner decided (D-OWNER-FINAL-AZURE-02): final account in hand, Southeast Asia, ONE pilot-size environment
-`final` (not stage plus prod), budget cap USD 5,000 a month, laptop sign-in with MFA, OIDC for GitHub, empty database. Decisions `D-FINAL-INFRA-15` to `-21` (the lead's rulings are in -15 and -16).
+**State.** The one-pilot-environment work is **on the integration branch** (train 144, `49f3b586a`; lane CI run 46549782701 green, dev deploy 46551647075 green); `lane/infra-final` is that branch plus nothing else. The T1 review rounds R1 to R3 passed
+(my last proven code sha `4353aab8ec`, CI run 46543314930, 19 of 19 jobs green). **Nothing ran against Azure**: no resource was created in the final account, no deploy of `final`, no promote or reset was dispatched, no pull request, `main` untouched.
+The owner's decision D-OWNER-FINAL-AZURE-02: final account in hand, Southeast Asia, ONE pilot-size environment `final` (not stage plus prod), budget cap USD 5,000 a month, laptop sign-in with MFA, OIDC for GitHub, empty database. My decisions are `D-FINAL-INFRA-15` to `-23` (end of `DECISIONS.md`; -14 is F-INFRA1's).
 
-**Built (section 8 has the file list and the cost):** profile `final` (`infra/params/final*.bicepparam`: VNet, private PostgreSQL D2ds_v5 no HA, Front Door Standard, no WAF/Premium/replica/zone or geo redundancy, budget 5,000);
-`wafEnabled` switch; `ARON_ENV_NAME`; `deploy.sh final` and `deploy.yml`/`whatif.yml`/`ops-diagnose.yml`/`final-account-guard.sh` accept it (manual dispatch, integration branch, switch on; reviewer is an off-by-default switch
-`ARON_FINAL_REQUIRE_REVIEWER`); `infra/bootstrap-azure.ps1 -Environment azure-final` (environment-scoped values, no default id, refuses the test subscription); `tools/final-move.ps1` (the owner's one script);
-`tools/github-governance.ps1 -AppReleaseOnly`; `infra/scripts/print-api-host.sh`; Apsis landing accepts `rg-aron-final`; runbook rewritten without device-owner steps; `check_infra.py` class `FinalPilotEnvironment`.
+**Built (section 8 has the file list and the cost):** profile `final` (`infra/params/final*.bicepparam`: VNet, private PostgreSQL D2ds_v5 no HA, Front Door Standard, no WAF/Premium/replica/zone or geo redundancy, budget 5,000); `wafEnabled` switch; `ARON_ENV_NAME`;
+`deploy.sh final`, `deploy.yml`, `whatif.yml`, `ops-diagnose.yml` and `final-account-guard.sh` accept `final` (manual dispatch, integration branch, switch on; the required reviewer is an off-by-default switch `ARON_FINAL_REQUIRE_REVIEWER`, to be turned on before the Apsis load or the first real user);
+`infra/bootstrap-azure.ps1 -Environment azure-final` (environment-scoped values, no default id, refuses a subscription holding `rg-aron-dev`, keeps reviewers on a re-run); `tools/final-move.ps1` (the owner's one script) with `tools/ps-json.ps1` (5.1-safe JSON helpers);
+`tools/github-governance.ps1 -AppReleaseOnly`; `infra/scripts/print-api-host.sh`; Apsis landing accepts `rg-aron-final`; the runbook `docs/setup/move-to-final-account.md` (no device-owner steps); CI gates: `tools/ci/ps-check.ps1` (parse + PSScriptAnalyzer 1.22.0 Error severity, pwsh 7),
+`tools/ci/test-ps-json.ps1` (pwsh 7 and the Windows PowerShell 5.1 job `powershell51`); tests: `check_infra.py` class `FinalPilotEnvironment` (20 tests).
 
-**NOT built / open:** (1) the backend does not echo `ARON_ENV_NAME` in `/v1/health` or logs (request to the lead/backend lane). (2) `tools/final-move.ps1` was never executed or parsed (no PowerShell in the cloud container): the first thing a local lane does is run it through
-PSScriptAnalyzer or `pwsh -NoProfile -Command "[scriptblock]::Create((Get-Content tools/final-move.ps1 -Raw))"` and read it once. (3) `release-app` is started by an `app-v*` tag (`-TagRelease`), not dispatched; the `app-release` environment keeps the owner's approval. (4) The lab-grant public key is not injected into the APK at build time
-(android lane follow-up). (5) Optional owner secrets (`MAPS_WEB_KEY`, `FCM_SERVICE_ACCOUNT_JSON`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` in `azure-final`; `MAPS_ANDROID_KEY`, `GOOGLE_SERVICES_JSON` in `app-release`) are described in the runbook, not set. (6) Pilot phones need `cfg.device.require_enrolled` enrolled or switched off (section 8).
-(7) The Apsis landing deploy and dump upload are a later owner step (`docs/requests/apsis-dump-landing.md`), after the reviewer switch is on.
+**The four lows left (the lead's list, not done, none blocks the move):** (1) add `tools/checks/*.ps1` to the `ps` and `infra` path filters in `ci.yml`; (2) assert `$PSVersionTable.PSVersion.Major -eq 5` in the Windows job; (3) check `$LASTEXITCODE` between `ps-check.ps1` and the self-test in that job (a failing script must fail the step, today the `exit` inside it does,
+but the check is not explicit); (4) a failing quota snapshot at the end of `infra/bootstrap-azure.ps1` should warn, not stop the script.
 
-**The owner's three laptop steps:** (1) `az login` (final account, MFA) and `gh auth login` in one PowerShell window; (2) run `.\tools\final-move.ps1` (asks for the subscription id and the alert address; bootstraps, switches on, deploys, sets the API host, checks the release secrets; add `-TagRelease` to build the APKs); (3) install the APK, sign in, say it works.
+**NOT built / open:** (a) the backend does not echo `ARON_ENV_NAME` in `/v1/health` or logs (request to the backend lane). (b) `release-app` starts from an `app-vX.Y.Z` tag (`final-move.ps1 -TagRelease`, default `app-v0.1.0`), not from a dispatch; `app-release` keeps the owner's approval. (c) The lab-grant public key is not injected into the APK at build time (android lane).
+(d) The optional owner secrets (`MAPS_WEB_KEY`, `FCM_SERVICE_ACCOUNT_JSON`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` in `azure-final`; `MAPS_ANDROID_KEY`, `GOOGLE_SERVICES_JSON` in `app-release`) are described in the runbook, not set: until they are, `final` runs on the TEST account's values. (e) Pilot phones must be enrolled, or the owner switches `cfg.device.require_enrolled` off in the portal.
+(f) The Apsis landing deploy and the dump upload are a later owner step (`docs/requests/apsis-dump-landing.md`), after the reviewer switch is on.
 
-**Run the offline validation (Linux, WSL or Git Bash; no Azure sign-in needed):** `bash infra/validate.sh` (downloads pinned bicep, actionlint and shellcheck with SHA-256 checks; builds and lints every template, builds all parameter files into `infra/.compiled`, runs
-`infra/tests/check_infra.py` and `tools/ci/test_gates.py`). Only the tests: `python3 infra/tests/check_infra.py [ClassName]` after a validate run. With `az` signed in and `AZURE_RESOURCE_GROUP=rg-aron-final ARON_ENV=final` it also runs the what-if.
+**The owner's three laptop steps (UAT starts 7 December; the final account is wanted up by 2 December):** (1) `az login` (final account, MFA) and `gh auth login` in one PowerShell window, in a checkout of the integration branch at origin's head; (2) run `.\tools\final-move.ps1`: it asks for the final subscription id and the alert address (typed, never saved), bootstraps `rg-aron-final`,
+sets `ARON_FINAL_ACCOUNT=true`, creates `app-release`, dispatches the deploy (environment `final`) and waits, sets `ARON_PROD_API_BASE_URL` to the Front Door host, checks the release signing secrets; add `-TagRelease` to build the APKs; it stops at the first failure and is safe to repeat; (3) install the APK, sign in, say it works.
 
-**Live-only (only the final account can prove it):** section 8 lists it. Sections 1 to 7 below are the earlier two-environment audit, kept as the trail.
+**Run the offline validation (Linux, WSL or Git Bash; no Azure sign-in needed):** `bash infra/validate.sh` (downloads pinned bicep, actionlint and shellcheck with SHA-256 checks; builds and lints every template, builds all parameter files into `infra/.compiled`, runs `infra/tests/check_infra.py` and `tools/ci/test_gates.py`).
+Only the tests: `python3 infra/tests/check_infra.py [ClassName]` after a validate run. PowerShell gates: `pwsh -File tools/ci/ps-check.ps1` and `pwsh -File tools/ci/test-ps-json.ps1` (CI also runs them under Windows PowerShell 5.1). With `az` signed in and `AZURE_RESOURCE_GROUP=rg-aron-final ARON_ENV=final` the script also runs the what-if.
+
+**Live-only, and never executed:** everything in section 8 that needs the final subscription: the bootstrap, the first `final` deploy, the budget and its alerts, Front Door Standard without a security policy, PostgreSQL without HA on SSD v2 in Southeast Asia, the host equal to `ARON_PUBLIC_API_URL`, the health gate, the Apsis landing, the release APK build, the real monthly cost.
+`tools/final-move.ps1` is parsed (PowerShell 7 and 5.1) and its run-selection helpers are tested in CI, but **the script as a whole has never been executed against real `az` and `gh`**: its first real run is the owner's.
+
+Sections 1 to 7 below are the earlier two-environment audit (F-INFRA1), kept as the trail; where they differ, this handover and section 8 win.
 
 ## HANDOVER (F-INFRA1; superseded by the update above where they differ)
 
