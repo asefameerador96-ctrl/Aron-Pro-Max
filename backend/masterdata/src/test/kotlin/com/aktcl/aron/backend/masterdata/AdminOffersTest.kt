@@ -188,7 +188,7 @@ class AdminOffersTest {
     @Test
     fun createMakesADraftVersionOneWithItsAuditRowAndSkuUnits() = app {
         val code = code()
-        val r = create(adminW, createBody(code, type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10,"threshold_qty_base":100""", qualifying = "[${q("sku", fx["s1"]!!)}]", scope = "[${s("zone", fx["zoneA"]!!)}]"))
+        val r = create(adminW, createBody(code, type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10,"threshold_qty_base":100""", qualifying = "[${q("sku", fx["s1"]!!)},${q("sku", fx["s2"]!!)}]", scope = "[${s("zone", fx["zoneA"]!!)}]"))
         r.expect(HttpStatusCode.Created)
         assertTrue(r.headers["ETag"]!!.matches(Regex("^\"[0-9]+\"$")))
         val o = r.obj()
@@ -208,6 +208,33 @@ class AdminOffersTest {
         // GET shows the same offer; the dw view sees it as not effective (draft).
         call(HttpMethod.Get, "/v1/admin/offers/$id", super1).expect(HttpStatusCode.OK)
         assertEquals("f", scalar("SELECT is_effective FROM dw.v_offer WHERE offer_id = $id"))
+    }
+
+    /** D-PROMO-V1-03 (S-PROMO1): free goods are the SAME product as the bought goods in v1; a reward SKU the offer does not qualify on is refused at publish with its own code and a Bangla + English message. */
+    @Test
+    fun aCrossSkuFreeGoodsRewardIsRefusedAtPublishAndAStoredDraftCannotBeActivated() = app {
+        val body = createBody(type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10,"threshold_qty_base":100""", qualifying = "[${q("sku", fx["s1"]!!)}]")
+        val r = create(adminW, body)
+        r.expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reward_sku_id")
+        val err = r.obj().getValue("errors").jsonArray.first().jsonObject
+        assertEquals("reward_not_a_qualifying_sku", err.getValue("code").jsonPrimitive.content)
+        val msg = err.getValue("message").jsonPrimitive.content
+        assertTrue(msg.contains("same product") && msg.contains("বিনামূল্যের"), msg)
+        // the same reward on a qualifying brand/variant, or with no product list (every product), is accepted
+        create(adminW, createBody(type = "free_qty", discount = """"reward_sku_id":${fx["s1"]},"reward_qty_base":20,"threshold_qty_base":100""", qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.Created)
+        create(adminW, createBody(type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10,"threshold_qty_base":100""", qualifying = "[]")).expect(HttpStatusCode.Created)
+        // a draft stored before the rule (written straight to the tables) cannot be activated either
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('OLD-CROSS', 'TEST', 'draft')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'OLD-CROSS'").toLong()
+        sql(
+            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, threshold_qty_base, reward_sku_id, reward_qty_base, stacking) " +
+                "VALUES ($oid, 1, 'free_qty', 'line', 'old', DATE '$from', DATE '$to', 100, ${fx["s2"]}, 10, 'exclusive')",
+        )
+        sql("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) SELECT id, 'sku', ${fx["s1"]} FROM app.offer_version WHERE offer_id = $oid")
+        sql("UPDATE app.offer SET current_version_id = (SELECT id FROM app.offer_version WHERE offer_id = $oid) WHERE id = $oid")
+        call(HttpMethod.Post, "/v1/admin/offers/$oid/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""")
+            .expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "reward_sku_id")
+        assertEquals("draft", scalar("SELECT status FROM app.offer WHERE id = $oid"))
     }
 
     @Test

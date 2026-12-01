@@ -204,6 +204,21 @@ class PromoRecheckTest {
     }
 
     @Test
+    fun aDraftVersionAndACrossSkuRewardNeverApply() {
+        val (draft, cross) = fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+            val other = h.createQuery("SELECT min(id) FROM app.sku WHERE id <> ${sku[0]}").mapTo(Long::class.java).one()
+            offer(h, "PROMO-DRAFT", "pct_discount", "discount_bp, ", "1000, ", "draft", null, null, "2026-12-01", "2027-12-31") to
+                offer(h, "PROMO-CROSS", "free_qty", "threshold_qty_base, reward_sku_id, reward_qty_base, ", "20, $other, 2, ", "active", null, null, "2026-12-01", "2027-12-31")
+        }
+        val d = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 1000, 10_000), draft)), listOf(draft))
+        assertEquals("quarantined arithmetic_mismatch", send(d).ack(d[1]), "a version that was never activated")
+        assertEquals(0, stored(d))
+        val c = sale(45, listOf(D("free_goods", 4, gross(4), cross)), listOf(cross), freeQty = 4)
+        assertEquals("quarantined arithmetic_mismatch", send(c).ack(c[1]), "a cross-SKU reward is never computed, so the claim cannot match")
+        assertEquals(0, stored(c))
+    }
+
+    @Test
     fun theBundleServesOnlyLiveActiveOffers() {
         fresh.db.jdbi.useHandle<Exception> { h ->
             offer(h, "PROMO-ENDED", "pct_discount", "discount_bp, ", "500, ", "inactive", null, null, "2026-12-01", "2027-12-31")
