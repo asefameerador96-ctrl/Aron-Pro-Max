@@ -6,32 +6,64 @@ import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.Promotions
 import com.aktcl.aron.rules.ScopeRef
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.jdbi.v3.core.Handle
+import java.time.ZoneId
 
 /**
  * Server re-check of the promotions a memo CLAIMS (D-OWNER-PROMO-01, S-PROMO1, money T1). The phone computed the offer discount offline with the shared
- * `Promotions.apply`; here the same function runs over the memo's own sale lines, the offer VERSIONS the memo names (immutable rows, so a later edit or end of the
- * offer cannot flip an old memo), the outlet's geography nodes and the memo's own business date (`price_list_date`). A memo whose claimed promotion rows differ from the recomputed
- * ones is quarantined `arithmetic_mismatch` with the whole family, like any other money mismatch: never dropped.
+ * `Promotions.apply`; here the same function runs over the memo's own lines, the offer VERSIONS the memo names, the outlet's geography nodes and the memo's own date.
+ * ONE function ([check]) judges both paths: a whole family before it is stored ([mismatches]: quarantined `arithmetic_mismatch` with its children, never dropped) and a family that
+ * became complete after arriving in pieces ([checkStored]: the memo is already stored and printed, so it is only flagged `arithmetic_mismatch` and `promo_mismatch` for review).
  *
- * What this does NOT do, on purpose: a memo that claims NO promotion (an older app: `offer_discount_mtk` 0, no `offer_version_ids`, no offer or free-goods discount
- * rows) is accepted exactly as before, so a phone on an older version keeps working and a promotion the phone did not apply is not invented here. A family still waiting for
- * children (counts below the stated ones) is not checked here. The best single offer is chosen among the CLAIMED versions only.
+ * A claimed version must be one that WENT LIVE (S-R2 B1): level `line`, the offer's CURRENT version (an active offer is final, so only that version was ever served; a superseded
+ * draft version never was), activated no later than the memo's `committed_at` (+10 minutes for clock offset, as the server accepts records up to 10 minutes ahead), and, if the offer was
+ * ended, ended no earlier than the start of the memo's Dhaka business day (a phone holding the morning bundle is not punished for a mid-day switch-off). The times come from the
+ * append-only `app.offer_status_change` trail; versions are immutable, so no column was needed.
+ * The memo's own date (S-R2 B2): `price_list_date` must be the memo's business date or the day before it (a draft opened before Dhaka midnight). What bounds the business date itself
+ * is the ingest's window check (`business_date_out_of_window`: not after today, not before the backdate floor); nothing else is added here.
+ *
+ * What this does NOT do, on purpose: a memo that claims NO promotion (an older app) is accepted exactly as before, so a promotion the phone did not apply is not invented here (the
+ * server only counts it, `flagIfUnderDiscounted`). A family still waiting for children is not checked until it is complete. The best single offer is chosen among the CLAIMED versions only.
+ * The outlet's nodes are read as the outlet is now (no assignment history exists; see [PromoOffers.outletNodes]).
  */
 object PromoRecheck {
     private val CHILD = setOf("memo_line", "memo_discount", "qc_line")
+    private val DHAKA = ZoneId.of("Asia/Dhaka")
+    private const val CLOCK_SLACK_MS = 10 * 60 * 1000L
 
+    /** The header facts the check needs, from a payload or from the stored memo row. */
+    data class Header(
+        val versionIds: List<Long>, val offerDiscountMtk: Long, val lineCount: Int, val discountLineCount: Int,
+        val priceListDate: LocalDate, val businessDate: LocalDate?, val committedAtMs: Long, val outletId: Long,
+    )
+    data class PLine(val sku: Long, val qty: Long, val gross: Long, val price: Long, val per: Long, val kind: String)
+    data class PDisc(val kind: String, val sku: Long?, val qty: Long?, val value: Long, val versionId: Long?)
+
+    /** The family path: per memo of [records] (the whole segment), client uuid to detail for the memo and every child, for a family that fails. */
     fun mismatches(h: Handle, records: List<JsonObject>): Map<String, String> {
         val out = HashMap<String, String>()
-        for (memo in records.filter { it.str("type") == "memo" }) {
-            val mu = memo.str("client_uuid") ?: continue
-            val p = memo["payload"] as? JsonObject ?: continue
+        for (memoRec in records.filter { it.str("type") == "memo" }) {
+            val mu = memoRec.str("client_uuid") ?: continue
+            val p = memoRec["payload"] as? JsonObject ?: continue
             val children = records.filter { it.str("type") in CHILD && (it["payload"] as? JsonObject)?.str("memo_client_uuid") == mu }
-            val problem = runCatching { check(h, p, children) }.getOrElse { "promotion check unreadable: ${it.message}" } ?: continue
+            val problem = runCatching {
+                val pay = children.map { it.str("type")!! to (it["payload"] as JsonObject) }
+                val lines = pay.filter { it.first == "memo_line" }.map { (_, c) -> PLine(c.long("sku_id")!!, c.long("qty_base")!!, c.long("gross_mtk")!!, c.long("base_price_mtk")!!, c.long("price_per_qty")!!, c.str("line_kind")!!) }
+                val discs = pay.filter { it.first == "memo_discount" }.map { (_, c) -> PDisc(c.str("kind")!!, c.long("sku_id"), c.long("qty_base"), c.long("value_mtk")!!, c.long("offer_version_id")) }
+                val header = Header(
+                    (p["offer_version_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }.orEmpty(), p.long("offer_discount_mtk") ?: 0L,
+                    p.int("line_count") ?: -1, p.int("discount_line_count") ?: -1, LocalDate.parse(p.str("price_list_date")!!),
+                    memoRec.str("business_date")?.let { LocalDate.parse(it) }, java.time.OffsetDateTime.parse(p.str("committed_at")!!).toInstant().toEpochMilli(), p.long("outlet_id")!!,
+                )
+                check(h, header, lines, discs)
+            }.getOrElse { "promotion check unreadable: ${it.message}" } ?: continue
             val detail = "memo $mu: $problem"
             out[mu] = detail
             children.forEach { c -> c.str("client_uuid")?.let { out[it] = detail } }
@@ -39,47 +71,73 @@ object PromoRecheck {
         return out
     }
 
-    private fun check(h: Handle, memo: JsonObject, children: List<JsonObject>): String? {
-        val pay = children.map { it.str("type")!! to (it["payload"] as JsonObject) }
-        val lines = pay.filter { it.first == "memo_line" }.map { it.second }
-        val discounts = pay.filter { it.first == "memo_discount" && it.second.str("kind") != "drp" }.map { it.second }
-        val claimedIds = (memo["offer_version_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }.orEmpty()
-        val stated = memo.long("offer_discount_mtk") ?: 0L
-        if (claimedIds.isEmpty() && discounts.isEmpty() && stated == 0L) return null // no promotion claimed: old app, or none applied
-        if (lines.size != (memo.int("line_count") ?: -1) || pay.count { it.first == "memo_discount" } != (memo.int("discount_line_count") ?: -1)) return null // family not complete yet
-        val ids = (claimedIds + discounts.mapNotNull { it.long("offer_version_id") }).distinct()
-        if (discounts.any { it.long("offer_version_id") == null }) return "promotion discount row without an offer version"
+    /** The stored path: the SAME [check] over the rows of a stored memo whose family is complete; null when the memo is unknown or not complete yet. */
+    fun checkStored(h: Handle, memoUuid: String): String? {
+        val hd = h.createQuery(
+            "SELECT outlet_id, price_list_date, business_date, committed_at, offer_discount_mtk, offer_version_ids, line_count, discount_line_count FROM app.memo WHERE client_uuid = CAST(:m AS uuid)",
+        ).bind("m", memoUuid).map { rs, _ ->
+            fun d(c: String) = rs.getDate(c).toLocalDate().let { LocalDate(it.year, it.monthValue, it.dayOfMonth) }
+            Header(
+                (rs.getArray("offer_version_ids")?.array as? Array<*>)?.mapNotNull { (it as? Number)?.toLong() }.orEmpty(), rs.getLong("offer_discount_mtk"),
+                rs.getInt("line_count"), rs.getInt("discount_line_count"), d("price_list_date"), d("business_date"), rs.getTimestamp("committed_at").toInstant().toEpochMilli(), rs.getLong("outlet_id"),
+            )
+        }.findOne().orElse(null) ?: return null
+        val lines = h.createQuery("SELECT sku_id, qty_base, gross_mtk, base_price_mtk, price_per_qty, line_kind FROM app.memo_line WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY line_no")
+            .bind("m", memoUuid).map { rs, _ -> PLine(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getString(6)) }.list()
+        val discs = h.createQuery("SELECT kind, sku_id, qty_base, value_mtk, offer_version_id FROM app.memo_discount WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY id")
+            .bind("m", memoUuid).map { rs, _ ->
+                fun l(i: Int): Long? = rs.getLong(i).takeUnless { rs.wasNull() }
+                PDisc(rs.getString(1), l(2), l(3), rs.getLong(4), l(5))
+            }.list()
+        return check(h, hd, lines, discs)
+    }
+
+    private fun check(h: Handle, hd: Header, lines: List<PLine>, allDiscs: List<PDisc>): String? {
+        val discs = allDiscs.filter { it.kind != "drp" }
+        if (hd.versionIds.isEmpty() && discs.isEmpty() && hd.offerDiscountMtk == 0L) return null // no promotion claimed: old app, or none applied
+        if (lines.size != hd.lineCount || allDiscs.size != hd.discountLineCount) return null // family not complete yet
+        if (discs.any { it.versionId == null }) return "promotion discount row without an offer version"
+        // B2: the memo's own date is its business date or the day before (a draft opened before Dhaka midnight)
+        val bd = hd.businessDate ?: return "promo_date_invalid: the memo has no business date"
+        if (hd.priceListDate != bd && hd.priceListDate != bd.minus(1, DateTimeUnit.DAY)) return "promo_date_invalid: price_list_date ${hd.priceListDate} is not the business date $bd or the day before"
+        val ids = (hd.versionIds + discs.mapNotNull { it.versionId }).distinct()
         val loaded = PromoOffers.byVersionIds(h, ids)
         loaded.invalid.entries.firstOrNull()?.let { return "promo_version_invalid: offer version ${it.key}: ${it.value}" }
         ids.firstOrNull { id -> loaded.rows.none { it.offer.offerVersionId == id } }?.let { return "promo_version_invalid: unknown offer version $it" }
-        loaded.rows.firstOrNull { it.status == "draft" }?.let { return "promo_version_invalid: offer version ${it.offer.offerVersionId} was never activated" }
-        val outletId = memo.long("outlet_id")!!
-        val nodes = PromoOffers.outletNodes(h, outletId)
-        val sales = lines.filter { it.str("line_kind") == "sale" }
-        val refs = PromoOffers.productRefs(h, sales.mapNotNull { it.long("sku_id") })
-        // the memo's own date (price_list_date = the draft's business date): the phone and the server price the same day even across midnight
-        return problem(loaded.rows.map { it.offer }, memo, lines, discounts, kotlinx.datetime.LocalDate.parse(memo.str("price_list_date")!!), nodes, refs)
+        // B1: a claimed version must be one that WENT LIVE
+        val activity = PromoOffers.activity(h, loaded.rows.map { it.offer.offerId })
+        val dayStart = java.time.LocalDate.parse(bd.toString()).atStartOfDay(DHAKA).toInstant()
+        for (r in loaded.rows) {
+            val v = r.offer.offerVersionId
+            if (r.level != "line") return "promo_version_invalid: offer version $v is not a line-level offer"
+            if (!r.current) return "promo_version_invalid: offer version $v was superseded before its offer was activated"
+            val (activatedAt, endedAt) = activity[r.offer.offerId] ?: (null to null)
+            if (activatedAt == null) return "promo_version_invalid: offer version $v was never activated"
+            if (activatedAt.toEpochMilli() > hd.committedAtMs + CLOCK_SLACK_MS) return "promo_version_invalid: offer version $v went live at $activatedAt, after the memo was committed"
+            if (endedAt != null && endedAt.isBefore(dayStart)) return "promo_version_invalid: offer version $v ended at $endedAt, before the memo's business day $bd"
+        }
+        val nodes = PromoOffers.outletNodes(h, hd.outletId)
+        val refs = PromoOffers.productRefs(h, lines.filter { it.kind == "sale" }.map { it.sku })
+        return problem(loaded.rows.map { it.offer }, hd.versionIds, lines, discs, hd.priceListDate, nodes, refs)
     }
 
     /** The comparison itself, free of any database read (unit-tested): null when the stated rows equal the recomputed ones. */
     internal fun problem(
-        offers: List<PromoOffer>, memo: JsonObject, lines: List<JsonObject>, discounts: List<JsonObject>,
-        businessDate: kotlinx.datetime.LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>,
+        offers: List<PromoOffer>, claimed: List<Long>, lines: List<PLine>, discounts: List<PDisc>,
+        businessDate: LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>,
     ): String? {
-        val promoLines = lines.map { l ->
-            val sku = l.long("sku_id")!!
-            PromoLine(sku, l.long("qty_base")!!, l.long("gross_mtk")!!, l.long("base_price_mtk")!!, l.long("price_per_qty")!!, refs[sku] ?: setOf(ProductRef("sku", sku)), free = l.str("line_kind") != "sale")
-        }
+        val promoLines = lines.map { l -> PromoLine(l.sku, l.qty, l.gross, l.price, l.per, refs[l.sku] ?: setOf(ProductRef("sku", l.sku)), free = l.kind != "sale") }
         val res = Promotions.apply(promoLines, offers, businessDate, nodes)
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
         val computed = res.applied.map { row(it.offerVersionId, it.skuId, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()
-        val stated = discounts.map { row(it.long("offer_version_id"), it.long("sku_id"), it.str("kind"), it.long("qty_base"), it.long("value_mtk")) }.sorted()
+        val stated = discounts.map { row(it.versionId, it.sku, it.kind, it.qty, it.value) }.sorted()
         if (computed != stated) return "promotion rows stated $stated, recomputed $computed"
-        val claimed = ((memo["offer_version_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }.orEmpty()).toSortedSet()
-        if (claimed != res.offerVersionIds.toSortedSet()) return "offer_version_ids stated ${claimed.toList()}, recomputed ${res.offerVersionIds}"
-        val freeSold = res.applied.filter { it.kind == DiscountKind.FREE_GOODS }.groupBy({ it.skuId }, { it.qtyBase }).mapValues { it.value.sum() }
-        val freeLines = lines.filter { it.str("line_kind") == "promo_free" }.groupBy({ it.long("sku_id")!! }, { it.long("qty_base")!! }).mapValues { it.value.sum() }
-        if (freeSold != freeLines) return "free goods lines $freeLines, recomputed $freeSold"
+        if (claimed.toSortedSet() != res.offerVersionIds.toSortedSet()) return "offer_version_ids stated ${claimed.sorted()}, recomputed ${res.offerVersionIds}"
+        // B4: each free-goods row has its free line: the SAME SKU, the bought line's unit price, and a gross equal to the row's value (so the net does not move)
+        fun freeRow(sku: Long, qty: Long, price: Long, per: Long, gross: Long) = "sku=$sku qty=$qty price=$price per=$per gross=$gross"
+        val wantFree = res.applied.filter { it.kind == DiscountKind.FREE_GOODS }.map { p -> val b = promoLines[p.lineIndex]; freeRow(p.skuId, p.qtyBase, b.unitPriceMtk, b.pricePerQty, p.valueMtk) }.sorted()
+        val haveFree = lines.filter { it.kind == "promo_free" }.map { freeRow(it.sku, it.qty, it.price, it.per, it.gross) }.sorted()
+        if (wantFree != haveFree) return "free goods lines $haveFree, recomputed $wantFree"
         return null
     }
 

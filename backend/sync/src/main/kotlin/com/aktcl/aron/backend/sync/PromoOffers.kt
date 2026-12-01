@@ -27,11 +27,13 @@ object PromoOffers {
     data class Row(
         val offer: PromoOffer, val code: String, val groupCode: String, val status: String, val level: String,
         val titleEn: String, val titleBn: String?, val stacking: String, val rowVersion: Int, val versionNo: Int,
+        /** True when this version is the offer's current (activated) one: an active offer is final, so only the current version ever went live; a superseded draft version never did. */
+        val current: Boolean = true,
     )
 
     private const val SELECT = """
         SELECT o.id AS offer_id, o.code, o.group_code, o.status, o.version AS row_version, v.id AS vid, v.version_no, v.offer_type, v.level, v.title_en, v.title_bn,
-               v.valid_from, v.valid_to, v.threshold_qty_base, v.discount_bp, v.discount_mtk_per_unit, v.reward_sku_id, v.reward_qty_base, v.stacking
+               v.valid_from, v.valid_to, v.threshold_qty_base, v.discount_bp, v.discount_mtk_per_unit, v.reward_sku_id, v.reward_qty_base, v.stacking, (o.current_version_id = v.id) AS is_current
           FROM app.offer_version v JOIN app.offer o ON o.id = v.offer_id """
 
     /** The version rows of [ids] (any status), in id order; an id with no row is simply missing from the result, and a row the shared rule refuses is returned in [Loaded.invalid]. */
@@ -92,13 +94,13 @@ object PromoOffers {
             val offerId = rs.getLong("offer_id"); val vid = rs.getLong("vid"); val threshold = long("threshold_qty_base"); val bp = int("discount_bp"); val mtk = long("discount_mtk_per_unit")
             val rewardSku = long("reward_sku_id"); val rewardQty = long("reward_qty_base")
             val code = rs.getString("code"); val group = rs.getString("group_code"); val status = rs.getString("status"); val level = rs.getString("level")
-            val tEn = rs.getString("title_en"); val tBn = rs.getString("title_bn"); val stacking = rs.getString("stacking"); val rv = rs.getInt("row_version"); val vn = rs.getInt("version_no")
+            val tEn = rs.getString("title_en"); val tBn = rs.getString("title_bn"); val stacking = rs.getString("stacking"); val rv = rs.getInt("row_version"); val vn = rs.getInt("version_no"); val cur = rs.getBoolean("is_current")
             fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? {
                 val t = PromoType.entries.firstOrNull { it.wire == type } ?: return null
                 return PromoOffer(offerId, vid, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, q, s)
             }
             Raw(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty,
-                { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn) } },
+                { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn, cur) } },
                 { q, s -> if (PromoType.entries.none { it.wire == type }) "offer_type $type is not a v1 promotion type" else runCatching { offer(q, s) }.exceptionOrNull()?.message },
             )
         }.list()
@@ -135,16 +137,31 @@ object PromoOffers {
         }
     }
 
-    /** The geography nodes an outlet sits in, as [ScopeRef]s: its wing, division, territory, zone, route and sub-channel; empty when the outlet is unknown. */
+    /**
+     * The geography nodes an outlet sits in, as [ScopeRef]s: wing, division, territory, zone, route and sub-channel; empty when the outlet is unknown. ONE source for the zone, here and in
+     * [routeChains]: the zone of the outlet's ROUTE (the route is what the phone and the bundle know), the outlet's own zone only when it has no route.
+     *
+     * LIMIT (stated, not hidden): the nodes are read from the outlet as it is NOW. There is no outlet-assignment history to read the day of the memo from, so an outlet moved to another route or
+     * sub-channel after a memo was held gives a different answer on a re-run of that held family. A memo is judged once at upload and once when its family completes; both read the same live rows.
+     */
     fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> =
         h.createQuery(
-            "SELECT d.wing_id, t.division_id, z.territory_id, o.zone_id, o.route_id, o.sub_channel_id FROM app.outlet o JOIN app.zone z ON z.id = o.zone_id " +
-                "JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id WHERE o.id = :o",
+            "SELECT d.wing_id, t.division_id, z.territory_id, z.id, o.route_id, o.sub_channel_id FROM app.outlet o LEFT JOIN app.route r ON r.id = o.route_id " +
+                "JOIN app.zone z ON z.id = COALESCE(r.zone_id, o.zone_id) JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id WHERE o.id = :o",
         ).bind("o", outletId).map { rs, _ ->
             fun l(i: Int): Long? = rs.getLong(i).takeUnless { rs.wasNull() }
             listOfNotNull(l(1)?.let { ScopeRef("wing", it) }, l(2)?.let { ScopeRef("division", it) }, l(3)?.let { ScopeRef("territory", it) },
                 l(4)?.let { ScopeRef("zone", it) }, l(5)?.let { ScopeRef("route", it) }, l(6)?.let { ScopeRef("sub_channel", it) })
         }.findOne().orElse(emptyList()).toSet()
+
+    /** When each offer first went live and last ended, from the append-only `app.offer_status_change` trail (`at` of the first move to `active`, of the last move to `inactive`). */
+    fun activity(h: Handle, offerIds: Collection<Long>): Map<Long, Pair<java.time.Instant?, java.time.Instant?>> =
+        if (offerIds.isEmpty()) emptyMap()
+        else h.createQuery(
+            "SELECT offer_id, min(at) FILTER (WHERE to_status = 'active'), max(at) FILTER (WHERE to_status = 'inactive') FROM app.offer_status_change WHERE offer_id = ANY(:o) GROUP BY offer_id",
+        ).bindArray("o", Long::class.javaObjectType, offerIds.toList()).map { rs, _ ->
+            rs.getLong(1) to (rs.getTimestamp(2)?.toInstant() to rs.getTimestamp(3)?.toInstant())
+        }.list().toMap()
 
     /** The product refs (sku, variant, brand, category) of each SKU in [skuIds], for qualifying products. */
     fun productRefs(h: Handle, skuIds: Collection<Long>): Map<Long, Set<ProductRef>> =
