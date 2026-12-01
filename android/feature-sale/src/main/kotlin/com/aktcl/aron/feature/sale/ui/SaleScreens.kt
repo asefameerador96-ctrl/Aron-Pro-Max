@@ -309,7 +309,8 @@ fun SaleEntryScreen(
                             actionLabel = onOpenStock?.let { stringResource(R.string.sale_stock_first_action) }, onAction = onOpenStock,
                         )
                     }
-                    PackListHeader(
+                    // the AMO reference (owner screenshot amo/24) has no SKU / Sale / Stock column heading above the cards; the SR keeps it
+                    if (!amoSkuCard) PackListHeader(
                         sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock),
                     )
                     LazyColumn(
