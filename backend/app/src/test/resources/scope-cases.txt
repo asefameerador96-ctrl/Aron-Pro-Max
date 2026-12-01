@@ -241,6 +241,7 @@ POST /v1/support/tickets/{ticket_uuid}/events -> case SupportTicketTest#reporter
 # tso-manual B2 (getTargetAchievement and the contract 1.10.0 national cards)
 GET /v1/dashboards/targets -> case TargetAchievementTest#aNodeOutsideTheReachIs403AndTheZoneCardsComeFromTheReach
 GET /v1/dashboards/kpi -> case TargetKpiLevelsScopeTest#aNodeOfAnotherDivisionIsRefusedOnBothReads
+GET /v1/dashboards/promotions -> case PromotionReportApiTest#aTsoSeesOnlyItsTerritoryAndADmoOnlyItsDivisionAndAnOutsideNodeIs403
 POST /v1/dashboards/national/brand-cpr -> case BrandCprTest#overHttpTheScopeComesFromTheTokenAndTheClientCannotWidenIt
 POST /v1/dashboards/national/segment-share -> case SegmentShareTest#overHttpTheScopeComesFromTheTokenAndTheClientCannotWidenIt
 POST /v1/dashboards/national/login-submit/users -> case LoginSubmitUsersTest#overHttpTheScopeComesFromTheTokenAndTheClientCannotWidenIt

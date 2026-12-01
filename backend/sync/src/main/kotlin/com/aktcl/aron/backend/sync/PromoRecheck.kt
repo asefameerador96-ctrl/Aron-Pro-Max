@@ -39,9 +39,6 @@ import java.time.ZoneId
 object PromoRecheck {
     private val log = org.slf4j.LoggerFactory.getLogger("aron.promo")
 
-    /** TEST SEAM (production leaves it null): a SQL statement run first inside the day-close step, so a test can make that step fail with a real database error. */
-    @Volatile var testFaultSql: String? = null
-
     /**
      * Runs a flagging step in its OWN savepoint (S-R4 L1). A SQL error inside a plain `runCatching` would leave the PostgreSQL transaction aborted (25P02) and the next statement of the
      * ingest would fail with the cause hidden; here the savepoint is rolled back, the failure is LOGGED (the step and the exception class only: no memo content) and the ingest goes on.
@@ -221,7 +218,6 @@ object PromoRecheck {
      * The header alone was judged when it was stored ([headerProblem]). Idempotent. Called through [guarded].
      */
     fun flagIncompleteAtDayClose(h: Handle, userId: Long, date: java.time.LocalDate) {
-        testFaultSql?.let { h.execute(it) }
         data class Row(val uuid: String, val promoRowsMissing: Boolean, val refused: Boolean)
         val rows = h.createQuery(
             """

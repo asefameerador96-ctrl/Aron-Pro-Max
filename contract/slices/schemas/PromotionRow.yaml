@@ -1,0 +1,47 @@
+PromotionRow:
+  type: object
+  description: One group of a promotion report; the key members of the chosen `group_by` are set, the others null.
+  required:
+  - offer_id
+  - offer_code
+  - offer_title_en
+  - offer_title_bn
+  - day
+  - route_id
+  - figures
+  additionalProperties: false
+  properties:
+    offer_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    offer_code:
+      type:
+      - string
+      - 'null'
+      maxLength: 40
+    offer_title_en:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+      description: Title of the offer's current version.
+    offer_title_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    day:
+      oneOf:
+      - $ref: '#/components/schemas/BusinessDate'
+      - type: 'null'
+    route_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    figures:
+      $ref: '#/components/schemas/PromotionFigures'

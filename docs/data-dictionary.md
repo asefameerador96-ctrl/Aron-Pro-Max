@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3097 |
-| `dw` | 81 | 1287 |
+| `dw` | 82 | 1309 |
 
 ## Index
 
@@ -275,6 +275,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_memo`](#dwv_memo) | view | worker | SERVER | event_fact | none | Stable view: one row per memo (dw.fact_memo) with its money, scope keys and SCD2 keys; the memo UUID, never the printed memo number (personal: it embeds the login). is_effective = active with at least one line. |
 | [`dw.v_memo_flags`](#dwv_memo_flags) | view | worker | SERVER | event_fact | personal | Stable view: one row per memo the server flagged (app.memo.server_flags non-empty: zero price line, price, arithmetic or pack-factor mismatch and the like), with its scope keys; voided and superseded memos included with their status (counts use status = 'active' AND voided_at IS NULL). |
 | [`dw.v_memo_line`](#dwv_memo_line) | view | worker | SERVER | event_fact | none | Stable view: one row per memo line (dw.fact_memo_line) in entered and base units with its price at capture. is_effective = memo active and line not voided. |
+| [`dw.v_memo_promotion`](#dwv_memo_promotion) | view | worker | SERVER | event_fact | none | Stable view: one row per promotion row of a memo (an offer discount of a line, or the free goods an offer gave), with the memo scope keys, the SKU brand and the offer version applied; voided and superseded rows stay with their status (an ordinary total counts is_effective rows). |
 | [`dw.v_offer`](#dwv_offer) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per discount programme (app.offer) with the rule of its current version. The portal exists; the field does not use it yet (memo offer line zero, bundle offers empty). is_effective = status active. |
 | [`dw.v_offer_version`](#dwv_offer_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable offer version with its rule, validity, reward and the product and scope rows as JSON arrays (empty scope = everywhere). is_effective = the current version of an active offer. |
 | [`dw.v_outlet_campaign_sku_target`](#dwv_outlet_campaign_sku_target) | view | worker | SERVER | master | none | Stable view: campaign SKU target per outlet and month in base units (N-3). |
@@ -7347,6 +7348,37 @@ Stable view: one row per memo line (dw.fact_memo_line) in entered and base units
 | `updated_at` | timestamp with time zone | null |  | UTC instant the row was last rewritten. |
 | `data_origin` | app.data_origin | null |  | Origin of the line (app.memo_line.data_origin, stamped at capture). |
 | `is_effective` | boolean | null |  | True when the row counts in an ordinary total (the rule of this view is in its description). |
+
+## dw.v_memo_promotion
+
+Stable view: one row per promotion row of a memo (an offer discount of a line, or the free goods an offer gave), with the memo scope keys, the SKU brand and the offer version applied; voided and superseded rows stay with their status (an ordinary total counts is_effective rows).
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `discount_id` | bigint | null |  | Row (app.memo_discount id). |
+| `memo_id` | bigint | null |  | Memo (app.memo id; with business_date the memo's key). |
+| `memo_client_uuid` | uuid | null |  | Client-generated UUID of the memo (idempotency key). |
+| `business_date` | date | null |  | Asia/Dhaka business date of the memo. |
+| `status` | text | null |  | Memo status: active, voided (by a memo void) or superseded (by an edit). |
+| `user_id` | bigint | null |  | User who captured the memo (app.app_user); names are resolved by the API, not in dw. |
+| `outlet_id` | bigint | null |  | Outlet (app.outlet). |
+| `route_id` | bigint | null |  | Route of the memo (its own, else the outlet's placement on the business date). |
+| `zone_id` | bigint | null |  | Zone of the memo, frozen at the business date as in dw.v_memo_flags. |
+| `territory_id` | bigint | null |  | Territory of the zone (current hierarchy). |
+| `division_id` | bigint | null |  | Division of the territory (current hierarchy). |
+| `wing_id` | bigint | null |  | Wing of the division (current hierarchy). |
+| `kind` | text | null |  | offer (the discount of a line) or free_goods (the free units an offer gave, valued at list price and offset by their free line). |
+| `offer_id` | bigint | null |  | Offer (app.offer) applied. |
+| `offer_version_id` | bigint | null |  | Offer version (app.offer_version) applied; immutable, so an old memo always names the exact rule it was priced with. |
+| `sku_id` | bigint | null |  | SKU of the line the offer applied to. |
+| `brand_id` | bigint | null |  | Brand of that SKU (app.product_node); null when the SKU has none. |
+| `qty_base` | integer | null |  | Quantity in base units: the line quantity for an offer row, the free units for a free_goods row. |
+| `value_mtk` | bigint | null |  | Value in milli-taka: the discount for an offer row, the list value of the free units for a free_goods row. |
+| `line_no` | smallint | null |  | Memo line the row belongs to, when the phone stated it. |
+| `data_origin` | app.data_origin | null |  | Origin of the memo (app.memo.data_origin, stamped at capture). |
+| `is_effective` | boolean | null |  | True when the row counts: the memo is active and not data-voided and the row itself is not voided. |
 
 ## dw.v_offer
 

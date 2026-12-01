@@ -1751,6 +1751,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dashboards/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The promotions applied on memos, by offer, day or route, with the promotion flag counts (contract 1.30.0).
+         * @description The offer discounts and free goods the phone priced on memos (D-OWNER-PROMO-01), from the stable view `dw.v_memo_promotion` (V0214). Only EFFECTIVE rows count: the memo is active (not voided,
+         *     not superseded by an edit, not data-voided) and the row itself is not voided. Scope from the token: the client never sends scope ids; without `node_id` the node is the caller's top reach
+         *     node, and a `level`/`node_id` outside the caller's reach is 403 `ERR_OUT_OF_SCOPE`. `from` and `to` are business dates (Asia/Dhaka), both default to today, and `to` is at most 92 days after
+         *     `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping and leaves the others null. `offer_id` narrows to one offer. Money is integer
+         *     milli-taka, quantities are base units. `memo_count` of a group is the distinct memos in THAT group: a memo carrying two offers counts in both offer rows, while `totals.memo_count` counts every
+         *     memo once, so the rows' `memo_count` may add up to more than the total. `discount_value_mtk` is the sum of the `offer` rows; `free_goods_qty_base` and `free_goods_value_mtk` sum the `free_goods`
+         *     rows (the free units valued at list price, offset on the memo by their free line, so they are not a reduction of the net). `flag_counts` are the distinct effective memos in scope and range
+         *     carrying `promo_mismatch` (a claimed promotion the server could not reproduce), `promo_not_applied` (an offer applied but the phone did not claim it, an older app) and `promo_incomplete`
+         *     (a family that never completed, or whose child was refused for another reason). BRAND users read only rows whose SKU belongs to their brands (the token's `brands`): EVERY figure of the answer,
+         *     totals included, is cut the same way, and `flag_counts` is null for them (a flag is a memo-level fact and says nothing about a brand); a BRAND user without brands gets 403 or an empty answer,
+         *     never other brands' figures. Callers: SUPERADMIN, ADMIN with the `reports:r` grant (which `/v1/dashboards/**` maps to), NATIONAL (TOP, ANALYST), BRAND, WM, DMO and TSO within their reach; SR and
+         *     AMO have no portal login. Rows are paged with `limit` and an opaque `cursor`.
+         */
+        get: operations["getPromotionReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboards/geo-validation": {
         parameters: {
             query?: never;
@@ -7891,6 +7922,78 @@ export interface components {
         };
         FlaggedMemoPage: {
             items: components["schemas"]["FlaggedMemoView"][];
+            next_cursor: components["schemas"]["PageCursor"] | null;
+        };
+        /** @description The figures of one group or of the whole report (contract 1.30.0). Money is integer milli-taka, quantities base units. */
+        PromotionFigures: {
+            /**
+             * Format: int64
+             * @description Distinct effective memos in the group; in `totals` every memo once, so the rows of a grouping may add up to more.
+             */
+            memo_count: number;
+            /**
+             * Format: int64
+             * @description Promotion rows (an offer discount of a line, or free goods an offer gave).
+             */
+            applied_rows: number;
+            /**
+             * Format: int64
+             * @description Sum of the offer-discount rows.
+             */
+            discount_value_mtk: number;
+            /**
+             * Format: int64
+             * @description Free units given, in base units.
+             */
+            free_goods_qty_base: number;
+            /**
+             * Format: int64
+             * @description The free units valued at list price (offset by their free line on the memo).
+             */
+            free_goods_value_mtk: number;
+        };
+        /** @description One group of a promotion report; the key members of the chosen `group_by` are set, the others null. */
+        PromotionRow: {
+            /** Format: int64 */
+            offer_id: number | null;
+            offer_code: string | null;
+            /** @description Title of the offer's current version. */
+            offer_title_en: string | null;
+            offer_title_bn: string | null;
+            day: components["schemas"]["BusinessDate"] | null;
+            /** Format: int64 */
+            route_id: number | null;
+            figures: components["schemas"]["PromotionFigures"];
+        };
+        /** @description Distinct effective memos in scope and range carrying each promotion flag (`app.memo.server_flags`). */
+        PromotionFlagCounts: {
+            /**
+             * Format: int64
+             * @description A claimed promotion the server could not reproduce (held for review).
+             */
+            promo_mismatch: number;
+            /**
+             * Format: int64
+             * @description An offer applied on the server's recomputation that the phone did not claim (an older app); accepted with discount 0.
+             */
+            promo_not_applied: number;
+            /**
+             * Format: int64
+             * @description A family that never completed, or whose own child was refused for another reason.
+             */
+            promo_incomplete: number;
+        };
+        PromotionReport: {
+            as_of: components["schemas"]["Timestamp"];
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            /** @enum {string} */
+            group_by: "offer" | "day" | "route";
+            node: components["schemas"]["NodeRef"];
+            totals: components["schemas"]["PromotionFigures"];
+            /** @description Null for a BRAND user: a flag is a memo-level fact, so no figure of another brand's rows reaches them. */
+            flag_counts: components["schemas"]["PromotionFlagCounts"] | null;
+            items: components["schemas"]["PromotionRow"][];
             next_cursor: components["schemas"]["PageCursor"] | null;
         };
         OutletRequestSummary: {
@@ -15569,6 +15672,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FlaggedMemoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getPromotionReport: {
+        parameters: {
+            query?: {
+                /** @description First business date, inclusive. */
+                from?: components["parameters"]["FromDate"];
+                /** @description Last business date, inclusive (at most 92 days after `from`). */
+                to?: components["parameters"]["ToDate"];
+                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
+                level?: components["parameters"]["GeoLevelQuery"];
+                /** @description Id of the node at `level` (omit for national). */
+                node_id?: components["parameters"]["NodeIdQuery"];
+                /** @description How the rows are grouped; default `offer`. */
+                group_by?: "offer" | "day" | "route";
+                /** @description Only the rows of this offer. */
+                offer_id?: components["schemas"]["Id"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The promotion report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionReport"];
                 };
             };
             400: components["responses"]["BadRequest"];
