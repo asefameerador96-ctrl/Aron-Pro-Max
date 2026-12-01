@@ -6,6 +6,11 @@
   scripts/update-agent-skills.sh and are left out (they are not ours to fix; the owner's laptop never runs them).
   Run in CI by the "Infra validation" job (pwsh on ubuntu); locally: pwsh -File tools/ci/ps-check.ps1
 #>
+[CmdletBinding()]
+param(
+  # Parse only (no PSScriptAnalyzer): used on the Windows PowerShell 5.1 job, which parses with the 5.1 grammar.
+  [switch]$ParseOnly
+)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $files = @(git ls-files '*.ps1' | Where-Object { $_ -notlike '.claude/skills/*' })
@@ -18,9 +23,9 @@ foreach ($f in $files) {
     foreach ($e in $errs) { Write-Host "PARSE ERROR $f`:$($e.Extent.StartLineNumber): $($e.Message)"; $bad++ }
   } else { Write-Host "parsed   $f" }
 }
-foreach ($f in $files) {
+if (-not $ParseOnly) { foreach ($f in $files) {
   $found = @(Invoke-ScriptAnalyzer -Path $f -Severity Error)
   foreach ($r in $found) { Write-Host "ANALYZER $f`:$($r.Line): $($r.RuleName): $($r.Message)"; $bad++ }
-}
+} }
 if ($bad -gt 0) { Write-Host "ps-check: $bad problem(s) in $($files.Count) file(s)"; exit 1 }
 Write-Host "ps-check: $($files.Count) file(s) parse and have no Error-severity analyzer finding"

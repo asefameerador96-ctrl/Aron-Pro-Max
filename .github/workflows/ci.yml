@@ -71,6 +71,7 @@ jobs:
       android: ${{ steps.filter.outputs.android }}
       web: ${{ steps.filter.outputs.web }}
       infra: ${{ steps.filter.outputs.infra }}
+      ps: ${{ steps.filter.outputs.ps }}
       deploy: ${{ steps.filter.outputs.deploy }}
       db: ${{ steps.filter.outputs.db }}
       base: ${{ steps.filter.outputs.base }}
@@ -94,7 +95,7 @@ jobs:
               echo "comparing with the last green head ${green}"; BEFORE="${green}"
             fi
           fi
-          all() { printf 'contract=true\njvm=true\nandroid=true\nweb=true\ninfra=true\ndeploy=true\ndb=true\nbase=\n' >> "${GITHUB_OUTPUT}"; echo "running everything: $1"; exit 0; }
+          all() { printf 'contract=true\njvm=true\nandroid=true\nweb=true\ninfra=true\nps=true\ndeploy=true\ndb=true\nbase=\n' >> "${GITHUB_OUTPUT}"; echo "running everything: $1"; exit 0; }
           case "${EVENT}" in
             pull_request) base="${PR_BASE}" ;;
             push) base="${BEFORE}" ;;
@@ -115,6 +116,7 @@ jobs:
             # web/tests/money-format-corpus.test.ts reads contract/fixtures/, so a corpus change re-runs the web tests.
             echo "web=$(has '^(web/|contract/openapi\.yaml|contract/fixtures/|\.github/workflows/ci\.yml)')"
             echo "infra=$(has '^(infra/|\.github/|tools/ci/|tools/[^/]*\.ps1$)')"
+            echo "ps=$(has '^(infra/[^/]*\.ps1$|tools/[^/]*\.ps1$|tools/ci/[^/]*\.ps1$|\.github/workflows/ci\.yml)')"
             # What ends up in Azure: the backend image (shared, db, backend), the web image, the Bicep, the deploy.
             echo "deploy=$(has "${common}|^(shared/|db/|backend/|web/|infra/|\.github/workflows/deploy\.yml)")"
             echo "db=$(has '^(db/migrations/|tools/ci/)')"
@@ -937,4 +939,23 @@ jobs:
         run: |
           Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.22.0 -Scope CurrentUser -Repository PSGallery -Force
           ./tools/ci/ps-check.ps1
+          ./tools/ci/test-ps-json.ps1
+
+  powershell51:
+    # Windows PowerShell 5.1 is what the owner's laptop runs; the JSON-array-as-one-object trap exists only there. Only when a .ps1 (or this file) changed.
+    name: Windows PowerShell 5.1 (parse and self-test)
+    needs: changes
+    if: needs.changes.outputs.ps == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Parse every own script with the 5.1 grammar, then run the self-test
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          ./tools/ci/ps-check.ps1 -ParseOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/ci/test-ps-json.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

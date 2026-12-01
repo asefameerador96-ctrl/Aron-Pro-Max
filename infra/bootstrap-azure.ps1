@@ -51,6 +51,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools') 'ps-json.ps1')
 
 function Step([string]$m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Check([string]$what) { if ($LASTEXITCODE -ne 0) { throw "FAILED: $what" } }
@@ -128,8 +129,9 @@ Write-Host "Client id: $appId"
 Step "Granting rights on $ResourceGroup only"
 $scope = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroup"
 # No JMESPath functions in --query: az is a .cmd wrapper on Windows and cmd.exe breaks on the parentheses.
-$has = @(az role assignment list --assignee $spObjectId --scope $scope --role 'Contributor' -o json | ConvertFrom-Json).Count
+$hasJson = (az role assignment list --assignee $spObjectId --scope $scope --role 'Contributor' -o json) -join "`n"
 Check 'list Contributor assignments (re-run in a minute if the new identity has not replicated yet)'
+$has = @(ConvertFrom-JsonList $hasJson).Count
 if ($has -eq 0) {
   az role assignment create --assignee-object-id $spObjectId --assignee-principal-type ServicePrincipal `
     --role 'Contributor' --scope $scope --only-show-errors | Out-Null
@@ -147,12 +149,13 @@ $allowed = @(
   'c6a89b2d-59bc-44d0-9896-0f6e12d7b80a'  # Storage Queue Data Message Sender
 ) -join ', '
 $condition = "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$allowed})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$allowed}))"
-$assignments = az role assignment list --assignee $spObjectId --scope $scope --role $rbacAdmin --query '[].{id:id, condition:condition}' -o json | ConvertFrom-Json
+$assignJson = (az role assignment list --assignee $spObjectId --scope $scope --role $rbacAdmin --query '[].{id:id, condition:condition}' -o json) -join "`n"
 Check 'list RBAC Administrator assignments'
+$assignments = @(ConvertFrom-JsonList $assignJson)
 function Normalize([string]$c) { if ($c) { ($c -replace '\s+', '') } else { '' } }
-$good = $assignments | Where-Object { (Normalize $_.condition) -eq (Normalize $condition) }
-$stale = $assignments | Where-Object { (Normalize $_.condition) -ne (Normalize $condition) }
-if (-not $good) {
+$good = @($assignments | Where-Object { (Normalize $_.condition) -eq (Normalize $condition) })
+$stale = @($assignments | Where-Object { (Normalize $_.condition) -ne (Normalize $condition) })
+if ($good.Count -eq 0) {
   $body = Join-Path $env:TEMP 'ra-rbac-admin.json'
   @{ properties = @{
        roleDefinitionId = "/subscriptions/$SubscriptionId/providers/Microsoft.Authorization/roleDefinitions/$rbacAdmin"
@@ -215,7 +218,10 @@ if ($Environment -in @('azure-dev', 'azure-final')) {
   if ($cur -and $cur.protection_rules) {
     $rev = @()
     foreach ($rule in $cur.protection_rules) {
-      if ($rule.type -eq 'required_reviewers') { foreach ($r in $rule.reviewers) { $rev += @{ type = $r.type; id = $r.reviewer.id } } }
+      if ($rule.type -eq 'required_reviewers') {
+        foreach ($r in $rule.reviewers) { $rev += @{ type = $r.type; id = $r.reviewer.id } }
+        if ($null -ne $rule.prevent_self_review) { $keep['prevent_self_review'] = [bool]$rule.prevent_self_review }
+      }
       if ($rule.type -eq 'wait_timer') { $keep['wait_timer'] = $rule.wait_timer }
     }
     if ($rev.Count -gt 0) { $keep['reviewers'] = $rev; Write-Host "Keeping $($rev.Count) required reviewer(s) already on $Environment." }
@@ -248,7 +254,9 @@ if ($repoWide -contains 'AZURE_RESOURCE_GROUP') {
 Step "Saving a compute-quota snapshot for $Location"
 # In the temp folder, never in the repository checkout (a public repository: nothing generated is left where `git add -A` finds it).
 $q = Join-Path $env:TEMP "aron-quota-$Location.txt"
-az vm list-usage --location $Location -o json | ConvertFrom-Json |
+$usageJson = (az vm list-usage --location $Location -o json) -join "`n"
+Check 'read the compute quota'
+@(ConvertFrom-JsonList $usageJson) |
   Where-Object { $_.name.value -like '*ores*' } |
   Select-Object @{n='name'; e={$_.name.localizedValue}}, @{n='used'; e={$_.currentValue}}, limit |
   Format-Table -AutoSize | Out-File -Encoding utf8 $q

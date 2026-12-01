@@ -4039,8 +4039,8 @@ class FinalPilotEnvironment(unittest.TestCase):
         m = self.text("tools/final-move.ps1")
         default = re.search(r"\[string\]\$ReleaseTag = '([^']+)'", m).group(1)
         self.assertRegex(default, rx, "the default release tag must be one release-app.yml builds")
-        self.assertIn("-notmatch '" + rx + "'", m, "final-move checks exactly the pattern of the guard")
-        self.assertLess(m.index("-notmatch '" + rx + "'"), m.index("Step 2 'Bootstrap"), "checked before anything is created")
+        self.assertIn("-cnotmatch '" + rx + "'", m, "final-move checks exactly the pattern of the guard, case-sensitively like bash")
+        self.assertLess(m.index("-cnotmatch '" + rx + "'"), m.index("Step 2 'Bootstrap"), "checked before anything is created")
         self.assertNotIn("pilot", default)
         self.assertNotIn("pilot.1", self.text("docs/setup/move-to-final-account.md"))
 
@@ -4048,8 +4048,13 @@ class FinalPilotEnvironment(unittest.TestCase):
         m = self.text("tools/final-move.ps1")
         self.assertNotIn("[datetime]", m)
         self.assertNotIn("$since", m)
-        self.assertIn("$before -notcontains [string]$r.databaseId", m)
-        self.assertLess(m.index("$before = @("), m.index("gh workflow run deploy.yml"), "existing runs are remembered BEFORE the dispatch")
+        self.assertIn("Select-NewRunId -Before $before -Json $nowJson", m)
+        self.assertIn(". (Join-Path $PSScriptRoot 'ps-json.ps1')", m)
+        self.assertLess(m.index("$before = @(Get-RunIds $listJson)"), m.index("gh workflow run deploy.yml"), "existing runs are remembered BEFORE the dispatch")
+        self.assertLess(m.index("could not list the existing deploy runs; nothing was dispatched"), m.index("gh workflow run deploy.yml"), "a failed pre-dispatch list stops the script before the dispatch")
+        lib = self.text("tools/ps-json.ps1")
+        self.assertIn("$Before -notcontains $id", lib)
+        self.assertNotIn("[datetime]", lib)
         s6 = m[m.index("Step 6 'API host"):m.index("Step 7 'Release APK")]
         self.assertNotRegex(s6, r"(?m)^[^#\n]*\bbash\b", "step 6 uses az, not bash")
         self.assertIn("az deployment group show -g rg-aron-final -n aron-apps", s6)
@@ -4071,6 +4076,33 @@ class FinalPilotEnvironment(unittest.TestCase):
         self.assertIn("Invoke-ScriptAnalyzer -Path $f -Severity Error", ps)
         self.assertIn("-notlike '.claude/skills/*'", ps)
         self.assertIn("exit 1", ps)
+
+    def test_no_json_array_is_piped_straight_from_convertfrom_json_in_our_laptop_scripts(self):
+        # Windows PowerShell 5.1 hands `... | ConvertFrom-Json | <cmdlet>` a JSON ARRAY as ONE object; the scripts use ConvertFrom-JsonList (tools/ps-json.ps1).
+        for rel in ("infra/bootstrap-azure.ps1", "tools/final-move.ps1"):
+            for n, line in enumerate(self.text(rel).splitlines(), 1):
+                if line.lstrip().startswith("#"):
+                    continue
+                self.assertNotRegex(line, r"ConvertFrom-Json\s*\|\s*(Where-Object|ForEach-Object|Select-Object)", f"{rel}:{n}")
+                self.assertNotRegex(line, r"@\([^)]*\|\s*ConvertFrom-Json\s*\)\.Count", f"{rel}:{n}")
+        b = self.text("infra/bootstrap-azure.ps1")
+        self.assertIn("'prevent_self_review'", b, "a re-run keeps the owner's self-review setting")
+        self.assertIn("tools') 'ps-json.ps1'", b)
+
+    def test_ci_runs_the_json_self_test_under_pwsh_7_and_windows_powershell_5_1(self):
+        ci = self.text(".github/workflows/ci.yml")
+        self.assertIn("./tools/ci/test-ps-json.ps1", ci)
+        job = ci[ci.index("  powershell51:"):]
+        self.assertIn("runs-on: windows-2022", job)
+        self.assertIn("shell: powershell", job)
+        self.assertIn("needs.changes.outputs.ps == 'true'", job, "only when a .ps1 changed")
+        self.assertIn("./tools/ci/ps-check.ps1 -ParseOnly", job)
+        self.assertIn("./tools/ci/test-ps-json.ps1", job)
+        self.assertIn("ps: ${{ steps.filter.outputs.ps }}", ci)
+        self.assertIn("ps=true", ci, "a run of everything includes it")
+        st = self.text("tools/ci/test-ps-json.ps1")
+        for case in ("'0 old + 1 new'", "'1 old + 1 new'", "'3 old + 1 new'", "the 5.1 trap"):
+            self.assertIn(case, st)
 
     def test_runbook_says_plainly_that_final_uses_the_test_secrets_until_set(self):
         r = self.text("docs/setup/move-to-final-account.md")

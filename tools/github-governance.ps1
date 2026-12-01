@@ -83,7 +83,8 @@ $protection = @{
       'Release APKs and APK size gate',
       'Web (lint, types, tests, build, e2e)',
       'Container images (build and runtime smoke)',
-      'Infra validation (Bicep, workflows)'
+      'Infra validation (Bicep, workflows)',
+      'Windows PowerShell 5.1 (parse and self-test)'
     )
   }
   enforce_admins = $false
