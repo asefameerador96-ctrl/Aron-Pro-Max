@@ -40,6 +40,7 @@ import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.aron.AmoStepGreen
 import com.aktcl.aron.core.ui.aron.AronMinus
 import com.aktcl.aron.core.ui.aron.AronPlus
 import com.aktcl.aron.core.ui.aron.PackCategory
@@ -85,7 +86,7 @@ internal fun AmoSkuCard(
             Text(code, style = if (narrow) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, color = look.purple, maxLines = 2)
             if (caption != null && !narrow) Text(caption, style = MaterialTheme.typography.bodySmall, color = look.inkMuted) // the rate is in the column on a narrow phone
         }
-        AronMinus(onMinus, minusLabel, enabled = minusEnabled)
+        AronMinus(onMinus, minusLabel, enabled = minusEnabled, fill = AmoStepGreen)
         BasicTextField(
             value = quantity, onValueChange = { onQuantityChange(it.filter(Char::isDigit).take(6)) }, singleLine = true,
             textStyle = MaterialTheme.typography.titleLarge.copy(color = look.ink, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
@@ -100,7 +101,7 @@ internal fun AmoSkuCard(
                 ) { inner() }
             },
         )
-        AronPlus(onPlus, plusLabel, enabled = plusEnabled)
+        AronPlus(onPlus, plusLabel, enabled = plusEnabled, fill = AmoStepGreen)
         Column(Modifier.padding(start = AronTokens.Space.Xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
             if (rate != null) FigureLine(AronIcons.Sale, rate, blue, rateLabel, Modifier.testTag(AmoSkuCardTags.rate(skuId)))
             FigureLine(AronIcons.Save, discount, look.amber, discountLabel, Modifier.testTag(AmoSkuCardTags.discount(skuId)))

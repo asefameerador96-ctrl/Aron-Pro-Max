@@ -36,6 +36,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -296,7 +297,7 @@ fun SaleEntryScreen(
         Column(Modifier.weight(1f).fillMaxWidth()) {
             if (headerCard != null) headerCard()
             else if (retailerLabel != null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
-            if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S))
+            if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
             if (onQcOnly != null && !hasLines && skus.isNotEmpty()) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
             when {
                 skus.isEmpty() || review == null -> AronEmptyState(stringResource(R.string.sale_empty), icon = AronIcons.Sale)
@@ -308,7 +309,8 @@ fun SaleEntryScreen(
                             actionLabel = onOpenStock?.let { stringResource(R.string.sale_stock_first_action) }, onAction = onOpenStock,
                         )
                     }
-                    PackListHeader(
+                    // the AMO reference (owner screenshot amo/24) has no SKU / Sale / Stock column heading above the cards; the SR keeps it
+                    if (!amoSkuCard) PackListHeader(
                         sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock),
                     )
                     LazyColumn(
@@ -351,18 +353,22 @@ fun SaleEntryScreen(
 
 /** The full-width green button of the manual (SR-S-32: "পূর্বের সেল ডাটা দেখুন", a history glyph and the label). */
 @Composable
-private fun GreenButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun GreenButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, outlined: Boolean = false) {
     val look = LocalAronLook.current
     val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    // the AMO screen (owner screenshot amo/24): a pale green fill, a green outline and dark text; the SR manual's button stays solid
+    val pale = outlined && !look.sunlight
+    val ink = if (pale) look.ink else Color.White
     Row(
         modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(shape)
-            .background(if (look.sunlight) SolidColor(look.purple) else Brush.horizontalGradient(listOf(Color(0xFF00A650), Color(0xFF5CBB8A))))
+            .background(if (look.sunlight) SolidColor(look.purple) else if (pale) SolidColor(Color(0xFFDDEFE3)) else Brush.horizontalGradient(listOf(Color(0xFF00A650), Color(0xFF5CBB8A))))
+            .then(if (pale) Modifier.border(1.dp, Color(0xFF00A650), shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(AronIcons.Clock, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(AronIcons.Clock, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = ink, fontSize = 17.sp, fontWeight = FontWeight.Medium)
     }
 }
 
