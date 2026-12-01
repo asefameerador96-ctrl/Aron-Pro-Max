@@ -29,10 +29,15 @@ data class KpiBrandRow(
      * every category instead of "unit not clear". Empty from an older server (the product-tree rule applies, unchanged).
      */
     val categoryVolumes: List<KpiCategoryVolume> = emptyList(),
+    /** The brand's achieved volume in the same unit as [volumeTarget] (null exactly when [volumeTarget] is null) and its achieved memo count, as the server sent them: the brand detail page (manual 61, "Tap a brand for detail"). */
+    val volumeAchieved: FieldQty? = null, val memoAchieved: Long? = null,
 )
 
 /** One category of a brand's volume (a 1.25.0 server): [target] in the field unit, null where the unit is pending the owner (bidi) or the figure is not a valid quantity. */
-data class KpiCategoryVolume(val categoryCode: String, val target: FieldQty?)
+data class KpiCategoryVolume(val categoryCode: String, val target: FieldQty?, val achieved: FieldQty? = null)
+
+/** The absence line of the KPI Dashboard: [days] absent working days against the [limit]; [over] when the SR is not considered for the month's KPI bonus. */
+data class Absence(val days: Int, val limit: Int, val over: Boolean)
 
 /** A BLM category row (match, lighter): target, achieved and percentage in the field unit (dozens of matches, boxes of 25 lighters). */
 data class KpiCategoryRow(val categoryCode: String, val pair: KpiPair)
@@ -51,6 +56,8 @@ data class KpiData(
     val brands: List<KpiBrandRow>, val brandsTruncated: Boolean, val fromFirst: Boolean,
     /** Several routes and at least one has no KPI section or a cut brand list: the summed percentages would not be complete, so they are dashes and the page says so (never a partial figure presented as the server's). */
     val incomplete: Boolean = false,
+    /** The server's absent working days through [throughDate] and the limit for the KPI bonus (manual 60's warning); both null until the server sends them. See [KpiModel.absence]. */
+    val absentDays: Int? = null, val absentLimitDays: Int? = null,
 ) {
     /**
      * The brands of the cigarette volume list: cigarette brands, and brands whose unit the phone cannot tell (a dash and a note) unless the tree says their visible SKUs are matches, lighters or bidi: such a
@@ -118,11 +125,15 @@ object KpiModel {
                 // a brand with no single known category has no unit and so no volume percentage either (the figure may mix sticks and dozens)
                 val byCat = coded[b.brandId]
                 // coded brand: one category = its unit and the server's percentage; several = a figure per category (the one percentage would add sticks to dozens, so it is a dash)
-                val volume = if (byCat != null) byCat[cat]?.let { brandVolume(b.copy(byPack = it), cat) } else brandVolume(b, cat)
+                val vp = if (byCat != null) byCat[cat]?.let { brandPair(b.copy(byPack = it), cat) } else brandPair(b, cat)
+                val volume = vp?.target
                 KpiBrandRow(b.brandId, brandNames[b.brandId], cat, volume, if (cat == null) null else bp(b.volumeAchieved, b.volumeTarget, b.volumeBp), b.memoTarget, bp(b.memoAchieved, b.memoTarget, b.memoBp), b.kpiTodayMtk, b.kpiAllocMtk, brandCategory[b.brandId],
-                    byCat?.map { (code, packs) -> KpiCategoryVolume(code, categoryVolume(code, packs)) }.orEmpty())
+                    byCat?.map { (code, packs) -> categoryPair(code, packs).let { KpiCategoryVolume(code, it?.target, it?.achieved) } }.orEmpty(), vp?.achieved, b.memoAchieved)
             },
             ks.any { it.brandsTruncated }, through.take(7) < k.month, incomplete,
+            // one SR, so one count: every route must carry it (else unknown); the largest if routes differ; the limit only when every route names the same one
+            if (ks.all { it.absentDays != null }) ks.maxOf { it.absentDays!! } else null,
+            if (ks.all { it.absentLimitDays != null }) ks.map { it.absentLimitDays!! }.distinct().singleOrNull() else null,
         )
     }
 
@@ -152,14 +163,14 @@ object KpiModel {
 
     private fun categoryRank(code: String) = when (code) { "cigarette" -> 0; "match" -> 1; "lighter" -> 2; else -> 3 }
 
-    /** A category's target in its own unit (cigarette packets, match dozens, lighter boxes); null for bidi (unit pending the owner) or any other code. */
-    private fun categoryVolume(code: String, packs: List<PackFigure>): FieldQty? {
+    /** A category's target and achieved in its own unit (cigarette packets, match dozens, lighter boxes); null for bidi (unit pending the owner) or any other code. */
+    private fun categoryPair(code: String, packs: List<PackFigure>): KpiPair? {
         val t = packs.sumOf { it.target }; val a = packs.sumOf { it.achieved }
         return when (code) {
-            "cigarette" -> pairFromPacks(packs, "packet", t, a, null).target
-            "match" -> FieldQty(t * 1000L, "dozen")
+            "cigarette" -> pairFromPacks(packs, "packet", t, a, null)
+            "match" -> KpiPair(FieldQty(t * 1000L, "dozen"), FieldQty(a * 1000L, "dozen"), null)
             // a box is 25 pieces: another pack size is shown in pieces with their word, never as boxes
-            "lighter" -> lighterPair(packs, t, a, null).target
+            "lighter" -> lighterPair(packs, t, a, null)
             else -> null // bidi (unit pending the owner) or an unknown category: the screen prints the category with a dash, never leaves it out
         }
     }
@@ -198,11 +209,21 @@ object KpiModel {
      * A brand's volume target in its own unit, decided by the brand's category from the product tree: cigarette brands in packets (their per-pack figures divided by the pack size when they add up to the
      * sent target, else sticks), matches in dozens, lighters in boxes (the same rule, else pieces). A brand whose category is unknown or mixed has no unit: null (a dash with a note).
      */
-    private fun brandVolume(b: KpiBrand, category: String?): FieldQty? = when (category) {
-        "cigarette" -> pairFromPacks(b.byPack, "packet", b.volumeTarget, b.volumeAchieved, null).target // bidi volume is not shown: its unit is pending the owner (docs/21), a dash with a note
-        "match" -> FieldQty(b.volumeTarget * 1000L, "dozen")
-        "lighter" -> lighterPair(b.byPack, b.volumeTarget, b.volumeAchieved, null).target
+    private fun brandPair(b: KpiBrand, category: String?): KpiPair? = when (category) {
+        "cigarette" -> pairFromPacks(b.byPack, "packet", b.volumeTarget, b.volumeAchieved, null) // bidi volume is not shown: its unit is pending the owner (docs/21), a dash with a note
+        "match" -> KpiPair(FieldQty(b.volumeTarget * 1000L, "dozen"), FieldQty(b.volumeAchieved * 1000L, "dozen"), null)
+        "lighter" -> lighterPair(b.byPack, b.volumeTarget, b.volumeAchieved, null)
         else -> null
+    }
+
+    /**
+     * The absence warning of manual 60 from the server's count: null when the server sent no count or no limit (nothing is shown, never an invented zero); else the days, the limit and whether the SR is
+     * over the limit (absent MORE than the limit days: not considered for the month's KPI bonus).
+     */
+    fun absence(d: KpiData): Absence? {
+        val days = d.absentDays ?: return null
+        val limit = d.absentLimitDays ?: return null
+        return Absence(days, limit, days > limit)
     }
 
     /**

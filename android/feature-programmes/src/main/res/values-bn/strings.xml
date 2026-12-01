@@ -205,6 +205,19 @@
     <string name="pg_kpi_kpi_today">KPI Achieved Today</string>
     <string name="pg_kpi_unit_memo">মেমো</string>
     <string name="pg_kpi_empty">এ মাসের জন্য কোনো কেপিআই নেই।</string>
+    <string name="pg_kpi_absent_over">সতর্কতা: এ মাসে আপনি %1$s কর্মদিবস অনুপস্থিত, অনুমোদিত %2$s দিনের বেশি। যে এসআর এক মাসে %2$s দিনের বেশি অনুপস্থিত থাকেন, সেই মাসের কেপিআই বোনাসের জন্য তিনি বিবেচিত হন না।</string>
+    <string name="pg_kpi_absent_ok">এ মাসে অনুপস্থিত কর্মদিবস: %1$s (সীমা %2$s)। যে এসআর এক মাসে %2$s দিনের বেশি অনুপস্থিত থাকেন, সেই মাসের কেপিআই বোনাসের জন্য তিনি বিবেচিত হন না।</string>
+    <string name="pg_kpi_all_brands">সব ব্র্যান্ড</string>
+    <string name="pg_kpi_detail_kpi">কেপিআই</string>
+    <string name="pg_kpi_detail_target">টার্গেট</string>
+    <string name="pg_kpi_detail_achieved">অর্জিত</string>
+    <string name="pg_kpi_detail_pct">অর্জন</string>
+    <string name="pg_kpi_detail_not_sent">সার্ভার এই হিসাব এখনো পাঠায়নি।</string>
+    <plurals name="pg_months_total">
+        <item quantity="one">%1$s মাস বাছাই করা হয়েছে।</item>
+        <item quantity="other">বাছাই করা %1$s মাসের মোট।</item>
+    </plurals>
+    <string name="pg_months_partial">বাছাই করা কিছু মাসের তথ্য এখনো এই ফোনে নেই; হিসাব বাকি মাসগুলোর।</string>
     <string name="pg_kpi_incomplete">এই ডাউনলোডে কিছু রুটের কেপিআই নেই অথবা ব্র্যান্ডের তালিকা কাটা: একাধিক রুটের শতকরা হার দেখানো হচ্ছে না।</string>
     <string name="pg_kpi_unit_unknown">একক স্পষ্ট নয়</string>
     <string name="pg_kpi_brands_cut">ডাউনলোড কাটা হয়েছে: কিছু ব্র্যান্ড দেখানো হয়নি।</string>

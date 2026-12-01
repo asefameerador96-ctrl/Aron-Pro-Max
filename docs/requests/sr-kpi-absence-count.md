@@ -28,3 +28,9 @@ From attendance (the check-in records of the SR for the route's working days, `c
 ## Phone behaviour until it exists
 
 Screen 60 is built without the warning. When `absent_days` and `absent_limit_days` are present and the days exceed the limit, the phone will show the manual's warning text (Bangla and English strings in the programmes resources); when they are null or absent nothing is shown (never an invented zero).
+
+## Update 2026-12-01 (lane sr-target-gaps): the phone side is built
+
+`RouteFigures` now reads `kpi.absent_days` and `kpi.absent_limit_days` leniently (no contract or migration change on the phone side: an unknown member of a JSON object is ignored by older phones, and a missing one is null here). `KpiModel.absence` gives the KPI Dashboard its line above the month card: the manual's warning (strings `pg_kpi_absent_over`) when `absent_days` is MORE than `absent_limit_days`, else the rule with the count (`pg_kpi_absent_ok`); nothing at all when either member is missing, negative or not a number. Several routes of one SR: the count must be on every route (the largest is shown) and the limit the same on every route, else nothing is shown.
+
+What the SERVER must still add (nothing is shown until it does): the two optional integer members of `RouteSnapshot.kpi` in the contract (`contract` change, additive, a new minor version) and the derivation from attendance and approved leave described above, with the owner's confirmation of the bonus rule (what counts as absent).

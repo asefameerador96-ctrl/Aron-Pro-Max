@@ -111,6 +111,23 @@ data class AsthaData(val rows: List<AsthaRow>, val asOf: String?, val truncated:
     /** The All Brand memo row of a month (brand id null), or null. */
     fun allBrandRow(month: String, outletId: Long? = null): AsthaRow? = rows.firstOrNull { it.outletId == outletId && it.month == month && it.brandId == null }
 
+    /**
+     * The brand rows of SEVERAL months added together (manual 50: "select one month or several months"): per brand, the target, achieved, memo and value figures and each pack size's achievement are summed exactly
+     * (integers, no rounding; the percentage is computed from the sums by the display rule). One month returns [brandRows] unchanged; no month, no rows. A month with no row for a brand adds nothing for it.
+     */
+    fun brandRowsFor(months: List<String>, outletId: Long? = null, locale: UiLocale = UiLocale.EN): List<AsthaRow> {
+        val ms = months.distinct().sorted()
+        if (ms.size <= 1) return ms.firstOrNull()?.let { brandRows(it, outletId, locale) }.orEmpty()
+        return rows.filter { it.outletId == outletId && it.month in ms && it.brandId != null }.groupBy { it.brandId }.values.map(AsthaModel::sumRows).sortedBy { brandName(it.brandId, locale) }
+    }
+
+    /** The All Brand memo row of several months added together (counts and values summed); null when none of the months has one. */
+    fun allBrandRowFor(months: List<String>, outletId: Long? = null): AsthaRow? {
+        val ms = months.distinct().sorted()
+        if (ms.size <= 1) return ms.firstOrNull()?.let { allBrandRow(it, outletId) }
+        return rows.filter { it.outletId == outletId && it.month in ms && it.brandId == null }.takeIf { it.isNotEmpty() }?.let(AsthaModel::sumRows)
+    }
+
     fun brandName(id: Long?, locale: UiLocale): String = id?.let { brands[it]?.text(locale) } ?: id?.let { "#$it" } ?: ""
 
     /** Distinct outlets that have Astha rows (the shop-wise tab). */
@@ -118,6 +135,17 @@ data class AsthaData(val rows: List<AsthaRow>, val asOf: String?, val truncated:
 }
 
 object AsthaModel {
+    /** One row that is the exact sum of [rows] (the same route, outlet and brand over several months); its month is the earliest of them. Pack sizes are summed per size, never across sizes. */
+    internal fun sumRows(rows: List<AsthaRow>): AsthaRow {
+        val first = rows.minBy { it.month }
+        return AsthaRow(
+            first.routeId, first.outletId, first.brandId, first.month,
+            rows.sumOf { it.stdTargetMilli }, rows.sumOf { it.stdAchievedMilli }, rows.sumOf { it.memoTarget }, rows.sumOf { it.memoAchieved },
+            rows.sumOf { it.valueTargetMtk }, rows.sumOf { it.valueAchievedMtk },
+            rows.flatMap { it.byPack }.groupBy { it.packFactor }.map { (f, l) -> AsthaPack(f, l.sumOf { p -> p.stdAchievedMilli }) }.sortedBy { it.packFactor },
+        )
+    }
+
     private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /**

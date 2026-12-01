@@ -181,3 +181,10 @@ Rows 12 to 15 start when the server needs (N-2, N-3, N-5, N-8) are answered.
 
 ## Decisions
 Appended to DECISIONS.md as D-SRPROG-NN (see there).
+
+## Lane sr-target-gaps (2026-12-01): manual screens 50, 60 and 61 gaps closed
+
+- Screen 50 (route STD and memo target): several months can be chosen (tap a month chip to add it, tap again to take it out); the table and the memo row are the exact sums of the server's rows per brand and per pack size (`AsthaData.brandRowsFor`, `allBrandRowFor`), the percentage is computed from the sums. A line says how many months are added; a chosen month the phone does not hold is named (`astha_months_partial`) and never counted as zero; "data as of" is the oldest chosen month's. One month looks exactly as before (all existing goldens unchanged).
+- Screen 60 (KPI Dashboard): the absence warning, from the server's `absent_days` and `absent_limit_days` (see `docs/requests/sr-kpi-absence-count.md`, update 2026-12-01). Shown only when the server sends both.
+- Screen 61 (Brand wise KPI): tapping a brand opens its detail page (volume target, achieved and percentage in the brand's unit, a brand of several categories per category, memo target, achieved and percentage, allocated KPI, KPI achieved today). `KpiBrandRow` now carries `volumeAchieved` and `memoAchieved`. Tapping a BLM category has no further page (its row already shows all its figures).
+- Tests: `AsthaMultiMonthTest`, `KpiAbsenceAndDetailTest`; goldens `astha_target_*_multi_month*`, `kpi_dashboard_*_absence_*`, `kpi_brand_detail_*` (class `SrTargetGapsScreenshotTests`, recorded locally with the Android SDK from `tools/android-sdk.sh`).
