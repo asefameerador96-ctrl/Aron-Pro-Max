@@ -1,6 +1,5 @@
 package com.aktcl.aron.backend.sync
 
-import com.aktcl.aron.rules.BusinessDate
 import com.aktcl.aron.rules.DiscountKind
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLine
@@ -12,12 +11,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import org.jdbi.v3.core.Handle
-import java.time.OffsetDateTime
 
 /**
  * Server re-check of the promotions a memo CLAIMS (D-OWNER-PROMO-01, S-PROMO1, money T1). The phone computed the offer discount offline with the shared
  * `Promotions.apply`; here the same function runs over the memo's own sale lines, the offer VERSIONS the memo names (immutable rows, so a later edit or end of the
- * offer cannot flip an old memo), the outlet's geography nodes and the Dhaka business date of the commit. A memo whose claimed promotion rows differ from the recomputed
+ * offer cannot flip an old memo), the outlet's geography nodes and the memo's own business date (`price_list_date`). A memo whose claimed promotion rows differ from the recomputed
  * ones is quarantined `arithmetic_mismatch` with the whole family, like any other money mismatch: never dropped.
  *
  * What this does NOT do, on purpose: a memo that claims NO promotion (an older app: `offer_discount_mtk` 0, no `offer_version_ids`, no offer or free-goods discount
@@ -55,12 +53,12 @@ object PromoRecheck {
         loaded.invalid.entries.firstOrNull()?.let { return "promo_version_invalid: offer version ${it.key}: ${it.value}" }
         ids.firstOrNull { id -> loaded.rows.none { it.offer.offerVersionId == id } }?.let { return "promo_version_invalid: unknown offer version $it" }
         loaded.rows.firstOrNull { it.status == "draft" }?.let { return "promo_version_invalid: offer version ${it.offer.offerVersionId} was never activated" }
-        val at = OffsetDateTime.parse(memo.str("committed_at")!!).toInstant().toEpochMilli()
         val outletId = memo.long("outlet_id")!!
         val nodes = PromoOffers.outletNodes(h, outletId)
         val sales = lines.filter { it.str("line_kind") == "sale" }
         val refs = PromoOffers.productRefs(h, sales.mapNotNull { it.long("sku_id") })
-        return problem(loaded.rows.map { it.offer }, memo, lines, discounts, BusinessDate.of(at), nodes, refs)
+        // the memo's own date (price_list_date = the draft's business date): the phone and the server price the same day even across midnight
+        return problem(loaded.rows.map { it.offer }, memo, lines, discounts, kotlinx.datetime.LocalDate.parse(memo.str("price_list_date")!!), nodes, refs)
     }
 
     /** The comparison itself, free of any database read (unit-tested): null when the stated rows equal the recomputed ones. */

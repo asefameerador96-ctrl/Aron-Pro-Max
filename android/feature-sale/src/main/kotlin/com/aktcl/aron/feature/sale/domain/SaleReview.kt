@@ -8,9 +8,23 @@ import com.aktcl.aron.rules.MemoSettlement
 import com.aktcl.aron.rules.MemoTotals
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.PriceType
+import com.aktcl.aron.rules.PromoApplied
+import com.aktcl.aron.rules.PromoLine
+import com.aktcl.aron.rules.PromoOffer
+import com.aktcl.aron.rules.Promotions
+import com.aktcl.aron.rules.ScopeRef
 import com.aktcl.aron.rules.QcLine
 import com.aktcl.aron.rules.Quantity
 import com.aktcl.aron.rules.QtyUnit
+
+/**
+ * What the review needs to price promotions (D-OWNER-PROMO-01): the live [offers] of the bundle and the outlet's FULL ancestor chain of scope nodes ([outletNodes]: wing, division,
+ * territory, zone, route and sub-channel). The phone runs the SAME `Promotions.apply` as the server re-check; with no context (an older bundle, no offers) nothing changes.
+ */
+data class PromoContext(val offers: List<PromoOffer>, val outletNodes: Set<ScopeRef>)
+
+/** Free goods a promotion gives: a `promo_free` memo line priced like a sale line, offset by its `free_goods` discount row, so the net does not move. */
+data class FreeLine(val sku: SaleSku, val qtyBase: Long, val memoLine: MemoLine)
 
 /** A priced draft line with its pack badge (whole packs, remainder) and an optional stock warning. */
 data class ReviewLine(
@@ -85,6 +99,10 @@ data class SaleReview(
     val totals: MemoTotals,
     val settlement: MemoSettlement,
     val problems: List<ReviewProblem>,
+    /** The promotion rows applied (`offer` and `free_goods`), one per line at most; empty without a [PromoContext]. */
+    val promo: List<PromoApplied> = emptyList(),
+    /** The free-goods lines of [promo], in line order. */
+    val freeLines: List<FreeLine> = emptyList(),
 ) {
     /** Saving is allowed only with no problems. */
     val canCommit: Boolean get() = problems.isEmpty()
@@ -92,7 +110,7 @@ data class SaleReview(
 
 /**
  * Review (নিরীক্ষণ) maths: lines, category subtotals, DRP reward deductions and QC deductions, and
- * `net = gross - offer discount - DRP - QC` through `shared:rules` only (docs/24 s7.4). The offer line stays zero (docs/27).
+ * `net = gross - offer discount - DRP - QC` through `shared:rules` only (docs/24 s7.4). The offer line is the sum of the promotions of the shared calculation (D-OWNER-PROMO-01); zero without a [PromoContext].
  */
 object SaleReviewCalculator {
     /** Maximum QC deduction per SKU in milli-taka; assumed cap (MQ-03/MQ-04 unknown): no cap when absent. */
@@ -107,7 +125,7 @@ object SaleReviewCalculator {
             if (packs == 0L) null else s.skuId to packs * sku.packFactor
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
 
-    fun review(draft: SaleDraft, catalog: Map<Long, SaleSku>, qcCapMtkBySku: Map<Long, Long> = emptyMap(), maxLines: Int = DEFAULT_MAX_LINES): SaleReview {
+    fun review(draft: SaleDraft, catalog: Map<Long, SaleSku>, qcCapMtkBySku: Map<Long, Long> = emptyMap(), maxLines: Int = DEFAULT_MAX_LINES, promo: PromoContext? = null): SaleReview {
         val problems = ArrayList<ReviewProblem>()
         val priceType = PriceType.entries.firstOrNull { it.wire == draft.priceType } ?: PriceType.OUTLET
 
@@ -124,11 +142,24 @@ object SaleReviewCalculator {
             ReviewLine(sku, e, base, line, Quantity.packBadge(base, sku.packFactor.toLong()), false)
         }
 
-        // the stock gate: a SKU's line plus its DRP reward packs may not exceed what is held (a SKU with no stock entry holds zero)
+        // promotions (D-OWNER-PROMO-01): the shared calculation over the sale lines; a free-goods row becomes a free line that leaves the bag like a sale
+        val promoApplied = promo?.let { ctx ->
+            Promotions.apply(
+                rawLines.map { PromoLine(it.sku.skuId, it.qtyBase, it.memoLine.grossMtk, it.sku.unitPriceMtk, it.sku.pricePerQty.toLong(), it.sku.productRefs) },
+                ctx.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), ctx.outletNodes,
+            ).applied
+        }.orEmpty()
+        val freeLines = promoApplied.filter { it.kind == DiscountKind.FREE_GOODS }.map { p ->
+            val sku = rawLines[p.lineIndex].sku
+            FreeLine(sku, p.qtyBase, MemoLine.priced(sku.skuId, p.qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong(), priceType))
+        }
+
+        // the stock gate: a SKU's line plus its DRP reward packs and its free goods may not exceed what is held (a SKU with no stock entry holds zero)
         val rewardBySku = rewardBaseBySku(draft, catalog)
         val requestedBySku = LinkedHashMap<Long, Long>()
         rawLines.forEach { requestedBySku.merge(it.sku.skuId, it.qtyBase, Long::plus) }
         rewardBySku.forEach { (id, q) -> requestedBySku.merge(id, q, Long::plus) }
+        freeLines.forEach { requestedBySku.merge(it.sku.skuId, it.qtyBase, Long::plus) }
         val over = requestedBySku.filter { (id, q) -> q > 0 && q > (catalog[id]?.stockBase ?: 0L) }
         over.forEach { (id, q) ->
             val sku = catalog.getValue(id)
@@ -160,12 +191,12 @@ object SaleReviewCalculator {
             qcCapMtkBySku[sku]?.let { cap -> if (sum > cap) problems += ReviewProblem.QcAboveCap(sku, sum, cap) }
         }
 
-        val discounts = drp.map { DiscountLine(it.skuId, it.rewardQtyBase, it.valueMtk, DiscountKind.DRP) }
-        val totals = MemoMath.totals(lines.map { it.memoLine }, discounts, qc.map { QcLine(it.settlementMtk, true) })
+        val discounts = promoApplied.map { it.toDiscountLine() } + drp.map { DiscountLine(it.skuId, it.rewardQtyBase, it.valueMtk, DiscountKind.DRP) }
+        val totals = MemoMath.totals(lines.map { it.memoLine } + freeLines.map { it.memoLine }, discounts, qc.map { QcLine(it.settlementMtk, true) })
 
         if (totals.grossMtk != 0L && totals.netMtk < 0) problems += ReviewProblem.NetNegative(totals.netMtk)
         if (draft.qc.size > QcEntryModel.MAX_ROWS) problems += ReviewProblem.TooManyQcRows(draft.qc.size, QcEntryModel.MAX_ROWS)
-        if (draft.lines.size > maxLines) problems += ReviewProblem.TooManyLines(draft.lines.size, maxLines)
+        if (draft.lines.size + freeLines.size > maxLines) problems += ReviewProblem.TooManyLines(draft.lines.size + freeLines.size, maxLines)
         if (lines.isEmpty() && !draft.zeroSale && problems.none { it is ReviewProblem.UnitNotAllowed || it is ReviewProblem.UnknownSku }) problems += ReviewProblem.NothingToSell
         val paid = draft.paidMtk ?: totals.netMtk
         if (draft.paidMtk != null) {
@@ -174,6 +205,6 @@ object SaleReviewCalculator {
             if (paid < 0 || paid >= totals.netMtk) problems += ReviewProblem.PaidOutOfRange(paid, totals.netMtk)
         }
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
-        return SaleReview(lines, categories, drp, qc, totals, settlement, problems)
+        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines)
     }
 }

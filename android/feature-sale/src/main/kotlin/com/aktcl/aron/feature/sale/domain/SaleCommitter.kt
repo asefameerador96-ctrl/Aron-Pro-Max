@@ -10,6 +10,7 @@ import com.aktcl.aron.core.database.entity.QcLineEntity
 import com.aktcl.aron.core.database.repo.CaptureRepository
 import com.aktcl.aron.core.database.repo.MemoNumbering
 import com.aktcl.aron.core.database.repo.SaleCapture
+import com.aktcl.aron.rules.EntryUnits
 
 /**
  * Memo numbers per docs/24 s7.5. REQUEST: the persistent counter belongs to F-SYS-027 (android-core); until it lands
@@ -93,8 +94,9 @@ class SaleCommitter(
         catalog: Map<Long, SaleSku>,
         editFix: GeoFixEntity? = null,
         qcCapMtkBySku: Map<Long, Long> = emptyMap(),
+        promo: PromoContext? = null,
     ): CommittedSale {
-        val review = SaleReviewCalculator.review(draft, catalog, qcCapMtkBySku)
+        val review = SaleReviewCalculator.review(draft, catalog, qcCapMtkBySku, promo = promo)
         if (!review.canCommit) throw ReviewNotCommittable(review.problems)
         // Everything that can fail is checked BEFORE a memo number is taken.
         draft.edit?.let { checkEdit(draft, it, editFix) } ?: require(editFix == null) { "a fix is only for an edit" }
@@ -112,7 +114,24 @@ class SaleCommitter(
                 basePriceMtk = l.sku.unitPriceMtk, pricePerQty = l.sku.pricePerQty, grossMtk = l.memoLine.grossMtk,
             )
         }
-        val discounts = review.drp.map {
+        // free goods (D-OWNER-PROMO-01): a `promo_free` line priced like a sale line, after the sale lines; its `free_goods` discount row below offsets it
+        val freeLines = review.freeLines.mapIndexed { i, f ->
+            val (qtyEntered, unit) = EntryUnits.restore(f.sku.entry, f.sku.baseUnit, f.qtyBase)
+            MemoLineEntity(
+                clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, lineNo = lines.size + i + 1, skuId = f.sku.skuId,
+                lineKind = "promo_free", qtyEntered = qtyEntered, unitEntered = unit.wire, packFactor = f.sku.packFactor,
+                qtyBase = f.qtyBase, priceType = draft.priceType, priceValidFrom = f.sku.priceValidFrom,
+                basePriceMtk = f.sku.unitPriceMtk, pricePerQty = f.sku.pricePerQty, grossMtk = f.memoLine.grossMtk,
+            )
+        }
+        val allLines = lines + freeLines
+        val promoDiscounts = review.promo.map {
+            MemoDiscountEntity(
+                clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, kind = it.kind.wire, skuId = it.skuId,
+                qtyBase = it.qtyBase, valueMtk = it.valueMtk, offerId = it.offerId, offerVersionId = it.offerVersionId, lineNo = it.lineIndex + 1,
+            )
+        }
+        val discounts = promoDiscounts + review.drp.map {
             MemoDiscountEntity(
                 clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, kind = "drp", skuId = it.skuId,
                 qtyBase = it.rewardQtyBase, valueMtk = it.valueMtk, basisQtyBase = it.emptyPackets,
@@ -128,14 +147,15 @@ class SaleCommitter(
         val edit = draft.edit
         val memo = MemoEntity(
             clientUuid = draft.memoUuid, meta = meta, visitClientUuid = draft.visitUuid, outletId = draft.outletId, memoNo = memoNo,
-            memoKind = if (lines.isEmpty()) "zero_sale" else "sale", committedAt = nowIso(), priceListDate = draft.businessDate, priceType = draft.priceType,
+            memoKind = if (allLines.isEmpty()) "zero_sale" else "sale", committedAt = nowIso(), priceListDate = draft.businessDate, priceType = draft.priceType,
             grossMtk = t.grossMtk, offerDiscountMtk = t.offerDiscountMtk, drpDiscountMtk = t.drpDiscountMtk,
             qcDeductionMtk = t.qcDeductionMtk, roundAdjMtk = t.roundAdjMtk, netMtk = t.netMtk, paidMtk = s.paidMtk, dueMtk = s.dueMtk,
-            isCredit = s.isCredit, lineCount = lines.size, discountLineCount = discounts.size, qcLineCount = qcLines.size,
+            isCredit = s.isCredit, lineCount = allLines.size, discountLineCount = discounts.size, qcLineCount = qcLines.size,
+            offerVersionIdsJson = review.promo.map { it.offerVersionId }.distinct().sorted().joinToString(",", "[", "]"),
             supersedesClientUuid = edit?.supersedesMemoUuid, editReasonCode = edit?.reasonCode,
             editFixClientUuid = editFix?.clientUuid,
         )
-        val capture = SaleCapture(memo, lines, discounts, qcLines, editFix)
+        val capture = SaleCapture(memo, allLines, discounts, qcLines, editFix)
         val finalNo = if (numbering != null) repo.recordNumberedSale(capture, numbering, enforceStock = true) else { repo.recordSale(capture, enforceStock = true); memoNo }
         return CommittedSale(draft.memoUuid, finalNo, t.netMtk, s.dueMtk)
     }
