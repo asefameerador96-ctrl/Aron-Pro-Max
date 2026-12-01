@@ -33,6 +33,9 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import java.time.YearMonth
 
+/** Pack entries ordered by category, then pack size (a `Pair` is not Comparable, so the order is stated). */
+private fun packMap(): java.util.TreeMap<Pair<String, Int>, LongArray> = java.util.TreeMap(compareBy<Pair<String, Int>>({ it.first }, { it.second }))
+
 private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull
 
 /**
@@ -54,8 +57,8 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
         val territory: Long, val territoryName: String, val division: Long, val divisionName: String, val wing: Long, val wingName: String,
     )
 
-    private class BrandAcc { var vt = 0L; var va = 0L; var mt = 0L; var ma = 0L; var alloc = 0L; val packs = java.util.TreeMap<Pair<String, Int>, LongArray>() }
-    private class CatAcc { var vt = 0L; var va = 0L; val packs = java.util.TreeMap<Pair<String, Int>, LongArray>() }
+    private class BrandAcc { var vt = 0L; var va = 0L; var mt = 0L; var ma = 0L; var alloc = 0L; val packs = packMap() }
+    private class CatAcc { var vt = 0L; var va = 0L; val packs = packMap() }
 
     /** The sums over a group of routes. */
     private class Agg(val brandFilter: Set<Long>?) {

@@ -92,6 +92,8 @@ class DashboardKpiTest {
         fx.bulk("d000", other, o, "2027-01-02", rows[0][1], 77, 7777)                      // another route: out
         fx.bulk("e000", route, o, "2026-12-31", rows[1][1], 55, 5555)                      // last month: out
         fx.bulk("f000", route, o, "2027-01-02", rows[2][1], 3, 40, "TIMESTAMPTZ '2027-01-02T06:00:00Z'")   // sells, no target: shown with null percentages
+        // The dashboards read the route's place from dw.dim_geo, which the aggregator job refreshes (not a trigger): refresh it for the fixture routes.
+        fresh.db.jdbi.useHandle<Exception> { h -> com.aktcl.aron.backend.analytics.Aggregator.refreshDimensions(h) }
     }
 
     @AfterAll fun tearDown() = fresh.close()
