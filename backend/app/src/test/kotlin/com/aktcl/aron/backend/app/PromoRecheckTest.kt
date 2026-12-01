@@ -468,6 +468,69 @@ class PromoRecheckTest {
         quarantined(noVersion)
     }
 
+    private val cycle = AtomicInteger(0)
+
+    /** A real Sales Submit (`day_submit`) record of the uploader's route for the test day; its money is not compared by the ingest, only stored. */
+    private fun daySubmit(): JsonObject {
+        val sub = uuid()
+        return buildJsonObject {
+            put("type", "day_submit"); put("client_uuid", sub); put("family_uuid", sub); put("rank", 0); put("schema_version", 1)
+            put("business_date", day); put("captured_at", "2027-01-03T03:55:00Z"); put("captured_elapsed_ms", 0); put("boot_count", 0)
+            put("clock_offset_ms", 0); put("captured_offline", false); put("route_id", routeId); put("config_version", 1)
+            put("payload", json(
+                """{"scope":"route_day","submit_cycle":${cycle.incrementAndGet()},"device_counts":{},"device_money":{"active_memo_count":0,"gross_mtk":0,"offer_discount_mtk":0,"drp_discount_mtk":0,
+                   "qc_deduction_mtk":0,"net_mtk":0,"paid_mtk":0,"due_mtk":0,"due_collected_mtk":0,"net_by_category_mtk":{},"issued_qty_base_by_sku":{},"sold_qty_base_by_sku":{}},
+                   "rejected_count":0,"quarantined_count":0,"pending_count":0,"submitted_with_dues":false,"dues_outstanding_mtk":0,"retailers_with_dues":0,"stock_slip_printed":false}""",
+            ))
+        }
+    }
+
+    private fun flagged(f: List<JsonObject>, flag: String) = count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(f[1])}' AND '$flag' = ANY(COALESCE(server_flags, '{}'))")
+
+    /** S-R4 L5: through a REAL day_submit ingest, a family whose promotion row never came is flagged, and a complete family is not. */
+    @Test
+    fun aRealDaySubmitFlagsAnIncompleteFamilyAndNotACompleteOne() {
+        val incomplete = pctClaim(pctVersion)
+        send(incomplete.take(3)) // visit, memo, line: the offer row never comes
+        val complete = pctClaim(pctVersion)
+        val rc = send(complete)
+        assertEquals(complete.map { "accepted" }, complete.map { rc.ack(it) }, rc.acks.toString())
+        val res = send(listOf(daySubmit()))
+        assertEquals("accepted", res.acks.single().status, res.acks.toString())
+        assertEquals(1, flagged(incomplete, "promo_mismatch")); assertEquals(1, flagged(incomplete, "arithmetic_mismatch")); assertEquals(0, flagged(incomplete, "promo_incomplete"))
+        assertEquals(0, flagged(complete, "promo_mismatch")); assertEquals(0, flagged(complete, "promo_incomplete"))
+    }
+
+    /** S-R4 L2: a memo whose own promotion row was refused for another reason gets the distinct `promo_incomplete`, never a lasting `promo_mismatch`. */
+    @Test
+    fun aMemoWhoseChildWasRefusedForAnotherReasonIsOnlyPromoIncomplete() {
+        val f = pctClaim(pctVersion)
+        send(f.take(3))
+        val bad = JsonObject(f[3] + ("payload" to JsonObject((f[3]["payload"] as JsonObject) + ("kind" to JsonPrimitive("bogus")))))
+        send(listOf(bad))
+        assertTrue(count("SELECT count(*) FROM app.sync_rejected WHERE payload -> 'payload' ->> 'memo_client_uuid' = '${uuidOf(f[1])}'") >= 1, "the discount row was refused")
+        send(listOf(daySubmit()))
+        assertEquals(1, flagged(f, "promo_incomplete")); assertEquals(0, flagged(f, "promo_mismatch"))
+    }
+
+    /** S-R4 L1: a failing flag statement (a real SQL error) leaves the day_submit stored and the transaction usable. */
+    @Test
+    fun aFailingDayCloseFlagLeavesTheDaySubmitStoredAndTheTransactionUsable() {
+        com.aktcl.aron.backend.sync.PromoRecheck.testFaultSql = "SELECT 1/0"
+        try {
+            val submit = daySubmit()
+            val res = send(listOf(submit))
+            assertEquals("accepted", res.acks.single().status, "the day_submit is stored, not parked as server_error: " + res.acks.toString())
+            assertEquals(1, count("SELECT count(*) FROM app.ingest_registry WHERE client_uuid = CAST('${uuidOf(submit)}' AS uuid) AND status = 'accepted'"))
+        } finally {
+            com.aktcl.aron.backend.sync.PromoRecheck.testFaultSql = null
+        }
+        // and the next record of the same user goes through as usual
+        val next = pctClaim(pctVersion)
+        val res2 = send(next)
+        assertEquals(next.map { "accepted" }, next.map { res2.ack(it) }, res2.acks.toString())
+    }
+
     /** S-R3 low: a promo_free line on a memo that claims nothing is judged (its row is missing). */
     @Test
     fun aFreeLineOnAMemoThatClaimsNothingIsQuarantined() {

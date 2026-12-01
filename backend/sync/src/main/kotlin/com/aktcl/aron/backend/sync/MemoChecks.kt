@@ -293,10 +293,12 @@ object MemoChecks {
         ).bind("m", memo).map { rs, _ -> rs.getBoolean(1) to rs.getBoolean(2) }.findOne().orElse(null) ?: return
         if (split.first && !split.second) flag(h, memo, "arithmetic_mismatch")
         if (split.first) {
-            // S-R2 B3: a family that arrived in pieces is judged by the SAME promotion check as a whole family, once it is complete (flag only: the memo is stored and printed)
-            val promo = runCatching { PromoRecheck.checkStored(h, memo) }.getOrElse { "unreadable: ${it.message}" }
-            if (promo != null) { flag(h, memo, "arithmetic_mismatch"); flag(h, memo, "promo_mismatch") }
-            runCatching { PromoRecheck.flagIfUnderDiscounted(h, memo) } // an offer that applied but was not claimed: accepted, counted as `promo_not_applied`
+            // S-R2 B3: a family that arrived in pieces is judged by the SAME promotion check as a whole family, once it is complete (flag only: the memo is stored and printed).
+            // Each step runs in its own savepoint (S-R4 L1): a SQL error there can neither abort the transaction nor hide its cause.
+            PromoRecheck.guarded(h, "stored") {
+                if (PromoRecheck.checkStored(h, memo) != null) { flag(h, memo, "arithmetic_mismatch"); flag(h, memo, "promo_mismatch") }
+            }
+            PromoRecheck.guarded(h, "under") { PromoRecheck.flagIfUnderDiscounted(h, memo) } // an offer that applied but was not claimed: accepted, counted as `promo_not_applied`
         }
         // D-18 on a header stored before recordMismatch checked the sign; idempotent, so a replayed child is a no-op.
         val negative = h.createQuery("SELECT net_mtk < 0 AND gross_mtk <> 0 FROM app.memo WHERE client_uuid = CAST(:m AS uuid)")

@@ -142,8 +142,9 @@ object PromoOffers {
      * the OUTLET's own route, never a route the client names (an SR on routes A and B could otherwise sell at an outlet of A with `route_id` B and take B's offer). ONE source for the zone, here
      * and in [routeChains]: the zone of the outlet's route, the outlet's own zone only when it has no route.
      *
-     * LIMIT (stated, not hidden): the nodes are read from the outlet as it is NOW. There is no outlet-assignment history to read the day of the memo from, so an outlet moved to another route or
-     * sub-channel after the phone priced a sale makes a claim that no longer holds, and that memo is held for review (an honest mid-day move is held, accepted and stated in D-PROMO-V1-05).
+     * LIMIT (stated, not hidden): the nodes are read from the outlet as it is NOW. `app.outlet_placement_history` (V0004) records the route an outlet had on each day, so judging a memo by the
+     * route of its business date is possible and is a LATER improvement (not done in v1): until then an outlet moved to another route after the phone priced a sale makes a claim that no longer
+     * holds, and that memo is held for review (an honest mid-day move is held, never dropped).
      */
     fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> = ownNodes(h, outletId)
 

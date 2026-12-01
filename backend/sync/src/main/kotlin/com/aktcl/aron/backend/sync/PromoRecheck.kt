@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.sync
 
+import com.aktcl.aron.backend.platform.isTransientDbFailure
 import com.aktcl.aron.rules.DiscountKind
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLine
@@ -36,6 +37,29 @@ import java.time.ZoneId
  * The outlet's nodes are the OUTLET's own (server data, never the route the client names); there is no outlet assignment history, so an honest mid-day move is held for review (see [PromoOffers.outletNodes]).
  */
 object PromoRecheck {
+    private val log = org.slf4j.LoggerFactory.getLogger("aron.promo")
+
+    /** TEST SEAM (production leaves it null): a SQL statement run first inside the day-close step, so a test can make that step fail with a real database error. */
+    @Volatile var testFaultSql: String? = null
+
+    /**
+     * Runs a flagging step in its OWN savepoint (S-R4 L1). A SQL error inside a plain `runCatching` would leave the PostgreSQL transaction aborted (25P02) and the next statement of the
+     * ingest would fail with the cause hidden; here the savepoint is rolled back, the failure is LOGGED (the step and the exception class only: no memo content) and the ingest goes on.
+     * A transient failure (deadlock, serialisation) is rethrown, so the family is retried as the ingest already does. Returns null when the step failed.
+     */
+    fun <T> guarded(h: Handle, step: String, block: () -> T): T? {
+        val sp = "promo_$step"
+        val saved = runCatching { h.savepoint(sp) }.isSuccess // a handle outside a transaction has no savepoint: the step then runs plain, still logged
+        return try {
+            block().also { if (saved) h.release(sp) }
+        } catch (e: Exception) {
+            if (isTransientDbFailure(e)) throw e
+            if (saved) h.rollbackToSavepoint(sp)
+            log.warn("promotion step '{}' failed and was skipped, the record stays stored: {}", step, e.javaClass.simpleName)
+            null
+        }
+    }
+
     private val CHILD = setOf("memo_line", "memo_discount", "qc_line")
     private val DHAKA = ZoneId.of("Asia/Dhaka")
     private const val CLOCK_SLACK_MS = 10 * 60 * 1000L
@@ -121,7 +145,7 @@ object PromoRecheck {
             val (activatedAt, endedAt) = activity[r.offer.offerId] ?: (null to null)
             if (activatedAt == null) return "promo_version_invalid: offer version $v was never activated"
             if (activatedAt.toEpochMilli() > hd.committedAtMs + CLOCK_SLACK_MS) return "promo_version_invalid: offer version $v went live at $activatedAt, after the memo was committed"
-            if (activatedAt.toEpochMilli() >= dayEnd.toEpochMilli() + CLOCK_SLACK_MS) return "promo_version_invalid: offer version $v went live at $activatedAt, after the memo's business day $bd ended"
+            if (activatedAt.toEpochMilli() >= dayEnd.toEpochMilli()) return "promo_version_invalid: offer version $v went live at $activatedAt, after the memo's business day $bd ended"
             if (endedAt != null && endedAt.isBefore(dayStart)) return "promo_version_invalid: offer version $v ended at $endedAt, before the memo's business day $bd"
         }
         return null
@@ -165,7 +189,7 @@ object PromoRecheck {
     /**
      * The counter for the other direction (lead ruling, S-PROMO1): a stored, complete memo that states NO offer discount although a live offer WOULD have applied to its sale lines is
      * ACCEPTED untouched (under-discounting is the old behaviour, an older app never applies offers) and only flagged `promo_not_applied`, so the count is one query on `app.memo.server_flags`.
-     * Idempotent; never throws into the ingest (a failure here is logged by the caller's runCatching and changes nothing).
+     * Idempotent. Called through [guarded]: a failure here is logged, rolled back to its own savepoint, and changes nothing else of the ingest.
      */
     fun flagIfUnderDiscounted(h: Handle, memoUuid: String) {
         val m = h.createQuery("SELECT outlet_id, price_list_date, offer_discount_mtk FROM app.memo WHERE client_uuid = CAST(:m AS uuid)").bind("m", memoUuid)
@@ -188,19 +212,33 @@ object PromoRecheck {
     }
 
     /**
-     * S-R3 B7: a family that never completes. When a `day_submit` of [userId] for [date] is stored, every memo of that user and day that states an offer discount but is still short of
-     * its stated discount rows or lines is flagged `promo_mismatch` (and `arithmetic_mismatch`, which the portal's flagged-memos list already labels). The header alone was judged when it was stored
-     * ([headerProblem]); this closes the gap of a header whose rows never come. Idempotent.
+     * S-R3 B7 and S-R4 L2: a family that never completes. When a `day_submit` of [userId] for [date] is stored, every memo of that user and day that states an offer discount but is still
+     * short of its stated rows or lines is looked at:
+     *  - the promotion rows the header states are missing (the stored offer and free-goods rows add up to less than `offer_discount_mtk`) and NO child of the memo was refused or held for
+     *    another reason: flagged `promo_mismatch` and `arithmetic_mismatch` (the portal's flagged-memos list labels the second);
+     *  - otherwise (the missing rows are other rows, or a child of the memo is refused or quarantined, which explains the gap): only the distinct flag `promo_incomplete`, so a memo held for
+     *    another reason never carries a lasting `promo_mismatch`.
+     * The header alone was judged when it was stored ([headerProblem]). Idempotent. Called through [guarded].
      */
     fun flagIncompleteAtDayClose(h: Handle, userId: Long, date: java.time.LocalDate) {
-        val memos = h.createQuery(
+        testFaultSql?.let { h.execute(it) }
+        data class Row(val uuid: String, val promoRowsMissing: Boolean, val refused: Boolean)
+        val rows = h.createQuery(
             """
-            SELECT m.client_uuid::text FROM app.memo m
+            SELECT m.client_uuid::text,
+                   m.offer_discount_mtk > COALESCE((SELECT sum(x.value_mtk) FROM app.memo_discount x WHERE x.memo_client_uuid = m.client_uuid AND x.voided_at IS NULL AND x.kind <> 'drp'), 0),
+                   (EXISTS (SELECT 1 FROM app.sync_rejected r WHERE r.user_id = m.user_id AND r.payload -> 'payload' ->> 'memo_client_uuid' = m.client_uuid::text)
+                 OR EXISTS (SELECT 1 FROM app.sync_quarantine q WHERE q.user_id = m.user_id AND q.status = 'open' AND q.record_type IN ('memo_line', 'memo_discount', 'qc_line')
+                                AND q.payload -> 'payload' ->> 'memo_client_uuid' = m.client_uuid::text))
+              FROM app.memo m
              WHERE m.user_id = :u AND m.business_date = :d AND m.voided_at IS NULL AND m.offer_discount_mtk > 0
                AND (m.discount_line_count > (SELECT count(*) FROM app.memo_discount x WHERE x.memo_client_uuid = m.client_uuid AND x.voided_at IS NULL)
                  OR m.line_count > (SELECT count(*) FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid AND l.voided_at IS NULL))
             """.trimIndent(),
-        ).bind("u", userId).bind("d", date).mapTo(String::class.java).list()
-        memos.forEach { MemoChecks.flagStored(h, it, "promo_mismatch"); MemoChecks.flagStored(h, it, "arithmetic_mismatch") }
+        ).bind("u", userId).bind("d", date).map { rs, _ -> Row(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3)) }.list()
+        for (r in rows) {
+            if (r.promoRowsMissing && !r.refused) { MemoChecks.flagStored(h, r.uuid, "promo_mismatch"); MemoChecks.flagStored(h, r.uuid, "arithmetic_mismatch") }
+            else MemoChecks.flagStored(h, r.uuid, "promo_incomplete")
+        }
     }
 }

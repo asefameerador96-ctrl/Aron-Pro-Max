@@ -1514,7 +1514,7 @@ class IngestService(
                 if (r.type == "memo") memoDuplicateSuspect(h, ctx, r, payload, bd, routeId)
                 if (r.type == "memo" && MemoChecks.refusedZeroLine(h, r.clientUuid, ctx.up.userId)) MemoChecks.flagZeroPrice(h, r.clientUuid, ctx.up.userId)
                 MemoChecks.afterChildStored(h, r.type, payload)
-                if (r.type == "day_submit") runCatching { PromoRecheck.flagIncompleteAtDayClose(h, ctx.up.userId, bd) } // S-R3 B7: a memo that states an offer discount and never completed is flagged at the day close
+                if (r.type == "day_submit") PromoRecheck.guarded(h, "daycl") { PromoRecheck.flagIncompleteAtDayClose(h, ctx.up.userId, bd) } // S-R3 B7: a memo that states an offer discount and never completed is flagged at the day close
                 DuesLedger.afterStored(h, r.type, env, payload)
                 // Day states follow the record but never decide its outcome: a failure here is logged, the record stays stored.
                 h.savepoint("day_${r.index}")
