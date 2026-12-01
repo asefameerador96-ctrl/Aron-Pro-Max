@@ -642,3 +642,7 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Lanes: S-PROMO1 STOPPED with handover (lane/promotions 542c05b9cd, docs/status/promotions.md); waiting there: flag_counts narrowing by offer_id, negative tests (ADMIN without reports, SR/AMO/SUPPORT) on the report route. F-INFRA2 STOPPED (handover d93dd8a056). W-TGT1: idle after train 149.
 - State of the owner's five requests of 30 Nov: 1 dump structure and gap list NOT STARTED (needs a session on the laptop); 2 final Azure: pipeline and tools/final-move.ps1 on the integration branch, reviewed, never executed, waits for the owner's sign-in on the laptop; 3 target, KPI and promotion portal + promotion on the memo: on the integration branch and live on the test account (v1 limits in D-PROMO-V1-01..07), nothing walked on a device; 4 ECC: not looked at; 5 MySQL to PostgreSQL: design only (lane/apsis-migration), waits for 1.
 - Reviews this session: 11 Opus read-only reviews (infra 3, promotions 6, KPI 1, promotion report 1).
+
+## 2026-12-01 06:25 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 149 LANDED and DEPLOYED** (web: /promotions report page): INT fbd07c8a3b, CI 46585653815, deploy 46587371354, health build read by the lead. Not verified: the page against the real endpoint, Bangla visual.
+- All lanes idle or stopped. Nothing is in flight. The lead waits for the owner (laptop session, sign-ins, phone walk) or a lane message.
