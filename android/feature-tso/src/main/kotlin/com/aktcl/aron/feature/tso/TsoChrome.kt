@@ -105,7 +105,7 @@ object TsoDrawer {
                 TsoDrawerEntry("create_ticket", R.string.tso_drawer_create_ticket, R.string.tso_drawer_create_ticket_sub, AronIcons.AddTask, TsoScreen.TICKET_CREATE),
             ),
         ),
-        TsoDrawerEntry("leave", R.string.tso_drawer_leave, R.string.tso_drawer_leave_sub, AronIcons.Journey, TsoScreen.LEAVE),
+        TsoDrawerEntry("leave", R.string.tso_drawer_leave, R.string.tso_drawer_leave_sub, AronIcons.TwoPins, TsoScreen.LEAVE),
         TsoDrawerEntry("final_submit", R.string.tso_drawer_final_submit, R.string.tso_drawer_final_submit_sub, AronIcons.UploadFile, TsoScreen.FINAL_SUBMIT),
         TsoDrawerEntry(
             "periphery", R.string.tso_drawer_periphery, R.string.tso_drawer_periphery_sub, AronIcons.Scatter,
@@ -121,12 +121,12 @@ object TsoDrawer {
                 TsoDrawerEntry("set_plan", R.string.tso_drawer_set_plan, R.string.tso_drawer_set_plan_sub, AronIcons.StoreOff, TsoScreen.SET_PLAN),
             ),
         ),
-        TsoDrawerEntry("target_status", R.string.tso_drawer_target_status, R.string.tso_drawer_target_status_sub, AronIcons.Target, TsoScreen.TARGET_STATUS),
+        TsoDrawerEntry("target_status", R.string.tso_drawer_target_status, R.string.tso_drawer_target_status_sub, AronIcons.Crosshair, TsoScreen.TARGET_STATUS),
         TsoDrawerEntry(
-            "feedback", R.string.tso_drawer_feedback, R.string.tso_drawer_feedback_sub, AronIcons.Forum,
+            "feedback", R.string.tso_drawer_feedback, R.string.tso_drawer_feedback_sub, AronIcons.MonitorChat,
             children = listOf(
-                TsoDrawerEntry("feedback_new", R.string.tso_drawer_feedback_new, null, AronIcons.Forum, TsoScreen.FEEDBACK_NEW),
-                TsoDrawerEntry("feedback_list", R.string.tso_drawer_feedback_list, null, AronIcons.Forum, TsoScreen.FEEDBACK_LIST),
+                TsoDrawerEntry("feedback_new", R.string.tso_drawer_feedback_new, null, AronIcons.MonitorChat, TsoScreen.FEEDBACK_NEW),
+                TsoDrawerEntry("feedback_list", R.string.tso_drawer_feedback_list, null, AronIcons.MonitorChat, TsoScreen.FEEDBACK_LIST),
             ),
         ),
         TsoDrawerEntry(TsoDrawerEntry.LOGOUT_ID, R.string.tso_drawer_logout, R.string.tso_drawer_logout_sub, AronIcons.Logout),
@@ -335,7 +335,7 @@ fun TsoInfoDialog(title: String, message: String, okLabel: String, onDismiss: ()
         // a lighter scrim than the platform's 0.6 (screenshot 26: the page stays visible behind the card)
         val dialogView = LocalView.current
         SideEffect { (dialogView.parent as? DialogWindowProvider)?.window?.setDimAmount(0.35f) }
-        TsoInfoDialogContent(title, message, okLabel, onDismiss)
+        TsoInfoDialogContent(title, message, okLabel, onDismiss, Modifier.padding(horizontal = 32.dp)) // an inset card (screenshot 26), not edge to edge
     }
 }
 

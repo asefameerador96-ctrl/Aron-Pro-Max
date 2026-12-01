@@ -242,8 +242,8 @@ fun NightGlowField(
     }
 }
 
-/** The fill of a [NightButton]: Cyan (Login), Lime (Final Submit and plan actions), Blue (Submit ticket), Cancel (green), LogOut (orange). */
-enum class NightButtonStyle { Cyan, Lime, Blue, Cancel, LogOut }
+/** The fill of a [NightButton]: Cyan (Login), Lime (Leave Apply, Show Outlet, Set Plan, Submit, Assign Task: a vertical ramp with a glow, screenshots 20, 25, 31, 33, 37, 38), LimeAcross (Get Sales Data, screenshot 24: a horizontal ramp, no glow), Blue (Submit ticket), Cancel (green), LogOut (orange). */
+enum class NightButtonStyle { Cyan, Lime, LimeAcross, Blue, Cancel, LogOut }
 
 /** Test tags of [NightButton]: the decorative glyph before the label, by its kit name (e.g. `save`, `image`). */
 object NightButtonTags {
@@ -273,7 +273,8 @@ fun NightButton(
     val (brush, ink, glow) = when {
         !on -> Triple(SolidColor(n.chip), n.chipInk, null)
         style == NightButtonStyle.Cyan -> Triple(grad(n, n.cyanStart, n.cyanEnd, vertical = true), n.onBright, n.cyanStart)
-        style == NightButtonStyle.Lime -> Triple(grad(n, n.limeStart, n.limeEnd), n.onBright, null)
+        style == NightButtonStyle.Lime -> Triple(grad(n, n.limeStart, n.limeEnd, vertical = true), n.onBright, n.limeStart)
+        style == NightButtonStyle.LimeAcross -> Triple(grad(n, n.limeStart, n.limeEnd), n.onBright, null)
         style == NightButtonStyle.Cancel -> Triple(SolidColor(n.cancel), n.onBright, n.cancel)
         style == NightButtonStyle.LogOut -> Triple(grad(n, n.logoutStart, n.logoutEnd, vertical = true), n.onBright, n.logoutStart)
         else -> Triple(SolidColor(n.blue), n.onBlue, n.blue) // screenshot 43: the blue button glows

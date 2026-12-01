@@ -174,7 +174,7 @@ private fun Pickers(state: FinalSubmitState, ui: FinalSubmitState.Ui, phase: FsP
         ui.errors.forEach { e -> TsoBanner(stringResource(when (e) { FsError.NO_ZONE -> R.string.tso_fs_err_zone; FsError.DATE_FORMAT -> R.string.tso_leave_err_date_format; FsError.DATE_FUTURE -> R.string.tso_fs_err_future }), Modifier.testTag(FsTags.ERRORS), kind = TsoBannerKind.Error) }
         TsoGradientButton(
             stringResource(R.string.tso_fs_get), { scope.launch { state.getSalesData() } }, Modifier.padding(top = AronTokens.Space.L).testTag(FsTags.GET),
-            style = TsoButtonStyle.Lime, enabled = ui.zoneId != null, busy = busy,
+            style = TsoButtonStyle.LimeAcross, enabled = ui.zoneId != null, busy = busy,
         )
     }
 }
