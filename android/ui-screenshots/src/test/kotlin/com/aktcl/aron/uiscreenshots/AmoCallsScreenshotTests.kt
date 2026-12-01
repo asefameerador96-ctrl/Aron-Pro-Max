@@ -147,7 +147,7 @@ class AmoCallsScreenshotTests {
         {"sku":{"sku_id":12,"sku_code":"ABS","short_name":"ABS"},"qty_report":"25.000","report_unit":"packet","qty_base":250,"value_mtk":20000000},
         {"sku":{"sku_id":13,"sku_code":"ASTER","short_name":"Aster"},"qty_report":"1.000","report_unit":"box","qty_base":25,"value_mtk":12500000}]}""", "2026-11-05",
     )
-    @Test fun amo_previous_sales_bn() = shot("amo_previous_sales_bn", AppLanguage.BN, "সেল ডাটা") { PreviousSalesContent("2026-11-05", "2026-11-06", history, {}, outletLabel = "Siyam (1618410-1832714554-Madrasa Road)") }
+    @Test fun amo_previous_sales_bn() = shot("amo_previous_sales_bn", AppLanguage.BN, "সেল ডাটা") { PreviousSalesContent("2026-11-05", "2026-11-06", history, {}) }
     @Test fun amo_previous_sales_empty_en() = shot("amo_previous_sales_empty_en", AppLanguage.EN, "Sale data") { PreviousSalesContent("2026-11-06", "2026-11-06", PreviousSales.parseServer("""{"lines":[]}""", "2026-11-06"), {}) }
 
     // ---- rows 45 and 66 (Summary empty state; Sales Submit due warning and success dialogs) ----
@@ -230,7 +230,7 @@ class AmoCallsScreenshotTests {
     // lows 4 and 5 of the lead's check: a tall frame so the print-later card, the quantity line and the QC button are all in view
     @Test @Config(qualifiers = "w360dp-h1500dp") fun amo_review_bn() = shot("amo_review_bn", AppLanguage.BN, "নিরীক্ষণ") {
         com.aktcl.aron.feature.sale.ui.ReviewScreen(
-            enteredReview, {}, outletLine = "$outletPill\nরুট: Savar Bazar(Sat, Mon, Wed)\nক্লাস্টার: Savar Metro", onCreditToggle = {}, onQc = {}, printLaterCard = true, totalsQuantity = true,
+            enteredReview, {}, outletLine = "$outletPill\nরুট: Savar Bazar(Sat, Mon, Wed)\nক্লাস্টার: Savar Metro", onCreditToggle = {}, onQc = {}, printLaterCard = true, totalsQuantity = true, amoReview = true,
         )
     }
 
@@ -250,7 +250,7 @@ class AmoCallsScreenshotTests {
         d = com.aktcl.aron.feature.sale.domain.SaleDraftOps.setQuantity(d, 105, 2, com.aktcl.aron.rules.QtyUnit.DOZEN)
         d = com.aktcl.aron.feature.sale.domain.SaleDraftOps.setQuantity(d, 106, 30, com.aktcl.aron.rules.QtyUnit.STICK)
         val review = com.aktcl.aron.feature.sale.domain.SaleReviewCalculator.review(d, catalog)
-        com.aktcl.aron.feature.sale.ui.ReviewScreen(review, {}, outletLine = "$outletPill\nরুট: Savar Bazar(Sat, Mon, Wed)", onCreditToggle = {}, onQc = {}, printLaterCard = true, totalsQuantity = true)
+        com.aktcl.aron.feature.sale.ui.ReviewScreen(review, {}, outletLine = "$outletPill\nরুট: Savar Bazar(Sat, Mon, Wed)", onCreditToggle = {}, onQc = {}, printLaterCard = true, totalsQuantity = true, amoReview = true)
     }
 
     @Test fun amo_memo_menu_bn() = shot("amo_memo_menu_bn", AppLanguage.BN, "মেমো") {

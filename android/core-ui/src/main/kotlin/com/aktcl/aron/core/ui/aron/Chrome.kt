@@ -72,6 +72,7 @@ import com.aktcl.aron.core.ui.aron.Glyph.arrowForward
 import com.aktcl.aron.core.ui.aron.Glyph.bar
 import com.aktcl.aron.core.ui.aron.Glyph.chevronBack
 import com.aktcl.aron.core.ui.aron.Glyph.gear
+import com.aktcl.aron.core.ui.aron.Glyph.triangleBack
 import com.aktcl.aron.core.ui.aron.Glyph.person
 import com.aktcl.aron.core.ui.aron.Glyph.printer
 import com.aktcl.aron.core.ui.aron.Glyph.save
@@ -147,7 +148,8 @@ fun AronTopBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     // the AMO look draws the arrow inside a round chip (notes 14, 41)
-                    if (look.roundBack) Box(Modifier.size(36.dp).clip(CircleShape).background(look.onBar.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) { GlyphCanvas(Modifier.size(22.dp)) { chevronBack(look.onBar) } }
+                    if (look.triangleBack) GlyphCanvas(Modifier.size(28.dp)) { triangleBack(look.onBar) } // owner screenshots amo/14-77: the outlined triangle, no chip
+                    else if (look.roundBack) Box(Modifier.size(36.dp).clip(CircleShape).background(look.onBar.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) { GlyphCanvas(Modifier.size(22.dp)) { chevronBack(look.onBar) } }
                     else GlyphCanvas(Modifier.size(24.dp)) { chevronBack(look.onBar) }
                 }
             }

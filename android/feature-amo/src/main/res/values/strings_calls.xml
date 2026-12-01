@@ -37,6 +37,9 @@
     <!-- Previous sale data (24, 26) -->
     <string name="amo_review_route">Route: %1$s</string>
     <string name="amo_review_cluster">Cluster: %1$s</string>
+    <string name="amo_ps_col_sku">SKU</string>
+    <string name="amo_ps_col_qty">Quantity</string>
+    <string name="amo_ps_col_value">Value</string>
     <string name="amo_ps_title">Sale data</string>
     <string name="amo_ps_loading">Loading…</string>
     <string name="amo_ps_empty">Nothing was sold to this retailer on this date</string>

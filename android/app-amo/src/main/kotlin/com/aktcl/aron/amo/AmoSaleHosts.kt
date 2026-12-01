@@ -56,6 +56,8 @@ fun AmoSaleHost(
     day: AmoDay, onDone: () -> Unit,
     /** tso-manual X4a: the call ended on the phone after the Final Submit lock refused its sale (back to the outlet list). */
     onCallEnded: () -> Unit = onDone,
+    /** The bar title the stage asks for (owner screenshots amo/24, 26: "নিরীক্ষণ" on the review, "সেল ডাটা" on the previous sale data); null keeps the Sales title. */
+    onBarTitle: (Int?) -> Unit = {},
 ) {
     val open by day.visitSession.current.collectAsState()
     val v = open ?: return
@@ -85,6 +87,10 @@ fun AmoSaleHost(
             LaunchedEffect(v.visitUuid) { kit.prepare(); vm.start(kit.saleVisit(v)) }
             var history by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
             BackHandler(enabled = history) { history = false }
+            var stage by remember(v.visitUuid) { mutableStateOf(com.aktcl.aron.feature.sale.ui.SaleStage.Entry) }
+            LaunchedEffect(history, stage) {
+                onBarTitle(if (history) AmoR.string.amo_ps_title else if (stage == com.aktcl.aron.feature.sale.ui.SaleStage.Review) com.aktcl.aron.feature.sale.R.string.review_title else null)
+            }
             // the outlet stays on screen from quantity entry to Print (screenshots 24, 25): the retailer pill and the review's three header lines
             var header by remember(v.visitUuid) { mutableStateOf<AmoDay.SaleHeader?>(null) }
             LaunchedEffect(v.visitUuid) { header = runCatching { day.saleHeader() }.getOrNull() }
@@ -96,7 +102,7 @@ fun AmoSaleHost(
                     retailerLabel = header?.pill?.let { com.aktcl.aron.core.ui.localizedDigits(it) },
                     outletLines = listOfNotNull(header?.pill?.let { com.aktcl.aron.core.ui.localizedDigits(it) }, routeLine, clusterLine), // heading = "name (code-phone-cluster)" as screenshot 25
                     // D-PAR-AMO-07: the old header card (route, retailer) and the print-later info card; the SR screens keep their defaults
-                    entryHeaderCard = header?.let { h -> { com.aktcl.aron.feature.amo.AmoSaleHeaderCard(h.route, com.aktcl.aron.core.ui.localizedDigits(h.pill)) } }, printLaterCard = true, amoSkuCard = true, creditAsDialog = true, totalsQuantity = true,
+                    entryHeaderCard = header?.let { h -> { com.aktcl.aron.feature.amo.AmoSaleHeaderCard(h.route, com.aktcl.aron.core.ui.localizedDigits(h.pill)) } }, printLaterCard = true, amoSkuCard = true, creditAsDialog = true, totalsQuantity = true, amoReview = true, onStage = { stage = it },
                     onPreviousSales = { history = true }, // the button keeps the shared "পূর্বের সেল ডাটা দেখুন" (screenshots 24, 26)
                 )
             }
@@ -137,7 +143,7 @@ fun AmoMemoHost(day: AmoDay, onEdit: (String) -> Unit) {
                 LaunchedEffect(sel.memo.memoUuid) { memoHeader = runCatching { day.memoHeader(sel.memo.outletId) }.getOrDefault(null to null) }
                 MemoDetailView(
                     sel, st.canMarkPaid, st.remainingDueMtk, kit::skuName, onPrint = vm::reprint, onEdit = { onEdit(sel.memo.memoUuid) }, onMarkPaid = vm::markPaid, skuCategory = kit::skuCategoryCode,
-                    outletName = memoHeader.first?.let { com.aktcl.aron.core.ui.localizedDigits(it) }, routeName = memoHeader.second, dashedDueBox = true, // screenshots 42, 43
+                    outletName = memoHeader.first?.let { com.aktcl.aron.core.ui.localizedDigits(it) }, routeName = memoHeader.second, dashedDueBox = true, dueSideBySide = true, // screenshots 42, 43 (the sentence left, the green button right)
                     // screenshot 42 (D-PAR-AMO-12): the info card, the shop card with the section and retailer, the ramp table head, Print and Edit side by side
                     detailBanner = stringResource(com.aktcl.aron.feature.memo.R.string.memo_banner_manual), buttonsInRow = true, gradientHeader = true,
                     headerCard = {
@@ -317,10 +323,8 @@ fun PreviousSalesHost(day: AmoDay, outletId: Long) {
     val today = remember { day.businessDate() }
     var date by rememberSaveable { mutableStateOf(today) }
     var history by remember { mutableStateOf<com.aktcl.aron.feature.amo.SaleHistory?>(null) }
-    var label by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(outletId) { label = com.aktcl.aron.core.common.orNullKeepingCancellation { day.callHeader().first } }
     LaunchedEffect(outletId, date) { history = null; history = day.saleHistory(outletId, date) }
-    com.aktcl.aron.feature.amo.PreviousSalesContent(date, today, history, onPick = { date = it }, outletLabel = label)
+    com.aktcl.aron.feature.amo.PreviousSalesContent(date, today, history, onPick = { date = it })
 }
 
 /**

@@ -166,6 +166,21 @@ class SaleScreensTest {
         compose.onAllNodes(androidx.compose.ui.test.hasText("5 ", substring = true), useUnmergedTree = true).assertCountEquals(0)
     }
 
+    /** Owner screenshot amo/24 right: the AMO review is one table with Product QC and Print side by side; Print stays the only commit and the quantity line stays per unit kind. */
+    @Test fun amoReviewIsOneTableWithQcAndPrintBesideEachOtherAndPrintCommits() {
+        var d = SaleDraftOps.setQuantity(Fx.draft(), 100, 2, QtyUnit.PACK)
+        d = SaleDraftOps.setQuantity(d, 105, 2, QtyUnit.DOZEN)
+        val review = SaleReviewCalculator.review(d, Fx.catalog)
+        var saved = 0; var qc = 0
+        compose.setContent { AronTheme(AppLanguage.EN, amo = true) { ReviewScreen(review, { saved++ }, onQc = { qc++ }, totalsQuantity = true, amoReview = true) } }
+        compose.onNodeWithTag(AmoReviewTags.TABLE).assertIsDisplayed()
+        compose.onNodeWithTag(AmoReviewTags.GRAND_TOTAL).assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasText("2 packets", substring = true) and androidx.compose.ui.test.hasText("2 dozen", substring = true)).assertExists()
+        compose.onNodeWithTag(AmoReviewTags.PRINT).assertIsEnabled().performClick()
+        compose.onNodeWithText("Product QC").performClick()
+        assertEquals(1, saved); assertEquals(1, qc)
+    }
+
     @Test fun srReviewHasNoQuantityTotalsLine() {
         val d = SaleDraftOps.setQuantity(Fx.draft(), 100, 20, QtyUnit.STICK)
         compose.setContent { AronTheme(AppLanguage.EN) { ReviewScreen(SaleReviewCalculator.review(d, Fx.catalog), {}) } }

@@ -31,6 +31,18 @@ internal object Glyph {
         drawPath(p, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 
+    /** The AMO back arrow (owner screenshots amo/14-77): an outlined, rounded triangle pointing left, no chip. */
+    fun DrawScope.triangleBack(color: Color) {
+        val s = min(size.width, size.height)
+        val p = Path().apply {
+            moveTo(center.x + s * 0.20f, center.y - s * 0.27f)
+            lineTo(center.x - s * 0.26f, center.y)
+            lineTo(center.x + s * 0.20f, center.y + s * 0.27f)
+            close()
+        }
+        drawPath(p, color, style = Stroke(s * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+
     fun DrawScope.gear(color: Color, hole: Color) {
         val s = min(size.width, size.height)
         val r = s * 0.30f
