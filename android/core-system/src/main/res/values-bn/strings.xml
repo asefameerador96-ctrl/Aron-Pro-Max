@@ -69,6 +69,9 @@
     <string name="support_failed_retrying">সাপোর্টে পাঠানো কয়েকবার ব্যর্থ হয়েছে। ফোন চেষ্টা চালিয়ে যাচ্ছে; ইন্টারনেট দেখুন বা আবার ডাটা ফাইল পাঠান চাপুন।</string>
     <!-- the AMO app's update texts (amo-shell A1, screenshots 5 to 7) -->
     <string name="update_amo_ribbon">নতুন আপডেট</string>
+    <string name="update_amo_network_status">নেটওয়ার্ক স্ট্যাটাস</string>
+    <string name="update_amo_online">অনলাইন</string>
+    <string name="update_amo_offline">অফলাইন</string>
     <string name="update_amo_heading">আপডেট পাওয়া যাচ্ছে</string>
     <string name="update_amo_updating">অ্যাপ আপডেট হচ্ছে</string>
     <string name="update_amo_version">সংস্করণ %1$s পাওয়া যাচ্ছে</string>

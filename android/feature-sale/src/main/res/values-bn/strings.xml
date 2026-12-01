@@ -44,6 +44,7 @@
     <string name="review_title">নিরীক্ষণ</string>
     <string name="review_col_sku">এসকেইউ</string>
     <string name="review_col_qty">পরিমাণ</string>
+    <string name="review_col_value_plain">মূল্য</string>
     <string name="review_col_value">মূল্য (৳)</string>
     <string name="review_qty_unit">%1$s %2$s</string>
     <string name="review_subtotal">মোট %1$s</string>

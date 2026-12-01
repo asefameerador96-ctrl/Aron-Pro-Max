@@ -58,7 +58,7 @@ fun SaleRoute(
     /** The way from the "add today's stock first" banner to the Stock screen; null shows the banner without the button. */
     onOpenStock: (() -> Unit)? = null,
     /** The AMO host's options (D-PAR-AMO-07): an entry header card and the print-later info card. SR passes the defaults and is unchanged. */
-    entryHeaderCard: (@Composable () -> Unit)? = null, printLaterCard: Boolean = false, amoSkuCard: Boolean = false, creditAsDialog: Boolean = false, totalsQuantity: Boolean = false,
+    entryHeaderCard: (@Composable () -> Unit)? = null, printLaterCard: Boolean = false, amoSkuCard: Boolean = false, creditAsDialog: Boolean = false, totalsQuantity: Boolean = false, amoReview: Boolean = false,
 ) {
     val ui by vm.state.collectAsState()
     var stage by remember { mutableStateOf(SaleStage.Entry) }
@@ -160,7 +160,7 @@ fun SaleRoute(
                             onQc = if (draft?.edit == null) ({ qcBefore = draft?.qc.orEmpty(); stage = SaleStage.Qc }) else null,
                             // the Slide step exists only while a SKU carries an active offer (docs/27: offers deferred)
                             onSlide = if (!locked && skus.any { it.drp != null }) ({ stage = SaleStage.Slide }) else null,
-                            printLaterCard = printLaterCard, totalsQuantity = totalsQuantity,
+                            printLaterCard = printLaterCard, totalsQuantity = totalsQuantity, amoReview = amoReview,
                         )
                     }
                 }

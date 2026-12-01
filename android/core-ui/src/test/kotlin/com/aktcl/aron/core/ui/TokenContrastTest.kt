@@ -361,7 +361,7 @@ class TokenContrastTest {
     @Test fun amoLooksAreScopedAndSunlightIsSolid() {
         // the SR and TSO looks carry none of the AMO roles, so their goldens cannot move
         listOf(AronLook.Default, AronLook.Sunlight, AronLook.TsoNight, AronLook.TsoSunlight).forEach {
-            assertTrue(it.primaryStart == null && it.stopFill == null && !it.roundBack && it.targetCard == null)
+            assertTrue(it.primaryStart == null && it.stopFill == null && !it.roundBack && !it.triangleBack && it.targetCard == null)
         }
         assertTrue(AronLook.AmoSunlight.sunlight && !AronLook.AmoPurple.sunlight)
         // the vendor bar is one solid colour

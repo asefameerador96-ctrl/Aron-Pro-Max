@@ -250,6 +250,8 @@ data class AronLookColors(
      */
     val primaryStart: Color? = null, val primaryEnd: Color? = null, val stopFill: Color? = null, val choiceFill: Color? = null,
     val roundBack: Boolean = false,
+    /** The AMO back arrow of the owner's screenshots (amo/14-77): a white outlined, rounded left-pointing triangle with no chip; replaces the chip of [roundBack] when set. */
+    val triangleBack: Boolean = false,
     /** The AMO target cards (screenshot 9): sky blue, deepened until the white figure holds 7:1. */
     val targetCard: Color? = null,
     /** The AMO bottom panel (screenshot 41): a vertical ramp from [panelTop] (royal blue) to [panelBottom] (indigo); null keeps the solid [panel] (Sunlight, SR, TSO). */
@@ -447,10 +449,10 @@ object AronLook {
      */
     val AmoPurple = Default.copy(
         barStart = hex(0x4A1A96), barMid = hex(0x4A1A96), barEnd = hex(0x4A1A96), onBar = hex(0xFFFFFF),
-        purple = hex(0x4A1A96), panel = hex(0x4A1A96), page = hex(0xF3F3F3), pageHome = hex(0xF3F3F3), tileLabel = hex(0x222222), tileLabelOutlet = hex(0x222222),
+        purple = hex(0x4A1A96), minus = hex(0x4A1A96), panel = hex(0x4A1A96), page = hex(0xFBF7FF), pageHome = hex(0xFBF7FF), tileLabel = hex(0x222222), tileLabelOutlet = hex(0x222222),
         targetTop = hex(0x0B4EA2), targetBottom = hex(0x0B4EA2),
         primaryStart = hex(0x00642F), primaryEnd = hex(0x00642F), stopFill = hex(0xB0001C), choiceFill = hex(0x0B4EA2),
-        roundBack = true, targetCard = hex(0x0B5A8C), panelTop = hex(0x0B4EA2), panelBottom = hex(0x3A1E99),
+        roundBack = false, triangleBack = true, targetCard = hex(0x0B5A8C), panelTop = hex(0x0B4EA2), panelBottom = hex(0x3A1E99),
         // R-PAR-AMO-06 (D-PAR-SR1-08): the small column words on the blue end of the ramp hold 7:1 (was 0xE6DDF7 at 6.1:1; 0xF5F0FD measures 7.15:1 on the blue end, the 0xF1EBFB the request suggested only 6.86:1)
         onPanelMuted = hex(0xF5F0FD),
     )
@@ -458,7 +460,7 @@ object AronLook {
     /** The AMO look in Sunlight: [Sunlight] (solid white bars, black ink) with the deep green, red and navy fills and the round back arrow. */
     val AmoSunlight = Sunlight.copy(
         primaryStart = hex(0x00642F), primaryEnd = hex(0x00642F), stopFill = hex(0xB0001C), choiceFill = hex(0x0B2F6B),
-        roundBack = true, targetCard = hex(0x0B2F6B),
+        roundBack = false, triangleBack = true, targetCard = hex(0x0B2F6B),
     )
 
     /** Card and tile radius 12 dp, button radius 8 dp, the plus/minus square 36 dp drawn inside a 48 dp hit area. */

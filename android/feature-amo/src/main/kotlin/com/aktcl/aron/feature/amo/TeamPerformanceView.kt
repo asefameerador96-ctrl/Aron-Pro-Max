@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -157,12 +159,16 @@ fun TeamPerformanceDetailsContent(
 @Composable
 private fun PerfTableRow(cells: List<String>, fill: Color, header: Boolean) {
     val look = LocalAronLook.current
-    Row(Modifier.fillMaxWidth().background(fill).border(0.5.dp, look.rowRule)) {
+    // screenshot 35: every cell has its own thin grey rule (a grid), the figures are centred under their heading
+    val grid = Color(0xFF9E9AA8)
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).background(fill)) {
         cells.forEachIndexed { i, t ->
-            Text(
-                t, style = amoText(if (header) 14 else 13, bold = header, color = if (header) look.purple else look.ink, align = if (i == 0) TextAlign.Start else TextAlign.End),
-                modifier = Modifier.weight(if (i == 0) 1.45f else if (i == 4) 1.4f else 1.1f).padding(horizontal = 5.dp, vertical = 8.dp),
-            )
+            Box(Modifier.weight(if (i == 0) 1.45f else if (i == 4) 1.4f else 1.1f).fillMaxHeight().border(0.5.dp, grid), contentAlignment = if (i == 0) Alignment.CenterStart else Alignment.Center) {
+                Text(
+                    t, style = amoText(if (header) 14 else 13, bold = header, color = if (header) look.purple else look.ink, align = if (i == 0) TextAlign.Start else TextAlign.Center),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }

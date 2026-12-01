@@ -123,7 +123,10 @@ fun ControlCallHost(
         }
     }
     androidx.activity.compose.BackHandler(onBack = goBack)
-    val titleRes = when { joint -> AmoR.string.amo_cp_joint_title; startWithSale -> AmoR.string.amo_cp_sales_title; else -> AmoR.string.amo_cc_title }
+    // the bar title follows the sale's stage while the sale is open (screenshots amo/24, 26): Sales, Review, Sale data
+    var saleTitle by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(step) { if (step != CcStep.SALE) saleTitle = null }
+    val titleRes = when { step == CcStep.SALE -> saleTitle ?: AmoR.string.amo_cp_sales_title; joint -> AmoR.string.amo_cp_joint_title; startWithSale -> AmoR.string.amo_cp_sales_title; else -> AmoR.string.amo_cc_title }
     // D-PAR-AMO-05 (screenshot 24): during the sale the printer state sits on the bar (the crossed-out printer when none is connected)
     AmoFrame(
         stringResource(titleRes), goBack, icon = if (joint) com.aktcl.aron.core.ui.R.drawable.aron_ic_joint_call else com.aktcl.aron.core.ui.R.drawable.aron_ic_control_call,
@@ -175,7 +178,7 @@ fun ControlCallHost(
                 CcStep.FORCE -> ManualOverrideStep(day, forceReason, onStarted = { step = if (startWithSale) CcStep.SALE else CcStep.PICK }, onBack = { step = CcStep.PICK })
                 CcStep.JOINT -> JointCallStep(day, onSavedOk = { step = CcStep.PICK })
                 CcStep.ASSESS -> PerfAssessmentStep(day, onSavedOk = leaveCall)
-                CcStep.SALE -> AmoSaleHost(day, onDone = { step = if (startWithSale) CcStep.PICK else CcStep.PICK }, onCallEnded = { step = CcStep.PICK; outletId = null })
+                CcStep.SALE -> AmoSaleHost(day, onDone = { step = if (startWithSale) CcStep.PICK else CcStep.PICK }, onCallEnded = { step = CcStep.PICK; outletId = null }, onBarTitle = { saleTitle = it })
                 CcStep.SURVEY -> SurveyStep(day, onDone = { step = CcStep.PICK })
                 CcStep.PRICE -> PriceStep(day, onSaved = { step = CcStep.PICK })
             }

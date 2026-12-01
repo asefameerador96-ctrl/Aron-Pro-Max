@@ -1,6 +1,13 @@
 package com.aktcl.aron.feature.amo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,31 +116,53 @@ object PreviousSalesTags { const val DATE = "amo_ps_date"; const val ISO = "amo_
     fun row(skuId: Long) = "amo_ps_row_$skuId" }
 
 /**
- * Previous sale data (screenshot 26): the date field with its calendar (today by default, 90 days back) and the ISO date under it, every SKU sold to the outlet
- * that day with its packshot, quantity in the field unit and value, then the true total. [history] null = loading.
+ * Previous sale data (screenshot 26): the date field with its calendar (today by default, 90 days back) and the ISO date under it, then ONE table as the
+ * old screen draws it: a purple header (SKU, quantity, value), a row per SKU sold to the outlet that day (small packshot, name, quantity in the field
+ * unit, value) alternating white and lavender, and the lilac total row with the true sum. [history] null = loading.
+ * The title "সেল ডাটা" is the bar's (the host asks for it), not repeated here.
  */
 @Composable
-fun PreviousSalesContent(date: String, today: String, history: SaleHistory?, onPick: (String) -> Unit, modifier: Modifier = Modifier, outletLabel: String? = null) {
+fun PreviousSalesContent(date: String, today: String, history: SaleHistory?, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     val look = LocalAronLook.current
     val bn = LocalAppLanguage.current == AppLanguage.BN
     val loc = if (bn) UiLocale.BN else UiLocale.EN
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.amo_ps_title), style = amoText(18, bold = true, color = look.purple)) // screenshot 26: "সেল ডাটা"
-        if (outletLabel != null) Text(outletLabel, style = amoText(16, bold = true))
+    val lavender = if (look.sunlight) look.card else Color(0xFFFBF7FF)
+    Column(modifier.fillMaxSize().background(lavender).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // D-PAR-AMO-05 (screenshot 26): the calendar field ("November 26, 2025") opens a date picker limited to the 90-day window; the ISO date
         // is repeated under it in purple, as the old screen does
         AmoDateField(date, today, { picked -> PreviousSales.accept(picked, today, date).let { if (it != date) onPick(it) } }, Modifier.testTag(PreviousSalesTags.DATE), min = PreviousSales.earliest(today), max = today)
-        Text(Formats.digits(date, loc), style = amoText(16, color = look.purple), modifier = Modifier.testTag(PreviousSalesTags.ISO))
+        Text(Formats.digits(date, loc), style = amoText(20, color = look.purple), modifier = Modifier.padding(top = 4.dp, bottom = 2.dp).testTag(PreviousSalesTags.ISO))
         when {
             history == null -> Text(stringResource(R.string.amo_ps_loading), style = amoText(16, color = look.inkMuted), modifier = Modifier.testTag(PreviousSalesTags.LOADING))
             history.lines.isEmpty() -> AmoEmpty(stringResource(R.string.amo_ps_empty), Modifier.testTag(PreviousSalesTags.EMPTY))
             else -> {
-                history.lines.forEach { l ->
-                    AmoPackRow(l.skuId.toString(), l.name, Modifier.testTag(PreviousSalesTags.row(l.skuId)), subtitle = l.qtyReport.stripTrailingZeros().toPlainString().let { q -> com.aktcl.aron.core.ui.localizedDigits(q) + fieldUnitWord(l.reportUnit, l.categoryCode, q).let { w -> if (w.isEmpty()) "" else " $w" } }, figure = Formats.digits(com.aktcl.aron.rules.Money.formatTaka(l.valueMtk, 2), loc))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.amo_ps_total), style = amoText(18, bold = true))
-                    Text(Formats.digits(com.aktcl.aron.rules.Money.formatTaka(history.totalMtk, 2), loc), style = amoText(18, bold = true, color = look.purple), modifier = Modifier.testTag(PreviousSalesTags.TOTAL))
+                val w = listOf(1.35f, 1.0f, 1.2f)
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                Column(Modifier.fillMaxWidth().clip(shape)) {
+                    Row(Modifier.fillMaxWidth().background(look.purple).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(R.string.amo_ps_col_sku, R.string.amo_ps_col_qty, R.string.amo_ps_col_value).forEachIndexed { i, id ->
+                            Text(stringResource(id), style = amoText(16, bold = true, color = if (look.sunlight) look.card else Color.White, align = psAlign(i)), modifier = Modifier.weight(w[i]))
+                        }
+                    }
+                    history.lines.forEachIndexed { r, l ->
+                        val q = l.qtyReport.stripTrailingZeros().toPlainString()
+                        val qty = com.aktcl.aron.core.ui.localizedDigits(q) + fieldUnitWord(l.reportUnit, l.categoryCode, q).let { word -> if (word.isEmpty()) "" else " $word" }
+                        Row(Modifier.fillMaxWidth().background(if (r % 2 == 0) look.card else Color(0xFFF7F2FC)).padding(horizontal = 12.dp, vertical = 8.dp).testTag(PreviousSalesTags.row(l.skuId)), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(w[0]), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.aktcl.aron.core.ui.aron.PackshotImage(l.skuId.toString(), Modifier.size(28.dp, 36.dp), category = psCategory(l.categoryCode))
+                                Text(l.name, style = amoText(16), modifier = Modifier.weight(1f))
+                            }
+                            Text(qty, style = amoText(15, align = psAlign(1)), modifier = Modifier.weight(w[1]))
+                            Text(Formats.digits(com.aktcl.aron.rules.Money.formatTaka(l.valueMtk, 2), loc), style = amoText(15, align = psAlign(2)), modifier = Modifier.weight(w[2]))
+                        }
+                    }
+                    // the lilac total row; the lilac is deepened from the screenshot's pale one until the white figures hold 4.5:1
+                    Row(Modifier.fillMaxWidth().background(if (look.sunlight) look.ink else Color(0xFF7E57C2)).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val ink = if (look.sunlight) look.card else Color.White
+                        Text(stringResource(R.string.amo_ps_total), style = amoText(16, bold = true, color = ink), modifier = Modifier.weight(w[0]))
+                        Spacer(Modifier.weight(w[1]))
+                        Text(Formats.digits(com.aktcl.aron.rules.Money.formatTaka(history.totalMtk, 2), loc), style = amoText(15, bold = true, color = ink, align = psAlign(2)), maxLines = 1, modifier = Modifier.weight(w[2]).testTag(PreviousSalesTags.TOTAL))
+                    }
                 }
             }
         }
@@ -145,3 +174,6 @@ fun PreviousSalesContent(date: String, today: String, history: SaleHistory?, onP
         }
     }
 }
+
+private fun psAlign(i: Int) = when (i) { 0 -> TextAlign.Start; 1 -> TextAlign.Center; else -> TextAlign.End }
+private fun psCategory(code: String) = when (code) { "bidi" -> com.aktcl.aron.core.ui.aron.PackCategory.Bidi; "lighter" -> com.aktcl.aron.core.ui.aron.PackCategory.Lighter; "match" -> com.aktcl.aron.core.ui.aron.PackCategory.Match; else -> com.aktcl.aron.core.ui.aron.PackCategory.Cigarette }

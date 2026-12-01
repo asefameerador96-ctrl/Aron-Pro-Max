@@ -295,7 +295,8 @@ fun SaleEntryScreen(
     val rewardBySku = review?.drp.orEmpty().groupBy { it.skuId }.mapValues { (_, r) -> r.sumOf { it.rewardQtyBase } }
     Column(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth()) {
-            if (headerCard != null) headerCard()
+            // the AMO reference (owner screenshot amo/24 left): the header card sits on a grey band under the bar
+            if (headerCard != null) { if (amoSkuCard && !look.sunlight) Box(Modifier.fillMaxWidth().background(Color(0xFFDCDCDF)).padding(bottom = AronTokens.Space.S)) { headerCard() } else headerCard() }
             else if (retailerLabel != null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
             if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
             if (onQcOnly != null && !hasLines && skus.isNotEmpty()) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
@@ -323,13 +324,16 @@ fun SaleEntryScreen(
             }
         }
         // the single purple footer row of the manual (SR-S-32): the cart, the running total and the Proceed button beside it
+        // AMO (owner screenshot amo/24 left): the bar is a blue-to-purple ramp (the look's panel ramp) and Proceed is a green gradient button
+        val amoRamp = amoSkuCard && look.panelTop != null && look.panelBottom != null
         Row(
-            Modifier.fillMaxWidth().background(look.panel).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(if (amoRamp) Brush.verticalGradient(listOf(look.panelTop!!, look.panelBottom!!)) else SolidColor(look.panel)).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
             MoneyText(moneyBare(review?.totals?.grossMtk ?: 0), style = MaterialTheme.typography.headlineMedium, color = look.onPanel, modifier = Modifier.weight(1f))
-            AronPrimaryButton(
+            if (amoRamp) AmoGreenButton(stringResource(R.string.sale_review), { if (hasLines) onReview() else askZero = true }, Modifier.widthIn(min = 140.dp), glyph = ButtonGlyph.Arrow)
+            else AronPrimaryButton(
                 stringResource(R.string.sale_review), onClick = { if (hasLines) onReview() else askZero = true },
                 modifier = Modifier.widthIn(min = 140.dp), glyph = ButtonGlyph.Arrow,
             )
@@ -349,6 +353,28 @@ fun SaleEntryScreen(
         } ?: run { popupSkuId = null }
     }
     if (askReason && onZeroSaleReason != null) ZeroSaleReasonDialog(onChosen = { askReason = false; onZeroSaleReason(it) }, onCancel = { askReason = false })
+}
+
+/**
+ * The AMO green gradient button (owner screenshots amo/24: Proceed and Print): a deep green to a lighter green, both held at 4.5:1 or more
+ * under the white label (the screenshot's brighter greens would not); Sunlight keeps the look's solid primary.
+ */
+@Composable
+internal fun AmoGreenButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, glyph: ButtonGlyph? = null) {
+    val look = LocalAronLook.current
+    if (look.sunlight || !enabled) { AronPrimaryButton(text, onClick, modifier, enabled = enabled, glyph = glyph); return }
+    val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    Box(
+        modifier.heightIn(min = AronLook.ButtonHeight).clip(shape).background(Brush.horizontalGradient(listOf(Color(0xFF00642F), Color(0xFF2B7F2E)))).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        when (glyph) {
+            ButtonGlyph.Print -> Icon(AronIcons.Print, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)).also { Spacer(Modifier.width(8.dp)) }
+            else -> Unit
+        }
+        Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (glyph == ButtonGlyph.Arrow) { Spacer(Modifier.width(6.dp)); Text("\u2192", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+    } }
 }
 
 /** The full-width green button of the manual (SR-S-32: "পূর্বের সেল ডাটা দেখুন", a history glyph and the label). */
@@ -436,7 +462,7 @@ private fun SaleSkuRow(sku: SaleSku, qty: Long, line: ReviewLine?, onQuantity: (
 
 /** `5 packets (70 sticks)`: the category subtotal in its entry unit with the base figure in brackets (no brackets when they are the same unit). */
 @Composable
-private fun subtotalQty(sub: com.aktcl.aron.feature.sale.domain.CategorySubtotal, sku: SaleSku): String {
+internal fun subtotalQty(sub: com.aktcl.aron.feature.sale.domain.CategorySubtotal, sku: SaleSku): String {
     val main = stringResource(R.string.review_qty_unit, localizedNumber(sub.qtyEntered), entryUnitLabel(sku.entryLabelKey))
     val baseKey = com.aktcl.aron.rules.EntryUnits.baseLabelKey(sku.categoryCode)
     return if (sku.entryLabelKey == baseKey) main else main + " (" + localizedNumber(sub.qtyBase) + " " + entryUnitLabel(baseKey) + ")"
@@ -488,9 +514,12 @@ fun ReviewScreen(
     printLaterCard: Boolean = false,
     /** The AMO host (screenshots 24, 25; D-PAR-AMO-09): a Quantity line above the grand total, counted PER UNIT KIND (packets, dozens, boxes), never one mixed number. */
     totalsQuantity: Boolean = false,
+    /** The AMO host (owner screenshot amo/24 right): the old single-table review with the side-by-side QC and Print buttons ([AmoReviewScreen]). SR passes false. */
+    amoReview: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val t = review.totals
+    if (amoReview) { AmoReviewScreen(review, onSave, modifier, outletLine, onCreditToggle, onQc, onSlide, if (totalsQuantity) perUnitKindQuantity(review) else null); return }
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = AronTokens.Space.S),
