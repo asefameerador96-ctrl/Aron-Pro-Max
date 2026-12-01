@@ -41,7 +41,7 @@ class PromoBundleTest {
         val products = """{"nodes":[{"id":1,"level":"category","parent_id":null},{"id":2,"level":"segment","parent_id":1},{"id":3,"level":"brand","parent_id":2},{"id":4,"level":"variant","parent_id":3}]}"""
         val refs = PromoBundle.skuRefs(products, mapOf(100L to 4L, 101L to 99L))
         assertEquals(setOf(ProductRef("sku", 100), ProductRef("variant", 4), ProductRef("brand", 3), ProductRef("category", 1)), refs[100L])
-        assertEquals(setOf(ProductRef("sku", 101), ProductRef("variant", 99)), refs[101L], "a SKU whose chain is cut keeps the refs it has")
+        assertEquals("a SKU whose chain is cut keeps the refs it has", setOf(ProductRef("sku", 101), ProductRef("variant", 99)), refs[101L])
         assertEquals(setOf(ProductRef("sku", 100), ProductRef("variant", 4)), PromoBundle.skuRefs(null, mapOf(100L to 4L))[100L])
     }
 
