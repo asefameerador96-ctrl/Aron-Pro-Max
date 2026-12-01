@@ -10,7 +10,7 @@ import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
 import { activationBlocked, canReadOffers, canWriteOffers, nextStatuses, type Offer, type OfferVersion } from "@/lib/admin/offers";
 import { loadOfferRefs } from "@/lib/admin/offers-load";
-import { statusLabel, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
+import { statusLabel, tierLines, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatBusinessDate, formatDateTime, t, type MessageKey } from "@/lib/i18n";
@@ -79,6 +79,11 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
       </Card>
       <Card title={t(locale, "disc.detail.rules")} testId="offer-rule">
         <p className="text-body-strong text-primary [overflow-wrap:anywhere]" data-testid="offer-value">{valueText(locale, offer)}</p>
+        {tierLines(locale, offer).length > 0 ? (
+          <ol className="list-decimal space-y-1 ps-5 text-body text-primary" data-testid="offer-tiers" aria-label={t(locale, "disc.form.tiers")}>
+            {tierLines(locale, offer).map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}
+          </ol>
+        ) : null}
         {rewardName ? <p className="text-body text-secondary [overflow-wrap:anywhere]">{t(locale, "disc.form.reward_sku")}: {rewardName}</p> : null}
         <h3 className="text-label text-secondary">{t(locale, "disc.detail.products")}</h3>
         {offer.qualifying.length === 0 ? <p className="text-body text-secondary" data-testid="offer-products-all">{t(locale, "disc.products.all")}</p> : (

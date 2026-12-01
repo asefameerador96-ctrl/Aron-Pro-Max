@@ -1,6 +1,6 @@
 # Contract 1.32.0: quantity tiers (slabs) on a promotion (lane promo-slabs, D-PROMO-SLAB-01)
 
-Additive only. Migration V0215 (no new column, no view change). Replaces the v1 limit "a slab offer is refused at publish" (D-PROMO-V1-04 item 1).
+Additive only. Migrations V0215 (constraints NOT VALID) and V0216 (VALIDATE); no new column, no view change. Replaces the v1 limit "a slab offer is refused at publish" (D-PROMO-V1-04 item 1).
 
 - New schema `OfferTier` and the optional member `tiers` on `Offer` (the bundle `offers` rows too), `OfferVersion`, `OfferWrite` and `OfferPatch`. The server always sends `tiers` (an empty list for a flat offer).
 - A `pct_discount`, `amount_per_unit` or same-SKU `free_qty` offer may carry 1 to 20 tiers by quantity in BASE units: `from_qty_base`, `to_qty_base` (null on the last, open-ended tier) and exactly one benefit (`discount_bp`, `discount_mtk_per_unit` or `reward_qty_base`).
