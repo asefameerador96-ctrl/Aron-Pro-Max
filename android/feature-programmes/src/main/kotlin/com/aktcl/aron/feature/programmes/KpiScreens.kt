@@ -312,6 +312,8 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
             return@Column
         }
         val detail = if (kind == KpiKind.BLM) null else open?.let { id -> data.brands.firstOrNull { it.brandId == id } }
+        // System Back from a brand's detail returns to the brand list (like the on-screen "all brands" button), it does not leave the screen; with no detail open Back is the host's.
+        androidx.activity.compose.BackHandler(enabled = detail != null) { open = null }
         if (detail != null) { BrandDetail(detail, locale, { open = null }); return@Column }
         val volumeFirst = kind != KpiKind.MEMO
         Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().testTag(KpiTags.SUMMARY).clip(RoundedCornerShape(16.dp)).background(look.card).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
