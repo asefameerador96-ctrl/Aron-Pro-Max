@@ -21,6 +21,8 @@ data class MemoPrintLine(
     val qtyEntered: Long = qtyBase, val unit: String = "",
     /** Label key of the stored base unit (`stick`, `piece`, `dozen`); with [unit] it gives the bracketed base figure of a category total. */
     val baseUnit: String = "",
+    /** A free-goods line of an offer (`promo_free`): the paper marks it with the word `free` (bn/en), so the reader sees why the offer discount offsets it. */
+    val free: Boolean = false,
 )
 
 data class MemoPrintDiscount(val sku: String, val qtyBase: Long, val valueMtk: Long, val qtyEntered: Long = qtyBase, val unit: String = "")
@@ -108,7 +110,7 @@ data class DueReceiptPrint(
 )
 
 /** Turns the print models into filled [PrintDocument]s in one digit style. */
-/** [unitWord] gives the paper word of a unit key (`packet`, `box`, `dozen`, `stick`, `piece`) and, for the key `total`, the word of a category total row. */
+/** [unitWord] gives the paper word of a unit key (`packet`, `box`, `dozen`, `stick`, `piece`) and, for the key `total`, the word of a category total row, and for `free` the mark of a free-goods line. */
 class DocumentBuilder(private val digits: DigitStyle, private val unitWord: (String) -> String = { "" }) {
     private val locale = if (digits == DigitStyle.BENGALI) UiLocale.BN else UiLocale.EN
 
@@ -185,7 +187,7 @@ class DocumentBuilder(private val digits: DigitStyle, private val unitWord: (Str
                 "due" to money(m.dueMtk),
             ),
             tables = mapOf(
-                "lines" to m.lines.map { mapOf("sku" to it.sku, "qty" to qty(it.qtyEntered, it.unit), "value" to money(it.grossMtk)) },
+                "lines" to m.lines.map { mapOf("sku" to (if (it.free) it.sku + " " + unitWord("free") else it.sku).trim(), "qty" to qty(it.qtyEntered, it.unit), "value" to money(it.grossMtk)) },
                 // Quantities of different units (sticks, pieces, dozens) are never added up; totals are money only.
                 "category_totals" to categoryTotals,
                 "category_base" to categoryBase,

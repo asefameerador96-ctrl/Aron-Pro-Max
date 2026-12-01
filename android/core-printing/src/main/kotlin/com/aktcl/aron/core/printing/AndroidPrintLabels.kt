@@ -45,6 +45,7 @@ class AndroidPrintLabels(context: Context, language: AppLanguage) : PrintLabels 
         "print_unit_dozen" to R.string.print_unit_dozen,
         "print_unit_stick" to R.string.print_unit_stick,
         "print_unit_piece" to R.string.print_unit_piece,
+        "print_unit_free" to R.string.print_unit_free,
         "print_price" to R.string.print_price,
         "print_value" to R.string.print_value,
         "print_total" to R.string.print_total,

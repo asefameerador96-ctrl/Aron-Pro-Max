@@ -83,6 +83,7 @@
     <string name="print_unit_box">বক্স</string>
     <string name="print_unit_dozen">ডজন</string>
     <string name="print_unit_stick">স্টিক</string>
+    <string name="print_unit_free">(বিনামূল্যে)</string>
     <string name="print_unit_piece">পিস</string>
     <!-- D-PRINT-02: Settings > Printer diagnostics -->
     <string name="diag_title">প্রিন্টার পরীক্ষা</string>

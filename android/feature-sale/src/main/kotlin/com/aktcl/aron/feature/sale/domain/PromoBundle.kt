@@ -31,6 +31,8 @@ object PromoBundle {
 
     private fun one(o: JsonObject): PromoOffer? {
         if (o.str("level") != "line") return null
+        // an offer that carries a rule this phone does not know (`rule`, `slabs`: slabs come after UAT) is SKIPPED, never priced as a flat rate: the server would not recompute it the same way
+        if (listOf("rule", "slabs").any { k -> o[k].let { v -> v != null && v !is kotlinx.serialization.json.JsonNull && !(v is JsonArray && v.isEmpty()) && !(v is JsonObject && v.isEmpty()) } }) return null
         val type = PromoType.entries.firstOrNull { it.wire == o.str("offer_type") } ?: return null
         val qualifying = (o["qualifying"] as? JsonArray).orEmpty().mapNotNull { q -> obj(q)?.let { ProductRef(it.str("product_level") ?: return@let null, it.long("product_id") ?: return@let null) } }.toSet()
         val scope = (o["scope"] as? JsonArray).orEmpty().mapNotNull { q -> obj(q)?.let { ScopeRef(it.str("node_type") ?: return@let null, it.long("node_id") ?: return@let null) } }.toSet()

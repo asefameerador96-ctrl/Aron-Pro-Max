@@ -20,6 +20,8 @@ import com.aktcl.aron.feature.memo.domain.SummaryLine
 import com.aktcl.aron.feature.memo.domain.SummaryMemo
 import com.aktcl.aron.feature.memo.domain.SummarySku
 import com.aktcl.aron.feature.memo.ui.RoomMemoStore
+import com.aktcl.aron.feature.sale.domain.OriginalPromo
+import com.aktcl.aron.feature.sale.domain.OriginalRow
 import com.aktcl.aron.feature.sale.domain.PromoBundle
 import com.aktcl.aron.feature.sale.domain.PromoContext
 import com.aktcl.aron.feature.sale.domain.SaleSku
@@ -60,9 +62,23 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val json = reference.section("offers")
         val offers = PromoBundle.offers(json).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
         if (offers.isEmpty()) return null
-        val outlet = db.referenceDao().outlet(outletId) ?: return null
+        val titles = PromoBundle.titles(json)
+        // an outlet that is on no route of this bundle (found by search) cannot be priced offline: no offer is applied and the review says so (the server accepts and counts it, `promo_not_applied`)
+        val outlet = db.referenceDao().outlet(outletId) ?: return PromoContext(offers, emptySet(), titles, outletKnown = false)
         // the server resolved each offer's geography into the routes of this bundle, so the outlet's route and sub-channel are all the scope the phone needs (any zone)
-        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), PromoBundle.titles(json))
+        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), titles)
+    }
+
+    /** The memo an edit will replace, as stored: its sale lines and its offer and free-goods rows (M1: kept as they were while the lines stay). Null when the memo is not on this phone. */
+    suspend fun promoOriginal(memoUuid: String): OriginalPromo? {
+        if (dao.memo(memoUuid) == null) return null
+        val lines = dao.linesOf(memoUuid).filter { it.lineKind == "sale" }.map { it.skuId to it.qtyBase }
+        val rows = dao.discountsOf(memoUuid).filter { it.kind == "offer" || it.kind == "free_goods" }.mapNotNull { d ->
+            val sku = d.skuId ?: return@mapNotNull null
+            val version = d.offerVersionId ?: return@mapNotNull null
+            OriginalRow(sku, d.kind, d.qtyBase ?: 0L, d.valueMtk, d.offerId ?: 0L, version)
+        }
+        return OriginalPromo(lines, rows)
     }
 
     /** Today's summary from stored memo rows and the stock tracker (never from the screen). */
@@ -74,7 +90,7 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val memos = store.memos(date)
         val issued = StockTracker.of(db, date).mapValues { (_, b) -> b.issued + b.adjusted - b.qcReturned }
         val sm = memos.map { m ->
-            SummaryMemo(m.memoUuid, m.supersedesUuid, m.lines.map { SummaryLine(it.skuId, it.qtyBase, it.grossMtk) }, m.discounts.map { SummaryDiscount(it.skuId, it.valueMtk, it.kind) }, m.qcDeductionMtk, m.netMtk)
+            SummaryMemo(m.memoUuid, m.supersedesUuid, m.lines.map { SummaryLine(it.skuId, it.qtyBase, it.grossMtk, it.lineKind) }, m.discounts.map { SummaryDiscount(it.skuId, it.valueMtk, it.kind) }, m.qcDeductionMtk, m.netMtk)
         }
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
         val live = memos.filter { it.memoUuid !in superseded }

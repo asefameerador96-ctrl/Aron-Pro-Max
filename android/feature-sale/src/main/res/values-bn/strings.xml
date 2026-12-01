@@ -48,6 +48,8 @@
     <string name="review_qty_unit">%1$s %2$s</string>
     <string name="review_subtotal">মোট %1$s</string>
     <string name="review_gross">মোট</string>
+    <string name="review_discount_changed">পরিমাণ বদলানোয় ডিসকাউন্ট বদলেছে।</string>
+    <string name="review_offers_not_applied">এই আউটলেটে অফার প্রযোজ্য নয় (এটি আপনার রুটে নেই)।</string>
     <string name="review_free_suffix">(বিনামূল্যে)</string>
     <string name="review_offer_discount">ডিসকাউন্ট</string>
     <string name="review_drp_discount">স্লাইড</string>

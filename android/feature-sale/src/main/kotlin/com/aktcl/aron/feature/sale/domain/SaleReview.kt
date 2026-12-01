@@ -21,7 +21,21 @@ import com.aktcl.aron.rules.QtyUnit
  * What the review needs to price promotions (D-OWNER-PROMO-01): the live [offers] of the bundle and the outlet's FULL ancestor chain of scope nodes ([outletNodes]: wing, division,
  * territory, zone, route and sub-channel). The phone runs the SAME `Promotions.apply` as the server re-check; with no context (an older bundle, no offers) nothing changes.
  */
-data class PromoContext(val offers: List<PromoOffer>, val outletNodes: Set<ScopeRef>, val titles: Map<Long, OfferTitle> = emptyMap())
+data class PromoContext(
+    val offers: List<PromoOffer>,
+    val outletNodes: Set<ScopeRef>,
+    val titles: Map<Long, OfferTitle> = emptyMap(),
+    /** The memo this sale EDITS (null for a new sale): while the lines stay as they were, its offers stand as they were, even when an offer was paused since (M1). */
+    val original: OriginalPromo? = null,
+    /** False when the outlet is not on any route of the bundle (its route and sub-channel are unknown here): no offer is priced and the review says so (M2). */
+    val outletKnown: Boolean = true,
+)
+
+/** One promotion row of the memo being edited, as stored: kept verbatim while the edit leaves the sale lines alone. */
+data class OriginalRow(val skuId: Long, val kind: String, val qtyBase: Long, val valueMtk: Long, val offerId: Long, val offerVersionId: Long)
+
+/** The edited memo's sale lines `(sku, qtyBase)` and its promotion rows. */
+data class OriginalPromo(val saleLines: List<Pair<Long, Long>>, val rows: List<OriginalRow>)
 
 /** An offer's title as the admin entered it (Bangla may be missing); the review shows it next to the discount. */
 data class OfferTitle(val en: String, val bn: String?)
@@ -108,6 +122,10 @@ data class SaleReview(
     val freeLines: List<FreeLine> = emptyList(),
     /** Titles of the applied offers by offer version id, for the screen. */
     val offerTitles: Map<Long, OfferTitle> = emptyMap(),
+    /** An edit changed the sale lines, so the offers were priced again and the discount is not the one the memo had: the screen tells the rep (M1). */
+    val discountChanged: Boolean = false,
+    /** Offers are live but the outlet is not on a route of this bundle, so none was priced: the screen tells the rep (M2). */
+    val offersNotApplied: Boolean = false,
 ) {
     /** Saving is allowed only with no problems. */
     val canCommit: Boolean get() = problems.isEmpty()
@@ -118,6 +136,13 @@ data class SaleReview(
  * `net = gross - offer discount - DRP - QC` through `shared:rules` only (docs/24 s7.4). The offer line is the sum of the promotions of the shared calculation (D-OWNER-PROMO-01); zero without a [PromoContext].
  */
 object SaleReviewCalculator {
+    /** The free units the live offers would add to [qtyBase] of [sku] on its own (0 without a [PromoContext] or when the outlet is unknown): the stock gate counts them with the line. */
+    fun freeUnitsFor(sku: SaleSku, qtyBase: Long, businessDate: String, promo: PromoContext?): Long {
+        if (promo == null || !promo.outletKnown || qtyBase < 1) return 0L
+        val line = PromoLine(sku.skuId, qtyBase, Money.lineGrossMtk(qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong()), sku.unitPriceMtk, sku.pricePerQty.toLong(), sku.productRefs)
+        return Promotions.apply(listOf(line), promo.offers, kotlinx.datetime.LocalDate.parse(businessDate), promo.outletNodes).applied.filter { it.kind == DiscountKind.FREE_GOODS }.sumOf { it.qtyBase }
+    }
+
     /** Maximum QC deduction per SKU in milli-taka; assumed cap (MQ-03/MQ-04 unknown): no cap when absent. */
     const val DEFAULT_MAX_LINES: Int = 60
     const val MAX_QTY_BASE: Long = 10_000_000L
@@ -147,13 +172,26 @@ object SaleReviewCalculator {
             ReviewLine(sku, e, base, line, Quantity.packBadge(base, sku.packFactor.toLong()), false)
         }
 
-        // promotions (D-OWNER-PROMO-01): the shared calculation over the sale lines; a free-goods row becomes a free line that leaves the bag like a sale
-        val promoApplied = promo?.let { ctx ->
+        // promotions (D-OWNER-PROMO-01): the shared calculation over the sale lines; a free-goods row becomes a free line that leaves the bag like a sale.
+        // An EDIT whose sale lines are unchanged keeps the original memo's offers as they were (an offer paused since must not silently drop the discount); changed lines are priced again.
+        val computed = if (promo == null || !promo.outletKnown) emptyList() else
             Promotions.apply(
                 rawLines.map { PromoLine(it.sku.skuId, it.qtyBase, it.memoLine.grossMtk, it.sku.unitPriceMtk, it.sku.pricePerQty.toLong(), it.sku.productRefs) },
-                ctx.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), ctx.outletNodes,
+                promo.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), promo.outletNodes,
             ).applied
-        }.orEmpty()
+        val orig = promo?.original
+        val sameLines = orig != null && rawLines.map { it.sku.skuId to it.qtyBase }.sortedWith(compareBy({ it.first }, { it.second })) == orig.saleLines.sortedWith(compareBy({ it.first }, { it.second }))
+        val promoApplied = if (orig != null && sameLines) {
+            val used = HashSet<Int>()
+            orig.rows.mapNotNull { r ->
+                val i = rawLines.indices.firstOrNull { it !in used && rawLines[it].sku.skuId == r.skuId } ?: return@mapNotNull null
+                used += i
+                PromoApplied(i, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, r.skuId, r.qtyBase, r.valueMtk, rawLines[i].qtyBase)
+            }
+        } else computed
+        fun key(l: List<PromoApplied>) = l.map { listOf(it.offerVersionId, it.skuId, it.qtyBase, it.valueMtk, it.kind.wire).joinToString("|") }.sorted()
+        val discountChanged = orig != null && !sameLines && key(computed) != orig.rows.map { listOf(it.offerVersionId, it.skuId, it.qtyBase, it.valueMtk, it.kind).joinToString("|") }.sorted()
+        val offersNotApplied = promo != null && !promo.outletKnown
         val freeLines = promoApplied.filter { it.kind == DiscountKind.FREE_GOODS }.map { p ->
             val sku = rawLines[p.lineIndex].sku
             FreeLine(sku, p.qtyBase, MemoLine.priced(sku.skuId, p.qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong(), priceType))
@@ -175,6 +213,9 @@ object SaleReviewCalculator {
         // one subtotal per category and unit: quantities are never added across units
         val categories = lines.groupBy { it.sku.categoryCode to it.sku.entryLabelKey }.map { (key, ls) ->
             CategorySubtotal(key.first, ls.sumOf { it.qtyBase }, ls.sumOf { it.memoLine.grossMtk }, ls.sumOf { it.entry.qtyEntered }, key.second)
+        }.map { sub -> // free goods stay inside their category's subtotal, so the rows and the totals block add up
+            val mine = freeLines.filter { it.sku.categoryCode == sub.categoryCode && it.sku.entryLabelKey == sub.unitKey }
+            if (mine.isEmpty()) sub else sub.copy(qtyBase = sub.qtyBase + mine.sumOf { it.qtyBase }, grossMtk = sub.grossMtk + mine.sumOf { it.memoLine.grossMtk }, qtyEntered = sub.qtyEntered + mine.sumOf { it.sku.entry.fromBase(it.qtyBase) })
         }.sortedWith(compareBy({ it.categoryCode }, { it.unitKey }))
 
         val drp = draft.slide.mapNotNull { s ->
@@ -210,6 +251,6 @@ object SaleReviewCalculator {
             if (paid < 0 || paid >= totals.netMtk) problems += ReviewProblem.PaidOutOfRange(paid, totals.netMtk)
         }
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
-        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty())
+        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied)
     }
 }
