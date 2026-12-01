@@ -81,3 +81,10 @@ test("the KPI page refuses a node outside the reach and cuts a brand user to own
   await expect(page.getByTestId("kpi-brand-note")).toBeVisible();
   await expect(page.getByTestId("kpi-categories")).toHaveCount(0);
 });
+
+test("an admin with targets but without config reads the targets and gets no audit panel that could only fail", async ({ page }) => {
+  await open(page, ["mgrant1", "grant-pass-1"], "/admin/route-targets", "123456");
+  await expect(page.getByTestId("rt-edit")).toHaveCount(0); // read only
+  await expect(page.getByTestId("audit-history")).toHaveCount(0);
+  await expect(page.getByTestId("audit-history-failed")).toHaveCount(0);
+});

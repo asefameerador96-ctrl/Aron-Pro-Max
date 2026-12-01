@@ -34,7 +34,10 @@ export default async function RouteTargetsPage({ searchParams }: { searchParams:
   const cursor = one(sp.cursor, 200);
   const list = await apiGet<{ items: TargetItem[]; next_cursor: string | null }>("/v1/admin/route-targets", session.at, { month, limit: 100, cursor });
   if (!list.ok) return onApiFailure(list.status, list.problem, locale);
-  const hist = await apiGet<{ items: AuditEntry[] }>("/v1/admin/audit", session.at, { entity: "route_target", limit: 20 });
+  // The audit read belongs to the `config` module (AdminModules: /v1/admin/audit/**): an ADMIN with targets but without config would only get a 403,
+  // so the panel is left out for them rather than saying "could not be loaded" (a targets-scoped audit read is a contract change for the lead).
+  const showAudit = canSee(grants, "config");
+  const hist = showAudit ? await apiGet<{ items: AuditEntry[] }>("/v1/admin/audit", session.at, { entity: "route_target", limit: 20 }) : null;
   const columns: Column<TargetItem>[] = [
     { key: "route", header: t(locale, "rt.col.route"), render: (r) => `${r.route_code} · ${r.route_name}` },
     { key: "sku", header: t(locale, "rt.col.sku"), render: (r) => r.sku_code },
@@ -63,7 +66,7 @@ export default async function RouteTargetsPage({ searchParams }: { searchParams:
         <DataTable columns={columns} rows={list.data.items} rowKey={(r) => `${r.route_code}|${r.sku_code}|${r.month}`} empty={t(locale, "rt.list_empty")} caption={t(locale, "rt.list_title")} />
         <NextLink href={next} label={t(locale, "common.next")} />
       </Card>
-      <AuditHistory entries={hist.ok ? hist.data.items : []} failed={!hist.ok} locale={locale} />
+      {hist ? <AuditHistory entries={hist.ok ? hist.data.items : []} failed={!hist.ok} locale={locale} /> : null}
     </div>
   );
 }
