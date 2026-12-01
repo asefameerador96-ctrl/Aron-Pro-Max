@@ -653,3 +653,9 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Consequence for the owner (D-PROMO-APPROVAL-01): a promotion cannot be activated by the person who created or edited it; with one SUPERADMIN a second account is needed.
 - Round 2 in work as workflow lanes from e49515ea18: lane/promo-slabs (contract 1.32.0), lane/kpi-absence (1.33.0), lane/amo-parity-2, lane/tso-parity.
 - The other lead session (session_014mnioMikPf7WCKUntxSrAA) should not build a train while this entry is the latest; coordinate here first.
+
+## 2026-12-01 22:05 UTC (cloud lead session_01MbUQSxrP7AB9tbyANjUTPS)
+- **Train 152 LANDED and DEPLOYED** (lane/promo-slabs 913d1f9c1e, lane/kpi-absence 0cc2c3a4c1, lane/amo-parity-2 3a7a323fb5, lane/tso-parity ea90017c93 via lane/lead-train152 fce80885a9, train CI 46743785988 all green): INT 5a56f8ae71, CI 46747335478, deploy 46750649901 (job "Deploy to dev" success), health build read. Contract 1.33.0; migrations V0215, V0216 (offer tiers) and V0217 (absence limit setting; renumbered from the lane's V0215 at merge, never shipped under that number). APK aron-release-signed-dev-2685 (42,107,726 B).
+- Not verified: the Flyway output on the test account (only the deploy job result and the health build were read), any device walk, the tier form and the absence setting in a browser, an old APK against a tiered offer.
+- Open owner questions: does approved leave or a half day count as absent (D-KPI-ABSENCE-01); AMO/TSO button colours kept deeper than the screenshots for contrast (D-TSO-MAN-50); TSO drawer settings gear; applied tier on the printed memo.
+- No lane is in flight.
