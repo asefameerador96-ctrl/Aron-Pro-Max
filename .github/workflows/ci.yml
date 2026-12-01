@@ -332,6 +332,9 @@ jobs:
           :backend:platform:build :backend:auth:build :backend:sync:build :backend:masterdata:build
           :backend:config:build :backend:analytics:build :backend:notify:build :backend:media:build
           :backend:app:build -x :backend:app:test -x :backend:analytics:test
+      - name: Promotion test classes, one line each (tests run, failed; report only, S-PROMO1)
+        if: always()
+        run: python3 tools/ci/promo-test-summary.py PromotionsTest PromoRecheckProblemTest
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -396,6 +399,9 @@ jobs:
       - name: Backend app tests
         timeout-minutes: 40
         run: ./gradlew --console=plain :backend:app:test
+      - name: Promotion test class, one line (tests run, failed; report only, S-PROMO1)
+        if: always()
+        run: python3 tools/ci/promo-test-summary.py PromoRecheckTest
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
