@@ -368,6 +368,8 @@ class PromoRecheckTest {
             val v = offer(h, "PROMO-ROUTE", "pct_discount", "discount_bp, ", "2500, ", "active", null, null, "2026-12-01", "2027-12-31")
             h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'route', $routeId)")
             val r = h.createQuery("INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'PROMO-MV', 'Moved to', zone_id, 'sr', 'daily', 127 FROM app.route WHERE id = $routeId RETURNING id").mapTo(Long::class.java).one()
+            // the moved-to route is one the uploader works too, so the move itself is no scope problem of the ingest (a route outside the reach is held scope_out_of_reach before any promotion is looked at)
+            h.execute("INSERT INTO app.route_assignment (route_id, user_id, kind, valid_from, reason) VALUES ($r, $sr, 'primary', DATE '2026-01-01', 'test')")
             v to r
         }
         val f = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 2500, 10_000), version)), listOf(version))

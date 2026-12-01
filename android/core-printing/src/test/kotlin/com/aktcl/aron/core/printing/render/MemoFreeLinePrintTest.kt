@@ -42,6 +42,6 @@ class MemoFreeLinePrintTest {
 
     @Test fun anOlderTemplateWithoutTheWordPrintsThePlainSku() {
         val lines = DocumentBuilder(DigitStyle.LATIN).memo(memo).tables.getValue("lines")
-        assertEquals(listOf("Sheikh 20s", "Sheikh 20s"), lines.map { it.getValue("sku") }, "no word known: the SKU as before, trimmed")
+        assertEquals("no word known: the SKU as before, trimmed", listOf("Sheikh 20s", "Sheikh 20s"), lines.map { it.getValue("sku") })
     }
 }
