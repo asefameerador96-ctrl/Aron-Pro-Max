@@ -34,4 +34,8 @@ dependencies {
 tasks.withType<Test>().configureEach {
     inputs.files(fileTree("src/main") { include("**/*.kt") })
         .withPropertyName("scannedSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    // D-PROMO-SLAB-01: PromoTierVectorsTest reads the shared tier vectors; a change to them must re-run the unit tests (build cache).
+    inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/promo-tier-vectors.json"))
+        .withPropertyName("promoTierVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

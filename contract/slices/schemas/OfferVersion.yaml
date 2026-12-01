@@ -82,6 +82,13 @@ OfferVersion:
       - 'null'
       minimum: 1
       description: Free quantity in base units of the reward SKU.
+    tiers:
+      type: array
+      maxItems: 20
+      description: Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat
+        discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base.
+      items:
+        $ref: '#/components/schemas/OfferTier'
     qualifying:
       type: array
       maxItems: 100

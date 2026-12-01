@@ -23,4 +23,8 @@ tasks.withType<Test>().configureEach {
     // AUD-TP-3: more scope-harness seeds for the nightly run (ScopeLeakTest).
     System.getenv("ARON_SCOPE_SEEDS")?.let { environment("ARON_SCOPE_SEEDS", it) }
     systemProperty("aron.repoRoot", rootProject.layout.projectDirectory.asFile.absolutePath)
+    // D-PROMO-SLAB-01: AdminOfferTiersTest reads the shared promotion tier vectors (aron.repoRoot is not a file input: declare it).
+    inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/promo-tier-vectors.json"))
+        .withPropertyName("promoTierVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

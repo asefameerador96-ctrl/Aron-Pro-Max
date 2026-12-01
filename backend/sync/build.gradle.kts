@@ -24,4 +24,8 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/money-format-corpus.json"))
         .withPropertyName("moneyCorpus")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // D-PROMO-SLAB-01: PromoTierVectorsServerTest reads the shared promotion tier vectors; a change to them must re-run the tests.
+    inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/promo-tier-vectors.json"))
+        .withPropertyName("promoTierVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

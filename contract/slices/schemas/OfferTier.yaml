@@ -1,0 +1,44 @@
+OfferTier:
+  type: object
+  description: 'One quantity tier of a promotion (1.32.0, D-PROMO-SLAB-01), in BASE units (sticks, pieces, dozens;
+    never packets): it applies to a line whose bought quantity q has `from_qty_base` <= q and (`to_qty_base` is
+    null or q <= `to_qty_base`), both ends inclusive, and its benefit applies to the whole line quantity. Exactly
+    one of `discount_bp` (pct_discount, basis points of the line gross, rounded once half up), `discount_mtk_per_unit`
+    (amount_per_unit, integer milli-taka per base unit, capped at the line gross) or `reward_qty_base` (free_qty,
+    free units of the SAME SKU per block of the offer''s `threshold_qty_base` bought, never more than bought) is
+    set, the one the offer type uses.'
+  required:
+  - from_qty_base
+  - to_qty_base
+  additionalProperties: false
+  properties:
+    from_qty_base:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 100000000
+    to_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 100000000
+      description: Last quantity of the tier, or null for the open-ended last tier.
+    discount_bp:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 10000
+    discount_mtk_per_unit:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    reward_qty_base:
+      type:
+      - integer
+      - 'null'
+      minimum: 1

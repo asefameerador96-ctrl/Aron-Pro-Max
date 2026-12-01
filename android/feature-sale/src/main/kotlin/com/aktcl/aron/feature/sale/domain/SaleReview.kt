@@ -129,6 +129,8 @@ data class SaleReview(
     val discountChanged: Boolean = false,
     /** Offers are live but the outlet is not on a route of this bundle, so none was priced: the screen tells the rep (M2). */
     val offersNotApplied: Boolean = false,
+    /** The quantity tier each row of [promo] was measured in (same order; null for an offer with no tiers), so the screen names the applied tier (D-PROMO-SLAB-01). */
+    val promoTiers: List<com.aktcl.aron.rules.PromoSlabStep?> = emptyList(),
 ) {
     /** Saving is allowed only with no problems. */
     val canCommit: Boolean get() = problems.isEmpty()
@@ -256,6 +258,8 @@ object SaleReviewCalculator {
             if (paid < 0 || paid >= totals.netMtk) problems += ReviewProblem.PaidOutOfRange(paid, totals.netMtk)
         }
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
-        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied)
+        // the tier of each applied row: the shared rule on the line's own quantity (an edit that kept its offers shows the tier the unchanged quantity falls in)
+        val promoTiers = promoApplied.map { p -> promo?.offers?.firstOrNull { it.offerVersionId == p.offerVersionId }?.let { Promotions.tierFor(it, rawLines[p.lineIndex].qtyBase) } }
+        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied, promoTiers)
     }
 }

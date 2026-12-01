@@ -8,7 +8,8 @@ import kotlinx.datetime.LocalDate
  *
  * v1 rules (S-PROMO1 proposal): the `offer_type`s of the offer table with no new type: percent of the line gross, milli-taka per
  * base unit, and free goods of the SAME SKU (buy X get Y free, repeating). A quantity slab is a percent or per-unit offer with
- * [PromoSlabStep]s: the rate of the highest step reached applies to the WHOLE line quantity (not marginal). Stacking is exclusive:
+ * [PromoSlabStep]s (tiers by quantity in base units, D-PROMO-SLAB-01): the rate of the ONE tier the line quantity falls in applies to the WHOLE line quantity (not marginal); free-goods
+ * offers take tiers too (free units per block of the threshold). Rounding: every line value is rounded ONCE, half up, on integer milli-taka ([Money.divHalfUp]); no floating point. Stacking is exclusive:
  * at most ONE offer per line, the largest value wins, a tie goes to the lowest offer id, then version id.
  * The offer total is the exact sum of the line values, so [MemoMath] is unchanged: `net = roundToPaisa(gross - offer - drp - qc)`.
  *
@@ -25,14 +26,26 @@ data class ProductRef(val level: String, val id: Long)
 /** A geography/channel node an offer is scoped to or an outlet sits in: [type] is `wing`, `division`, `territory`, `zone`, `route`, `channel`, `sub_channel`. */
 data class ScopeRef(val type: String, val id: Long)
 
-/** One quantity step of a slab: from [fromQtyBase] base units the rate applies (exactly one of [bp] / [mtkPerUnit], matching the offer type). */
-data class PromoSlabStep(val fromQtyBase: Long, val bp: Int? = null, val mtkPerUnit: Long? = null) {
+/**
+ * One quantity TIER (slab step) of an offer, in BASE units (D-PROMO-SLAB-01). The tier applies to a line whose bought quantity q has [fromQtyBase] <= q and, when [toQtyBase] is set, q <= [toQtyBase]
+ * (both ends inclusive; null = open-ended, the top tier). The benefit is exactly one of: [bp] (percent of the line gross, basis points), [mtkPerUnit] (milli-taka off per base unit), or
+ * [rewardQtyBase] (free-goods units of the SAME SKU per `thresholdQtyBase` bought, repeating). A step with no [toQtyBase] that is not the last one is the LEGACY form: it runs up to the next step.
+ */
+data class PromoSlabStep(
+    val fromQtyBase: Long, val bp: Int? = null, val mtkPerUnit: Long? = null,
+    val toQtyBase: Long? = null, val rewardQtyBase: Long? = null,
+) {
     init {
         require(fromQtyBase >= 1) { "fromQtyBase must be >= 1" }
-        require((bp != null) != (mtkPerUnit != null)) { "a slab step has exactly one of bp / mtkPerUnit" }
+        require(toQtyBase == null || toQtyBase >= fromQtyBase) { "toQtyBase must be >= fromQtyBase" }
+        require(listOfNotNull(bp, mtkPerUnit, rewardQtyBase).size == 1) { "a slab step has exactly one of bp / mtkPerUnit / rewardQtyBase" }
         require(bp == null || bp in 1..10_000) { "bp must be 1..10000" }
         require(mtkPerUnit == null || mtkPerUnit >= 1) { "mtkPerUnit must be >= 1" }
+        require(rewardQtyBase == null || rewardQtyBase >= 1) { "rewardQtyBase must be >= 1" }
     }
+
+    /** True when a line of [qtyBase] falls in this tier. */
+    fun contains(qtyBase: Long): Boolean = qtyBase >= fromQtyBase && (toQtyBase == null || qtyBase <= toQtyBase)
 }
 
 /** One published offer VERSION (immutable once active); [offerVersionId] is what a memo records in `offer_version_ids`. */
@@ -57,7 +70,7 @@ data class PromoOffer(
     init {
         require(validTo >= validFrom) { "validTo must be >= validFrom" }
         require(thresholdQtyBase == null || thresholdQtyBase >= 1) { "thresholdQtyBase must be >= 1" }
-        require(slabs.zipWithNext().all { (a, b) -> a.fromQtyBase < b.fromQtyBase }) { "slab steps must ascend strictly" }
+        require(slabs.zipWithNext().all { (a, b) -> a.fromQtyBase < b.fromQtyBase && (a.toQtyBase == null || a.toQtyBase < b.fromQtyBase) }) { "slab steps must ascend strictly and not overlap" }
         when (type) {
             PromoType.PCT_DISCOUNT -> {
                 require(slabs.isNotEmpty() || (discountBp ?: 0) in 1..10_000) { "pct_discount needs discountBp or slabs" }
@@ -68,21 +81,21 @@ data class PromoOffer(
                 require(slabs.all { it.mtkPerUnit != null }) { "amount_per_unit slab steps carry mtkPerUnit" }
             }
             PromoType.FREE_QTY -> {
-                require(slabs.isEmpty()) { "free_qty has no slabs" }
-                require(thresholdQtyBase != null && (rewardQtyBase ?: 0) >= 1) { "free_qty needs thresholdQtyBase and rewardQtyBase" }
+                require(slabs.all { it.rewardQtyBase != null }) { "free_qty slab steps carry rewardQtyBase" }
+                require(thresholdQtyBase != null && (slabs.isNotEmpty() || (rewardQtyBase ?: 0) >= 1)) { "free_qty needs thresholdQtyBase and rewardQtyBase (or slabs)" }
             }
         }
     }
 
     /**
      * False for a version the calculator ignores (publish refuses the same shapes): a percent or per-unit rate together with slabs, or a member foreign to the type
-     * (a per-unit rate or reward on a percent offer, a percent or reward on a per-unit offer, a rate on a free-goods offer).
+     * (a per-unit rate or reward on a percent offer, a percent or reward on a per-unit offer, a rate on a free-goods offer, a flat reward beside free-goods tiers).
      */
     val wellFormed: Boolean
         get() = when (type) {
             PromoType.PCT_DISCOUNT -> (slabs.isEmpty() || discountBp == null) && discountMtkPerUnit == null && rewardSkuId == null && rewardQtyBase == null
             PromoType.AMOUNT_PER_UNIT -> (slabs.isEmpty() || discountMtkPerUnit == null) && discountBp == null && rewardSkuId == null && rewardQtyBase == null
-            PromoType.FREE_QTY -> discountBp == null && discountMtkPerUnit == null
+            PromoType.FREE_QTY -> discountBp == null && discountMtkPerUnit == null && (slabs.isEmpty() || rewardQtyBase == null)
         }
 }
 
@@ -163,6 +176,9 @@ object Promotions {
         return PromoResult(out)
     }
 
+    /** The ONE tier of [o] that a line of [qtyBase] falls in (null = below the first tier, in a gap of a legacy list, or past a closed last tier). Validated tiers never overlap, so at most one matches; of legacy steps the highest reached wins. */
+    fun tierFor(o: PromoOffer, qtyBase: Long): PromoSlabStep? = o.slabs.lastOrNull { it.contains(qtyBase) }
+
     /** `divHalfUp(gross x bp, 10000)` without overflow: the whole multiples of 10,000 of the gross are exact, only the remainder is rounded. */
     private fun pctOf(gross: Long, bp: Int): Long {
         val whole = gross / 10_000L; val rest = gross % 10_000L
@@ -178,11 +194,11 @@ object Promotions {
             if (value < 0L || (value == 0L && !allowZero)) null else PromoApplied(i, o.offerId, o.offerVersionId, kind, line.skuId, qty, value, q)
         return when (o.type) {
             PromoType.PCT_DISCOUNT -> {
-                val bp = if (o.slabs.isNotEmpty()) o.slabs.lastOrNull { q >= it.fromQtyBase }?.bp else o.discountBp
+                val bp = if (o.slabs.isNotEmpty()) tierFor(o, q)?.bp else o.discountBp
                 if (bp == null) null else row(DiscountKind.OFFER, q, minOf(pctOf(line.grossMtk, bp), line.grossMtk))
             }
             PromoType.AMOUNT_PER_UNIT -> {
-                val per = if (o.slabs.isNotEmpty()) o.slabs.lastOrNull { q >= it.fromQtyBase }?.mtkPerUnit else o.discountMtkPerUnit
+                val per = if (o.slabs.isNotEmpty()) tierFor(o, q)?.mtkPerUnit else o.discountMtkPerUnit
                 // cap BEFORE multiplying: per > gross / q means q x per > gross
                 if (per == null) null else row(DiscountKind.OFFER, q, if (per > line.grossMtk / q) line.grossMtk else q * per)
             }
@@ -190,7 +206,8 @@ object Promotions {
                 if (o.rewardSkuId != null && o.rewardSkuId != line.skuId) return null // cross-SKU: out of v1
                 val times = q / o.thresholdQtyBase!!
                 if (times < 1) return null
-                val reward = o.rewardQtyBase!!
+                // tiers: the quantity tier of the whole line picks the free units per block of `thresholdQtyBase` (D-PROMO-SLAB-01); no tier, no free goods
+                val reward = if (o.slabs.isNotEmpty()) (tierFor(o, q)?.rewardQtyBase ?: return null) else o.rewardQtyBase!!
                 // never more free than bought (a bound against a bad offer; publish also bounds the reward), cap before multiplying
                 val free = if (reward > q / times) q else times * reward
                 // a zero-priced SKU still gives its free units, valued 0 (lead ruling S1-R1)

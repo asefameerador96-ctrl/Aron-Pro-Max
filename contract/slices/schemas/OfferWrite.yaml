@@ -78,6 +78,16 @@ OfferWrite:
       - 'null'
       minimum: 1
       description: Free quantity in base units of the reward SKU.
+    tiers:
+      type:
+      - array
+      - 'null'
+      maxItems: 20
+      description: 'Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after
+        the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat
+        discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null).'
+      items:
+        $ref: '#/components/schemas/OfferTier'
     qualifying:
       type: array
       maxItems: 100
