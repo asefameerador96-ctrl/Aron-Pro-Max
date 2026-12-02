@@ -410,7 +410,8 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     valid_from: o.valid_from,
     valid_to: o.valid_to,
     percent: o.discount_bp == null ? "" : bpText(o.discount_bp),
-    perUnit: o.discount_mtk_per_unit == null ? "" : mtkText(q ? perBaseToPerField(o.discount_mtk_per_unit, q.packFactor) : o.discount_mtk_per_unit),
+    // Entire Memo: the stored amount is the WHOLE amount off the memo, never per unit, so it is shown as is (no pack scaling)
+    perUnit: o.discount_mtk_per_unit == null ? "" : mtkText(q && o.level !== "memo" ? perBaseToPerField(o.discount_mtk_per_unit, q.packFactor) : o.discount_mtk_per_unit),
     threshold: th.text,
     rewardSku: seed.rewardSku,
     crossSku: o.cross_sku === true,
@@ -430,7 +431,7 @@ export function reunit(next: OfferForm, prev: OfferForm, before: FormUnits, afte
   const out: OfferForm = { ...next, inBase: { ...next.inBase } };
   const same = (a: UnitCtx | null, b: UnitCtx | null) => a?.packFactor === b?.packFactor && a?.fieldUnit === b?.fieldUnit && a?.baseUnit === b?.baseUnit;
   if (!same(before.qualifying, after.qualifying)) {
-    if (prev.perUnit.trim()) {
+    if (prev.perUnit.trim() && next.level !== "memo" && prev.level !== "memo") { // a memo amount is a whole amount: a pack-size change never rescales it
       const perBase = before.qualifying ? perFieldTakaToPerBase(prev.perUnit, before.qualifying.packFactor) : takaToMtk(prev.perUnit);
       out.perUnit = perBase !== null ? mtkText(after.qualifying ? perBaseToPerField(perBase, after.qualifying.packFactor) : perBase) : ""; // invalid in the old unit: cleared for re-entry, never reinterpreted
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveUnits, diffPatch, emptyForm, formFromOffer, ruleOf, serverErrorKey, validateForm, type Offer, type OfferForm, type OfferSkuUnit } from "@/lib/admin/offers";
+import { deriveUnits, diffPatch, emptyForm, formFromOffer, reunit, ruleOf, serverErrorKey, validateForm, type Offer, type OfferForm, type OfferSkuUnit } from "@/lib/admin/offers";
 import { memoCondition, valueText } from "@/lib/admin/offers-view";
 
 // Entire Memo (contract 1.36.0, D-PROMO-MECH-01): a memo-level offer is a percent or an amount off the whole memo once a memo quantity and/or value is met.
@@ -68,6 +68,26 @@ describe("Entire Memo in the form", () => {
     // moving to a line-level offer drops the memo value
     const line = check({ ...f, level: "line", reason: "Owner asked for this change" });
     expect(diffPatch(ruleOf(o), line.body!, "11111111-1111-4111-8111-111111111111")).toMatchObject({ level: "line", min_memo_value_mtk: null });
+  });
+});
+
+describe("Entire Memo amount round trip with a known pack", () => {
+  const amountMemo = () => stored({ offer_type: "amount_per_unit", discount_bp: null, discount_mtk_per_unit: 50_000, min_memo_value_mtk: 1_000_000, qualifying: [{ product_level: "sku", product_id: 2 }], sku_units: [P20] });
+  it("opens with the whole amount (Tk 50), not multiplied by the pack, and a title-only edit sends no amount", () => {
+    const o = amountMemo();
+    const f = formFromOffer(o, unitOf);
+    expect(f.perUnit).toBe("50");
+    const r = check({ ...f, title_en: "New title", reason: "Owner asked for this change" });
+    expect(r.errors).toEqual([]);
+    expect(r.body!.discount_mtk_per_unit).toBe(50_000);
+    expect(diffPatch(ruleOf(o), r.body!, "11111111-1111-4111-8111-111111111111")).toEqual(expect.not.objectContaining({ discount_mtk_per_unit: expect.anything() }));
+  });
+  it("a pack-size change of the qualifying list never rescales a memo amount", () => {
+    const f = memo({ offer_type: "amount_per_unit", perUnit: "50", percent: "" });
+    const before = deriveUnits(f, unitOf);
+    const g = { ...f, qualifying: [{ product_level: "sku" as const, product_id: 2 }] };
+    const out = reunit(g, f, before, deriveUnits(g, unitOf));
+    expect(out.perUnit).toBe("50");
   });
 });
 
