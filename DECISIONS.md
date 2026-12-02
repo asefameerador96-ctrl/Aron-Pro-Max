@@ -2320,3 +2320,16 @@ The sponsor said "hold it": keep the zone-redundant dev resources (about USD 15.
 - **D-OWNER-UAT-01** (2026-11-30, owner): UAT and the pilot start within seven days (target 2026-12-07). Token use must drop: it keeps hitting the weekly limit. Lead's handling: the build is cut to what UAT needs (final Azure pilot environment, the three apps, target and KPI portal, promotions on the memo in a first version); the Apsis history load and fleet-size go-live come after the pilot starts; lanes on Sonnet, an independent review only for money, sync, security, infra and migrations, no two-hourly check, short reports.
 - **D-OWNER-GAPS-01 (owner, 2026-12-02):** from the laptop session's gap list against the Apsis dump structure: build ALL the gaps (Web Entry in dashboards and reports, the missing and partial reports, the dump loader, cutover tooling, the remaining promotion mechanics, and the rest of the list). Order proposed by the lead and accepted: Web Entry first, then reports, then the loader. Reports wait for the report specs to reach GitHub (the laptop's GitHub sign-in must be fixed by the owner).
 - **D-OWNER-DUES-POINTS-01 (owner, 2026-12-02):** open dues and Astha point balances are NOT migrated: they stay blank / zero at launch, because the cycle count starts from zero again. No vendor request for them.
+
+## D-OWNER-FOLLOW-APSIS-01 (owner, 2026-12-03)
+
+Owner: "don't wait for my validation, try to follow Apsis because we are trying to replicate the system as close as possible", with the system held to an enterprise bar (never miscalculates, real use by a large business).
+
+- Where the vendor rule is known (`docs/reference/apsis-calculation-logic-2026-12.md`, `apsis-system-rules-2026-12.md`) and ours differs, ours changes to the vendor rule without asking. This settles the open rulings in section B of `docs/status/vendor-logic-reconcile-2026-12-03.md` in the vendor's favour, including BSR/CPR definitions, manual/BR/Institutional routes left out of CPR and BSR, net value figures, offer stacking order and free-quantity unit, gift redemption limit and cash-back gift, Outlet Approval roles, Final Submit and auto-submit timing.
+- Kept where a later owner directive or a hard constraint says otherwise: rule 17 (no MDM, Developer options block), server-side scope, idempotent sync, offline-first, integer milli-taka, secrets and personal data rules. Where following the vendor would break one of these, the constraint wins and the difference is logged.
+- Where the vendor rule is not stated, the smallest correct version is built and the question logged (CLAUDE.md "How to work" 3).
+- Money-affecting changes still get a T1 review before they land.
+
+## D-OWNER-CONFIG-PORTALS-01 (owner, 2026-12-03)
+
+Owner: target configuration and approval, campaign and promotion configuration, and KPI configuration must be done from the portal GUI only; no campaign or target setting may need code. Built as data-driven, versioned, approved definitions; existing behaviour stays the default until a user configures otherwise.
