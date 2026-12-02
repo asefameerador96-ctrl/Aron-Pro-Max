@@ -23,6 +23,10 @@ export interface WebReport {
   roles?: RoleList;
   /** One-day report (a single `date`) rather than a from/to range. */
   singleDate?: boolean;
+  /** Reports of one vendor workbook share a family: the page shows tabs for every sheet (SR Efficiency, AIR). */
+  family?: string;
+  /** false = reachable by link and tab only, not a menu entry of its own (the other sheets of a family). Default true. */
+  menu?: boolean;
   /** The report offers a print view (DS-RRS, F-WEB-053). */
   print?: boolean;
   /** Default grouping when the report supports it. */
@@ -74,6 +78,20 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
+  // lane reports-sr (D-REPORTS-SRAIR-01): the vendor SR Efficiency (AIR) workbook, one page per sheet, tabs between them; only the Summary is a menu entry
+  { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, family: "sr-air" },
+  { row: "R-04-02", slug: "sr-air-top-division", key: "sr-air-top-division", titleKey: "report.sr_air.top_division", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-03", slug: "sr-air-top-territory", key: "sr-air-top-territory", titleKey: "report.sr_air.top_territory", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-04", slug: "sr-air-top-zone", key: "sr-air-top-zone", titleKey: "report.sr_air.top_zone", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-05", slug: "sr-air-top-sr", key: "sr-air-top-sr", titleKey: "report.sr_air.top_sr", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-06", slug: "sr-air-raw", key: "sr-air-raw", titleKey: "report.sr_air.raw", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-07", slug: "sr-air-first-call", key: "sr-air-first-call", titleKey: "report.sr_air.first_call", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-08", slug: "sr-air-memo-one-sku", key: "sr-air-memo-one-sku", titleKey: "report.sr_air.memo_one_sku", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-09", slug: "sr-air-memo-two-sku", key: "sr-air-memo-two-sku", titleKey: "report.sr_air.memo_two_sku", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-10", slug: "sr-air-memo-no-blm", key: "sr-air-memo-no-blm", titleKey: "report.sr_air.memo_no_blm", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-11", slug: "sr-air-memo-no-internet", key: "sr-air-memo-no-internet", titleKey: "report.sr_air.memo_no_internet", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-12", slug: "sr-air-short-calls", key: "sr-air-short-calls", titleKey: "report.sr_air.short_calls", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
 ];
 
 export function reportBySlug(slug: string): WebReport | undefined {

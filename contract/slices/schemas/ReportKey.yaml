@@ -47,3 +47,16 @@ ReportKey:
   - sku-list
   - tso-visit-log
   - posm-survey
+  - sr-air-summary
+  - sr-air-top-division
+  - sr-air-top-territory
+  - sr-air-top-zone
+  - sr-air-top-sr
+  - sr-air-raw
+  - sr-air-first-call
+  - sr-air-memo-one-sku
+  - sr-air-memo-two-sku
+  - sr-air-memo-no-blm
+  - sr-air-memo-no-internet
+  - sr-air-short-calls
+  - sr-air-outside-geo

@@ -163,6 +163,20 @@ enum class ReportKey(val wire: String) {
     // contract 1.10.0, lead ruling R-F-12 (TSO manual build)
     @SerialName("tso-visit-log") TSO_VISIT_LOG("tso-visit-log"),
     @SerialName("posm-survey") POSM_SURVEY("posm-survey"),
+    // contract 1.43.0, lane reports-sr: the vendor SR Efficiency (AIR) workbook, one key per sheet
+    @SerialName("sr-air-summary") SR_AIR_SUMMARY("sr-air-summary"),
+    @SerialName("sr-air-top-division") SR_AIR_TOP_DIVISION("sr-air-top-division"),
+    @SerialName("sr-air-top-territory") SR_AIR_TOP_TERRITORY("sr-air-top-territory"),
+    @SerialName("sr-air-top-zone") SR_AIR_TOP_ZONE("sr-air-top-zone"),
+    @SerialName("sr-air-top-sr") SR_AIR_TOP_SR("sr-air-top-sr"),
+    @SerialName("sr-air-raw") SR_AIR_RAW("sr-air-raw"),
+    @SerialName("sr-air-first-call") SR_AIR_FIRST_CALL("sr-air-first-call"),
+    @SerialName("sr-air-memo-one-sku") SR_AIR_MEMO_ONE_SKU("sr-air-memo-one-sku"),
+    @SerialName("sr-air-memo-two-sku") SR_AIR_MEMO_TWO_SKU("sr-air-memo-two-sku"),
+    @SerialName("sr-air-memo-no-blm") SR_AIR_MEMO_NO_BLM("sr-air-memo-no-blm"),
+    @SerialName("sr-air-memo-no-internet") SR_AIR_MEMO_NO_INTERNET("sr-air-memo-no-internet"),
+    @SerialName("sr-air-short-calls") SR_AIR_SHORT_CALLS("sr-air-short-calls"),
+    @SerialName("sr-air-outside-geo") SR_AIR_OUTSIDE_GEO("sr-air-outside-geo"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

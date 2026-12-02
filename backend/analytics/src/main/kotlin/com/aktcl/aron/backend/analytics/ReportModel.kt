@@ -71,6 +71,8 @@ data class ReportQuery(
     val active_status: String = "all",
     val sub_channels: List<Long> = emptyList(),
     val field_force_type: String = "all",
+    /** Contract 1.43.0: all | done | not_done (the Final Submit status filter of `final-submit-log`). */
+    val submit_status: String = "all",
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,

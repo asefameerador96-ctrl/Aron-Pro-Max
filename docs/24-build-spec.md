@@ -1353,6 +1353,19 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sku-list` | Browse SKU list export with the price types the role may see (three decimals) |
 | `tso-visit-log` | TSO visit plans (contract 1.10.0, lead ruling R-F-12): plan date, TSO, zone, route, outlet, status, completed at, both answers by key, delegate task, the task and its status |
 | `posm-survey` | The answers of the POSM survey and the other surveys (contract 1.16.0, SRM-B-08): date, zone, route, outlet, SR, survey kind, question, answer, photo taken (a flag; the media id is never in the report); read from the reuse view `dw.v_survey_response` |
+| `sr-air-summary` | SR Efficiency (vendor AIR report, contract 1.43.0, docs/reports/04), sheet Summary: SR and call counts, the five indicator percentages, AIR % and grade |
+| `sr-air-top-division` | SR Efficiency, sheet Top Division: wing, division, AIR %, best (lowest) first |
+| `sr-air-top-territory` | SR Efficiency, sheet Top Territory: wing, division, territory, AIR % |
+| `sr-air-top-zone` | SR Efficiency, sheet Top Zone: wing, division, territory, zone, AIR % |
+| `sr-air-top-sr` | SR Efficiency, sheet Top SR: wing, division, territory, zone, SR, AIR % (one row per SR and zone worked) |
+| `sr-air-raw` | SR Efficiency, sheet Raw Data: one row per route, SR and working day with the call and memo behaviour measures |
+| `sr-air-first-call` | SR Efficiency exception sheet: Raw Data rows with the first call after 10:00 AM |
+| `sr-air-memo-one-sku` | SR Efficiency exception sheet: Raw Data rows with memos of exactly one cigarette SKU |
+| `sr-air-memo-two-sku` | SR Efficiency exception sheet: Raw Data rows with memos of exactly two cigarette SKUs (not in AIR) |
+| `sr-air-memo-no-blm` | SR Efficiency exception sheet: Raw Data rows with memos that have no bidi, lighter or match item |
+| `sr-air-memo-no-internet` | SR Efficiency exception sheet: Raw Data rows with memos captured offline (not in AIR) |
+| `sr-air-short-calls` | SR Efficiency exception sheet: Raw Data rows with an average call under 3 minutes |
+| `sr-air-outside-geo` | SR Efficiency exception sheet: Raw Data rows with more than 10 calls outside the geo-fence |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 
