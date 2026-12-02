@@ -681,3 +681,8 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Round 5 (run wf_eec17e2e-783) holds contract 1.41.0-1.45.0 and V0233-V0249: reports-sales, reports-geo, reports-sr, reports-master, apsis-loader. Next free after it: contract 1.46.0, migration V0250.
 - Not yet merged: `lane/apsis-structure` 1c06eece9 (calculation logic and system rules decode); goes into train 155.
 - Vendor-logic check done (read-only): `docs/status/vendor-logic-reconcile-2026-12-03.md`. 37 fix now, 57 owner rulings, 50 in round 5, 6 fixed, 80 keep, 113 vendor unknown, 4 decode wrong. Fix round starts after round 5 lands (token budget).
+
+## 2026-12-03 — owner asks tied to the final Azure move
+
+- Owner wants the move run overnight and nothing lost. This session has no Azure sign-in and no laptop attached; the owner must sign in (MFA) on the laptop once, then `tools/final-move.ps1` runs unattended. Old account: nothing deleted, nothing changed.
+- REMIND THE OWNER when the move is done: the rules Apsis documents do not state (Magic Box / Multi Buy / Qps / Pack Redemption thresholds; KPI payout and loyalty point earning formulas; wing/division target split formula; net-of-discount value figures switch). See `docs/status/config-portals-audit-2026-12-03.md`, Deferred.
