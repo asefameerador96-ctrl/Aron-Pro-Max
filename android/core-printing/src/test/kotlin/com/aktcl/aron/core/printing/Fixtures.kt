@@ -20,8 +20,8 @@ object Fixtures {
 
     val fonts: PrintFonts by lazy { PrintFonts(TestFonts.regularBytes, TestFonts.boldBytes) }
 
-    fun renderer(labels: PrintLabels = bnLabels, bundle: List<BundleTemplate> = emptyList()) =
-        PaperRenderer(fonts, TemplateSet(bundle, labels), labels)
+    fun renderer(labels: PrintLabels = bnLabels, bundle: List<BundleTemplate> = emptyList(), parallel: () -> Boolean = { false }) =
+        PaperRenderer(fonts, TemplateSet(bundle, labels), labels, parallelTest = parallel)
 
     val seededSale get() = PrintSamples.seededSale
     val fortyLines get() = PrintSamples.fortyLines

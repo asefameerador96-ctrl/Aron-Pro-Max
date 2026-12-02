@@ -89,6 +89,8 @@ object HomeScreenTags {
     const val TITLE = "hm_title"
     const val SUBTITLE = "hm_subtitle"
     const val BANNER = "hm_banner"
+    /** The parallel-run briefing card (D-152). */
+    const val PARALLEL = "hm_parallel"
     const val HEALTH = "hm_health"
     const val SETTINGS = "hm_settings"
     const val HERO = "hm_hero"
@@ -217,6 +219,8 @@ fun HomeContent(
     onHero: (() -> Unit)? = null,
     /** STD achievement of the card; null while the targets lane has no data (the card shows "—", never a made-up figure). */
     std: HomeStd? = null,
+    /** The parallel-run briefing card ([parallelRunNoticeText]); null (the default) shows nothing, so Home is unchanged while the mode is off. */
+    parallelNotice: String? = null,
 ) {
     val kind = routeKindLabel ?: routeKindLabel(header.routeKind)
     val compact = LocalConfiguration.current.screenHeightDp < COMPACT_WINDOW_HEIGHT_DP
@@ -246,6 +250,7 @@ fun HomeContent(
                 is BundleFreshness.Expired -> HomeBanner(stringResource(R.string.hm_banner_expired, localizedNumber(freshness.ageDays.toLong())), BannerKind.Warning, Modifier.testTag(HomeScreenTags.BANNER))
                 BundleFreshness.Missing -> HomeBanner(stringResource(R.string.hm_banner_missing), BannerKind.Warning, Modifier.testTag(HomeScreenTags.BANNER))
             }
+            parallelNotice?.let { HomeBanner(it, BannerKind.Warning, Modifier.testTag(HomeScreenTags.PARALLEL)) }
             if (noRoute) HomeBanner(stringResource(R.string.hm_no_route), BannerKind.Info)
             banner?.let { HomeBanner(it, BannerKind.Info) }
             if (offline) HomeBanner(stringResource(R.string.hm_banner_offline), BannerKind.Offline)

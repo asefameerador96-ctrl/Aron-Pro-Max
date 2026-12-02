@@ -474,6 +474,7 @@ fun SrApp(
                 routeKindLabel = routeKindText(data.route?.visitKind),
                 reauthRequired = user.reauthRequired, updateRequired = user.updateRequired,
                 noRoute = data.route == null && data.freshness !is BundleFreshness.Missing,
+                parallelNotice = com.aktcl.aron.feature.home.parallelRunNoticeText(day.parallelMode.collectAsState().value),
             )
         }
         SrScreen.ATTENDANCE -> SrFrame(stringResource(HomeR.string.hm_tile_attendance), goBack, sync, openSync, icon = CoreR.drawable.aron_art_attendance) {

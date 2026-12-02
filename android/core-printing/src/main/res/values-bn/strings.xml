@@ -43,6 +43,8 @@
     <string name="print_due_before">আগের বাকি</string>
     <string name="print_collected">আদায়</string>
     <string name="print_due_after">অবশিষ্ট বাকি</string>
+    <string name="print_parallel_test">পরীক্ষামূলক - এটি রসিদ নয়</string>
+    <string name="print_parallel_test_en">TEST PRINT - NOT A RECEIPT</string>
     <string name="print_signature">স্বাক্ষর</string>
     <!-- Printer state, pairing and the sale print dialogs (F-SR-013, F-SR-028, F-SR-073). -->
     <string name="printer_connected">প্রিন্টার কানেক্ট করা হয়েছে</string>
@@ -76,6 +78,7 @@
     <string name="ui_print_why_paper_out">প্রিন্টারে কাগজ নেই। কাগজের রোল বদলে আবার চেষ্টা করুন।</string>
     <string name="ui_print_why_internal">অ্যাপ কাগজটি তৈরি করতে পারেনি। সেটিং → প্রিন্টার পরীক্ষা → রিপোর্ট শেয়ার করুন।</string>
     <string name="ui_print_limit_reached">আর পুনঃমুদ্রণ করা যাবে না (সীমা শেষ)</string>
+    <string name="ui_print_parallel_capture_only">সমান্তরাল পরীক্ষা চলছে, তাই এই ফোন থেকে কিছু ছাপা হবে না। দোকানদার অন্য অ্যাপের মেমোটি রাখবেন।</string>
     <string name="ui_print_too_long">এই কাগজটি প্রিন্টের জন্য অনেক লম্বা</string>
     <string name="ui_sale_save_failed">বিক্রয় জমা করা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="ui_print_saving">জমা হচ্ছে…</string>

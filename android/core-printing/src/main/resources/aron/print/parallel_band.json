@@ -1,0 +1,5 @@
+{ "schema": 1, "size": 22, "digits": "latin", "blocks": [
+  { "type": "text", "value": "{@print_parallel_test}", "align": "center", "bold": true, "size": 26 },
+  { "type": "text", "value": "{@print_parallel_test_en}", "align": "center", "bold": true, "size": 20 },
+  { "type": "rule", "style": "solid" }
+] }

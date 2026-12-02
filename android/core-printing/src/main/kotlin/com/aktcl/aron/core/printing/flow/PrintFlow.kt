@@ -100,6 +100,8 @@ sealed interface PrintAttempt {
     data object LimitReached : PrintAttempt
     /** The document is too long to print (a runaway template); treated like a failure. */
     data object TooLong : PrintAttempt
+    /** Parallel-run mode `capture_only` (D-152): nothing customer-facing prints from this phone. Nothing was sent to the printer and nothing is recorded; the memo is saved as usual. */
+    data object ParallelCaptureOnly : PrintAttempt
 }
 
 /**
@@ -148,13 +150,19 @@ class MemoPrinting(
     private val nowMs: () -> Long,
     private val reprintMax: () -> Int = { 5 },
     private val confirmAfterPrint: () -> Boolean = { true },
+    /** `cfg.flag.parallel_run_mode` as last delivered (D-152). `off` changes nothing; `capture_only` stops the memo print. */
+    private val parallelMode: () -> com.aktcl.aron.core.common.ParallelRunMode = { com.aktcl.aron.core.common.ParallelRunMode.OFF },
     private val renderContext: kotlin.coroutines.CoroutineContext = Dispatchers.Default,
 ) {
     /** Jobs this process started and has not finished: [recover] leaves them alone (a dialog may still be open). */
     private val inFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** True while the parallel-run mode is `capture_only`: the memo is saved but never printed, so the screens skip the print question. */
+    val memoPrintStopped: Boolean get() = parallelMode() == com.aktcl.aron.core.common.ParallelRunMode.CAPTURE_ONLY
+
     /** Prints [memo] (the stored memo, [memoClientUuid]) as the original or as the next reprint. */
     suspend fun printMemo(memoClientUuid: String, memo: MemoPrint): PrintAttempt = guarded {
+        if (memoPrintStopped) return@guarded PrintAttempt.ParallelCaptureOnly
         val history = historyOf(memoClientUuid)
         if (!ReprintPolicy.allowed(history, reprintMax())) return@guarded PrintAttempt.LimitReached
         val reprintNo = ReprintPolicy.nextReprintNo(history)

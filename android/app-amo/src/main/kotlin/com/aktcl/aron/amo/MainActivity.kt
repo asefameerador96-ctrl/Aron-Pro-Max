@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
                                 reach = reach, screens = gatedScreensMap, gateLocked = if (gateNow != null && gateNow != com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN) gatedScreens else emptySet(), targets = targets, targetsStatus = targetsStatus,
                                 updateAvailable = updateState is com.aktcl.aron.core.system.update.UpdateState.Available,
                                 // tso-manual X4a (R-W-11, A3 ask 1): the routes closed by the zone's Final Submit; empty while all are open
-                                banners = amoDayLockBanners(day) + amoRolloverBanners(day),
+                                banners = amoParallelRunBanners(day) + amoDayLockBanners(day) + amoRolloverBanners(day),
                             ) }
                             }
                             }
