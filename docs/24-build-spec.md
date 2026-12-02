@@ -1377,6 +1377,16 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sr-air-outside-geo` | SR Efficiency exception sheet: Raw Data rows with more than 10 calls outside the geo-fence |
 | `download-upload-log` | Download and Upload Log (vendor report, contract 1.43.0, docs/reports/05): one row per route for a date with the morning download and the evening upload (Bikroy Joma or Web Entry): first and last time, count, source |
 | `final-submit-zone-log` | Final Submit Log (vendor report, contract 1.43.0, docs/reports/06): one row per active zone for a date with Done or Not Done, last and first Final Submit time, count and submit type |
+| `promotion` | Promotion (contract 1.44.0, docs/reports/09): one row per date, route, promotion and discount type: Wing to Zone codes and names, Brand (the promotion name), Discount_Type (Absolute Cash, Gift, Product Discount), Volume (free items, base units), Value (taka given back, milli-taka), Category; BRAND reads its own brands only |
+| `product-guide` | Product Master sheet Guide (contract 1.44.0, docs/reports/00): the five levels and the priced and in-tree SKU counts |
+| `product-master` | Product Master sheet Product Master: one row per SKU with its five levels, the five price types in force on the end date, the distributor gap, the in-tree flag, sort, image key and data-issue flags |
+| `product-categories` | Product Master sheet Categories: segments, brands, variants, SKUs and SKUs in tree per category |
+| `product-segments` | Product Master sheet Segments: brands, variants and SKUs per segment; the placeholder flag |
+| `product-brands` | Product Master sheet Brands: variants, SKUs and priced SKUs per brand |
+| `product-variants` | Product Master sheet Variants: SKUs and SKUs in tree per variant; same name as brand |
+| `product-tree` | Product Master sheet Product Tree: every node and SKU with parent, children and path |
+| `product-price-types` | Product Master sheet Price Types: SKUs above zero, at zero and equal to the outlet price per price type |
+| `product-data-issues` | Product Master sheet Data Issues: the master-data problems found in the data (no outlet price, negative distributor gap, missing price types, duplicate short names, inactive levels, placeholder levels) |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

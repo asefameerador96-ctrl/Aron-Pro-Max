@@ -45,3 +45,14 @@ PromotionRow:
       minimum: 1
     figures:
       $ref: '#/components/schemas/PromotionFigures'
+    discount_type:
+      type:
+      - string
+      - 'null'
+      enum:
+      - Absolute Cash
+      - Gift
+      - Product Discount
+      - null
+      description: Set when group_by is discount_type (1.44.0), null otherwise. Card (the Magic Box prize) has no
+        mechanic in this build.

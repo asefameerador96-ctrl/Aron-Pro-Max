@@ -91,3 +91,22 @@ None. The document embeds screenshots; they were not extracted.
 ## Open questions
 
 - Route map "Distance Covered": is the unit metres or kilometres, and is it measured along the SR's GPS track or between calls. (Our field is in metres; the source leaves the unit open.)
+
+### Card-by-card check against the code (lane reports-master, 2026-12-02; nothing was built from it)
+
+Read from `NationalDashboard.kt`, `NationalMaps.kt` and `DashboardSummaries.kt`. Cards not listed agree with the definition above. Formulas were read, not run against data.
+
+| Card | Where our definition differs from the spec above |
+|---|---|
+| Live CPR | With a **product filter** the code narrows Successful Calls to the outlets that sold one of the filtered products (the denominator, Target Outlet, stays unfiltered), so CPR % falls when a brand is picked. The spec says the product filter changes the product-based cards only. Without a product filter the card agrees (target outlets of the scheduled normal SR routes; distinct outlets with an active memo). |
+| By Channel Successful Call | The share is channel / (all channels **plus outlets with no channel or a channel outside the six**), and those outlets are returned as a separate `other` count. The spec: share = channel / sum of the six channels, no Other group. The two agree only when every outlet has a channel. |
+| By Channel STD | Same denominator difference (quantity of outlets with no channel is in the total the shares divide by). Cigarette only and not limited to scheduled routes, as the spec says, so the six channels add up to the Sales (Cigarette) card only when no outlet lacks a channel. |
+| Breakdown - STD / Memo | A **By Memo** view combined with a narrower product filter (a brand or variant filter on By Segment, a variant filter on By Brand) is refused with 400 `unsupported_combination`; the spec expects the count recounted at that level. STD shows one category per answer (the spec's own suggestion). |
+| Geo Fencing | Total Calls and Geo Validation count the completed calls of the **scheduled normal SR routes** (planned, not excused, not AMO, manual or dummy; D-TSO-MAN-09). The spec says "all completed calls today, zero calls included"; calls on unscheduled routes or by AMOs are not in our figure. |
+| FF Geo Location, route pop-up | The SR **contact** is always null (a personal column, shown only after the step-up read); the spec lists the contact. Miss % = 100 % minus geo-fencing %, as specified. |
+| Route details, outlet pop-up | The outlet **contact** is null for the same reason. Not-called, geo-validated and photo-validation states, the call time and the category-wise sales agree. |
+| Route details, Target vs Achievement | **Last Sale Position** is the *cluster name* of the outlet of the last active memo; the spec wants the place name of the last outlet. |
+
+Agreeing, by reading: Sales cards (total, daily target = monthly target / working days at the scope node with Fridays and holidays out, remaining, ring; the ring is exact A x W / T, which differs from "sales / rounded daily target" only in the third decimal of the target), Final Submit Status, Login Status (login and download and check-in), Submit Status, the FF Geo pin colours (red below 70, amber 70 to 90, green above 90, no call = green), the route CPR card, the Time card (first and last sale, total, average = total / successful calls, distance along the track in metres), the outlet details page (hit when the distance is within the outlet's radius; new, repeat and edited markers).
+
+Not checked here: the web side (Apply Filter, the house list showing each active house once, Lakh / Crore display), and every figure against data.

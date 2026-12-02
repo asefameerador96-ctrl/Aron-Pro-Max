@@ -71,3 +71,13 @@ ReportKey:
   - sr-air-outside-geo
   - download-upload-log
   - final-submit-zone-log
+  - promotion
+  - product-guide
+  - product-master
+  - product-categories
+  - product-segments
+  - product-brands
+  - product-variants
+  - product-tree
+  - product-price-types
+  - product-data-issues

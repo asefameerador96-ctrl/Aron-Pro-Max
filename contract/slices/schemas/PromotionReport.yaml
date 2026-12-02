@@ -24,6 +24,7 @@ PromotionReport:
       - offer
       - day
       - route
+      - discount_type
     node:
       $ref: '#/components/schemas/NodeRef'
     totals:

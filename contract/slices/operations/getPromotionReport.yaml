@@ -14,7 +14,8 @@ operation:
     node, and a `level`/`node_id` outside the caller''s reach is 403 `ERR_OUT_OF_SCOPE`. `from` and `to` are business
     dates (Asia/Dhaka), both default to today, and `to` is at most 92 days after
 
-    `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping
+    `from`. `group_by` is `offer` (default), `day`, `route` or (1.44.0) `discount_type`; the optional `category`
+    (1.44.0) keeps the rows whose bought line is of that category; a group row sets the key members of its grouping
     and leaves the others null. `offer_id` narrows to one offer, and (1.31.0) narrows `flag_counts` to the effective
     memos that carry that offer (a memo flagged because NO offer was applied carries none, so `promo_not_applied`
     and `promo_incomplete` read 0 for one offer). Money is integer
@@ -58,6 +59,19 @@ operation:
       - offer
       - day
       - route
+      - discount_type
+  - name: category
+    in: query
+    required: false
+    description: Only the rows whose bought line is of this category (1.44.0); the discount type and the category
+      are those of docs/reports/09-promotion.md.
+    schema:
+      type: string
+      enum:
+      - cigarette
+      - bidi
+      - lighter
+      - match
   - name: offer_id
     in: query
     required: false

@@ -327,5 +327,6 @@ object ReportHandlers {
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
         StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
         GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
-    ) + SrAirReports.all + LogReports.all // contract 1.43.0: the vendor SR Efficiency (AIR) report, one key per workbook sheet (docs/reports/04)
+        PromotionSpecReport, AsthaOutletReport, // lane reports-master (docs/reports/09, 08)
+    ) + SrAirReports.all + LogReports.all + PRODUCT_MASTER_REPORTS // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
 }

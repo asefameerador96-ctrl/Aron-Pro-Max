@@ -94,3 +94,9 @@ The Guide sheet has a title row naming the capture date and the capturing login;
 
 - What C&C, Reporting and NTO prices are used for (the workbook's own Price Types sheet calls its reading a guess).
 - Base of "Distributor Gap %".
+
+### Update (lane reports-master, 2026-12-02, contract 1.44.0)
+
+**Built:** nine reports, one per sheet (the engine is one sheet per report): `product-guide`, `product-master`, `product-categories`, `product-segments`, `product-brands`, `product-variants`, `product-tree`, `product-price-types`, `product-data-issues` (`ReportHandlersF.kt`). All five price types are read from the effective-dated price versions in force on the end date of the period; the other prices and the gap are personal-class columns. The Data Issues sheet is computed from the data (no outlet price, distributor above outlet, missing price types, duplicate short names, active SKU under an inactive level, placeholder segment and variant). Not for BRAND.
+
+**Still missing:** a single workbook with all nine sheets in one file (each sheet downloads on its own); the vendor's Guide sheet text; `Distributor Gap %` uses the outlet price as its base (the spec does not state it); a trailing `Price per (base units)` column tells what quantity the prices are for.

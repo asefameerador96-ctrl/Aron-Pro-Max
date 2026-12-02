@@ -61,6 +61,12 @@ describe("every report page's figures equal the seeded day's control totals", ()
       expect(b.ok).toBe(true);
       if (!a.ok || !b.ok) return;
       const ct = controlTotals(routesInScope(tso.scope.nodes));
+      if (rep.key.startsWith("product-")) {
+        // the product master sheets are master data: the same rows for every scope (lane reports-master)
+        expect(a.data.total_rows).toBeGreaterThan(0);
+        expect(b.data.total_rows).toBe(a.data.total_rows);
+        return;
+      }
       if (OWN_ROWS.includes(rep.key)) {
         if (rep.key !== "sku-list") expect(a.data.total_rows).toBeGreaterThan(0);
         if (rep.key !== "sku-list") expect(b.data.rows).toEqual([]);

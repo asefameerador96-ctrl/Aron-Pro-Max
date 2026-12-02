@@ -51,6 +51,10 @@ export type LocationLevel = NonNullable<Schemas["ReportQuery"]["location"]>;
 
 /** Roles of the geo and call reports: the report roles without BRAND (see the entries below). */
 const GEO_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT" && r !== "BRAND");
+/** Roles that may open report pages at all (the server's own ACL narrows further). */
+export const REPORT_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT"); // the server answers SUPPORT 403 on every report (AZ-2)
+/** The reports that are not product-by-brand reads: a BRAND user is refused by the server (docs/34 s1), so its menu does not show them either. */
+const NO_BRAND: RoleList = REPORT_ROLES.filter((r) => r !== "BRAND");
 
 const RANGE = ["period", "geo"] as const satisfies readonly FilterId[];
 const DAY = ["period", "geo"] as const satisfies readonly FilterId[];
@@ -113,14 +117,24 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "R-04-11", slug: "sr-air-memo-no-internet", key: "sr-air-memo-no-internet", titleKey: "report.sr_air.memo_no_internet", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
   { row: "R-04-12", slug: "sr-air-short-calls", key: "sr-air-short-calls", titleKey: "report.sr_air.short_calls", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
   { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
+  { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", area: "sales", filters: [...RANGE, "category"], roles: REPORT_ROLES },
+  { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", area: "outlet", filters: RANGE, roles: NO_BRAND },
+  { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },
+  { row: "GAP-00-3", slug: "product-categories", key: "product-categories", titleKey: "report.product_categories", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-4", slug: "product-segments", key: "product-segments", titleKey: "report.product_segments", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-5", slug: "product-brands", key: "product-brands", titleKey: "report.product_brands", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-6", slug: "product-variants", key: "product-variants", titleKey: "report.product_variants", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-7", slug: "product-tree", key: "product-tree", titleKey: "report.product_tree", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-8", slug: "product-price-types", key: "product-price-types", titleKey: "report.product_price_types", area: "sales", filters: [], roles: NO_BRAND },
+  { row: "GAP-00-9", slug: "product-data-issues", key: "product-data-issues", titleKey: "report.product_data_issues", area: "sales", filters: [], roles: NO_BRAND },
 ];
 
 export function reportBySlug(slug: string): WebReport | undefined {
   return WEB_REPORTS.find((r) => r.slug === slug);
 }
 
-/** Roles that may open report pages at all (the server's own ACL narrows further). */
-export const REPORT_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT"); // the server answers SUPPORT 403 on every report (AZ-2)
 
 export function canSeeReport(r: WebReport, role: Role): boolean {
   return (r.roles ?? REPORT_ROLES).includes(role);
