@@ -182,7 +182,9 @@ function promotionsAnswer(x: DashCtx): boolean {
     : { type: level, id: nodeId };
   const zs = reach.filter((z) => home.type === "national" ? true : home.type === "wing" ? wingOfTerr(z.territory) === home.id : home.type === "division" ? TERRS.find((t) => t.id === z.territory)!.division === home.id : home.type === "territory" ? z.territory === home.id : z.id === home.id);
   if (level && level !== "national" && reach.filter(inNode).length === 0) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
-  const share = zs.reduce((s, z) => s + z.weight, 0) / TOTAL_W * (brandUser ? 0.4 : 1);
+  const category = q.get("category");
+  if (category && !["cigarette", "bidi", "lighter", "match"].includes(category)) return send(400, problem(400, "ERR_VALIDATION")), true;
+  const share = zs.reduce((s, z) => s + z.weight, 0) / TOTAL_W * (brandUser ? 0.4 : 1) * (category ? 0.5 : 1); // lane reports-master: a category keeps part of the rows
   const figs = (k: number, w = 1) => {
     const memos = Math.round(40 * k * w * share) + 1;
     const rows = memos * 2;
@@ -191,7 +193,9 @@ function promotionsAnswer(x: DashCtx): boolean {
   const offerFilter = q.get("offer_id") ? Number(q.get("offer_id")) : null;
   const offers = [{ id: 11, code: "PCT-5", en: "Five percent off", bn: "পাঁচ শতাংশ ছাড়" }, { id: 12, code: "BUY20GET2", en: "Buy 20 get 2", bn: "২০টি কিনলে ২টি ফ্রি" }, { id: 13, code: "PER-UNIT", en: "Tk 1 off per stick", bn: "প্রতি শলাকায় ১ টাকা ছাড়" }].filter((o) => offerFilter === null || o.id === offerFilter);
   const group = q.get("group_by") ?? "offer";
-  const all = group === "day"
+  const all = group === "discount_type"
+    ? ["Absolute Cash", "Gift", "Product Discount"].map((dt, i) => ({ offer_id: null, offer_code: null, offer_title_en: null, offer_title_bn: null, day: null, route_id: null, discount_type: dt, figures: figs(3 - i, 1) }))
+    : group === "day"
     ? Array.from({ length: span + 1 }, (_, i) => ({ offer_id: null, offer_code: null, offer_title_en: null, offer_title_bn: null, day: day(from, i), route_id: null, figures: figs(1 + (i % 3), offers.length / 3) }))
     : group === "route"
       ? zs.slice(0, 12).map((z, i) => ({ offer_id: null, offer_code: null, offer_title_en: null, offer_title_bn: null, day: null, route_id: z.id * 10 + 1, figures: figs(1 + (i % 4), 0.3 * offers.length) }))

@@ -234,6 +234,27 @@ class PromotionReportApiTest {
         assertEquals(listOf(offer2), c.report("superadmin1001", "&offer_id=$offer2").items().map { it["offer_id"]!!.jsonPrimitive.content.toLong() })
     }
 
+    /** Contract 1.44.0 (lane reports-master): the discount-type grouping and the category filter read the definition shared with the `promotion` report (PromotionSpecSql). */
+    @Test
+    fun theDiscountTypeGroupingAndTheCategoryFilterCountEveryRowOnceInOneCategory() = testApplication {
+        application { aronApi(world.wiring) }
+        val c = createClient {}
+        val byType = c.report("superadmin1001", "&group_by=discount_type").items().associateBy { it.str("discount_type") }
+        // offer 1 is a percent offer (cash), offer 2 gives free units of the same SKU (a gift): the totals split into exactly those two types
+        assertEquals(setOf("Absolute Cash", "Gift"), byType.keys)
+        assertEquals(15_300L, byType.getValue("Absolute Cash").fig("discount_value_mtk")); assertEquals(5L, byType.getValue("Absolute Cash").fig("applied_rows"))
+        assertEquals(4L, byType.getValue("Gift").fig("free_goods_qty_base")); assertEquals(500L, byType.getValue("Gift").fig("free_goods_value_mtk")); assertEquals(1L, byType.getValue("Gift").fig("applied_rows"))
+        // every row lies in exactly one category: the four category views add up to the unfiltered report, none is counted twice
+        val all = c.report("superadmin1001")
+        val parts = listOf("cigarette", "bidi", "lighter", "match").map { c.report("superadmin1001", "&category=$it") }
+        assertEquals(all.totalsOf("applied_rows"), parts.sumOf { it.totalsOf("applied_rows") })
+        assertEquals(all.totalsOf("discount_value_mtk"), parts.sumOf { it.totalsOf("discount_value_mtk") })
+        assertEquals(all.totalsOf("free_goods_qty_base"), parts.sumOf { it.totalsOf("free_goods_qty_base") })
+        assertEquals(HttpStatusCode.BadRequest, c.read(c.token("superadmin1001"), "/dashboards/promotions?from=$day&to=$day&category=cheese").status)
+        // a brand user keeps the brand cut under the shared definition: another brand's 300 mtk row is not in any figure
+        assertEquals(15_000L, c.report("qaprbrand1", "&group_by=discount_type").totalsOf("discount_value_mtk"))
+    }
+
     @Test
     fun theFlagCountsCountEffectiveMemosInScopeAndRange() = testApplication {
         application { aronApi(world.wiring) }

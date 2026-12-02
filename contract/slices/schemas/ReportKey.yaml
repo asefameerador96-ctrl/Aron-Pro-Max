@@ -47,3 +47,13 @@ ReportKey:
   - sku-list
   - tso-visit-log
   - posm-survey
+  - promotion
+  - product-guide
+  - product-master
+  - product-categories
+  - product-segments
+  - product-brands
+  - product-variants
+  - product-tree
+  - product-price-types
+  - product-data-issues

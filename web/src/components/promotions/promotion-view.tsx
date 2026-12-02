@@ -26,7 +26,7 @@ function FigureCells({ locale, f }: { locale: Locale; f: Figures }) {
 export function PromotionView({ locale, q, d, drill }: { locale: Locale; q: PromoQuery; d: PromotionReport; drill: DrillChoice[] }) {
   const level = (l: string) => t(locale, `promo.level.${l}` as MessageKey);
   const t0 = d.totals;
-  const keyHeader = d.group_by === "offer" ? "promo.col.offer" : d.group_by === "day" ? "promo.col.day" : "promo.col.route";
+  const keyHeader = d.group_by === "offer" ? "promo.col.offer" : d.group_by === "day" ? "promo.col.day" : d.group_by === "discount_type" ? "promo.col.discount_type" : "promo.col.route";
   return (
     <div className="space-y-4">
       <p className="text-caption text-secondary" data-testid="promo-stamp">{t(locale, "promo.as_of", { time: d.as_of })} · {d.from} – {d.to}</p>
@@ -86,7 +86,7 @@ export function PromotionView({ locale, q, d, drill }: { locale: Locale; q: Prom
                       <th scope="row" className="px-3 py-2 text-start text-body-strong">
                         {d.group_by === "offer" && r.offer_id !== null ? (
                           <Link href={promoHref(q, { offerId: r.offer_id, group: "day" })} className="text-accent hover:underline">{r.offer_code ? `${r.offer_code} · ` : ""}{title ?? `#${r.offer_id}`}</Link>
-                        ) : d.group_by === "day" ? (r.day ?? "—") : d.group_by === "route" && r.route_id !== null ? t(locale, "promo.route_n", { n: r.route_id }) : "—"}
+                        ) : d.group_by === "day" ? (r.day ?? "—") : d.group_by === "discount_type" ? (r.discount_type ? t(locale, `promo.dt.${r.discount_type}` as MessageKey) : "—") : d.group_by === "route" && r.route_id !== null ? t(locale, "promo.route_n", { n: r.route_id }) : "—"}
                       </th>
                       <FigureCells locale={locale} f={r.figures} />
                     </tr>
@@ -98,6 +98,7 @@ export function PromotionView({ locale, q, d, drill }: { locale: Locale; q: Prom
           <p className="text-caption text-secondary">{t(locale, "promo.memo_note")}</p>
         </section>
       )}
+      <p data-testid="promo-export"><Link href={`/reports/promotion?from=${q.from}&to=${q.to}`} className="text-accent hover:underline">{t(locale, "promo.export")}</Link></p>
       <div className="flex gap-4" data-testid="promo-paging">
         {q.cursor ? <Link href={promoHref(q)} className="text-accent hover:underline" data-testid="promo-first">{t(locale, "promo.first")}</Link> : null}
         {d.next_cursor ? <Link href={promoHref(q, { cursor: d.next_cursor })} className="text-accent hover:underline" data-testid="promo-next">{t(locale, "promo.next")}</Link> : null}

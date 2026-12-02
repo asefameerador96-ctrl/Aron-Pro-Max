@@ -1763,7 +1763,7 @@ export interface paths {
          * @description The offer discounts and free goods the phone priced on memos (D-OWNER-PROMO-01), from the stable view `dw.v_memo_promotion` (V0214). Only EFFECTIVE rows count: the memo is active (not voided,
          *     not superseded by an edit, not data-voided) and the row itself is not voided. Scope from the token: the client never sends scope ids; without `node_id` the node is the caller's top reach
          *     node, and a `level`/`node_id` outside the caller's reach is 403 `ERR_OUT_OF_SCOPE`. `from` and `to` are business dates (Asia/Dhaka), both default to today, and `to` is at most 92 days after
-         *     `from`. `group_by` is `offer` (default), `day` or `route`; a group row sets the key members of its grouping and leaves the others null. `offer_id` narrows to one offer, and (1.31.0) narrows `flag_counts` to the effective memos that carry that offer (a memo flagged because NO offer was applied carries none, so `promo_not_applied` and `promo_incomplete` read 0 for one offer). Money is integer
+         *     `from`. `group_by` is `offer` (default), `day`, `route` or (1.44.0) `discount_type`; the optional `category` (1.44.0) keeps the rows whose bought line is of that category; a group row sets the key members of its grouping and leaves the others null. `offer_id` narrows to one offer, and (1.31.0) narrows `flag_counts` to the effective memos that carry that offer (a memo flagged because NO offer was applied carries none, so `promo_not_applied` and `promo_incomplete` read 0 for one offer). Money is integer
          *     milli-taka, quantities are base units. `memo_count` of a group is the distinct memos in THAT group: a memo carrying two offers counts in both offer rows, while `totals.memo_count` counts every
          *     memo once, so the rows' `memo_count` may add up to more than the total. `discount_value_mtk` is the sum of the `offer` rows; `free_goods_qty_base` and `free_goods_value_mtk` sum the `free_goods`
          *     rows (the free units valued at list price, offset on the memo by their free line, so they are not a reduction of the net). `flag_counts` are the distinct effective memos in scope and range
@@ -4910,7 +4910,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -7992,6 +7992,11 @@ export interface components {
             /** Format: int64 */
             route_id: number | null;
             figures: components["schemas"]["PromotionFigures"];
+            /**
+             * @description Set when group_by is discount_type (1.44.0), null otherwise. Card (the Magic Box prize) has no mechanic in this build.
+             * @enum {string|null}
+             */
+            discount_type?: "Absolute Cash" | "Gift" | "Product Discount" | null;
         };
         /** @description Distinct effective memos in scope and range carrying each promotion flag (`app.memo.server_flags`). */
         PromotionFlagCounts: {
@@ -8016,7 +8021,7 @@ export interface components {
             from: components["schemas"]["BusinessDate"];
             to: components["schemas"]["BusinessDate"];
             /** @enum {string} */
-            group_by: "offer" | "day" | "route";
+            group_by: "offer" | "day" | "route" | "discount_type";
             node: components["schemas"]["NodeRef"];
             totals: components["schemas"]["PromotionFigures"];
             /** @description Null for a BRAND user: a flag is a memo-level fact, so no figure of another brand's rows reaches them. */
@@ -15774,7 +15779,9 @@ export interface operations {
                 /** @description Id of the node at `level` (omit for national). */
                 node_id?: components["parameters"]["NodeIdQuery"];
                 /** @description How the rows are grouped; default `offer`. */
-                group_by?: "offer" | "day" | "route";
+                group_by?: "offer" | "day" | "route" | "discount_type";
+                /** @description Only the rows whose bought line is of this category (1.44.0); the discount type and the category are those of docs/reports/09-promotion.md. */
+                category?: "cigarette" | "bidi" | "lighter" | "match";
                 /** @description Only the rows of this offer. */
                 offer_id?: components["schemas"]["Id"];
                 /** @description Page size. */

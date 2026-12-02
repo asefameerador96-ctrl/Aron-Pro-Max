@@ -64,6 +64,9 @@ object PortalLevels {
         Pattern("POST", "/v1/dashboards/national/segment-share"),
         Pattern("GET", "/v1/dashboards/promotions"),   // S-PROMO1 (contract 1.30.0): the handler cuts every figure to the token's brands, the flag counts are null for BRAND
         Pattern("GET", "/v1/dashboards/kpi"),   // portal-target-kpi (contract 1.29.0): the handler cuts the brand rows to `app.user_brand_scope` (the token's `brands`)
+        // lane reports-master (contract 1.44.0, docs/reports/09): the promotion report of the report engine cuts its rows to the caller's LIVE `app.user_brand_scope` in SQL (no brand row, no row), so it is
+        // the one engine report a BRAND user may query; its export job is read back by id (an export is only ever visible to the user who made it). Every other report stays refused.
+        Pattern("POST", "/v1/reports/promotion/query"), Pattern("GET", "/v1/report-exports/{export_id}"),
     )
 
     /**

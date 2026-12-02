@@ -78,3 +78,9 @@ First-tier header: SL, Wing, Division, Territory Code, Territory, Zone, Route Co
 - Whether a value target is kept at all ("value target (if kept)" in the source).
 - Target per pack size is not defined (our contract notes this as an owner question).
 - Unclear in source: how "Till Date" is cut for a past quarter (the reference logic uses the earlier of period end and report date).
+
+### Update (lane reports-master, 2026-12-02, contract 1.44.0)
+
+**Built:** report key `astha` (`AsthaOutletReport`, `ReportHandlersE.kt`): one row per Astha outlet that has a target in the months of the period, in the vendor's column order (SL, geography, route and frequency, outlet, Mobile No as a personal column, Astha Category, then Sales Volume, Sales Value and Memo as Total Target, Till Date, Achievement % and Remaining). Targets of every month the period touches are summed; the till-date figures count the memos of the period's own days. Volume and memo count only cigarette memos (latest version, whoever made them); value is the cigarette lines' gross less the offers priced on those lines (what the device showed), not quantity times a list price. Two trailing columns count the brands with a target and the brands reached (from Q4 2026 the volume target is by brand). Not for BRAND.
+
+**Still missing:** the per-brand reach list (outlets reached per brand); gift eligibility; the tier is the outlet's sub-channel today, not stored with the target; entire-memo offers are in no cigarette value (they sit on no line); year, quarter and month are the report's period (a quarter is `from` and `to`), there is no separate quarter selector.

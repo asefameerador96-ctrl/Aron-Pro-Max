@@ -8,7 +8,9 @@ import { isCalendarDate } from "@/lib/dates";
 import { TARGET_LEVELS, type TargetLevel } from "@/lib/targets/view";
 
 export type PromotionReport = Schemas["PromotionReport"];
-export const GROUPS = ["offer", "day", "route"] as const;
+export const GROUPS = ["offer", "day", "route", "discount_type"] as const;
+export const CATEGORIES = ["cigarette", "bidi", "lighter", "match"] as const;
+export type PromoCategory = (typeof CATEGORIES)[number];
 export type PromoGroup = (typeof GROUPS)[number];
 export const PROMO_PAGE_SIZE = 50;
 export { MAX_RANGE_DAYS };
@@ -18,6 +20,8 @@ export interface PromoQuery {
   to: string;
   group: PromoGroup;
   offerId: number | null;
+  /** Contract 1.44.0: only the rows whose bought line is of this category; absent = every category. */
+  category?: PromoCategory | undefined;
   level: TargetLevel | null;
   nodeId: number | null;
   cursor: string | undefined;
@@ -37,6 +41,8 @@ export function parsePromoQuery(sp: Record<string, string | string[] | undefined
   const group = (GROUPS as readonly string[]).includes(g ?? "") ? (g as PromoGroup) : "offer";
   const offer = first(sp.offer_id);
   const offerId = offer && /^\d{1,12}$/.test(offer) && Number(offer) > 0 ? Number(offer) : null;
+  const cat = first(sp.category);
+  const category = (CATEGORIES as readonly string[]).includes(cat ?? "") ? (cat as PromoCategory) : undefined;
   const lv = first(sp.level);
   const nid = first(sp.node_id);
   const level = (TARGET_LEVELS as readonly string[]).includes(lv ?? "") ? (lv as TargetLevel) : null;
@@ -44,17 +50,18 @@ export function parsePromoQuery(sp: Record<string, string | string[] | undefined
   const geo = level !== null && level !== "national" && nodeId !== null;
   const days = daysBetween(from, to);
   return {
-    from, to, group, offerId, level: geo ? level : null, nodeId: geo ? nodeId : null, cursor: first(sp.cursor)?.slice(0, 512) || undefined,
+    from, to, group, offerId, category, level: geo ? level : null, nodeId: geo ? nodeId : null, cursor: first(sp.cursor)?.slice(0, 512) || undefined,
     rangeError: days < 0 ? "order" : days > MAX_RANGE_DAYS ? "too_long" : null,
   };
 }
 
 /** The page's URL for a query with some members replaced; replacing anything but the cursor drops the cursor (a new list starts on its first page). */
-export function promoHref(q: PromoQuery, over: Partial<Pick<PromoQuery, "from" | "to" | "group" | "offerId" | "level" | "nodeId" | "cursor">> = {}): string {
+export function promoHref(q: PromoQuery, over: Partial<Pick<PromoQuery, "from" | "to" | "group" | "offerId" | "category" | "level" | "nodeId" | "cursor">> = {}): string {
   const n = { ...q, cursor: undefined, ...over };
   const p = new URLSearchParams({ from: n.from, to: n.to });
   if (n.group !== "offer") p.set("group_by", n.group);
   if (n.offerId !== null) p.set("offer_id", String(n.offerId));
+  if (n.category) p.set("category", n.category);
   if (n.level && n.level !== "national" && n.nodeId !== null) { p.set("level", n.level); p.set("node_id", String(n.nodeId)); }
   if (n.cursor) p.set("cursor", n.cursor);
   return `/promotions?${p.toString()}`;
@@ -70,5 +77,5 @@ export function flaggedLinkFor(q: Pick<PromoQuery, "from" | "to" | "level" | "no
 export const getPromotionReport = (token: string, q: PromoQuery): Promise<ApiOutcome<PromotionReport>> =>
   rawRequest<PromotionReport>({
     method: "GET", path: "/v1/dashboards/promotions", token,
-    query: { from: q.from, to: q.to, group_by: q.group, offer_id: q.offerId ?? undefined, level: q.level ?? undefined, node_id: q.nodeId ?? undefined, cursor: q.cursor, limit: PROMO_PAGE_SIZE },
+    query: { from: q.from, to: q.to, group_by: q.group, offer_id: q.offerId ?? undefined, category: q.category, level: q.level ?? undefined, node_id: q.nodeId ?? undefined, cursor: q.cursor, limit: PROMO_PAGE_SIZE },
   });

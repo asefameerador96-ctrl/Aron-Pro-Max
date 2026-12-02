@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, problemMessage, t, type MessageKey } from "@/lib/i18n";
 import { getFilters } from "@/lib/national/server";
-import { MAX_RANGE_DAYS, getPromotionReport, parsePromoQuery } from "@/lib/promotions/view";
+import { CATEGORIES, MAX_RANGE_DAYS, getPromotionReport, parsePromoQuery } from "@/lib/promotions/view";
 import { drillChoices } from "@/lib/targets/view";
 
 // Promotion report (D-OWNER-PROMO-01, contract 1.30.0): the offers the phones applied on memos, by programme, day or route. The node and its reach come from the
@@ -20,6 +20,12 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
       <label className="text-caption text-secondary">{t(locale, "promo.from")}<input type="date" name="from" defaultValue={q.from} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
       <label className="text-caption text-secondary">{t(locale, "promo.to")}<input type="date" name="to" defaultValue={q.to} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
       <label className="text-caption text-secondary">{t(locale, "promo.offer")}<input type="number" min={1} name="offer_id" defaultValue={q.offerId ?? ""} className="ms-2 w-28 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
+      <label className="text-caption text-secondary">{t(locale, "promo.category")}
+        <select name="category" defaultValue={q.category ?? ""} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" data-testid="promo-category">
+          <option value="">{t(locale, "promo.category.all")}</option>
+          {CATEGORIES.map((c) => (<option key={c} value={c}>{t(locale, `promo.category.${c}` as MessageKey)}</option>))}
+        </select>
+      </label>
       <input type="hidden" name="group_by" value={q.group} />
       {q.level && q.nodeId !== null ? (<><input type="hidden" name="level" value={q.level} /><input type="hidden" name="node_id" value={q.nodeId} /></>) : null}
       <button type="submit" className="rounded-card bg-accent px-3 py-1 text-body-strong text-on-accent">{t(locale, "promo.apply")}</button>
