@@ -7441,7 +7441,7 @@ Stable view: one row per immutable offer version with its rule, validity, reward
 | `reward_sku_id` | bigint | null |  | SKU given free (app.sku.id); null unless a free-goods rule. |
 | `reward_qty_base` | integer | null |  | Free quantity in base units of the reward SKU; null unless a free-goods rule. |
 | `stacking` | text | null |  | exclusive or stackable with other offers of the same group. |
-| `rule` | jsonb | null |  | Extra typed parameters of the rule as JSON (empty object in v1; no slabs are invented, docs/27). |
+| `rule` | jsonb | null |  | Extra typed parameters of the rule as JSON, an empty object when none: tiers (quantity tiers), cross_sku (free goods of another SKU), min_memo_value_mtk (Entire Memo value threshold), combo, per_set and max_sets (Combo: the SKUs with quantities bought together, once or per complete set up to max_sets). Written by the discount portal API only. |
 | `products` | jsonb | null |  | JSON array of {product_level, product_id} rows the version applies to (product_level category, brand, variant or sku, as in the contract); empty = every product. |
 | `scope` | jsonb | null |  | JSON array of {node_type, node_id} place rows (wing, division, territory, zone, route, channel, sub_channel, as in the contract); empty = everywhere. |
 | `created_at` | timestamp with time zone | null |  | UTC instant the version was made. |
