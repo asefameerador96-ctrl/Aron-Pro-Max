@@ -1,0 +1,123 @@
+# 04 SR Efficiency Report (AIR % and grade)
+
+Source: `04 SR Efficiency - Logic.docx` (updated with business answers) and the header rows of the sample workbook. The source uses two named people as worked examples; they are replaced here by synthetic ones.
+
+## Purpose
+
+Flags SR behaviour that lowers sales quality and ranks every level of the organisation by it. Users: AMO and TSO (coaching SRs), DMO and Wing Manager (ranking zones, territories, divisions). There is no fixed rule to flag an SR: units and SRs are ranked by AIR %, and where it is high the manager opens the SR's raw rows to see which indicator caused it.
+
+Five inefficiency indicators are averaged into one score, the Average Inefficiency Rate (AIR %). Lower is better.
+
+## Filters / parameters
+
+Wing, Division, Territory, Distribution House, Zone (multi-select) and a date range. The output is always the full workbook for the selected scope.
+
+## Grain
+
+Raw Data: one row per route, SR and calendar day. For each SR only the route worked that day has values; the SR's other routes show "--". The other sheets are filters or roll-ups of Raw Data.
+
+## Columns
+
+### Raw Data and the seven exception sheets (same header, as read)
+
+| Column title | Meaning | Derivation | Unit |
+|---|---|---|---|
+| Date | Working date | - | date |
+| Wing_Code, Wing, Division_Code, Division, Territory_Code, Territory, House_Code, House, Zone_Code, Zone, Route_Code, Route | Geography | master | - |
+| Username, Sr_Name | SR login id and name | master | - |
+| Service_Start_Time | Time the SR started the day in the app (check-in / app start) | attendance | hh:mm AM/PM |
+| First_Call_Time | Time of the first outlet call of the day | MIN(call start) | time |
+| Min_Call_Duration, Max_Call_Duration | Shortest and longest call (opening the outlet to completing the memo); actual times | per call | hh:mm:ss |
+| Avg_Call_Duration | Average call length, each call capped at 10 minutes before averaging | AVG(LEAST(duration, 600 s)) | hh:mm:ss |
+| Successfull_Call | Completed calls with a memo that day, any category | count | calls |
+| Memo_With_1_Sku(Cigarette) | Memos with exactly one cigarette SKU | count | memos |
+| Memo_With_2_Sku(Cigarette) | Memos with exactly two cigarette SKUs | count | memos |
+| Memo_With_No_Blm | Memos with no Bidi, Lighter or Match item (cigarette-only memos) | count | memos |
+| Memo_With_No_Internet | Memos created while the device was offline | count | memos |
+| Call_Done_Under_1_Min | Calls shorter than one minute | count | calls |
+| Memo_9_11_Am, Memo_11_01_Pm, Memo_01_03_Pm, Memo_03_05_Pm | Memos created in each two-hour window; memos before 9 AM or after 5 PM are in none | count | memos |
+| Sr_Inactive_More_Than_2_Hour | Yes if a gap of more than 2 hours between consecutive calls | derived | yes/no |
+| Outside_Geo_Sales | Calls completed outside the geo-fence radius (Force Sale) | count | calls |
+
+### Other sheets (headers as read)
+
+| Sheet | Header | Content |
+|---|---|---|
+| Summary | Head, SR, Call Number, % | Company totals: SR and call counts, the five indicator percentages, AIR % and grade |
+| Top Division | Wing, Division, AIR % | Sorted from lowest (best) AIR |
+| Top Territory | Wing, Division, Territory Name, AIR % | Same sort |
+| Top Zone | Wing, Division, Territory Name, Zone, AIR % | Same sort |
+| Top SR | Wing, Division, Territory Name, Zone, SR Name, AIR % | Same sort |
+| First Call After 10am | Raw Data header | Raw rows with First_Call_Time later than 10:00 AM |
+| Memo With 1 SKU(Cigarette) | Raw Data header | Raw rows with that count > 0 |
+| Memo With 2 SKU(Cigarette) | Raw Data header | Raw rows with that count > 0 (not used in AIR) |
+| Memo With No BLM | Raw Data header | Raw rows with that count > 0 |
+| Memo With No Internet | Raw Data header | Raw rows with that count > 0 (not used in AIR) |
+| Avg Call < 3 Min | Raw Data header | Raw rows with Avg_Call_Duration under 3 minutes |
+| Outside Geo > 10 Calls | Raw Data header | Raw rows with Outside_Geo_Sales > 10 |
+
+## Business rules and edge cases
+
+### The five indicators
+
+| Indicator | Basis | Rule per route-day |
+|---|---|---|
+| First call after 10 AM | SR | First_Call_Time > 10:00 AM (first outlet call, not service start) |
+| Memo with 1 SKU (cigarette) | Call | count of such memos |
+| Memo with no BLM | Call | count of such memos |
+| Average call time below 3 minutes | SR | Avg_Call_Duration < 00:03:00 |
+| Outside geo more than 10 calls | SR | Outside_Geo_Sales > 10 |
+
+Not in AIR (information only): memo with 2 SKU, memo with no internet, calls under 1 minute, the time windows, inactivity.
+
+### AIR and grade
+
+- Company level: `P1 = late-start SRs / total SRs`, `P2 = SUM(Memo_With_1_Sku) / SUM(Successfull_Call)`, `P3 = SUM(Memo_With_No_Blm) / SUM(Successfull_Call)`, `P4 = short-call SRs / total SRs`, `P5 = outside-geo SRs / total SRs`; `AIR = (P1 + P2 + P3 + P4 + P5) / 5`.
+- SR level: P2 and P3 are the SR's own ratios; F1, F4, F5 are 1 when the issue happened on 14 or more days of the period, else 0; `SR AIR = (P2 + P3 + F1 + F4 + F5) / 5`.
+- Zone, territory, division: P2 and P3 pooled over the unit; `F = (flagged SRs for first call + average call + outside geo) / SRs in the unit`; `Unit AIR = (P2 + P3 + F) / 5`.
+- Synthetic example (SR level): 1,000 successful calls, 250 one-SKU memos, 100 no-BLM memos, late on 15 days, no other flag: AIR = (0.25 + 0.10 + 1 + 0 + 0) / 5 = 27% (grade B).
+- Grade: the business states A for 1 to 20%, B for 21 to 40%, C above 40%. Proposed for the new system: A if AIR <= 20%, B if 20% < AIR <= 40%, C if AIR > 40% (0% is A).
+- Aron uses two different internal flag rules: the Top SR sheet uses "14 or more days"; the Summary and unit sheets use a rule that could not be reproduced. The document asks for **one rule at every level**: flagged when the issue happened on more than half of the SR's working days in the period. Keep the threshold as a setting.
+- Period: the full month, working days only. Fridays and public holidays are excluded from every count and threshold (Aron wrongly includes Fridays as days).
+- Days with negative or impossible times are excluded from the indicators (in Aron a negative duration wrongly makes "average call < 3 min" true).
+- Two SR counts exist in Aron: the Summary denominator includes SRs with no calls, the ranking does not.
+- Settings to keep configurable: first-call cut-off (10:00 AM), short-call limit (3 min), outside-geo limit (10), flag day threshold, 10-minute cap, grade bands.
+- Web Entry calls are not in this report (the likely reason its successful-call total is slightly below report 07).
+
+## Source tables in Apsis terms
+
+Illustrative only: call record (SR, route, outlet, start time, memo completion time, has memo, force-sale / outside-fence flag, distance and radius, created-offline flag, synced time); memo lines (to count cigarette SKUs per memo and detect BLM items); attendance (check-in time and GPS, check-out); SR, route and geography masters with validity; settings.
+
+## Sample workbook profile
+
+| Sheet | Header row | Rows under header |
+|---|---|---|
+| Summary | 4 | 12 |
+| Top Division | 4 | 50 |
+| Top Territory | 4 | 291 |
+| Top Zone | 4 | 1,049 |
+| Top SR | 4 | 6,881 |
+| First Call After 10am | 3 | 18,012 |
+| Memo With 1 SKU(Cigarette) | 3 | 70,211 |
+| Memo With 2 SKU(Cigarette) | 3 | 171,836 |
+| Memo With No BLM | 3 | 23,493 |
+| Memo With No Internet | 3 | 12,974 |
+| Avg Call < 3 Min | 3 | 30,776 |
+| Outside Geo > 10 Calls | 3 | 1,086 |
+| Raw Data | 3 | 339,870 |
+
+The Summary and Top sheets have a "Duration:" title row with the date range. The source document carries acceptance figures (SR count, call count, indicator percentages, company AIR and grade, best and worst units); not copied here.
+
+## Status in our rebuild
+
+**Not built.** A report with the key `sr-efficiency` exists (`ReportHandlersA.kt`, web `/reports/sr-efficiency`) but it is a different report: SR x route with target outlets, visited outlets, successful calls, strike rate %, memos, net and hours in field.
+
+Missing: all five AIR indicators, AIR %, the grade, the ranking sheets, the exception sheets and the Raw Data columns (first call time, capped average call duration, 1-SKU and 2-SKU cigarette memos, no-BLM memos, offline memos, calls under 1 minute, time windows, 2-hour inactivity, outside-geo count). No match for "AIR" or "inefficiency" in `backend`, `db/migrations`, `web/src` or `contract/openapi.yaml`.
+
+Ingredients that exist: `dw.fact_visit` (opened and ended times, geo validity, force sale), `dw.fact_memo` (`captured_offline`), `dw.fact_memo_line`, `dw.fact_attendance`, `dw.v_working_day`, `dw.agg_daily_route.force_sale_visits`.
+
+## Open questions
+
+- Grade bands at the edges (the proposal above needs approval).
+- Holiday calendar: who maintains it, and is it the same for all wings.
+- The SR flag threshold (proposed: more than half of working days) needs approval by Sales.
