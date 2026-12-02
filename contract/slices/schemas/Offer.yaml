@@ -98,6 +98,25 @@ Offer:
       description: 'Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka
         (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is
         then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).'
+    combo:
+      type: array
+      maxItems: 10
+      items:
+        $ref: '#/components/schemas/OfferComboItem'
+      description: 'Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one
+        per SKU; all must be bought together in one memo). Empty for any other offer. Always sent.'
+    per_set:
+      type: boolean
+      description: 'Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets);
+        false (default) = once. Not applicable (400) without a combo. Always sent.'
+    max_sets:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 1000
+      description: 'Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set,
+        400 without it). Always sent (null when none).'
     tiers:
       type: array
       maxItems: 20

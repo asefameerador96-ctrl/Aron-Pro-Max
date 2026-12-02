@@ -88,6 +88,27 @@ OfferPatch:
         the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this
         is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit
         is the whole amount off the memo.'
+    combo:
+      type:
+      - array
+      - 'null'
+      maxItems: 10
+      items:
+        $ref: '#/components/schemas/OfferComboItem'
+      description: 'Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one
+        per SKU; all must be bought together in one memo). Empty for any other offer. Send [] or null for none.'
+    per_set:
+      type: boolean
+      description: 'Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets);
+        false (default) = once. Not applicable (400) without a combo.'
+    max_sets:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 1000
+      description: 'Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set,
+        400 without it).'
     tiers:
       type:
       - array

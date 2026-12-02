@@ -28,6 +28,18 @@ Rounding rule (the same on both sides, D-PROMO-MECH-01 and D-PROMO-SLAB-01): int
                  percent  = min(div_half_up(payable x bp, 10000), payable), once;   amount = min(discount_mtk_per_unit, payable) (at memo level this member is the amount off the memo);
                  a value below 1 gives no row. The row has no line and no SKU (line_index -1, sku_id null), qty_base = the memo quantity. The largest value wins, a tie the lowest offer id.
 
+  Combo (D-PROMO-COMBO-01, level `memo`, `combo` = list of {sku_id, qty_base}, 2 to 10 items, one per SKU): a memo-level offer that needs EVERY item bought in the same memo. The SALE lines of an
+                 item's SKU (a free line never counts) give its bought quantity; complete sets = min over the items of floor(bought / needed); fewer than 1 gives nothing (a partial set earns nothing).
+                 Sets applied = 1 by default; with `per_set` = min(complete sets, max_sets). The benefit is taken after the line offers and, like Entire Memo, competes for the ONE memo-level slot
+                 (largest value, a tie the lowest offer id):
+                 base     = sum over the items of div_half_up(payable_item x sets x needed, bought_item) (the combo units' share of the item's lines' gross less the line OFFER rows on them; the share is
+                            the payable itself when the units are all the bought quantity);
+                 percent  = min(div_half_up(base x bp, 10000), base), once;   amount = min(discount_mtk_per_unit x sets, base) (the member is the whole amount off PER SET);
+                 free goods = sets x reward_qty_base of the reward SKU at ITS list price (no price: nothing; above the memo line limit 10,000,000: nothing; a price of 0 still gives the units).
+                 A percent or amount row is memo-level (line_index -1, sku_id null, qty_base = the combo units = sets x the sum of the needed quantities). A free-goods row has line_index = the first
+                 line (lowest index) of any item, sku_id = the reward SKU, qty_base = the free units, and the reward price; its value competes for the memo slot like any other.
+                 The memo-level rows come last in the list.
+
 Usage: promo-mechanics-vectors.py [--write]   (default: --check, exit 1 when the committed file is not what this generates)
 """
 import json
@@ -52,11 +64,16 @@ def tier_of(tiers, q):
     return None
 
 
+def ci(sku, q):
+    return {"sku_id": sku, "qty_base": q}
+
+
 def offer(oid, typ, **kw):
     o = {
         "id": oid, "offer_version_id": oid * 10, "offer_type": typ, "level": "line", "valid_from": "2026-12-01", "valid_to": "2026-12-31",
         "threshold_qty_base": None, "discount_bp": None, "discount_mtk_per_unit": None, "reward_sku_id": None, "reward_qty_base": None,
         "qualifying": [], "scope": [], "tiers": [], "cross_sku": False, "min_memo_value_mtk": None, "stacking": "exclusive",
+        "combo": [], "per_set": False, "max_sets": None,
     }
     o.update(kw)
     return o
@@ -101,6 +118,18 @@ OFFERS = {
     "memo_amount": offer(13, "amount_per_unit", level="memo", discount_mtk_per_unit=50_000, min_memo_value_mtk=500_000),
     "memo_both": offer(14, "pct_discount", level="memo", discount_bp=1000, threshold_qty_base=40, min_memo_value_mtk=400_000, qualifying=[{"product_level": "sku", "product_id": 1}]),
     "memo_amount_big": offer(15, "amount_per_unit", level="memo", discount_mtk_per_unit=10_000_000_000, min_memo_value_mtk=1),
+    # Combo offers (D-PROMO-COMBO-01): a set of SKUs with quantities bought together
+    "combo_pct": offer(31, "pct_discount", level="memo", discount_bp=1000, combo=[ci(1, 20), ci(2, 10)]),
+    "combo_amount": offer(32, "amount_per_unit", level="memo", discount_mtk_per_unit=50_000, combo=[ci(1, 20), ci(3, 20)]),
+    "combo_free": offer(33, "free_qty", level="memo", reward_sku_id=2, reward_qty_base=10, combo=[ci(1, 20), ci(3, 20)]),
+    "combo_set_pct": offer(34, "pct_discount", level="memo", discount_bp=500, per_set=True, max_sets=3, combo=[ci(1, 10), ci(2, 20)]),
+    "combo_set_amount": offer(35, "amount_per_unit", level="memo", discount_mtk_per_unit=20_000, per_set=True, max_sets=5, combo=[ci(1, 10), ci(3, 10)]),
+    "combo_set_free_zero_price": offer(36, "free_qty", level="memo", reward_sku_id=4, reward_qty_base=2, per_set=True, max_sets=4, combo=[ci(1, 10), ci(2, 10)]),
+    "combo_amount_big": offer(37, "amount_per_unit", level="memo", discount_mtk_per_unit=10_000_000_000, combo=[ci(1, 1), ci(2, 1)]),
+    "combo_free_no_price": offer(38, "free_qty", level="memo", reward_sku_id=9, reward_qty_base=5, combo=[ci(1, 1), ci(2, 1)]),
+    "combo_set_free_huge": offer(39, "free_qty", level="memo", reward_sku_id=2, reward_qty_base=10_000_000, per_set=True, max_sets=2, combo=[ci(1, 1), ci(2, 1)]),
+    "combo_free_huge_once": offer(40, "free_qty", level="memo", reward_sku_id=2, reward_qty_base=10_000_000, combo=[ci(1, 1), ci(2, 1)]),
+    "combo_three": offer(41, "pct_discount", level="memo", discount_bp=2000, combo=[ci(1, 5), ci(2, 5), ci(3, 5)]),
     # the free units would pass the memo line limit: the offer gives nothing
     "cross_huge": offer(9, "free_qty", threshold_qty_base=1, reward_sku_id=2, reward_qty_base=10_000_000, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
 }
@@ -138,6 +167,45 @@ def memo_candidate(o, lines, rows):
     if v < 1:
         return None
     return {"line_index": -1, "offer_id": o["id"], "kind": "offer", "sku_id": None, "qty_base": qty, "value_mtk": v, "unit_price_mtk": 0, "price_per_qty": 1}
+
+
+def combo_candidate(o, lines, rows):
+    per_item = []
+    for item in o["combo"]:
+        idx = [i for i, l in enumerate(lines) if not l.get("free") and l["qty_base"] >= 1 and l["sku_id"] == item["sku_id"]]
+        if not idx:
+            return None
+        per_item.append((item, idx, sum(lines[i]["qty_base"] for i in idx)))
+    complete = min(b // item["qty_base"] for item, _, b in per_item)
+    if complete < 1:
+        return None
+    sets = min(complete, o["max_sets"]) if o["per_set"] else 1
+    units = sum(sets * item["qty_base"] for item, _, _ in per_item)
+    if o["offer_type"] == "free_qty":
+        rsku = o["reward_sku_id"]
+        if rsku not in PRICES:
+            return None
+        rp, rper = PRICES[rsku]
+        if o["reward_qty_base"] > MAX_FREE // sets:
+            return None
+        free = sets * o["reward_qty_base"]
+        first = min(min(idx) for _, idx, _ in per_item)
+        return {"line_index": first, "offer_id": o["id"], "kind": "free_goods", "sku_id": rsku, "qty_base": free, "value_mtk": div_half_up(free * rp, rper),
+                "unit_price_mtk": rp, "price_per_qty": rper}
+    base = 0
+    for item, idx, bought in per_item:
+        gross = sum(div_half_up(lines[i]["qty_base"] * lines[i]["unit_price_mtk"], lines[i]["price_per_qty"]) for i in idx)
+        taken = sum(r["value_mtk"] for r in rows if r["kind"] == "offer" and r["line_index"] in idx)
+        payable = max(0, gross - taken)
+        mine = sets * item["qty_base"]
+        base += payable if mine == bought else div_half_up(payable * mine, bought)
+    if o["offer_type"] == "pct_discount":
+        v = min(div_half_up(base * o["discount_bp"], 10_000), base)
+    else:
+        v = min(o["discount_mtk_per_unit"] * sets, base)
+    if v < 1:
+        return None
+    return {"line_index": -1, "offer_id": o["id"], "kind": "offer", "sku_id": None, "qty_base": units, "value_mtk": v, "unit_price_mtk": 0, "price_per_qty": 1}
 
 
 def candidate(o, line, idx):
@@ -249,7 +317,7 @@ def apply(offer_keys, lines):
     for k in offer_keys:
         if OFFERS[k]["level"] != "memo":
             continue
-        c = memo_candidate(OFFERS[k], lines, rows)
+        c = combo_candidate(OFFERS[k], lines, rows) if OFFERS[k]["combo"] else memo_candidate(OFFERS[k], lines, rows)
         if c is None:
             continue
         if best is None or c["value_mtk"] > best["value_mtk"] or (c["value_mtk"] == best["value_mtk"] and c["offer_id"] < best["offer_id"]):
@@ -337,6 +405,66 @@ def build():
     memo_edits = []
     for key, path in (("memo_pct_value", [79, 80, 79, 200, 0]), ("memo_pct_qty", [99, 100, 20, 150])):
         memo_edits.append({"name": f"edit_{key}", "offers": [key], "qty_path": path, "sku_id": 1, "expect": [apply([key], [line_of(1, q)]) for q in path]})
+    combo = []
+
+    def cc(name, keys, lines):
+        combo.append(case(name, keys, lines))
+
+    # a partial set gives nothing, a complete set once
+    cc("combo_pct_only_first_item", ["combo_pct"], [line_of(1, 20)])
+    cc("combo_pct_only_second_item", ["combo_pct"], [line_of(2, 10)])
+    cc("combo_pct_second_item_short", ["combo_pct"], [line_of(1, 20), line_of(2, 9)])
+    cc("combo_pct_first_item_short", ["combo_pct"], [line_of(1, 19), line_of(2, 10)])
+    cc("combo_pct_exact_set", ["combo_pct"], [line_of(1, 20), line_of(2, 10)])
+    cc("combo_pct_double_quantity_still_once", ["combo_pct"], [line_of(1, 40), line_of(2, 20)])
+    cc("combo_pct_extra_units_prorata", ["combo_pct"], [line_of(1, 30), line_of(2, 10)])
+    cc("combo_pct_split_lines_of_one_sku", ["combo_pct"], [line_of(1, 12), line_of(2, 10), line_of(1, 8)])
+    cc("combo_pct_with_other_lines", ["combo_pct"], [line_of(3, 40), line_of(1, 20), line_of(2, 10)])
+    cc("combo_pct_free_line_never_counts", ["combo_pct"], [line_of(1, 20), custom(2, 10, 80_000, 20, free=True)])
+    cc("combo_pct_zero_qty_line", ["combo_pct"], [line_of(1, 20), line_of(2, 0)])
+    cc("combo_pct_rounding_half_up", ["combo_pct"], [custom(1, 20, 12_345), custom(2, 10, 81_111, 20)])
+    cc("combo_amount_one_set", ["combo_amount"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_amount_two_sets_still_once", ["combo_amount"], [line_of(1, 40), line_of(3, 40)])
+    cc("combo_amount_partial", ["combo_amount"], [line_of(1, 20), line_of(3, 19)])
+    cc("combo_amount_big_capped_at_the_combo_value", ["combo_amount_big"], [line_of(1, 1), line_of(2, 1), line_of(3, 50)])
+    cc("combo_free_one_set", ["combo_free"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_free_two_sets_still_once", ["combo_free"], [line_of(1, 60), line_of(3, 40)])
+    cc("combo_free_partial", ["combo_free"], [line_of(1, 20)])
+    cc("combo_free_no_price", ["combo_free_no_price"], [line_of(1, 1), line_of(2, 1)])
+    cc("combo_free_huge_once_is_allowed", ["combo_free_huge_once"], [line_of(1, 1), line_of(2, 1)])
+    cc("combo_free_huge_sets_over_the_limit", ["combo_set_free_huge"], [line_of(1, 5), line_of(2, 5)])
+    cc("combo_free_huge_one_set_fits", ["combo_set_free_huge"], [line_of(1, 1), line_of(2, 1)])
+    cc("combo_three_items", ["combo_three"], [line_of(1, 5), line_of(2, 5), line_of(3, 5)])
+    cc("combo_three_items_one_short", ["combo_three"], [line_of(1, 5), line_of(2, 5), line_of(3, 4)])
+    # per set: floor of the smallest ratio, at most max_sets
+    for q1, q2 in ((10, 20), (9, 20), (10, 19), (20, 40), (30, 60), (40, 80), (100, 200), (35, 45), (100, 20)):
+        cc(f"combo_set_pct_{q1}_{q2}", ["combo_set_pct"], [line_of(1, q1), line_of(2, q2)])
+    for q1, q3 in ((10, 10), (25, 25), (50, 50), (60, 60), (100, 30)):
+        cc(f"combo_set_amount_{q1}_{q3}", ["combo_set_amount"], [line_of(1, q1), line_of(3, q3)])
+    for q in (10, 20, 40, 100):
+        cc(f"combo_set_free_zero_price_{q}", ["combo_set_free_zero_price"], [line_of(1, q), line_of(2, q)])
+    # against the line offers (they are priced first, the combo takes its share of what is left) and the other memo-level offers
+    cc("combo_after_a_line_offer", ["pct10", "combo_pct"], [line_of(1, 20), line_of(2, 10)])
+    cc("combo_after_a_line_offer_extra_units", ["pct10", "combo_pct"], [line_of(1, 50), line_of(2, 10)])
+    cc("combo_after_stacked_line_offers", ["st_pct10", "st_amt", "combo_pct"], [line_of(1, 20), line_of(2, 10)])
+    cc("combo_amount_after_a_line_offer_cap", ["ex_pct20", "combo_amount"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_free_next_to_a_line_offer", ["pct10", "combo_free"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_free_next_to_cross_sku_free_goods", ["cross_flat", "combo_free"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_vs_entire_memo_combo_wins", ["memo_pct_value", "combo_pct"], [line_of(1, 20), line_of(2, 10)])
+    cc("combo_vs_entire_memo_entire_wins", ["memo_pct_qty", "combo_pct"], [line_of(1, 120), line_of(2, 10)])
+    cc("combo_vs_combo_larger_wins", ["combo_pct", "combo_amount", "combo_free"], [line_of(1, 20), line_of(2, 10), line_of(3, 20)])
+    cc("combo_vs_combo_per_set_amount_smaller", ["combo_set_amount", "combo_amount"], [custom(1, 20, 10_000), custom(3, 20, 60_000, 20)])
+    cc("combo_tie_with_entire_memo_lowest_offer_id", ["combo_amount", "memo_amount"], [line_of(1, 20), line_of(3, 20)])
+    cc("combo_free_value_competes_with_percent", ["combo_free", "combo_pct"], [line_of(1, 20), line_of(2, 10), line_of(3, 20)])
+    cc("combo_order_of_offers_is_irrelevant", ["combo_free", "combo_amount", "combo_pct"], [line_of(1, 20), line_of(2, 10), line_of(3, 20)])
+    cc("combo_with_a_cross_sku_offer_on_another_line", ["combo_pct", "cross_big"], [line_of(1, 20), line_of(2, 10)])
+    combo_edits = []
+    for keys, path in (
+        (["combo_pct"], [[line_of(1, 20), line_of(2, 10)], [line_of(1, 20), line_of(2, 9)], [line_of(1, 20)], [line_of(1, 40), line_of(2, 30)], []]),
+        (["combo_set_pct"], [[line_of(1, 10), line_of(2, 20)], [line_of(1, 30), line_of(2, 60)], [line_of(1, 100), line_of(2, 200)], [line_of(1, 9), line_of(2, 200)]]),
+        (["combo_free", "pct10"], [[line_of(1, 20), line_of(3, 20)], [line_of(1, 20), line_of(3, 19)], [line_of(1, 100), line_of(3, 20)]]),
+    ):
+        combo_edits.append({"name": "edit_" + "_".join(keys), "offers": keys, "line_path": path, "expect": [apply(keys, ls) for ls in path]})
     return {
         "version": 1,
         "about": "Generated by tools/ci/promo-mechanics-vectors.py (integer-only Python oracle). Rounding: see the script header. Do not edit by hand.",
@@ -349,6 +477,8 @@ def build():
         "stacking_edit_sequences": stack_edits,
         "memo_cases": memo,
         "memo_edit_sequences": memo_edits,
+        "combo_cases": combo,
+        "combo_edit_sequences": combo_edits,
     }
 
 

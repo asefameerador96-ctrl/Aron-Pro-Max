@@ -44,6 +44,9 @@ class PromoMechanicsVectorsServerTest {
         if (o.getValue("tiers").jsonArray.isNotEmpty()) put("tiers", o.getValue("tiers"))
         if (o.getValue("cross_sku").jsonPrimitive.content == "true") put("cross_sku", JsonPrimitive(true))
         long(o["min_memo_value_mtk"])?.let { put("min_memo_value_mtk", JsonPrimitive(it)) }
+        if (o.getValue("combo").jsonArray.isNotEmpty()) put("combo", o.getValue("combo"))
+        if (o.getValue("per_set").jsonPrimitive.content == "true") put("per_set", JsonPrimitive(true))
+        long(o["max_sets"])?.let { put("max_sets", JsonPrimitive(it)) }
     }.toString()
 
     private fun offerOf(o: JsonObject): PromoOffer = PromoOffers.promoOffer(
@@ -94,6 +97,40 @@ class PromoMechanicsVectorsServerTest {
         assertTrue(cases.size >= 35)
         cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
         assertTrue(cases.any { it.jsonObject.getValue("expect").jsonArray.size == 2 }, "some cases really stack")
+    }
+
+    /** Combo (D-PROMO-COMBO-01): the offers are built from the table members and the `combo`, `per_set` and `max_sets` rule members, exactly as the server builds them. */
+    @Test
+    fun everyComboCaseGivesTheOraclesRows() {
+        val cases = root.getValue("combo_cases").jsonArray
+        assertTrue(cases.size >= 50)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+        assertTrue(cases.any { c -> c.jsonObject.getValue("expect").jsonArray.any { it.jsonObject.getValue("kind").jsonPrimitive.content == "free_goods" } }, "some cases give free goods")
+        root.getValue("combo_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject
+            o.getValue("line_path").jsonArray.forEachIndexed { i, ls ->
+                price("${o.getValue("name").jsonPrimitive.content}[$i]", o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, ls.jsonArray, o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
+    }
+
+    @Test
+    fun theComboMembersRoundTripThroughTheRuleAndTheServedJson() {
+        offers.forEach { (key, v) ->
+            val o = v.jsonObject
+            val offer = offerOf(o)
+            val served = PromoOffers.json(PromoOffers.Row(offer, "C-$key", "G", "active", o.getValue("level").jsonPrimitive.content, "t", null, "exclusive", 1, 1))
+            assertEquals(o.getValue("combo"), served.getValue("combo"), key)
+            assertEquals(o.getValue("per_set"), served.getValue("per_set"), key)
+            assertEquals(o["max_sets"] ?: JsonNull, served.getValue("max_sets"), key)
+        }
+        assertEquals(emptyList(), PromoOffers.comboFromRule("{}")); assertEquals(emptyList(), PromoOffers.comboFromRule(null))
+        assertEquals(false, PromoOffers.perSetFromRule("{}")); assertEquals(null, PromoOffers.maxSetsFromRule(null))
+        assertEquals(listOf(com.aktcl.aron.rules.ComboItem(1, 20), com.aktcl.aron.rules.ComboItem(2, 10)), PromoOffers.comboFromRule("""{"combo":[{"sku_id":1,"qty_base":20},{"sku_id":2,"qty_base":10}],"per_set":true,"max_sets":3}"""))
+        // a combo the shared rules refuse (one item) is an unreadable version: it is never served or recomputed on a guess
+        kotlin.test.assertFailsWith<IllegalArgumentException> {
+            PromoOffers.promoOffer(1, 10, "pct_discount", java.time.LocalDate.parse("2026-12-01"), java.time.LocalDate.parse("2026-12-31"), null, 500, null, null, null, emptySet(), emptySet(), """{"combo":[{"sku_id":1,"qty_base":20}]}""", "memo")
+        }
     }
 
     @Test

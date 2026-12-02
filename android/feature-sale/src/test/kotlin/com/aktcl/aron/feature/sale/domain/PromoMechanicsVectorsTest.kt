@@ -78,6 +78,20 @@ class PromoMechanicsVectorsTest {
         assertTrue("some cases really stack", cases.any { it.jsonObject.getValue("expect").jsonArray.size == 2 })
     }
 
+    /** Combo (D-PROMO-COMBO-01): the served `combo`, `per_set` and `max_sets` members decide; a percent or amount is a memo-level row, free goods sit on the first combo line. */
+    @Test fun everyComboCaseGivesTheOraclesRows() {
+        val cases = root.getValue("combo_cases").jsonArray
+        assertTrue(cases.size >= 50)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+        assertTrue("some cases give free goods", cases.any { c -> c.jsonObject.getValue("expect").jsonArray.any { it.jsonObject.getValue("kind").jsonPrimitive.content == "free_goods" } })
+        root.getValue("combo_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject
+            o.getValue("line_path").jsonArray.forEachIndexed { i, ls ->
+                price("${o.getValue("name").jsonPrimitive.content}[$i]", o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, ls.jsonArray, o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
+    }
+
     @Test fun aStackingQuantityEditFollowsTheNewQuantity() {
         root.getValue("stacking_edit_sequences").jsonArray.forEach { e ->
             val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content
