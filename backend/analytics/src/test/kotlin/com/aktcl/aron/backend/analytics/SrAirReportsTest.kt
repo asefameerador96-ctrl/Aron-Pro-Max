@@ -102,6 +102,23 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
     }
 
     @Test
+    fun theRoleIsTheOneOnTheBusinessDateForCallsAndMemosAlike() = app {
+        // D-REPORTS-ASWAS-01: sr002 is promoted to AMO and amo001 demoted to SR AFTER the seeded day (the history trigger opens the new periods today).
+        fresh.dataSource.connection.use { c ->
+            c.createStatement().use {
+                it.execute("UPDATE app.app_user SET role = 'AMO' WHERE username = 'sr002'")
+                it.execute("UPDATE app.app_user SET role = 'SR' WHERE username = 'amo001'")
+            }
+        }
+        val raw = run(10, Role.ANALYST, "sr-air-raw").result().rows()
+        val b = raw.by("username", "sr002") // still an SR on 2026-10-04: its call AND its memo stay together
+        assertEquals(1, b.num("successful_call").toInt()); assertEquals("10:30:00 AM", b.str("first_call_time"))
+        assertTrue(raw.none { it.str("username") == "amo001" }) // an AMO on that day: neither its Control Call nor its memo is an SR figure
+        val s = run(10, Role.ANALYST, "sr-air-summary").result().rows()
+        assertEquals(3, s.single { it.str("head") == "Total SR" }.num("sr").toInt()); assertEquals(4, s.single { it.str("head") == "Total Successful Call" }.num("call_number").toInt())
+    }
+
+    @Test
     fun exceptionSheetsAreTheRawRowsThatMeetTheirCondition() = app {
         suspend fun users(k: String) = run(10, Role.ANALYST, k).result().rows().map { it.str("username")!! }.toSet()
         assertEquals(setOf("sr002", "sr003"), users("sr-air-first-call"))   // first call after 10:00 (sr001's is exactly 10:00:00: not late)

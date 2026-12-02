@@ -4,6 +4,7 @@
 --   calls    = SR calls (visit_kind sr_call) that are completed, not voided and keyed on the phone (entry_source device); Web Entry never counts (spec: the likely reason the total is below report 07);
 --   duration = ended_at - opened_at of a call; a negative duration (ended before opened) is left out of min, max, average and the under-one-minute count;
 --   average  = AVG(LEAST(duration, 600 s)): each call capped at ten minutes before averaging;
+--   role     = the user's role AS WAS on the business date (dw.v_dim_user_history, valid_from <= date < valid_to; the current role only when there is no history), applied to BOTH halves (D-REPORTS-ASWAS-01), so a promoted or demoted user's past rows keep their calls and memos together;
 --   memos    = active device memos of users with role SR (an AMO sells inside the Control Call, visit_kind amo_control_call, and is not an SR of this report) with at least one non-voided SALE line of quantity above 0 (free, promo and DRP lines do not make a successful call);
 --   one-SKU / two-SKU cigarette memos count distinct cigarette SKUs of the memo; no-BLM memos have no bidi, lighter or match SKU;
 --   windows  = the memo's own commit time (the phone's) in Asia/Dhaka local time: [09,11), [11,13), [13,15), [15,17); a memo before 09:00 or from 17:00 is in none;
@@ -21,7 +22,11 @@ WITH call AS (
          v.opened_at - max(coalesce(v.ended_at, v.opened_at)) OVER (
            PARTITION BY v.business_date, v.route_id, v.user_id ORDER BY v.opened_at, v.visit_client_uuid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS gap
     FROM dw.v_visit v
-   WHERE v.is_effective AND v.visit_kind = 'sr_call' AND v.completed AND v.entry_source = 'device' AND v.route_id IS NOT NULL
+    LEFT JOIN dw.v_dim_user cu ON cu.user_id = v.user_id
+    LEFT JOIN LATERAL (SELECT x.role FROM dw.v_dim_user_history x WHERE x.user_id = v.user_id
+                          AND (x.valid_from IS NULL OR x.valid_from <= v.business_date) AND (x.valid_to IS NULL OR x.valid_to > v.business_date) LIMIT 1) uh ON true
+   WHERE coalesce(uh.role, cu.role) = 'SR'
+     AND v.is_effective AND v.visit_kind = 'sr_call' AND v.completed AND v.entry_source = 'device' AND v.route_id IS NOT NULL
 ),
 ca AS (
   SELECT business_date, route_id, user_id, min(zone_id) AS zone_id, min(opened_at) AS first_call_at,
@@ -39,8 +44,11 @@ mm AS (
     FROM dw.v_memo m
     JOIN dw.v_memo_line l ON l.memo_client_uuid = m.memo_client_uuid AND l.business_date = m.business_date AND l.is_effective AND l.line_kind = 'sale' AND l.qty_base > 0
     JOIN dw.v_dim_product p ON p.sku_id = l.sku_id
-    JOIN dw.v_dim_user su ON su.user_id = m.user_id AND su.role = 'SR'
-   WHERE m.is_effective AND m.entry_source = 'device' AND m.route_id IS NOT NULL
+    LEFT JOIN dw.v_dim_user cu ON cu.user_id = m.user_id
+    LEFT JOIN LATERAL (SELECT x.role FROM dw.v_dim_user_history x WHERE x.user_id = m.user_id
+                          AND (x.valid_from IS NULL OR x.valid_from <= m.business_date) AND (x.valid_to IS NULL OR x.valid_to > m.business_date) LIMIT 1) uh ON true
+   WHERE coalesce(uh.role, cu.role) = 'SR'
+     AND m.is_effective AND m.entry_source = 'device' AND m.route_id IS NOT NULL
    GROUP BY m.business_date, m.route_id, m.user_id, m.zone_id, m.memo_client_uuid, m.captured_offline, m.committed_at
 ),
 ma AS (
