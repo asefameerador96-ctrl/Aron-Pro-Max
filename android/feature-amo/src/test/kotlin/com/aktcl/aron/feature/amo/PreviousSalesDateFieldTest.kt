@@ -73,11 +73,11 @@ class PreviousSalesDateFieldTest {
         assertEquals("2026-11-07", picked)
     }
 
-    /** The guard: a pick outside the 90-day window (a stale saved state, a hand-built pick) leaves the date as it was; the edge day goes through. */
+    /** The guard: a pick outside the 400-day window (a stale saved state, a hand-built pick) leaves the date as it was; the edge day goes through. */
     @Test fun aPickOutsideTheWindowIsDropped() {
         val today = "2026-11-07"
-        assertEquals("2026-08-10", PreviousSales.accept("2026-08-10", today, "2026-11-05")) // the first day inside
-        assertEquals("2026-11-05", PreviousSales.accept("2026-08-09", today, "2026-11-05")) // one day too old
+        assertEquals("2025-10-04", PreviousSales.accept("2025-10-04", today, "2026-11-05")) // the first day inside
+        assertEquals("2026-11-05", PreviousSales.accept("2025-10-03", today, "2026-11-05")) // one day too old
         assertEquals("2026-11-05", PreviousSales.accept("2026-11-08", today, "2026-11-05")) // tomorrow
         assertEquals("2026-11-05", PreviousSales.accept("junk", today, "2026-11-05"))
     }

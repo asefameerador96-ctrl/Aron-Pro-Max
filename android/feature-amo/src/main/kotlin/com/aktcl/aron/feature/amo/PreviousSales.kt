@@ -47,8 +47,8 @@ data class SaleHistory(val date: String, val lines: List<SaleHistoryLine>, val s
 }
 
 object PreviousSales {
-    /** The server keeps 90 days (contract 1.11.0); the phone offers today and the 89 days before. */
-    const val WINDOW_DAYS = 90
+    /** The server answers 400 days (contract 1.48.0, was 90; the vendor shows an earlier sale for any date); the phone offers today and the 399 days before. */
+    const val WINDOW_DAYS = 400
 
     fun earliest(today: String): String = LocalDate.parse(today).minusDays(WINDOW_DAYS - 1L).toString()
 
@@ -116,7 +116,7 @@ object PreviousSalesTags { const val DATE = "amo_ps_date"; const val ISO = "amo_
     fun row(skuId: Long) = "amo_ps_row_$skuId" }
 
 /**
- * Previous sale data (screenshot 26): the date field with its calendar (today by default, 90 days back) and the ISO date under it, then ONE table as the
+ * Previous sale data (screenshot 26): the date field with its calendar (today by default, 400 days back) and the ISO date under it, then ONE table as the
  * old screen draws it: a purple header (SKU, quantity, value), a row per SKU sold to the outlet that day (small packshot, name, quantity in the field
  * unit, value) alternating white and lavender, and the lilac total row with the true sum. [history] null = loading.
  * The title "সেল ডাটা" is the bar's (the host asks for it), not repeated here.

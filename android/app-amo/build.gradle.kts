@@ -126,6 +126,7 @@ dependencies {
     implementation(project(":android:feature-outlet"))
     implementation(project(":android:feature-tasks"))
     implementation(project(":android:feature-amo"))
+    implementation(project(":android:feature-programmes")) // the read-only Astha tile (item 38)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.bundles.compose)

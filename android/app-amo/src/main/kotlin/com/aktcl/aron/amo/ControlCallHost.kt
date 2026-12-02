@@ -334,7 +334,7 @@ private fun PerfAssessmentStep(day: AmoDay, onSavedOk: () -> Unit) {
     var header by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
     var posmMissing by remember { mutableStateOf(false) }
     LaunchedEffect(day) {
-        brands = com.aktcl.aron.feature.amo.PerfAssessment.brands(runCatching { day.reference.section("products") }.getOrNull())
+        brands = com.aktcl.aron.feature.amo.PerfAssessment.brands(runCatching { day.reference.section("products") }.getOrNull(), day.distributionBrandIds())
         header = runCatching { day.callHeader() }.getOrDefault(null to null)
     }
     val visit by day.visitSession.current.collectAsState()

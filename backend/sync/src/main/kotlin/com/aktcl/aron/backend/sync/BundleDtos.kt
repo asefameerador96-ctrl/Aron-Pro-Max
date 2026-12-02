@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.sync
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -123,8 +124,14 @@ data class ResolvedConfigValue(
 @Serializable
 data class ResolvedConfig(val config_version: Long, val values: List<ResolvedConfigValue>, val scheduled: List<ResolvedConfigValue>)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class CodeItem(
+    /**
+     * Contract CodeItem.id (docs/24 s14a R20): for the `sub_channel` list the id of the active `app.sub_channel` row the item stands for, so the AMO
+     * new-shop and verification forms can send `sub_channel_id` (D-AMO-SUBCH-01). Left out of the JSON for every other list and for an item with no active row.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val id: Long? = null,
     val code: String,
     val label_bn: String?,
     val label_en: String,

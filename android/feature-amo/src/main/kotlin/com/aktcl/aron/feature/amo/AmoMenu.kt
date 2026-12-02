@@ -66,8 +66,11 @@ object AmoMenu {
         return AmoLeaf.entries.filter { it in live || it == AmoLeaf.ASTHA || it == AmoLeaf.CAMPAIGN_ENROLLMENT }
     }
 
-    /** True for the tiles that open the "coming later" state (docs/27, deferred programmes). */
-    fun isHook(tileId: String): Boolean = tileId == tileId(AmoLeaf.ASTHA) || tileId == tileId(AmoLeaf.CAMPAIGN_ENROLLMENT)
+    /**
+     * True for the tiles that open the "coming later" state (docs/27, deferred programmes). Astha is live since item 38 (D-OWNER-FOLLOW-APSIS-01): a read-only Route info and
+     * Shop-wise info page; Campaign Enrollment stays a hook.
+     */
+    fun isHook(tileId: String): Boolean = tileId == tileId(AmoLeaf.CAMPAIGN_ENROLLMENT)
 
     private fun tileFace(l: AmoLeaf): Pair<Int, androidx.compose.ui.graphics.vector.ImageVector> {
         val i = com.aktcl.aron.core.ui.AronIcons

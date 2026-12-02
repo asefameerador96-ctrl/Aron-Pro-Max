@@ -33,8 +33,25 @@ data class PerfState(val present: Set<Long> = emptySet(), val oos: Set<Long> = e
 }
 
 object PerfAssessment {
-    /** Brand nodes (level `brand`) of the bundle's `products` section, ordered by `sort`; a malformed section is no brands. */
-    fun brands(productsJson: String?): List<AmoBrand> {
+    /**
+     * Brand nodes (level `brand`) of the bundle's `products` section, ordered by `sort`; a malformed section is no brands.
+     * [allowedIds] is `cfg.rubric.distribution_brands` (the vendor's fixed list of 18 brands, D-OWNER-FOLLOW-APSIS-01): when it is not empty only
+     * those brands are kept, in the list's own order, and an id that is not in the product tree is skipped; empty means every brand.
+     */
+    fun brands(productsJson: String?, allowedIds: List<Long> = emptyList()): List<AmoBrand> {
+        val all = allBrands(productsJson)
+        if (allowedIds.isEmpty()) return all
+        val byId = all.associateBy { it.id }
+        return allowedIds.distinct().mapNotNull { byId[it] }
+    }
+
+    /** The ids of `cfg.rubric.distribution_brands` from the raw config value (a JSON list); anything malformed is the empty list (= every brand). */
+    fun allowedIds(configJson: String?): List<Long> {
+        val arr = runCatching { Json.parseToJsonElement(configJson ?: return emptyList()) as? JsonArray }.getOrNull() ?: return emptyList()
+        return arr.mapNotNull { (it as? JsonPrimitive)?.let { p -> p.longOrNull ?: p.contentOrNull?.toLongOrNull() } }
+    }
+
+    private fun allBrands(productsJson: String?): List<AmoBrand> {
         val nodes = runCatching { (Json.parseToJsonElement(productsJson ?: return emptyList()) as? JsonObject)?.get("nodes") as? JsonArray }.getOrNull() ?: return emptyList()
         return nodes.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null

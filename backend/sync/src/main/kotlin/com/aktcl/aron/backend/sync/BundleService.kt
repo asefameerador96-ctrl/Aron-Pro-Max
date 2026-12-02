@@ -161,6 +161,9 @@ class BundleService(
             // ruling 2026-10-18): same builder, scope from the token, paged above cfg.bundle.page_threshold_rows like any section.
             val zoneRoutes = if (supReach != null && (p.role == Role.AMO || p.role == Role.TSO)) routeSnapshots(h, user.id, zonePlans, date, emptyMap(), cfg, roleOrdinal, zoneIds = supReach.zoneIds.toList(), now = now) else emptyList()
             val routes = own + zoneRoutes
+            // The routes whose Astha target rows the programmes section carries. An SR's and a TSO's are their own routes (unchanged). The AMO has no route of his own to sell on: his are every route of his
+            // zone(s), derived above from the token's reach (D-OWNER-FOLLOW-APSIS-01, item 38: the read-only Astha tile). Never a list from the phone. The same cap (MAX_ASTHA_ROWS) and truncated flags apply.
+            val programmeRouteIds = (own.map { it.route_id } + if (p.role == Role.AMO) zoneRoutes.map { it.route_id } else emptyList()).distinct()
             // Contract 1.16.0 caps (600 clusters, 400 outlets of stats): beyond them the rows are cut in a fixed order and the section says so (`*_truncated`), never an over-long section.
             val clustersCapped = if (p.role == Role.SR) clusters(h, own).capped(MAX_CLUSTERS) else Capped(emptyList(), false)
             val statsCapped = if (p.role == Role.SR) outletSkuStats(h, own.flatMap { r -> r.outlets.map { it.outlet_id } }, date, SrMemoFigures.through(date, now)).capped(MAX_STATS_OUTLETS) else Capped(emptyList(), false)
@@ -195,7 +198,7 @@ class BundleService(
                     // before this request was received (the request file, the single phone rule). B1/B2 of the Opus pass.
                     th.execute("SET TRANSACTION READ ONLY")
                     BundleProgrammes.section(
-                    th, progReach, own.map { it.route_id }, routes.flatMap { r -> r.outlets.map { it.outlet_id } }.toSet(), date,
+                    th, progReach, programmeRouteIds, routes.flatMap { r -> r.outlets.map { it.outlet_id } }.toSet(), date,
                     BundleProgrammes.Flags(
                         loyalty = cfg.value("cfg.flag.loyalty_ui", userChain)?.jsonPrimitive?.booleanOrNull ?: true,
                         astha = cfg.value("cfg.flag.astha_ui", userChain)?.jsonPrimitive?.booleanOrNull ?: true,
@@ -766,9 +769,12 @@ class BundleService(
     private fun codeLists(h: Handle, date: LocalDate, role: String): List<CodeList> {
         val known = CodeListKey.entries.map { it.wire }.toSet()
         return h.createQuery(
-            "SELECT list_key, code, label_en, label_bn, sort, attrs::text AS attrs, valid_from, valid_to FROM app.code_list_item WHERE valid_from <= :d AND (valid_to IS NULL OR valid_to > :d) ORDER BY list_key, sort, code",
+            "SELECT i.list_key, i.code, i.label_en, i.label_bn, i.sort, i.attrs::text AS attrs, i.valid_from, i.valid_to, sc.id AS sub_channel_id " +
+                "FROM app.code_list_item i LEFT JOIN app.sub_channel sc ON i.list_key = 'sub_channel' AND sc.code = i.attrs ->> 'value' AND sc.status = 'active' " +
+                "WHERE i.valid_from <= :d AND (i.valid_to IS NULL OR i.valid_to > :d) ORDER BY i.list_key, i.sort, i.code",
         ).bind("d", date).map { rs, _ ->
             rs.getString("list_key") to CodeItem(
+                id = rs.getObject("sub_channel_id") as Long?,
                 code = rs.getString("code"), label_bn = rs.getString("label_bn"), label_en = rs.getString("label_en"), sort = rs.getInt("sort"),
                 attrs = rs.getString("attrs")?.let { Json.parseToJsonElement(it) as? JsonObject } ?: JsonObject(emptyMap()),
                 valid_from = rs.getObject("valid_from", LocalDate::class.java).toString(), valid_to = rs.getObject("valid_to", LocalDate::class.java)?.toString(),

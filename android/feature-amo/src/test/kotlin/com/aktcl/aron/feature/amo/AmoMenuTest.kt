@@ -19,7 +19,7 @@ class AmoMenuTest {
         assertTrue(AmoLeaf.SETTINGS in AmoMenu.leaves(full))
     }
 
-    @Test fun homeTilesFollowTheOldAppsOrderWithTheDeferredHooksInPlace() {
+    @Test fun homeTilesFollowTheOldAppsOrderWithTheCampaignHookInPlace() {
         val tiles = AmoMenu.tiles(AmoReach.parse(section(3, "pending" to 5L), 99), AmoMenu.badges(AmoReach.parse(section(3, "pending" to 5L), 99)))
         assertEquals(
             listOf(
@@ -28,8 +28,8 @@ class AmoMenuTest {
             ),
             tiles.map { it.id },
         )
-        // Astha and Campaign Enrollment are hook tiles in the old app's place (docs/27, D-PAR-AMO-01); the Outlet tile carries the pending count, no other tile a badge
-        assertTrue(AmoMenu.isHook("astha") && AmoMenu.isHook("campaign_enrollment") && !AmoMenu.isHook("report"))
+        // Campaign Enrollment is still a hook tile in the old app's place (docs/27, D-PAR-AMO-01); Astha is a live read-only page since item 38 (D-OWNER-FOLLOW-APSIS-01); the Outlet tile carries the pending count, no other tile a badge
+        assertTrue(AmoMenu.isHook("campaign_enrollment") && !AmoMenu.isHook("astha") && !AmoMenu.isHook("report"))
         assertEquals(mapOf("outlet" to 1), tiles.filter { it.badge > 0 }.associate { it.id to it.badge })
         // the hook tiles show whatever the bundle says: the tile count is the same with or without Astha outlets
         assertEquals(19, AmoMenu.tiles(AmoReach(3, 0, asthaOutlets = true)).size)

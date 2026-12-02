@@ -152,9 +152,13 @@ class AmoTeamReads(private val db: Database, private val clock: AronClock = Aron
         return TeamMemberList(clock.now().wire(), date.toString(), items)
     }
 
-    /** Everything sold to the outlet on [date] by any SR, per SKU, in the SKU's field unit (rule 5) and in base units. */
+    /**
+     * Everything sold to the outlet on [date] by any SR, per SKU, in the SKU's field unit (rule 5) and in base units. The vendor lets the AMO view an
+     * earlier sale for any date (D-OWNER-FOLLOW-APSIS-01, item 30), so the window is [SALES_BY_DATE_WINDOW_DAYS] back from today and never the future;
+     * one outlet and one date per request, the outlet checked against the token's reach below.
+     */
     fun salesByDate(reach: Reach, outletId: Long, date: LocalDate, today: LocalDate): SalesByDate {
-        if (date.isAfter(today) || date.isBefore(today.minusDays(90))) throw ApiProblem(ProblemCode.ERR_VALIDATION, "business_date must be within the last 90 days", errors = listOf(FieldError("query.business_date", "out_of_range")))
+        if (date.isAfter(today) || date.isBefore(today.minusDays(SALES_BY_DATE_WINDOW_DAYS))) throw ApiProblem(ProblemCode.ERR_VALIDATION, "business_date must be within the last $SALES_BY_DATE_WINDOW_DAYS days", errors = listOf(FieldError("query.business_date", "out_of_range")))
         return db.readJdbi.withHandle<SalesByDate, Exception> { h ->
             val o = h.createQuery("SELECT zone_id, route_id FROM app.outlet WHERE id = :o").bind("o", outletId).map { rs, _ -> rs.getLong(1) to (rs.getObject(2) as Long?) }.findOne().orElse(null)
                 ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "outlet not found")
@@ -194,6 +198,9 @@ private fun ApplicationCall.longParam(name: String): Long = request.queryParamet
 private fun ApplicationCall.dateOrToday(today: LocalDate): LocalDate = request.queryParameters["business_date"]?.let { raw ->
     runCatching { LocalDate.parse(raw) }.getOrNull() ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad business_date", errors = listOf(FieldError("query.business_date", "invalid_value")))
 } ?: today
+
+/** How far back the previous sale data of one outlet reaches (contract 1.48.0; was 90 days). The `/team/journey` window stays 90 days. */
+const val SALES_BY_DATE_WINDOW_DAYS = 400L
 
 /** `GET /v1/team/journey`, `GET /v1/team/members`, `GET /v1/outlets/{outlet_id}/sales-by-date` (contract 1.11.0). The reach comes from the token. */
 fun Route.amoTeamRoutes(d: AppTeamDeps, reads: AmoTeamReads) {

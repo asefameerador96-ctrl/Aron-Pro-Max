@@ -84,7 +84,7 @@ class AmoAppTest {
             ),
             tiles.map { it.id },
         )
-        assertFalse(tiles.any { it.id.contains("target") }) // the Astha and Campaign Enrollment hooks open "coming later" (D-PAR-AMO-01)
+        assertFalse(tiles.any { it.id.contains("target") }) // the Campaign Enrollment hook opens "coming later" (D-PAR-AMO-01)
         assertEquals(3, tiles.first { it.id == "outlet" }.badge)
         assertEquals(0, tiles.first { it.id == "sale" }.badge)
         // every tile maps to its own screen
@@ -117,7 +117,7 @@ class AmoAppTest {
         compose.onNodeWithText(context.getString(HomeR.string.home_bundle_offline)).assertDoesNotExist()
         compose.onNodeWithTag(RoleHomeTags.HERO).assertExists()
         AmoMenu.tiles(AmoReach(3, 0)).forEach { compose.onNodeWithTag(RoleHomeTags.tile(it.id)).assertExists() }
-        compose.onNodeWithTag(RoleHomeTags.tile("astha")).assertExists() // hook tile in the old position
+        compose.onNodeWithTag(RoleHomeTags.tile("astha")).assertExists() // the live read-only Astha tile, in the old position
         compose.onNodeWithTag(RoleHomeTags.tile(RoleHomes.AmoTile.ATTENDANCE)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(context.getString(HomeR.string.rh_amo_control_call)).assertExists()
         // the Outlet badge is announced with Bengali digits

@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                                     AmoScreen.SR_STOCK to { back -> AmoTeamHub(d, reach, back, start = AmoLeaf.SR_STOCK) },
                                     AmoScreen.EXCEPTIONS to { back -> AmoTeamHub(d, reach, back, startExceptions = true) },
                                     AmoScreen.SALES_JOURNEY to { back -> AmoJourneyHost(d, back) },
+                                    AmoScreen.ASTHA to { back -> AmoAsthaHost(d, back) }, // item 38: read-only, no gift selection or redemption
                                     AmoScreen.STOCK to { back -> AmoSaleHub(d, back, start = AmoLeaf.STOCK) },
                                     AmoScreen.SALE to { back -> AmoSaleHub(d, back, start = AmoLeaf.SALE) },
                                     AmoScreen.MEMO to { back -> AmoSaleHub(d, back, start = AmoLeaf.MEMO) },

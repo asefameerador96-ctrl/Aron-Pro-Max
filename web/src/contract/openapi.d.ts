@@ -1116,7 +1116,8 @@ export interface paths {
          * Everything sold to an outlet on a date by any SR (the AMO's previous sale data; contract 1.11.0).
          * @description Reach-checked: the outlet's route (else its zone) must be in the caller's reach, otherwise 403 `ERR_FORBIDDEN`.
          *     Supervisor roles only (SR and the other roles 403). `business_date` defaults to today and must lie within the
-         *     last 90 days (else 400 `ERR_VALIDATION`). Lines are per SKU in the SKU's field unit (`report_unit`: pack for cigarettes
+         *     last 400 days, never the future (else 400 `ERR_VALIDATION`; 1.48.0 widened it from 90 days, the vendor shows an earlier sale for
+         *     any date; one outlet and one date per request). Lines are per SKU in the SKU's field unit (`report_unit`: pack for cigarettes
          *     and bidi, box (of 25) for lighters, dozen for matches; docs/34 s4.2) and in base units, from active sale memo lines only.
          */
         get: operations["getOutletSalesByDate"];
