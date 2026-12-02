@@ -9958,6 +9958,13 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Contract 1.36.0, D-PROMO-MECH-01: free_qty only. True = the reward SKU is a DIFFERENT product from the bought line (buy A, get B free; B leaves the stock and is valued at its own list price); false (default) = the same SKU as the bought line. Always sent. */
+            cross_sku?: boolean;
+            /**
+             * Format: int64
+             * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).
+             */
+            min_memo_value_mtk?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
             tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
@@ -10046,6 +10053,13 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Contract 1.36.0, D-PROMO-MECH-01: free_qty only. True = the reward SKU is a DIFFERENT product from the bought line (buy A, get B free; B leaves the stock and is valued at its own list price); false (default) = the same SKU as the bought line. Always sent. */
+            cross_sku?: boolean;
+            /**
+             * Format: int64
+             * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).
+             */
+            min_memo_value_mtk?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
             tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
@@ -10102,6 +10116,13 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Contract 1.36.0, D-PROMO-MECH-01: free_qty only (400 not_applicable on any other type). True = the reward SKU may be a product the offer does not qualify on (cross-SKU free goods); false (default) = the same-SKU rule of D-PROMO-V1-03. */
+            cross_sku?: boolean;
+            /**
+             * Format: int64
+             * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (level memo, pct_discount or amount_per_unit) offers only (400 not_applicable on a line-level offer). The qualifying memo value in integer milli-taka that triggers the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit is the whole amount off the memo.
+             */
+            min_memo_value_mtk?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
             tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying: {
@@ -10147,6 +10168,13 @@ export interface components {
             reward_sku_id?: number | null;
             /** @description Free quantity in base units of the reward SKU. */
             reward_qty_base?: number | null;
+            /** @description Contract 1.36.0, D-PROMO-MECH-01: free_qty only (400 not_applicable on any other type). True = the reward SKU may be a product the offer does not qualify on (cross-SKU free goods); false (default) = the same-SKU rule of D-PROMO-V1-03. */
+            cross_sku?: boolean;
+            /**
+             * Format: int64
+             * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (level memo, pct_discount or amount_per_unit) offers only (400 not_applicable on a line-level offer). The qualifying memo value in integer milli-taka that triggers the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit is the whole amount off the memo.
+             */
+            min_memo_value_mtk?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
             tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying?: {

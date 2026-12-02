@@ -139,6 +139,10 @@ export interface OfferForm {
   /** free_qty: bought quantity, in field units when known, else base units. */
   threshold: string;
   rewardSku: string;
+  /** Memo-level (Entire Memo, contract 1.36.0): the qualifying memo value in taka text that triggers the offer; empty = none. The quantity threshold is `threshold`. */
+  memoMin: string;
+  /** free_qty (contract 1.36.0, D-PROMO-MECH-01): the reward SKU is a DIFFERENT product from the bought one (buy A, get B free); false = the same-SKU rule. */
+  crossSku: boolean;
   /** Free quantity of the reward SKU, field units when its unit is known, else base. */
   rewardQty: string;
   /** Quantity tiers (contract 1.32.0, D-PROMO-SLAB-01); empty = a flat offer. Each row is where a tier STARTS (`from`, field units when known) and its benefit
@@ -153,7 +157,7 @@ export interface OfferForm {
   reason: string;
 }
 
-export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
+export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, memoMin: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
 
 /** Base units per entered unit of a field: the pack factor, or 1 when the unit is unknown or the field is entered in base units. */
 export const effFactor = (ctx: UnitCtx | null, forcedBase: boolean): number => (ctx && !forcedBase ? ctx.packFactor : 1);
@@ -177,7 +181,7 @@ export interface FormUnits {
   reward: UnitCtx | null;
 }
 
-export type FieldErrorCode = "required" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long" | "tier_order";
+export type FieldErrorCode = "required" | "memo_type" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long" | "tier_order";
 export interface FieldError { field: string; code: FieldErrorCode }
 
 const len = (s: string): number => Array.from(s.trim()).length;
@@ -209,7 +213,9 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
   let threshold_qty_base: number | null = null;
   let reward_sku_id: number | null = null;
   let reward_qty_base: number | null = null;
-  const tiered = f.tiers.length > 0 && f.offer_type !== "drp_slide";
+  const memo = f.level === "memo";
+  let min_memo_value_mtk: number | null = null;
+  const tiered = f.tiers.length > 0 && f.offer_type !== "drp_slide" && !memo;
   let tiers: OfferTier[] = [];
   if (tiered) tiers = tiersToWire(f, units, err);
   if (f.offer_type === "pct_discount") {
@@ -219,7 +225,11 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     }
   } else if (f.offer_type === "amount_per_unit") {
     if (tiered) { /* the tiers carry the amounts */ } else if (!f.perUnit.trim()) err("perUnit", "required");
-    else {
+    else if (memo) {
+      // Entire Memo: the amount is the WHOLE amount off the memo (never per unit)
+      discount_mtk_per_unit = takaToMtk(f.perUnit);
+      if (discount_mtk_per_unit === null || discount_mtk_per_unit < 1) { discount_mtk_per_unit = null; err("perUnit", "invalid"); }
+    } else {
       discount_mtk_per_unit = units.qualifying ? perFieldTakaToPerBase(f.perUnit, units.qualifying.packFactor) : takaToMtk(f.perUnit); // per-unit amounts are never "forced base": a price per packet divides exactly or is refused
       if (discount_mtk_per_unit === null || discount_mtk_per_unit < 1) {
         discount_mtk_per_unit = null;
@@ -240,6 +250,21 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     else {
       reward_qty_base = fieldQtyToBase(f.rewardQty, effFactor(units.reward, f.inBase.reward));
       if (reward_qty_base === null) err("rewardQty", "invalid");
+    }
+  }
+  if (memo) {
+    // Entire Memo: a percent or an amount off the memo once the memo quantity and/or value is met (the server judges the same rules)
+    if (f.offer_type === "free_qty" || f.offer_type === "drp_slide") err("level", "memo_type");
+    else {
+      if (f.threshold.trim()) {
+        threshold_qty_base = fieldQtyToBase(f.threshold, effFactor(units.qualifying, f.inBase.threshold));
+        if (threshold_qty_base === null) err("threshold", "invalid");
+      }
+      if (f.memoMin.trim()) {
+        min_memo_value_mtk = takaToMtk(f.memoMin);
+        if (min_memo_value_mtk === null || min_memo_value_mtk < 1) { min_memo_value_mtk = null; err("memoMin", "invalid"); }
+      }
+      if (!f.threshold.trim() && !f.memoMin.trim()) err("threshold", "required");
     }
   }
   if (f.qualifying.length > 100) err("qualifying", "range");
@@ -264,6 +289,8 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     stacking: f.stacking,
     change_reason: f.reason.trim(),
     ...(tiers.length > 0 ? { tiers } : {}),
+    ...(f.offer_type === "free_qty" && f.crossSku ? { cross_sku: true } : {}),
+    ...(min_memo_value_mtk !== null ? { min_memo_value_mtk } : {}),
   };
   return { errors, body };
 }
@@ -306,7 +333,7 @@ const normTier = (t: OfferTier): OfferTier => ({
   ...(t.discount_bp != null ? { discount_bp: t.discount_bp } : {}), ...(t.discount_mtk_per_unit != null ? { discount_mtk_per_unit: t.discount_mtk_per_unit } : {}), ...(t.reward_qty_base != null ? { reward_qty_base: t.reward_qty_base } : {}),
 });
 
-export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers"] as const;
+export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers", "cross_sku", "min_memo_value_mtk"] as const;
 export type RuleSnapshot = Pick<OfferWrite, (typeof RULE_MEMBERS)[number]>;
 
 /** The rule of an offer exactly as the server holds it (base units, milli-taka, basis points): the reference an edit is diffed against. */
@@ -317,6 +344,8 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
     reward_sku_id: o.reward_sku_id ?? null, reward_qty_base: o.reward_qty_base ?? null,
     qualifying: o.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })), scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })), stacking: o.stacking,
     ...(o.tiers && o.tiers.length > 0 ? { tiers: o.tiers.map(normTier) } : {}),
+    ...(o.cross_sku ? { cross_sku: true } : {}),
+    ...(o.min_memo_value_mtk != null ? { min_memo_value_mtk: o.min_memo_value_mtk } : {}),
   };
 }
 
@@ -325,7 +354,7 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
 const TYPE_MEMBERS: Record<OfferType, readonly (typeof RULE_MEMBERS)[number][]> = {
   pct_discount: ["discount_bp", "tiers"],
   amount_per_unit: ["discount_mtk_per_unit", "tiers"],
-  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers"],
+  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers", "cross_sku"],
   drp_slide: [],
 };
 const ALL_TYPE_MEMBERS = new Set<string>(Object.values(TYPE_MEMBERS).flat());
@@ -335,10 +364,12 @@ const ALL_TYPE_MEMBERS = new Set<string>(Object.values(TYPE_MEMBERS).flat());
 export function diffPatch(original: RuleSnapshot, body: OfferWrite, requestUuid: string): OfferPatch | null {
   const typeChanged = body.offer_type !== original.offer_type;
   const mine = new Set<string>(TYPE_MEMBERS[body.offer_type]);
+  if (body.level === "memo") mine.add("threshold_qty_base"); // the memo quantity threshold of a percent or amount offer (Entire Memo)
   const changed: Record<string, unknown> = {};
   for (const k of RULE_MEMBERS) {
     if (!typeChanged && ALL_TYPE_MEMBERS.has(k) && !mine.has(k)) continue;
-    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? null;
+    // `cross_sku` is a boolean member (never null): an edit that turns it off sends false
+    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? (k === "cross_sku" ? false : null);
   }
   if (Object.keys(changed).length === 0) return null;
   return { request_uuid: requestUuid, ...changed, change_reason: body.change_reason } as OfferPatch;
@@ -379,9 +410,12 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     valid_from: o.valid_from,
     valid_to: o.valid_to,
     percent: o.discount_bp == null ? "" : bpText(o.discount_bp),
-    perUnit: o.discount_mtk_per_unit == null ? "" : mtkText(q ? perBaseToPerField(o.discount_mtk_per_unit, q.packFactor) : o.discount_mtk_per_unit),
+    // Entire Memo: the stored amount is the WHOLE amount off the memo, never per unit, so it is shown as is (no pack scaling)
+    perUnit: o.discount_mtk_per_unit == null ? "" : mtkText(q && o.level !== "memo" ? perBaseToPerField(o.discount_mtk_per_unit, q.packFactor) : o.discount_mtk_per_unit),
     threshold: th.text,
     rewardSku: seed.rewardSku,
+    crossSku: o.cross_sku === true,
+    memoMin: o.min_memo_value_mtk != null ? mtkText(o.min_memo_value_mtk) : "",
     rewardQty: rw.text,
     tiers: tierRows,
     scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
@@ -397,7 +431,7 @@ export function reunit(next: OfferForm, prev: OfferForm, before: FormUnits, afte
   const out: OfferForm = { ...next, inBase: { ...next.inBase } };
   const same = (a: UnitCtx | null, b: UnitCtx | null) => a?.packFactor === b?.packFactor && a?.fieldUnit === b?.fieldUnit && a?.baseUnit === b?.baseUnit;
   if (!same(before.qualifying, after.qualifying)) {
-    if (prev.perUnit.trim()) {
+    if (prev.perUnit.trim() && next.level !== "memo" && prev.level !== "memo") { // a memo amount is a whole amount: a pack-size change never rescales it
       const perBase = before.qualifying ? perFieldTakaToPerBase(prev.perUnit, before.qualifying.packFactor) : takaToMtk(prev.perUnit);
       out.perUnit = perBase !== null ? mtkText(after.qualifying ? perBaseToPerField(perBase, after.qualifying.packFactor) : perBase) : ""; // invalid in the old unit: cleared for re-entry, never reinterpreted
     }
@@ -481,6 +515,8 @@ const SERVER_CODES = [
   // quantity tiers (1.32.0)
   "tier_overlap", "tier_gap", "tiers_not_ascending", "tier_last_not_open", "tier_open_not_last", "tier_to_before_from", "tier_benefit_required", "tier_benefit_not_applicable", "tier_below_threshold",
   "tiers_empty", "tiers_too_many", "threshold_required_with_tiers", "threshold_not_applicable_with_tiers", "not_applicable_with_tiers",
+  // Entire Memo and cross-SKU free goods (1.36.0)
+  "not_a_boolean", "not_supported_at_memo_level", "not_applicable_at_memo_level", "required_at_memo_level",
 ] as const;
 export type ServerErrorKey = `disc.srv.${(typeof SERVER_CODES)[number]}` | "disc.err.invalid";
 export function serverErrorKey(code: string | undefined): ServerErrorKey {

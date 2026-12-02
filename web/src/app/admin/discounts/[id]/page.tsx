@@ -10,7 +10,7 @@ import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
 import { activationBlocked, canReadOffers, canWriteOffers, nextStatuses, type Offer, type OfferVersion } from "@/lib/admin/offers";
 import { loadOfferRefs } from "@/lib/admin/offers-load";
-import { statusLabel, tierLines, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
+import { memoCondition, statusLabel, tierLines, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatBusinessDate, formatDateTime, t, type MessageKey } from "@/lib/i18n";
@@ -85,6 +85,8 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
           </ol>
         ) : null}
         {rewardName ? <p className="text-body text-secondary [overflow-wrap:anywhere]">{t(locale, "disc.form.reward_sku")}: {rewardName}</p> : null}
+        {offer.cross_sku ? <p className="text-body text-secondary" data-testid="detail-cross-sku">{t(locale, "disc.detail.cross_sku")}</p> : null}
+        {memoCondition(locale, offer) ? <p className="text-body text-secondary [overflow-wrap:anywhere]" data-testid="detail-memo-when">{memoCondition(locale, offer)}</p> : null}
         <h3 className="text-label text-secondary">{t(locale, "disc.detail.products")}</h3>
         {offer.qualifying.length === 0 ? <p className="text-body text-secondary" data-testid="offer-products-all">{t(locale, "disc.products.all")}</p> : (
           <ul className="space-y-1" data-testid="offer-products">

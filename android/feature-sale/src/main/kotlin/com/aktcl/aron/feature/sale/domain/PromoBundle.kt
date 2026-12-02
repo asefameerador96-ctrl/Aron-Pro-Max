@@ -31,7 +31,8 @@ object PromoBundle {
     }
 
     private fun one(o: JsonObject): PromoOffer? {
-        if (o.str("level") != "line") return null
+        // `line` offers, and `memo` offers (Entire Memo, contract 1.36.0, D-PROMO-MECH-01); a level this phone does not know is skipped
+        val level = com.aktcl.aron.rules.PromoLevel.entries.firstOrNull { it.wire == o.str("level") } ?: return null
         // quantity tiers (contract 1.32.0, D-PROMO-SLAB-01) are priced; an offer that carries a rule this phone does not know (`rule`, `slabs`) is SKIPPED, never priced as a flat rate: the server would not recompute it the same way
         if (listOf("rule", "slabs").any { k -> o[k].let { v -> v != null && v !is kotlinx.serialization.json.JsonNull && !(v is JsonArray && v.isEmpty()) && !(v is JsonObject && v.isEmpty()) } }) return null
         val type = PromoType.entries.firstOrNull { it.wire == o.str("offer_type") } ?: return null
@@ -50,6 +51,7 @@ object PromoBundle {
             validFrom = LocalDate.parse(o.str("valid_from") ?: return null), validTo = LocalDate.parse(o.str("valid_to") ?: return null),
             thresholdQtyBase = o.long("threshold_qty_base"), discountBp = o.long("discount_bp")?.toInt(), discountMtkPerUnit = o.long("discount_mtk_per_unit"),
             rewardSkuId = o.long("reward_sku_id"), rewardQtyBase = o.long("reward_qty_base"), qualifying = qualifying, scope = scope, slabs = tiers,
+            crossSku = o.str("cross_sku") == "true", stackable = o.str("stacking") == "stackable", level = level, memoMinValueMtk = o.long("min_memo_value_mtk"),
         )
     }
 

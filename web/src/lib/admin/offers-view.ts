@@ -4,7 +4,7 @@ import { formatNumber, t, type Locale, type MessageKey } from "@/lib/i18n";
 import { formatMtkExact } from "./money";
 import { formatBp, type DisplayUnit, perBaseToPerField, splitBase, unitCtx, type Offer, type OfferVersion, type OfferSkuUnit, type UnitCtx } from "./offers";
 
-type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base"> & { tiers?: Offer["tiers"] };
+type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base"> & { tiers?: Offer["tiers"]; level?: Offer["level"]; min_memo_value_mtk?: number | null };
 
 /** Unit of the qualifying products: known only when every product is a SKU and all share one pack (else base units). */
 export function qualifyingUnit(r: Pick<Rule, "qualifying">, units: readonly OfferSkuUnit[] | undefined): UnitCtx | null {
@@ -46,12 +46,24 @@ export function amountPerUnitText(locale: Locale, mtkPerBase: number, u: UnitCtx
 export function valueText(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string {
   const q = qualifyingUnit(o, o.sku_units);
   if (o.tiers && o.tiers.length > 0) return t(locale, "disc.value.tiers", { n: o.tiers.length });
+  // Entire Memo (1.36.0): the benefit is on the whole memo, the amount is the whole amount off
+  if (o.level === "memo" && o.offer_type === "pct_discount" && o.discount_bp != null) return t(locale, "disc.value.memo_pct", { pct: formatBp(locale, o.discount_bp) });
+  if (o.level === "memo" && o.offer_type === "amount_per_unit" && o.discount_mtk_per_unit != null) return t(locale, "disc.value.memo_amount", { amount: formatMtkExact(locale, o.discount_mtk_per_unit) });
   if (o.offer_type === "pct_discount" && o.discount_bp != null) return t(locale, "disc.value.pct", { pct: formatBp(locale, o.discount_bp) });
   if (o.offer_type === "amount_per_unit" && o.discount_mtk_per_unit != null) return t(locale, "disc.value.amount", { amount: amountPerUnitText(locale, o.discount_mtk_per_unit, q), unit: unitWord(locale, q) });
   if (o.offer_type === "free_qty" && o.threshold_qty_base != null && o.reward_qty_base != null) {
     return t(locale, "disc.value.free", { qty: qtyText(locale, o.threshold_qty_base, q), reward: qtyText(locale, o.reward_qty_base, rewardUnit(o, o.sku_units)) });
   }
   return t(locale, "disc.value.none");
+}
+
+/** Entire Memo (1.36.0): when the offer applies, "the memo reaches 100 sticks and Tk 1,000"; empty for a line-level offer. */
+export function memoCondition(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string {
+  if (o.level !== "memo") return "";
+  const parts: string[] = [];
+  if (o.threshold_qty_base != null) parts.push(qtyText(locale, o.threshold_qty_base, qualifyingUnit(o, o.sku_units)));
+  if (o.min_memo_value_mtk != null) parts.push(t(locale, "disc.value.memo_value", { amount: formatMtkExact(locale, o.min_memo_value_mtk) }));
+  return parts.length === 0 ? "" : t(locale, "disc.detail.memo_when", { cond: parts.join(` ${t(locale, "disc.detail.memo_and")} `) });
 }
 
 /** One line per quantity tier (contract 1.32.0): "20 packets (400 sticks) to 39 packets: 1.00% off"; the last tier is open-ended. Empty for a flat offer. */

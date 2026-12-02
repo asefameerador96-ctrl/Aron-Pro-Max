@@ -152,7 +152,7 @@ class SaleFlow(
                 val free = (sku.stockBase - (SaleReviewCalculator.rewardBaseBySku(d, s.catalog)[skuId] ?: 0L)).coerceAtLeast(0L)
                 set = minOf(qty, free / unitBase)
                 // the free goods of an offer leave the bag too: step down until the line plus its free units fit what is held
-                while (set > 0 && set * unitBase + SaleReviewCalculator.freeUnitsFor(sku, set * unitBase, d.businessDate, promo) > free) set--
+                while (set > 0 && set * unitBase + SaleReviewCalculator.freeUnitsFor(sku, set * unitBase, d.businessDate, promo, s.catalog) > free) set--
             }
         }
         // the quantity that stands: what was set, or, when the draft refused the change (QC-locked), the line as it is

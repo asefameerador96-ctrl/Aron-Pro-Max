@@ -5,6 +5,7 @@ import com.aktcl.aron.backend.sync.PromoRecheck.PLine
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoOffer
+import com.aktcl.aron.rules.PromoPrice
 import com.aktcl.aron.rules.PromoType
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.LocalDate
@@ -72,5 +73,54 @@ class PromoRecheckProblemTest {
         // 45 sticks: percent = 56,250 mtk, free 4 sticks = 50,000 mtk: the percent wins, so a claimed free-goods row is wrong
         assertNull(run(listOf(pct, free), listOf(50), listOf(line(45)), listOf(disc("offer", 45, pctVal, 50))))
         assertNotNull(run(listOf(pct, free), listOf(60), listOf(line(45), line(4, "promo_free")), listOf(disc("free_goods", 4, 4 * price, 60))))
+    }
+
+    // ---- cross-SKU free goods (D-PROMO-MECH-01): buy 20 of sku 1, get 2 of sku 2 free; sku 2 is listed at 30,000 mtk per base unit
+    private val cross = PromoOffer(7, 70, PromoType.FREE_QTY, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), 20, null, null, 2, 2, qualifying = setOf(ProductRef("sku", 1)), crossSku = true)
+    private val rewardPrice = 30_000L
+    private val prices = mapOf(2L to PromoPrice(rewardPrice, 1))
+    private fun crossRun(offers: List<PromoOffer>, ids: List<Long>, lines: List<PLine>, ds: List<PDisc>, p: Map<Long, PromoPrice> = prices) =
+        PromoRecheck.problem(offers, ids, lines, ds, day, emptySet(), refs, p)
+    private fun crossDisc(qty: Long = 4, value: Long = 4 * rewardPrice, sku: Long = 2) = listOf(PDisc("free_goods", sku, qty, value, 70))
+
+    @Test fun crossSkuFreeGoodsNeedTheirFreeLineOfTheRewardSkuAtTheRewardPrice() {
+        val ok = listOf(line(45), line(4, "promo_free", p = rewardPrice, sku = 2))
+        assertNull(crossRun(listOf(cross), listOf(70), ok, crossDisc()))
+        // the free line of the BOUGHT sku, at the bought price, or at a price the list does not hold, or of the wrong quantity, is refused
+        assertNotNull(crossRun(listOf(cross), listOf(70), listOf(line(45), line(4, "promo_free")), crossDisc()), "free line of the bought SKU")
+        assertNotNull(crossRun(listOf(cross), listOf(70), listOf(line(45), line(4, "promo_free", p = rewardPrice + 1, sku = 2)), crossDisc()), "reward at another price")
+        assertNotNull(crossRun(listOf(cross), listOf(70), listOf(line(45), line(4, "promo_free", p = rewardPrice, sku = 2)), crossDisc(value = 4 * rewardPrice + 1)), "wrong value")
+        assertNotNull(crossRun(listOf(cross), listOf(70), listOf(line(45)), crossDisc()), "row with no free line")
+        assertNotNull(crossRun(listOf(cross), listOf(70), listOf(line(45), line(5, "promo_free", p = rewardPrice, sku = 2)), crossDisc()), "wrong free quantity")
+    }
+
+    @Test fun aCrossSkuClaimIsRefusedWhenTheRewardHasNoListPriceOrTheOfferIsNotFlagged() {
+        val ok = listOf(line(45), line(4, "promo_free", p = rewardPrice, sku = 2))
+        // no price for the reward SKU on the price list day: the server recomputes no row, so the claim does not hold
+        assertNotNull(crossRun(listOf(cross), listOf(70), ok, crossDisc(), p = emptyMap()))
+        // the same claim against an offer that is not flagged cross-SKU
+        assertNotNull(crossRun(listOf(cross.copy(crossSku = false)), listOf(70), ok, crossDisc()))
+    }
+
+    @Test fun aMemoThatClaimsNoCrossSkuOfferIsNotInventedOne() {
+        // an older app: nothing claimed, nothing recomputed against it (the under-discount counter judges it elsewhere)
+        assertNull(crossRun(listOf(), listOf(), listOf(line(45)), emptyList()))
+    }
+
+    // ---- stacking (D-PROMO-MECH-01): a stackable percent (10 percent) and a stackable per-unit offer (100 mtk a stick) on one line, percent first
+    private val stPct = pct.copy(offerId = 8, offerVersionId = 80, stackable = true)
+    private val stAmt = PromoOffer(9, 90, PromoType.AMOUNT_PER_UNIT, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), discountMtkPerUnit = 100, qualifying = setOf(ProductRef("sku", 1)), stackable = true)
+
+    @Test fun twoStackedOffersNeedBothRowsPercentFirstThenTheAmountOnWhatIsLeft() {
+        val p = Money.divHalfUp(40 * price * 1000, 10_000)         // 10 percent of the gross
+        val a = minOf(40 * 100L, 40 * price - p)                    // 4,000 off what is left
+        val both = listOf(disc("offer", 40, p, 80), disc("offer", 40, a, 90))
+        assertNull(run(listOf(stPct, stAmt), listOf(80, 90), listOf(line(40)), both))
+        // one row only, the amount taken on the gross instead of what is left, or the wrong order of claims: refused
+        assertNotNull(run(listOf(stPct, stAmt), listOf(80), listOf(line(40)), listOf(disc("offer", 40, p, 80))), "the second offer is missing")
+        assertNotNull(run(listOf(stPct, stAmt), listOf(80, 90), listOf(line(40)), listOf(disc("offer", 40, p, 80), disc("offer", 40, a + 1, 90))), "a different amount")
+        // an exclusive pair is the old rule: the best single offer
+        assertNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80), listOf(line(40)), listOf(disc("offer", 40, p, 80))))
+        assertNotNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80, 90), listOf(line(40)), both))
     }
 }

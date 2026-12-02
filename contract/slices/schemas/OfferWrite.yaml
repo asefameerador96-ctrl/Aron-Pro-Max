@@ -78,6 +78,22 @@ OfferWrite:
       - 'null'
       minimum: 1
       description: Free quantity in base units of the reward SKU.
+    cross_sku:
+      type: boolean
+      description: 'Contract 1.36.0, D-PROMO-MECH-01: free_qty only (400 not_applicable on any other type). True
+        = the reward SKU may be a product the offer does not qualify on (cross-SKU free goods); false (default)
+        = the same-SKU rule of D-PROMO-V1-03.'
+    min_memo_value_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: 'Contract 1.36.0, D-PROMO-MECH-01: memo-level (level memo, pct_discount or amount_per_unit) offers
+        only (400 not_applicable on a line-level offer). The qualifying memo value in integer milli-taka that triggers
+        the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this
+        is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit
+        is the whole amount off the memo.'
     tiers:
       type:
       - array

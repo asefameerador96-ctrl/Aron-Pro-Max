@@ -572,12 +572,15 @@ fun ReviewScreen(
                         else listOf(entryUnitLabel(com.aktcl.aron.rules.EntryUnits.baseLabelKey(f.sku.categoryCode)), localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
                     )
                 },
-                subtotals = byCategory.mapNotNull { (key, ls) ->
-                    val code = key.first
-                    review.categories.firstOrNull { it.categoryCode == code && it.unitKey == key.second }?.let { sub ->
-                        TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(subtotalQty(sub, ls.first().sku), moneyGlued(sub.grossMtk)))
-                    }
-                },
+                // (cross-SKU free goods can sit in a category with no sale line: it still gets its subtotal)
+                subtotals = (byCategory.map { (key, ls) -> key to ls.first().sku } +
+                    review.freeLines.filter { f -> byCategory.none { it.first == (f.sku.categoryCode to f.sku.entryLabelKey) } }.map { (it.sku.categoryCode to it.sku.entryLabelKey) to it.sku }.distinctBy { it.first })
+                    .mapNotNull { (key, sku) ->
+                        val code = key.first
+                        review.categories.firstOrNull { it.categoryCode == code && it.unitKey == key.second }?.let { sub ->
+                            TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(subtotalQty(sub, sku), moneyGlued(sub.grossMtk)))
+                        }
+                    },
                 totals = totals,
                 weights = listOf(1.2f, 1f, 1f),
             )

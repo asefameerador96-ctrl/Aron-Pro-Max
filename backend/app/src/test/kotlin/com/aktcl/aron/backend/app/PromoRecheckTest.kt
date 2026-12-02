@@ -125,15 +125,17 @@ class PromoRecheckTest {
         "device":{"device_owner":true,"dev_options_enabled":false,"adb_enabled":false,"auto_time_enabled":true,"mock_app_present":false}}"""
 
     /** A discount row the phone would send: (kind, sku, qty, value, version id). */
-    private class D(val kind: String, val qty: Long, val value: Long, val version: Long?)
+    private class D(val kind: String, val qty: Long, val value: Long, val version: Long?, val sku: Long? = null, val memoLevel: Boolean = false)
 
     private fun gross(qty: Long) = Money.lineGrossMtk(qty, sku[1], sku[2])
 
     /** A sale of [qty] sticks of the test SKU, [freeQty] free sticks as a promo_free line (0 = none), the stated [discounts] and [claimed] version ids; all money consistent with what is STATED. */
     private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0, priceListDate: String = day, freePrice: Long? = null,
-                     committedAt: String? = null, envRoute: Long = routeId, supersedes: String? = null, memoUuid: String = uuid()): List<JsonObject> {
+                     committedAt: String? = null, envRoute: Long = routeId, supersedes: String? = null, memoUuid: String = uuid(),
+                     /** Cross-SKU free goods (D-PROMO-MECH-01): the reward SKU as (id, price, per_base_qty); the free line is of this SKU, priced at [freePrice] or its own list price. */
+                     reward: List<Long>? = null): List<JsonObject> {
         val visit = uuid(); val memo = memoUuid; val memoNo = "sr1001-270103-${seq.incrementAndGet()}"
-        val freeGross = if (freeQty > 0) Money.lineGrossMtk(freeQty, freePrice ?: sku[1], sku[2]) else 0L
+        val freeGross = if (freeQty > 0) Money.lineGrossMtk(freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(2) ?: sku[2]) else 0L
         val gross = gross(qty) + freeGross
         val offer = discounts.sumOf { it.value }
         val raw = gross - offer; val net = Money.roundToPaisaHalfUp(raw)
@@ -148,15 +150,15 @@ class PromoRecheckTest {
             """{"visit_kind":"sr_call","outlet_id":$outletId,"opened_at":"${day}T03:41:00.120Z","sequence_no":1,"planned":true,"fix":$fix,
                "geo":{"verdict":"in_range","distance_m":38.4,"radius_m_used":100,"max_accuracy_m_used":100,"location_basis":"master","action":"sale_allowed"}}""",
         )
-        fun line(no: Int, kind: String, q: Long, price: Long = sku[1]) = json(
-            """{"memo_client_uuid":"$memo","line_no":$no,"sku_id":${sku[0]},"line_kind":"$kind","qty_entered":$q,"unit_entered":"stick","pack_factor":1,"qty_base":$q,
-               "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":$price,"price_per_qty":${sku[2]},"gross_mtk":${Money.lineGrossMtk(q, price, sku[2])}}""",
+        fun line(no: Int, kind: String, q: Long, price: Long = sku[1], skuId: Long = sku[0], per: Long = sku[2]) = json(
+            """{"memo_client_uuid":"$memo","line_no":$no,"sku_id":$skuId,"line_kind":"$kind","qty_entered":$q,"unit_entered":"stick","pack_factor":1,"qty_base":$q,
+               "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":$price,"price_per_qty":$per,"gross_mtk":${Money.lineGrossMtk(q, price, per)}}""",
         )
         val recs = mutableListOf(envelope("visit", visit, visit, 0, visitPayload, envRoute), envelope("memo", memo, visit, 1, memoPayload, envRoute), envelope("memo_line", uuid(), visit, 2, line(1, "sale", qty), envRoute))
-        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: sku[1]), envRoute)
+        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(0) ?: sku[0], reward?.get(2) ?: sku[2]), envRoute)
         discounts.forEach { d ->
             recs += envelope("memo_discount", uuid(), visit, 2, buildJsonObject {
-                put("memo_client_uuid", memo); put("kind", d.kind); put("sku_id", sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
+                put("memo_client_uuid", memo); put("kind", d.kind); if (!d.memoLevel) put("sku_id", d.sku ?: sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
                 d.version?.let { put("offer_version_id", it) }
             }, envRoute)
         }
@@ -247,6 +249,80 @@ class PromoRecheckTest {
 
     private fun PromoOffers.Row.offerVersionIdOf() = offer.offerVersionId
     private fun pctRow(d: java.time.LocalDate) = fresh.db.jdbi.withHandle<com.aktcl.aron.rules.PromoOffer, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)).single { it.code == "PROMO-PCT" }.offer }
+
+    /**
+     * D-PROMO-MECH-01 (cross-SKU free goods, money T1): buy 20 of the test SKU, get 2 of ANOTHER priced SKU free. The server values the free units at the reward SKU's list price of the
+     * memo's price type on its price list date (`app.sku_price`), the free line must be of the reward SKU at that price, and the row names the reward SKU.
+     */
+    @Test
+    fun crossSkuFreeGoodsAreJudgedAtTheRewardSkusListPrice() {
+        val reward = fresh.db.jdbi.withHandle<List<Long>, Exception> { h ->
+            h.createQuery(
+                "SELECT s.id, p.amount_mtk, p.per_base_qty FROM app.sku s JOIN app.sku_price p ON p.sku_id = s.id AND p.price_type = 'outlet' " +
+                    "WHERE s.id <> ${sku[0]} AND p.amount_mtk > 0 AND p.valid_from <= DATE '$day' AND (p.valid_to IS NULL OR p.valid_to > DATE '$day') ORDER BY s.id LIMIT 1",
+            ).map { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getLong(3)) }.one()
+        }
+        val crossVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            offer(h, "PROMO-CROSS-SKU", "free_qty", "threshold_qty_base, reward_sku_id, reward_qty_base, rule, ", "20, ${reward[0]}, 2, '{\"cross_sku\": true}'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31")
+        }
+        val d = java.time.LocalDate.parse(day)
+        // what the server serves and recomputes from: the version reads as a cross-SKU offer, and the reward's list price comes from the price list
+        val row = fresh.db.jdbi.withHandle<PromoOffers.Row, Exception> { h -> PromoOffers.byVersionIds(h, listOf(crossVersion)).rows.single() }
+        assertEquals(true, row.offer.crossSku); assertEquals(reward[0], row.offer.rewardSkuId)
+        val prices = fresh.db.jdbi.withHandle<Map<Long, com.aktcl.aron.rules.PromoPrice>, Exception> { h -> com.aktcl.aron.backend.sync.PromoRecheck.rewardPrices(h, listOf(row.offer), "outlet", kotlinx.datetime.LocalDate(d.year, d.monthValue, d.dayOfMonth)) }
+        assertEquals(mapOf(reward[0] to com.aktcl.aron.rules.PromoPrice(reward[1], reward[2])), prices)
+        assertEquals(emptyMap(), fresh.db.jdbi.withHandle<Map<Long, com.aktcl.aron.rules.PromoPrice>, Exception> { h -> com.aktcl.aron.backend.sync.PromoRecheck.rewardPrices(h, listOf(row.offer), "outlet", kotlinx.datetime.LocalDate(2000, 1, 1)) }, "no price row on that day")
+        // 45 bought = 2 repeats = 4 free units of the reward SKU, valued at ITS price; the net is the bought goods only
+        val v = Money.lineGrossMtk(4, reward[1], reward[2])
+        val ok = sale(45, listOf(D("free_goods", 4, v, crossVersion, sku = reward[0])), listOf(crossVersion), freeQty = 4, reward = reward)
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, res.acks.toString())
+        assertEquals(gross(45), count("SELECT net_mtk FROM app.memo WHERE client_uuid = '${uuidOf(ok[1])}'"), "net is the bought goods only")
+        assertEquals(1, count("SELECT count(*) FROM app.memo_line WHERE memo_client_uuid = '${uuidOf(ok[1])}' AND line_kind = 'promo_free' AND sku_id = ${reward[0]} AND qty_base = 4"))
+        assertEquals(1, count("SELECT count(*) FROM app.memo_discount WHERE memo_client_uuid = '${uuidOf(ok[1])}' AND kind = 'free_goods' AND sku_id = ${reward[0]} AND value_mtk = $v"))
+        // the free line at the BOUGHT SKU's price (a phone that valued the reward wrongly), or of the bought SKU, or with a row of the bought SKU: quarantined, never stored
+        val dearer = reward[1] * 2 + 7
+        val wrongPrice = sale(45, listOf(D("free_goods", 4, Money.lineGrossMtk(4, dearer, reward[2]), crossVersion, sku = reward[0])), listOf(crossVersion), freeQty = 4, reward = reward, freePrice = dearer)
+        assertEquals("quarantined arithmetic_mismatch", send(wrongPrice).ack(wrongPrice[1])); assertEquals(0, stored(wrongPrice))
+        val boughtSkuLine = sale(45, listOf(D("free_goods", 4, gross(4), crossVersion)), listOf(crossVersion), freeQty = 4)
+        assertEquals("quarantined arithmetic_mismatch", send(boughtSkuLine).ack(boughtSkuLine[1])); assertEquals(0, stored(boughtSkuLine))
+        val noLine = sale(45, listOf(D("free_goods", 4, v, crossVersion, sku = reward[0])), listOf(crossVersion), freeQty = 0, reward = reward)
+        assertEquals("quarantined arithmetic_mismatch", send(noLine).ack(noLine[1])); assertEquals(0, stored(noLine))
+    }
+
+    /**
+     * D-PROMO-MECH-01 (Entire Memo, money T1): a memo-level offer is a percent off the memo once the qualifying memo value is met. The memo row has no SKU and no line; the server recomputes
+     * it after the line offers, on what the qualifying lines still cost, and quarantines a claim that does not recompute (below the threshold, a wrong value).
+     */
+    @Test
+    fun anEntireMemoClaimIsRecomputedAndStoredWithNoSkuAndNoLine() {
+        val memoVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            offer(h, "PROMO-ENTIRE", "pct_discount", "discount_bp, rule, ", "500, '{\"min_memo_value_mtk\": ${gross(40)}}'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31", level = "memo")
+        }
+        val d = java.time.LocalDate.parse(day)
+        val row = fresh.db.jdbi.withHandle<PromoOffers.Row, Exception> { h -> PromoOffers.byVersionIds(h, listOf(memoVersion)).rows.single() }
+        assertEquals(com.aktcl.aron.rules.PromoLevel.MEMO, row.offer.level); assertEquals(gross(40), row.offer.memoMinValueMtk)
+        assertEquals(true, fresh.db.jdbi.withHandle<Boolean, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)).any { it.offer.offerVersionId == memoVersion } }, "a memo-level offer is served to the phone")
+        val v = Money.divHalfUp(gross(40) * 500, 10_000)
+        val ok = sale(40, listOf(D("offer", 40, v, memoVersion, memoLevel = true)), listOf(memoVersion))
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, res.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.memo_discount WHERE memo_client_uuid = '${uuidOf(ok[1])}' AND sku_id IS NULL AND line_no IS NULL AND kind = 'offer' AND value_mtk = $v AND offer_version_id = $memoVersion"))
+        assertEquals(v, count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(ok[1])}'"))
+        // below the memo value threshold, or a wrong value: quarantined, never stored
+        val below = sale(39, listOf(D("offer", 39, Money.divHalfUp(gross(39) * 500, 10_000), memoVersion, memoLevel = true)), listOf(memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(below).ack(below[1])); assertEquals(0, stored(below))
+        val wrong = sale(40, listOf(D("offer", 40, v + 1, memoVersion, memoLevel = true)), listOf(memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(wrong).ack(wrong[1])); assertEquals(0, stored(wrong))
+        // with a line offer on the same line (the 10 percent one): the memo offer is taken on what still is payable, and both rows are needed
+        val lineV = Money.divHalfUp(gross(40) * 1000, 10_000)
+        val memoAfter = Money.divHalfUp((gross(40) - lineV) * 500, 10_000)
+        val both = sale(40, listOf(D("offer", 40, lineV, pctVersion), D("offer", 40, memoAfter, memoVersion, memoLevel = true)), listOf(pctVersion, memoVersion))
+        val rb = send(both)
+        assertEquals(both.map { "accepted" }, both.map { rb.ack(it) }, rb.acks.toString())
+        val onGross = sale(40, listOf(D("offer", 40, lineV, pctVersion), D("offer", 40, v, memoVersion, memoLevel = true)), listOf(pctVersion, memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(onGross).ack(onGross[1]), "the memo offer is not taken on the gross the line offer already reduced")
+    }
 
     @Test
     fun freeGoodsNeedTheirFreeLineAndLeaveTheNetUnchanged() {
