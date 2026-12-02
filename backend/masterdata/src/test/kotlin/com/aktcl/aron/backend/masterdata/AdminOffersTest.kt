@@ -707,4 +707,59 @@ class AdminOffersTest {
         assertEquals(true, listed[other]); assertEquals(false, listed[id])
         call(HttpMethod.Post, "/v1/admin/offers/999999/status", super1, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
     }
+
+    /**
+     * D-PROMO-MECH-01 (contract 1.36.0): `cross_sku` makes the reward a DIFFERENT product from the bought line. Without it the same-SKU rule of D-PROMO-V1-03 stands (the test above);
+     * with it the reward need not be qualifying, the free units may exceed the bought block (another pack), a stored version carries it in `rule`, and it can be activated.
+     */
+    @Test
+    fun crossSkuFreeGoodsAreAcceptedStoredReturnedAndActivated() = app {
+        val cross = """"reward_sku_id":${fx["s2"]},"reward_qty_base":20,"threshold_qty_base":20,"cross_sku":true"""
+        val r = create(adminW, createBody(type = "free_qty", discount = cross, qualifying = "[${q("sku", fx["s1"]!!)}]"))
+        r.expect(HttpStatusCode.Created)
+        val o = r.obj(); val id = o.getValue("id").jsonPrimitive.content.toLong()
+        assertEquals(true, o.getValue("cross_sku").jsonPrimitive.content.toBoolean())
+        assertEquals("""{"cross_sku": true}""", scalar("SELECT rule::text FROM app.offer_version WHERE offer_id = $id"))
+        call(HttpMethod.Get, "/v1/admin/offers/$id", super1).also { it.expect(HttpStatusCode.OK); assertEquals(true, it.obj().getValue("cross_sku").jsonPrimitive.content.toBoolean()) }
+        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { assertEquals(true, it.obj().getValue("items").jsonArray.first().jsonObject.getValue("cross_sku").jsonPrimitive.content.toBoolean()) }
+        // without the flag the same body is the v1 refusal; a flat or percent offer sends cross_sku false (default) and stores no member
+        create(adminW, createBody(type = "free_qty", discount = cross.replace(""","cross_sku":true""", ""), qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+        val flat = create(adminW, createBody()); flat.expect(HttpStatusCode.Created)
+        assertEquals(false, flat.obj().getValue("cross_sku").jsonPrimitive.content.toBoolean())
+        // cross_sku only on free goods, and only a JSON boolean
+        create(adminW, createBody(extra = ""","cross_sku":true""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.cross_sku")
+        create(adminW, createBody(type = "free_qty", discount = cross.replace("true", "\"yes\""), qualifying = "[]")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.cross_sku")
+        // tiers on a cross-SKU offer: the free units of a tier may exceed the bought block
+        val tiered = """"reward_sku_id":${fx["s2"]},"threshold_qty_base":20,"cross_sku":true,"tiers":[{"from_qty_base":20,"to_qty_base":39,"reward_qty_base":10},{"from_qty_base":40,"to_qty_base":null,"reward_qty_base":60}]"""
+        create(adminW, createBody(type = "free_qty", discount = tiered, qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.Created)
+        create(adminW, createBody(type = "free_qty", discount = tiered.replace(""""cross_sku":true,""", ""), qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.tiers[1].reward_qty_base")
+        // a draft edit can turn the flag off (then the same-SKU rule judges it again) and the flag survives an unrelated edit
+        val etag = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","title_en":"Renamed cross offer","change_reason":"$why"}""", etag).also {
+            it.expect(HttpStatusCode.OK); assertEquals(true, it.obj().getValue("cross_sku").jsonPrimitive.content.toBoolean())
+        }
+        val etag2 = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","cross_sku":false,"change_reason":"$why"}""", etag2).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.reward_sku_id")
+        // a cross-SKU draft activates (the same-SKU rule does not apply to it)
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.OK)
+        assertEquals("active", scalar("SELECT status FROM app.offer WHERE id = $id"))
+    }
+
+    /** D-PROMO-MECH-01: the database keeps the `cross_sku` member coherent even for a row written around the API (V0222). */
+    @Test
+    fun theDatabaseRefusesACrossSkuMemberOnAnythingButFreeGoodsOrNotABoolean() {
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('CROSS-DB', 'TEST', 'draft')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'CROSS-DB'").toLong()
+        fun insert(type: String, rule: String) = sql(
+            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, stacking, discount_bp, threshold_qty_base, reward_sku_id, reward_qty_base, rule) " +
+                "VALUES ($oid, ${seq.incrementAndGet()}, '$type', 'line', 't', DATE '$from', DATE '$to', 'exclusive', ${if (type == "pct_discount") "500" else "NULL"}, ${if (type == "free_qty") "10" else "NULL"}, " +
+                "${if (type == "free_qty") fx["s2"].toString() else "NULL"}, ${if (type == "free_qty") "5" else "NULL"}, '$rule'::jsonb)",
+        )
+        fun refusal(block: () -> Unit): String = runCatching(block).exceptionOrNull()?.let { e -> generateSequence(e) { it.cause }.joinToString(" | ") { it.message.orEmpty() } } ?: "accepted"
+        insert("free_qty", """{"cross_sku":true}""")          // accepted
+        insert("free_qty", "{}")                              // the plain rule is unchanged
+        insert("pct_discount", "{}")
+        assertTrue(refusal { insert("pct_discount", """{"cross_sku":true}""") }.contains("offer_version_cross_sku_shape"), "cross_sku on a percent version")
+        assertTrue(refusal { insert("free_qty", """{"cross_sku":"yes"}""") }.contains("offer_version_cross_sku_shape"), "cross_sku that is not a boolean")
+    }
 }

@@ -215,6 +215,10 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
             <Field label={t("disc.form.reward_sku")} htmlFor="of-reward-sku" required error={fieldError("rewardSku")}>
               {sel("of-reward-sku", f.rewardSku, (v) => setUnitInput({ rewardSku: v }), skus.map((s) => ({ value: String(s.id), label: s.label })))}
             </Field>
+            <label htmlFor="of-cross-sku" className="flex items-start gap-2 text-body md:col-span-2" data-testid="of-cross-sku-row">
+              <input id="of-cross-sku" type="checkbox" checked={f.crossSku} onChange={(ev) => set("crossSku", ev.target.checked)} />
+              <span>{t("disc.form.cross_sku")}<span className="block text-caption text-secondary">{t("disc.form.cross_sku_hint")}</span></span>
+            </label>
             {tiered ? null : (
               <Field label={t("disc.form.reward_qty", { unit: rewardUnit })} htmlFor="of-reward-qty" required hint={rewardBase ?? undefined} error={fieldError("rewardQty")}>
                 <input id="of-reward-qty" inputMode="numeric" value={f.rewardQty} onChange={(ev) => set("rewardQty", ev.target.value)} className={inputClass} />

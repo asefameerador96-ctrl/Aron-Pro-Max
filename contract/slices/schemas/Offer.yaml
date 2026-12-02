@@ -84,6 +84,11 @@ Offer:
       - 'null'
       minimum: 1
       description: Free quantity in base units of the reward SKU.
+    cross_sku:
+      type: boolean
+      description: 'Contract 1.36.0, D-PROMO-MECH-01: free_qty only. True = the reward SKU is a DIFFERENT product
+        from the bought line (buy A, get B free; B leaves the stock and is valued at its own list price); false
+        (default) = the same SKU as the bought line. Always sent.'
     tiers:
       type: array
       maxItems: 20

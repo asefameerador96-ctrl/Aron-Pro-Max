@@ -74,8 +74,12 @@ object PromoOffers {
         qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?,
     ): PromoOffer? {
         val t = PromoType.entries.firstOrNull { it.wire == typeWire } ?: return null
-        return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule))
+        return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule), crossSkuFromRule(rule))
     }
+
+    /** `cross_sku` of a version's `rule` jsonb (`{"cross_sku":true}`, contract 1.36.0, D-PROMO-MECH-01); false when absent. */
+    fun crossSkuFromRule(rule: String?): Boolean =
+        ((rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject)?.get("cross_sku") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content == "true"
 
     private fun tierJson(t: PromoSlabStep): JsonObject = buildJsonObject {
         put("from_qty_base", t.fromQtyBase); put("to_qty_base", t.toQtyBase?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -159,6 +163,7 @@ object PromoOffers {
             put("qualifying", JsonArray(o.qualifying.sortedWith(compareBy({ it.level }, { it.id })).map { buildJsonObject { put("product_level", it.level); put("product_id", it.id) } }))
             put("scope", JsonArray(o.scope.sortedWith(compareBy({ it.type }, { it.id })).map { buildJsonObject { put("node_type", it.type); put("node_id", it.id) } }))
             put("tiers", JsonArray(o.slabs.map { tierJson(it) }))
+            put("cross_sku", o.crossSku)
             put("stacking", r.stacking); put("status", r.status); put("version", r.rowVersion)
             put("offer_version_id", o.offerVersionId); put("version_no", r.versionNo)
         }

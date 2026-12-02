@@ -75,6 +75,8 @@ data class OfferOut(
     val tiers: List<OfferTierOut> = emptyList(),
     /** Contract 1.31.0: true when the caller created this offer or authored one of its versions, so it may not activate it (maker is not checker). */
     val made_by_you: Boolean = false,
+    /** Contract 1.36.0 (D-PROMO-MECH-01): free goods of a DIFFERENT SKU than the bought line. Always sent. */
+    val cross_sku: Boolean = false,
 )
 
 @Serializable
@@ -88,6 +90,8 @@ data class OfferVersionOut(
     val stacking: String, val change_reason: String?, val created_at: String, val sku_units: List<OfferSkuUnitOut>,
     /** Contract 1.32.0: the ordered quantity tiers; empty for a flat offer. */
     val tiers: List<OfferTierOut> = emptyList(),
+    /** Contract 1.36.0 (D-PROMO-MECH-01): free goods of a DIFFERENT SKU than the bought line. Always sent. */
+    val cross_sku: Boolean = false,
 )
 
 @Serializable
@@ -205,7 +209,7 @@ private class Row(
     val id: Long, val code: String, val group: String, val status: String, val version: Int, val createdAt: OffsetDateTime, val updatedAt: OffsetDateTime, val currentVid: Long?,
     val vid: Long, val no: Int, val type: String, val level: String, val titleEn: String, val titleBn: String?, val from: LocalDate, val to: LocalDate,
     val threshold: Int?, val bp: Int?, val mtk: Long?, val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val reason: String?, val vCreated: OffsetDateTime,
-    val tiers: List<OfferTierOut>,
+    val tiers: List<OfferTierOut>, val crossSku: Boolean = false,
 )
 
 private const val ROW_SELECT = "SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id"
@@ -216,8 +220,12 @@ private fun java.sql.ResultSet.row() = Row(
     getString("title_en"), getString("title_bn"), getObject("valid_from", LocalDate::class.java), getObject("valid_to", LocalDate::class.java),
     getObject("threshold_qty_base") as Int?, getObject("discount_bp") as Int?, getObject("discount_mtk_per_unit") as Long?, getObject("reward_sku_id") as Long?,
     getObject("reward_qty_base") as Int?, getString("stacking"), getString("change_reason"), getObject("v_created_at", OffsetDateTime::class.java),
-    tiersOfRule(getString("rule_json")),
+    tiersOfRule(getString("rule_json")), crossSkuOfRule(getString("rule_json")),
 )
+
+/** `cross_sku` of a version's `rule` jsonb (`{"cross_sku":true}`, contract 1.36.0); false when absent. */
+internal fun crossSkuOfRule(rule: String?): Boolean =
+    ((rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject)?.get("cross_sku") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content == "true"
 
 /** The tiers stored in a version's `rule` jsonb (`{"tiers":[...]}`); empty for `{}`. Written by [ruleJson] only, so a row that does not read is a bug, not data. */
 internal fun tiersOfRule(rule: String?): List<OfferTierOut> {
@@ -227,8 +235,8 @@ internal fun tiersOfRule(rule: String?): List<OfferTierOut> {
 }
 
 /** The `rule` jsonb of a version with [tiers] (`{}` without): fixed member order, so the stored text is the same for the same tiers. */
-internal fun ruleJson(tiers: List<OfferTierOut>): String =
-    if (tiers.isEmpty()) "{}" else buildJsonObject { put("tiers", tiersJson(tiers)) }.toString()
+internal fun ruleJson(tiers: List<OfferTierOut>, crossSku: Boolean = false): String =
+    if (tiers.isEmpty() && !crossSku) "{}" else buildJsonObject { if (tiers.isNotEmpty()) put("tiers", tiersJson(tiers)); if (crossSku) put("cross_sku", true) }.toString()
 
 internal fun tiersJson(tiers: List<OfferTierOut>): JsonArray = buildJsonArray {
     tiers.forEach { t ->
@@ -269,12 +277,12 @@ private fun unitsOf(r: Row, e: Extras): List<OfferSkuUnitOut> =
 
 private fun offerOut(r: Row, e: Extras) = OfferOut(
     r.id, r.code, r.group, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
-    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.status, r.version, r.vid, r.no, r.reason, r.createdAt.toInstant().wire(), r.updatedAt.toInstant().wire(), unitsOf(r, e), r.tiers,
+    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.status, r.version, r.vid, r.no, r.reason, r.createdAt.toInstant().wire(), r.updatedAt.toInstant().wire(), unitsOf(r, e), r.tiers, cross_sku = r.crossSku,
 )
 
 private fun versionOut(r: Row, e: Extras) = OfferVersionOut(
     r.vid, r.id, r.no, r.currentVid == r.vid, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
-    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers,
+    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers, r.crossSku,
 )
 
 /** One offer shown with [versionId] (null = its current version). */
@@ -361,7 +369,7 @@ private fun listVersions(call: ApplicationCall, d: AdminOffersDeps): OfferVersio
 private data class Spec(
     val type: String, val level: String, val titleEn: String, val titleBn: String?, val from: LocalDate, val to: LocalDate, val threshold: Int?, val bp: Int?, val mtk: Long?,
     val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val qualifying: List<Pair<String, Long>>, val scope: List<Pair<String, Long>>,
-    val tiers: List<OfferTierOut> = emptyList(),
+    val tiers: List<OfferTierOut> = emptyList(), val crossSku: Boolean = false,
 )
 
 private fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean): Long? {
@@ -371,6 +379,12 @@ private fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean):
     val n = v.content.toLongOrNull() ?: adminBad("body.$k", "not_an_integer")
     if (n !in min..max) adminBad("body.$k", "out_of_range")
     return n
+}
+
+private fun JsonObject.bool(k: String): Boolean {
+    val v = this[k]
+    if (v !is JsonPrimitive || v is JsonNull || v.isString || (v.content != "true" && v.content != "false")) adminBad("body.$k", "not_a_boolean")
+    return v.content == "true"
 }
 
 private fun JsonObject.date(k: String): LocalDate? {
@@ -407,7 +421,7 @@ private fun requestUuid(o: JsonObject): UUID {
 
 private val RULE_MEMBERS = setOf(
     "offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base",
-    "stacking", "qualifying", "scope", "tiers",
+    "stacking", "qualifying", "scope", "tiers", "cross_sku",
 )
 
 /** Reads the rule members present in [o] over [base] (null base = a create: the required ones must be present). */
@@ -429,8 +443,9 @@ private fun readSpec(o: JsonObject, base: Spec?): Spec {
     val qualifying = if (has("qualifying")) o.pairs("qualifying", 100, "product_id", "product_level", PRODUCT_LEVELS)!! else base?.qualifying ?: adminBad("body.qualifying", "required")
     val scope = if (has("scope")) o.pairs("scope", 200, "node_id", "node_type", SCOPE_TYPES)!! else base?.scope ?: adminBad("body.scope", "required")
     val tiers = if (has("tiers")) readTiers(o) else base?.tiers.orEmpty()
+    val crossSku = if (has("cross_sku")) o.bool("cross_sku") else base?.crossSku ?: false
     if (create) listOf("offer_type", "level", "title_en", "valid_from", "valid_to", "stacking", "qualifying", "scope").forEach { if (!has(it)) adminBad("body.$it", "required") }
-    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers)
+    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers, crossSku)
     checkRule(s)
     return s
 }
@@ -467,10 +482,10 @@ internal fun tierDrafts(tiers: List<OfferTierOut>) = tiers.map { TierDraft(it.fr
  * The tier rules of D-PROMO-SLAB-01 (the shared [PromoTiers.validate]): ordered, no overlap, no gap after the first threshold, an open top tier, one benefit per tier of the offer's type.
  * Judged at every save and publish, whichever way the tiers arrived (a create, or a patch over a stored version).
  */
-internal fun checkTiers(type: String, threshold: Int?, tiers: List<OfferTierOut>) {
+internal fun checkTiers(type: String, threshold: Int?, tiers: List<OfferTierOut>, crossSku: Boolean = false) {
     if (tiers.isEmpty()) return
     val t = PromoType.entries.firstOrNull { it.wire == type } ?: adminBad("body.offer_type", "not_supported")
-    PromoTiers.validate(t, tierDrafts(tiers), threshold?.toLong(), MAX_QTY_BASE, MAX_MTK_PER_UNIT)?.let { adminBad(tierPointer(it), it.code) }
+    PromoTiers.validate(t, tierDrafts(tiers), threshold?.toLong(), MAX_QTY_BASE, MAX_MTK_PER_UNIT, crossSku)?.let { adminBad(tierPointer(it), it.code) }
 }
 
 /** The V0003 CHECKs in code, plus the v1 limits (no drp_slide, no channel node) and one rule per type with nothing the type does not use. */
@@ -498,12 +513,14 @@ private fun checkRule(s: Spec) {
             if (s.rewardQty != null && s.tiers.isNotEmpty()) adminBad("body.reward_qty_base", "not_applicable_with_tiers")
             if (s.threshold == null) adminBad("body.threshold_qty_base", "required")
             // S-PROMO1 (S1-R1): never more free than bought; the calculator also caps the free units at the bought quantity
-            if (s.rewardQty != null && s.threshold != null && s.rewardQty > s.threshold) adminBad("body.reward_qty_base", "exceeds_threshold")
+            // (cross-SKU free goods are of another pack: the free units may exceed the bought block, D-PROMO-MECH-01)
+            if (!s.crossSku && s.rewardQty != null && s.threshold != null && s.rewardQty > s.threshold) adminBad("body.reward_qty_base", "exceeds_threshold")
             if (s.bp != null) adminBad("body.discount_bp", "not_applicable")
             if (s.mtk != null) adminBad("body.discount_mtk_per_unit", "not_applicable")
         }
     }
-    checkTiers(s.type, s.threshold, s.tiers)
+    if (s.crossSku && s.type != "free_qty") adminBad("body.cross_sku", "not_applicable")
+    checkTiers(s.type, s.threshold, s.tiers, s.crossSku)
     if (s.scope.any { it.first == "channel" }) adminBad("body.scope", "channel_not_supported")
 }
 
@@ -527,7 +544,7 @@ private fun refsExist(h: Handle, s: Spec) {
         if (!h.exists("SELECT 1 FROM $table WHERE id = :i", id)) adminBad("body.scope[$i]", "not_found")
     }
     // last, so every older check keeps its own pointer: the v1 same-SKU rule for free goods
-    if (s.type == "free_qty") s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
+    if (s.type == "free_qty" && !s.crossSku) s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
 }
 
 /**
@@ -584,12 +601,13 @@ private fun specJson(s: Spec): JsonObject = buildJsonObject {
     put("qualifying", buildJsonArray { s.qualifying.forEach { add(buildJsonObject { put("product_level", it.first); put("product_id", it.second) }) } })
     put("scope", buildJsonArray { s.scope.forEach { add(buildJsonObject { put("node_type", it.first); put("node_id", it.second) }) } })
     put("tiers", tiersJson(s.tiers))
+    put("cross_sku", s.crossSku)
 }
 
 private fun specOf(o: OfferOut) = Spec(
     o.offer_type, o.level, o.title_en, o.title_bn, LocalDate.parse(o.valid_from), LocalDate.parse(o.valid_to), o.threshold_qty_base, o.discount_bp, o.discount_mtk_per_unit,
     o.reward_sku_id, o.reward_qty_base, o.stacking, o.qualifying.map { it.product_level to it.product_id }.sortedWith(compareBy({ it.first }, { it.second })),
-    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers,
+    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku,
 )
 
 private fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: String, uuid: UUID, fp: String, actor: AronPrincipal, resultRow: Int): Long {
@@ -598,7 +616,7 @@ private fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: St
             "reward_sku_id, reward_qty_base, stacking, change_reason, created_by, request_uuid, request_fingerprint, result_row_version, rule) VALUES (:o, :n, :t, :l, :te, :tb, :vf, :vt, :th, :bp, :mtk, :rs, :rq, :st, :why, :by, :u, :fp, :rr, CAST(:rule AS jsonb)) RETURNING id",
     ).bind("o", offerId).bind("n", no).bind("t", s.type).bind("l", s.level).bind("te", s.titleEn).bindAny("tb", s.titleBn).bind("vf", s.from).bind("vt", s.to)
         .bindAny("th", s.threshold).bindAny("bp", s.bp).bindAny("mtk", s.mtk).bindAny("rs", s.rewardSku).bindAny("rq", s.rewardQty).bind("st", s.stacking)
-        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", ruleJson(s.tiers)).mapTo(Long::class.java).one()
+        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", ruleJson(s.tiers, s.crossSku)).mapTo(Long::class.java).one()
     s.qualifying.forEach { (level, id) -> h.createUpdate("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES (:v, :l, :i)").bind("v", vid).bind("l", level).bind("i", id).execute() }
     s.scope.forEach { (type, id) -> h.createUpdate("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES (:v, :t, :i)").bind("v", vid).bind("t", type).bind("i", id).execute() }
     return vid
@@ -736,7 +754,7 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
                 return@inTransaction cur
             }
             // a free_qty version stored before the v1 same-SKU rule (a draft with a cross-SKU reward) cannot be activated: it would never apply
-            if (to == "active" && cur.offer_type == "free_qty" && cur.reward_sku_id != null && !rewardQualifies(h, cur.reward_sku_id, cur.qualifying.map { it.product_level to it.product_id }))
+            if (to == "active" && cur.offer_type == "free_qty" && !cur.cross_sku && cur.reward_sku_id != null && !rewardQualifies(h, cur.reward_sku_id, cur.qualifying.map { it.product_level to it.product_id }))
                 rewardNotQualifying("reward_sku_id")
             if (to == "active" && LocalDate.parse(cur.valid_to).isBefore(today(d)))
                 throw ApiProblem(ProblemCode.ERR_VALIDATION, "the programme ended on ${cur.valid_to}; make a new version with a later valid_to first", errors = listOf(FieldError("valid_to", "past")))

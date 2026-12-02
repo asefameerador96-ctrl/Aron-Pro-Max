@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Promotion mechanics vectors (D-PROMO-MECH-01, T1 money). Owner: promo-mechanics lane.
+
+Generates contract/fixtures/promo-mechanics-vectors.json: offers of the mechanics added after quantity tiers (cross-SKU free goods; later sections hold the
+other mechanics), sale lines, and the rows the ONE shared calculation must give, computed here with Python integers only (an independent oracle: no shared
+code with the Kotlin calculator). The Kotlin tests read this one file: shared:rules PromoMechanicsVectorsTest (the calculation), android feature-sale
+PromoMechanicsVectorsTest (the phone: the offers are read the way the phone reads the bundle) and backend sync PromoMechanicsVectorsServerTest (the server: the
+offers are built from the table members the way the server builds them). The phone and the server cannot price a mechanic differently without a test failing.
+The tier vectors (promo-tier-vectors.json) are unchanged and keep passing.
+
+Rounding rule (the same on both sides, D-PROMO-MECH-01 and D-PROMO-SLAB-01): integer milli-taka only, no floating point.
+  line gross   = div_half_up(qty_base x unit_price_mtk, price_per_qty)
+  free goods   = times x reward free units, times = qty_base div threshold, reward = the flat one or the one of the tier the bought quantity falls in.
+                 Same SKU: never more than the bought quantity. Cross-SKU (buy A, get B): the free units are another pack, so the bought quantity is no
+                 bound; the bound is the memo line limit (10,000,000 base units): above it the offer gives nothing.
+                 Valued at the list price of the REWARD SKU, div_half_up(free x unit_price_mtk, price_per_qty); a reward SKU with no price gives nothing;
+                 a price of 0 still gives the free units (a row of value 0).
+  A cross-SKU offer needs the `cross_sku` flag: without it a line of another SKU than the reward earns nothing (the rule of every offer made before 1.36.0).
+  At most one offer per line: the largest value wins, a tie goes to the lowest offer id.
+
+Usage: promo-mechanics-vectors.py [--write]   (default: --check, exit 1 when the committed file is not what this generates)
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+OUT = ROOT / "contract" / "fixtures" / "promo-mechanics-vectors.json"
+DAY = "2026-12-10"
+MAX_FREE = 10_000_000
+
+
+def div_half_up(n, d):
+    q, r = divmod(n, d)  # n >= 0 here
+    return q + 1 if r * 2 >= d else q
+
+
+def tier_of(tiers, q):
+    for t in tiers:
+        if q >= t["from_qty_base"] and (t["to_qty_base"] is None or q <= t["to_qty_base"]):
+            return t
+    return None
+
+
+def offer(oid, typ, **kw):
+    o = {
+        "id": oid, "offer_version_id": oid * 10, "offer_type": typ, "level": "line", "valid_from": "2026-12-01", "valid_to": "2026-12-31",
+        "threshold_qty_base": None, "discount_bp": None, "discount_mtk_per_unit": None, "reward_sku_id": None, "reward_qty_base": None,
+        "qualifying": [], "scope": [], "tiers": [], "cross_sku": False,
+    }
+    o.update(kw)
+    return o
+
+
+def tier(frm, to, reward):
+    return {"from_qty_base": frm, "to_qty_base": to, "reward_qty_base": reward}
+
+
+# SKU prices (unit_price_mtk, price_per_qty). Sku 1 and 2 are cigarette packs priced per stick, sku 3 per 20, sku 4 is free of charge, sku 9 has NO price.
+PRICES = {1: (12_500, 1), 2: (80_000, 20), 3: (250_000, 20), 4: (0, 1)}
+
+OFFERS = {
+    # buy 20 of sku 1 (a pack of 20), get 10 of sku 2 free, repeating
+    "cross_flat": offer(1, "free_qty", threshold_qty_base=20, reward_sku_id=2, reward_qty_base=10, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # the free units may exceed the bought block (another pack): buy 10, get 40 free
+    "cross_big": offer(2, "free_qty", threshold_qty_base=10, reward_sku_id=3, reward_qty_base=40, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # tiered: 20-39 gives 10 per block, 40 and more gives 25 per block
+    "cross_tiers": offer(3, "free_qty", threshold_qty_base=20, reward_sku_id=2, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}],
+                         tiers=[tier(20, 39, 10), tier(40, None, 25)]),
+    # reward is free of charge: the units are given and the row is worth 0
+    "cross_free_sku": offer(4, "free_qty", threshold_qty_base=20, reward_sku_id=4, reward_qty_base=5, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # reward has no price: the offer gives nothing
+    "cross_no_price": offer(5, "free_qty", threshold_qty_base=20, reward_sku_id=9, reward_qty_base=5, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # NOT flagged cross: the reward is another SKU, so a line of sku 1 earns nothing (the pre-1.36.0 rule)
+    "not_flagged": offer(6, "free_qty", threshold_qty_base=20, reward_sku_id=2, reward_qty_base=10, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # flagged cross but the reward is the bought SKU itself: the same-SKU rule (never more free than bought)
+    "cross_self": offer(7, "free_qty", threshold_qty_base=20, reward_sku_id=1, reward_qty_base=30, cross_sku=True),
+    # a percent offer to compete with: the best value wins
+    "pct10": offer(8, "pct_discount", discount_bp=1000, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # the free units would pass the memo line limit: the offer gives nothing
+    "cross_huge": offer(9, "free_qty", threshold_qty_base=1, reward_sku_id=2, reward_qty_base=10_000_000, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
+}
+
+
+def line_of(sku, q):
+    price, per = PRICES.get(sku, (1_000, 1))
+    return {"sku_id": sku, "qty_base": q, "unit_price_mtk": price, "price_per_qty": per}
+
+
+def candidate(o, line, idx):
+    """The row offer `o` gives on `line`, or None."""
+    q = line["qty_base"]
+    gross = div_half_up(q * line["unit_price_mtk"], line["price_per_qty"])
+    if q < 1:
+        return None
+    qual = o["qualifying"]
+    if qual and not any(x["product_level"] == "sku" and x["product_id"] == line["sku_id"] for x in qual):
+        return None
+    if o["offer_type"] == "pct_discount":
+        v = div_half_up(gross * o["discount_bp"], 10_000)
+        v = min(v, gross)
+        return None if v < 1 else {"line_index": idx, "offer_id": o["id"], "kind": "offer", "sku_id": line["sku_id"], "qty_base": q, "value_mtk": v,
+                                  "unit_price_mtk": 0, "price_per_qty": 1}
+    # free goods
+    rsku = o["reward_sku_id"]
+    cross = rsku != line["sku_id"]
+    if cross and not o["cross_sku"]:
+        return None
+    if cross:
+        if rsku not in PRICES:
+            return None
+        rp, rper = PRICES[rsku]
+    else:
+        rp, rper = line["unit_price_mtk"], line["price_per_qty"]
+    times = q // o["threshold_qty_base"]
+    if times < 1:
+        return None
+    if o["tiers"]:
+        t = tier_of(o["tiers"], q)
+        if t is None:
+            return None
+        reward = t["reward_qty_base"]
+    else:
+        reward = o["reward_qty_base"]
+    if cross:
+        if reward > MAX_FREE // times:
+            return None
+        free = times * reward
+    else:
+        free = q if reward > q // times else times * reward
+    return {"line_index": idx, "offer_id": o["id"], "kind": "free_goods", "sku_id": rsku if cross else line["sku_id"], "qty_base": free,
+            "value_mtk": div_half_up(free * rp, rper), "unit_price_mtk": rp, "price_per_qty": rper}
+
+
+def apply(offer_keys, lines):
+    rows = []
+    for i, line in enumerate(lines):
+        best = None
+        for k in offer_keys:
+            c = candidate(OFFERS[k], line, i)
+            if c is None:
+                continue
+            if best is None or c["value_mtk"] > best["value_mtk"] or (c["value_mtk"] == best["value_mtk"] and c["offer_id"] < best["offer_id"]):
+                best = c
+        if best is not None:
+            rows.append(best)
+    return rows
+
+
+def case(name, offer_keys, lines):
+    return {"name": name, "offers": offer_keys, "lines": lines, "expect": apply(offer_keys, lines)}
+
+
+def build():
+    cross = []
+    for key, qtys in (
+        ("cross_flat", [0, 1, 19, 20, 21, 39, 40, 41, 59, 60, 100, 1000]),
+        ("cross_big", [9, 10, 11, 20, 100]),
+        ("cross_tiers", [19, 20, 39, 40, 41, 59, 60, 80, 99, 1000]),
+        ("cross_free_sku", [19, 20, 45]),
+        ("cross_no_price", [20, 100]),
+        ("not_flagged", [20, 40]),
+        ("cross_self", [19, 20, 40, 50, 100]),
+        ("cross_huge", [1, 2]),
+    ):
+        for q in qtys:
+            cross.append(case(f"{key}_q{q}", [key], [line_of(1, q)]))
+    # the offer on a line it does not qualify on (sku 3), and one memo with several lines
+    cross.append(case("cross_flat_other_sku", ["cross_flat"], [line_of(3, 40)]))
+    cross.append(case("cross_two_lines", ["cross_flat"], [line_of(1, 40), line_of(3, 40), line_of(1, 20)]))
+    # competition on one line: the larger value wins; at equal value the lower offer id
+    cross.append(case("cross_vs_pct", ["cross_flat", "pct10"], [line_of(1, 20)]))
+    cross.append(case("cross_vs_pct_big", ["cross_flat", "pct10"], [line_of(1, 100)]))
+    cross.append(case("order_of_offers_is_irrelevant", ["pct10", "cross_flat"], [line_of(1, 100)]))
+    # edits of the quantity: the rows follow the current quantity (3 paths, the tier changes twice or more)
+    edits = []
+    for key, path in (("cross_tiers", [19, 20, 39, 40, 19, 60]), ("cross_flat", [20, 19, 40, 0, 21])):
+        edits.append({"name": f"edit_{key}", "offers": [key], "qty_path": path, "sku_id": 1,
+                      "expect": [apply([key], [line_of(1, q)]) for q in path]})
+    return {
+        "version": 1,
+        "about": "Generated by tools/ci/promo-mechanics-vectors.py (integer-only Python oracle). Rounding: see the script header. Do not edit by hand.",
+        "business_date": DAY,
+        "prices": {str(k): {"unit_price_mtk": v[0], "price_per_qty": v[1]} for k, v in PRICES.items()},
+        "offers": OFFERS,
+        "cross_sku_cases": cross,
+        "cross_sku_edit_sequences": edits,
+    }
+
+
+def main():
+    text = json.dumps(build(), indent=1, ensure_ascii=False) + "\n"
+    if "--write" in sys.argv:
+        OUT.write_text(text, encoding="utf-8")
+        print(f"wrote {OUT} ({len(text)} bytes)")
+        return 0
+    if not OUT.is_file() or OUT.read_text(encoding="utf-8") != text:
+        print(f"{OUT} is not what this script generates: run it with --write", file=sys.stderr)
+        return 1
+    print("promo mechanics vectors are up to date")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

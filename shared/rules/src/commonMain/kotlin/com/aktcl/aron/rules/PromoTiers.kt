@@ -17,7 +17,7 @@ data class TierIssue(val index: Int, val field: String, val code: String)
 object PromoTiers {
     const val MAX_TIERS = 20
 
-    fun validate(type: PromoType, tiers: List<TierDraft>, thresholdQtyBase: Long?, maxQtyBase: Long, maxMtkPerUnit: Long): TierIssue? {
+    fun validate(type: PromoType, tiers: List<TierDraft>, thresholdQtyBase: Long?, maxQtyBase: Long, maxMtkPerUnit: Long, crossSku: Boolean = false): TierIssue? {
         if (tiers.isEmpty()) return TierIssue(0, "tiers", "tiers_empty")
         if (tiers.size > MAX_TIERS) return TierIssue(MAX_TIERS, "tiers", "tiers_too_many")
         if (type != PromoType.FREE_QTY && thresholdQtyBase != null) return TierIssue(0, "threshold_qty_base", "threshold_not_applicable_with_tiers")
@@ -40,7 +40,8 @@ object PromoTiers {
                 PromoType.FREE_QTY -> {
                     if (value !in 1L..maxQtyBase) return TierIssue(i, field, "out_of_range")
                     // never more free than bought: a reward above one block of the threshold is refused (the calculator also caps the free units at the bought quantity)
-                    if (value > thresholdQtyBase!!) return TierIssue(i, field, "exceeds_threshold")
+                    // (cross-SKU free goods are of another pack, so the bound does not apply: D-PROMO-MECH-01)
+                    if (!crossSku && value > thresholdQtyBase!!) return TierIssue(i, field, "exceeds_threshold")
                 }
             }
         }

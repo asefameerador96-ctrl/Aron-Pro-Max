@@ -85,6 +85,7 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
           </ol>
         ) : null}
         {rewardName ? <p className="text-body text-secondary [overflow-wrap:anywhere]">{t(locale, "disc.form.reward_sku")}: {rewardName}</p> : null}
+        {offer.cross_sku ? <p className="text-body text-secondary" data-testid="detail-cross-sku">{t(locale, "disc.detail.cross_sku")}</p> : null}
         <h3 className="text-label text-secondary">{t(locale, "disc.detail.products")}</h3>
         {offer.qualifying.length === 0 ? <p className="text-body text-secondary" data-testid="offer-products-all">{t(locale, "disc.products.all")}</p> : (
           <ul className="space-y-1" data-testid="offer-products">

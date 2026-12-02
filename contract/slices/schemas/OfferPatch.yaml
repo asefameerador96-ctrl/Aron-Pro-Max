@@ -72,6 +72,11 @@ OfferPatch:
       - 'null'
       minimum: 1
       description: Free quantity in base units of the reward SKU.
+    cross_sku:
+      type: boolean
+      description: 'Contract 1.36.0, D-PROMO-MECH-01: free_qty only (400 not_applicable on any other type). True
+        = the reward SKU may be a product the offer does not qualify on (cross-SKU free goods); false (default)
+        = the same-SKU rule of D-PROMO-V1-03.'
     tiers:
       type:
       - array

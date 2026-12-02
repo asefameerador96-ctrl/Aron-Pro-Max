@@ -139,6 +139,8 @@ export interface OfferForm {
   /** free_qty: bought quantity, in field units when known, else base units. */
   threshold: string;
   rewardSku: string;
+  /** free_qty (contract 1.36.0, D-PROMO-MECH-01): the reward SKU is a DIFFERENT product from the bought one (buy A, get B free); false = the same-SKU rule. */
+  crossSku: boolean;
   /** Free quantity of the reward SKU, field units when its unit is known, else base. */
   rewardQty: string;
   /** Quantity tiers (contract 1.32.0, D-PROMO-SLAB-01); empty = a flat offer. Each row is where a tier STARTS (`from`, field units when known) and its benefit
@@ -153,7 +155,7 @@ export interface OfferForm {
   reason: string;
 }
 
-export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
+export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
 
 /** Base units per entered unit of a field: the pack factor, or 1 when the unit is unknown or the field is entered in base units. */
 export const effFactor = (ctx: UnitCtx | null, forcedBase: boolean): number => (ctx && !forcedBase ? ctx.packFactor : 1);
@@ -264,6 +266,7 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     stacking: f.stacking,
     change_reason: f.reason.trim(),
     ...(tiers.length > 0 ? { tiers } : {}),
+    ...(f.offer_type === "free_qty" && f.crossSku ? { cross_sku: true } : {}),
   };
   return { errors, body };
 }
@@ -306,7 +309,7 @@ const normTier = (t: OfferTier): OfferTier => ({
   ...(t.discount_bp != null ? { discount_bp: t.discount_bp } : {}), ...(t.discount_mtk_per_unit != null ? { discount_mtk_per_unit: t.discount_mtk_per_unit } : {}), ...(t.reward_qty_base != null ? { reward_qty_base: t.reward_qty_base } : {}),
 });
 
-export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers"] as const;
+export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers", "cross_sku"] as const;
 export type RuleSnapshot = Pick<OfferWrite, (typeof RULE_MEMBERS)[number]>;
 
 /** The rule of an offer exactly as the server holds it (base units, milli-taka, basis points): the reference an edit is diffed against. */
@@ -317,6 +320,7 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
     reward_sku_id: o.reward_sku_id ?? null, reward_qty_base: o.reward_qty_base ?? null,
     qualifying: o.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })), scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })), stacking: o.stacking,
     ...(o.tiers && o.tiers.length > 0 ? { tiers: o.tiers.map(normTier) } : {}),
+    ...(o.cross_sku ? { cross_sku: true } : {}),
   };
 }
 
@@ -325,7 +329,7 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
 const TYPE_MEMBERS: Record<OfferType, readonly (typeof RULE_MEMBERS)[number][]> = {
   pct_discount: ["discount_bp", "tiers"],
   amount_per_unit: ["discount_mtk_per_unit", "tiers"],
-  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers"],
+  free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers", "cross_sku"],
   drp_slide: [],
 };
 const ALL_TYPE_MEMBERS = new Set<string>(Object.values(TYPE_MEMBERS).flat());
@@ -338,7 +342,8 @@ export function diffPatch(original: RuleSnapshot, body: OfferWrite, requestUuid:
   const changed: Record<string, unknown> = {};
   for (const k of RULE_MEMBERS) {
     if (!typeChanged && ALL_TYPE_MEMBERS.has(k) && !mine.has(k)) continue;
-    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? null;
+    // `cross_sku` is a boolean member (never null): an edit that turns it off sends false
+    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? (k === "cross_sku" ? false : null);
   }
   if (Object.keys(changed).length === 0) return null;
   return { request_uuid: requestUuid, ...changed, change_reason: body.change_reason } as OfferPatch;
@@ -382,6 +387,7 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     perUnit: o.discount_mtk_per_unit == null ? "" : mtkText(q ? perBaseToPerField(o.discount_mtk_per_unit, q.packFactor) : o.discount_mtk_per_unit),
     threshold: th.text,
     rewardSku: seed.rewardSku,
+    crossSku: o.cross_sku === true,
     rewardQty: rw.text,
     tiers: tierRows,
     scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
