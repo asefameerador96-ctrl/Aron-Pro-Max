@@ -38,7 +38,9 @@ INSERT INTO app.web_entry_line (entry_client_uuid, route_id, business_date, sku_
     FROM (VALUES ('00000000-0000-4000-8000-00000000f001', 'R4', 'SKU1', 100, 20, 4), ('00000000-0000-4000-8000-00000000f001', 'R4', 'SKU2', 30, 5, 2),
                  ('00000000-0000-4000-8000-00000000f002', 'R1', 'SKU1', 50, 10, 3)) l(u, rc, sc, i, r, m)
     JOIN app.route r ON r.code = l.rc JOIN app.sku s ON s.code = l.sc;
+ALTER TABLE app.memo DISABLE TRIGGER USER;
 UPDATE app.memo SET captured_offline = true WHERE client_uuid = '00000000-0000-4000-8000-0000000000a2';
+ALTER TABLE app.memo ENABLE TRIGGER USER;
 INSERT INTO app.outlet (code, name, owner_name, zone_id, route_id, cluster_id, channel)
   SELECT 'O6', 'Outlet 6', 'Owner', r.zone_id, r.id, (SELECT id FROM app.cluster WHERE zone_id = r.zone_id), 'GT' FROM app.route r WHERE r.code = 'R2';
 INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, visit_kind, outlet_id, opened_at, sequence_no, planned, fix_is_mock,

@@ -4803,7 +4803,10 @@ export interface components {
         ProductTreeLevel: "category" | "segment" | "brand" | "variant";
         /** @enum {string} */
         ProductLevel: "category" | "brand" | "variant" | "sku";
-        /** @description Contract 1.41.0: the product level a report groups its columns by (`ProductLevel` plus `segment`). */
+        /**
+         * @description Contract 1.41.0: the product level a report groups its columns by (`ProductLevel` plus `segment`).
+         * @enum {string}
+         */
         ReportProductLevel: "category" | "segment" | "brand" | "variant" | "sku";
         /**
          * @description Base units are stick, piece, dozen; `pack` exists only as an entry unit (qty_base = qty_entered x pack_factor).
