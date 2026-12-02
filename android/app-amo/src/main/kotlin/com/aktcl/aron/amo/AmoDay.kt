@@ -538,7 +538,7 @@ class AmoDay(
         }
 
     /** `cfg.rubric.distribution_brands`: the Perf Assessment brand ids in order; empty (or unreadable) means every brand (D-OWNER-FOLLOW-APSIS-01). */
-    fun distributionBrandIds(): List<Long> =
+    suspend fun distributionBrandIds(): List<Long> =
         com.aktcl.aron.feature.amo.PerfAssessment.allowedIds(runCatching { reference.config("cfg.rubric.distribution_brands", iso(clock.nowMs())) }.getOrNull())
 
     /** Today's visits, for the Manual Override daily limit. */
