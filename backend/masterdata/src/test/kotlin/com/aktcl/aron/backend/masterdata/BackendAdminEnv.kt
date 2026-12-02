@@ -7,6 +7,11 @@ import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.PlatformContext
 import com.aktcl.aron.backend.platform.RegistryDefaults
 import com.aktcl.aron.backend.platform.ScopeVersionLookup
+import com.aktcl.aron.backend.platform.approval.ApprovalDeps
+import com.aktcl.aron.backend.platform.approval.ApprovalEngine
+import com.aktcl.aron.backend.platform.approval.ApprovalRegistry
+import com.aktcl.aron.backend.platform.approval.ApprovalSubject
+import com.aktcl.aron.backend.platform.approval.approvalRoutes
 import com.aktcl.aron.backend.platform.ServerConfig
 import com.aktcl.aron.backend.platform.installAronPlatform
 import com.aktcl.aron.contract.Role
@@ -114,12 +119,18 @@ class BackendAdminEnv : AutoCloseable {
     fun config(overrides: Map<String, JsonElement> = emptyMap()): ServerConfig =
         RegistryDefaults(overrides = mapOf("cfg.api.rl.user_per_min" to JsonPrimitive(100000), "cfg.api.rl.device_per_min" to JsonPrimitive(100000)) + overrides)
 
-    fun app(overrides: Map<String, JsonElement> = emptyMap(), block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+    /** The approval engine of the last [app] call that asked for it (tests read the same instance the routes use). */
+    var approvalEngine: ApprovalEngine? = null
+
+    /** [approvals]: also mount the approval routes and hand the engine to the route-target commit (reference subject) with [extraSubjects] registered beside it. */
+    fun app(overrides: Map<String, JsonElement> = emptyMap(), approvals: Boolean = false, extraSubjects: List<ApprovalSubject> = emptyList(), block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
         val cfg = config(overrides)
         application {
             installAronPlatform(PlatformContext(AronClock.SYSTEM, cfg, { "00000000-0000-0000-0000-000000000000" }))
             val guard = TestTokens.guard(cfg)
             val reach = SqlReachResolver(db, GeoRepository(db))
+            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
+            approvalEngine = engine
             routing {
                 route("/v1") {
                     visitPlanRoutes(VisitPlanDeps(db, reach, cfg, guard))
@@ -130,7 +141,8 @@ class BackendAdminEnv : AutoCloseable {
                     feedbackRoutes(FeedbackDeps(db, reach, cfg, guard))
                     entryUnlockRoutes(EntryUnlockDeps(db, reach, cfg, guard))
                     duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard))
-                    routeTargetRoutes(RouteTargetDeps(db, guard))
+                    if (engine != null) approvalRoutes(ApprovalDeps(engine, guard))
+                    routeTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine))
                     routeKpiTargetRoutes(RouteTargetDeps(db, guard))
                     webEntryRoutes(WebEntryDeps(db, reach, cfg, guard))
                     adminContentRoutes(AdminContentDeps(db, blob, cfg, guard))

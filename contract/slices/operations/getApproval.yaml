@@ -1,0 +1,38 @@
+path: /v1/admin/approvals/{request_id}
+method: get
+operation:
+  tags:
+  - admin-approvals
+  operationId: getApproval
+  summary: One approval request with its summary, the policy it was submitted under and its timeline.
+  description: 'The caller must be the maker, or a role the request''s policy lists (or oversight: ADMIN, SUPERADMIN,
+    NATIONAL) whose reach satisfies the policy''s scope rule; anything else is the same 404 as an unknown id. The
+    `ETag` header is the `row_version` (the `If-Match` of a decision).'
+  parameters:
+  - name: request_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+    description: Request id.
+  responses:
+    '200':
+      description: The request.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The row version
+          quoted.: null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalRequest'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

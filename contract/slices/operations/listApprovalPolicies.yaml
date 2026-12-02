@@ -1,0 +1,21 @@
+path: /v1/admin/approval-policies
+method: get
+operation:
+  tags:
+  - admin-approvals
+  operationId: listApprovalPolicies
+  summary: Every approval subject type with the policy in force now (contract 1.46.0).
+  description: 'One item per subject type a module registered with the approval engine. A type without a stored
+    policy shows the built-in default: `mode: direct`, `version: 0` (no approval). Roles: ADMIN with `approvals:r`,
+    SUPERADMIN, NATIONAL, and the approver levels TSO, DMO and WM.'
+  responses:
+    '200':
+      description: The subject types.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPolicyList'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

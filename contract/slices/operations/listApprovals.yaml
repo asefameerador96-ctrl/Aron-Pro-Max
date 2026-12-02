@@ -1,0 +1,59 @@
+path: /v1/admin/approvals
+method: get
+operation:
+  tags:
+  - admin-approvals
+  operationId: listApprovals
+  summary: 'Approval requests: the inbox (waiting for the caller), the caller''s own, or everything the caller may
+    see.'
+  description: '`view=inbox` (default): pending requests whose current level the caller may decide now (role at
+    that level, not the maker, not already a signer under `distinct_approvers`, reach over the subject under `scope_rule`).
+    `view=mine`: requests the caller made. `view=all`: every request the caller may see. The scope is judged on
+    the server from the caller''s role and reach, never from the client. Newest first.'
+  parameters:
+  - name: view
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+      - inbox
+      - mine
+      - all
+      default: inbox
+    description: Which list.
+  - name: status
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/ApprovalStatus'
+    description: Only for `mine` and `all`.
+  - name: subject_type
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    description: One subject type.
+  - name: limit
+    in: query
+    required: false
+    schema:
+      type: integer
+      minimum: 1
+      maximum: 200
+      default: 50
+    description: Page size.
+  - $ref: '#/components/parameters/Cursor'
+  responses:
+    '200':
+      description: Page of requests.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalRequestPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

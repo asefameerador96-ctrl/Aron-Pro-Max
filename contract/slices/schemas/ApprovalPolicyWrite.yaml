@@ -1,0 +1,51 @@
+ApprovalPolicyWrite:
+  type: object
+  required:
+  - request_uuid
+  - mode
+  - change_reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    mode:
+      type: string
+      enum:
+      - direct
+      - maker_checker
+    levels:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalLevel'
+      description: Required (1 to 5) for maker_checker, empty for direct.
+    value_bands:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalValueBand'
+      description: Ascending by up_to_mtk with non-decreasing levels; none for direct.
+    scope_rule:
+      type: boolean
+      default: false
+    distinct_approvers:
+      type: boolean
+      default: true
+    fallback_user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    expire_after_days:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 365
+    effective_from:
+      type: string
+      format: date
+      description: Default today (Dhaka); never in the past, at most 365 days ahead, never before the version it
+        follows.
+    change_reason:
+      $ref: '#/components/schemas/ChangeReason'

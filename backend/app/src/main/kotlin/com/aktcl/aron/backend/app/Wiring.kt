@@ -75,7 +75,12 @@ import com.aktcl.aron.backend.masterdata.BackfillMatchOut
 import com.aktcl.aron.backend.masterdata.BackfillMatcher
 import com.aktcl.aron.backend.masterdata.backfillMatchRoutes
 import com.aktcl.aron.backend.masterdata.DuesAdjustmentDeps
+import com.aktcl.aron.backend.masterdata.RouteTargetCommitSubject
 import com.aktcl.aron.backend.masterdata.RouteTargetDeps
+import com.aktcl.aron.backend.platform.approval.ApprovalDeps
+import com.aktcl.aron.backend.platform.approval.ApprovalEngine
+import com.aktcl.aron.backend.platform.approval.ApprovalRegistry
+import com.aktcl.aron.backend.platform.approval.approvalRoutes
 import com.aktcl.aron.backend.masterdata.routeKpiTargetRoutes
 import com.aktcl.aron.backend.masterdata.routeTargetRoutes
 import com.aktcl.aron.backend.masterdata.duesAdjustmentRoutes
@@ -393,7 +398,10 @@ class Wiring(
                 dataVoidRoutes(DataVoidDeps(db, reach, guard, clock, com.aktcl.aron.backend.platform.DayInputsChanged { h, routes, date -> com.aktcl.aron.backend.sync.DayStates.recountLateAfterSubmit(h, routes, date) }))
                 entryUnlockRoutes(EntryUnlockDeps(db, reach, config, guard, clock))
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
-                routeTargetRoutes(RouteTargetDeps(db, guard, clock))
+                // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
+                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock)), reach, clock)
+                approvalRoutes(ApprovalDeps(approvals, guard))
+                routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals))
                 routeKpiTargetRoutes(RouteTargetDeps(db, guard, clock))
                 backfillMatchRoutes(BackfillMatchDeps(db, reach, guard, sync.ingest?.let { svc ->
                     BackfillMatcher { qid, resolver, why ->

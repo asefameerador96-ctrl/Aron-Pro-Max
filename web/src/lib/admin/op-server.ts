@@ -46,8 +46,8 @@ export async function handleOp(req: NextRequest, table: "admin" | "team" = "admi
   let ifMatch: string | undefined;
   if (def.ifMatch) {
     const v = input.version;
-    // If-Match must match ^"[0-9]{1,10}"$ (contract): an integer of at most 10 digits, at least 1.
-    if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 9_999_999_999) errors.push({ pointer: "/version", code: v === undefined ? "required" : "invalid" });
+    // If-Match must match ^"[0-9]{1,10}"$ (contract): an integer of at most 10 digits, at least 1 (0 only where the operation says so: a first policy save).
+    if (typeof v !== "number" || !Number.isInteger(v) || v < (def.ifMatchFromZero ? 0 : 1) || v > 9_999_999_999) errors.push({ pointer: "/version", code: v === undefined ? "required" : "invalid" });
     else ifMatch = `"${v}"`;
   }
   errors.push(...opRules(input.op as string, body));

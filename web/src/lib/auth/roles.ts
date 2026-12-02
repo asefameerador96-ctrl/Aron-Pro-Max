@@ -10,6 +10,9 @@ export const WEB_ROLES = ["TSO", "DMO", "WM", "TOP", "NATIONAL", "BRAND", "ANALY
 export const ADMIN_PORTAL_ROLES = ["SUPPORT", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
 /** Admin pages SUPPORT has no access to (docs/24 s8.5: permission matrix, print templates, supervisory targets). */
+/** Roles that open the approvals pages: the approver levels, the national read level, and the portal admins (the API judges the rest). */
+export const APPROVAL_PAGE_ROLES = ["TSO", "DMO", "WM", "NATIONAL", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+
 export const ADMIN_ONLY_ROLES = ["ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
 /** Roles that must complete a TOTP step after the password (cfg.auth.mfa_required_roles, docs/24 s6.5, D24-33). */
@@ -42,6 +45,7 @@ export const ADMIN_PATH_ROLES: readonly { prefix: string; roles: RoleList }[] = 
   { prefix: "/admin/team", roles: TEAM_CREDENTIAL_ROLES },
   { prefix: "/admin/radius", roles: ["TSO"] },
   { prefix: "/admin/audit", roles: AUDIT_READ_ROLES },
+  { prefix: "/admin/approvals", roles: APPROVAL_PAGE_ROLES }, // approval-core
   { prefix: "/admin/mdm", roles: ["ADMIN", "SUPERADMIN"] },
   { prefix: "/admin/discounts", roles: ["ADMIN", "SUPERADMIN"] }, // portal-discount-web (offers-roles in lib/admin/offers.ts)
   { prefix: "/api/bff/admin/offers", roles: ["ADMIN", "SUPERADMIN"] },

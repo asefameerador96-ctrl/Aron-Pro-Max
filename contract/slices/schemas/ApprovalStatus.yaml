@@ -1,0 +1,9 @@
+ApprovalStatus:
+  type: string
+  enum:
+  - pending
+  - approved
+  - rejected
+  - withdrawn
+  - superseded
+  - expired

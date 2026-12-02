@@ -1,0 +1,20 @@
+ApprovalDecisionWrite:
+  type: object
+  required:
+  - decision_uuid
+  - decision
+  additionalProperties: false
+  properties:
+    decision_uuid:
+      $ref: '#/components/schemas/Uuid'
+    decision:
+      type: string
+      enum:
+      - approve
+      - reject
+    comment:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+      description: Required (10 to 500 characters) for a rejection.

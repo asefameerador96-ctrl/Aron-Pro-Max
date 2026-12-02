@@ -1,0 +1,31 @@
+ApprovalSubmitWrite:
+  type: object
+  required:
+  - request_uuid
+  - subject_type
+  - subject_id
+  - reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    subject_type:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    subject_id:
+      type: string
+      minLength: 1
+      maxLength: 64
+    subject_version:
+      type:
+      - integer
+      - 'null'
+      minimum: 0
+    reason:
+      $ref: '#/components/schemas/ChangeReason'
+    payload:
+      type:
+      - object
+      - 'null'
+      additionalProperties: true
+      description: Subject-defined input for subjects that build the snapshot from it; most build it from their
+        own data.

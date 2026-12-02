@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 189 | 3099 |
+| `app` | 192 | 3153 |
 | `dw` | 84 | 1351 |
 
 ## Index
@@ -32,6 +32,9 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.app_package`](#appapp_package) | table | backend:config | ONLINE | master | none | Catalogue of Android packages the portal offers when editing the app block and allow lists, with a category and a suggested rule. |
 | [`app.app_release`](#appapp_release) | table | backend:config | ONLINE | master | none | One published or draft build of the field app (version, ABI, download URL, signing certificate, rollout percentage). |
 | [`app.app_user`](#appapp_user) | table | backend:masterdata | ONLINE | master | secret | One person who can log in, field or web, with role, status, locale and Argon2id password hash; never deleted. |
+| [`app.approval_decision`](#appapproval_decision) | table | backend:platform | ONLINE | audit | none | Append-only decisions of an approval request, at most one per level; the maker never appears as a decider (trigger). |
+| [`app.approval_policy_version`](#appapproval_policy_version) | table | backend:platform | ONLINE | audit | none | Append-only versions of the approval policy of one subject type (levels, approver roles, value bands, scope rule, fallback approver, expiry), effective-dated. No row for a type = the default policy direct (no approval). A new version is made by a SUPERADMIN in the portal; requests already submitted keep the policy they were submitted under (V0250). |
+| [`app.approval_request`](#appapproval_request) | table | backend:platform | ONLINE | audit | none | One maker-checker approval request: a snapshot of what the maker wants to commit (payload and its hash), the policy it was submitted under, the level it waits at and its status. At most one pending request per subject. Closed requests are final (V0250). |
 | [`app.archive_manifest`](#apparchive_manifest) | table | db | SERVER | audit | none | One row per exported month partition: planned, exported, verified, dropped, restored; a partition is dropped only after its row is verified. |
 | [`app.astha_target`](#appastha_target) | table | backend:masterdata | ONLINE | master | none | Astha monthly target of a route (outlet_id null), an outlet (brand_id null: the memo target "All Brand") or an outlet and brand; one row per (month, outlet, brand) for outlet rows (index astha_target_outlet_one), so a route change moves the row instead of doubling it. |
 | [`app.astha_target_batch`](#appastha_target_batch) | table | backend:masterdata | ONLINE | audit | none | Append-only ledger of Astha target upload batches (PUT /v1/programmes/astha/targets); the batch UUID makes a retried batch idempotent (the first counts are answered again). |
@@ -487,6 +490,99 @@ One person who can log in, field or web, with role, status, locale and Argon2id 
 Keys: `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (home_zone_id) REFERENCES app.zone(id)`; `FOREIGN KEY (role) REFERENCES app.role_def(role)`
+
+## app.approval_decision
+
+Append-only decisions of an approval request, at most one per level; the maker never appears as a decider (trigger).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `request_id` | bigint | not null |  | Approval request (app.approval_request.id). |
+| `level` | integer | not null |  | Level decided, from 1. |
+| `decision` | text | not null |  | approve or reject. |
+| `decision_uuid` | uuid | not null |  | Client-generated UUID of the decide call; a retry answers the stored decision (idempotent). |
+| `decided_by` | bigint | not null |  | User (app.app_user) who decided; never the maker. |
+| `decider_role` | text | not null |  | Role of the decider at the time. |
+| `comment` | text | null |  | Comment of the decider, 1 to 500 characters; null when none (required for a rejection). |
+| `decided_at` | timestamp with time zone | not null |  | UTC instant of the decision. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the decision. |
+
+Keys: `UNIQUE (decision_uuid)`; `UNIQUE (request_id, level)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (decided_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (request_id) REFERENCES app.approval_request(id)`
+
+## app.approval_policy_version
+
+Append-only versions of the approval policy of one subject type (levels, approver roles, value bands, scope rule, fallback approver, expiry), effective-dated. No row for a type = the default policy direct (no approval). A new version is made by a SUPERADMIN in the portal; requests already submitted keep the policy they were submitted under (V0250).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `subject_type` | text | not null |  | Subject type key a module registered with the approval engine (for example route_target_commit). |
+| `version` | integer | not null |  | Version number within the subject type, from 1; the If-Match value of the next change is the latest version (0 when none). |
+| `mode` | text | not null |  | direct (no approval, the subject commits as it does today) or maker_checker (a request waits for the levels). |
+| `levels` | jsonb | not null |  | Ordered approval levels, each {"roles":[portal levels that may decide it]}; 1 to 5; empty for direct. |
+| `value_bands` | jsonb | not null |  | Optional value limit bands [{"up_to_mtk":n,"levels":k}] ascending: a request whose value is up to n needs only the first k levels; above every band, all levels. Empty = all levels always. |
+| `scope_rule` | boolean | not null |  | True: an approver must have reach over the geography of the subject (national reach covers all); false: the role alone decides. |
+| `distinct_approvers` | boolean | not null |  | True (default): one person cannot sign two levels of the same request. |
+| `fallback_user_id` | bigint | null |  | Optional user who may decide any level besides the listed roles (the guard against the one-Super-Admin deadlock); null when none. |
+| `expire_after_days` | integer | null |  | A pending request expires this many days after it was submitted; null = never. |
+| `effective_from` | date | not null |  | First business date (Asia/Dhaka) the version applies to requests submitted on or after it. |
+| `change_reason` | text | not null |  | Why the policy changed, 10 to 500 characters, mandatory. |
+| `request_uuid` | uuid | not null |  | Client-generated UUID of the save call; a retry of the same call answers the stored version. |
+| `request_fingerprint` | text | not null |  | SHA-256 (hex) of the normalised save request; a reused request_uuid with other content is told apart (409). |
+| `created_by` | bigint | not null |  | SUPERADMIN (app.app_user) who saved the version. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the version was saved. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the save. |
+
+Keys: `UNIQUE (request_uuid)`; `UNIQUE (subject_type, version)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (fallback_user_id) REFERENCES app.app_user(id)`
+
+## app.approval_request
+
+One maker-checker approval request: a snapshot of what the maker wants to commit (payload and its hash), the policy it was submitted under, the level it waits at and its status. At most one pending request per subject. Closed requests are final (V0250).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `request_uuid` | uuid | not null |  | Client-generated UUID v4 of the submission; the same uuid with the same content answers the stored request (idempotent), other content is 409. |
+| `subject_type` | text | not null |  | Subject type key a module registered with the approval engine. |
+| `subject_id` | text | not null |  | Id of the subject the module understands (for example a batch uuid), at most 64 characters. |
+| `subject_version` | integer | null |  | Version of the subject the request was made against, when the subject has one; null when none. |
+| `payload` | jsonb | null |  | Snapshot of what the final approval applies (module-defined JSON, no personal text); null when the subject keeps its own draft. |
+| `payload_hash` | text | not null |  | SHA-256 (hex) of the canonical payload; the decision is refused when the subject no longer matches it. |
+| `summary` | jsonb | not null |  | Small JSON object the module supplies for the inbox and the detail page (counts, labels, totals); no personal text. |
+| `value_mtk` | bigint | null |  | Value of the subject in integer milli-taka for the policy value bands; null when it has none. |
+| `scope_zone_ids` | bigint[] | not null |  | Zones (app.zone ids) the subject concerns; empty = national or no geography. Used by the scope rule. |
+| `maker_user_id` | bigint | not null |  | User (app.app_user) who submitted the request; never allowed to decide it. |
+| `maker_role` | text | not null |  | Role of the maker at submission. |
+| `reason` | text | not null |  | Why the maker asks for the change, 10 to 500 characters, mandatory. |
+| `status` | text | not null |  | pending, approved, rejected, withdrawn (by the maker), superseded (by a newer request of the same maker for the same subject) or expired. |
+| `policy_version` | integer | not null |  | Version of the subject type's policy the request was submitted under (app.approval_policy_version.version). |
+| `policy` | jsonb | not null |  | The policy as it was when submitted (levels, roles, scope rule, fallback); later policy changes do not alter this request. |
+| `levels_required` | integer | not null |  | Number of levels this request needs (all levels, or fewer by a value band). |
+| `current_level` | integer | not null |  | Level the request waits at, from 1; stays at levels_required once the last level approved. |
+| `row_version` | integer | not null |  | Optimistic-concurrency version (If-Match); increases with every change of the request. |
+| `expires_at` | timestamp with time zone | null |  | UTC instant a pending request expires; null = never. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the submission. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant of the submission. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the request left pending; null while pending. |
+| `closed_by` | bigint | null |  | User who closed it (the last decider, the maker on withdraw or supersede); null for expiry. |
+| `close_comment` | text | null |  | Comment given when the request was closed; null when none. |
+| `superseded_by` | bigint | null |  | The request that replaced this one when its status is superseded. |
+| `applied_at` | timestamp with time zone | null |  | UTC instant the subject's apply ran in the same transaction as the final approval; null otherwise. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (closed_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (maker_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (superseded_by) REFERENCES app.approval_request(id)`
 
 ## app.archive_manifest
 
@@ -5400,7 +5496,7 @@ Per-module access of an ADMIN user (D-ROLES-02, docs/34 s1): r = read, w = read 
 | Column | Type | Null | PII | Description |
 |---|---|---|---|---|
 | `user_id` | bigint | not null |  | ADMIN user holding the grant (app.app_user). |
-| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154) or loyalty (the loyalty-programme portal, V0160). |
+| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154), loyalty (the loyalty-programme portal, V0160) or approvals (the approval inbox and policies, V0250). |
 | `access` | text | not null |  | r = read only, w = read and write. |
 | `granted_at` | timestamp with time zone | not null |  | UTC instant the grant was set or last changed. |
 | `granted_by` | bigint | null |  | SUPERADMIN who set the grant; null for the V0089 seed of existing admins. |

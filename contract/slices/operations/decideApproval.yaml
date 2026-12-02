@@ -1,0 +1,59 @@
+path: /v1/admin/approvals/{request_id}/decide
+method: post
+operation:
+  tags:
+  - admin-approvals
+  operationId: decideApproval
+  summary: Approve or reject the level a request waits at (the maker never decides; the last approval applies the
+    change atomically).
+  description: 'Idempotent by `decision_uuid` (the same call again answers the stored result; the uuid used for
+    another decision is 409). Refusals: not visible to the caller 404; `If-Match` given and stale 412; not pending
+    409 `ERR_REQUEST_STATE`; the maker, or a second level by the same person under `distinct_approvers`, 409 `ERR_SEPARATION_OF_DUTIES`;
+    a role that does not decide the current level 403; the subject refusing at decide time 409 `ERR_CONFLICT`. A
+    rejection needs a `comment` of 10 to 500 characters. The final approval runs the subject''s apply in the same
+    transaction: if it fails nothing is approved. Two simultaneous decisions: one wins, the other is 412 or 409.'
+  parameters:
+  - name: request_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+    description: Request id.
+  - name: If-Match
+    in: header
+    required: false
+    schema:
+      type: string
+      pattern: ^"[0-9]{1,10}"$
+    description: The request's `row_version` as a quoted string; optional, 412 on mismatch.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalDecisionWrite'
+  responses:
+    '200':
+      description: The request after the decision.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The new row version
+          quoted.: null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalRequest'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

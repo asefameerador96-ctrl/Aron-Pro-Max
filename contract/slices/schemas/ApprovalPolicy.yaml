@@ -1,0 +1,61 @@
+ApprovalPolicy:
+  type: object
+  required:
+  - subject_type
+  - version
+  - mode
+  - levels
+  - value_bands
+  - scope_rule
+  - distinct_approvers
+  - fallback_user_id
+  - expire_after_days
+  - effective_from
+  additionalProperties: false
+  properties:
+    subject_type:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    version:
+      type: integer
+      minimum: 0
+      description: Version number from 1; 0 is the built-in default (direct), never stored.
+    mode:
+      type: string
+      enum:
+      - direct
+      - maker_checker
+    levels:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalLevel'
+    value_bands:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalValueBand'
+    scope_rule:
+      type: boolean
+      description: 'True: an approver''s reach must cover the subject''s geography.'
+    distinct_approvers:
+      type: boolean
+      description: 'True: one person cannot sign two levels of a request.'
+    fallback_user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: A person who may decide any level besides the listed roles.
+    expire_after_days:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 365
+      description: A pending request expires after this many days; null = never.
+    effective_from:
+      type:
+      - string
+      - 'null'
+      format: date
+      description: First business date (Asia/Dhaka) the version applies to; null for the default.

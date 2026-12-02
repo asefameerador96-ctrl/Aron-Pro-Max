@@ -37,6 +37,7 @@ class AdminModulesTest {
         "discounts" to ("GET /v1/admin/offers" to "POST /v1/admin/offers/12/status"),
         "loyalty" to ("GET /v1/admin/programmes" to "POST /v1/admin/programmes/12/status"),
         "support" to ("GET /v1/support/tickets" to "PATCH /v1/support/tickets/6f1c2b0e-8d1a-4c5e-9f3a-2b7d4e6a8c10"), // tso-manual B1
+        "approvals" to ("GET /v1/admin/approvals" to "POST /v1/admin/approvals/12/decide"), // approval-core (contract 1.46.0)
     )
 
     private fun split(s: String) = s.substringBefore(' ') to s.substringAfter(' ')

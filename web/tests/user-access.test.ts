@@ -28,9 +28,9 @@ describe("portal levels", () => {
 });
 
 describe("modules", () => {
-  it("eighteen modules including data entry, indent, leaderboard, daily tracking, support (R-F-11), discounts (portal-discount-web) and loyalty (portal-loyalty-web)", () => {
-    expect(GRANT_MODULES).toHaveLength(18); // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts; portal-loyalty-web: + loyalty
-    for (const m of ["data_entry", "indent", "leaderboard", "daily_tracking", "support", "discounts", "loyalty"]) expect(GRANT_MODULES as readonly string[]).toContain(m);
+  it("nineteen modules including data entry, indent, leaderboard, daily tracking, support (R-F-11), discounts (portal-discount-web), loyalty (portal-loyalty-web) and approvals (approval-core)", () => {
+    expect(GRANT_MODULES).toHaveLength(19); // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts; portal-loyalty-web: + loyalty; approval-core: + approvals
+    for (const m of ["data_entry", "indent", "leaderboard", "daily_tracking", "support", "discounts", "loyalty", "approvals"]) expect(GRANT_MODULES as readonly string[]).toContain(m);
   });
 });
 

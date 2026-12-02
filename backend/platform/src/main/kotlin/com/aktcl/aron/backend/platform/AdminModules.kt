@@ -46,6 +46,7 @@ object AdminModules {
         "support", // tso-manual B1 (R-F-11): the support desk's ticket routes
         "discounts", // portal-discount-api (D-DISC-API-03, brief s8 Q4): the discount-programme portal, moved off `targets`
         "loyalty", // portal-loyalty-api (D-LOY-API-01/04, brief s6): the loyalty-programme portal, moved off `targets` (programmes, gifts)
+        "approvals", // approval-core (D-APPROVAL-CORE-01, contract 1.46.0): the approval inbox, requests and policies; an ADMIN decides a level only with approvals:w and only where a policy names the ADMIN role
     )
 
     private fun p(path: String) = PortalLevels.Pattern("*", path)
@@ -103,6 +104,8 @@ object AdminModules {
         p("/v1/admin/programmes/**") to "loyalty", // was `targets` until the loyalty portal (V0160); today's ADMIN access was carried over by the migration
         p("/v1/admin/offers/**") to "discounts", // was `targets` until the discount portal (V0154); today's ADMIN access was carried over by the migration
         p("/v1/admin/gifts/**") to "loyalty", // was `targets` until the loyalty portal (V0160)
+        p("/v1/admin/approvals/**") to "approvals", // approval-core (contract 1.46.0): inbox, my requests, request detail, submit, decide, withdraw
+        p("/v1/admin/approval-policies/**") to "approvals", // approval-core (contract 1.46.0): the policy per subject type (saving is SUPERADMIN only, judged by the handler)
         p("/v1/programmes/**") to "loyalty", // the field side of loyalty and Astha (balances, Astha targets read and upload, gift choices), moved off `targets` in push B2 (D-LOY-API-12); `targets` keeps only the deferred target programme
         p("/v1/admin/devices/**") to "mdm",
         p("/v1/admin/enrolment-tokens/**") to "mdm",

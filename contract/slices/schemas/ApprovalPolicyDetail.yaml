@@ -1,0 +1,24 @@
+ApprovalPolicyDetail:
+  type: object
+  required:
+  - subject_type
+  - policy
+  - latest_version
+  - history
+  additionalProperties: false
+  properties:
+    subject_type:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    policy:
+      $ref: '#/components/schemas/ApprovalPolicy'
+    latest_version:
+      type: integer
+      minimum: 0
+      description: The `If-Match` value of the next save.
+    history:
+      type: array
+      items:
+        $ref: '#/components/schemas/ApprovalPolicyVersion'
+    replayed:
+      type: boolean
+      description: 'Only on a save: true when an earlier identical call answered.'
