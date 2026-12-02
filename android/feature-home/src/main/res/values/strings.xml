@@ -27,6 +27,8 @@
     <string name="hm_tile_photo_capture">Photo Capture</string>
     <string name="hm_tile_sales_journey">Sales Journey</string>
     <string name="hm_tile_kpi">KPI</string>
+    <string name="hm_parallel_capture_only">Parallel run: this phone captures only and prints nothing. The retailer keeps the memo of the other app.</string>
+    <string name="hm_parallel_test_print">Parallel run: papers from this phone are test prints, not receipts. The retailer keeps the memo of the other app.</string>
     <string name="hm_banner_offline">You are offline. Your work is saved on this phone.</string>
     <string name="hm_banner_stale">Using an older route bundle (%1$s day(s) old). Sales are flagged and sync later.</string>
     <string name="hm_banner_expired">The route bundle is %1$s days old. Memos and dues are read-only until it refreshes.</string>

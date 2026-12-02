@@ -659,6 +659,7 @@ class AmoDay(
         com.aktcl.aron.core.printing.PaperRenderer(
             com.aktcl.aron.core.printing.render.PrintFonts(font(com.aktcl.aron.core.ui.R.font.noto_sans_bengali_regular), font(com.aktcl.aron.core.ui.R.font.noto_sans_bengali_bold)),
             com.aktcl.aron.core.printing.TemplateSet(emptyList(), labels), labels,
+            parallelTest = { _parallelMode.value == com.aktcl.aron.core.common.ParallelRunMode.PRINT_TEST_WATERMARK },
         )
     }
 
@@ -667,14 +668,25 @@ class AmoDay(
             printerManager, { renderer }, com.aktcl.aron.core.database.repo.RoomPrintLedger(db, { base -> base ?: metaProvider.meta(0L) }),
             com.aktcl.aron.core.common.ClientIds::newUuid, clock::nowMs,
             reprintMax = { printConfig.reprintMax }, confirmAfterPrint = { printConfig.confirmAfterPrint },
+            parallelMode = { _parallelMode.value },
         )
     }
 
     /** The last `cfg.memo.reprint_max` and `cfg.print.confirm_after_print` read from the stored config (contract defaults until the first read). */
     @Volatile private var printConfig = PrintConfig()
 
+    /**
+     * `cfg.flag.parallel_run_mode` as the last bundle delivered it (D-152; `off` until a value is stored). Offline the last value holds: it is
+     * read from the stored config, never from the network. A stored text that is not one of the three values keeps the value before it.
+     */
+    private val _parallelMode = MutableStateFlow(com.aktcl.aron.core.common.ParallelRunMode.OFF)
+    val parallelMode: StateFlow<com.aktcl.aron.core.common.ParallelRunMode> = _parallelMode.asStateFlow()
+
     suspend fun loadPrintConfig() {
         val now = com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs())
+        runCatching { reference.config(com.aktcl.aron.core.common.ParallelRunMode.KEY, now) }.onSuccess {
+            _parallelMode.value = com.aktcl.aron.core.common.ParallelRunMode.parse(it, _parallelMode.value)
+        }
         printConfig = PrintConfig.from(
             runCatching { reference.config("cfg.memo.reprint_max", now) }.getOrNull(),
             runCatching { reference.config("cfg.print.confirm_after_print", now) }.getOrNull(),
@@ -1036,6 +1048,16 @@ fun amoDayLockBanners(day: AmoDay?): List<com.aktcl.aron.feature.home.RoleBanner
         com.aktcl.aron.core.sync.push.PushRuntime.pulled.collect { d.refreshLock() }
     }
     return AmoDayLockWords.banners(amoDayLockText(lock)) // tso-manual X4a: the same words, checked by AmoDayLockWordsTest
+}
+
+/**
+ * The parallel-run briefing card on the AMO Home (D-152, G-field-12): one Warning banner while `cfg.flag.parallel_run_mode` is not `off`; empty
+ * while it is off, so the Home is then exactly what it was.
+ */
+@androidx.compose.runtime.Composable
+fun amoParallelRunBanners(day: AmoDay?): List<com.aktcl.aron.feature.home.RoleBanner> {
+    val mode = (day ?: return emptyList()).parallelMode.collectAsState().value
+    return com.aktcl.aron.feature.home.parallelRunNoticeText(mode)?.let { listOf(com.aktcl.aron.feature.home.RoleBanner(it, com.aktcl.aron.core.ui.BannerKind.Warning)) }.orEmpty()
 }
 
 /** D-LEAD-PREREQ-04: what the phone did after Dhaka midnight, as a Warning banner on the AMO Home (none when nothing happened). */

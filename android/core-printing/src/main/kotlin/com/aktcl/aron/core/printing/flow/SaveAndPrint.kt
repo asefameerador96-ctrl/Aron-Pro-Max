@@ -71,7 +71,8 @@ class SaveAndPrint(
             _step.value = Step.SaveFailed
             return
         }
-        _step.value = Step.AskPrint
+        // parallel-run mode capture_only (D-152): the memo is saved and nothing prints, so the print question is never asked
+        _step.value = if (printing.memoPrintStopped) Step.Done(printed = false) else Step.AskPrint
     }
 
     suspend fun onPrintAnswer(yes: Boolean) {
@@ -111,6 +112,7 @@ class SaveAndPrint(
             is PrintAttempt.Failed -> Step.PrintFailed(a.reason)
             PrintAttempt.LimitReached -> Step.LimitReached
             PrintAttempt.TooLong -> Step.TooLong
+            PrintAttempt.ParallelCaptureOnly -> Step.Done(printed = false)
         }
     }
 

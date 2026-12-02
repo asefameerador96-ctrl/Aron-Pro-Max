@@ -66,13 +66,26 @@ class RenderedPaper(val bitmap: MonoBitmap, val templateVersion: Int)
  * The one entry point the apps use to turn a memo, stock slip, day summary, void slip or due receipt into dots.
  * [digits] overrides the template's digit style when the app setting asks for it.
  */
-class PaperRenderer(fonts: PrintFonts, private val templates: TemplateSet, private val labels: PrintLabels, widthDots: Int = 384) {
+class PaperRenderer(
+    fonts: PrintFonts, private val templates: TemplateSet, private val labels: PrintLabels, widthDots: Int = 384,
+    /**
+     * True while `cfg.flag.parallel_run_mode` is `print_test_watermark` (D-152): the papers a retailer could keep (memo, cancel slip, due
+     * receipt) print as a test paper, see [ParallelTestPaper]. Read on every render, so a mode that changes is followed at once. Default
+     * false: the paper is then byte for byte what it was before.
+     */
+    private val parallelTest: () -> Boolean = { false },
+) {
     private val renderer = TicketRenderer(fonts, widthDots)
 
     private fun render(kind: String, digits: DigitStyle?, build: (DocumentBuilder) -> PrintDocument): RenderedPaper {
         val r = templates.get(kind)
-        val doc = build(DocumentBuilder(digits ?: r.template.digits) { key -> labels.label(if (key == "total") "print_total" else "print_unit_$key").orEmpty() })
-        val bmp = renderer.render(r.template, doc) { key -> labels.label(key) ?: "" }
+        var doc = build(DocumentBuilder(digits ?: r.template.digits) { key -> labels.label(if (key == "total") "print_total" else "print_unit_$key").orEmpty() })
+        var template = r.template
+        if (parallelTest() && ParallelTestPaper.appliesTo(kind)) {
+            template = ParallelTestPaper.wrap(template)
+            doc = PrintDocument(doc.fields, doc.tables, doc.flags + ParallelTestPaper.FLAG)
+        }
+        val bmp = renderer.render(template, doc) { key -> labels.label(key) ?: "" }
         return RenderedPaper(bmp, r.version)
     }
 
@@ -81,4 +94,36 @@ class PaperRenderer(fonts: PrintFonts, private val templates: TemplateSet, priva
     fun daySummary(d: DaySummaryPrint, digits: DigitStyle? = null) = render("day_summary", digits) { it.daySummary(d) }
     fun voidSlip(v: VoidSlipPrint, digits: DigitStyle? = null) = render("void_slip", digits) { it.voidSlip(v) }
     fun dueReceipt(r: DueReceiptPrint, digits: DigitStyle? = null) = render("due_receipt", digits) { it.dueReceipt(r) }
+}
+
+/**
+ * The test paper of parallel-run mode `print_test_watermark` (D-152, G-field-12): the Bangla words "পরীক্ষামূলক - এটি রসিদ নয়" (and the same
+ * in English) in a bold band above and below the paper, and no previous-due line, so a retailer who is handed it cannot take it for a memo.
+ * Applied here, on the template that was chosen, so a bundle template that predates the mode carries it too.
+ */
+object ParallelTestPaper {
+    /** Set on the document while the band is printed (a template may branch on it). */
+    const val FLAG = "parallel_test"
+
+    /** The papers a retailer could keep: the memos, the cancel slip and the due receipt. The SR's own stock slip and day summary stay as they are. */
+    fun appliesTo(kind: String): Boolean = kind in MemoPrint.MEMO_KINDS || kind == "void_slip" || kind == "due_receipt"
+
+    private val PREVIOUS_DUE = listOf("{due_before}", "{previous_due}", "{@print_due_before}", "{@print_previous_due}")
+
+    private fun band(): List<PrintTemplate.Block> = listOf(
+        PrintTemplate.Block.Text("{@print_parallel_test}", PrintTemplate.Align.CENTER, true, 26),
+        PrintTemplate.Block.Text("{@print_parallel_test_en}", PrintTemplate.Align.CENTER, true, 20),
+        PrintTemplate.Block.Rule(dashed = false),
+    )
+
+    private fun mentionsPreviousDue(b: PrintTemplate.Block): Boolean = when (b) {
+        is PrintTemplate.Block.Text -> PREVIOUS_DUE.any { it in b.value }
+        is PrintTemplate.Block.Pair -> PREVIOUS_DUE.any { it in b.left || it in b.right }
+        else -> false
+    }
+
+    private fun withoutPreviousDue(blocks: List<PrintTemplate.Block>): List<PrintTemplate.Block> =
+        blocks.filterNot(::mentionsPreviousDue).map { if (it is PrintTemplate.Block.If) PrintTemplate.Block.If(it.flag, it.negate, withoutPreviousDue(it.blocks)) else it }
+
+    fun wrap(t: PrintTemplate): PrintTemplate = PrintTemplate(t.schema, t.sizePx, t.digits, band() + withoutPreviousDue(t.blocks) + band())
 }

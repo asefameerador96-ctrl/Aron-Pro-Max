@@ -276,6 +276,7 @@ fun PrintAttemptDialogs(attempt: PrintAttempt?, onAnswer: (PrintAttempt.Awaiting
         is PrintAttempt.AwaitingConfirmation -> YesNo(null, R.string.ui_print_readable_question, { onAnswer(attempt, it) })
         PrintAttempt.LimitReached -> Info(R.string.ui_print_limit_reached, onClose)
         PrintAttempt.TooLong -> Info(R.string.ui_print_too_long, onClose)
+        PrintAttempt.ParallelCaptureOnly -> Info(R.string.ui_print_parallel_capture_only, onClose)
         is PrintAttempt.Failed -> AlertDialog(
             onDismissRequest = onClose,
             text = { Text(stringResource(R.string.ui_print_failed_doc) + "\n\n" + stringResource(PrintFailureText.of(attempt.reason))) },

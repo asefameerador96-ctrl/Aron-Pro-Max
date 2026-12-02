@@ -70,6 +70,8 @@ class AndroidPrintLabels(context: Context, language: AppLanguage) : PrintLabels 
         "print_collected" to R.string.print_collected,
         "print_due_after" to R.string.print_due_after,
         "print_signature" to R.string.print_signature,
+        "print_parallel_test" to R.string.print_parallel_test,
+        "print_parallel_test_en" to R.string.print_parallel_test_en,
         )
     }
 }
