@@ -22,7 +22,7 @@ INSERT INTO app.astha_target (month, route_id, outlet_id, brand_id, std_target, 
 SELECT pg_temp.memo('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000001', 'sr001', 'R1', 'O1', 'sr001-261004-201', TIMESTAMPTZ '2026-10-04 06:40Z', 5000, 5000, 1, 'active');
 SELECT pg_temp.line('00000000-0000-4000-8000-0000000000c1', 1, 'SKU3', 10, 500, 'sale');
 
--- An offer on the cigarette line of a1: 1 600 off the line (what the device showed was 14 400), and an entire-memo offer of 500 that is on no line (left out of the value).
+-- An offer on the cigarette line of a1: 1 600 off the line (14 400 after it), and an entire-memo offer of 500 that is on no line (a cigarette-only memo, so all of it comes off the cigarette value: 13 900).
 INSERT INTO app.offer (code, group_code, status) VALUES ('A-OFF', 'T', 'active'), ('A-MEMO', 'T', 'active');
 INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, stacking, discount_bp, threshold_qty_base)
   SELECT o.id, 1, 'pct_discount', v.lv, v.title, DATE '2026-01-01', DATE '2026-12-31', 'exclusive', 1000, v.th FROM (VALUES ('A-OFF', 'line', 'Line offer', NULL), ('A-MEMO', 'memo', 'Memo offer', 5)) v(code, lv, title, th) JOIN app.offer o ON o.code = v.code;
@@ -33,3 +33,9 @@ INSERT INTO app.memo_discount (client_uuid, family_uuid, business_date, user_id,
 INSERT INTO app.memo_discount (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, memo_client_uuid, kind, sku_id, qty_base, value_mtk, offer_id, offer_version_id, line_no)
   SELECT gen_random_uuid(), m.family_uuid, m.business_date, m.user_id, m.route_id, m.captured_at, 1, m.client_uuid, 'offer', NULL, NULL, 500, o.id, o.current_version_id, NULL
     FROM app.memo m, app.offer o WHERE m.client_uuid = '00000000-0000-4000-8000-0000000000a1' AND o.code = 'A-MEMO';
+
+-- A mixed memo at O4 (a4): a lighter line of 5 000 beside the cigarette line of 5 000 and an entire-memo offer of 1 000: pro rata by gross, the cigarette lines carry 500 (value 4 500).
+SELECT pg_temp.line('00000000-0000-4000-8000-0000000000a4', 2, 'SKU3', 5, 1000, 'sale');
+INSERT INTO app.memo_discount (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, memo_client_uuid, kind, sku_id, qty_base, value_mtk, offer_id, offer_version_id, line_no)
+  SELECT gen_random_uuid(), m.family_uuid, m.business_date, m.user_id, m.route_id, m.captured_at, 1, m.client_uuid, 'offer', NULL, NULL, 1000, o.id, o.current_version_id, NULL
+    FROM app.memo m, app.offer o WHERE m.client_uuid = '00000000-0000-4000-8000-0000000000a4' AND o.code = 'A-MEMO';

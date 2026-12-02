@@ -70,7 +70,8 @@ object PromotionSpecReport : ReportHandler {
  *    outlet, never per brand); Value target: the sum of every row's `value_target_mtk`.
  *  - Till Date Volume: cigarette sale-line quantity (base units, sticks) of the outlet's ACTIVE (latest version) memos, whoever made them. Till Date Memo: the distinct
  *    such memos that contain a cigarette line. Till Date Value: the cigarette sale lines' gross LESS the offers priced on those lines, which is what the SR's device
- *    showed at the sale (not quantity times a list price); a memo-level (entire-memo) offer is on no line, so it is not in this figure.
+ *    showed at the sale (not quantity times a list price). A memo-level (Entire Memo) offer (no line, no SKU) is put on the memo's cigarette lines: all of it for a
+ *    cigarette-only memo, pro rata by gross (cigarette gross over the gross of all the memo's sale lines) for a mixed memo, so the device's total is matched.
  *  - Achievement % = Till Date / Total Target x 100 (null when the target is 0); Remaining = max(Target - Till Date, 0).
  *  - From Q4 2026 the volume target is by brand: `brands_with_target` and `brands_reached` (the brand's till-date quantity at least its brand target) are the per-outlet
  *    counts of that rule; the per-brand reach list (outlets reached per brand) is not built here.
@@ -106,12 +107,19 @@ object AsthaOutletReport : ReportHandler {
                      (array_agg(t.route_id ORDER BY t.month DESC, t.id DESC))[1] AS route_id
                 FROM app.astha_target t WHERE $months GROUP BY t.outlet_id),
             ln AS (
-              SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base, l.gross_mtk - coalesce(d.v, 0) AS net_mtk
+              SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base,
+                     l.gross_mtk - coalesce(d.v, 0) - coalesce(mo.v::numeric * l.gross_mtk / nullif(mt.gross, 0), 0) AS net_mtk
                 FROM dw.v_memo_line l
                 JOIN dw.v_dim_product p ON p.sku_id = l.sku_id AND p.category_code = 'cigarette'
                 LEFT JOIN (SELECT pp.memo_client_uuid, pp.business_date, pp.line_no, sum(pp.value_mtk) AS v FROM dw.v_memo_promotion pp
                             WHERE pp.is_effective AND pp.kind = 'offer' AND pp.line_no IS NOT NULL AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2, 3) d
                        ON d.memo_client_uuid = l.memo_client_uuid AND d.business_date = l.business_date AND d.line_no = l.line_no
+                LEFT JOIN (SELECT pp.memo_client_uuid, pp.business_date, sum(pp.value_mtk) AS v FROM dw.v_memo_promotion pp
+                            WHERE pp.is_effective AND pp.kind = 'offer' AND pp.line_no IS NULL AND pp.sku_id IS NULL AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2) mo
+                       ON mo.memo_client_uuid = l.memo_client_uuid AND mo.business_date = l.business_date
+                LEFT JOIN (SELECT x.memo_client_uuid, x.business_date, sum(x.gross_mtk)::numeric AS gross FROM dw.v_memo_line x
+                            WHERE x.is_effective AND x.line_kind = 'sale' AND ${ctx.dateClause("x.business_date")} GROUP BY 1, 2) mt
+                       ON mt.memo_client_uuid = l.memo_client_uuid AND mt.business_date = l.business_date
                WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")} AND l.outlet_id IN (SELECT outlet_id FROM tg)),
             act AS (SELECT outlet_id, sum(qty_base)::bigint AS vol, sum(net_mtk)::bigint AS val, count(DISTINCT memo_client_uuid)::bigint AS memos FROM ln GROUP BY outlet_id),
             br AS (SELECT outlet_id, brand_id, sum(qty_base) AS q FROM ln GROUP BY outlet_id, brand_id),

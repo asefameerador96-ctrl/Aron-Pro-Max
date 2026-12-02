@@ -13,9 +13,9 @@ import kotlin.test.assertTrue
 /**
  * The `astha` report of docs/reports/08-astha-outlet.md (lane reports-master) on synthetic memos of 2026-10-04 (astha_report_extra.sql); the period 2026-10-01 to 2026-10-31 is the month.
  * Hand-computed control totals (volume in sticks, value in milli-taka):
- *   O1 (R1): volume target 150 (B1 100 + B2 50), till date 20 (the lighter-only memo is not cigarette) = 13.33 %, remaining 130; value target 1 000 000, till date 14 400 = 16 000 less the 1 600 line offer
- *            (the 500 entire-memo offer is on no line) = 1.44 %, remaining 985 600; memo target 5, till date 1 (cigarette memos only) = 20.00 %, remaining 4; brands with a target 2, reached 0.
- *   O3 (R1): a voided memo and a zero sale count nothing: till date 0 = 0.00 %; value target 0 has no percentage. O4 (R2): 5 of 10 = 50.00 %. O5 (R3, zone 2): 30 of 30 = 100.00 %, remaining 0, brand reached.
+ *   O1 (R1): volume target 150 (B1 100 + B2 50), till date 20 (the lighter-only memo is not cigarette) = 13.33 %, remaining 130; value target 1 000 000, till date 13 900 = 16 000 less the 1 600 line offer and the 500 entire-memo offer
+ *            (a cigarette-only memo: all of it is on the cigarette line) = 1.39 %, remaining 986 100; memo target 5, till date 1 (cigarette memos only) = 20.00 %, remaining 4; brands with a target 2, reached 0.
+ *   O3 (R1): a voided memo and a zero sale count nothing: till date 0 = 0.00 %; value target 0 has no percentage. O4 (R2): 5 of 10 = 50.00 %, value till date 4 500 (a mixed memo: the 1 000 entire-memo offer is split by gross, 500 on the cigarette line). O5 (R3, zone 2): 30 of 30 = 100.00 %, remaining 0, brand reached.
  */
 class AsthaOutletReportTest : ReportFixture() {
     override val extraSql: String get() = javaClass.classLoader.getResourceAsStream("astha_report_extra.sql")!!.bufferedReader().readText()
@@ -31,7 +31,7 @@ class AsthaOutletReportTest : ReportFixture() {
         assertEquals(listOf(1L, 2L, 3L, 4L), res.rows().map { it.long("sl") })
         val o1 = rows.getValue("O1")
         assertEquals(150L, o1.long("volume_target")); assertEquals(20L, o1.long("volume_till_date")); assertEquals(13.33, o1.num("volume_achievement_pct")); assertEquals(130L, o1.long("volume_remaining"))
-        assertEquals(1_000_000L, o1.long("value_target_mtk")); assertEquals(14_400L, o1.long("value_till_date_mtk")); assertEquals(1.44, o1.num("value_achievement_pct")); assertEquals(985_600L, o1.long("value_remaining_mtk"))
+        assertEquals(1_000_000L, o1.long("value_target_mtk")); assertEquals(13_900L, o1.long("value_till_date_mtk")); assertEquals(1.39, o1.num("value_achievement_pct")); assertEquals(986_100L, o1.long("value_remaining_mtk"))
         assertEquals(5L, o1.long("memo_target")); assertEquals(1L, o1.long("memo_till_date")); assertEquals(20.0, o1.num("memo_achievement_pct")); assertEquals(4L, o1.long("memo_remaining"))
         assertEquals(2L, o1.long("brands_with_target")); assertEquals(0L, o1.long("brands_reached"))
         assertEquals("R1", o1.str("route_code")); assertEquals("T1", o1.str("territory_code")); assertEquals(6L, o1.long("route_frequency"), "a daily route is six visits a week")
@@ -39,7 +39,7 @@ class AsthaOutletReportTest : ReportFixture() {
         assertEquals(0L, o3.long("volume_till_date")); assertEquals(0.0, o3.num("volume_achievement_pct")); assertEquals(10L, o3.long("volume_remaining"))
         assertEquals(null, o3.str("value_achievement_pct"), "no value target, no percentage"); assertEquals(0L, o3.long("memo_till_date")); assertEquals(3L, o3.long("memo_remaining"))
         val o4 = rows.getValue("O4")
-        assertEquals(5L, o4.long("volume_till_date")); assertEquals(50.0, o4.num("volume_achievement_pct")); assertEquals(1L, o4.long("memo_till_date")); assertEquals(50.0, o4.num("memo_achievement_pct"))
+        assertEquals(5L, o4.long("volume_till_date")); assertEquals(4_500L, o4.long("value_till_date_mtk"), "mixed memo: 5 000 cigarette gross less half of the 1 000 entire-memo offer"); assertEquals(50.0, o4.num("volume_achievement_pct")); assertEquals(1L, o4.long("memo_till_date")); assertEquals(50.0, o4.num("memo_achievement_pct"))
         val o5 = rows.getValue("O5")
         assertEquals(100.0, o5.num("volume_achievement_pct")); assertEquals(0L, o5.long("volume_remaining")); assertEquals(1L, o5.long("brands_reached")); assertEquals(100.0, o5.num("memo_achievement_pct"))
     }
