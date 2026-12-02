@@ -1362,6 +1362,21 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `by-outlet-geo-capture` | By Outlet Geo Capture (contract 1.42.0, docs/reports/10): one row per outlet with Capture_Count (distinct days called inside the geo-fence, from the first approved base update) and Is_Base_Update; read from `dw.v_outlet_route_period`, `dw.v_visit`, `dw.v_outlet_base_location` |
 | `by-outlet-zero-memo-reasoning` | SR Call Details, Zero Memo Reasoning (contract 1.42.0, docs/reports/12): one row per outlet with a zero-memo final call, a Sales_Status and Reason pair per non-Friday day; read from `dw.v_sr_call` |
 | `by-outlet-no-internet-memo` | SR Call Details, No Internet Memo (contract 1.42.0, docs/reports/12): one row per outlet with an offline call, Sale_Status, Internet_Speed (not measured), Data_Connection and Zero_Sale per non-Friday day; read from `dw.v_sr_call` |
+| `sr-air-summary` | SR Efficiency (vendor AIR report, contract 1.43.0, docs/reports/04), sheet Summary: SR and call counts, the five indicator percentages, AIR % and grade |
+| `sr-air-top-division` | SR Efficiency, sheet Top Division: wing, division, AIR %, best (lowest) first |
+| `sr-air-top-territory` | SR Efficiency, sheet Top Territory: wing, division, territory, AIR % |
+| `sr-air-top-zone` | SR Efficiency, sheet Top Zone: wing, division, territory, zone, AIR % |
+| `sr-air-top-sr` | SR Efficiency, sheet Top SR: wing, division, territory, zone, SR, AIR % (one row per SR and zone worked) |
+| `sr-air-raw` | SR Efficiency, sheet Raw Data: one row per route, SR and working day with the call and memo behaviour measures |
+| `sr-air-first-call` | SR Efficiency exception sheet: Raw Data rows with the first call after 10:00 AM |
+| `sr-air-memo-one-sku` | SR Efficiency exception sheet: Raw Data rows with memos of exactly one cigarette SKU |
+| `sr-air-memo-two-sku` | SR Efficiency exception sheet: Raw Data rows with memos of exactly two cigarette SKUs (not in AIR) |
+| `sr-air-memo-no-blm` | SR Efficiency exception sheet: Raw Data rows with memos that have no bidi, lighter or match item |
+| `sr-air-memo-no-internet` | SR Efficiency exception sheet: Raw Data rows with memos captured offline (not in AIR) |
+| `sr-air-short-calls` | SR Efficiency exception sheet: Raw Data rows with an average call under 3 minutes |
+| `sr-air-outside-geo` | SR Efficiency exception sheet: Raw Data rows with more than 10 calls outside the geo-fence |
+| `download-upload-log` | Download and Upload Log (vendor report, contract 1.43.0, docs/reports/05): one row per route for a date with the morning download and the evening upload (Bikroy Joma or Web Entry): first and last time, count, source |
+| `final-submit-zone-log` | Final Submit Log (vendor report, contract 1.43.0, docs/reports/06): one row per active zone for a date with Done or Not Done, last and first Final Submit time, count and submit type |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

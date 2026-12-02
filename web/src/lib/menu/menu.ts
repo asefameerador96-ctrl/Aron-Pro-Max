@@ -44,7 +44,7 @@ export const DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "credentials", labelKey: "menu.credentials", href: "/credentials", roles: rolesFor("/credentials"), group: "main" },
   ...(["category", "segment", "brand", "variant"] as const).map((l): MenuItem => ({ id: `products-${l}`, labelKey: `menu.products.${l}`, href: `/products/${l}`, roles: NOT_SUPPORT, group: "products" })),
   { id: "products-tree", labelKey: "menu.products.tree", href: "/products/tree", roles: rolesFor("/products/tree"), group: "products" },
-  ...WEB_REPORTS.map((r): MenuItem => ({ id: `report-${r.slug}`, labelKey: r.titleKey, href: `/reports/${r.slug}`, roles: r.roles ?? REPORT_ROLES, group: "reports" })),
+  ...WEB_REPORTS.filter((r) => r.menu !== false).map((r): MenuItem => ({ id: `report-${r.slug}`, labelKey: r.titleKey, href: `/reports/${r.slug}`, roles: r.roles ?? REPORT_ROLES, group: "reports" })),
 ];
 
 export const MENU: readonly MenuItem[] = [...DASHBOARD_MENU, ...ADMIN_MENU, ...CONFIG_MENU];

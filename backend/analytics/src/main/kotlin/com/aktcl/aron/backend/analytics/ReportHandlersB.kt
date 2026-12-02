@@ -12,7 +12,7 @@ private const val USER_OF_DAY = "coalesce(rd.acting_user_id, rd.assigned_user_id
  */
 object DataEntryLogReport : ReportHandler {
     override val definition = definition(
-        "data-entry-log", "Data Entry Log", "ops", "user x day",
+        "data-entry-log", "Data Entry Log by User", "ops", "user x day",
         listOf(
             col("business_date", "Date", "date"), col("username", "SR", "string"), col("route_codes", "Routes", "string"), col("bundle_downloaded_at", "Bundle downloaded", "timestamp"),
             col("logged_in_at", "Logged in", "timestamp"), col("in_field_at", "First upload", "timestamp"), col("last_batch_at", "Last upload", "timestamp"), col("synced_at", "Synced", "timestamp"),
@@ -41,7 +41,7 @@ object DataEntryLogReport : ReportHandler {
 /** `final-submit-log`: every Final Submit with its cycle and the rows that arrived after it. */
 object FinalSubmitLogReport : ReportHandler {
     override val definition = definition(
-        "final-submit-log", "Final Submit Log", "day_control", "route-day",
+        "final-submit-log", "Final Submit Log by Route", "day_control", "route-day",
         listOf(
             col("business_date", "Date", "date"), col("zone_name", "Zone", "string"), col("route_code", "Route", "string"), col("username", "SR", "string"),
             col("sales_submitted_at", "Sales submitted", "timestamp"), col("final_submitted_at", "Final submitted", "timestamp"), col("submit_cycle", "Cycle", "integer"),

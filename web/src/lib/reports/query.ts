@@ -92,7 +92,7 @@ export function geoFromParams(params: Params): Partial<Record<GeoLevel, number[]
 
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -135,6 +135,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   if (has("active_status")) {
     const s = first(params.status);
     q.active_status = s === "active" || s === "inactive" ? s : "all";
+  }
+  if (has("submit_status")) {
+    const s = first(params.submit);
+    q.submit_status = s === "done" || s === "not_done" ? s : "all";
   }
   if (has("sub_channels")) {
     const s = ids(params.sub_channels, 20);

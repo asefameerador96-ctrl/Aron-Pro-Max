@@ -108,6 +108,16 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
+        {has("submit_status") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.submit_status")}</span>
+            <select name="submit" defaultValue={val(params, "submit")} className={input} data-testid="filter-submit-status">
+              <option value="">{t(locale, "common.all")}</option>
+              <option value="done">{t(locale, "filter.submit_status.done")}</option>
+              <option value="not_done">{t(locale, "filter.submit_status.not_done")}</option>
+            </select>
+          </label>
+        ) : null}
         {has("sub_channels") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>

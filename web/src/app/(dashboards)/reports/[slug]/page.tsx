@@ -8,7 +8,7 @@ import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatNumber, problemMessage, t } from "@/lib/i18n";
-import { canSeeReport, reportBySlug } from "@/lib/reports/catalog";
+import { canSeeReport, reportBySlug, WEB_REPORTS } from "@/lib/reports/catalog";
 import { buildReportQuery } from "@/lib/reports/query";
 import { getExportJob, getMe, runReportJson, type GeoOption } from "@/lib/reports/server";
 import { getGeoValidation } from "@/lib/dash/server";
@@ -60,6 +60,21 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         <h1 className="text-2xl font-bold">{t(locale, report.titleKey)}</h1>
         {result.ok ? <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /> : null}
       </div>
+      {report.family ? (
+        <nav aria-label={t(locale, "report.sheets")} className="flex flex-wrap gap-1 text-sm" data-testid="report-sheets">
+          {WEB_REPORTS.filter((f) => f.family === report.family && canSeeReport(f, session.user.role)).map((f) => (
+            <a
+              key={f.slug}
+              href={link(`/reports/${f.slug}`, sp, {}, ["page", "job"])}
+              aria-current={f.slug === report.slug ? "page" : undefined}
+              data-testid={`sheet-${f.key}`}
+              className={`rounded-full border px-3 py-1 ${f.slug === report.slug ? "border-purple-700 bg-purple-700 font-semibold text-white" : "border-slate-300 bg-white text-slate-800"}`}
+            >
+              {t(locale, f.titleKey)}
+            </a>
+          ))}
+        </nav>
+      ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
       <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} today={today} />
       {job?.ok ? (

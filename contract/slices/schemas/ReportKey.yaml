@@ -56,3 +56,18 @@ ReportKey:
   - by-outlet-geo-capture
   - by-outlet-zero-memo-reasoning
   - by-outlet-no-internet-memo
+  - sr-air-summary
+  - sr-air-top-division
+  - sr-air-top-territory
+  - sr-air-top-zone
+  - sr-air-top-sr
+  - sr-air-raw
+  - sr-air-first-call
+  - sr-air-memo-one-sku
+  - sr-air-memo-two-sku
+  - sr-air-memo-no-blm
+  - sr-air-memo-no-internet
+  - sr-air-short-calls
+  - sr-air-outside-geo
+  - download-upload-log
+  - final-submit-zone-log

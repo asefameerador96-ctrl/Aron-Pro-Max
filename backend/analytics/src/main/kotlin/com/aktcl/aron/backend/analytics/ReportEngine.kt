@@ -54,6 +54,9 @@ interface ReportHandler {
 
     /** Resolves what the run needs beyond the query (for a wide report the product list) once, before count, rows and export. Default: nothing. */
     fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx
+
+    /** Order used when the request names no sort (column key, asc|desc); the engine still appends every column by position, so the order stays total. Default: none. */
+    val defaultSort: List<Pair<String, String>> get() = emptyList()
 }
 
 /**
@@ -105,6 +108,7 @@ class ReportEngine(
         if (q.date_grouping !in setOf("total", "day", "week", "month")) bad("date_grouping")
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
+        if (q.submit_status !in setOf("all", "done", "not_done")) bad("submit_status")
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
@@ -186,9 +190,9 @@ class ReportEngine(
 
     // ---------------- running ----------------
 
-    private fun orderBy(columns: List<ReportColumn>, q: ReportQuery): String =
-        // Requested sort first, then every column by position: a total order, so paging never repeats or skips a row.
-        (q.output.sort.map { "\"${it.col}\" ${it.dir}" } + (1..columns.size).map { it.toString() }).joinToString(", ")
+    private fun orderBy(handler: ReportHandler, columns: List<ReportColumn>, q: ReportQuery): String =
+        // Requested sort first (else the report's own default, e.g. the AIR ranking), then every column by position: a total order, so paging never repeats or skips a row.
+        ((if (q.output.sort.isNotEmpty()) q.output.sort.map { it.col to it.dir } else handler.defaultSort).map { "\"${it.first}\" ${it.second}" } + (1..columns.size).map { it.toString() }).joinToString(", ")
 
     private fun wrapped(handler: ReportHandler, ctx: ReportContext): Pair<String, SqlSpec> {
         val spec = handler.spec(ctx)
@@ -215,7 +219,7 @@ class ReportEngine(
         val handler = handler(key); val cols = handler.columns(ctx); val q = ctx.query
         val (from, spec) = wrapped(handler, ctx)
         val total = count(h, key, ctx)
-        val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(cols, q)} LIMIT :lim OFFSET :off", ctx, spec)
+        val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, q)} LIMIT :lim OFFSET :off", ctx, spec)
             .bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size)
             .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.list()
         val totalCols = spec.totalColumns.filter { k -> cols.any { it.key == k && (ctx.pii || !it.pii) } }
@@ -230,7 +234,7 @@ class ReportEngine(
         val handler = handler(key); val cols = handler.columns(ctx)
         val (from, spec) = wrapped(handler, ctx)
         var n = 0
-        query(h, "SELECT * FROM $from ORDER BY ${orderBy(cols, ctx.query)}", ctx, spec).setFetchSize(1000)
+        query(h, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
             .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
         return n
     }

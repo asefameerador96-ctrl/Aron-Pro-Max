@@ -71,7 +71,7 @@ object StdMemoReport : ReportHandler {
 /** `sr-efficiency`: per SR and route, over the period (hours in field = first visit opened to last visit ended, summed over days). */
 object SrEfficiencyReport : ReportHandler {
     override val definition = definition(
-        "sr-efficiency", "SR Efficiency", "field_force", "SR x route",
+        "sr-efficiency", "SR Productivity by Route", "field_force", "SR x route",
         listOf(
             col("username", "SR", "string"), col("full_name", "Name", "string", pii = true), col("route_code", "Route", "string"), col("target_outlets", "Target outlets", "integer"),
             col("visited_outlets", "Visited", "integer"), col("successful_calls", "Successful calls", "integer"), col("strike_rate_pct", "Strike rate %", "pct", unit = "%"),
@@ -327,5 +327,5 @@ object ReportHandlers {
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
         StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
         GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
-    )
+    ) + SrAirReports.all + LogReports.all // contract 1.43.0: the vendor SR Efficiency (AIR) report, one key per workbook sheet (docs/reports/04)
 }

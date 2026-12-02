@@ -60,10 +60,9 @@ The source document describes the distribution of start and end times and of rep
 
 ## Status in our rebuild
 
-**Partly.**
+**Built (lane reports-sr, contract 1.43.0)** as the new key `download-upload-log` (web `/reports/download-upload-log`, one date), from the stable view `dw.v_route_sync_day` (V0240). One row per active route that is planned for the date or has an event of that date, plus the dummy routes; AMO routes included. Columns built: all of the spec in its order (times as hh:mm:ss Dhaka time, DOWNLOAD MAX, MIN, COUNT, SOURCE; UPLOAD MAX, MIN, COUNT, SOURCE app / webentry / app, webentry) and ROUTE TYPE (extra, last). UPLOAD COUNT is Sales Submit presses plus Web Entry saves, not sync batches (the owner question below is answered that way, as the spec defines it). The earlier per-user report keeps its key `data-entry-log`, now titled "Data Entry Log by User"; the national login/submit card and its lists are unchanged.
 
-- Have: `data-entry-log` report (`ReportHandlersB.kt`), web `/reports/data-entry-log` (single date): one row per **user-day** with the routes listed, bundle downloaded time (first download), logged in, first upload, last upload, synced, number of uploads, records. National dashboard login / submit card and its user lists: `/v1/dashboards/national/login-submit`, `/v1/dashboards/national/login-submit/users`, `/v1/dashboards/login-submit` (`contract/openapi.yaml`).
-- Missing: the route grain with a row for every active route, including routes with no activity, AMO routes and the dummy routes; download MIN, MAX and COUNT (we keep the first download time only in this report); upload SOURCE (app / webentry / both); route type. Our "uploads" count is sync batches of the user on the day, which is not the same as the number of sales submits; unclear which the owner wants.
+Not built: the user, device and app version of each event (recommended by the spec; the sync event log keeps no per-route-day event for downloads, only the count and the first and last time); a row for a route with no assignment, no plan and no event on the date.
 
 ## Open questions
 

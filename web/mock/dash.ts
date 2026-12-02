@@ -117,6 +117,19 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "route-memo": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
   "std-memo": { fields: ["route", "success", "memos", "net"], sum: ["success", "memos", "net"] },
   "sr-efficiency": { fields: ["user", "target", "visited", "success", "memos", "strike", "geo"], sum: ["target", "visited", "success", "memos"] },
+  "sr-air-summary": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-top-division": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-top-territory": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-top-zone": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-top-sr": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-raw": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-first-call": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-memo-one-sku": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-memo-two-sku": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-memo-no-blm": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-memo-no-internet": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-short-calls": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "sr-air-outside-geo": { fields: ["date", "route", "user", "success", "memos"], sum: ["success", "memos"] },
   "route-bsr-cpr": { fields: ["route", "visited", "success", "strike"], sum: ["visited", "success"] },
   // lane reports-sales: the five sales reports as route-day lists (the real ones are wide, their columns follow the product level)
   "std-memo-by-route": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
@@ -126,6 +139,8 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "online-offline-calls": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
   "tso-top-sheet": { fields: ["zone", "target", "visited", "success", "strike", "geo", "memos"], sum: ["target", "visited", "success", "memos"] },
   "data-entry-log": { fields: ["route", "dl_min", "ul_max", "count"], sum: ["count"] },
+  "download-upload-log": { fields: ["route", "dl_min", "ul_max", "count"], sum: ["count"] },
+  "final-submit-zone-log": { fields: ["zone", "state", "first", "last", "count"], sum: ["count"] },
   "final-submit-log": { fields: ["zone", "route", "state", "first", "last", "count"], sum: ["count"] },
   "online-offline": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
   "free-sample": { fields: ["route", "free"], sum: ["free"] },
@@ -239,7 +254,7 @@ export async function handleDash(x: DashCtx): Promise<boolean> {
 
   if (path === "/v1/reports" && method === "GET") return send(200, { items: listDefs() }), true;
 
-  const rq = /^\/v1\/reports\/([a-z-]+)\/query$/.exec(path);
+  const rq = /^\/v1\/reports\/([a-z0-9-]+)\/query$/.exec(path);
   if (rq && method === "POST") {
     const key = rq[1]! as Schemas["ReportKey"];
     const q = (await x.body()) as Schemas["ReportQuery"] | undefined;

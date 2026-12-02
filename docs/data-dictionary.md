@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3099 |
-| `dw` | 87 | 1385 |
+| `dw` | 89 | 1420 |
 
 ## Index
 
@@ -294,7 +294,9 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_route_kpi_month`](#dwv_route_kpi_month) | view | worker | SERVER | master | none | Stable view: month card of the SR KPI dashboard per route (allocated KPI, CPR target) (N-5). |
 | [`dw.v_route_monthly_target`](#dwv_route_monthly_target) | view | worker | SERVER | master | none | Stable view: route x SKU monthly targets in base units with the month's working days and the derived daily target (D-TARGET-MIN-01). |
 | [`dw.v_route_programme_target`](#dwv_route_programme_target) | view | worker | SERVER | master | none | Stable view: monthly target of a route for a programme (Match Box Lifting Star) in the programme unit (N-8). |
+| [`dw.v_route_sync_day`](#dwv_route_sync_day) | view | worker | SERVER | transaction | none | Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches. |
 | [`dw.v_sr_call`](#dwv_sr_call) | view | worker | OFFLINE | event_fact | none | Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data. |
+| [`dw.v_sr_efficiency_day`](#dwv_sr_efficiency_day) | view | worker | SERVER | event_fact | none | Stable view: one row per business date, route and SR with the day's call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos of SR users only (AMO and TSO memos are never in it); Web Entry is never in it. |
 | [`dw.v_stock_movement`](#dwv_stock_movement) | view | backend:sync | OFFLINE | transaction | none | Stable view: every stock movement (issue, return and the other kinds of app.stock_movement) in entered and base units. is_effective = not voided. |
 | [`dw.v_support_ticket`](#dwv_support_ticket) | view | backend:masterdata | OFFLINE | transaction | none | Stable view: one row per support ticket with its current status, priority and lifecycle times (app.support_ticket and app.support_ticket_state); no title, description or notes. is_effective = not data-voided. |
 | [`dw.v_survey_response`](#dwv_survey_response) | view | backend:sync | OFFLINE | transaction | personal | Stable view: one row per answered question of a survey taken on a visit (the POSM survey of the SR, the AMO survey, the TSO visit query), every survey kind: outlet, date, question, answer, photo flag. A text answer is free text and can hold personal data (a phone number): the view is personal and bi_reader reads it without answer_text. The photo itself (a media id) is never in a reuse view. is_effective = not voided. |
@@ -7831,6 +7833,27 @@ Stable view: monthly target of a route for a programme (Match Box Lifting Star) 
 | `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
 | `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
 
+## dw.v_route_sync_day
+
+Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches.
+
+`owner: worker | capture: SERVER | retention: transaction | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
+| `route_id` | bigint | null |  | Route (app.route) of the route-day. |
+| `download_count` | integer | null |  | Number of full bundle downloads that carried the route-day (app.route_day.bundle_count); 0 when none. |
+| `download_first_at` | timestamp with time zone | null |  | UTC time of the first full bundle download of the route-day (the start-of-day time); null when none. |
+| `download_last_at` | timestamp with time zone | null |  | UTC time of the last full bundle download of the route-day; null when none. |
+| `upload_count` | integer | null |  | Number of uploads of the route-day: Sales Submit (Bikroy Joma) events from the phone or the online Sales Submit plus Web Entry saves; more than 1 means sales were submitted again. |
+| `upload_first_at` | timestamp with time zone | null |  | UTC capture time of the first upload of the route-day; null when none. |
+| `upload_last_at` | timestamp with time zone | null |  | UTC capture time of the last upload of the route-day (the effective submit time); null when none. |
+| `upload_app_count` | integer | null |  | Uploads that were a Sales Submit (Bikroy Joma) event of the app. |
+| `upload_web_count` | integer | null |  | Uploads that were a Web Entry save of the portal (source webentry). |
+| `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin. |
+| `is_effective` | boolean | null |  | Always true: the row is an aggregate built from events that stand (not voided) only. |
+
 ## dw.v_sr_call
 
 Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data.
@@ -7861,6 +7884,38 @@ Stable view: one row per SR call entered on the phone (visit kind sr_call, entry
 | `is_final_offline_of_day` | boolean | null |  | True for the last completed offline call of the outlet that day. |
 | `data_origin` | app.data_origin | null |  | Origin of the visit (stamped at capture). |
 | `is_effective` | boolean | null |  | Always true: voided calls are not in the view. |
+
+## dw.v_sr_efficiency_day
+
+Stable view: one row per business date, route and SR with the day's call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos of SR users only (AMO and TSO memos are never in it); Web Entry is never in it.
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
+| `route_id` | bigint | null |  | Route (app.route) the SR worked that day. |
+| `zone_id` | bigint | null |  | Zone of the calls or memos at capture; the report places the route as it was on the date. |
+| `user_id` | bigint | null |  | The SR (app.app_user) who made the calls or memos; names are resolved by the API, not in dw. |
+| `service_start_at` | timestamp with time zone | null |  | UTC time the SR started the day in the app: the day's check-in, else the route's first day_open; null when neither exists. |
+| `first_call_at` | timestamp with time zone | null |  | UTC time the first completed SR call of the day was opened; null when the SR has memos but no completed call row. |
+| `min_call_s` | integer | null |  | Shortest call of the day in seconds (opened to ended; a negative duration is left out). |
+| `max_call_s` | integer | null |  | Longest call of the day in seconds (actual, not capped). |
+| `avg_call_s` | numeric | null |  | Average call length in seconds with each call capped at 600 s before averaging; null when no call has a valid duration. |
+| `successful_calls` | integer | null |  | Active device memos of the route-day with a sale line of quantity above 0 (a call with a sale, any category). |
+| `memo_1_sku_cigarette` | integer | null |  | Memos with exactly one distinct cigarette SKU. |
+| `memo_2_sku_cigarette` | integer | null |  | Memos with exactly two distinct cigarette SKUs (information only, not in AIR). |
+| `memo_no_blm` | integer | null |  | Memos with no bidi, lighter or match SKU (cigarette-only memos). |
+| `memo_no_internet` | integer | null |  | Memos captured while the phone had no connection (information only, not in AIR). |
+| `calls_under_1_min` | integer | null |  | Completed calls shorter than one minute (information only, not in AIR). |
+| `memo_9_11` | integer | null |  | Memos committed from 09:00 to before 11:00 Dhaka time. |
+| `memo_11_13` | integer | null |  | Memos committed from 11:00 to before 13:00 Dhaka time. |
+| `memo_13_15` | integer | null |  | Memos committed from 13:00 to before 15:00 Dhaka time. |
+| `memo_15_17` | integer | null |  | Memos committed from 15:00 to before 17:00 Dhaka time; memos before 09:00 or from 17:00 are in no window. |
+| `inactive_over_2h` | boolean | null |  | True when a call started more than two hours after the latest end of the calls before it. |
+| `outside_geo_calls` | integer | null |  | Completed calls made outside the geo-fence radius (geo_action force_sale). |
+| `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin via dw.v_dim_geo. |
+| `is_effective` | boolean | null |  | Always true: the row is an aggregate built from effective calls and memos only. |
 
 ## dw.v_stock_movement
 

@@ -97,6 +97,14 @@ ReportQuery:
       - amo
       - all
       default: all
+    submit_status:
+      type: string
+      enum:
+      - all
+      - done
+      - not_done
+      default: all
+      description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:
