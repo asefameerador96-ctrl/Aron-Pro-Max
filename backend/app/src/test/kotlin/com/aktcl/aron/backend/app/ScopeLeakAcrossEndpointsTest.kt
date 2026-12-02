@@ -142,6 +142,7 @@ class ScopeLeakAcrossEndpointsTest {
             // Record paths named by uuid or row id are aimed at the other division's rows (the other-path variant).
             world.otherPathValues["request_uuid"] = otherRequestUuid
             world.otherPathValues["task_uuid"] = otherTaskUuid
+            world.otherPathValues["request_id"] = seededApprovalId // approval engine: the other division's pending request
             // getCallDetail (contract 1.40.0): one stored sr_call of the other division's SR, so a scoped caller's request for it is judged (404) and the national control sees it.
             h.createQuery("SELECT client_uuid::text FROM app.visit WHERE user_id = :u AND visit_kind = 'sr_call' AND voided_at IS NULL ORDER BY id LIMIT 1").bind("u", other.userId).mapTo(String::class.java).findOne()
                 .ifPresent { world.otherPathValues["visit_uuid"] = it }
@@ -301,10 +302,19 @@ class ScopeLeakAcrossEndpointsTest {
             h.execute("INSERT INTO app.entry_unlock (scope_type, scope_id, from_date, to_date, reason, expires_at, created_by) VALUES ('zone', $zone, '$day'::date, '$day'::date, 'LKX seeded unlock', now() + interval '1 day', ${p.userId})")
             // DMO and WM read enrolment tokens of their zones (D-AUTHZ-ENROL-READ): one of the other division's zone.
             h.execute("INSERT INTO app.enrolment_token (token_sha256, token_prefix, flavour, lockdown_level, max_uses, zone_id, expires_at, created_by) VALUES (sha256(convert_to('$entry', 'UTF8')), 'LKXtok', 'sr', 'dev', 1, $zone, now() + interval '1 day', ${p.userId})")
+            // Approval engine (D-APPROVAL-CORE): a pending request of the other division (its zone, marked summary); the inbox and the detail read are judged by it.
+            val approvalUuid = uuid()
+            val approvalId = h.createQuery(
+                "INSERT INTO app.approval_request (request_uuid, subject_type, subject_id, payload_hash, summary, scope_zone_ids, maker_user_id, maker_role, reason, policy_version, policy, levels_required, current_level, business_date) " +
+                    "VALUES ('$approvalUuid'::uuid, 'route_target_commit', '$approvalUuid', repeat('0', 64), '{\"note\":\"LKX seeded approval\"}'::jsonb, ARRAY[$zone]::bigint[], ${p.userId}, 'TSO', 'LKX seeded approval request', 1, " +
+                    "'{\"subject_type\":\"route_target_commit\",\"version\":1,\"mode\":\"maker_checker\",\"levels\":[{\"roles\":[\"ADMIN\",\"SUPERADMIN\"]}]}'::jsonb, 1, 1, '$day'::date) RETURNING id",
+            ).mapTo(Long::class.java).one()
+            seededApprovalId = approvalId.toString()
+            seededApprovalUuid = approvalUuid
         } finally {
             h.execute("SET session_replication_role = origin")
         }
-        return listOf(task, request, plan, planOutlet, entry, directive, adjustment, leave, feedback)
+        return listOf(task, request, plan, planOutlet, entry, directive, adjustment, leave, feedback, seededApprovalUuid)
     }
 
     /**
@@ -323,6 +333,8 @@ class ScopeLeakAcrossEndpointsTest {
     }
 
     private lateinit var otherRequestUuid: String
+    private lateinit var seededApprovalId: String
+    private lateinit var seededApprovalUuid: String
     private lateinit var otherTaskUuid: String
     /** Client uuids of the generated records the server accepted, by type. */
     private val generatedUuids = HashMap<String, String>()
