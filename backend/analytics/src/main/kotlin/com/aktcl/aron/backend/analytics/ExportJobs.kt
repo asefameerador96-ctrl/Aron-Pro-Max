@@ -123,7 +123,7 @@ class ExportJobService(
             val def = engine.handler(job.key).definition
             val rows = engine.count(h, job.key, ctx)
             if (rows > engine.exportMaxRows()) throw ExportRefused("the report has $rows rows; narrow the filters")
-            val cols = engine.visibleColumns(def, ctx.pii)
+            val cols = engine.visibleColumns(job.key, ctx)
             val watermark = "Exported by $username (${role.wire}) at ${clock.now().wire()} · export ${job.id}"
             // Rows go straight from the cursor into the workbook (compressed on the fly): no list of rows is held, so 200,000 rows cost the file, not the heap.
             val out = ByteArrayOutputStream()

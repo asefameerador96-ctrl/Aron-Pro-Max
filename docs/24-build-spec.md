@@ -1353,6 +1353,11 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sku-list` | Browse SKU list export with the price types the role may see (three decimals) |
 | `tso-visit-log` | TSO visit plans (contract 1.10.0, lead ruling R-F-12): plan date, TSO, zone, route, outlet, status, completed at, both answers by key, delegate task, the task and its status |
 | `posm-survey` | The answers of the POSM survey and the other surveys (contract 1.16.0, SRM-B-08): date, zone, route, outlet, SR, survey kind, question, answer, photo taken (a flag; the media id is never in the report); read from the reuse view `dw.v_survey_response` |
+| `std-memo-by-route` | STD and Memo by Route (contract 1.41.0, docs/reports/02): per route and day (or per route, or per zone, territory, division or wing) the quantity sold and the distinct memos for each product of the chosen level, the SR assigned that day (name masked without the pii claim) and the category totals; the Web Entry replaces the app figures per SKU; read from the route-day aggregates and `dw.v_route_day_sku_sales` |
+| `by-outlet-product` | By Outlet by Product (contract 1.41.0, docs/reports/03): per outlet the STD and distinct memos of each product of the chosen level for the period, with the outlet's placement, visit schedule, SR, location and channel; STD and memo criteria apply to the outlet totals |
+| `cpr-bsr-by-route` | CPR and BSR by Route (contract 1.41.0, docs/reports/07): per route Target Outlets, Successful Call and CPR, and per product the memos containing it and BSR = those memos / Target Outlets; normal planned SR route-days only |
+| `online-offline-sales` | Online/Offline Sales, cigarette (contract 1.41.0, docs/reports/11): per route or territory the sticks sold on memos created offline versus online, as counts and fractions |
+| `online-offline-calls` | Online/Offline Calls (contract 1.41.0, docs/reports/11): per route or territory every completed SR call, with or without a sale, split by the flag the device set |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 
@@ -1877,7 +1882,7 @@ Enum ProblemCode (72 values) vs s3.4 table: contract-only none; spec-only none -
 Enum DayState (7 values) vs s4.9 table: contract-only none; spec-only none -> ok
 Enum SyncTrigger (11 values) vs s4.7 table: contract-only none; spec-only none -> ok
 Enum RiskSignalCode (19 values) vs s11.4 table: contract-only none; spec-only none -> ok
-Enum ReportKey (42 values) vs s12.3 table: contract-only none; spec-only none -> ok
+Enum ReportKey (47 values) vs s12.3 table: contract-only none; spec-only none -> ok
 Enum Role (10 values) vs s8.5: contract-only none; spec-only none -> ok
 Enum ConfigScopeType (11 values) vs s9.2: contract-only none; spec-only none -> ok
 Enum GeoVerdict (6 values) vs s11.2 table: contract-only none; spec-only none -> ok

@@ -47,3 +47,8 @@ ReportKey:
   - sku-list
   - tso-visit-log
   - posm-survey
+  - std-memo-by-route
+  - by-outlet-product
+  - cpr-bsr-by-route
+  - online-offline-sales
+  - online-offline-calls

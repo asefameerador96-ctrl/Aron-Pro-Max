@@ -86,6 +86,8 @@ The source document carries acceptance totals per category and reconciliation ch
 - Note: our report key `std-memo` is a different thing (one row per memo).
 - Missing: the by-day grain for route x SKU; SR columns; the wide layout (two columns per product) with distinct category memo totals; choice of location level and product level; channel split; zero rows for every route-day; subtotal handling. Not checked: whether our Web Entry replaces app figures per SKU as described, and whether it has a category memo field.
 
+**Update 2026-12-02 (lane reports-sales, D-REPORTS-SALES-01).** Built as the new key `std-memo-by-route`: location level (wing, division, territory, zone or route), product level (category, segment, brand, variant or SKU), by day or period, STD and Memo per product (two columns each), category totals with distinct memos, the SR of the day, Web Entry per SKU. Still missing: the channel split (no per-SKU-per-channel aggregate exists), the STD/Memo/both selector (always both), the active-status filter, a category memo field on the Web Entry (the web memo count of a category is the largest count of a counted line), subtotal rows (data exports leave them out), zero rows for a period total (only by day). `route-std` and `route-memo` are unchanged.
+
 ## Open questions
 
 - None listed as open by the source (business answers confirmed).

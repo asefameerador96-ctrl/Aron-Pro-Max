@@ -89,6 +89,8 @@ Header: 26 identifying columns, then 42 SKU blocks of two columns. The sub-heade
 - Have: `by-outlet` and `by-outlet-by-day` reports (`ReportHandlersA.kt`, `outletSpec`): outlet code, name, route, channel, memos, quantity sold per **category** (cigarette, bidi, lighter, match), net, due, dues collected; filters period, geo, outlet code, active status, sub-channels. Web pages `/reports/by-outlet`, `/reports/by-outlet-by-day`. Sources for more: `dw.agg_daily_outlet_sku`, `dw.v_outlet_sku_daily`, `dw.v_dim_outlet_history`.
 - Missing: per-product std and memo columns (any product level), visit frequency and visit day, SR columns, status, latitude and longitude, cluster, cluster type, sub-channel as columns; STD and memo criteria; the by-day pivot for a selected product; zero-row listing from the outlet master. Our outlet rows start from activity (memo, visit or due collection), not from the master.
 
+**Update 2026-12-02 (lane reports-sales, D-REPORTS-SALES-01).** Built as the new key `by-outlet-product` (By SKU layout): the 26 leading columns of the spec, STD and Memo per product of the chosen level, every outlet of the master in reach (zero rows) unless a criterion is set, STD criterion in thousands, memo criterion, outlet code, active status. Still missing: the By Day layout (one column per date), channel/sub-channel filter, placement, route and SR as they were on the memo date (today's are shown), the Cluster Type and Sub-Channel are today's labels. `by-outlet` and `by-outlet-by-day` are unchanged.
+
 ## Open questions
 
 - None open in the source (business answers confirmed).

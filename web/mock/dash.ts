@@ -117,6 +117,12 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "std-memo": { fields: ["route", "success", "memos", "net"], sum: ["success", "memos", "net"] },
   "sr-efficiency": { fields: ["user", "target", "visited", "success", "memos", "strike", "geo"], sum: ["target", "visited", "success", "memos"] },
   "route-bsr-cpr": { fields: ["route", "visited", "success", "strike"], sum: ["visited", "success"] },
+  // lane reports-sales: the five sales reports as route-day lists (the real ones are wide, their columns follow the product level)
+  "std-memo-by-route": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
+  "by-outlet-product": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
+  "cpr-bsr-by-route": { fields: ["route", "target", "success", "strike"], sum: ["target", "success"] },
+  "online-offline-sales": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
+  "online-offline-calls": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
   "tso-top-sheet": { fields: ["zone", "target", "visited", "success", "strike", "geo", "memos"], sum: ["target", "visited", "success", "memos"] },
   "data-entry-log": { fields: ["route", "dl_min", "ul_max", "count"], sum: ["count"] },
   "final-submit-log": { fields: ["zone", "route", "state", "first", "last", "count"], sum: ["count"] },
