@@ -7183,8 +7183,10 @@ export interface components {
         };
         /** @description Volume of a category row (match and lighter). */
         KpiCategory: {
-            /** @enum {string} */
-            /** @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter). */
+            /**
+             * @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter).
+             * @enum {string}
+             */
             category_code: "bidi" | "match" | "lighter";
             /** Format: int64 */
             volume_target: number;

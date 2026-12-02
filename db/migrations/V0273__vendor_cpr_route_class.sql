@@ -1,23 +1,23 @@
 -- V0273 CPR, BSR, Target Outlet and Target Route count only normal SR routes (D-OWNER-FOLLOW-APSIS-01; vendor logic doc 07, reconcile row 41).
 -- Vendor rule: only routes with route_type SR that are not manual count; dummy BR / Institutional routes and AMO routes are out. Until now only the
 -- national cards filtered the route class; the target-route flag of dw.v_route_day and the zone rollup did not.
--- 1. dw.is_normal_sr_route_on(route, date): the route class and kind AS THEY WERE on the date (app.route_history), else the current dw.dim_geo row.
---    SECURITY DEFINER (reads app.route_history for the readers of the dw views, who hold no app grants), executable by the api, worker, web and bi roles only.
+-- 1. dw.is_normal_sr_route_on(route, date): the route class and kind AS THEY WERE on the date (dw.v_dim_geo_history), else the current dw.dim_geo row.
+--    SECURITY INVOKER over the stable dw views only (v_dim_geo_history, v_dim_geo), so the read-only logins need no app grant and the SECURITY DEFINER gate holds;
+--    EXECUTE is granted to the api, worker, web and bi roles (dw.pct is granted the same way, V0015).
 -- 2. dw.v_route_day.is_target_route = planned AND NOT exception_approved AND that function. Same columns and types (CREATE OR REPLACE keeps comments and grants).
 -- The zone rollup (Aggregator.rebuildZoneDay) uses the same function, so the view, the rollup and the reports cannot disagree.
 -- Contract version is announced by V0274 (1.15). Older days are rebuilt by the range rebuild (D-VENDOR-KPI-01); the Reconciler heals 7 days.
 SET lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION dw.is_normal_sr_route_on(p_route bigint, p_date date) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, dw
+LANGUAGE sql STABLE
 AS $$
   SELECT coalesce(
-    (SELECT h.route_class = 'normal' AND h.kind = 'sr' FROM app.route_history h
+    (SELECT h.route_class = 'normal' AND h.route_kind = 'sr' FROM dw.v_dim_geo_history h
       WHERE h.route_id = p_route AND (h.valid_from IS NULL OR h.valid_from <= p_date) AND (h.valid_to IS NULL OR h.valid_to > p_date) LIMIT 1),
-    (SELECT g.route_class = 'normal' AND g.route_kind = 'sr' FROM dw.dim_geo g WHERE g.route_id = p_route),
+    (SELECT g.route_class = 'normal' AND g.route_kind = 'sr' FROM dw.v_dim_geo g WHERE g.route_id = p_route),
     false)
 $$;
-REVOKE ALL ON FUNCTION dw.is_normal_sr_route_on(bigint, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION dw.is_normal_sr_route_on(bigint, date) TO api_rw, worker_rw, web_ro, bi_reader;
 COMMENT ON FUNCTION dw.is_normal_sr_route_on(bigint, date) IS 'True when the route was a normal (not manual, not dummy BR or Institutional) SR route on the business date: the vendor rule for Target Route, Target Outlet, CPR and BSR (V0273).';
 
