@@ -4,6 +4,7 @@ import type { Problem, ProblemCode, Role, ScopeSummary, Schemas } from "../src/c
 import { handleCalls } from "./calls";
 import { handleFlagged } from "./flagged";
 import { handleNational } from "./national";
+import { geoReport } from "./geo-reports";
 import { GEO, OUTLETS, PRODUCT_NODES, SEED_DATE, SKUS, controlTotals, pct, routesInScope, sum, type SeedRoute } from "./seed";
 
 
@@ -193,6 +194,8 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     const out = rows.map((r): Row => ({ plan_date: SEED_DATE, tso: tso(r), zone: zone(r), route: r.route_name, outlet_code: `O-${r.route_id}-1`, outlet_name: `Outlet ${r.route_name} 1`, status: done(r) ? "completed" : "pending", completed_at: done(r) ? r.submitted_at : null, sr_visits_regularly: done(r) ? "হ্যাঁ, প্রতিদিন আসে" : null, sr_prints_memo: done(r) ? "হ্যাঁ" : null, delegate_task: done(r) && r.route_id % 2 === 1, task: done(r) && r.route_id % 2 === 1 ? "Stock check" : null, task_status: done(r) && r.route_id % 2 === 1 ? "open" : null }));
     return { columns, rows: out, totals: null };
   }
+  const geo = geoReport(key, inScope(user, q), q, pii);
+  if (geo) return geo;
   const spec = ROUTE_REPORTS[key];
   if (!spec) return null;
   const rows = inScope(user, q);
@@ -202,7 +205,7 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
   return { columns, rows: out, totals };
 }
 
-const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log"]; // tso-manual W1: the last two
+const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log", "geo-fencing-progression", "by-outlet-geo-capture", "by-outlet-zero-memo-reasoning", "by-outlet-no-internet-memo"]; // tso-manual W1: the first two; reports-geo: the last four
 
 function listDefs(): Schemas["ReportDefinition"][] {
   return REPORT_KEYS.map((k) => ({ report_key: k as Schemas["ReportKey"], title_en: k, area: "sales", grain: "route-day", formats: ["json", "xlsx", "print"], columns: [], filters: ["period", "geo"], columns_known: true }));

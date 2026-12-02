@@ -38,8 +38,20 @@ interface ReportHandler {
     val roles: Set<com.aktcl.aron.contract.Role> get() = REPORT_ROLES
     /** The rows as one SELECT whose output columns are exactly the [columns] keys. Use [ReportContext] clauses for scope and dates. */
     fun spec(ctx: ReportContext): SqlSpec
-    /** The columns of this run. Default: the definition's. A wide report (one column pair per product) derives them from the query and [prepare]. */
+
+    /**
+     * The columns of one run, in order. A report with a fixed layout leaves the default (the definition's columns). A wide report (one block of columns per day of the
+     * period, geo and call reports 01 and 12; one column pair per product, sales) builds them from the context ([prepare] has run first); its definition then lists the
+     * fixed columns only (pii columns must be among them). The SELECT of [spec] must return exactly these keys, in this order.
+     */
     fun columns(ctx: ReportContext): List<ReportColumn> = definition.columns
+
+    /** True when [columns] depends on the query: the early sort check (before the period is resolved) is then done on the resolved columns instead. */
+    val dynamicColumns: Boolean get() = false
+
+    /** Report-specific checks of the resolved context (a location the report does not offer, a period too long for its layout): throw an [ApiProblem]. Runs after scope. */
+    fun check(ctx: ReportContext) {}
+
     /** Resolves what the run needs beyond the query (for a wide report the product list) once, before count, rows and export. Default: nothing. */
     fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx
 }
@@ -54,9 +66,11 @@ class ReportContext(
     /** cfg.geo.suspicious_score_threshold: the user-day score that makes a day suspicious (docs/24 s11.4). */ val suspiciousThreshold: Int = Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD,
     /** Successful Login (login AND download AND check-in) over `dw.agg_daily_route` columns of alias `a`; see [DashboardSummaries.successfulLoginSql]. */ val successfulLogin: String = "a.day_state <> 'not_started'",
     /** The probe's verdict for the product tree over the period (D-REPORTS-ASWAS-05): true when no product-history period closed after the period's first day (the probe has no upper bound), so today's `dw.dim_product` answers a qualification exactly. Default false = as was. */ val plainProduct: Boolean = false,
+    /** cfg.sale.journey_repeat_sale_enabled: when off, a `repeat_sale` of `dw.v_sr_call` is reported as `new_sale` (the phone's Sales Journey rule, D-GEOREP-04). */ val repeatSaleEnabled: Boolean = false,
     /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
 ) {
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, w)
+    /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, w)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -96,8 +110,8 @@ class ReportEngine(
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
         q.outlet_code?.let { if (it.length > 32) bad("outlet_code") }
         for (s in q.output.sort) {
-            // A masked (personal) column is not sortable: the order would reveal what the mask hides.
-            if (def.columns.none { it.key == s.col && (p.pii || !it.pii) }) bad("output.sort.col", "unknown_column")
+            // A masked (personal) column is not sortable: the order would reveal what the mask hides. A wide report (dynamic columns) is checked on its resolved columns below.
+            if (!handler(key).dynamicColumns && def.columns.none { it.key == s.col && (p.pii || !it.pii) }) bad("output.sort.col", "unknown_column")
             if (s.dir != "asc" && s.dir != "desc") bad("output.sort.dir")
         }
         val (from, to) = period(q.period, today) { f, w -> bad(f, w) }
@@ -145,8 +159,16 @@ class ReportEngine(
         }
         if (zones != null && zones.isEmpty()) zones = listOf(-1L)   // an empty reach reads nothing, never "everything"
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
-        val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product)
-        return handler(key).prepare(h, base)
+        val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
+            repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false))
+        val handler = handler(key)
+        handler.check(base)
+        val ctx = handler.prepare(h, base)
+        if (handler.dynamicColumns) {
+            val cols = handler.columns(ctx)
+            for (s in q.output.sort) if (cols.none { it.key == s.col && (p.pii || !it.pii) }) bad("output.sort.col", "unknown_column")
+        }
+        return ctx
     }
 
     private fun period(p: PeriodDto, today: LocalDate, bad: (String, String) -> Nothing): Pair<LocalDate, LocalDate> {

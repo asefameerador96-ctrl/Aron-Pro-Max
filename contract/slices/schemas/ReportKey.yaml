@@ -52,3 +52,7 @@ ReportKey:
   - cpr-bsr-by-route
   - online-offline-sales
   - online-offline-calls
+  - geo-fencing-progression
+  - by-outlet-geo-capture
+  - by-outlet-zero-memo-reasoning
+  - by-outlet-no-internet-memo

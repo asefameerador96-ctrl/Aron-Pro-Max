@@ -18,8 +18,9 @@ const TOP: readonly string[] = ["dashboard", "credentials", "tutorial", "report-
 const PARENT_OF: Record<string, Parent> = {
   "report-retailers": "retailer", "admin-outlet-requests": "retailer", "admin-outlet-change": "retailer", "admin-wholesale": "retailer",
   "report-skus": "products", "products-tree": "products", "products-category": "products", "products-segment": "products", "products-brand": "products", "products-variant": "products",
-  routes: "route", leave: "route", "report-task-planner": "route", "report-route-std": "route", "report-geo-capture": "route",
+  routes: "route", leave: "route", "report-task-planner": "route", "report-route-std": "route", "report-geo-capture": "route", "report-geo-progression": "route",
   "report-by-outlet": "outlet", "report-by-outlet-by-day": "outlet", "report-sr-outlets": "outlet", "admin-radius": "outlet", "report-geofence-calibration": "outlet",
+  "report-by-outlet-geo-capture": "outlet", "report-zero-memo-reasoning": "outlet", "report-no-internet-memo": "outlet",
 };
 const PARENT_LABEL: Record<Parent, MessageKey> = { retailer: "nav.retailer", products: "nav.products", route: "nav.route_planning", reports: "nav.reports", outlet: "nav.outlet" };
 const PARENT_ORDER: readonly Parent[] = ["retailer", "products", "route", "reports", "outlet"];

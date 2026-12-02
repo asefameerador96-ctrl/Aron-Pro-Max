@@ -50,6 +50,7 @@ class DwViewContractTest {
         "1.10" to "3777835824588c68004da0e53864333683365195943884e87aac8ec7d54a8c6b",          // V0213 (provisional) SR target views: v_route_brand_kpi_target, v_route_kpi_month, v_route_programme_target, v_outlet_campaign_target, v_outlet_campaign_sku_target
         "1.11" to "2aa752d2158e395aa62271da0a176587e0643fe9da95a32aa65cbc8c23c38984",          // V0214 dw.v_memo_promotion (the promotions applied on memos; S-PROMO1, contract 1.30.0; additive view)
         "1.12" to "a62c1a32c9d3c8f8ce02a89762281d96215c60ac0bc7796c7ee8bb531e083d30",          // V0218 dw.v_route_day_sku_sales, dw.v_route_day_sales (Web Entry in the sales aggregates; lane web-entry-read, D-WEBENTRY-READ-01; additive views)
+        "1.13" to "dbd43f9e7a2aafb4a7abce2b3b0715cf54f4474698cddbd92faa41b5512ca1d2",          // V0236 dw.v_outlet_route_period, dw.v_outlet_base_location, dw.v_sr_call (geo and call reports 01, 10, 12; lane reports-geo, D-GEOREP-01; additive views)
     )
 
     private fun views(c: Connection): Map<String, List<String>> =

@@ -326,5 +326,6 @@ object ReportHandlers {
         TsoVisitLogReport, // tso-manual B3 (XA-03, R-F-12)
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
         StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
+        GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
     )
 }

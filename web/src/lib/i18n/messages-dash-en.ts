@@ -51,6 +51,10 @@ export const dashEn = {
   "report.route_qc": "Route-wise QC Report",
   "report.memo_gaps": "Memo number gaps",
   "report.geofence_calibration": "Geofence calibration",
+  "report.geo_progression": "Geo Fencing Progression",
+  "report.by_outlet_geo_capture": "By Outlet Geo Capture",
+  "report.zero_memo_reasoning": "By Outlet Zero Memo Reasoning",
+  "report.no_internet_memo": "By Outlet No Internet Memo",
 
   "report.get_data": "Get Data",
   "report.get_excel": "Get Excel",
