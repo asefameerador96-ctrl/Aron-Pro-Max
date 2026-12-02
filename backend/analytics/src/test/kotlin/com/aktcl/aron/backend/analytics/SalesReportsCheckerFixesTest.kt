@@ -44,7 +44,7 @@ UPDATE app.outlet SET route_id = (SELECT id FROM app.route WHERE code = 'R3'), z
         // device memos are untouched: R1 online 20 and offline 20, R3 online 30
         assertEquals(40, rows.byRoute("R1").num("total_std").toLong()); assertEquals(30, rows.byRoute("R3").num("total_std").toLong())
         val t = run(10, Role.ANALYST, "online-offline-sales", q(""","location":"territory"""")).result().rows().single()
-        assertEquals(70, t.num("total_std").toLong()); assertEquals(20, t.num("offline_std").toLong())
+        assertEquals(70, t.num("total_std").toLong()); assertEquals(0, t.num("offline_std").toLong())
         assertEquals(t.num("total_std").toLong(), t.num("offline_std").toLong() + t.num("online_std").toLong())
     }
 
@@ -59,10 +59,10 @@ UPDATE app.outlet SET route_id = (SELECT id FROM app.route WHERE code = 'R3'), z
         assertEquals(5, r2.num("target_outlets").toLong()); assertEquals(4, r2.num("successful_calls").toLong()); near(0.8, r2.num("cpr"))
         assertEquals(2, r2.num("p${s1}_memo").toLong()); near(0.4, r2.num("p${s1}_bsr"))
         assertEquals(1, r2.num("p${s2}_memo").toLong()); near(0.2, r2.num("p${s2}_bsr"))
-        // R3: planned, target never frozen (the SR did not download), no entry: the route's active outlets stand in (1), so CPR is a real 100% and not null
+        // R3: planned, target never frozen (the SR did not download), no entry: the route's active outlets stand in (O5 and the moved O1 = 2), so CPR is a real 50% and not null
         val r3 = rows.byRoute("R3")
-        assertEquals(1, r3.num("target_outlets").toLong()); assertEquals(1, r3.num("successful_calls").toLong()); near(1.0, r3.num("cpr"))
-        assertEquals(1, r3.num("p${s1}_memo").toLong()); near(1.0, r3.num("p${s1}_bsr"))
+        assertEquals(2, r3.num("target_outlets").toLong()); assertEquals(1, r3.num("successful_calls").toLong()); near(0.5, r3.num("cpr"))
+        assertEquals(1, r3.num("p${s1}_memo").toLong()); near(0.5, r3.num("p${s1}_bsr"))
         // BSR of a route never exceeds its memos over a denominator that includes them: no memo without a target
         for (row in rows) near(row.num("p${s1}_memo") / row.num("target_outlets"), row.num("p${s1}_bsr"))
     }

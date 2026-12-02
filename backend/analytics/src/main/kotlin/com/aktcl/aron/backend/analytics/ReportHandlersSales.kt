@@ -132,7 +132,7 @@ private fun idColumns07(level: String): List<ReportColumn> {
  * `cpr-bsr-by-route` (docs/reports/07): Target Outlets, Successful Call and CPR per route, then per product the memos that contain it and
  * **BSR = memos containing the product / Target Outlets** (the spec's definition; the older `route-bsr-cpr` and `sales-summary` keep `bsr_pct` = brand memos /
  * the route's active memos, which the spec calls the call/memo ratio). Route-days are the national route set: planned, not excused, normal SR routes (manual,
- * dummy and AMO routes are left out). Target Outlets falls back to the route's active outlets on a day without a frozen target, and Web Entry calls and targets count (the greater of app and web, never the sum). Higher levels sum the counts and divide (never average ratios). Ratios are fractions of 1 with six decimals.
+ * dummy and AMO routes are left out). Target Outlets falls back to the live Web Entry's target, then the route's active outlets, on a day without a frozen target, and Web Entry calls count (the greater of app and web, never the sum). Higher levels sum the counts and divide (never average ratios). Ratios are fractions of 1 with six decimals.
  */
 object CprBsrByRouteReport : ReportHandler {
     override val roles = SALES_ROLES
@@ -172,9 +172,9 @@ object CprBsrByRouteReport : ReportHandler {
         val sql = """
             WITH oc AS (SELECT o.route_id, count(*) AS n FROM app.outlet o WHERE o.status = 'active' AND ${ctx.routeClause("o.route_id")} GROUP BY o.route_id),
             -- Target Outlets of a route-day: the figure frozen at the first bundle; when no bundle was downloaded (absent SR, Web Entry day) the route's active outlets
-            -- (the fallback the Web Entry screen itself uses); never less than the live Web Entry's own target. Successful Call: the greater of the app and Web Entry calls.
+            -- (the live Web Entry's own target first, then the route's active outlets: the fallback the Web Entry screen itself uses). Successful Call: the greater of the app and Web Entry calls.
             base AS (SELECT a.route_id, a.business_date,
-                            greatest(coalesce(rd.target_outlets, oc.n, 0), coalesce(we.target_outlets, 0))::bigint AS target_outlets,
+                            coalesce(rd.target_outlets, we.target_outlets, oc.n, 0)::bigint AS target_outlets,
                             greatest(a.successful_calls, coalesce(we.successful_calls, 0))::bigint AS successful_calls
                        FROM dw.agg_daily_route a
                        LEFT JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date
