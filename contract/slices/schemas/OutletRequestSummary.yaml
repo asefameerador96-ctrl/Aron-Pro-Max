@@ -46,3 +46,13 @@ OutletRequestSummary:
       - string
       - 'null'
       maxLength: 500
+    flags:
+      type: array
+      description: 'Contract 1.40.0, optional: the server flags of the request (an older server sends none). `provisional_base`:
+        the first good capture of an outlet with no base point took its place at once and awaits AMO verification.'
+      items:
+        type: string
+        enum:
+        - possible_duplicate
+        - cluster_dropped
+        - provisional_base

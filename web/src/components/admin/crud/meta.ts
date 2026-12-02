@@ -29,8 +29,9 @@ export interface RefMeta {
 
 interface FieldBase {
   labelKey: MessageKey;
+  /** `tags` (read-only column): a list of codes shown as chips, each labelled through `optionKeys` (outlet request flags). A code with no key shows as given. */
   /** `ref` stores an integer id and shows a select (see `ref`). `bool` is a yes/no select. */
-  kind: "text" | "int" | "enum" | "timestamp" | "ref" | "bool" | "date" | "mask" | "number" | "asset";
+  kind: "text" | "int" | "enum" | "timestamp" | "ref" | "bool" | "date" | "mask" | "number" | "asset" | "tags";
   /** Heading of the form section this field sits under (outlet detail: basic, address, business, additional). */
   section?: MessageKey;
   /** `mask`: one label per bit, bit 0 first; the value is the sum of the ticked bits. */

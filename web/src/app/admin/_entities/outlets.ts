@@ -73,6 +73,7 @@ export const outlets = defineEntity<Outlet, OutletWrite, OutletPatch>({
 });
 
 const OUTLET_REQ_STATUS = { options: ["pending", "verified", "approved", "rejected", "lapsed", "discarded"], optionKeys: { pending: "req.status.pending", verified: "req.status.verified", approved: "req.status.approved", rejected: "req.status.rejected", lapsed: "req.status.lapsed", discarded: "req.status.discarded" } } as const;
+const OUTLET_REQ_FLAG = { options: ["provisional_base", "possible_duplicate", "cluster_dropped"], optionKeys: { provisional_base: "req.flag.provisional_base", possible_duplicate: "req.flag.possible_duplicate", cluster_dropped: "req.flag.cluster_dropped" } } as const;
 const OUTLET_REQ_TYPE = { options: ["new", "close", "info", "cluster", "location", "route_add", "cluster_create"], optionKeys: { new: "req.type.new", close: "req.type.close", info: "req.type.info", cluster: "req.type.cluster", location: "req.type.location", route_add: "req.type.route_add", cluster_create: "req.type.cluster_create" } } as const;
 
 export const outletRequests = defineEntity<OutletRequestSummary, Record<never, never>, Record<never, never>>({
@@ -91,11 +92,14 @@ export const outletRequests = defineEntity<OutletRequestSummary, Record<never, n
     { name: "outlet_name", labelKey: "entity.field.name", kind: "text", mode: "readonly", column: true },
     { name: "requested_by_user_id", labelKey: "entity.field.user", kind: "int", mode: "readonly", column: true },
     { name: "requested_at", labelKey: "entity.field.requested_at", kind: "timestamp", mode: "readonly", column: true },
+    // contract 1.40.0: the server flags, so a provisional base point shows in the queue until the AMO verifies it
+    { name: "flags", labelKey: "req.col.flags", kind: "tags", mode: "readonly", ...OUTLET_REQ_FLAG, column: true },
     { name: "rejection_reason", labelKey: "entity.field.rejection_reason", kind: "text", mode: "readonly", column: true },
   ],
   filters: [
     { param: "request_type", kind: "enum", labelKey: "entity.field.request_type", ...OUTLET_REQ_TYPE },
     { param: "status", kind: "enum", labelKey: "entity.field.status", ...OUTLET_REQ_STATUS },
+    { param: "flag", kind: "enum", labelKey: "req.col.flags", ...OUTLET_REQ_FLAG },
   ],
   readRoles: OUTLET_REQUEST_READ_ROLES,
   writeRoles: OUTLET_REQUEST_ACT_ROLES,

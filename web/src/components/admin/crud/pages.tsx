@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { canSee, canWriteModule, loadGrants, moduleOfApiPath } from "@/lib/admin/modules";
 import { Forbidden } from "@/components/forbidden";
+import { StatusChip } from "@/components/kit/chip";
 import { currentPath, requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { formatBusinessDate, formatDateTime, formatNumber, problemMessage, t, type Locale } from "@/lib/i18n";
@@ -123,6 +124,19 @@ function cell(locale: Locale, f: AnyField, row: Record<string, unknown>, refs: R
     // eslint-disable-next-line @next/next/no-img-element -- a compressed field photo from the storage origin (short-lived SAS URL); next/image would proxy it
     return url ? <img src={url} alt={t(locale, f.labelKey)} width={48} height={48} loading="lazy" data-testid="media-thumb" className="h-12 w-12 rounded border border-slate-200 object-cover" /> : <span className="text-slate-400">—</span>;
   }
+  if (f.kind === "tags") {
+    const codes = Array.isArray(v) ? v.map(String) : [];
+    if (codes.length === 0) return <span className="text-slate-400">—</span>;
+    return (
+      <span className="flex flex-wrap gap-1" data-testid="row-tags">
+        {codes.map((c) => (
+          <StatusChip key={c} tone={c === "provisional_base" ? "warning" : "accent"} icon={null} data-flag={c}>
+            {optionLabel(locale, f, c)}
+          </StatusChip>
+        ))}
+      </span>
+    );
+  }
   if (f.kind === "date") return formatBusinessDate(locale, String(v));
   if (f.kind === "mask") return f.maskBits?.filter((_, bit) => (Number(v) & (1 << bit)) !== 0).map((k) => t(locale, k)).join(" ") ?? String(v);
   if (f.kind === "bool") return t(locale, v ? "common.yes" : "common.no");
@@ -139,7 +153,7 @@ function hidden(meta: AnyEntity | undefined, role: string | undefined, field: st
 }
 
 function toFormField(locale: Locale, f: AnyField, refs: RefOptions = {}, meta?: AnyEntity, role?: string, row?: Record<string, unknown>): FormFieldDef {
-  const kind: FormFieldDef["kind"] = f.kind === "timestamp" ? "text" : f.kind === "ref" || f.kind === "bool" ? "enum" : f.kind;
+  const kind: FormFieldDef["kind"] = f.kind === "timestamp" || f.kind === "tags" ? "text" : f.kind === "ref" || f.kind === "bool" ? "enum" : f.kind;
   const maskBits = f.kind === "mask" ? f.maskBits?.map((k) => t(locale, k)) : undefined;
   const options =
     f.kind === "ref" ? refs[f.name]

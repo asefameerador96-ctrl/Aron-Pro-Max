@@ -36,7 +36,8 @@ data class CallPhotoReviewPageDto(val items: List<CallPhotoReviewRowDto>, val ne
 
 class CallPhotoReviewDeps(val db: Database, val reach: ReachResolver, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM)
 
-private val REVIEWERS = setOf(Role.AMO, Role.TSO, Role.DMO, Role.WM, Role.SUPPORT, Role.ADMIN, Role.SUPERADMIN)
+// Contract 1.40.0 (D-CALLDETAIL-01): the national read levels (NATIONAL, TOP, ANALYST) join, so the portal call review is the same list for every level that reads a call. BRAND stays out: a call has no brand dimension.
+private val REVIEWERS = setOf(Role.AMO, Role.TSO, Role.DMO, Role.WM, Role.NATIONAL, Role.TOP, Role.ANALYST, Role.SUPPORT, Role.ADMIN, Role.SUPERADMIN)
 
 /**
  * `GET /v1/supervisor/call-photos?business_date=&route_id=` (contract getCallPhotoReview). The rows are the `sr_call` visits of the date

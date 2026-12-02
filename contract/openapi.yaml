@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.37.0
+  version: 1.40.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.40.0 (lane call-detail-web, D-CALLDETAIL-01; additive; no migration): `getCallDetail` (`GET /v1/supervisor/calls/{visit_uuid}`, `CallDetail`: one call of the caller's reach with its geo facts, the force-sale distance and the outer limit in force at the call, the connection facts of 1.37.0 and the outlet's base basis; out of reach and unknown are the same 404), `OutletRequestSummary.flags` (the server flags of the request, so the portal queue can mark a provisional base) and the optional query `flag` of `listOutletRequests`. Nothing existing changes. the call photo review is also open to the national read levels. (1.38.0 and 1.39.0 belong to other lanes.)
     - 1.37.0 (lane geo-call-gaps, D-GEOCALL-01..04; additive; migrations V0226 to V0228: two config keys (the outer limit of a force sale, default 1000 m, per outlet through the usual scope chain, and the provisional base on first capture, default ON), the quarantine code and request flag below, and `app.visit.call_connection`): `BundleOutlet.force_sale_max_m` (optional) and the same member on `BundleDelta.outlet_radius_changes` items (always sent by this server) (the outer limit of a force sale at that outlet; absent on an older server, the phone uses 1000); the record outcome code `force_sale_too_far` (quarantined, held for review: a visit booked as a force sale whose fix is beyond that limit); `VisitClosePayload.connection` (`CallConnection`: net_type, online, signal_dbm, printer_connected and the print position, cheap facts only, no speed test) and the same optional `connection` member on `CallPhotoReviewRow`; the server flag `provisional_base` on an `OutletRequest` of type `location` (an outlet with no base point took the SR's first good capture as a provisional base at once). Nothing existing changes. (1.34.0 to 1.36.0 belong to other lanes.)
     - 1.33.0 (lane kpi-absence, D-KPI-ABSENCE-01; additive, migration V0217 adds only the config key of the KPI absence limit; request file `docs/requests/sr-kpi-absence-count.md`): two optional members of `RouteKpi` (`RouteSnapshot.kpi`): `absent_days` (working days of the month through `through_date` with no check-in of the route's SR) and `absent_limit_days` (the global setting, default 2). Nothing existing changes. (1.32.0 belongs to another lane.)
     - 1.32.0 (lane promo-slabs, D-PROMO-SLAB-01; additive; migrations V0215 and V0216 relax the V0003 rate CHECKs of `app.offer_version` so a version may carry tiers instead of a flat rate, no new column; request file `docs/requests/contract-1.32-promo-slabs.md`): quantity tiers on a promotion. New schema `OfferTier` and the optional member `tiers` on `Offer` (also the bundle `offers` rows), `OfferVersion`, `OfferWrite` and `OfferPatch`. A percent (`pct_discount`), per-unit (`amount_per_unit`) or same-SKU free-goods (`free_qty`) offer may carry 1 to 20 ordered tiers by quantity in BASE units: `from_qty_base`, `to_qty_base` (null on the last, open-ended tier) and exactly one benefit (`discount_bp`, `discount_mtk_per_unit` or `reward_qty_base`). Exactly one tier applies to a line, by the line's bought quantity, and its rate applies to the WHOLE line quantity (not marginal). Tiers must ascend, must not overlap and must leave no gap after the first threshold (each tier but the last starts where the previous `to_qty_base` + 1 ends), and the last tier is open-ended; the server refuses a list that breaks this at save and publish with `400` `ERR_VALIDATION` and the field errors `body.tiers` / `body.tiers[i].<member>` (codes `tiers_empty`, `tiers_too_many`, `tiers_not_ascending`, `tier_overlap`, `tier_gap`, `tier_open_not_last`, `tier_last_not_open`, `tier_to_before_from`, `tier_benefit_required`, `tier_benefit_not_applicable`, `exceeds_threshold`, `tier_below_threshold`, `threshold_required_with_tiers`, `threshold_not_applicable_with_tiers`, `not_applicable_with_tiers`, `out_of_range`, `not_a_multiple_of_pack_factor`). A tiered version has no flat `discount_bp`, `discount_mtk_per_unit` or (free goods) `reward_qty_base`; for free goods `threshold_qty_base` is the block size and each tier's `reward_qty_base` is the free units per block. The phone prices a tiered offer offline with the same integer rule (half up, once per line) and the server re-checks it at sync with the existing mismatch quarantine; an app that does not know `tiers` skips such an offer (it carries no flat rate), and a memo that claims none is accepted and counted by `promo_not_applied`. No existing member changes.
@@ -1302,6 +1303,11 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/OutletRequestType' }
+        - name: flag
+          in: query
+          required: false
+          description: 'Contract 1.40.0: only requests carrying this server flag (e.g. `provisional_base`, the base points awaiting AMO verification).'
+          schema: { type: string, enum: [possible_duplicate, cluster_dropped, provisional_base] }
         - $ref: '#/components/parameters/ZoneIdQuery'
         - $ref: '#/components/parameters/TerritoryIdQuery'
         - $ref: '#/components/parameters/FromDate'
@@ -1726,7 +1732,7 @@ paths:
       operationId: getCallPhotoReview
       summary: Call-start photos for review, by business date (contract 1.14.0, SRM-A-27).
       description: |
-        AMO, TSO, DMO, WM, support, admin and superadmin; the rows are limited to the caller's reach on the server (zones and routes from the token, the same rule as the media read;
+        AMO, TSO, DMO, WM, the national read levels (NATIONAL, TOP, ANALYST, from 1.40.0), support, admin and superadmin; BRAND gets 403; the rows are limited to the caller's reach on the server (zones and routes from the token, the same rule as the media read;
         national roles see all; nothing in the request widens it). One row per `sr_call` visit of the date, newest first, with the photo (`call_photo_uuid`, read through
         `getMediaReadUrl`), the capture fix of the media record, or the recorded skip reason. A visit with neither a photo nor a skip
         reason is listed with `photo_uuid` null so a reviewer sees missing photos too. The media record is joined only when it belongs to the visit's own
@@ -1753,6 +1759,31 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/supervisor/calls/{visit_uuid}:
+    get:
+      tags: [team]
+      operationId: getCallDetail
+      summary: One call with its geo, force-sale and connection facts (contract 1.40.0, D-CALLDETAIL-01).
+      description: |
+        AMO, TSO, DMO, WM, NATIONAL, TOP, ANALYST, support, admin and superadmin; BRAND users get 403 (a call has no brand dimension, as the Sale Position card). The call must be inside the
+        caller's reach (the zone of its route or outlet, or a covered route, from the token; national roles see all): a call outside it and an unknown uuid are the same 404.
+        `force_sale_max_m` is the outer limit of a force sale at the outlet (`cfg.geo.force_sale_max_distance_m`) resolved for the day of the call; it is reported for every call so a
+        reviewer can set the distance beside it, and `beyond_force_limit` is true only for a force sale whose measured distance is above it.
+      parameters:
+        - name: visit_uuid
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Uuid' }
+      responses:
+        '200':
+          description: The call.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CallDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/supervisor/call-targets:
     get:
       tags: [team]
@@ -12031,6 +12062,10 @@ components:
         requested_by_user_id: { $ref: '#/components/schemas/Id' }
         requested_at: { $ref: '#/components/schemas/Timestamp' }
         rejection_reason: { type: [string, 'null'], maxLength: 500 }
+        flags:
+          type: array
+          description: 'Contract 1.40.0, optional: the server flags of the request (an older server sends none). `provisional_base`: the first good capture of an outlet with no base point took its place at once and awaits AMO verification.'
+          items: { type: string, enum: [possible_duplicate, cluster_dropped, provisional_base] }
     OutletRequest:
       type: object
       required: [request_uuid, request_type, status, proposed, requested_by_user_id, requested_at, photos, events]
@@ -12406,6 +12441,52 @@ components:
             - { $ref: '#/components/schemas/CallConnection' }
             - type: 'null'
         reason_code_unlisted: { type: boolean, description: 'True when the visit_close carried a zero-sale or call-photo skip code that the code list did not hold on the business date (stored as sent); false or absent otherwise.' }
+    CallDetail:
+      type: object
+      description: 'Contract 1.40.0 (D-CALLDETAIL-01): one call as the portal call detail shows it.'
+      required: [visit_uuid, business_date, opened_at, visit_kind, outlet_id, outlet_name, user_id, user_name, route_id, geo_verdict, geo_action, radius_m_used, location_basis, force_sale, beyond_force_limit, force_sale_max_m, reason_code_unlisted]
+      additionalProperties: false
+      properties:
+        visit_uuid: { $ref: '#/components/schemas/Uuid' }
+        business_date: { $ref: '#/components/schemas/BusinessDate' }
+        opened_at: { $ref: '#/components/schemas/Timestamp' }
+        ended_at:
+          oneOf:
+            - { $ref: '#/components/schemas/Timestamp' }
+            - type: 'null'
+        visit_kind: { type: string, enum: [sr_call, amo_control_call, amo_joint_call, tso_visit, web_entry] }
+        outlet_id: { $ref: '#/components/schemas/Id' }
+        outlet_name: { type: string, maxLength: 120 }
+        user_id: { $ref: '#/components/schemas/Id' }
+        user_name: { type: string, maxLength: 120 }
+        route_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        outcome_code: { type: [string, 'null'], maxLength: 40 }
+        call_declined: { type: [boolean, 'null'] }
+        is_zero_sale: { type: [boolean, 'null'] }
+        geo_verdict: { type: string, enum: [in_range, out_of_range, accuracy_too_low, no_fix, mocked, no_outlet_location], description: The phone's verdict. }
+        server_verdict:
+          type: [string, 'null']
+          enum: [in_range, out_of_range, accuracy_too_low, no_fix, mocked, no_outlet_location, null]
+          description: The server's re-check (null until it ran).
+        geo_action: { type: string, enum: [sale_allowed, force_sale, blocked] }
+        distance_m: { type: [number, 'null'], minimum: 0, description: The phone's distance of the call from the outlet point (metres). }
+        server_distance_m: { type: [number, 'null'], minimum: 0 }
+        radius_m_used: { type: integer, minimum: 10, maximum: 5000 }
+        location_basis: { type: string, enum: [master, provisional, placeholder, none], description: The basis of the outlet point the phone judged against. }
+        outlet_location_basis: { type: [string, 'null'], enum: [master, provisional, placeholder, none, null], description: The basis of the outlet point now (provisional = awaiting AMO verification). }
+        force_sale: { type: boolean, description: True when the call was booked as a force sale. }
+        force_reason_code: { type: [string, 'null'], pattern: '^[a-z][a-z0-9_]{1,40}$' }
+        force_sale_max_m: { type: integer, minimum: 100, maximum: 50000, description: The outer limit of a force sale at the outlet in force on the day of the call (metres). }
+        beyond_force_limit: { type: boolean }
+        fix_lat: { type: [number, 'null'] }
+        fix_lng: { type: [number, 'null'] }
+        fix_accuracy_m: { type: [number, 'null'], minimum: 0 }
+        fix_is_mock: { type: [boolean, 'null'] }
+        connection:
+          oneOf:
+            - { $ref: '#/components/schemas/CallConnection' }
+            - type: 'null'
+        reason_code_unlisted: { type: boolean }
     CallPhotoReviewPage:
       type: object
       required: [items, next_cursor]

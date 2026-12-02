@@ -383,6 +383,7 @@ class Wiring(
                 visitPlanRoutes(VisitPlanDeps(db, reach, config, guard, clock))
                 callTargetsRoutes(CallTargetsDeps(db, reach, config, configResolver, guard, clock))
                 callPhotoReviewRoutes(CallPhotoReviewDeps(db, reach, guard, clock))
+                com.aktcl.aron.backend.sync.callDetailRoutes(com.aktcl.aron.backend.sync.CallDetailDeps(db, reach, guard, clock))
                 routeAssignmentRoutes(RouteAssignmentsDeps(db, reach, guard, clock))
                 leaveRoutes(LeaveDeps(db, reach, config, guard, clock, nudger = push)) // tso-manual B3: push after a leave decision (D-TSO-MAN-26)
                 tutorialRoutes(TutorialsDeps(db, blob, guard))
