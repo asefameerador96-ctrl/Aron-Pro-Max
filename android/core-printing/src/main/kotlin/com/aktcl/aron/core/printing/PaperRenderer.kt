@@ -110,11 +110,12 @@ object ParallelTestPaper {
 
     private val PREVIOUS_DUE = listOf("{due_before}", "{previous_due}", "{@print_due_before}", "{@print_previous_due}")
 
-    private fun band(): List<PrintTemplate.Block> = listOf(
-        PrintTemplate.Block.Text("{@print_parallel_test}", PrintTemplate.Align.CENTER, true, 26),
-        PrintTemplate.Block.Text("{@print_parallel_test_en}", PrintTemplate.Align.CENTER, true, 20),
-        PrintTemplate.Block.Rule(dashed = false),
-    )
+    /** The band, from `aron/print/parallel_band.json` (a template of its own, so the words stay in the label resources). */
+    private val band: List<PrintTemplate.Block> by lazy {
+        val json = ParallelTestPaper::class.java.getResourceAsStream("/aron/print/parallel_band.json")?.use { String(it.readBytes(), Charsets.UTF_8) }
+            ?: error("parallel_band.json missing from the build")
+        PrintTemplate.parse(json).blocks
+    }
 
     private fun mentionsPreviousDue(b: PrintTemplate.Block): Boolean = when (b) {
         is PrintTemplate.Block.Text -> PREVIOUS_DUE.any { it in b.value }
@@ -125,5 +126,5 @@ object ParallelTestPaper {
     private fun withoutPreviousDue(blocks: List<PrintTemplate.Block>): List<PrintTemplate.Block> =
         blocks.filterNot(::mentionsPreviousDue).map { if (it is PrintTemplate.Block.If) PrintTemplate.Block.If(it.flag, it.negate, withoutPreviousDue(it.blocks)) else it }
 
-    fun wrap(t: PrintTemplate): PrintTemplate = PrintTemplate(t.schema, t.sizePx, t.digits, band() + withoutPreviousDue(t.blocks) + band())
+    fun wrap(t: PrintTemplate): PrintTemplate = PrintTemplate(t.schema, t.sizePx, t.digits, band + withoutPreviousDue(t.blocks) + band)
 }
