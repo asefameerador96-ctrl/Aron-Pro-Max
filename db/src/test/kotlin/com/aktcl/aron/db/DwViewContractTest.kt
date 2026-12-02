@@ -50,8 +50,8 @@ class DwViewContractTest {
         "1.10" to "3777835824588c68004da0e53864333683365195943884e87aac8ec7d54a8c6b",          // V0213 (provisional) SR target views: v_route_brand_kpi_target, v_route_kpi_month, v_route_programme_target, v_outlet_campaign_target, v_outlet_campaign_sku_target
         "1.11" to "2aa752d2158e395aa62271da0a176587e0643fe9da95a32aa65cbc8c23c38984",          // V0214 dw.v_memo_promotion (the promotions applied on memos; S-PROMO1, contract 1.30.0; additive view)
         "1.12" to "a62c1a32c9d3c8f8ce02a89762281d96215c60ac0bc7796c7ee8bb531e083d30",          // V0218 dw.v_route_day_sku_sales, dw.v_route_day_sales (Web Entry in the sales aggregates; lane web-entry-read, D-WEBENTRY-READ-01; additive views)
-        "1.13" to "8c7f442f3b93edfa291dd6e0a5ca92d37661cb276b1767b692093f11d169af55",          // V0239 dw.v_sr_efficiency_day (the vendor SR Efficiency / AIR report, lane reports-sr, contract 1.43.0; additive view)
-        "1.14" to "a793ba7dfcb1aa18fe878bd0649fdb86ee624c1e6aad868b1d6803ac56a17d16",          // V0240 dw.v_route_sync_day (the vendor Download and Upload Log, lane reports-sr, contract 1.43.0; additive view)
+        "1.13" to "dbd43f9e7a2aafb4a7abce2b3b0715cf54f4474698cddbd92faa41b5512ca1d2",          // V0236 dw.v_outlet_route_period, dw.v_outlet_base_location, dw.v_sr_call (lane reports-geo, D-GEOREP-01); V0239 (dw.v_sr_efficiency_day, lane reports-sr) also announced 1.13 in its lane, so only the end of the merged chain is checked
+        "1.14" to "79453e5edfb984fb43b91b8ef9aed48a95f7f7497392b054bf52d5a0c45b27aa",          // V0240 dw.v_route_sync_day (lane reports-sr, contract 1.43.0); end of the merged chain V0236 (geo and call views), V0239 (dw.v_sr_efficiency_day), V0240: all additive views
     )
 
     private fun views(c: Connection): Map<String, List<String>> =

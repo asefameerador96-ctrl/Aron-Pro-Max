@@ -80,3 +80,12 @@ tasks.register<JavaExec>("firstPasswords") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.aktcl.aron.backend.app.FirstPasswordBatchCliKt")
 }
+
+// Apsis dump loader (docs/runbooks/apsis-load.md). Run by the owner's operator in the FINAL account only; never by a lane, CI or the test account.
+// Needs --args with --env, --db-host and --dump-dir; ARON_ENV, ARON_DB_URL, ARON_DB_USER and ARON_DB_PASSWORD come from the operator's shell.
+tasks.register<JavaExec>("apsisLoad") {
+    group = "aron cutover"
+    description = "Loads the vendor mysqldump history into apsis_stage, apsis_map and apsis_hist (counts on stdout; no dump value is printed)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.ApsisLoadCliKt")
+}
