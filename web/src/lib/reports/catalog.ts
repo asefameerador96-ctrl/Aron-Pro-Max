@@ -72,6 +72,12 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-062", slug: "route-qc", key: "route-qc", titleKey: "report.route_qc", area: "ops", filters: RANGE },
   { row: "F-WEB-064", slug: "memo-number-gaps", key: "memo-number-gaps", titleKey: "report.memo_gaps", area: "ops", filters: RANGE },
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
+  // lane reports-sales (docs/reports/02, 03, 07, 11, D-REPORTS-SALES-01): wide reports, the column list follows the product level; the server refuses BRAND on all five
+  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total" },
+  { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"] },
+  { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, "location", "category", "product_type", "products"] },
+  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"] },
+  { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"] },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
 ];

@@ -36,8 +36,12 @@ interface ReportHandler {
     val definition: ReportDefinition
     /** Roles that may run it (the server decides; the client never does). Default: the web dashboard roles. */
     val roles: Set<com.aktcl.aron.contract.Role> get() = REPORT_ROLES
-    /** The rows as one SELECT whose output columns are exactly the definition's column keys. Use [ReportContext] clauses for scope and dates. */
+    /** The rows as one SELECT whose output columns are exactly the [columns] keys. Use [ReportContext] clauses for scope and dates. */
     fun spec(ctx: ReportContext): SqlSpec
+    /** The columns of this run. Default: the definition's. A wide report (one column pair per product) derives them from the query and [prepare]. */
+    fun columns(ctx: ReportContext): List<ReportColumn> = definition.columns
+    /** Resolves what the run needs beyond the query (for a wide report the product list) once, before count, rows and export. Default: nothing. */
+    fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx
 }
 
 /**
@@ -50,7 +54,9 @@ class ReportContext(
     /** cfg.geo.suspicious_score_threshold: the user-day score that makes a day suspicious (docs/24 s11.4). */ val suspiciousThreshold: Int = Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD,
     /** Successful Login (login AND download AND check-in) over `dw.agg_daily_route` columns of alias `a`; see [DashboardSummaries.successfulLoginSql]. */ val successfulLogin: String = "a.day_state <> 'not_started'",
     /** The probe's verdict for the product tree over the period (D-REPORTS-ASWAS-05): true when no product-history period closed after the period's first day (the probe has no upper bound), so today's `dw.dim_product` answers a qualification exactly. Default false = as was. */ val plainProduct: Boolean = false,
+    /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
 ) {
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, w)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -86,7 +92,7 @@ class ReportEngine(
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
-        q.product_type?.let { if (it !in setOf("category", "brand", "variant", "sku")) bad("product_type") }
+        q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
         q.outlet_code?.let { if (it.length > 32) bad("outlet_code") }
         for (s in q.output.sort) {
@@ -139,7 +145,8 @@ class ReportEngine(
         }
         if (zones != null && zones.isEmpty()) zones = listOf(-1L)   // an empty reach reads nothing, never "everything"
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
-        return ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product)
+        val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product)
+        return handler(key).prepare(h, base)
     }
 
     private fun period(p: PeriodDto, today: LocalDate, bad: (String, String) -> Nothing): Pair<LocalDate, LocalDate> {
@@ -157,9 +164,9 @@ class ReportEngine(
 
     // ---------------- running ----------------
 
-    private fun orderBy(def: ReportDefinition, q: ReportQuery): String =
+    private fun orderBy(columns: List<ReportColumn>, q: ReportQuery): String =
         // Requested sort first, then every column by position: a total order, so paging never repeats or skips a row.
-        (q.output.sort.map { "\"${it.col}\" ${it.dir}" } + (1..def.columns.size).map { it.toString() }).joinToString(", ")
+        (q.output.sort.map { "\"${it.col}\" ${it.dir}" } + (1..columns.size).map { it.toString() }).joinToString(", ")
 
     private fun wrapped(handler: ReportHandler, ctx: ReportContext): Pair<String, SqlSpec> {
         val spec = handler.spec(ctx)
@@ -183,37 +190,39 @@ class ReportEngine(
     fun json(h: Handle, key: String, ctx: ReportContext): ReportResult = jsonUncharged(h, key, ctx).also { if (readsPii(key, ctx)) chargeListRead(ctx, it.rows.size) }
 
     private fun jsonUncharged(h: Handle, key: String, ctx: ReportContext): ReportResult {
-        val handler = handler(key); val def = handler.definition; val q = ctx.query
+        val handler = handler(key); val cols = handler.columns(ctx); val q = ctx.query
         val (from, spec) = wrapped(handler, ctx)
         val total = count(h, key, ctx)
-        val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(def, q)} LIMIT :lim OFFSET :off", ctx, spec)
+        val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(cols, q)} LIMIT :lim OFFSET :off", ctx, spec)
             .bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size)
-            .map { rs, _ -> rowOf(rs, def, ctx.pii) }.list()
-        val totalCols = spec.totalColumns.filter { k -> def.columns.any { it.key == k && (ctx.pii || !it.pii) } }
+            .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.list()
+        val totalCols = spec.totalColumns.filter { k -> cols.any { it.key == k && (ctx.pii || !it.pii) } }
         val totals = if (totalCols.isEmpty()) null else
             query(h, "SELECT " + totalCols.joinToString(", ") { "coalesce(sum(\"$it\"), 0) AS \"$it\"" } + " FROM $from", ctx, spec)
                 .map { rs, _ -> totalCols.associateWith { scalar(rs.getObject(it)) } }.one()
-        return ReportResult(key, clock.now().wire(), visibleColumns(def, ctx.pii), rows, totals, q.output.page, q.output.page_size, total)
+        return ReportResult(key, clock.now().wire(), visibleColumns(key, ctx), rows, totals, q.output.page, q.output.page_size, total)
     }
 
     /** Streams every row (all pages) to [sink]; the caller has already checked the size against cfg.ops.report_export_max_rows. */
     fun stream(h: Handle, key: String, ctx: ReportContext, sink: (Map<String, JsonElement>) -> Unit): Int {
-        val handler = handler(key); val def = handler.definition
+        val handler = handler(key); val cols = handler.columns(ctx)
         val (from, spec) = wrapped(handler, ctx)
         var n = 0
-        query(h, "SELECT * FROM $from ORDER BY ${orderBy(def, ctx.query)}", ctx, spec).setFetchSize(1000)
-            .map { rs, _ -> rowOf(rs, def, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
+        query(h, "SELECT * FROM $from ORDER BY ${orderBy(cols, ctx.query)}", ctx, spec).setFetchSize(1000)
+            .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
         return n
     }
 
     fun visibleColumns(def: ReportDefinition, pii: Boolean) = if (pii) def.columns else def.columns.filter { !it.pii }
+    /** The columns this run returns: the handler's [ReportHandler.columns] for the prepared context, personal ones only with the pii claim. */
+    fun visibleColumns(key: String, ctx: ReportContext): List<ReportColumn> = handler(key).columns(ctx).let { cs -> if (ctx.pii) cs else cs.filter { !it.pii } }
 
     /** Registry defaults of docs/24 s9.5 when the server config does not carry the key yet. */
     fun syncMaxRows(): Int = runCatching { config.int("cfg.ops.report_sync_max_rows") }.getOrDefault(10_000)
     fun exportMaxRows(): Int = runCatching { config.int("cfg.ops.report_export_max_rows") }.getOrDefault(200_000)
 
-    private fun rowOf(rs: ResultSet, def: ReportDefinition, pii: Boolean): Map<String, JsonElement> =
-        buildMap { for (c in def.columns) if (pii || !c.pii) put(c.key, scalar(rs.getObject(c.key))) }
+    private fun rowOf(rs: ResultSet, columns: List<ReportColumn>, pii: Boolean): Map<String, JsonElement> =
+        buildMap { for (c in columns) if (pii || !c.pii) put(c.key, scalar(rs.getObject(c.key))) }
 
     /** Database value to JSON scalar: dates ISO, timestamps RFC 3339 UTC, numerics as numbers (money stays integer milli-taka). */
     private fun scalar(v: Any?): JsonElement = when (v) {

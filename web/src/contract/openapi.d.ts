@@ -4803,6 +4803,8 @@ export interface components {
         ProductTreeLevel: "category" | "segment" | "brand" | "variant";
         /** @enum {string} */
         ProductLevel: "category" | "brand" | "variant" | "sku";
+        /** @description Contract 1.41.0: the product level a report groups its columns by (`ProductLevel` plus `segment`). */
+        ReportProductLevel: "category" | "segment" | "brand" | "variant" | "sku";
         /**
          * @description Base units are stick, piece, dozen; `pack` exists only as an entry unit (qty_base = qty_entered x pack_factor).
          * @enum {string}
@@ -4910,7 +4912,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -9491,7 +9493,7 @@ export interface components {
                 route?: components["schemas"]["Id"][];
             };
             category?: components["schemas"]["Id"][];
-            product_type?: components["schemas"]["ProductLevel"];
+            product_type?: components["schemas"]["ReportProductLevel"];
             products?: components["schemas"]["Id"][];
             /**
              * @default all

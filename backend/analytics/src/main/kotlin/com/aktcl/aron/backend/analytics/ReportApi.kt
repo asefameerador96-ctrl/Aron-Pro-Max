@@ -75,7 +75,7 @@ fun Route.reportRoutes(d: ReportDeps) {
                 if (rows > d.engine.exportMaxRows()) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the report has $rows rows; narrow the filters")
                 val exportId = UUID.randomUUID().toString()
                 val def = handler.definition
-                val cols = d.engine.visibleColumns(def, ctx.pii)
+                val cols = d.engine.visibleColumns(key, ctx)
                 val watermark = "Exported by ${p.username} (${p.role.wire}) at ${d.clock.now().wire()} · export $exportId"
                 when {
                     format == "pdf" || (format == "xlsx" && rows > d.engine.syncMaxRows()) -> {

@@ -72,7 +72,7 @@ ReportQuery:
       items:
         $ref: '#/components/schemas/Id'
     product_type:
-      $ref: '#/components/schemas/ProductLevel'
+      $ref: '#/components/schemas/ReportProductLevel'
     products:
       type: array
       maxItems: 500

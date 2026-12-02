@@ -1,0 +1,9 @@
+ReportProductLevel:
+  type: string
+  description: 'Contract 1.41.0: the product level a report groups its columns by (`ProductLevel` plus `segment`).'
+  enum:
+  - category
+  - segment
+  - brand
+  - variant
+  - sku

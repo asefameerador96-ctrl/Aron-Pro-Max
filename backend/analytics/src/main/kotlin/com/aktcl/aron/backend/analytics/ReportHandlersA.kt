@@ -33,7 +33,7 @@ internal fun productClause(ctx: ReportContext, p: String): Pair<String, Map<Stri
     val parts = mutableListOf<String>(); val binds = mutableMapOf<String, Any?>()
     if (ctx.query.category.isNotEmpty()) { parts += "$p.category_id = ANY(:cats)"; binds["cats"] = ctx.query.category.toTypedArray() }
     if (ctx.query.products.isNotEmpty()) {
-        val col = when (ctx.query.product_type ?: "sku") { "category" -> "category_id"; "brand" -> "brand_id"; "variant" -> "variant_id"; else -> "sku_id" }
+        val col = when (ctx.query.product_type ?: "sku") { "category" -> "category_id"; "segment" -> "segment_id"; "brand" -> "brand_id"; "variant" -> "variant_id"; else -> "sku_id" }
         parts += "$p.$col = ANY(:prods)"; binds["prods"] = ctx.query.products.toTypedArray()
     }
     return (parts.joinToString(" AND ").ifEmpty { "true" }) to binds
@@ -325,5 +325,6 @@ object ReportHandlers {
         QcReport, SettlementReport, RouteQcReport, RetailerListReport, SkuListReport, GeofenceCalibrationReport,
         TsoVisitLogReport, // tso-manual B3 (XA-03, R-F-12)
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
+        StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
     )
 }
