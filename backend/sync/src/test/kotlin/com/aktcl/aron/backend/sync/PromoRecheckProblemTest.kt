@@ -106,4 +106,21 @@ class PromoRecheckProblemTest {
         // an older app: nothing claimed, nothing recomputed against it (the under-discount counter judges it elsewhere)
         assertNull(crossRun(listOf(), listOf(), listOf(line(45)), emptyList()))
     }
+
+    // ---- stacking (D-PROMO-MECH-01): a stackable percent (10 percent) and a stackable per-unit offer (100 mtk a stick) on one line, percent first
+    private val stPct = pct.copy(offerId = 8, offerVersionId = 80, stackable = true)
+    private val stAmt = PromoOffer(9, 90, PromoType.AMOUNT_PER_UNIT, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), discountMtkPerUnit = 100, qualifying = setOf(ProductRef("sku", 1)), stackable = true)
+
+    @Test fun twoStackedOffersNeedBothRowsPercentFirstThenTheAmountOnWhatIsLeft() {
+        val p = Money.divHalfUp(40 * price * 1000, 10_000)         // 10 percent of the gross
+        val a = minOf(40 * 100L, 40 * price - p)                    // 4,000 off what is left
+        val both = listOf(disc("offer", 40, p, 80), disc("offer", 40, a, 90))
+        assertNull(run(listOf(stPct, stAmt), listOf(80, 90), listOf(line(40)), both))
+        // one row only, the amount taken on the gross instead of what is left, or the wrong order of claims: refused
+        assertNotNull(run(listOf(stPct, stAmt), listOf(80), listOf(line(40)), listOf(disc("offer", 40, p, 80))), "the second offer is missing")
+        assertNotNull(run(listOf(stPct, stAmt), listOf(80, 90), listOf(line(40)), listOf(disc("offer", 40, p, 80), disc("offer", 40, a + 1, 90))), "a different amount")
+        // an exclusive pair is the old rule: the best single offer
+        assertNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80), listOf(line(40)), listOf(disc("offer", 40, p, 80))))
+        assertNotNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80, 90), listOf(line(40)), both))
+    }
 }

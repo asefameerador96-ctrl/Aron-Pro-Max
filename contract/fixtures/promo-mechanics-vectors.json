@@ -42,7 +42,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "cross_big": {
    "id": 2,
@@ -65,7 +66,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "cross_tiers": {
    "id": 3,
@@ -99,7 +101,8 @@
     }
    ],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "cross_free_sku": {
    "id": 4,
@@ -122,7 +125,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "cross_no_price": {
    "id": 5,
@@ -145,7 +149,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "not_flagged": {
    "id": 6,
@@ -168,7 +173,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "cross_self": {
    "id": 7,
@@ -186,7 +192,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "pct10": {
    "id": 8,
@@ -209,7 +216,176 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
+  },
+  "st_pct5": {
+   "id": 21,
+   "offer_version_id": 210,
+   "offer_type": "pct_discount",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": null,
+   "discount_bp": 500,
+   "discount_mtk_per_unit": null,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
+  },
+  "st_pct10": {
+   "id": 22,
+   "offer_version_id": 220,
+   "offer_type": "pct_discount",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": null,
+   "discount_bp": 1000,
+   "discount_mtk_per_unit": null,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
+  },
+  "st_amt": {
+   "id": 23,
+   "offer_version_id": 230,
+   "offer_type": "amount_per_unit",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": null,
+   "discount_bp": null,
+   "discount_mtk_per_unit": 100,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
+  },
+  "st_amt_big": {
+   "id": 24,
+   "offer_version_id": 240,
+   "offer_type": "amount_per_unit",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": null,
+   "discount_bp": null,
+   "discount_mtk_per_unit": 20000,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
+  },
+  "ex_pct20": {
+   "id": 25,
+   "offer_version_id": 250,
+   "offer_type": "pct_discount",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": null,
+   "discount_bp": 2000,
+   "discount_mtk_per_unit": null,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
+  },
+  "st_free": {
+   "id": 26,
+   "offer_version_id": 260,
+   "offer_type": "free_qty",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": 20,
+   "discount_bp": null,
+   "discount_mtk_per_unit": null,
+   "reward_sku_id": 1,
+   "reward_qty_base": 2,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
+  },
+  "st_amt_gt": {
+   "id": 27,
+   "offer_version_id": 270,
+   "offer_type": "amount_per_unit",
+   "level": "line",
+   "valid_from": "2026-12-01",
+   "valid_to": "2026-12-31",
+   "threshold_qty_base": 50,
+   "discount_bp": null,
+   "discount_mtk_per_unit": 300,
+   "reward_sku_id": null,
+   "reward_qty_base": null,
+   "qualifying": [
+    {
+     "product_level": "sku",
+     "product_id": 1
+    }
+   ],
+   "scope": [],
+   "tiers": [],
+   "cross_sku": false,
+   "min_memo_value_mtk": null,
+   "stacking": "stackable"
   },
   "memo_pct_value": {
    "id": 11,
@@ -227,7 +403,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": 1000000
+   "min_memo_value_mtk": 1000000,
+   "stacking": "exclusive"
   },
   "memo_pct_qty": {
    "id": 12,
@@ -245,7 +422,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   },
   "memo_amount": {
    "id": 13,
@@ -263,7 +441,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": 500000
+   "min_memo_value_mtk": 500000,
+   "stacking": "exclusive"
   },
   "memo_both": {
    "id": 14,
@@ -286,7 +465,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": 400000
+   "min_memo_value_mtk": 400000,
+   "stacking": "exclusive"
   },
   "memo_amount_big": {
    "id": 15,
@@ -304,7 +484,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": false,
-   "min_memo_value_mtk": 1
+   "min_memo_value_mtk": 1,
+   "stacking": "exclusive"
   },
   "cross_huge": {
    "id": 9,
@@ -327,7 +508,8 @@
    "scope": [],
    "tiers": [],
    "cross_sku": true,
-   "min_memo_value_mtk": null
+   "min_memo_value_mtk": null,
+   "stacking": "exclusive"
   }
  },
  "cross_sku_cases": [
@@ -1528,6 +1710,1396 @@
       "value_mtk": 40000,
       "unit_price_mtk": 80000,
       "price_per_qty": 20
+     }
+    ]
+   ]
+  }
+ ],
+ "stacking_cases": [
+  {
+   "name": "stack_pct10_amt_q1",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 1250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 100,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q5",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 5,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 5,
+     "value_mtk": 6250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 5,
+     "value_mtk": 500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q10",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 10,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 10,
+     "value_mtk": 12500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 10,
+     "value_mtk": 1000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q49",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 49,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 49,
+     "value_mtk": 61250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 49,
+     "value_mtk": 4900,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q50",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 50,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 50,
+     "value_mtk": 62500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 50,
+     "value_mtk": 5000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q100",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 100,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 100,
+     "value_mtk": 125000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 100,
+     "value_mtk": 10000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct10_amt_q1000",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1000,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1000,
+     "value_mtk": 1250000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1000,
+     "value_mtk": 100000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_best_of_each_q1",
+   "offers": [
+    "st_pct5",
+    "st_pct10",
+    "st_amt",
+    "st_amt_big"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 12500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_best_of_each_q40",
+   "offers": [
+    "st_pct5",
+    "st_pct10",
+    "st_amt",
+    "st_amt_big"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 500000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_best_of_each_q60",
+   "offers": [
+    "st_pct5",
+    "st_pct10",
+    "st_amt",
+    "st_amt_big"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 750000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct_alone_does_not_stack_q1",
+   "offers": [
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 1250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct_alone_does_not_stack_q40",
+   "offers": [
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 50000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_pct_alone_does_not_stack_q60",
+   "offers": [
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 75000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amt_alone_does_not_stack_q1",
+   "offers": [
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 100,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amt_alone_does_not_stack_q40",
+   "offers": [
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 4000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amt_alone_does_not_stack_q60",
+   "offers": [
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 6000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_two_pct_only_the_best_q1",
+   "offers": [
+    "st_pct5",
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 1250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_two_pct_only_the_best_q40",
+   "offers": [
+    "st_pct5",
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 50000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_two_pct_only_the_best_q60",
+   "offers": [
+    "st_pct5",
+    "st_pct10"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 75000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_bigger_than_the_pair_q1",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 2500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_bigger_than_the_pair_q40",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 100000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_bigger_than_the_pair_q60",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 150000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_with_a_stackable_pct_stays_single_q1",
+   "offers": [
+    "st_pct5",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 2500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_with_a_stackable_pct_stays_single_q40",
+   "offers": [
+    "st_pct5",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 100000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_exclusive_with_a_stackable_pct_stays_single_q60",
+   "offers": [
+    "st_pct5",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 25,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 150000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_free_goods_never_stack_q1",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "st_free"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 1250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 100,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_free_goods_never_stack_q40",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "st_free"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 50000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 4000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_free_goods_never_stack_q60",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "st_free"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 75000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 6000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amount_with_a_threshold_q1",
+   "offers": [
+    "st_pct10",
+    "st_amt_gt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 1250,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amount_with_a_threshold_q40",
+   "offers": [
+    "st_pct10",
+    "st_amt_gt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 50000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_amount_with_a_threshold_q60",
+   "offers": [
+    "st_pct10",
+    "st_amt_gt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 75000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 27,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 18000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_order_of_offers_is_irrelevant_q1",
+   "offers": [
+    "st_amt_big",
+    "st_amt",
+    "st_pct10",
+    "st_pct5"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 12500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_order_of_offers_is_irrelevant_q40",
+   "offers": [
+    "st_amt_big",
+    "st_amt",
+    "st_pct10",
+    "st_pct5"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 500000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_order_of_offers_is_irrelevant_q60",
+   "offers": [
+    "st_amt_big",
+    "st_amt",
+    "st_pct10",
+    "st_pct5"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 60,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 60,
+     "value_mtk": 750000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_cap_at_what_is_left",
+   "offers": [
+    "st_pct10",
+    "st_amt_big"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 1,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 24,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 1,
+     "value_mtk": 12500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_rounding_percent_then_amount",
+   "offers": [
+    "st_pct5",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 3,
+     "unit_price_mtk": 3333,
+     "price_per_qty": 1
+    },
+    {
+     "sku_id": 1,
+     "qty_base": 7,
+     "unit_price_mtk": 1001,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 21,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 3,
+     "value_mtk": 500,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 3,
+     "value_mtk": 300,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 1,
+     "offer_id": 21,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 7,
+     "value_mtk": 350,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 1,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 7,
+     "value_mtk": 700,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_two_lines_one_stacks",
+   "offers": [
+    "st_pct10",
+    "st_amt"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 40,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    },
+    {
+     "sku_id": 3,
+     "qty_base": 40,
+     "unit_price_mtk": 250000,
+     "price_per_qty": 20
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 50000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 40,
+     "value_mtk": 4000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  },
+  {
+   "name": "stack_then_the_memo_offer",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "memo_pct_value"
+   ],
+   "lines": [
+    {
+     "sku_id": 1,
+     "qty_base": 100,
+     "unit_price_mtk": 12500,
+     "price_per_qty": 1
+    }
+   ],
+   "expect": [
+    {
+     "line_index": 0,
+     "offer_id": 22,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 100,
+     "value_mtk": 125000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": 0,
+     "offer_id": 23,
+     "kind": "offer",
+     "sku_id": 1,
+     "qty_base": 100,
+     "value_mtk": 10000,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    },
+    {
+     "line_index": -1,
+     "offer_id": 11,
+     "kind": "offer",
+     "sku_id": null,
+     "qty_base": 100,
+     "value_mtk": 55750,
+     "unit_price_mtk": 0,
+     "price_per_qty": 1
+    }
+   ]
+  }
+ ],
+ "stacking_edit_sequences": [
+  {
+   "name": "edit_st_pct10_st_amt_ex_pct20",
+   "offers": [
+    "st_pct10",
+    "st_amt",
+    "ex_pct20"
+   ],
+   "qty_path": [
+    1,
+    49,
+    50,
+    1,
+    100
+   ],
+   "sku_id": 1,
+   "expect": [
+    [
+     {
+      "line_index": 0,
+      "offer_id": 25,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 1,
+      "value_mtk": 2500,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 25,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 49,
+      "value_mtk": 122500,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 25,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 50,
+      "value_mtk": 125000,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 25,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 1,
+      "value_mtk": 2500,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 25,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 100,
+      "value_mtk": 250000,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ]
+   ]
+  },
+  {
+   "name": "edit_st_pct10_st_amt_gt",
+   "offers": [
+    "st_pct10",
+    "st_amt_gt"
+   ],
+   "qty_path": [
+    49,
+    50,
+    51,
+    10
+   ],
+   "sku_id": 1,
+   "expect": [
+    [
+     {
+      "line_index": 0,
+      "offer_id": 22,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 49,
+      "value_mtk": 61250,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 22,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 50,
+      "value_mtk": 62500,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     },
+     {
+      "line_index": 0,
+      "offer_id": 27,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 50,
+      "value_mtk": 15000,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 22,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 51,
+      "value_mtk": 63750,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     },
+     {
+      "line_index": 0,
+      "offer_id": 27,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 51,
+      "value_mtk": 15300,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
+     }
+    ],
+    [
+     {
+      "line_index": 0,
+      "offer_id": 22,
+      "kind": "offer",
+      "sku_id": 1,
+      "qty_base": 10,
+      "value_mtk": 12500,
+      "unit_price_mtk": 0,
+      "price_per_qty": 1
      }
     ]
    ]

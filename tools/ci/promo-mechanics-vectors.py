@@ -17,6 +17,10 @@ Rounding rule (the same on both sides, D-PROMO-MECH-01 and D-PROMO-SLAB-01): int
                  a price of 0 still gives the free units (a row of value 0).
   A cross-SKU offer needs the `cross_sku` flag: without it a line of another SKU than the reward earns nothing (the rule of every offer made before 1.36.0).
   At most one offer per line: the largest value wins, a tie goes to the lowest offer id.
+  Stacking: an offer flagged `stacking: stackable` (percent or per-unit type only) can apply together with another stackable one ON ONE LINE: the best stackable PERCENT offer
+                 takes its percent of the line gross, then the best stackable PER-UNIT offer takes min(qty x mtk_per_unit, what is left of the gross) off what is left. The pair applies
+                 only when its total is STRICTLY more than the best single offer (any offer, exclusive or free goods); otherwise the single one applies as before. Two rows, one per offer.
+                 Free goods and memo-level offers never stack; an `exclusive` offer (the default) never stacks.
   Entire Memo (level `memo`): after the line offers, at most ONE memo-level offer per memo. The qualifying SALE lines (the offer's products, every line when none are listed;
                  a free line never counts) give the memo quantity (sum of qty_base) and the memo value (sum of gross, before any offer). The offer applies when
                  qty >= threshold_qty_base (if set) and value >= min_memo_value_mtk (if set); at least one is set, when both are set both must hold.
@@ -52,7 +56,7 @@ def offer(oid, typ, **kw):
     o = {
         "id": oid, "offer_version_id": oid * 10, "offer_type": typ, "level": "line", "valid_from": "2026-12-01", "valid_to": "2026-12-31",
         "threshold_qty_base": None, "discount_bp": None, "discount_mtk_per_unit": None, "reward_sku_id": None, "reward_qty_base": None,
-        "qualifying": [], "scope": [], "tiers": [], "cross_sku": False, "min_memo_value_mtk": None,
+        "qualifying": [], "scope": [], "tiers": [], "cross_sku": False, "min_memo_value_mtk": None, "stacking": "exclusive",
     }
     o.update(kw)
     return o
@@ -83,6 +87,14 @@ OFFERS = {
     "cross_self": offer(7, "free_qty", threshold_qty_base=20, reward_sku_id=1, reward_qty_base=30, cross_sku=True),
     # a percent offer to compete with: the best value wins
     "pct10": offer(8, "pct_discount", discount_bp=1000, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # stackable offers on sku 1 (a percent and a per-unit one stack on one line; the exclusive one and the free goods never do)
+    "st_pct5": offer(21, "pct_discount", discount_bp=500, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_pct10": offer(22, "pct_discount", discount_bp=1000, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_amt": offer(23, "amount_per_unit", discount_mtk_per_unit=100, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_amt_big": offer(24, "amount_per_unit", discount_mtk_per_unit=20_000, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "ex_pct20": offer(25, "pct_discount", discount_bp=2000, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_free": offer(26, "free_qty", threshold_qty_base=20, reward_qty_base=2, reward_sku_id=1, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_amt_gt": offer(27, "amount_per_unit", discount_mtk_per_unit=300, threshold_qty_base=50, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
     # Entire Memo offers (level memo): a percent or an amount off the memo once a memo quantity and/or value threshold is met
     "memo_pct_value": offer(11, "pct_discount", level="memo", discount_bp=500, min_memo_value_mtk=1_000_000),
     "memo_pct_qty": offer(12, "pct_discount", level="memo", discount_bp=300, threshold_qty_base=100),
@@ -139,9 +151,14 @@ def candidate(o, line, idx):
     qual = o["qualifying"]
     if qual and not any(x["product_level"] == "sku" and x["product_id"] == line["sku_id"] for x in qual):
         return None
-    if o["offer_type"] == "pct_discount":
-        v = div_half_up(gross * o["discount_bp"], 10_000)
-        v = min(v, gross)
+    if o["offer_type"] in ("pct_discount", "amount_per_unit"):
+        if o["threshold_qty_base"] is not None and q < o["threshold_qty_base"]:
+            return None
+        if o["offer_type"] == "pct_discount":
+            v = min(div_half_up(gross * o["discount_bp"], 10_000), gross)
+        else:
+            per = o["discount_mtk_per_unit"]
+            v = gross if per > gross // q else q * per
         return None if v < 1 else {"line_index": idx, "offer_id": o["id"], "kind": "offer", "sku_id": line["sku_id"], "qty_base": q, "value_mtk": v,
                                   "unit_price_mtk": 0, "price_per_qty": 1}
     # free goods
@@ -175,18 +192,57 @@ def candidate(o, line, idx):
             "value_mtk": div_half_up(free * rp, rper), "unit_price_mtk": rp, "price_per_qty": rper}
 
 
+def better(c, b):
+    return b is None or c["value_mtk"] > b["value_mtk"] or (c["value_mtk"] == b["value_mtk"] and c["offer_id"] < b["offer_id"])
+
+
+def amount_row(o, line, idx, left):
+    q = line["qty_base"]
+    if q < 1 or left < 1:
+        return None
+    qual = o["qualifying"]
+    if qual and not any(x["product_level"] == "sku" and x["product_id"] == line["sku_id"] for x in qual):
+        return None
+    if o["threshold_qty_base"] is not None and q < o["threshold_qty_base"]:
+        return None
+    per = o["discount_mtk_per_unit"]
+    v = left if per > left // q else q * per
+    if v < 1:
+        return None
+    return {"line_index": idx, "offer_id": o["id"], "kind": "offer", "sku_id": line["sku_id"], "qty_base": q, "value_mtk": v, "unit_price_mtk": 0, "price_per_qty": 1}
+
+
 def apply(offer_keys, lines):
     rows = []
     for i, line in enumerate(lines):
         best = None
+        cands = []
         for k in offer_keys:
             if OFFERS[k]["level"] == "memo":
                 continue
             c = candidate(OFFERS[k], line, i)
             if c is None:
                 continue
-            if best is None or c["value_mtk"] > best["value_mtk"] or (c["value_mtk"] == best["value_mtk"] and c["offer_id"] < best["offer_id"]):
+            cands.append((k, c))
+            if better(c, best):
                 best = c
+        pct = None
+        for k, c in cands:
+            if OFFERS[k]["stacking"] == "stackable" and OFFERS[k]["offer_type"] == "pct_discount" and better(c, pct):
+                pct = c
+        if pct is not None:
+            gross = div_half_up(line["qty_base"] * line["unit_price_mtk"], line["price_per_qty"])
+            left = gross - pct["value_mtk"]
+            amt = None
+            for k, _ in cands:
+                if OFFERS[k]["stacking"] == "stackable" and OFFERS[k]["offer_type"] == "amount_per_unit":
+                    c = amount_row(OFFERS[k], line, i, left)
+                    if c is not None and better(c, amt):
+                        amt = c
+            if amt is not None and pct["value_mtk"] + amt["value_mtk"] > (best["value_mtk"] if best else 0):
+                rows.append(pct)
+                rows.append(amt)
+                continue
         if best is not None:
             rows.append(best)
     best = None
@@ -255,6 +311,29 @@ def build():
     memo.append(case("memo_after_line_offer_two_lines", ["pct10", "cross_flat", "memo_amount"], [line_of(1, 40), line_of(3, 20)]))
     memo.append(case("memo_threshold_on_gross_not_payable", ["pct10", "memo_pct_value"], [line_of(1, 80)]))
     memo.append(case("memo_line_offer_alone_without_memo_threshold", ["pct10", "memo_pct_value"], [line_of(1, 30)]))
+    stack = []
+    for q in (1, 5, 10, 49, 50, 100, 1000):
+        stack.append(case(f"stack_pct10_amt_q{q}", ["st_pct10", "st_amt"], [line_of(1, q)]))
+    for name, keys in (
+        ("stack_best_of_each", ["st_pct5", "st_pct10", "st_amt", "st_amt_big"]),
+        ("stack_pct_alone_does_not_stack", ["st_pct10"]),
+        ("stack_amt_alone_does_not_stack", ["st_amt"]),
+        ("stack_two_pct_only_the_best", ["st_pct5", "st_pct10"]),
+        ("stack_exclusive_bigger_than_the_pair", ["st_pct10", "st_amt", "ex_pct20"]),
+        ("stack_exclusive_with_a_stackable_pct_stays_single", ["st_pct5", "st_amt", "ex_pct20"]),
+        ("stack_free_goods_never_stack", ["st_pct10", "st_amt", "st_free"]),
+        ("stack_amount_with_a_threshold", ["st_pct10", "st_amt_gt"]),
+        ("stack_order_of_offers_is_irrelevant", ["st_amt_big", "st_amt", "st_pct10", "st_pct5"]),
+    ):
+        for q in (1, 40, 60):
+            stack.append(case(f"{name}_q{q}", keys, [line_of(1, q)]))
+    stack.append(case("stack_cap_at_what_is_left", ["st_pct10", "st_amt_big"], [line_of(1, 1)]))
+    stack.append(case("stack_rounding_percent_then_amount", ["st_pct5", "st_amt"], [custom(1, 3, 3_333), custom(1, 7, 1_001)]))
+    stack.append(case("stack_two_lines_one_stacks", ["st_pct10", "st_amt"], [line_of(1, 40), line_of(3, 40)]))
+    stack.append(case("stack_then_the_memo_offer", ["st_pct10", "st_amt", "memo_pct_value"], [line_of(1, 100)]))
+    stack_edits = []
+    for keys, path in ((["st_pct10", "st_amt", "ex_pct20"], [1, 49, 50, 1, 100]), (["st_pct10", "st_amt_gt"], [49, 50, 51, 10])):
+        stack_edits.append({"name": "edit_" + "_".join(keys), "offers": keys, "qty_path": path, "sku_id": 1, "expect": [apply(keys, [line_of(1, q)]) for q in path]})
     memo_edits = []
     for key, path in (("memo_pct_value", [79, 80, 79, 200, 0]), ("memo_pct_qty", [99, 100, 20, 150])):
         memo_edits.append({"name": f"edit_{key}", "offers": [key], "qty_path": path, "sku_id": 1, "expect": [apply([key], [line_of(1, q)]) for q in path]})
@@ -266,6 +345,8 @@ def build():
         "offers": OFFERS,
         "cross_sku_cases": cross,
         "cross_sku_edit_sequences": edits,
+        "stacking_cases": stack,
+        "stacking_edit_sequences": stack_edits,
         "memo_cases": memo,
         "memo_edit_sequences": memo_edits,
     }

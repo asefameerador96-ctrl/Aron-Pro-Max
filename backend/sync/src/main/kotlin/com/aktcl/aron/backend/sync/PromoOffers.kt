@@ -72,11 +72,11 @@ object PromoOffers {
     /** The version row of the offer tables as the ONE shared [PromoOffer] (null = a type the calculator does not know); throws when the shared rules refuse the row. The phone reads the served JSON into the same value. */
     fun promoOffer(
         offerId: Long, versionId: Long, typeWire: String, from: LocalDate, to: LocalDate, threshold: Long?, bp: Int?, mtk: Long?, rewardSku: Long?, rewardQty: Long?,
-        qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?, level: String = "line",
+        qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?, level: String = "line", stacking: String = "exclusive",
     ): PromoOffer? {
         val t = PromoType.entries.firstOrNull { it.wire == typeWire } ?: return null
         return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule), crossSkuFromRule(rule),
-            PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, memoMinFromRule(rule))
+            PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, memoMinFromRule(rule), stacking == "stackable")
     }
 
     /** `cross_sku` of a version's `rule` jsonb (`{"cross_sku":true}`, contract 1.36.0, D-PROMO-MECH-01); false when absent. */
@@ -134,7 +134,7 @@ object PromoOffers {
             val code = rs.getString("code"); val group = rs.getString("group_code"); val status = rs.getString("status"); val level = rs.getString("level")
             val tEn = rs.getString("title_en"); val tBn = rs.getString("title_bn"); val stacking = rs.getString("stacking"); val rv = rs.getInt("row_version"); val vn = rs.getInt("version_no"); val cur = rs.getBoolean("is_current")
             val rule = rs.getString("rule_json")
-            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? = promoOffer(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty, q, s, rule, level)
+            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? = promoOffer(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty, q, s, rule, level, stacking)
             Raw(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty,
                 { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn, cur) } },
                 { q, s -> if (PromoType.entries.none { it.wire == type }) "offer_type $type is not a v1 promotion type" else runCatching { offer(q, s) }.exceptionOrNull()?.message },

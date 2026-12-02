@@ -51,7 +51,7 @@ class PromoMechanicsVectorsServerTest {
         java.time.LocalDate.parse(o.getValue("valid_to").jsonPrimitive.content), long(o["threshold_qty_base"]), long(o["discount_bp"])?.toInt(), long(o["discount_mtk_per_unit"]),
         long(o["reward_sku_id"]), long(o["reward_qty_base"]),
         o.getValue("qualifying").jsonArray.map { ProductRef(it.jsonObject.getValue("product_level").jsonPrimitive.content, long(it.jsonObject["product_id"])!!) }.toSet(), emptySet(), rule(o),
-        o.getValue("level").jsonPrimitive.content,
+        o.getValue("level").jsonPrimitive.content, o.getValue("stacking").jsonPrimitive.content,
     )!!
 
     private fun lineOf(l: JsonObject): PromoLine {
@@ -85,6 +85,28 @@ class PromoMechanicsVectorsServerTest {
         val cases = root.getValue("memo_cases").jsonArray
         assertTrue(cases.size >= 30)
         cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+    }
+
+    /** Stacking (D-PROMO-MECH-01): a stackable percent offer and a stackable per-unit offer apply together on one line, percent first; read from the `stacking` member of the table row. */
+    @Test
+    fun everyStackingCaseGivesTheOraclesRows() {
+        val cases = root.getValue("stacking_cases").jsonArray
+        assertTrue(cases.size >= 35)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+        assertTrue(cases.any { it.jsonObject.getValue("expect").jsonArray.size == 2 }, "some cases really stack")
+    }
+
+    @Test
+    fun aStackingQuantityEditFollowsTheNewQuantity() {
+        root.getValue("stacking_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content
+            val sku = long(o["sku_id"])!!
+            o.getValue("qty_path").jsonArray.forEachIndexed { i, q ->
+                val line = JsonObject(mapOf("sku_id" to JsonPrimitive(sku), "qty_base" to JsonPrimitive(q.jsonPrimitive.content.toLong()),
+                    "unit_price_mtk" to JsonPrimitive(prices.getValue(sku).unitPriceMtk), "price_per_qty" to JsonPrimitive(prices.getValue(sku).pricePerQty)))
+                price("$name[$i]", o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, JsonArray(listOf(line)), o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
     }
 
     @Test

@@ -51,7 +51,7 @@ object PromoBundle {
             validFrom = LocalDate.parse(o.str("valid_from") ?: return null), validTo = LocalDate.parse(o.str("valid_to") ?: return null),
             thresholdQtyBase = o.long("threshold_qty_base"), discountBp = o.long("discount_bp")?.toInt(), discountMtkPerUnit = o.long("discount_mtk_per_unit"),
             rewardSkuId = o.long("reward_sku_id"), rewardQtyBase = o.long("reward_qty_base"), qualifying = qualifying, scope = scope, slabs = tiers,
-            crossSku = o.str("cross_sku") == "true", level = level, memoMinValueMtk = o.long("min_memo_value_mtk"),
+            crossSku = o.str("cross_sku") == "true", stackable = o.str("stacking") == "stackable", level = level, memoMinValueMtk = o.long("min_memo_value_mtk"),
         )
     }
 

@@ -70,6 +70,37 @@ class PromoMechanicsVectorsTest {
         cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
     }
 
+    /** Stacking (D-PROMO-MECH-01): the served `stacking: stackable` member decides; a stackable percent and a stackable per-unit offer apply together on one line, percent first. */
+    @Test fun everyStackingCaseGivesTheOraclesRows() {
+        val cases = root.getValue("stacking_cases").jsonArray
+        assertTrue(cases.size >= 35)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+        assertTrue("some cases really stack", cases.any { it.jsonObject.getValue("expect").jsonArray.size == 2 })
+    }
+
+    @Test fun aStackingQuantityEditFollowsTheNewQuantity() {
+        root.getValue("stacking_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content
+            val keys = o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }
+            val sku = long(o["sku_id"])!!
+            o.getValue("qty_path").jsonArray.forEachIndexed { i, q ->
+                val line = JsonObject(mapOf("sku_id" to JsonPrimitive(sku), "qty_base" to JsonPrimitive(q.jsonPrimitive.content.toLong()), "unit_price_mtk" to JsonPrimitive(prices.getValue(sku).unitPriceMtk), "price_per_qty" to JsonPrimitive(prices.getValue(sku).pricePerQty)))
+                price("$name[$i]", keys, JsonArray(listOf(line)), o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
+    }
+
+    /** An offer that does not say `stackable` (every offer of an older server, or `exclusive`) never stacks. */
+    @Test fun anOfferWithoutTheStackableWordNeverStacks() {
+        val line = JsonArray(listOf(JsonObject(mapOf("sku_id" to JsonPrimitive(1), "qty_base" to JsonPrimitive(10), "unit_price_mtk" to JsonPrimitive(12_500), "price_per_qty" to JsonPrimitive(1)))))
+        fun served(key: String, stacking: String?) = JsonObject(offerJson.getValue(key).jsonObject.let { if (stacking == null) it - "stacking" else it + ("stacking" to JsonPrimitive(stacking)) })
+        val offers = PromoBundle.offers(JsonArray(listOf(served("st_pct10", "stackable"), served("st_amt", null))).toString())
+        assertEquals(2, offers.size)
+        assertEquals(1, Promotions.apply(line.map { lineOf(it.jsonObject) }, offers, day, emptySet(), prices).applied.size)
+        val both = PromoBundle.offers(JsonArray(listOf(served("st_pct10", "stackable"), served("st_amt", "stackable"))).toString())
+        assertEquals(2, Promotions.apply(line.map { lineOf(it.jsonObject) }, both, day, emptySet(), prices).applied.size)
+    }
+
     @Test fun aMemoQuantityEditFollowsTheNewQuantity() {
         root.getValue("memo_edit_sequences").jsonArray.forEach { e ->
             val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content

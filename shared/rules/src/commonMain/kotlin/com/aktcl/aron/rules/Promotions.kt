@@ -78,6 +78,11 @@ data class PromoOffer(
     val level: PromoLevel = PromoLevel.LINE,
     /** Memo level only: the memo's qualifying gross (before any offer) must reach this many milli-taka. [thresholdQtyBase] is then the qualifying memo QUANTITY; at least one of the two is set, and when both are, both must hold. */
     val memoMinValueMtk: Long? = null,
+    /**
+     * True when the offer is flagged `stackable` (the stored `stacking` member, D-PROMO-MECH-01): on ONE line a stackable percent offer and a stackable per-unit offer apply together,
+     * the percent first, then the per-unit amount on what is left. Every offer made before is `exclusive` (false), so nothing changes for it. Free goods and memo-level offers never stack.
+     */
+    val stackable: Boolean = false,
 ) {
     init {
         require(validTo >= validFrom) { "validTo must be >= validFrom" }
@@ -208,12 +213,24 @@ object Promotions {
         lines.forEachIndexed { i, line ->
             if (line.free) return@forEachIndexed
             var best: PromoApplied? = null
+            val cands = ArrayList<Pair<PromoOffer, PromoApplied>>()
             for (o in live) {
                 val c = runCatching { candidate(i, line, o, rewardPrices) }.getOrNull() ?: continue // an arithmetic overflow never stops a sale: that offer simply gives nothing
-                val b = best
-                if (b == null || c.valueMtk > b.valueMtk ||
-                    (c.valueMtk == b.valueMtk && (c.offerId < b.offerId || (c.offerId == b.offerId && c.offerVersionId < b.offerVersionId)))
-                ) best = c
+                cands += o to c
+                if (better(c, best)) best = c
+            }
+            // Stacking (D-PROMO-MECH-01): the best stackable percent offer takes its percent of the line gross, then the best stackable per-unit offer takes its amount off what is left
+            // (capped at what is left). The pair applies only when it is worth STRICTLY more than the best single offer (an exclusive or free-goods offer, or either of the two alone).
+            val pct = cands.filter { (o, _) -> o.stackable && o.type == PromoType.PCT_DISCOUNT }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
+            if (pct != null) {
+                val left = line.grossMtk - pct.valueMtk
+                var amt: PromoApplied? = null
+                for ((o, _) in cands) {
+                    if (!o.stackable || o.type != PromoType.AMOUNT_PER_UNIT) continue
+                    val c = runCatching { amountRow(i, line, o, left) }.getOrNull() ?: continue
+                    if (better(c, amt)) amt = c
+                }
+                if (amt != null && checkedAdd(pct.valueMtk, amt.valueMtk) > (best?.valueMtk ?: 0L)) { out += pct; out += amt; return@forEachIndexed }
             }
             best?.let { out += it }
         }
@@ -262,6 +279,21 @@ object Promotions {
     private fun pctOf(gross: Long, bp: Int): Long {
         val whole = gross / 10_000L; val rest = gross % 10_000L
         return checkedAdd(checkedMul(whole, bp.toLong()), Money.divHalfUp(rest * bp.toLong(), 10_000L))
+    }
+
+    /** True when [c] beats [b] (null = nothing yet): the larger value, then the lower offer id, then the lower version id. */
+    private fun better(c: PromoApplied, b: PromoApplied?): Boolean =
+        b == null || c.valueMtk > b.valueMtk || (c.valueMtk == b.valueMtk && (c.offerId < b.offerId || (c.offerId == b.offerId && c.offerVersionId < b.offerVersionId)))
+
+    /** The per-unit offer [o] on [line] when only [left] milli-taka of the line gross is left (after a stacked percent): `min(q x per, left)`, capped before multiplying; null below 1. */
+    private fun amountRow(i: Int, line: PromoLine, o: PromoOffer, left: Long): PromoApplied? {
+        val q = line.qtyBase
+        if (q < 1 || left < 1L) return null
+        if (o.qualifying.isNotEmpty() && o.qualifying.none { it in line.productRefs }) return null
+        if (o.thresholdQtyBase != null && q < o.thresholdQtyBase) return null
+        val per = (if (o.slabs.isNotEmpty()) tierFor(o, q)?.mtkPerUnit else o.discountMtkPerUnit) ?: return null
+        val v = if (per > left / q) left else q * per
+        return if (v < 1L) null else PromoApplied(i, o.offerId, o.offerVersionId, DiscountKind.OFFER, line.skuId, q, v, q)
     }
 
     /** A cross-SKU free-goods row never carries more free units than a memo line may hold (`memo_line.qty_base` <= 10,000,000): beyond it the offer gives nothing, as for an arithmetic overflow. */
