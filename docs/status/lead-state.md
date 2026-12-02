@@ -674,3 +674,10 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Round 4 running (workflow wf_7db7c63a-ef6, base 24a233fb17): lane/promo-combo (1.38.0, V0229-V0231), lane/parallel-phone (1.39.0, V0232), lane/call-detail-web (1.40.0, no migration). Next free: contract 1.41.0, migration V0233.
 - Blocked: reports and dump loader wait for lane/apsis-structure (laptop, not pushed). Caps wait for the owner's definition.
 - Open owner questions: caps basis and week boundary; stacking on now; pilot parallel mode; web entry cash/credit and channel cards; how the first-password batch reaches the private final database.
+
+## 2026-12-03 01:50 — train 154 landed; round 5 running
+
+- Train 154 on INT at 266dd14828 (combo offers V0229-V0231 + contract 1.38.0, phone parallel-run mode, portal call detail contract 1.40.0, apsis-structure docs 00f6b9f5). Train CI 46935372474, integration CI 46946629123, deploy 46951745066, health build read 266dd14828 (TEST account). APK `aron-release-signed-dev-2715` (42,141,288 B). Not verified: Flyway output, any device or printer walk, browser checks.
+- Round 5 (run wf_eec17e2e-783) holds contract 1.41.0-1.45.0 and V0233-V0249: reports-sales, reports-geo, reports-sr, reports-master, apsis-loader. Next free after it: contract 1.46.0, migration V0250.
+- Not yet merged: `lane/apsis-structure` 1c06eece9 (calculation logic and system rules decode); goes into train 155.
+- Vendor-logic check done (read-only): `docs/status/vendor-logic-reconcile-2026-12-03.md`. 37 fix now, 57 owner rulings, 50 in round 5, 6 fixed, 80 keep, 113 vendor unknown, 4 decode wrong. Fix round starts after round 5 lands (token budget).
