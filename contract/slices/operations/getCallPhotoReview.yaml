@@ -5,8 +5,9 @@ operation:
   - team
   operationId: getCallPhotoReview
   summary: Call-start photos for review, by business date (contract 1.14.0, SRM-A-27).
-  description: 'AMO, TSO, DMO, WM, support, admin and superadmin; the rows are limited to the caller''s reach on
-    the server (zones and routes from the token, the same rule as the media read;
+  description: 'AMO, TSO, DMO, WM, the national read levels (NATIONAL, TOP, ANALYST, from 1.40.0), support, admin
+    and superadmin; BRAND gets 403; the rows are limited to the caller''s reach on the server (zones and routes
+    from the token, the same rule as the media read;
 
     national roles see all; nothing in the request widens it). One row per `sr_call` visit of the date, newest first,
     with the photo (`call_photo_uuid`, read through

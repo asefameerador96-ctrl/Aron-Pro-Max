@@ -1160,7 +1160,7 @@ export interface paths {
         };
         /**
          * Call-start photos for review, by business date (contract 1.14.0, SRM-A-27).
-         * @description AMO, TSO, DMO, WM, support, admin and superadmin; the rows are limited to the caller's reach on the server (zones and routes from the token, the same rule as the media read;
+         * @description AMO, TSO, DMO, WM, the national read levels (NATIONAL, TOP, ANALYST, from 1.40.0), support, admin and superadmin; BRAND gets 403; the rows are limited to the caller's reach on the server (zones and routes from the token, the same rule as the media read;
          *     national roles see all; nothing in the request widens it). One row per `sr_call` visit of the date, newest first, with the photo (`call_photo_uuid`, read through
          *     `getMediaReadUrl`), the capture fix of the media record, or the recorded skip reason. A visit with neither a photo nor a skip
          *     reason is listed with `photo_uuid` null so a reviewer sees missing photos too. The media record is joined only when it belongs to the visit's own
@@ -1169,6 +1169,29 @@ export interface paths {
          *     `reason_code_unlisted` marks a close whose zero-sale or skip code was not on the list when stored.
          */
         get: operations["getCallPhotoReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/supervisor/calls/{visit_uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One call with its geo, force-sale and connection facts (contract 1.40.0, D-CALLDETAIL-01).
+         * @description AMO, TSO, DMO, WM, NATIONAL, TOP, ANALYST, support, admin and superadmin; BRAND users get 403 (a call has no brand dimension, as the Sale Position card). The call must be inside the
+         *     caller's reach (the zone of its route or outlet, or a covered route, from the token; national roles see all): a call outside it and an unknown uuid are the same 404.
+         *     `force_sale_max_m` is the outer limit of a force sale at the outlet (the force-sale limit setting) resolved for the day of the call; it is reported for every call so a
+         *     reviewer can set the distance beside it, and `beyond_force_limit` is true only for a force sale whose measured distance is above it.
+         */
+        get: operations["getCallDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8038,6 +8061,8 @@ export interface components {
             requested_by_user_id: components["schemas"]["Id"];
             requested_at: components["schemas"]["Timestamp"];
             rejection_reason?: string | null;
+            /** @description Contract 1.40.0, optional: the server flags of the request (an older server sends none). `provisional_base`: the first good capture of an outlet with no base point took its place at once and awaits AMO verification. */
+            flags?: ("possible_duplicate" | "cluster_dropped" | "provisional_base")[];
         };
         OutletRequest: {
             request_uuid: components["schemas"]["Uuid"];
@@ -8328,6 +8353,62 @@ export interface components {
             connection?: components["schemas"]["CallConnection"] | null;
             /** @description True when the visit_close carried a zero-sale or call-photo skip code that the code list did not hold on the business date (stored as sent); false or absent otherwise. */
             reason_code_unlisted?: boolean;
+        };
+        /** @description Contract 1.40.0 (D-CALLDETAIL-01): one call as the portal call detail shows it. */
+        CallDetail: {
+            visit_uuid: components["schemas"]["Uuid"];
+            business_date: components["schemas"]["BusinessDate"];
+            opened_at: components["schemas"]["Timestamp"];
+            ended_at?: components["schemas"]["Timestamp"] | null;
+            /** @enum {string} */
+            visit_kind: "sr_call" | "amo_control_call" | "amo_joint_call" | "tso_visit" | "web_entry";
+            outlet_id: components["schemas"]["Id"];
+            outlet_name: string;
+            user_id: components["schemas"]["Id"];
+            user_name: string;
+            /** Format: int64 */
+            route_id: number | null;
+            outcome_code?: string | null;
+            call_declined?: boolean | null;
+            is_zero_sale?: boolean | null;
+            /**
+             * @description The phone's verdict.
+             * @enum {string}
+             */
+            geo_verdict: "in_range" | "out_of_range" | "accuracy_too_low" | "no_fix" | "mocked" | "no_outlet_location";
+            /**
+             * @description The server's re-check (null until it ran).
+             * @enum {string|null}
+             */
+            server_verdict?: "in_range" | "out_of_range" | "accuracy_too_low" | "no_fix" | "mocked" | "no_outlet_location" | null;
+            /** @enum {string} */
+            geo_action: "sale_allowed" | "force_sale" | "blocked";
+            /** @description The phone's distance of the call from the outlet point (metres). */
+            distance_m?: number | null;
+            server_distance_m?: number | null;
+            radius_m_used: number;
+            /**
+             * @description The basis of the outlet point the phone judged against.
+             * @enum {string}
+             */
+            location_basis: "master" | "provisional" | "placeholder" | "none";
+            /**
+             * @description The basis of the outlet point now (provisional = awaiting AMO verification).
+             * @enum {string|null}
+             */
+            outlet_location_basis?: "master" | "provisional" | "placeholder" | "none" | null;
+            /** @description True when the call was booked as a force sale. */
+            force_sale: boolean;
+            force_reason_code?: string | null;
+            /** @description The outer limit of a force sale at the outlet in force on the day of the call (metres). */
+            force_sale_max_m: number;
+            beyond_force_limit: boolean;
+            fix_lat?: number | null;
+            fix_lng?: number | null;
+            fix_accuracy_m?: number | null;
+            fix_is_mock?: boolean | null;
+            connection?: components["schemas"]["CallConnection"] | null;
+            reason_code_unlisted: boolean;
         };
         CallPhotoReviewPage: {
             items: components["schemas"]["CallPhotoReviewRow"][];
@@ -14314,6 +14395,8 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["OutletRequestStatus"];
                 request_type?: components["schemas"]["OutletRequestType"];
+                /** @description Contract 1.40.0: only requests carrying this server flag (e.g. `provisional_base`, the base points awaiting AMO verification). */
+                flag?: "possible_duplicate" | "cluster_dropped" | "provisional_base";
                 /** @description Narrowing selector; must be inside the caller's reach. */
                 zone_id?: components["parameters"]["ZoneIdQuery"];
                 /** @description Narrowing selector; must be inside the caller's reach. */
@@ -14860,6 +14943,32 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getCallDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_uuid: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getCallTargets: {

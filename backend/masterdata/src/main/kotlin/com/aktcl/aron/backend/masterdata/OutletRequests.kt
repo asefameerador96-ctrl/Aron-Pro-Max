@@ -64,6 +64,8 @@ data class OutletRequestDto(
 data class OutletRequestSummaryDto(
     val request_uuid: String, val request_type: String, val status: String, val outlet_id: Long?, val outlet_name: String?, val route_id: Long?,
     val cluster_id: Long?, val requested_by_user_id: Long, val requested_at: String, val rejection_reason: String?,
+    /** Contract 1.40.0: the server flags of the request (`provisional_base`, `possible_duplicate`, `cluster_dropped`), so the portal queue can mark them. */
+    val flags: List<String> = emptyList(),
 )
 
 /** Contract OutletRequestPage. */
@@ -142,10 +144,13 @@ private fun bad(pointer: String, code: String = "invalid_value"): Nothing =
 internal data class OutletRequestQuery(
     val status: String?, val type: String?, val zoneId: Long?, val territoryId: Long?, val from: LocalDate?, val to: LocalDate?,
     val limit: Int, val after: Pair<OffsetDateTime, Long>?,
+    /** Contract 1.40.0: only requests carrying this server flag. */
+    val flag: String? = null,
 ) {
     companion object {
         val STATUSES = setOf("pending", "verified", "approved", "rejected", "lapsed", "discarded")
         val TYPES = setOf("new", "close", "info", "cluster", "location", "route_add", "cluster_create")
+        val SERVER_FLAGS = setOf("possible_duplicate", "cluster_dropped", "provisional_base")
         private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
         private val CURSOR = Regex("^[A-Za-z0-9_-]{1,512}$")
 
@@ -165,7 +170,8 @@ internal data class OutletRequestQuery(
                     OffsetDateTime.parse(p[1]) to p[2].toLong()
                 }.getOrNull() ?: bad("query.cursor")
             }
-            return OutletRequestQuery(status, type, id(q, "zone_id"), id(q, "territory_id"), from, to, limit, after)
+            val flag = q["flag"]?.also { if (it !in SERVER_FLAGS) bad("query.flag") }
+            return OutletRequestQuery(status, type, id(q, "zone_id"), id(q, "territory_id"), from, to, limit, after, flag)
         }
 
         fun cursor(at: OffsetDateTime, id: Long): String = Base64.getUrlEncoder().withoutPadding().encodeToString("o1|$at|$id".toByteArray())
@@ -201,11 +207,15 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
         if (q.zoneId != null && !reach.coversZone(q.zoneId) && !reach.ownRecordsOnly) throw ApiProblem(ProblemCode.ERR_OUT_OF_SCOPE, "zone_id is outside your reach")
         val sql = StringBuilder(
             "SELECT q.id, q.client_uuid::text AS u, q.request_type, q.status, q.outlet_id, o.name AS outlet_name, q.route_id, " +
-                "q.proposed ->> 'cluster_id' AS pcluster, o.cluster_id AS ocluster, q.user_id, q.captured_at, q.decision_reason, q.status AS st " +
+                "q.proposed ->> 'cluster_id' AS pcluster, o.cluster_id AS ocluster, q.user_id, q.captured_at, q.decision_reason, q.status AS st, " +
+                // the server's own flag events only (via job, no actor), as the full read does
+                "(SELECT coalesce(array_agg(DISTINCT substr(e.event, 6) ORDER BY substr(e.event, 6)), ARRAY[]::text[]) FROM app.outlet_request_event e " +
+                "WHERE e.request_uuid = q.client_uuid AND e.voided_at IS NULL AND e.event ~ '^flag_' AND e.via = 'job' AND e.actor_user_id IS NULL) AS srv_flags " +
                 "$from WHERE q.voided_at IS NULL AND ${reachClause(reach)}",
         )
         if (q.status != null) sql.append(" AND q.status = :status")
         if (q.type != null) sql.append(" AND q.request_type = :type")
+        if (q.flag != null) sql.append(" AND EXISTS (SELECT 1 FROM app.outlet_request_event fe WHERE fe.request_uuid = q.client_uuid AND fe.voided_at IS NULL AND fe.event = :flagev AND fe.via = 'job' AND fe.actor_user_id IS NULL)")
         if (q.zoneId != null) sql.append(" AND $zoneExpr = :zone")
         if (q.territoryId != null) sql.append(" AND $zoneExpr IN (SELECT id FROM app.zone WHERE territory_id = :terr)")
         if (q.from != null) sql.append(" AND q.business_date >= :from")
@@ -215,7 +225,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
         val rows = d.db.readJdbi.withHandle<List<Pair<OffsetDateTime, Pair<Long, OutletRequestSummaryDto>>>, Exception> { h ->
             val st = h.createQuery(sql.toString()).bind("lim", q.limit + 1)
             bindReach(st, reach)
-            q.status?.let { st.bind("status", it) }; q.type?.let { st.bind("type", it) }; q.zoneId?.let { st.bind("zone", it) }
+            q.status?.let { st.bind("status", it) }; q.type?.let { st.bind("type", it) }; q.flag?.let { st.bind("flagev", "flag_$it") }; q.zoneId?.let { st.bind("zone", it) }
             q.territoryId?.let { st.bind("terr", it) }; q.from?.let { st.bind("from", it) }; q.to?.let { st.bind("to", it) }
             q.after?.let { st.bind("at", it.first).bind("aid", it.second) }
             st.map { rs, _ ->
@@ -225,6 +235,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
                     rs.getString("u"), rs.getString("request_type"), status, rs.getObject("outlet_id") as Long?, rs.getString("outlet_name"),
                     rs.getObject("route_id") as Long?, rs.getString("pcluster")?.toLongOrNull() ?: rs.getObject("ocluster") as Long?,
                     rs.getLong("user_id"), at.toInstant().wire(), if (status == "rejected") rs.getString("decision_reason") else null,
+                    (rs.getArray("srv_flags")?.array as Array<*>?)?.map { it.toString() }?.filter { it in OutletRequestQuery.SERVER_FLAGS } ?: emptyList(),
                 ))
             }.list()
         }

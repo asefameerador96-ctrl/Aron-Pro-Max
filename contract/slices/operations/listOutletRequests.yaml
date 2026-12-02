@@ -16,6 +16,17 @@ operation:
     required: false
     schema:
       $ref: '#/components/schemas/OutletRequestType'
+  - name: flag
+    in: query
+    required: false
+    description: 'Contract 1.40.0: only requests carrying this server flag (e.g. `provisional_base`, the base points
+      awaiting AMO verification).'
+    schema:
+      type: string
+      enum:
+      - possible_duplicate
+      - cluster_dropped
+      - provisional_base
   - $ref: '#/components/parameters/ZoneIdQuery'
   - $ref: '#/components/parameters/TerritoryIdQuery'
   - $ref: '#/components/parameters/FromDate'

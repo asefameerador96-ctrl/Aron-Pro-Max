@@ -6,6 +6,7 @@ import { loyEn } from "./messages-loyalty"; // portal-loyalty-web
 import { tgtEn } from "./messages-targets"; // portal-target-kpi
 import { kpiEn } from "./messages-kpi"; // portal-target-kpi
 import { promoEn } from "./messages-promo"; // portal-promo-report
+import { callsEn } from "./messages-calls"; // call-detail-web
 import { dashEn } from "./messages-dash-en";
 import { cfgEn } from "./messages-config";
 import { mdmEn } from "./messages-mdm";
@@ -453,6 +454,7 @@ export const en = {
   ...tgtEn, // portal-target-kpi
   ...kpiEn, // portal-target-kpi
   ...promoEn, // portal-promo-report
+  ...callsEn, // call-detail-web
   "menu.admin.sr_lifecycle": "SR lifecycle",
   "lifecycle.create.title": "Create the SR",
   "lifecycle.create.hint": "Add the user with the SR role, a phone number and a home zone. A temporary password is shown once.",

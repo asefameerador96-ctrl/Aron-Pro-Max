@@ -11,6 +11,7 @@ const U1 = "11111111-1111-4111-8111-111111111111"; // new, pending
 const U2 = "22222222-2222-4222-8222-222222222222"; // new, verified (by 1003)
 const U3 = "33333333-3333-4333-8333-333333333333"; // close, verified
 const U4 = "44444444-4444-4444-8444-444444444444"; // info, pending
+const U5 = "55555555-5555-4555-8555-555555555555"; // location, pending, carries the provisional-base flag (contract 1.40.0)
 const bulk = (body: unknown, c: Record<string, string>) => bulkPost(req("/api/bff/admin/wholesale-marking", "POST", body, c));
 
 describe("outlets (retailer detail)", () => {
@@ -80,7 +81,8 @@ describe("outlet approval panel", () => {
     const list = async (q: string) => (await (await fetch(`${process.env.ARON_API_BASE_URL}/v1/outlet-requests?${q}`, { headers: { Authorization: `Bearer ${[...mock.state.access.keys()].pop()}` } })).json()).items as { request_uuid: string }[];
     expect((await list("request_type=new")).map((r) => r.request_uuid)).toEqual([U1, U2]);
     expect((await list("request_type=close")).map((r) => r.request_uuid)).toEqual([U3]);
-    expect((await list("status=pending")).map((r) => r.request_uuid)).toEqual([U1, U4]);
+    expect((await list("status=pending")).map((r) => r.request_uuid)).toEqual([U1, U4, U5]);
+    expect((await list("flag=provisional_base")).map((r) => r.request_uuid)).toEqual([U5]);
   });
   it("verify (pending) then approve (verified): a new outlet gets a code; a closure closes the outlet; both audited with the reason", async () => {
     const dmo = await signIn("dmo1");

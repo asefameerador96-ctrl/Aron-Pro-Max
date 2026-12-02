@@ -130,6 +130,7 @@ object AdminModules {
         p("/v1/app/home") to "reports",
         p("/v1/team/**") to "reports",
         p("/v1/supervisor/call-photos") to "reports", // contract 1.14.0, getCallPhotoReview: reach-scoped like the team reads; an ADMIN needs the reports grant
+        p("/v1/supervisor/calls/**") to "reports", // contract 1.40.0, getCallDetail: reach-scoped like the call photo review; an ADMIN needs the reports grant
         p("/v1/memos/**") to "reports",
         p("/v1/feedback/**") to "reports",
         p("/v1/media/**") to "reports",

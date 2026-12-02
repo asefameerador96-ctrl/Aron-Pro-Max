@@ -40,7 +40,7 @@ test("nothing different from the outlet is refused before the call", async ({ pa
   await page.locator("#reason").fill("No actual difference here");
   await page.getByTestId("och-submit").click();
   await expect(page.getByTestId("och-no-change")).toBeVisible();
-  expect((await state()).tables.outletRequests).toHaveLength(4);
+  expect((await state()).tables.outletRequests).toHaveLength(5); // the seed holds five requests (one carries the provisional-base flag); none was added
 });
 
 test("a DMO proposes a corrected location and a closure", async ({ page }) => {

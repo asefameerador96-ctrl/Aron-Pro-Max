@@ -139,6 +139,17 @@ class ApiWorld(
                 "SELECT 'GEO_MOCK', 2, DATE '$BUSINESS_DATE', 'user', 'qa-signal-1', u.id, r.id, r.zone_id, 50, 0 FROM app.app_user u, app.route r WHERE u.username = 'sr1001' AND r.code = 'MIR-SR-D' RETURNING id",
         )
         h.execute("INSERT INTO app.route_day (route_id, business_date, planned) SELECT id, DATE '$YESTERDAY', true FROM app.route WHERE code = 'MIR-SR-D'")
+        // One stored call of sr1001 under the sample uuid, for GET /v1/supervisor/calls/{visit_uuid} (contract 1.40.0, getCallDetail).
+        h.execute("SET session_replication_role = replica")
+        try {
+            h.execute(
+                "INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, visit_kind, outlet_id, opened_at, sequence_no, planned, " +
+                    "verdict, distance_m, radius_m_used, max_accuracy_m_used, location_basis, geo_action, fix_status, fix_lat, fix_lng, fix_accuracy_m, fix_is_mock) " +
+                    "SELECT '$SAMPLE_UUID', '$SAMPLE_UUID', DATE '$BUSINESS_DATE', u.id, r.id, TIMESTAMPTZ '${BUSINESS_DATE}T04:00:00Z', 0, 'sr_call', o.id, TIMESTAMPTZ '${BUSINESS_DATE}T04:00:00Z', 1, true, " +
+                    "'in_range', 38.4, 100, 100, 'master', 'sale_allowed', 'ok', 23.81, 90.37, 12.0, false " +
+                    "FROM app.app_user u, app.route r, app.outlet o WHERE u.username = 'sr1001' AND r.code = 'MIR-SR-D' AND o.code = 'MIR-D-001'",
+            )
+        } finally { h.execute("SET session_replication_role = origin") }
         com.aktcl.aron.backend.analytics.Aggregator.refreshDimensions(h)
         ids["outlet_req"] = one("SELECT max(id) FROM app.outlet WHERE code LIKE 'MIR-%' AND status = 'active'")
         ids["sr_user"] = one("SELECT id FROM app.app_user WHERE username = 'sr1001'")

@@ -1,0 +1,171 @@
+CallDetail:
+  type: object
+  description: 'Contract 1.40.0 (D-CALLDETAIL-01): one call as the portal call detail shows it.'
+  required:
+  - visit_uuid
+  - business_date
+  - opened_at
+  - visit_kind
+  - outlet_id
+  - outlet_name
+  - user_id
+  - user_name
+  - route_id
+  - geo_verdict
+  - geo_action
+  - radius_m_used
+  - location_basis
+  - force_sale
+  - beyond_force_limit
+  - force_sale_max_m
+  - reason_code_unlisted
+  additionalProperties: false
+  properties:
+    visit_uuid:
+      $ref: '#/components/schemas/Uuid'
+    business_date:
+      $ref: '#/components/schemas/BusinessDate'
+    opened_at:
+      $ref: '#/components/schemas/Timestamp'
+    ended_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    visit_kind:
+      type: string
+      enum:
+      - sr_call
+      - amo_control_call
+      - amo_joint_call
+      - tso_visit
+      - web_entry
+    outlet_id:
+      $ref: '#/components/schemas/Id'
+    outlet_name:
+      type: string
+      maxLength: 120
+    user_id:
+      $ref: '#/components/schemas/Id'
+    user_name:
+      type: string
+      maxLength: 120
+    route_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    outcome_code:
+      type:
+      - string
+      - 'null'
+      maxLength: 40
+    call_declined:
+      type:
+      - boolean
+      - 'null'
+    is_zero_sale:
+      type:
+      - boolean
+      - 'null'
+    geo_verdict:
+      type: string
+      enum:
+      - in_range
+      - out_of_range
+      - accuracy_too_low
+      - no_fix
+      - mocked
+      - no_outlet_location
+      description: The phone's verdict.
+    server_verdict:
+      type:
+      - string
+      - 'null'
+      enum:
+      - in_range
+      - out_of_range
+      - accuracy_too_low
+      - no_fix
+      - mocked
+      - no_outlet_location
+      - null
+      description: The server's re-check (null until it ran).
+    geo_action:
+      type: string
+      enum:
+      - sale_allowed
+      - force_sale
+      - blocked
+    distance_m:
+      type:
+      - number
+      - 'null'
+      minimum: 0
+      description: The phone's distance of the call from the outlet point (metres).
+    server_distance_m:
+      type:
+      - number
+      - 'null'
+      minimum: 0
+    radius_m_used:
+      type: integer
+      minimum: 10
+      maximum: 5000
+    location_basis:
+      type: string
+      enum:
+      - master
+      - provisional
+      - placeholder
+      - none
+      description: The basis of the outlet point the phone judged against.
+    outlet_location_basis:
+      type:
+      - string
+      - 'null'
+      enum:
+      - master
+      - provisional
+      - placeholder
+      - none
+      - null
+      description: The basis of the outlet point now (provisional = awaiting AMO verification).
+    force_sale:
+      type: boolean
+      description: True when the call was booked as a force sale.
+    force_reason_code:
+      type:
+      - string
+      - 'null'
+      pattern: ^[a-z][a-z0-9_]{1,40}$
+    force_sale_max_m:
+      type: integer
+      minimum: 100
+      maximum: 50000
+      description: The outer limit of a force sale at the outlet in force on the day of the call (metres).
+    beyond_force_limit:
+      type: boolean
+    fix_lat:
+      type:
+      - number
+      - 'null'
+    fix_lng:
+      type:
+      - number
+      - 'null'
+    fix_accuracy_m:
+      type:
+      - number
+      - 'null'
+      minimum: 0
+    fix_is_mock:
+      type:
+      - boolean
+      - 'null'
+    connection:
+      oneOf:
+      - $ref: '#/components/schemas/CallConnection'
+      - type: 'null'
+    reason_code_unlisted:
+      type: boolean

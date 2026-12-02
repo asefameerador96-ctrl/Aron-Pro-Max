@@ -5,6 +5,7 @@ import { CONFIG_MENU } from "@/app/admin/config-menu";
 import type { Role } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
 import { SUPPORT_DASHBOARD_PATHS, WEB_ROLES, type RoleList } from "@/lib/auth/roles";
+import { CALL_ROLES } from "@/lib/dash/calls";
 import { FLAGGED_MEMO_ROLES } from "@/lib/dash/flagged-memos";
 import { REPORT_ROLES, WEB_REPORTS } from "@/lib/reports/catalog";
 import { canSee, moduleOfPage, type ModuleGrants } from "@/lib/admin/modules";
@@ -33,6 +34,7 @@ export const DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "sync-health", labelKey: "menu.sync_health", href: "/sync-health", roles: rolesFor("/sync-health"), group: "main" },
   { id: "exceptions", labelKey: "menu.exceptions", href: "/exceptions", roles: rolesFor("/exceptions"), group: "main" },
   { id: "flagged-memos", labelKey: "menu.flagged_memos", href: "/flagged-memos", roles: FLAGGED_MEMO_ROLES, group: "main" },
+  { id: "calls", labelKey: "menu.calls", href: "/calls", roles: CALL_ROLES, group: "main" },
   { id: "targets", labelKey: "menu.targets", href: "/targets", roles: NOT_SUPPORT.filter((r) => r !== "BRAND"), group: "main" },
   { id: "kpi", labelKey: "menu.kpi", href: "/kpi", roles: NOT_SUPPORT, group: "main" },
   { id: "promotions", labelKey: "menu.promotions", href: "/promotions", roles: NOT_SUPPORT, group: "main" },

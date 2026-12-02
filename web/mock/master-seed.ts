@@ -102,6 +102,8 @@ export function seedTables(): Record<string, Row[]> {
       { request_uuid: "22222222-2222-4222-8222-222222222222", request_type: "new", status: "verified", outlet_id: null, outlet_name: "Verified Fresh Store", route_id: 1, cluster_id: 2, requested_by_user_id: 1001, verified_by_user_id: 1003, requested_at: "2026-10-04T04:00:00.000Z", rejection_reason: null, proposed: { name: "Verified Fresh Store", owner_name: "Sumon Das", cluster_id: 2 }, photos: [], events: [], version: 1 },
       { request_uuid: "33333333-3333-4333-8333-333333333333", request_type: "close", status: "verified", outlet_id: 2, outlet_name: "Gulshan Corner Shop", route_id: 1, cluster_id: 2, requested_by_user_id: 1001, verified_by_user_id: 1003, requested_at: "2026-10-04T05:00:00.000Z", rejection_reason: null, proposed: { close_reason_code: "permanent" }, photos: [], events: [], version: 1 },
       { request_uuid: "44444444-4444-4444-8444-444444444444", request_type: "info", status: "pending", outlet_id: 1, outlet_name: "Banani Store", route_id: 1, cluster_id: 1, requested_by_user_id: 1002, requested_at: "2026-10-05T06:00:00.000Z", rejection_reason: null, proposed: { owner_name: "Md. Rahim Uddin" }, photos: [], events: [], version: 1 },
+      // contract 1.40.0: a location request an SR's first good capture made while the outlet had no base point; the server flag says the point is provisional and awaits AMO verification
+      { request_uuid: "55555555-5555-4555-8555-555555555555", request_type: "location", status: "pending", outlet_id: 3, outlet_name: "Mirpur Tea Stall", route_id: 1, cluster_id: 1, requested_by_user_id: 1002, requested_at: "2026-10-05T07:00:00.000Z", rejection_reason: null, proposed: { lat: 23.8069, lng: 90.3687 }, photos: [], events: [], flags: ["provisional_base"], version: 1 },
     ] as unknown as Row[],
     clusters: [
       row(1, { zone_id: 14, name: "Banani Market", cluster_type: "Bazar Hub" }),
@@ -203,7 +205,7 @@ export function tableDefs(h: Holder): TableDef[] {
       create: { allowed: [], required: [], reason: false },
       patch: { allowed: [] },
       auditEntity: "outlet_request",
-      filters: { request_type: (r, v) => r.request_type === v, status: (r, v) => r.status === v },
+      filters: { request_type: (r, v) => r.request_type === v, status: (r, v) => r.status === v, flag: (r, v) => Array.isArray(r.flags) && r.flags.includes(v) },
       nextId,
       actions: [
         {
