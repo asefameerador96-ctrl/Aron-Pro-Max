@@ -51,6 +51,22 @@ data class PromoSlabStep(
     fun contains(qtyBase: Long): Boolean = qtyBase >= fromQtyBase && (toQtyBase == null || qtyBase <= toQtyBase)
 }
 
+/** The most items one combo may list (D-PROMO-COMBO-01). */
+const val MAX_COMBO_ITEMS: Int = 10
+
+/** The most sets a per-set combo may be bounded at (D-PROMO-COMBO-01). */
+const val MAX_SETS_LIMIT: Int = 1_000
+
+/**
+ * One item of a COMBO offer (D-PROMO-COMBO-01): [qtyBase] base units of [skuId] that must be bought in the SAME memo, together with the other items, for one complete set.
+ */
+data class ComboItem(val skuId: Long, val qtyBase: Long) {
+    init {
+        require(skuId >= 1) { "a combo item names a SKU" }
+        require(qtyBase in 1..Promotions.MAX_FREE_QTY_BASE) { "a combo item quantity is 1..10,000,000 base units" }
+    }
+}
+
 /** One published offer VERSION (immutable once active); [offerVersionId] is what a memo records in `offer_version_ids`. */
 data class PromoOffer(
     val offerId: Long,
@@ -83,17 +99,34 @@ data class PromoOffer(
      * the percent first, then the per-unit amount on what is left. Every offer made before is `exclusive` (false), so nothing changes for it. Free goods and memo-level offers never stack.
      */
     val stackable: Boolean = false,
+    /**
+     * COMBO (D-PROMO-COMBO-01): a memo-level offer (level `memo`) whose condition is this list of SKUs with quantities that must ALL be bought together in one memo (2 to [MAX_COMBO_ITEMS] items, one per SKU).
+     * Empty (the default, every offer made before 1.38.0) = not a combo. A combo has no threshold, no value threshold, no qualifying products and no tiers; its benefit is [discountBp] (percent of the
+     * combo units' payable value), [discountMtkPerUnit] (the whole amount off PER SET) or free goods ([rewardSkuId] x [rewardQtyBase] per set, valued at the reward SKU's list price).
+     */
+    val combo: List<ComboItem> = emptyList(),
+    /** Combo only: false (the default) = the benefit applies ONCE to a complete set; true = once per complete set, sets = floor of the smallest bought/needed ratio, at most [maxSets]. */
+    val perSet: Boolean = false,
+    /** Combo with [perSet] only: the most sets one memo can earn (1 to [MAX_SETS_LIMIT]); null otherwise. */
+    val maxSets: Int? = null,
 ) {
     init {
         require(validTo >= validFrom) { "validTo must be >= validFrom" }
         require(thresholdQtyBase == null || thresholdQtyBase >= 1) { "thresholdQtyBase must be >= 1" }
         require(!crossSku || (type == PromoType.FREE_QTY && rewardSkuId != null)) { "crossSku needs a free_qty offer with a reward SKU" }
+        require(combo.isNotEmpty() || (!perSet && maxSets == null)) { "perSet and maxSets are for a combo" }
+        if (combo.isNotEmpty()) {
+            require(level == PromoLevel.MEMO) { "a combo is a memo-level offer" }
+            require(combo.size in 2..MAX_COMBO_ITEMS && combo.map { it.skuId }.distinct().size == combo.size) { "a combo has 2 to $MAX_COMBO_ITEMS items, one per SKU" }
+            require(thresholdQtyBase == null && memoMinValueMtk == null && qualifying.isEmpty() && slabs.isEmpty() && !crossSku) { "a combo has no threshold, no value threshold, no qualifying products, no tiers and no cross_sku flag" }
+            require(perSet == (maxSets != null) && (maxSets == null || maxSets in 1..MAX_SETS_LIMIT)) { "a per-set combo needs maxSets 1..$MAX_SETS_LIMIT, a once-only combo has none" }
+        }
         require(memoMinValueMtk == null || memoMinValueMtk >= 1) { "memoMinValueMtk must be >= 1" }
         require(level == PromoLevel.MEMO || memoMinValueMtk == null) { "memoMinValueMtk is for a memo-level offer" }
         if (level == PromoLevel.MEMO) {
-            require(type != PromoType.FREE_QTY) { "a memo-level offer is a percent or amount benefit" }
+            require(type != PromoType.FREE_QTY || combo.isNotEmpty()) { "a memo-level offer is a percent or amount benefit (free goods only for a combo)" }
             require(slabs.isEmpty()) { "a memo-level offer has no quantity tiers" }
-            require(thresholdQtyBase != null || memoMinValueMtk != null) { "a memo-level offer needs a quantity or a value threshold" }
+            require(combo.isNotEmpty() || thresholdQtyBase != null || memoMinValueMtk != null) { "a memo-level offer needs a quantity or a value threshold" }
         }
         require(slabs.zipWithNext().all { (a, b) -> a.fromQtyBase < b.fromQtyBase && (a.toQtyBase == null || a.toQtyBase < b.fromQtyBase) }) { "slab steps must ascend strictly and not overlap" }
         when (type) {
@@ -107,7 +140,7 @@ data class PromoOffer(
             }
             PromoType.FREE_QTY -> {
                 require(slabs.all { it.rewardQtyBase != null }) { "free_qty slab steps carry rewardQtyBase" }
-                require(thresholdQtyBase != null && (slabs.isNotEmpty() || (rewardQtyBase ?: 0) >= 1)) { "free_qty needs thresholdQtyBase and rewardQtyBase (or slabs)" }
+                require(if (combo.isNotEmpty()) rewardSkuId != null && (rewardQtyBase ?: 0) >= 1 else thresholdQtyBase != null && (slabs.isNotEmpty() || (rewardQtyBase ?: 0) >= 1)) { "free_qty needs thresholdQtyBase and rewardQtyBase (or slabs); a combo needs a reward SKU and quantity" }
             }
         }
     }
@@ -235,7 +268,7 @@ object Promotions {
             best?.let { out += it }
         }
         // Entire Memo (D-PROMO-MECH-01): at most ONE memo-level offer per memo, after the line offers, on what the qualifying lines still cost
-        memoRow(lines, out, liveAll.filter { it.level == PromoLevel.MEMO })?.let { out += it }
+        memoRow(lines, out, liveAll.filter { it.level == PromoLevel.MEMO }, rewardPrices)?.let { out += it }
         return PromoResult(out)
     }
 
@@ -245,10 +278,10 @@ object Promotions {
      * the PAYABLE amount of those lines, their gross less the line offers already applied to them (a percent once, half up; an amount is capped at the payable), so the memo is never discounted
      * below zero. The largest value wins, a tie goes to the lowest offer id, then version id. An arithmetic overflow gives that offer nothing.
      */
-    private fun memoRow(lines: List<PromoLine>, applied: List<PromoApplied>, offers: List<PromoOffer>): PromoApplied? {
+    private fun memoRow(lines: List<PromoLine>, applied: List<PromoApplied>, offers: List<PromoOffer>, rewardPrices: Map<Long, PromoPrice>): PromoApplied? {
         var best: PromoApplied? = null
         for (o in offers) {
-            val c = runCatching { memoCandidate(lines, applied, o) }.getOrNull() ?: continue
+            val c = runCatching { if (o.combo.isNotEmpty()) comboCandidate(lines, applied, o, rewardPrices) else memoCandidate(lines, applied, o) }.getOrNull() ?: continue
             val b = best
             if (b == null || c.valueMtk > b.valueMtk || (c.valueMtk == b.valueMtk && (c.offerId < b.offerId || (c.offerId == b.offerId && c.offerVersionId < b.offerVersionId)))) best = c
         }
@@ -270,6 +303,55 @@ object Promotions {
             PromoType.FREE_QTY -> return null
         }
         return if (value < 1L) null else PromoApplied(-1, o.offerId, o.offerVersionId, DiscountKind.OFFER, 0L, qty, value, qty)
+    }
+
+    /**
+     * COMBO (D-PROMO-COMBO-01): the row [o] gives on a memo, or null. Every item of [PromoOffer.combo] must be bought in full: the SALE lines of the item's SKU (a free line never counts) give the bought
+     * quantity, and the complete sets are the floor of the smallest bought / needed ratio. Fewer than one set gives nothing (a partial set earns nothing). Sets applied: ONE by default, or all complete
+     * sets up to [PromoOffer.maxSets] when [PromoOffer.perSet]. The benefit is taken after the line offers, on what the combo's units still cost:
+     *  - the combo units of an item (sets x its quantity) are valued at the item's PAYABLE (its lines' gross less the line OFFER rows already applied to them), pro rata `divHalfUp(payable x units, bought)`;
+     *  - percent: once, half up, of the sum of those values, never above it; amount: `min(discountMtkPerUnit x sets, that sum)` (`discountMtkPerUnit` is the whole amount off PER SET);
+     *  - free goods: `sets x rewardQtyBase` units of the reward SKU at its list price from [rewardPrices] (no price: nothing; beyond [MAX_FREE_QTY_BASE]: nothing; a price of 0 still gives the units).
+     * The row of a percent or amount is memo-level (no line, no SKU), quantity = the combo units. The row of free goods sits on the first line of the combo, names the reward SKU and carries its price, like cross-SKU
+     * free goods. A value below 1 (percent or amount) gives nothing.
+     */
+    private fun comboCandidate(lines: List<PromoLine>, applied: List<PromoApplied>, o: PromoOffer, rewardPrices: Map<Long, PromoPrice>): PromoApplied? {
+        val perItem = o.combo.map { item -> item to lines.indices.filter { i -> val l = lines[i]; !l.free && l.qtyBase >= 1 && l.skuId == item.skuId } }
+        var complete = Long.MAX_VALUE
+        val bought = ArrayList<Long>()
+        for ((item, idx) in perItem) {
+            if (idx.isEmpty()) return null
+            val q = idx.fold(0L) { a, i -> checkedAdd(a, lines[i].qtyBase) }
+            bought += q
+            complete = minOf(complete, q / item.qtyBase)
+        }
+        if (complete < 1L) return null
+        val sets = if (o.perSet) minOf(complete, o.maxSets!!.toLong()) else 1L
+        var units = 0L
+        for ((item, _) in perItem) units = checkedAdd(units, checkedMul(sets, item.qtyBase))
+        if (o.type == PromoType.FREE_QTY) {
+            val reward = o.rewardQtyBase ?: return null
+            val rsku = o.rewardSkuId ?: return null
+            val price = rewardPrices[rsku] ?: return null
+            if (reward > MAX_FREE_QTY_BASE / sets) return null
+            val free = sets * reward
+            val first = perItem.minOf { it.second.min() }
+            return PromoApplied(first, o.offerId, o.offerVersionId, DiscountKind.FREE_GOODS, rsku, free, Money.lineGrossMtk(free, price.unitPriceMtk, price.pricePerQty), units, price.unitPriceMtk, price.pricePerQty)
+        }
+        var base = 0L
+        perItem.forEachIndexed { n, (item, idx) ->
+            val gross = idx.fold(0L) { a, i -> checkedAdd(a, lines[i].grossMtk) }
+            val taken = applied.filter { it.kind == DiscountKind.OFFER && it.lineIndex in idx }.fold(0L) { a, p -> checkedAdd(a, p.valueMtk) }
+            val payable = maxOf(0L, gross - taken)
+            val mine = checkedMul(sets, item.qtyBase)
+            base = checkedAdd(base, if (mine == bought[n]) payable else Money.divHalfUp(checkedMul(payable, mine), bought[n]))
+        }
+        val value = when (o.type) {
+            PromoType.PCT_DISCOUNT -> minOf(pctOf(base, o.discountBp ?: return null), base)
+            PromoType.AMOUNT_PER_UNIT -> minOf(checkedMul(o.discountMtkPerUnit ?: return null, sets), base)
+            PromoType.FREE_QTY -> return null
+        }
+        return if (value < 1L) null else PromoApplied(-1, o.offerId, o.offerVersionId, DiscountKind.OFFER, 0L, units, value, units)
     }
 
     /** The ONE tier of [o] that a line of [qtyBase] falls in (null = below the first tier, in a gap of a legacy list, or past a closed last tier). Validated tiers never overlap, so at most one matches; of legacy steps the highest reached wins. */

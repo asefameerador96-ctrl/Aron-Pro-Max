@@ -1,0 +1,16 @@
+OfferComboItem:
+  type: object
+  description: 'Contract 1.38.0, D-PROMO-COMBO-01: one item of a combo offer, qty_base base units of the SKU that
+    must be bought together with the other items in one memo.'
+  required:
+  - sku_id
+  - qty_base
+  additionalProperties: false
+  properties:
+    sku_id:
+      $ref: '#/components/schemas/Id'
+    qty_base:
+      type: integer
+      minimum: 1
+      maximum: 100000000
+      description: Quantity in base units (a whole number of packs of the SKU).

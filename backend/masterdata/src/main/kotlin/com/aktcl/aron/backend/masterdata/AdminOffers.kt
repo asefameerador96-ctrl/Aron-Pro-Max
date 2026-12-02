@@ -16,6 +16,8 @@ import com.aktcl.aron.backend.platform.wire
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
+import com.aktcl.aron.rules.MAX_COMBO_ITEMS
+import com.aktcl.aron.rules.MAX_SETS_LIMIT
 import com.aktcl.aron.rules.PromoTiers
 import com.aktcl.aron.rules.PromoType
 import com.aktcl.aron.rules.TierDraft
@@ -61,6 +63,10 @@ data class OfferScopeOut(val node_type: String, val node_id: Long)
 @Serializable
 data class OfferTierOut(val from_qty_base: Long, val to_qty_base: Long? = null, val discount_bp: Int? = null, val discount_mtk_per_unit: Long? = null, val reward_qty_base: Int? = null)
 
+/** One item of a combo (contract 1.38.0, D-PROMO-COMBO-01): [qty_base] base units of [sku_id] that must be bought together with the other items. */
+@Serializable
+data class OfferComboOut(val sku_id: Long, val qty_base: Long)
+
 @Serializable
 data class OfferSkuUnitOut(val sku_id: Long, val base_unit: String, val pack_factor: Int, val field_unit: String)
 
@@ -79,6 +85,12 @@ data class OfferOut(
     val cross_sku: Boolean = false,
     /** Contract 1.36.0: memo-level (Entire Memo) offers: the qualifying memo value in milli-taka that triggers the offer; null when none. Always sent. */
     val min_memo_value_mtk: Long? = null,
+    /** Contract 1.38.0 (D-PROMO-COMBO-01): the combo items (a memo-level offer needing all of them in one memo), ordered by SKU; empty for any other offer. Always sent. */
+    val combo: List<OfferComboOut> = emptyList(),
+    /** Contract 1.38.0: combo only, true = the benefit applies once per complete set (at most max_sets), false = once. Always sent. */
+    val per_set: Boolean = false,
+    /** Contract 1.38.0: combo with per_set only, 1 to 1000; null otherwise. Always sent. */
+    val max_sets: Int? = null,
 )
 
 @Serializable
@@ -96,6 +108,10 @@ data class OfferVersionOut(
     val cross_sku: Boolean = false,
     /** Contract 1.36.0: memo-level (Entire Memo) offers: the qualifying memo value in milli-taka that triggers the offer; null when none. Always sent. */
     val min_memo_value_mtk: Long? = null,
+    /** Contract 1.38.0 (D-PROMO-COMBO-01): see [OfferOut.combo]. Always sent. */
+    val combo: List<OfferComboOut> = emptyList(),
+    val per_set: Boolean = false,
+    val max_sets: Int? = null,
 )
 
 @Serializable
@@ -180,7 +196,8 @@ private fun visSql(vis: Vis, v: String): VisSql? = when (vis) {
     Vis.All -> null
     Vis.Nobody -> VisSql("FALSE", emptyMap())
     is Vis.Brands -> VisSql(
-        "(NOT EXISTS (SELECT 1 FROM app.offer_version_product x WHERE x.offer_version_id = $v.id) OR EXISTS (SELECT 1 FROM app.offer_version_product x WHERE x.offer_version_id = $v.id AND (" +
+        "((NOT EXISTS (SELECT 1 FROM app.offer_version_product x WHERE x.offer_version_id = $v.id) AND ($v.rule -> 'combo' IS NULL OR EXISTS (SELECT 1 FROM jsonb_array_elements($v.rule -> 'combo') cb " +
+            "JOIN app.sku cs ON cs.id = (cb ->> 'sku_id')::bigint JOIN app.product_node cn ON cn.id = cs.variant_id WHERE cn.parent_id IN (<vb>)))) OR EXISTS (SELECT 1 FROM app.offer_version_product x WHERE x.offer_version_id = $v.id AND (" +
             "(x.product_level = 'brand' AND x.product_id IN (<vb>)) " +
             "OR (x.product_level = 'variant' AND EXISTS (SELECT 1 FROM app.product_node n WHERE n.id = x.product_id AND n.parent_id IN (<vb>))) " +
             "OR (x.product_level = 'sku' AND EXISTS (SELECT 1 FROM app.sku s JOIN app.product_node n ON n.id = s.variant_id WHERE s.id = x.product_id AND n.parent_id IN (<vb>))) " +
@@ -214,6 +231,7 @@ private class Row(
     val vid: Long, val no: Int, val type: String, val level: String, val titleEn: String, val titleBn: String?, val from: LocalDate, val to: LocalDate,
     val threshold: Int?, val bp: Int?, val mtk: Long?, val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val reason: String?, val vCreated: OffsetDateTime,
     val tiers: List<OfferTierOut>, val crossSku: Boolean = false, val minMemoValue: Long? = null,
+    val combo: List<OfferComboOut> = emptyList(), val perSet: Boolean = false, val maxSets: Int? = null,
 )
 
 private const val ROW_SELECT = "SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id"
@@ -225,7 +243,20 @@ private fun java.sql.ResultSet.row() = Row(
     getObject("threshold_qty_base") as Int?, getObject("discount_bp") as Int?, getObject("discount_mtk_per_unit") as Long?, getObject("reward_sku_id") as Long?,
     getObject("reward_qty_base") as Int?, getString("stacking"), getString("change_reason"), getObject("v_created_at", OffsetDateTime::class.java),
     tiersOfRule(getString("rule_json")), crossSkuOfRule(getString("rule_json")), minMemoValueOfRule(getString("rule_json")),
+    comboOfRule(getString("rule_json")), perSetOfRule(getString("rule_json")), maxSetsOfRule(getString("rule_json")),
 )
+
+private fun ruleMember(rule: String?, k: String): kotlinx.serialization.json.JsonElement? = (rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject)?.get(k)
+
+/** The combo items of a version's `rule` jsonb (`{"combo":[{"sku_id":..,"qty_base":..}]}`, contract 1.38.0), ordered by SKU; empty when absent. */
+internal fun comboOfRule(rule: String?): List<OfferComboOut> =
+    (ruleMember(rule, "combo") as? JsonArray).orEmpty().map { e -> (e as JsonObject).let { OfferComboOut((it["sku_id"] as JsonPrimitive).content.toLong(), (it["qty_base"] as JsonPrimitive).content.toLong()) } }
+
+/** `per_set` of a version's `rule` jsonb (contract 1.38.0); false when absent. */
+internal fun perSetOfRule(rule: String?): Boolean = (ruleMember(rule, "per_set") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content == "true"
+
+/** `max_sets` of a version's `rule` jsonb (contract 1.38.0); null when absent. */
+internal fun maxSetsOfRule(rule: String?): Int? = (ruleMember(rule, "max_sets") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toInt()
 
 /** `min_memo_value_mtk` of a version's `rule` jsonb (contract 1.36.0); null when absent. */
 internal fun minMemoValueOfRule(rule: String?): Long? =
@@ -243,9 +274,13 @@ internal fun tiersOfRule(rule: String?): List<OfferTierOut> {
 }
 
 /** The `rule` jsonb of a version with [tiers] (`{}` without): fixed member order, so the stored text is the same for the same tiers. */
-internal fun ruleJson(tiers: List<OfferTierOut>, crossSku: Boolean = false, minMemoValue: Long? = null): String =
-    if (tiers.isEmpty() && !crossSku && minMemoValue == null) "{}"
-    else buildJsonObject { if (tiers.isNotEmpty()) put("tiers", tiersJson(tiers)); if (crossSku) put("cross_sku", true); if (minMemoValue != null) put("min_memo_value_mtk", minMemoValue) }.toString()
+internal fun ruleJson(tiers: List<OfferTierOut>, crossSku: Boolean = false, minMemoValue: Long? = null, combo: List<OfferComboOut> = emptyList(), perSet: Boolean = false, maxSets: Int? = null): String =
+    if (tiers.isEmpty() && !crossSku && minMemoValue == null && combo.isEmpty() && !perSet && maxSets == null) "{}"
+    else buildJsonObject {
+        if (tiers.isNotEmpty()) put("tiers", tiersJson(tiers)); if (crossSku) put("cross_sku", true); if (minMemoValue != null) put("min_memo_value_mtk", minMemoValue)
+        if (combo.isNotEmpty()) put("combo", buildJsonArray { combo.forEach { c -> add(buildJsonObject { put("sku_id", c.sku_id); put("qty_base", c.qty_base) }) } })
+        if (perSet) put("per_set", true); if (maxSets != null) put("max_sets", maxSets)
+    }.toString()
 
 internal fun tiersJson(tiers: List<OfferTierOut>): JsonArray = buildJsonArray {
     tiers.forEach { t ->
@@ -265,7 +300,7 @@ private fun extras(h: Handle, rows: List<Row>): Extras {
         .bindList("v", vids).map { rs, _ -> rs.getLong(1) to OfferQualOut(rs.getString(2), rs.getLong(3)) }.list().groupBy({ it.first }, { it.second })
     val scope = h.createQuery("SELECT offer_version_id, node_type, node_id FROM app.offer_version_scope WHERE offer_version_id IN (<v>) ORDER BY offer_version_id, node_type, node_id")
         .bindList("v", vids).map { rs, _ -> rs.getLong(1) to OfferScopeOut(rs.getString(2), rs.getLong(3)) }.list().groupBy({ it.first }, { it.second })
-    val skuIds = (rows.mapNotNull { it.rewardSku } + qual.values.flatten().filter { it.product_level == "sku" }.map { it.product_id }).distinct()
+    val skuIds = (rows.mapNotNull { it.rewardSku } + rows.flatMap { r -> r.combo.map { it.sku_id } } + qual.values.flatten().filter { it.product_level == "sku" }.map { it.product_id }).distinct()
     val units = if (skuIds.isEmpty()) emptyMap() else h.createQuery("SELECT id, base_unit, base_per_pack, category_code FROM app.sku WHERE id IN (<s>)").bindList("s", skuIds)
         .map { rs, _ -> OfferSkuUnitOut(rs.getLong(1), rs.getString(2), rs.getInt(3), fieldUnitOf(rs.getString(4), rs.getString(2))) }.list().associateBy { it.sku_id }
     return Extras(qual, scope, units)
@@ -282,16 +317,17 @@ internal fun fieldUnitOf(categoryCode: String, baseUnit: String): String = when 
 }
 
 private fun unitsOf(r: Row, e: Extras): List<OfferSkuUnitOut> =
-    ((e.qual[r.vid].orEmpty().filter { it.product_level == "sku" }.map { it.product_id }) + listOfNotNull(r.rewardSku)).distinct().sorted().mapNotNull { e.units[it] }
+    ((e.qual[r.vid].orEmpty().filter { it.product_level == "sku" }.map { it.product_id }) + listOfNotNull(r.rewardSku) + r.combo.map { it.sku_id }).distinct().sorted().mapNotNull { e.units[it] }
 
 private fun offerOut(r: Row, e: Extras) = OfferOut(
     r.id, r.code, r.group, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
     e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.status, r.version, r.vid, r.no, r.reason, r.createdAt.toInstant().wire(), r.updatedAt.toInstant().wire(), unitsOf(r, e), r.tiers, cross_sku = r.crossSku, min_memo_value_mtk = r.minMemoValue,
+    combo = r.combo, per_set = r.perSet, max_sets = r.maxSets,
 )
 
 private fun versionOut(r: Row, e: Extras) = OfferVersionOut(
     r.vid, r.id, r.no, r.currentVid == r.vid, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
-    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers, r.crossSku, r.minMemoValue,
+    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers, r.crossSku, r.minMemoValue, r.combo, r.perSet, r.maxSets,
 )
 
 /** One offer shown with [versionId] (null = its current version). */
@@ -379,6 +415,7 @@ private data class Spec(
     val type: String, val level: String, val titleEn: String, val titleBn: String?, val from: LocalDate, val to: LocalDate, val threshold: Int?, val bp: Int?, val mtk: Long?,
     val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val qualifying: List<Pair<String, Long>>, val scope: List<Pair<String, Long>>,
     val tiers: List<OfferTierOut> = emptyList(), val crossSku: Boolean = false, val minMemoValue: Long? = null,
+    val combo: List<OfferComboOut> = emptyList(), val perSet: Boolean = false, val maxSets: Int? = null,
 )
 
 private fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean): Long? {
@@ -430,7 +467,7 @@ private fun requestUuid(o: JsonObject): UUID {
 
 private val RULE_MEMBERS = setOf(
     "offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base",
-    "stacking", "qualifying", "scope", "tiers", "cross_sku", "min_memo_value_mtk",
+    "stacking", "qualifying", "scope", "tiers", "cross_sku", "min_memo_value_mtk", "combo", "per_set", "max_sets",
 )
 
 /** Reads the rule members present in [o] over [base] (null base = a create: the required ones must be present). */
@@ -454,10 +491,30 @@ private fun readSpec(o: JsonObject, base: Spec?): Spec {
     val tiers = if (has("tiers")) readTiers(o) else base?.tiers.orEmpty()
     val crossSku = if (has("cross_sku")) o.bool("cross_sku") else base?.crossSku ?: false
     val minMemoValue = if (has("min_memo_value_mtk")) o.long("min_memo_value_mtk", 1, MAX_MTK_PER_UNIT, nullable = true) else base?.minMemoValue
+    val combo = if (has("combo")) readCombo(o) else base?.combo.orEmpty()
+    val perSet = if (has("per_set")) o.bool("per_set") else base?.perSet ?: false
+    val maxSets = if (has("max_sets")) o.long("max_sets", 1, 1_000_000, nullable = true)?.toInt() else base?.maxSets
     if (create) listOf("offer_type", "level", "title_en", "valid_from", "valid_to", "stacking", "qualifying", "scope").forEach { if (!has(it)) adminBad("body.$it", "required") }
-    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers, crossSku, minMemoValue)
+    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers, crossSku, minMemoValue, combo, perSet, maxSets)
     checkRule(s)
     return s
+}
+
+private val COMBO_MEMBERS = setOf("sku_id", "qty_base")
+
+/** Reads the `combo` member (null or [] = none), ordered by SKU; how many items, duplicates and the meaning are judged in [checkRule]. */
+private fun readCombo(o: JsonObject): List<OfferComboOut> {
+    val v = o["combo"] ?: return emptyList()
+    if (v is JsonNull) return emptyList()
+    if (v !is JsonArray) adminBad("body.combo", "not_an_array")
+    if (v.size > MAX_COMBO_ITEMS) adminBad("body.combo", "combo_too_many")
+    return v.mapIndexed { i, e ->
+        val c = e as? JsonObject ?: adminBad("body.combo[$i]", "not_an_object")
+        atElement("body.combo[$i]") {
+            c.only(COMBO_MEMBERS)
+            OfferComboOut(c.id("sku_id", required = true)!!, c.long("qty_base", 1, MAX_QTY_BASE, nullable = false) ?: adminBad("body.qty_base", "required"))
+        }
+    }.sortedBy { it.sku_id }
 }
 
 private val TIER_MEMBERS = setOf("from_qty_base", "to_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_qty_base")
@@ -521,7 +578,7 @@ private fun checkRule(s: Spec) {
             if (s.rewardSku == null) adminBad("body.reward_sku_id", "required")
             if (s.rewardQty == null && s.tiers.isEmpty()) adminBad("body.reward_qty_base", "required")
             if (s.rewardQty != null && s.tiers.isNotEmpty()) adminBad("body.reward_qty_base", "not_applicable_with_tiers")
-            if (s.threshold == null) adminBad("body.threshold_qty_base", "required")
+            if (s.threshold == null && s.combo.isEmpty()) adminBad("body.threshold_qty_base", "required")
             // S-PROMO1 (S1-R1): never more free than bought; the calculator also caps the free units at the bought quantity
             // (cross-SKU free goods are of another pack: the free units may exceed the bought block, D-PROMO-MECH-01)
             if (!s.crossSku && s.rewardQty != null && s.threshold != null && s.rewardQty > s.threshold) adminBad("body.reward_qty_base", "exceeds_threshold")
@@ -532,16 +589,34 @@ private fun checkRule(s: Spec) {
     if (s.crossSku && s.type != "free_qty") adminBad("body.cross_sku", "not_applicable")
     // Entire Memo (D-PROMO-MECH-01): a memo-level offer is a percent or an amount off the memo once a memo quantity and/or value threshold is met
     if (s.level == "memo") {
-        if (s.type == "free_qty") adminBad("body.offer_type", "not_supported_at_memo_level")
+        if (s.type == "free_qty" && s.combo.isEmpty()) adminBad("body.offer_type", "not_supported_at_memo_level")
         if (s.tiers.isNotEmpty()) adminBad("body.tiers", "not_applicable_at_memo_level")
-        if (s.threshold == null && s.minMemoValue == null) adminBad("body.threshold_qty_base", "required_at_memo_level")
+        if (s.threshold == null && s.minMemoValue == null && s.combo.isEmpty()) adminBad("body.threshold_qty_base", "required_at_memo_level")
     } else if (s.minMemoValue != null) adminBad("body.min_memo_value_mtk", "not_applicable")
+    // Combo (D-PROMO-COMBO-01): a memo-level offer whose condition is a list of SKUs with quantities bought together; no threshold of any kind, no qualifying products
+    if (s.combo.isNotEmpty()) {
+        if (s.level != "memo") adminBad("body.combo", "requires_memo_level")
+        if (s.combo.size < 2) adminBad("body.combo", "combo_too_few")
+        if (s.combo.size > MAX_COMBO_ITEMS) adminBad("body.combo", "combo_too_many")
+        s.combo.map { it.sku_id }.let { ids -> ids.indices.firstOrNull { ids.indexOf(ids[it]) != it }?.let { adminBad("body.combo[$it]", "duplicate") } }
+        if (s.threshold != null) adminBad("body.threshold_qty_base", "not_applicable_with_combo")
+        if (s.minMemoValue != null) adminBad("body.min_memo_value_mtk", "not_applicable_with_combo")
+        if (s.qualifying.isNotEmpty()) adminBad("body.qualifying", "not_applicable_with_combo")
+        if (s.crossSku) adminBad("body.cross_sku", "not_applicable_with_combo")
+        if (s.perSet && s.maxSets == null) adminBad("body.max_sets", "required_with_per_set")
+        if (s.maxSets != null && !s.perSet) adminBad("body.max_sets", "not_applicable_without_per_set")
+        if (s.maxSets != null && s.maxSets !in 1..MAX_SETS_LIMIT) adminBad("body.max_sets", "out_of_range")
+    } else {
+        if (s.perSet) adminBad("body.per_set", "not_applicable")
+        if (s.maxSets != null) adminBad("body.max_sets", "not_applicable")
+    }
     checkTiers(s.type, s.threshold, s.tiers, s.crossSku)
     if (s.scope.any { it.first == "channel" }) adminBad("body.scope", "channel_not_supported")
 }
 
 private fun refsExist(h: Handle, s: Spec) {
     s.rewardSku?.let { id -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", id)) adminBad("body.reward_sku_id", "not_found") }
+    s.combo.forEachIndexed { i, c -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", c.sku_id)) adminBad("body.combo[$i].sku_id", "not_found") }
     s.qualifying.forEachIndexed { i, (level, id) ->
         val ok = if (level == "sku") h.exists("SELECT 1 FROM app.sku WHERE id = :i", id) else h.exists("SELECT 1 FROM app.product_node WHERE id = :i AND level = '$level'", id)
         if (!ok) adminBad("body.qualifying[$i]", "not_found")
@@ -549,6 +624,7 @@ private fun refsExist(h: Handle, s: Spec) {
     // Quantities are entered in whole packs in the field (docs/34 s4.2), so a base quantity must be a multiple of the pack size of the SKU it counts.
     fun pack(id: Long): Int = h.createQuery("SELECT base_per_pack FROM app.sku WHERE id = :i").bind("i", id).mapTo(Int::class.java).one()
     s.rewardSku?.let { id -> s.rewardQty?.let { q -> if (q % pack(id) != 0) adminBad("body.reward_qty_base", "not_a_multiple_of_pack_factor") } }
+    s.combo.forEachIndexed { i, c -> if (c.qty_base % pack(c.sku_id) != 0L) adminBad("body.combo[$i].qty_base", "not_a_multiple_of_pack_factor") }
     s.threshold?.let { t -> s.qualifying.filter { it.first == "sku" }.forEach { (_, id) -> if (t % pack(id) != 0) adminBad("body.threshold_qty_base", "not_a_multiple_of_pack_factor") } }
     // the same whole-pack rule for the tiers: a tier starts (and a free reward counts) in whole packs of the SKUs it concerns
     s.tiers.forEachIndexed { i, t ->
@@ -560,7 +636,7 @@ private fun refsExist(h: Handle, s: Spec) {
         if (!h.exists("SELECT 1 FROM $table WHERE id = :i", id)) adminBad("body.scope[$i]", "not_found")
     }
     // last, so every older check keeps its own pointer: the v1 same-SKU rule for free goods
-    if (s.type == "free_qty" && !s.crossSku) s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
+    if (s.type == "free_qty" && !s.crossSku && s.combo.isEmpty()) s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
 }
 
 /**
@@ -601,7 +677,7 @@ private fun fingerprint(kind: String, offerId: Long?, o: JsonObject): String {
                     k == "change_reason" -> ((v as? JsonPrimitive)?.takeIf { it.isString }?.let { JsonPrimitive(it.content.trim()) } ?: v).toString()
                     // the tiers are an ORDERED list: only the members of each tier are put in order
                     k == "tiers" -> (v as? JsonArray)?.joinToString(";") { e -> (e as? JsonObject)?.entries?.sortedBy { it.key }?.joinToString(",") { "${it.key}:${it.value}" } ?: e.toString() } ?: v.toString()
-                    k == "qualifying" || k == "scope" -> (v as? JsonArray)?.map { e -> (e as? JsonObject)?.entries?.sortedBy { it.key }?.joinToString(",") { "${it.key}:${it.value}" } ?: e.toString() }?.sorted()?.joinToString(";") ?: v.toString()
+                    k == "qualifying" || k == "scope" || k == "combo" -> (v as? JsonArray)?.map { e -> (e as? JsonObject)?.entries?.sortedBy { it.key }?.joinToString(",") { "${it.key}:${it.value}" } ?: e.toString() }?.sorted()?.joinToString(";") ?: v.toString()
                     else -> v.toString()
                 },
             )
@@ -619,12 +695,15 @@ private fun specJson(s: Spec): JsonObject = buildJsonObject {
     put("tiers", tiersJson(s.tiers))
     put("cross_sku", s.crossSku)
     put("min_memo_value_mtk", s.minMemoValue)
+    put("combo", buildJsonArray { s.combo.forEach { c -> add(buildJsonObject { put("sku_id", c.sku_id); put("qty_base", c.qty_base) }) } })
+    put("per_set", s.perSet)
+    put("max_sets", s.maxSets)
 }
 
 private fun specOf(o: OfferOut) = Spec(
     o.offer_type, o.level, o.title_en, o.title_bn, LocalDate.parse(o.valid_from), LocalDate.parse(o.valid_to), o.threshold_qty_base, o.discount_bp, o.discount_mtk_per_unit,
     o.reward_sku_id, o.reward_qty_base, o.stacking, o.qualifying.map { it.product_level to it.product_id }.sortedWith(compareBy({ it.first }, { it.second })),
-    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku, o.min_memo_value_mtk,
+    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku, o.min_memo_value_mtk, o.combo, o.per_set, o.max_sets,
 )
 
 private fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: String, uuid: UUID, fp: String, actor: AronPrincipal, resultRow: Int): Long {
@@ -633,7 +712,7 @@ private fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: St
             "reward_sku_id, reward_qty_base, stacking, change_reason, created_by, request_uuid, request_fingerprint, result_row_version, rule) VALUES (:o, :n, :t, :l, :te, :tb, :vf, :vt, :th, :bp, :mtk, :rs, :rq, :st, :why, :by, :u, :fp, :rr, CAST(:rule AS jsonb)) RETURNING id",
     ).bind("o", offerId).bind("n", no).bind("t", s.type).bind("l", s.level).bind("te", s.titleEn).bindAny("tb", s.titleBn).bind("vf", s.from).bind("vt", s.to)
         .bindAny("th", s.threshold).bindAny("bp", s.bp).bindAny("mtk", s.mtk).bindAny("rs", s.rewardSku).bindAny("rq", s.rewardQty).bind("st", s.stacking)
-        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", ruleJson(s.tiers, s.crossSku, s.minMemoValue)).mapTo(Long::class.java).one()
+        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", ruleJson(s.tiers, s.crossSku, s.minMemoValue, s.combo, s.perSet, s.maxSets)).mapTo(Long::class.java).one()
     s.qualifying.forEach { (level, id) -> h.createUpdate("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES (:v, :l, :i)").bind("v", vid).bind("l", level).bind("i", id).execute() }
     s.scope.forEach { (type, id) -> h.createUpdate("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES (:v, :t, :i)").bind("v", vid).bind("t", type).bind("i", id).execute() }
     return vid

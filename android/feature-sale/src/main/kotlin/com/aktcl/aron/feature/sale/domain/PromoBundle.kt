@@ -1,5 +1,6 @@
 package com.aktcl.aron.feature.sale.domain
 
+import com.aktcl.aron.rules.ComboItem
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.PromoSlabStep
@@ -52,6 +53,9 @@ object PromoBundle {
             thresholdQtyBase = o.long("threshold_qty_base"), discountBp = o.long("discount_bp")?.toInt(), discountMtkPerUnit = o.long("discount_mtk_per_unit"),
             rewardSkuId = o.long("reward_sku_id"), rewardQtyBase = o.long("reward_qty_base"), qualifying = qualifying, scope = scope, slabs = tiers,
             crossSku = o.str("cross_sku") == "true", stackable = o.str("stacking") == "stackable", level = level, memoMinValueMtk = o.long("min_memo_value_mtk"),
+            // Combo (contract 1.38.0, D-PROMO-COMBO-01): a list the shared rules refuse (one item, a repeated SKU, a threshold beside it) makes the constructor throw, so the offer is skipped, never priced on a guess
+            combo = (o["combo"] as? JsonArray).orEmpty().map { c -> val x = obj(c) ?: return null; ComboItem(x.long("sku_id") ?: return null, x.long("qty_base") ?: return null) },
+            perSet = o.str("per_set") == "true", maxSets = o.long("max_sets")?.toInt(),
         )
     }
 

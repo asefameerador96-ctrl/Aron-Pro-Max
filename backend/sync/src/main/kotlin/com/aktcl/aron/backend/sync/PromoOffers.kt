@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.sync
 
+import com.aktcl.aron.rules.ComboItem
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLevel
 import com.aktcl.aron.rules.PromoOffer
@@ -76,8 +77,24 @@ object PromoOffers {
     ): PromoOffer? {
         val t = PromoType.entries.firstOrNull { it.wire == typeWire } ?: return null
         return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule), crossSkuFromRule(rule),
-            PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, memoMinFromRule(rule), stacking == "stackable")
+            PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, memoMinFromRule(rule), stacking == "stackable",
+            comboFromRule(rule), perSetFromRule(rule), maxSetsFromRule(rule))
     }
+
+    private fun ruleObject(rule: String?): JsonObject? = rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject
+
+    /** The combo items of a version's `rule` jsonb (`{"combo":[{"sku_id":1,"qty_base":20},...]}`, contract 1.38.0, D-PROMO-COMBO-01); empty when absent. A malformed item throws, so [build] marks that version invalid. */
+    fun comboFromRule(rule: String?): List<ComboItem> =
+        (ruleObject(rule)?.get("combo") as? JsonArray).orEmpty().map { e ->
+            val o = e as JsonObject
+            ComboItem((o["sku_id"] as JsonPrimitive).content.toLong(), (o["qty_base"] as JsonPrimitive).content.toLong())
+        }
+
+    /** `per_set` of a version's `rule` jsonb (combo, contract 1.38.0); false when absent. */
+    fun perSetFromRule(rule: String?): Boolean = (ruleObject(rule)?.get("per_set") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content == "true"
+
+    /** `max_sets` of a version's `rule` jsonb (combo with per_set, contract 1.38.0); null when absent. */
+    fun maxSetsFromRule(rule: String?): Int? = (ruleObject(rule)?.get("max_sets") as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toInt()
 
     /** `cross_sku` of a version's `rule` jsonb (`{"cross_sku":true}`, contract 1.36.0, D-PROMO-MECH-01); false when absent. */
     fun crossSkuFromRule(rule: String?): Boolean =
@@ -171,6 +188,9 @@ object PromoOffers {
             put("tiers", JsonArray(o.slabs.map { tierJson(it) }))
             put("cross_sku", o.crossSku)
             put("min_memo_value_mtk", o.memoMinValueMtk?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("combo", JsonArray(o.combo.map { buildJsonObject { put("sku_id", it.skuId); put("qty_base", it.qtyBase) } }))
+            put("per_set", o.perSet)
+            put("max_sets", o.maxSets?.let { JsonPrimitive(it) } ?: JsonNull)
             put("stacking", r.stacking); put("status", r.status); put("version", r.rowVersion)
             put("offer_version_id", o.offerVersionId); put("version_no", r.versionNo)
         }

@@ -123,4 +123,48 @@ class PromoRecheckProblemTest {
         assertNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80), listOf(line(40)), listOf(disc("offer", 40, p, 80))))
         assertNotNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80, 90), listOf(line(40)), both))
     }
+
+    // ---- combo (D-PROMO-COMBO-01): sku 1 x 20 (12,500 a stick) and sku 2 x 10 (priced 4,000 a stick) bought together, 10 percent off the combo units
+    private val combo = PromoOffer(31, 310, PromoType.PCT_DISCOUNT, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), discountBp = 1000, level = com.aktcl.aron.rules.PromoLevel.MEMO,
+        combo = listOf(com.aktcl.aron.rules.ComboItem(1, 20), com.aktcl.aron.rules.ComboItem(2, 10)))
+    private fun comboLines(q1: Long, q2: Long) = listOf(line(q1), line(q2, p = 4_000, sku = 2))
+    private val comboValue = Money.divHalfUp((20 * price + 10 * 4_000L) * 1000, 10_000)
+    private fun memoDisc(qty: Long, v: Long) = PDisc("offer", null, qty, v, 310)
+
+    @Test fun aClaimedComboRowHoldsAndAWrongOneIsMismatched() {
+        assertNull(run(listOf(combo), listOf(310), comboLines(20, 10), listOf(memoDisc(30, comboValue))))
+        assertNotNull(run(listOf(combo), listOf(310), comboLines(20, 10), listOf(memoDisc(30, comboValue + 1))), "a different value")
+        assertNotNull(run(listOf(combo), listOf(310), comboLines(20, 10), listOf(memoDisc(20, comboValue))), "a different quantity")
+        // a combo claimed on a PARTIAL set (a tampered phone): the server recomputes nothing, so the claim does not hold
+        assertNotNull(run(listOf(combo), listOf(310), comboLines(20, 9), listOf(memoDisc(30, comboValue))))
+        assertNotNull(run(listOf(combo), listOf(310), listOf(line(20)), listOf(memoDisc(30, comboValue))))
+    }
+
+    @Test fun aMemoOfAnOlderPhoneThatClaimsNoComboIsNotInventedOneAndTheCounterJudgesIt() {
+        // the older phone skipped the combo offer (a memo-level offer with no threshold): nothing claimed, nothing recomputed against it (accepted, counted by promo_not_applied elsewhere)
+        assertNull(run(listOf(), listOf(), comboLines(20, 10), emptyList()))
+        // a memo that claims the combo's version but states no row is a claim that does not hold
+        assertNotNull(run(listOf(combo), listOf(310), comboLines(20, 10), emptyList()))
+    }
+
+    @Test fun aComboPricedAsAnEntireMemoOfferIsMismatched() {
+        // a phone that read the combo as a percent off the whole memo (here with a third line of another SKU) states a row the combo rule does not recompute
+        val extra = listOf(line(20), line(10, p = 4_000, sku = 2), line(5, p = 1_000, sku = 3))
+        val wrong = Money.divHalfUp((20 * price + 10 * 4_000L + 5 * 1_000L) * 1000, 10_000)
+        assertNotNull(run(listOf(combo), listOf(310), extra, listOf(memoDisc(35, wrong))))
+        assertNull(run(listOf(combo), listOf(310), extra, listOf(memoDisc(30, comboValue))))
+    }
+
+    @Test fun comboFreeGoodsNeedTheirFreeLineOfTheRewardSkuAtItsListPrice() {
+        val freeCombo = PromoOffer(33, 330, PromoType.FREE_QTY, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), rewardSkuId = 9, rewardQtyBase = 3, level = com.aktcl.aron.rules.PromoLevel.MEMO,
+            combo = combo.combo)
+        val prices = mapOf(9L to PromoPrice(500, 1))
+        val d = listOf(PDisc("free_goods", 9, 3, 1_500, 330))
+        val ok = comboLines(20, 10) + PLine(9, 3, 1_500, 500, 1, "promo_free")
+        assertNull(PromoRecheck.problem(listOf(freeCombo), listOf(330), ok, d, day, emptySet(), refs, prices))
+        // no free line, or one of another price, or no list price for the reward SKU: refused
+        assertNotNull(PromoRecheck.problem(listOf(freeCombo), listOf(330), comboLines(20, 10), d, day, emptySet(), refs, prices))
+        assertNotNull(PromoRecheck.problem(listOf(freeCombo), listOf(330), comboLines(20, 10) + PLine(9, 3, 1_500, 600, 1, "promo_free"), d, day, emptySet(), refs, prices))
+        assertNotNull(PromoRecheck.problem(listOf(freeCombo), listOf(330), ok, d, day, emptySet(), refs, emptyMap()))
+    }
 }

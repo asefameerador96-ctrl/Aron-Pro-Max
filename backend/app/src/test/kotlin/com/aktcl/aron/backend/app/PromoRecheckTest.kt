@@ -84,11 +84,11 @@ class PromoRecheckTest {
      */
     private fun offer(
         h: org.jdbi.v3.core.Handle, code: String, type: String, cols: String, vals: String, status: String, x: String?, y: String?, from: String, to: String,
-        level: String = "line", activatedAt: String = "2026-12-01T00:00:00Z", endedAt: String = "2026-12-02T00:00:00Z",
+        level: String = "line", activatedAt: String = "2026-12-01T00:00:00Z", endedAt: String = "2026-12-02T00:00:00Z", qualify: Boolean = true,
     ): Long {
         val offerId = h.createQuery("INSERT INTO app.offer (code, group_code, status) VALUES ('$code', 'TEST', '$status') RETURNING id").mapTo(Long::class.java).one()
         val vid = version(h, offerId, 1, type, cols, vals, from, to, level)
-        h.execute("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES ($vid, 'sku', ${sku[0]})")
+        if (qualify) h.execute("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES ($vid, 'sku', ${sku[0]})")
         h.execute("UPDATE app.offer SET current_version_id = $vid WHERE id = $offerId")
         if (status != "draft") {
             val actor = h.createQuery("SELECT id FROM app.app_user WHERE username = 'aron.system'").mapTo(Long::class.java).one()
@@ -133,13 +133,16 @@ class PromoRecheckTest {
     private fun sale(qty: Long, discounts: List<D>, claimed: List<Long>, freeQty: Long = 0, priceListDate: String = day, freePrice: Long? = null,
                      committedAt: String? = null, envRoute: Long = routeId, supersedes: String? = null, memoUuid: String = uuid(),
                      /** Cross-SKU free goods (D-PROMO-MECH-01): the reward SKU as (id, price, per_base_qty); the free line is of this SKU, priced at [freePrice] or its own list price. */
-                     reward: List<Long>? = null): List<JsonObject> {
+                     reward: List<Long>? = null,
+                     /** A second SALE line (D-PROMO-COMBO-01): (sku, price, per_base_qty, qty). */
+                     second: List<Long>? = null): List<JsonObject> {
         val visit = uuid(); val memo = memoUuid; val memoNo = "sr1001-270103-${seq.incrementAndGet()}"
         val freeGross = if (freeQty > 0) Money.lineGrossMtk(freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(2) ?: sku[2]) else 0L
-        val gross = gross(qty) + freeGross
+        val secondGross = second?.let { Money.lineGrossMtk(it[3], it[1], it[2]) } ?: 0L
+        val gross = gross(qty) + freeGross + secondGross
         val offer = discounts.sumOf { it.value }
         val raw = gross - offer; val net = Money.roundToPaisaHalfUp(raw)
-        val nLines = 1 + (if (freeQty > 0) 1 else 0)
+        val nLines = 1 + (if (second != null) 1 else 0) + (if (freeQty > 0) 1 else 0)
         val memoPayload = json(
             """{"visit_client_uuid":"$visit","outlet_id":$outletId,"memo_no":"$memoNo","memo_kind":"sale","committed_at":"${committedAt ?: Instant.parse("${day}T00:00:00Z").plusSeconds(60L * minute.incrementAndGet()).toString()}",
                "price_list_date":"$priceListDate","price_type":"outlet","gross_mtk":$gross,"offer_discount_mtk":$offer,"drp_discount_mtk":0,"qc_deduction_mtk":0,
@@ -155,7 +158,8 @@ class PromoRecheckTest {
                "price_type":"outlet","price_valid_from":"2026-01-01","base_price_mtk":$price,"price_per_qty":$per,"gross_mtk":${Money.lineGrossMtk(q, price, per)}}""",
         )
         val recs = mutableListOf(envelope("visit", visit, visit, 0, visitPayload, envRoute), envelope("memo", memo, visit, 1, memoPayload, envRoute), envelope("memo_line", uuid(), visit, 2, line(1, "sale", qty), envRoute))
-        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(0) ?: sku[0], reward?.get(2) ?: sku[2]), envRoute)
+        if (second != null) recs += envelope("memo_line", uuid(), visit, 2, line(2, "sale", second[3], second[1], second[0], second[2]), envRoute)
+        if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(if (second != null) 3 else 2, "promo_free", freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(0) ?: sku[0], reward?.get(2) ?: sku[2]), envRoute)
         discounts.forEach { d ->
             recs += envelope("memo_discount", uuid(), visit, 2, buildJsonObject {
                 put("memo_client_uuid", memo); put("kind", d.kind); if (!d.memoLevel) put("sku_id", d.sku ?: sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
@@ -322,6 +326,68 @@ class PromoRecheckTest {
         assertEquals(both.map { "accepted" }, both.map { rb.ack(it) }, rb.acks.toString())
         val onGross = sale(40, listOf(D("offer", 40, lineV, pctVersion), D("offer", 40, v, memoVersion, memoLevel = true)), listOf(pctVersion, memoVersion))
         assertEquals("quarantined arithmetic_mismatch", send(onGross).ack(onGross[1]), "the memo offer is not taken on the gross the line offer already reduced")
+    }
+
+    /**
+     * D-PROMO-COMBO-01 (Combo, money T1): a memo-level offer needing a list of SKUs bought together. The server reads it from the rule jsonb, serves it to the phone, recomputes a claimed row from the
+     * memo's two sale lines, quarantines a claim on a partial set or with a wrong value, accepts a memo that claims nothing (an older phone that skipped the offer) untouched and counts it
+     * `promo_not_applied`, and judges combo free goods by the reward SKU's free line at its list price.
+     */
+    @Test
+    fun aComboClaimIsRecomputedAndAPartialSetOrAWrongValueIsQuarantined() {
+        val other = fresh.db.jdbi.withHandle<List<Long>, Exception> { h ->
+            h.createQuery(
+                "SELECT s.id, p.amount_mtk, p.per_base_qty FROM app.sku s JOIN app.sku_price p ON p.sku_id = s.id AND p.price_type = 'outlet' " +
+                    "WHERE s.id <> ${sku[0]} AND p.amount_mtk > 0 AND p.valid_from <= DATE '$day' AND (p.valid_to IS NULL OR p.valid_to > DATE '$day') ORDER BY s.id LIMIT 1",
+            ).map { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getLong(3)) }.one()
+        }
+        val items = """{"combo":[{"sku_id":${sku[0]},"qty_base":20},{"sku_id":${other[0]},"qty_base":10}]}"""
+        val comboVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            offer(h, "PROMO-COMBO", "pct_discount", "discount_bp, rule, ", "1000, '$items'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31", level = "memo", qualify = false)
+        }
+        val freeVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            offer(h, "PROMO-COMBO-FREE", "free_qty", "reward_sku_id, reward_qty_base, rule, ", "${other[0]}, 3, '$items'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31", level = "memo", qualify = false)
+        }
+        val d = java.time.LocalDate.parse(day)
+        val row = fresh.db.jdbi.withHandle<PromoOffers.Row, Exception> { h -> PromoOffers.byVersionIds(h, listOf(comboVersion)).rows.single() }
+        assertEquals(com.aktcl.aron.rules.PromoLevel.MEMO, row.offer.level)
+        assertEquals(setOf(com.aktcl.aron.rules.ComboItem(sku[0], 20), com.aktcl.aron.rules.ComboItem(other[0], 10)), row.offer.combo.toSet())
+        assertEquals(null, row.offer.thresholdQtyBase)
+        val served = PromoOffers.json(row)
+        assertEquals(2, (served.getValue("combo") as kotlinx.serialization.json.JsonArray).size); assertEquals(JsonPrimitive(false), served.getValue("per_set"))
+        assertEquals(true, fresh.db.jdbi.withHandle<Boolean, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)).any { it.offer.offerVersionId == comboVersion } }, "a combo is served to the phone")
+        // the complete set (20 + 10): 10 percent of what the two lines cost, one memo-level row (no SKU, no line)
+        val set = listOf(other[0], other[1], other[2], 10L)
+        val v = Money.divHalfUp((gross(20) + Money.lineGrossMtk(10, other[1], other[2])) * 1000, 10_000)
+        val ok = sale(20, listOf(D("offer", 30, v, comboVersion, memoLevel = true)), listOf(comboVersion), second = set)
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, res.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.memo_discount WHERE memo_client_uuid = '${uuidOf(ok[1])}' AND sku_id IS NULL AND line_no IS NULL AND kind = 'offer' AND value_mtk = $v AND offer_version_id = $comboVersion"))
+        assertEquals(v, count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(ok[1])}'"))
+        // a partial set claiming the combo, a wrong value, and the combo priced as a percent of more than the combo units are quarantined, never stored
+        val partial = sale(20, listOf(D("offer", 29, v, comboVersion, memoLevel = true)), listOf(comboVersion), second = listOf(other[0], other[1], other[2], 9L))
+        assertEquals("quarantined arithmetic_mismatch", send(partial).ack(partial[1])); assertEquals(0, stored(partial))
+        val wrong = sale(20, listOf(D("offer", 30, v + 1, comboVersion, memoLevel = true)), listOf(comboVersion), second = set)
+        assertEquals("quarantined arithmetic_mismatch", send(wrong).ack(wrong[1])); assertEquals(0, stored(wrong))
+        val wholeMemo = sale(40, listOf(D("offer", 50, Money.divHalfUp((gross(40) + Money.lineGrossMtk(10, other[1], other[2])) * 1000, 10_000), comboVersion, memoLevel = true)), listOf(comboVersion), second = set)
+        assertEquals("quarantined arithmetic_mismatch", send(wholeMemo).ack(wholeMemo[1])); assertEquals(0, stored(wholeMemo))
+        // an older phone skipped the combo (it cannot read a memo-level offer with no threshold): its complete set claims nothing, is accepted untouched and counted, never refused
+        val old = sale(20, emptyList(), emptyList(), second = set)
+        val ro = send(old)
+        assertEquals(old.map { "accepted" }, old.map { ro.ack(it) }, ro.acks.toString())
+        assertEquals(0, count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(old[1])}'"))
+        assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(old[1])}' AND 'promo_not_applied' = ANY(server_flags)"), "counted, not refused")
+        // combo free goods: 3 units of the reward SKU as a free line at ITS list price, offset by a free_goods row of that SKU
+        val fv = Money.lineGrossMtk(3, other[1], other[2])
+        val free = sale(20, listOf(D("free_goods", 3, fv, freeVersion, sku = other[0])), listOf(freeVersion), freeQty = 3, reward = other, second = set)
+        val rf = send(free)
+        assertEquals(free.map { "accepted" }, free.map { rf.ack(it) }, rf.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.memo_line WHERE memo_client_uuid = '${uuidOf(free[1])}' AND line_kind = 'promo_free' AND sku_id = ${other[0]} AND qty_base = 3"))
+        assertEquals(gross(20) + Money.lineGrossMtk(10, other[1], other[2]), count("SELECT net_mtk FROM app.memo WHERE client_uuid = '${uuidOf(free[1])}'"), "net is the bought goods only")
+        val noLine = sale(20, listOf(D("free_goods", 3, fv, freeVersion, sku = other[0])), listOf(freeVersion), freeQty = 0, reward = other, second = set)
+        assertEquals("quarantined arithmetic_mismatch", send(noLine).ack(noLine[1])); assertEquals(0, stored(noLine))
+        val partialFree = sale(20, listOf(D("free_goods", 3, fv, freeVersion, sku = other[0])), listOf(freeVersion), freeQty = 3, reward = other, second = listOf(other[0], other[1], other[2], 9L))
+        assertEquals("quarantined arithmetic_mismatch", send(partialFree).ack(partialFree[1])); assertEquals(0, stored(partialFree))
     }
 
     @Test

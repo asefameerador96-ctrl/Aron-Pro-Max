@@ -206,7 +206,8 @@ object SaleReviewCalculator {
                 // a memo-level row (Entire Memo) is kept as it was: it belongs to no line and names no SKU
                 if (r.skuId == 0L) return@mapIndexedNotNull PromoApplied(-1, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, 0L, r.qtyBase, r.valueMtk, r.qtyBase)
                 // a cross-SKU free-goods row names the REWARD SKU: its bought line is the one at its stored line number, when no bought line is of the row's own SKU
-                val byNo = orig.rowLineNos.getOrNull(n)?.minus(1)?.takeIf { it in rawLines.indices && it !in used && rawLines.none { l -> l.sku.skuId == r.skuId } }
+                // (a combo's free-goods row sits on the FIRST combo line, which may already carry a line-offer row: a free-goods row may share its line)
+                val byNo = orig.rowLineNos.getOrNull(n)?.minus(1)?.takeIf { it in rawLines.indices && (it !in used || r.kind == "free_goods") && rawLines.none { l -> l.sku.skuId == r.skuId } }
                 // (two stacked offers sit on ONE line, so a second row of a SKU may share the line of the first)
                 val i = byNo ?: rawLines.indices.firstOrNull { it !in used && rawLines[it].sku.skuId == r.skuId } ?: rawLines.indices.firstOrNull { rawLines[it].sku.skuId == r.skuId } ?: return@mapIndexedNotNull null
                 used += i

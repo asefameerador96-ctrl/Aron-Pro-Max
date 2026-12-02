@@ -814,4 +814,100 @@ class AdminOffersTest {
         assertTrue(refusal { insert("line", """{"min_memo_value_mtk":1000000}""") }.contains("offer_version_memo_min_shape"), "a memo value on a line-level version")
         assertTrue(refusal { insert("memo", """{"min_memo_value_mtk":"1000"}""") }.contains("offer_version_memo_min_shape"), "a memo value that is not a number")
     }
+
+    private fun comboBody(type: String = "pct_discount", discount: String = """"discount_bp":1000""", items: String? = null, level: String = "memo", qualifying: String = "[]", extra: String = ""): String {
+        val list = items ?: """[{"sku_id":${fx["s2"]},"qty_base":10},{"sku_id":${fx["s1"]},"qty_base":20}]"""   // sent out of order on purpose: the server keeps them ordered by SKU
+        return createBody(type = type, discount = """$discount,"combo":$list""", qualifying = qualifying, extra = extra).replace(""""level":"line"""", """"level":"$level"""")
+    }
+
+    /**
+     * D-PROMO-COMBO-01 (contract 1.38.0, Combo): a memo-level offer whose condition is a list of SKUs with quantities bought together. The list, `per_set` and `max_sets` are stored in `rule`,
+     * returned in every read (ordered by SKU), edited by a patch that keeps them, judged at save and publish, and the offer activates.
+     */
+    @Test
+    fun aComboOfferIsStoredReturnedEditedAndActivated() = app {
+        val r = create(adminW, comboBody()); r.expect(HttpStatusCode.Created)
+        val o = r.obj(); val id = o.getValue("id").jsonPrimitive.content.toLong()
+        assertEquals("memo", o.getValue("level").jsonPrimitive.content)
+        assertEquals(listOf(fx["s1"]!! to 20L, fx["s2"]!! to 10L), o.getValue("combo").jsonArray.map { it.jsonObject.getValue("sku_id").jsonPrimitive.content.toLong() to it.jsonObject.getValue("qty_base").jsonPrimitive.content.toLong() })
+        assertEquals("false", o.getValue("per_set").jsonPrimitive.content); assertEquals(JsonNull, o.getValue("max_sets"))
+        assertEquals("2", scalar("SELECT jsonb_array_length(rule -> 'combo') FROM app.offer_version WHERE offer_id = $id"))
+        assertEquals(listOf(fx["s1"]!!, fx["s2"]!!), o.getValue("sku_units").jsonArray.map { it.jsonObject.getValue("sku_id").jsonPrimitive.content.toLong() }, "the units of the combo SKUs come with the offer")
+        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { assertEquals(2, it.obj().getValue("items").jsonArray.first().jsonObject.getValue("combo").jsonArray.size) }
+        // an amount per set, free goods, and a per-set combo bounded by max_sets are accepted
+        create(adminW, comboBody(type = "amount_per_unit", discount = """"discount_mtk_per_unit":50000""", extra = ""","per_set":true,"max_sets":3""")).also {
+            it.expect(HttpStatusCode.Created); assertEquals("true", it.obj().getValue("per_set").jsonPrimitive.content); assertEquals(3, it.obj().getValue("max_sets").jsonPrimitive.content.toInt())
+        }
+        create(adminW, comboBody(type = "free_qty", discount = """"reward_sku_id":${fx["s2"]},"reward_qty_base":10""")).expect(HttpStatusCode.Created)
+        // refused: one item, a repeated SKU, a line-level offer, a threshold or value threshold or qualifying products beside it, per_set without max_sets and the reverse, max_sets out of range,
+        // an unknown SKU, a quantity that is not a whole number of packs, an unknown member of an item
+        val one = """[{"sku_id":${fx["s1"]},"qty_base":20}]"""
+        create(adminW, comboBody(items = one)).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo")
+        create(adminW, comboBody(items = """[{"sku_id":${fx["s1"]},"qty_base":20},{"sku_id":${fx["s1"]},"qty_base":40}]""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo[1]")
+        create(adminW, comboBody(level = "line")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo")
+        create(adminW, comboBody(discount = """"discount_bp":1000,"threshold_qty_base":40""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.threshold_qty_base")
+        create(adminW, comboBody(discount = """"discount_bp":1000,"min_memo_value_mtk":1000""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.min_memo_value_mtk")
+        create(adminW, comboBody(qualifying = "[${q("sku", fx["s1"]!!)}]")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.qualifying")
+        create(adminW, comboBody(extra = ""","per_set":true""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.max_sets")
+        create(adminW, comboBody(extra = ""","max_sets":3""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.max_sets")
+        create(adminW, comboBody(extra = ""","per_set":true,"max_sets":1001""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.max_sets")
+        create(adminW, comboBody(items = """[{"sku_id":${fx["s1"]},"qty_base":20},{"sku_id":999999999,"qty_base":10}]""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo[1].sku_id")
+        create(adminW, comboBody(items = """[{"sku_id":${fx["s1"]},"qty_base":25},{"sku_id":${fx["s2"]},"qty_base":10}]""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo[0].qty_base")
+        create(adminW, comboBody(items = """[{"sku_id":${fx["s1"]},"qty_base":20,"x":1},{"sku_id":${fx["s2"]},"qty_base":10}]""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+        create(adminW, createBody(discount = """"discount_bp":500""", extra = ""","per_set":true""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.per_set")
+        // an edit that does not mention the combo keeps it, one that changes it is judged again, and removing it from a memo-level offer leaves no threshold (refused)
+        val etag = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","title_en":"Renamed combo","change_reason":"$why"}""", etag).also {
+            it.expect(HttpStatusCode.OK); assertEquals(2, it.obj().getValue("combo").jsonArray.size)
+        }
+        val etag2 = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","per_set":true,"max_sets":2,"change_reason":"$why"}""", etag2).also {
+            it.expect(HttpStatusCode.OK); assertEquals(2, it.obj().getValue("max_sets").jsonPrimitive.content.toInt())
+        }
+        val etag3 = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","combo":[],"change_reason":"$why"}""", etag3).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION")
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","level":"line","change_reason":"$why"}""", etag3).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.combo")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.OK)
+        assertEquals("active", scalar("SELECT status FROM app.offer WHERE id = $id"))
+    }
+
+    /** D-PROMO-COMBO-01: a BRAND user sees a combo (which names no qualifying product) only when one of its SKUs sits under the user's brands; everyone with the national view sees it. */
+    @Test
+    fun aComboIsVisibleToABrandUserOnlyThroughItsSkus() = app {
+        sql("INSERT INTO app.sku (code, variant_id, category_code, name, short_name, base_unit, base_per_pack, entry_unit_default, report_unit) SELECT 'SKU-OFF3', id, 'cigarette', 'Sku 3', 'S3', 'stick', 10, 'stick', 'stick' FROM app.product_node WHERE code = 'V-OFF2'")
+        val s3 = scalar("SELECT id FROM app.sku WHERE code = 'SKU-OFF3'").toLong()
+        val mixed = createId(comboBody())                                                                                   // sku 1 (brand 1) and sku 2 (brand 2)
+        val onlyB2 = createId(comboBody(items = """[{"sku_id":${fx["s2"]},"qty_base":10},{"sku_id":$s3,"qty_base":10}]"""))   // brand 2 only
+        val brand1 = tok("brand3001", Role.BRAND)
+        call(HttpMethod.Get, "/v1/admin/offers/$mixed", brand1).expect(HttpStatusCode.OK)
+        call(HttpMethod.Get, "/v1/admin/offers/$onlyB2", brand1).expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
+        call(HttpMethod.Get, "/v1/admin/offers/$onlyB2", tok("nat3001", Role.NATIONAL)).expect(HttpStatusCode.OK)
+        val listed = call(HttpMethod.Get, "/v1/admin/offers", brand1).also { it.expect(HttpStatusCode.OK) }.obj().getValue("items").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content.toLong() }
+        assertTrue(mixed in listed); assertTrue(onlyB2 !in listed)
+    }
+
+    /** D-PROMO-COMBO-01: the database keeps the combo members coherent even for a row written around the API (V0229): the shape, the memo level, no threshold, and a free-goods combo needs none. */
+    @Test
+    fun theDatabaseRefusesAMalformedComboAndAcceptsAFreeGoodsComboWithNoThreshold() {
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('COMBO-DB', 'TEST', 'draft')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'COMBO-DB'").toLong()
+        fun insert(type: String, level: String, rule: String, threshold: String = "NULL") = sql(
+            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, stacking, discount_bp, threshold_qty_base, reward_sku_id, reward_qty_base, rule) " +
+                "VALUES ($oid, ${seq.incrementAndGet()}, '$type', '$level', 't', DATE '$from', DATE '$to', 'exclusive', ${if (type == "pct_discount") "500" else "NULL"}, $threshold, " +
+                "${if (type == "free_qty") fx["s2"].toString() else "NULL"}, ${if (type == "free_qty") "10" else "NULL"}, '$rule'::jsonb)",
+        )
+        fun refusal(block: () -> Unit): String = runCatching(block).exceptionOrNull()?.let { e -> generateSequence(e) { it.cause }.joinToString(" | ") { it.message.orEmpty() } } ?: "accepted"
+        val two = """"combo":[{"sku_id":${fx["s1"]},"qty_base":20},{"sku_id":${fx["s2"]},"qty_base":10}]"""
+        insert("pct_discount", "memo", "{$two}")                                      // accepted
+        insert("pct_discount", "memo", "{$two,\"per_set\":true,\"max_sets\":3}")      // accepted
+        insert("free_qty", "memo", "{$two}")                                          // a free-goods combo has no threshold: accepted
+        insert("free_qty", "line", "{}", threshold = "20")                            // the plain free-goods rule is unchanged
+        assertTrue(refusal { insert("free_qty", "line", "{}") }.contains("offer_version_reward"), "free goods with no threshold and no combo")
+        assertTrue(refusal { insert("pct_discount", "line", "{$two}") }.contains("offer_version_combo_shape"), "a combo on a line-level version")
+        assertTrue(refusal { insert("pct_discount", "memo", """{"combo":[{"sku_id":${fx["s1"]},"qty_base":20}]}""") }.contains("offer_version_combo_shape"), "a combo of one item")
+        assertTrue(refusal { insert("pct_discount", "memo", """{"combo":"x"}""") }.contains("offer_version_combo_shape"), "a combo that is not an array")
+        assertTrue(refusal { insert("pct_discount", "memo", """{"per_set":true,"max_sets":3}""") }.contains("offer_version_combo_shape"), "per_set without a combo")
+        assertTrue(refusal { insert("pct_discount", "memo", "{$two,\"per_set\":\"yes\"}") }.contains("offer_version_combo_shape"), "per_set that is not a boolean")
+        assertTrue(refusal { insert("pct_discount", "memo", "{$two}", threshold = "10") }.contains("offer_version_combo_shape"), "a threshold beside a combo")
+    }
 }
