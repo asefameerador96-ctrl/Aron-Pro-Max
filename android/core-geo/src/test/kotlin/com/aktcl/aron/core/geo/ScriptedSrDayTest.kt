@@ -97,7 +97,8 @@ class ScriptedSrDayTest {
         val day = BusinessDate.of(clock.wallMs).toString()
         assertEquals(source.requests, ledger.fixes(day))
         assertTrue("fixes taken: ${source.requests}", source.requests <= 80)
-        assertEquals(2 + 60 + 3 + 3, source.requests) // in, 60 opens, 3 single refreshes, 3 refreshes at outlet 41, out
+        // D-OWNER-FOLLOW-APSIS-01 (supersedes refresh-first): out of range offers Force Sale at once, so the 3 far first fixes and outlet 41 take no refresh (they cost 6 fixes before)
+        assertEquals(2 + 60, source.requests) // in, 60 opens, out
         assertEquals(listOf(12, 50), mockedOutlets)
 
         // Every fix is in geo_fix with the mock flag it was taken with.
