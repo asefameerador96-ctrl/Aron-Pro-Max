@@ -113,6 +113,38 @@ class WebEntrySalesTest {
     private val sku1 = "SKU1"
     private val sku2 = "SKU2"
 
+    // ---------- the per-route-day read stays per-route-day (V0219) ----------
+
+    /** The plan of a read as text; sequential scans are priced out, so a seq scan left in the plan means no index path could serve the filter. */
+    private fun plan(sql: String): String {
+        exec("SET enable_seqscan = off")
+        try {
+            return conn.createStatement().use { s -> s.executeQuery("EXPLAIN (COSTS OFF) $sql").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) }.joinToString("\n") } }
+        } finally { exec("RESET enable_seqscan") }
+    }
+
+    @Test
+    fun aRouteDayReadOfTheSalesViewsIsFilteredInsideTheBaseTableScansNotAfterAFullHistoryAggregate() {
+        val r = routeId("R1")
+        val reads = listOf(
+            "SELECT * FROM dw.v_route_day_sku_sales v WHERE v.route_id = $r AND v.business_date = DATE '$day'",
+            "SELECT * FROM dw.v_route_day_sales v WHERE v.route_id = $r AND v.business_date = DATE '$day'",
+        )
+        for (sql in reads) {
+            val p = plan(sql)
+            // A CTE read twice is materialised (PostgreSQL 12+) and then no filter reaches it: it would be a CTE Scan over the whole history. V0219 marks them NOT MATERIALIZED.
+            assertTrue("CTE Scan" !in p, "a materialised CTE sits in the plan of: $sql\n$p")
+            // The history tables are read through their indexes, never by a sequential scan of all rows.
+            val seq = Regex("Seq Scan on (memo|memo_line|stock_movement|web_entry_line|web_entry_route_day)\\w*").findAll(p).map { it.value }.toList()
+            assertTrue(seq.isEmpty(), "full scans of $seq in the plan of: $sql\n$p")
+            // The route filter is an index condition on the tables of the read (memo, stock movements, web entry lines).
+            assertTrue(Regex("Index Cond: \\(?\\(?(\\w+\\.)?route_id = ").containsMatchIn(p), "no route_id index condition in the plan of: $sql\n$p")
+        }
+        // The same figures as before the change (R1 app sales: 34 000 gross over SKU1 and SKU2).
+        assertEquals(34_000, long("SELECT gross_mtk FROM dw.v_route_day_sales WHERE route_id = $r AND business_date = DATE '$day'"))
+        assertEquals(34_000, long("SELECT sum(gross_mtk) FROM dw.v_route_day_sku_sales WHERE route_id = $r AND business_date = DATE '$day'"))
+    }
+
     // ---------- a route with only a web entry is no longer zero ----------
 
     @Test
