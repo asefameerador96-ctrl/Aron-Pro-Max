@@ -1711,6 +1711,7 @@ Cash collected against an earlier credit memo, with the collecting location fix.
 | `zone_id` | bigint | null |  | Zone of the route on the business date, frozen at capture (never rewritten by a later route move). |
 | `cluster_id` | bigint | null |  | Cluster of the outlet on the business date, frozen at capture (null without an outlet). |
 | `data_origin` | app.data_origin | null |  | Origin of the row (production, pilot, test, seed): the most synthetic of its users, outlet, route, stamped at insert; changes only through app.restamp_data_origin. |
+| `parallel` | boolean | not null |  | True when cfg.flag.parallel_run_mode was not off for the collector at the capture instant (set by the server at ingest, D-152); such a collection never reaches the outlet balance (app.due_ledger) but still counts in the daily route aggregates the parallel comparison reads. |
 
 Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 

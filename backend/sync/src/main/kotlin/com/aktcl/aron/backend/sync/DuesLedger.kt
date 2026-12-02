@@ -57,6 +57,8 @@ object DuesLedger {
             "due_collection" -> {
                 val amount = p.long("amount_mtk") ?: 0
                 if (amount <= 0) return
+                // D-152: a collection captured in parallel-run mode never reaches a balance (the vendor app holds the retailer's due until the cutover).
+                if (ParallelRun.collectionIsParallel(h, cu)) return
                 val memo = p.str("against_memo_client_uuid")
                 if (memo == null) { post(h, p.long("outlet_id")!!, bd, "collection", -amount, null, p.str("against_memo_no"), cu); return }
                 lockMemo(h, memo)
