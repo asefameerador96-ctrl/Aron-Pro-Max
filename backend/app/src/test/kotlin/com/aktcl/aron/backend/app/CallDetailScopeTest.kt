@@ -135,7 +135,8 @@ class CallDetailScopeTest {
             assertEquals(HttpStatusCode.NotFound, far.status, "$u: another territory's call")
             assertEquals(HttpStatusCode.NotFound, none.status, "$u: an unknown call")
             assertEquals(far.obj().getValue("code").jsonPrimitive.content, none.obj().getValue("code").jsonPrimitive.content, "$u: the two answers cannot be told apart")
-            assertFalse(far.bodyAsText().contains(otherCall), "$u: the answer does not echo the other territory's call")
+            // a refusal echoes the asked path in its problem `instance`; it carries nothing of the call itself
+            assertFalse(far.bodyAsText().contains("outlet_name") || far.bodyAsText().contains("user_name"), "$u: the refusal carries no call fact")
             // crafted query values never widen a reach that comes from the token
             for (q in listOf("?zone_id=${world.otherIds.getValue("zones")}", "?route_id=${world.otherIds.getValue("routes")}", "?scope=national")) {
                 assertEquals(HttpStatusCode.NotFound, client.read(t, "/supervisor/calls/$otherCall$q").status, "$u $q")

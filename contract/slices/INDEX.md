@@ -761,7 +761,7 @@ Source: contract/openapi.yaml, version 1.40.0.
 - `operations/getOutletSalesByDate.yaml`  GET /v1/outlets/{outlet_id}/sales-by-date (1337 B)
 - `operations/getTeamDeviceOtps.yaml`  GET /v1/supervisor/device-otps (1418 B)
 - `operations/getCallPhotoReview.yaml`  GET /v1/supervisor/call-photos (2052 B)
-- `operations/getCallDetail.yaml`  GET /v1/supervisor/calls/{visit_uuid} (1440 B)
+- `operations/getCallDetail.yaml`  GET /v1/supervisor/calls/{visit_uuid} (1433 B)
 - `operations/getCallTargets.yaml`  GET /v1/supervisor/call-targets (1635 B)
 - `operations/listLeave.yaml`  GET /v1/leave (736 B)
 - `operations/applyLeave.yaml`  POST /v1/leave (1669 B)

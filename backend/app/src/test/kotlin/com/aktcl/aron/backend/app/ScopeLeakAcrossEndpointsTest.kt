@@ -142,6 +142,9 @@ class ScopeLeakAcrossEndpointsTest {
             // Record paths named by uuid or row id are aimed at the other division's rows (the other-path variant).
             world.otherPathValues["request_uuid"] = otherRequestUuid
             world.otherPathValues["task_uuid"] = otherTaskUuid
+            // getCallDetail (contract 1.40.0): one stored sr_call of the other division's SR, so a scoped caller's request for it is judged (404) and the national control sees it.
+            h.createQuery("SELECT client_uuid::text FROM app.visit WHERE user_id = :u AND visit_kind = 'sr_call' AND voided_at IS NULL ORDER BY id LIMIT 1").bind("u", other.userId).mapTo(String::class.java).findOne()
+                .ifPresent { world.otherPathValues["visit_uuid"] = it }
             for ((param, type) in listOf("leave_uuid" to "leave_application", "exception_uuid" to "day_exception", "feedback_uuid" to "feedback")) {
                 (generatedUuids[type] ?: seededUuids[type])?.let { world.otherPathValues[param] = it } // tso-manual B3: the TSO's seeded leave and feedback
             }
@@ -188,7 +191,7 @@ class ScopeLeakAcrossEndpointsTest {
                     "JOIN app.outlet o ON o.id = e.outlet_id JOIN app.gift g ON g.programme_id = p.id",
             )
             // A missing value would silently drop the other-path probe of its writes.
-            val aimedAt = setOf("request_uuid", "task_uuid", "leave_uuid", "feedback_uuid", "unlock_id", "adjustment_id")
+            val aimedAt = setOf("request_uuid", "task_uuid", "leave_uuid", "feedback_uuid", "unlock_id", "adjustment_id", "visit_uuid")
             check(world.otherPathValues.keys.containsAll(aimedAt)) { "other-division rows missing for ${aimedAt - world.otherPathValues.keys}" }
         }
         check(otherIds.values.all { it.isNotEmpty() } && otherUuids.isNotEmpty()) { "the other division is incomplete: $otherIds, ${otherUuids.size} records" }

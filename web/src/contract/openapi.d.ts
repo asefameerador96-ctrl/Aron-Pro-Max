@@ -1188,7 +1188,7 @@ export interface paths {
          * One call with its geo, force-sale and connection facts (contract 1.40.0, D-CALLDETAIL-01).
          * @description AMO, TSO, DMO, WM, NATIONAL, TOP, ANALYST, support, admin and superadmin; BRAND users get 403 (a call has no brand dimension, as the Sale Position card). The call must be inside the
          *     caller's reach (the zone of its route or outlet, or a covered route, from the token; national roles see all): a call outside it and an unknown uuid are the same 404.
-         *     `force_sale_max_m` is the outer limit of a force sale at the outlet (`cfg.geo.force_sale_max_distance_m`) resolved for the day of the call; it is reported for every call so a
+         *     `force_sale_max_m` is the outer limit of a force sale at the outlet (the force-sale limit setting) resolved for the day of the call; it is reported for every call so a
          *     reviewer can set the distance beside it, and `beyond_force_limit` is true only for a force sale whose measured distance is above it.
          */
         get: operations["getCallDetail"];
