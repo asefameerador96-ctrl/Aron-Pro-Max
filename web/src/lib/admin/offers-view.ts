@@ -4,7 +4,7 @@ import { formatNumber, t, type Locale, type MessageKey } from "@/lib/i18n";
 import { formatMtkExact } from "./money";
 import { formatBp, type DisplayUnit, perBaseToPerField, splitBase, unitCtx, type Offer, type OfferVersion, type OfferSkuUnit, type UnitCtx } from "./offers";
 
-type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base"> & { tiers?: Offer["tiers"]; level?: Offer["level"]; min_memo_value_mtk?: number | null };
+type Rule = Pick<Offer, "offer_type" | "qualifying" | "discount_bp" | "discount_mtk_per_unit" | "threshold_qty_base" | "reward_sku_id" | "reward_qty_base"> & { tiers?: Offer["tiers"]; level?: Offer["level"]; min_memo_value_mtk?: number | null; combo?: Offer["combo"]; per_set?: boolean | undefined; max_sets?: number | null | undefined };
 
 /** Unit of the qualifying products: known only when every product is a SKU and all share one pack (else base units). */
 export function qualifyingUnit(r: Pick<Rule, "qualifying">, units: readonly OfferSkuUnit[] | undefined): UnitCtx | null {
@@ -46,6 +46,12 @@ export function amountPerUnitText(locale: Locale, mtkPerBase: number, u: UnitCtx
 export function valueText(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string {
   const q = qualifyingUnit(o, o.sku_units);
   if (o.tiers && o.tiers.length > 0) return t(locale, "disc.value.tiers", { n: o.tiers.length });
+  // Combo (1.38.0): the benefit is on the combo items; an amount is the amount off PER SET
+  if (o.combo && o.combo.length > 0) {
+    if (o.offer_type === "pct_discount" && o.discount_bp != null) return t(locale, "disc.value.combo_pct", { pct: formatBp(locale, o.discount_bp) });
+    if (o.offer_type === "amount_per_unit" && o.discount_mtk_per_unit != null) return t(locale, "disc.value.combo_amount", { amount: formatMtkExact(locale, o.discount_mtk_per_unit) });
+    if (o.offer_type === "free_qty" && o.reward_qty_base != null) return t(locale, "disc.value.combo_free", { reward: qtyText(locale, o.reward_qty_base, rewardUnit(o, o.sku_units)) });
+  }
   // Entire Memo (1.36.0): the benefit is on the whole memo, the amount is the whole amount off
   if (o.level === "memo" && o.offer_type === "pct_discount" && o.discount_bp != null) return t(locale, "disc.value.memo_pct", { pct: formatBp(locale, o.discount_bp) });
   if (o.level === "memo" && o.offer_type === "amount_per_unit" && o.discount_mtk_per_unit != null) return t(locale, "disc.value.memo_amount", { amount: formatMtkExact(locale, o.discount_mtk_per_unit) });
@@ -64,6 +70,20 @@ export function memoCondition(locale: Locale, o: Rule & { sku_units?: readonly O
   if (o.threshold_qty_base != null) parts.push(qtyText(locale, o.threshold_qty_base, qualifyingUnit(o, o.sku_units)));
   if (o.min_memo_value_mtk != null) parts.push(t(locale, "disc.value.memo_value", { amount: formatMtkExact(locale, o.min_memo_value_mtk) }));
   return parts.length === 0 ? "" : t(locale, "disc.detail.memo_when", { cond: parts.join(` ${t(locale, "disc.detail.memo_and")} `) });
+}
+
+/** Combo (1.38.0): one line per item, "<product>: 2 packets (40 sticks)"; empty for any other offer. [label] names a SKU. */
+export function comboLines(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }, label: (skuId: number) => string): string[] {
+  return (o.combo ?? []).map((c) => {
+    const u = (o.sku_units ?? []).find((x) => x.sku_id === c.sku_id);
+    return `${label(c.sku_id)}: ${qtyText(locale, c.qty_base, u ? unitCtx([u]) : null)}`;
+  });
+}
+
+/** Combo (1.38.0): how often the benefit applies, "once" or "once per complete set, at most 3 sets"; empty for any other offer. */
+export function comboRepeat(locale: Locale, o: Rule): string {
+  if (!o.combo || o.combo.length === 0) return "";
+  return o.per_set && o.max_sets != null ? t(locale, "disc.detail.combo_per_set", { n: o.max_sets }) : t(locale, "disc.detail.combo_once");
 }
 
 /** One line per quantity tier (contract 1.32.0): "20 packets (400 sticks) to 39 packets: 1.00% off"; the last tier is open-ended. Empty for a flat offer. */

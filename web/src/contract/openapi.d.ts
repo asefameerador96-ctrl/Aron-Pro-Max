@@ -9991,6 +9991,12 @@ export interface components {
              * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).
              */
             min_memo_value_mtk?: number | null;
+            /** @description Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one per SKU; all must be bought together in one memo). Empty for any other offer. Always sent. */
+            combo?: components["schemas"]["OfferComboItem"][];
+            /** @description Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets); false (default) = once. Not applicable (400) without a combo. Always sent. */
+            per_set?: boolean;
+            /** @description Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set, 400 without it). Always sent (null when none). */
+            max_sets?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
             tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
@@ -10027,6 +10033,12 @@ export interface components {
             made_by_you?: boolean;
             /** @description Pack size of every SKU the rule names (the reward SKU and `sku`-level qualifying products), so a client can show base-unit fields in field units (packets, boxes, dozens) without a second call (1.12.0). */
             sku_units?: components["schemas"]["OfferSkuUnit"][];
+        };
+        /** @description Contract 1.38.0, D-PROMO-COMBO-01: one item of a combo offer, qty_base base units of the SKU that must be bought together with the other items in one memo. */
+        OfferComboItem: {
+            sku_id: components["schemas"]["Id"];
+            /** @description Quantity in base units (a whole number of packs of the SKU). */
+            qty_base: number;
         };
         /** @description One quantity tier of a promotion (1.32.0, D-PROMO-SLAB-01), in BASE units (sticks, pieces, dozens; never packets): it applies to a line whose bought quantity q has `from_qty_base` <= q and (`to_qty_base` is null or q <= `to_qty_base`), both ends inclusive, and its benefit applies to the whole line quantity. Exactly one of `discount_bp` (pct_discount, basis points of the line gross, rounded once half up), `discount_mtk_per_unit` (amount_per_unit, integer milli-taka per base unit, capped at the line gross) or `reward_qty_base` (free_qty, free units of the SAME SKU per block of the offer's `threshold_qty_base` bought, never more than bought) is set, the one the offer type uses. */
         OfferTier: {
@@ -10086,6 +10098,12 @@ export interface components {
              * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).
              */
             min_memo_value_mtk?: number | null;
+            /** @description Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one per SKU; all must be bought together in one memo). Empty for any other offer. Always sent. */
+            combo?: components["schemas"]["OfferComboItem"][];
+            /** @description Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets); false (default) = once. Not applicable (400) without a combo. Always sent. */
+            per_set?: boolean;
+            /** @description Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set, 400 without it). Always sent (null when none). */
+            max_sets?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01); empty for a flat offer. A tiered offer has no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base. */
             tiers?: components["schemas"]["OfferTier"][];
             qualifying: {
@@ -10149,6 +10167,12 @@ export interface components {
              * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (level memo, pct_discount or amount_per_unit) offers only (400 not_applicable on a line-level offer). The qualifying memo value in integer milli-taka that triggers the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit is the whole amount off the memo.
              */
             min_memo_value_mtk?: number | null;
+            /** @description Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one per SKU; all must be bought together in one memo). Empty for any other offer. Send [] or null for none. */
+            combo?: components["schemas"]["OfferComboItem"][] | null;
+            /** @description Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets); false (default) = once. Not applicable (400) without a combo. */
+            per_set?: boolean;
+            /** @description Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set, 400 without it). */
+            max_sets?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
             tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying: {
@@ -10201,6 +10225,12 @@ export interface components {
              * @description Contract 1.36.0, D-PROMO-MECH-01: memo-level (level memo, pct_discount or amount_per_unit) offers only (400 not_applicable on a line-level offer). The qualifying memo value in integer milli-taka that triggers the offer; at a memo-level offer at least one of threshold_qty_base (the qualifying memo quantity) and this is required, and when both are set both must hold. For a memo-level amount_per_unit offer discount_mtk_per_unit is the whole amount off the memo.
              */
             min_memo_value_mtk?: number | null;
+            /** @description Contract 1.38.0, D-PROMO-COMBO-01: the items of a combo offer (memo level; 2 to 10 items, one per SKU; all must be bought together in one memo). Empty for any other offer. Send [] or null for none. */
+            combo?: components["schemas"]["OfferComboItem"][] | null;
+            /** @description Contract 1.38.0: combo only. True = the benefit applies once per complete set (at most max_sets); false (default) = once. Not applicable (400) without a combo. */
+            per_set?: boolean;
+            /** @description Contract 1.38.0: combo with per_set only: the most sets one memo can earn (required with per_set, 400 without it). */
+            max_sets?: number | null;
             /** @description Quantity tiers (1.32.0, D-PROMO-SLAB-01): ordered by from_qty_base, no overlap, no gap after the first threshold, the last tier open-ended; null or [] = a flat offer. A tiered offer carries no flat discount_bp, discount_mtk_per_unit or (free_qty) reward_qty_base (send them null). */
             tiers?: components["schemas"]["OfferTier"][] | null;
             qualifying?: {

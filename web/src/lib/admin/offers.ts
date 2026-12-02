@@ -13,6 +13,7 @@ export type OfferWrite = Schemas["OfferWrite"];
 export type OfferPatch = Schemas["OfferPatch"];
 export type OfferSkuUnit = Schemas["OfferSkuUnit"];
 export type OfferTier = Schemas["OfferTier"];
+export type OfferComboItem = Schemas["OfferComboItem"];
 export type OfferStatus = Schemas["OfferStatus"];
 export type OfferType = Offer["offer_type"];
 
@@ -154,24 +155,32 @@ export interface OfferForm {
   /** A quantity field entered in BASE units although the SKU has a pack size: set when an existing value is not a whole number of packs
    *  (65 sticks on a pack of 20), so it is never truncated to a field unit (no rounding on a conversion that feeds a write). */
   inBase: { threshold: boolean; reward: boolean; /** The tiers' starting quantities are entered in base units (one of them is not a whole number of packs). */ tiers?: boolean };
+  /** Combo (contract 1.38.0, D-PROMO-COMBO-01), memo level only: true = the condition is the list `combo` (every item bought together in one memo) instead of a memo quantity or value. */
+  comboMode: boolean;
+  /** The combo items: the SKU and its quantity in that SKU's field unit when known (`inBase` = entered in base units because the stored figure is not a whole number of packs). */
+  combo: { sku: string; qty: string; inBase?: boolean }[];
+  /** Combo: true = the benefit applies once per complete set (at most `maxSets`), false = once. */
+  perSet: boolean;
+  maxSets: string;
   reason: string;
 }
 
-export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, memoMin: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, reason: "" });
+export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, memoMin: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, comboMode: false, combo: [], perSet: false, maxSets: "", reason: "" });
 
 /** Base units per entered unit of a field: the pack factor, or 1 when the unit is unknown or the field is entered in base units. */
 export const effFactor = (ctx: UnitCtx | null, forcedBase: boolean): number => (ctx && !forcedBase ? ctx.packFactor : 1);
 
 /** THE unit context, one source for opening and saving: derived only from the SKU units the client list proves (qualifying products
  *  all SKUs of one pack size; the reward SKU). Anything else is base units. */
-export function deriveUnits(f: Pick<OfferForm, "qualifying" | "rewardSku">, unitOf: (skuId: number) => OfferSkuUnit | undefined): FormUnits {
+export function deriveUnits(f: Pick<OfferForm, "qualifying" | "rewardSku"> & Partial<Pick<OfferForm, "combo">>, unitOf: (skuId: number) => OfferSkuUnit | undefined): FormUnits {
   let qualifying: UnitCtx | null = null;
   if (f.qualifying.length > 0 && f.qualifying.every((q) => q.product_level === "sku")) {
     const us = f.qualifying.map((q) => unitOf(q.product_id));
     qualifying = us.every((u): u is OfferSkuUnit => u !== undefined) ? unitCtx(us) : null;
   }
   const r = unitOf(Number(f.rewardSku));
-  return { qualifying, reward: r ? unitCtx([r]) : null };
+  const combo = (f.combo ?? []).map((row) => { const u = row.sku ? unitOf(Number(row.sku)) : undefined; return u ? unitCtx([u]) : null; });
+  return { qualifying, reward: r ? unitCtx([r]) : null, ...(combo.length > 0 ? { combo } : {}) };
 }
 
 export interface FormUnits {
@@ -179,9 +188,11 @@ export interface FormUnits {
   qualifying: UnitCtx | null;
   /** Unit of the reward SKU; null = base units. */
   reward: UnitCtx | null;
+  /** Combo (1.38.0): the unit of each combo row's SKU, in row order; null = base units. Absent = no combo rows. */
+  combo?: (UnitCtx | null)[];
 }
 
-export type FieldErrorCode = "required" | "memo_type" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long" | "tier_order";
+export type FieldErrorCode = "required" | "memo_type" | "invalid" | "pattern" | "too_long" | "range" | "not_exact" | "reason_short" | "reason_long" | "tier_order" | "combo_items" | "combo_dup" | "max_sets";
 export interface FieldError { field: string; code: FieldErrorCode }
 
 const len = (s: string): number => Array.from(s.trim()).length;
@@ -214,6 +225,11 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
   let reward_sku_id: number | null = null;
   let reward_qty_base: number | null = null;
   const memo = f.level === "memo";
+  /** Combo (1.38.0): a memo-level offer whose condition is a list of items bought together; no threshold, no memo value, no qualifying products. */
+  const comboOffer = memo && f.comboMode;
+  let combo: OfferComboItem[] = [];
+  let per_set = false;
+  let max_sets: number | null = null;
   let min_memo_value_mtk: number | null = null;
   const tiered = f.tiers.length > 0 && f.offer_type !== "drp_slide" && !memo;
   let tiers: OfferTier[] = [];
@@ -237,7 +253,7 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
       }
     }
   } else if (f.offer_type === "free_qty") {
-    if (!f.threshold.trim()) err("threshold", "required");
+    if (comboOffer) { /* a combo has no bought block: the complete set is the condition */ } else if (!f.threshold.trim()) err("threshold", "required");
     else {
       threshold_qty_base = fieldQtyToBase(f.threshold, effFactor(units.qualifying, f.inBase.threshold));
       if (threshold_qty_base === null) err("threshold", "invalid");
@@ -254,8 +270,17 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
   }
   if (memo) {
     // Entire Memo: a percent or an amount off the memo once the memo quantity and/or value is met (the server judges the same rules)
-    if (f.offer_type === "free_qty" || f.offer_type === "drp_slide") err("level", "memo_type");
-    else {
+    if ((f.offer_type === "free_qty" && !comboOffer) || f.offer_type === "drp_slide") err("level", "memo_type");
+    else if (comboOffer) {
+      combo = comboToWire(f, units, err);
+      if (f.perSet) {
+        per_set = true;
+        const n = /^\d+$/.test(f.maxSets.trim()) ? Number(f.maxSets.trim()) : NaN;
+        if (!f.maxSets.trim()) err("maxSets", "required");
+        else if (!Number.isInteger(n) || n < 1 || n > 1000) err("maxSets", "max_sets");
+        else max_sets = n;
+      }
+    } else {
       if (f.threshold.trim()) {
         threshold_qty_base = fieldQtyToBase(f.threshold, effFactor(units.qualifying, f.inBase.threshold));
         if (threshold_qty_base === null) err("threshold", "invalid");
@@ -284,15 +309,35 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     discount_mtk_per_unit,
     reward_sku_id,
     reward_qty_base,
-    qualifying: f.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })),
+    qualifying: comboOffer ? [] : f.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })),
     scope: f.scope.map((s) => ({ node_type: s.node_type as OfferWrite["scope"][number]["node_type"], node_id: s.node_id })),
     stacking: f.stacking,
     change_reason: f.reason.trim(),
     ...(tiers.length > 0 ? { tiers } : {}),
     ...(f.offer_type === "free_qty" && f.crossSku ? { cross_sku: true } : {}),
     ...(min_memo_value_mtk !== null ? { min_memo_value_mtk } : {}),
+    ...(combo.length > 0 ? { combo } : {}),
+    ...(per_set ? { per_set: true, max_sets } : {}),
   };
   return { errors, body };
+}
+
+/** The combo rows as the wire `combo`: each quantity in base units of its own SKU (its field unit when known), ordered by SKU id as the server keeps them. At least two different SKUs
+ *  are asked for here; everything else (pack multiples, the type's rules) the server judges again. Errors are on `combo` and `combo.<i>.sku` / `combo.<i>.qty`. */
+function comboToWire(f: OfferForm, units: FormUnits, err: (field: string, code: FieldErrorCode) => void): OfferComboItem[] {
+  const out: OfferComboItem[] = [];
+  const seen = new Set<number>();
+  f.combo.forEach((row, i) => {
+    const sku = Number(row.sku);
+    if (!row.sku || !Number.isInteger(sku) || sku < 1) { err(`combo.${i}.sku`, "required"); return; }
+    if (seen.has(sku)) err(`combo.${i}.sku`, "combo_dup");
+    seen.add(sku);
+    const qty = fieldQtyToBase(row.qty, effFactor(units.combo?.[i] ?? null, row.inBase ?? false));
+    if (qty === null) { err(`combo.${i}.qty`, row.qty.trim() ? "invalid" : "required"); return; }
+    out.push({ sku_id: sku, qty_base: qty });
+  });
+  if (f.combo.length < 2) err("combo", "combo_items");
+  return out.sort((a, b) => a.sku_id - b.sku_id);
 }
 
 /** The tier rows as the wire `tiers`: starting quantities in base units, each tier ending one before the next starts, the last open-ended; the benefit of the offer's type.
@@ -333,7 +378,7 @@ const normTier = (t: OfferTier): OfferTier => ({
   ...(t.discount_bp != null ? { discount_bp: t.discount_bp } : {}), ...(t.discount_mtk_per_unit != null ? { discount_mtk_per_unit: t.discount_mtk_per_unit } : {}), ...(t.reward_qty_base != null ? { reward_qty_base: t.reward_qty_base } : {}),
 });
 
-export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers", "cross_sku", "min_memo_value_mtk"] as const;
+export const RULE_MEMBERS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "tiers", "cross_sku", "min_memo_value_mtk", "combo", "per_set", "max_sets"] as const;
 export type RuleSnapshot = Pick<OfferWrite, (typeof RULE_MEMBERS)[number]>;
 
 /** The rule of an offer exactly as the server holds it (base units, milli-taka, basis points): the reference an edit is diffed against. */
@@ -346,6 +391,9 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
     ...(o.tiers && o.tiers.length > 0 ? { tiers: o.tiers.map(normTier) } : {}),
     ...(o.cross_sku ? { cross_sku: true } : {}),
     ...(o.min_memo_value_mtk != null ? { min_memo_value_mtk: o.min_memo_value_mtk } : {}),
+    ...(o.combo && o.combo.length > 0 ? { combo: [...o.combo].sort((a, b) => a.sku_id - b.sku_id).map((c) => ({ sku_id: c.sku_id, qty_base: c.qty_base })) } : {}),
+    ...(o.per_set ? { per_set: true } : {}),
+    ...(o.max_sets != null ? { max_sets: o.max_sets } : {}),
   };
 }
 
@@ -368,8 +416,8 @@ export function diffPatch(original: RuleSnapshot, body: OfferWrite, requestUuid:
   const changed: Record<string, unknown> = {};
   for (const k of RULE_MEMBERS) {
     if (!typeChanged && ALL_TYPE_MEMBERS.has(k) && !mine.has(k)) continue;
-    // `cross_sku` is a boolean member (never null): an edit that turns it off sends false
-    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? (k === "cross_sku" ? false : null);
+    // `cross_sku` and `per_set` are boolean members (never null): an edit that turns one off sends false
+    if (JSON.stringify(body[k] ?? null) !== JSON.stringify(original[k] ?? null)) changed[k] = body[k] ?? (k === "cross_sku" || k === "per_set" ? false : null);
   }
   if (Object.keys(changed).length === 0) return null;
   return { request_uuid: requestUuid, ...changed, change_reason: body.change_reason } as OfferPatch;
@@ -390,6 +438,12 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
   const th = qty(o.threshold_qty_base, q);
   const rw = qty(o.reward_qty_base, r);
   // the tiers: starting quantities in the qualifying unit when EVERY one is a whole number of packs, else all in base units (never truncated)
+  // combo rows: each quantity in the unit of its own SKU when it is a whole number of packs, else in base units (never truncated)
+  const comboRows = [...(o.combo ?? [])].sort((a, b) => a.sku_id - b.sku_id).map((c) => {
+    const u = unitOf(c.sku_id);
+    const x = qty(c.qty_base, u ? unitCtx([u]) : null);
+    return { sku: String(c.sku_id), qty: x.text, ...(x.forced ? { inBase: true } : {}) };
+  });
   const tierList = o.tiers ?? [];
   const tierBase = !!q && tierList.some((t) => t.from_qty_base % q.packFactor !== 0);
   const tierRows = tierList.map((t) => ({
@@ -416,6 +470,10 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     rewardSku: seed.rewardSku,
     crossSku: o.cross_sku === true,
     memoMin: o.min_memo_value_mtk != null ? mtkText(o.min_memo_value_mtk) : "",
+    comboMode: comboRows.length > 0,
+    combo: comboRows,
+    perSet: o.per_set === true,
+    maxSets: o.max_sets != null ? String(o.max_sets) : "",
     rewardQty: rw.text,
     tiers: tierRows,
     scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
@@ -517,6 +575,8 @@ const SERVER_CODES = [
   "tiers_empty", "tiers_too_many", "threshold_required_with_tiers", "threshold_not_applicable_with_tiers", "not_applicable_with_tiers",
   // Entire Memo and cross-SKU free goods (1.36.0)
   "not_a_boolean", "not_supported_at_memo_level", "not_applicable_at_memo_level", "required_at_memo_level",
+  // Combo (1.38.0)
+  "requires_memo_level", "combo_too_few", "combo_too_many", "duplicate", "not_applicable_with_combo", "required_with_per_set", "not_applicable_without_per_set",
 ] as const;
 export type ServerErrorKey = `disc.srv.${(typeof SERVER_CODES)[number]}` | "disc.err.invalid";
 export function serverErrorKey(code: string | undefined): ServerErrorKey {

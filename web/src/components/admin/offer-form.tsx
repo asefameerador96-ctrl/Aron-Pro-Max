@@ -19,7 +19,7 @@ export interface Option { value: string; label: string }
 export interface SkuOption { id: number; label: string; unit: SkuUnit }
 type NodeType = (typeof SCOPE_NODE_TYPES)[number];
 
-const POINTER_FIELD: Record<string, string> = { level: "level", min_memo_value_mtk: "memoMin", code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers" };
+const POINTER_FIELD: Record<string, string> = { level: "level", min_memo_value_mtk: "memoMin", code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers", combo: "combo", per_set: "perSet", max_sets: "maxSets" };
 
 export function OfferFormView({ mode, offerId, version, initial, original, skus, productNodes, nodes, backHref }: { mode: "create" | "edit"; offerId?: number; version?: number; initial: OfferForm; original?: RuleSnapshot; skus: SkuOption[]; productNodes: Record<"category" | "brand" | "variant", Option[]>; nodes: Record<NodeType, Option[]>; backHref: string }) {
   const { t, problem, locale } = useI18n();
@@ -127,7 +127,18 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
   // The base figure (and, for a base entry, the packs and remainder) beside the typed quantity.
   const baseHint = (text: string, factor: number, ctx: typeof qualUnits): string | undefined => (ctx && /^\d+$/.test(text.trim()) ? qtyText(locale, Number(text) * factor, ctx) : undefined);
   const memo = f.level === "memo";
+  // Combo (contract 1.38.0): a whole-memo offer whose condition is a list of items bought together (no threshold, no qualifying products)
+  const comboOn = memo && f.comboMode;
   const tiered = f.tiers.length > 0 && !memo;
+  const setCombo = (i: number, patch: Partial<OfferForm["combo"][number]>) => set("combo", f.combo.map((row, k) => (k === i ? { ...row, ...patch } : row)));
+  const toggleCombo = (on: boolean) => setF((s) => (on
+    ? { ...s, comboMode: true, qualifying: [], threshold: "", memoMin: "", crossSku: false, inBase: { ...s.inBase, threshold: false }, combo: s.combo.length > 0 ? s.combo : [{ sku: "", qty: "" }, { sku: "", qty: "" }] }
+    : { ...s, comboMode: false, combo: [], perSet: false, maxSets: "" }));
+  const comboUnit = (sku: string, inBase?: boolean): string => {
+    const u = sku ? unitOf(Number(sku)) : undefined;
+    const ctx = u ? deriveUnits({ qualifying: [], rewardSku: "", combo: [{ sku, qty: "" }] }, unitOf).combo?.[0] ?? null : null;
+    return ctx && !inBase ? unitWord(locale, ctx) : baseWord(locale, ctx);
+  };
   // quantity tiers (contract 1.32.0): where each tier starts, in the qualifying unit (or base units when one start is not a whole number of packs)
   const tierUnit = qualUnits && !f.inBase.tiers ? unitWord(locale, qualUnits) : baseWord(locale, qualUnits);
   const tierBenefitLabel = f.offer_type === "pct_discount" ? t("disc.form.tier_benefit_pct") : f.offer_type === "amount_per_unit" ? t("disc.form.tier_benefit_amount", { unit: unitWord(locale, qualUnits) }) : t("disc.form.tier_benefit_free", { unit: rewardUnit });
@@ -156,7 +167,7 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
             {sel("of-type", f.offer_type, (v) => set("offer_type", v as OfferForm["offer_type"]), OFFER_TYPES.map((x) => ({ value: x, label: t(`disc.type.${x}` as MessageKey) })), false)}
           </Field>
           <Field label={t("disc.form.level")} htmlFor="of-level" error={fieldError("level")}>
-            {sel("of-level", f.level, (v) => set("level", v as OfferForm["level"]), LEVELS.map((x) => ({ value: x, label: t(`disc.level.${x}` as MessageKey) })), false)}
+            {sel("of-level", f.level, (v) => setF((s) => (v === "memo" ? { ...s, level: "memo" } : { ...s, level: v as OfferForm["level"], comboMode: false, combo: [], perSet: false, maxSets: "" })), LEVELS.map((x) => ({ value: x, label: t(`disc.level.${x}` as MessageKey) })), false)}
           </Field>
           <Field label={t("disc.form.stacking")} htmlFor="of-stacking">
             {sel("of-stacking", f.stacking, (v) => set("stacking", v as OfferForm["stacking"]), STACKING.map((x) => ({ value: x, label: t(`disc.stacking.${x}` as MessageKey) })), false)}
@@ -171,7 +182,7 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
         </div>
       </section>
 
-      <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="of-products-h">
+      {comboOn ? null : <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="of-products-h">
         <div>
           <h2 id="of-products-h" className="text-heading text-primary">{t("disc.form.products")}</h2>
           <p className="text-caption text-secondary">{t("disc.form.products_hint")}</p>
@@ -193,21 +204,56 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
           <Button type="button" variant="secondary" onClick={addProduct} testId="of-add-product">{t("disc.form.add")}</Button>
         </div>
         {mixed ? <p role="note" className="text-caption text-secondary" data-testid="of-unit-note">{t("disc.unit_note.mixed")}</p> : null}
-      </section>
+      </section>}
 
       <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="of-rule-h">
         <h2 id="of-rule-h" className="text-heading text-primary">{t(`disc.type.${f.offer_type}` as MessageKey)}</h2>
+        {memo ? (
+          <label htmlFor="of-combo-on" className="flex items-start gap-2 text-body" data-testid="of-combo-row">
+            <input id="of-combo-on" type="checkbox" checked={f.comboMode} onChange={(ev) => toggleCombo(ev.target.checked)} />
+            <span>{t("disc.form.combo_on")}<span className="block text-caption text-secondary">{t("disc.form.combo_hint")}</span></span>
+          </label>
+        ) : null}
+        {comboOn ? (
+          <div className="space-y-3" data-testid="of-combo">
+            <h3 className="text-label text-secondary">{t("disc.form.combo_items")}</h3>
+            {errors.combo ? <p role="alert" data-testid="error-combo" className="text-xs font-medium text-red-700">{errors.combo}</p> : null}
+            <ol className="space-y-3">
+              {f.combo.map((row, i) => (
+                <li key={i} className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]" data-testid={`of-combo-${i}`}>
+                  <Field label={`${t("disc.form.combo_item_n", { n: i + 1 })} · ${t("disc.form.combo_sku")}`} htmlFor={`of-combo-sku-${i}`} required error={fieldError(`combo.${i}.sku`)}>
+                    {sel(`of-combo-sku-${i}`, row.sku, (v) => setCombo(i, { sku: v, inBase: false }), skus.map((x) => ({ value: String(x.id), label: x.label })))}
+                  </Field>
+                  <Field label={t("disc.form.combo_qty", { unit: comboUnit(row.sku, row.inBase) })} htmlFor={`of-combo-qty-${i}`} required error={fieldError(`combo.${i}.qty`)}>
+                    <input id={`of-combo-qty-${i}`} inputMode="numeric" value={row.qty} onChange={(ev) => setCombo(i, { qty: ev.target.value })} className={inputClass} />
+                  </Field>
+                  <Button type="button" variant="text" onClick={() => set("combo", f.combo.filter((_, k) => k !== i))} aria-label={t("disc.form.combo_remove", { n: i + 1 })}>×</Button>
+                </li>
+              ))}
+            </ol>
+            {f.combo.length < 10 ? <Button type="button" variant="secondary" onClick={() => set("combo", [...f.combo, { sku: "", qty: "" }])} testId="of-add-combo">{t("disc.form.combo_add")}</Button> : null}
+            <label htmlFor="of-per-set" className="flex items-start gap-2 text-body" data-testid="of-per-set-row">
+              <input id="of-per-set" type="checkbox" checked={f.perSet} onChange={(ev) => setF((s) => ({ ...s, perSet: ev.target.checked, maxSets: ev.target.checked ? s.maxSets : "" }))} />
+              <span>{t("disc.form.combo_per_set")}</span>
+            </label>
+            {f.perSet ? (
+              <Field label={t("disc.form.combo_max_sets")} htmlFor="of-max-sets" required error={fieldError("maxSets")}>
+                <input id="of-max-sets" inputMode="numeric" value={f.maxSets} onChange={(ev) => set("maxSets", ev.target.value)} className={inputClass} />
+              </Field>
+            ) : null}
+          </div>
+        ) : null}
         {f.offer_type === "pct_discount" && !tiered ? (
           <Field label={t("disc.form.percent")} htmlFor="of-percent" required hint={t("disc.form.percent_hint")} error={fieldError("percent")}>
             <input id="of-percent" inputMode="decimal" value={f.percent} onChange={(ev) => set("percent", ev.target.value)} className={inputClass} />
           </Field>
         ) : null}
         {f.offer_type === "amount_per_unit" && !tiered ? (
-          <Field label={memo ? t("disc.form.memo_amount") : perUnitLabel} htmlFor="of-per-unit" required hint={memo ? undefined : t("disc.form.per_unit_hint")} error={fieldError("perUnit")}>
+          <Field label={comboOn ? t("disc.form.combo_amount") : memo ? t("disc.form.memo_amount") : perUnitLabel} htmlFor="of-per-unit" required hint={memo ? undefined : t("disc.form.per_unit_hint")} error={fieldError("perUnit")}>
             <input id="of-per-unit" inputMode="decimal" value={f.perUnit} onChange={(ev) => set("perUnit", ev.target.value)} className={inputClass} />
           </Field>
         ) : null}
-        {memo && f.offer_type !== "free_qty" ? (
+        {memo && !comboOn && f.offer_type !== "free_qty" ? (
           <div className="grid gap-4 md:grid-cols-2" data-testid="of-memo-thresholds">
             <p className="text-caption text-secondary md:col-span-2">{t("disc.form.memo_hint")}</p>
             <Field label={t("disc.form.memo_qty", { unit: thresholdUnit })} htmlFor="of-threshold" hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
@@ -220,17 +266,21 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
         ) : null}
         {f.offer_type === "free_qty" ? (
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label={tiered ? t("disc.form.threshold_block", { unit: thresholdUnit }) : t("disc.form.threshold", { unit: thresholdUnit })} htmlFor="of-threshold" required hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
-              <input id="of-threshold" inputMode="numeric" value={f.threshold} onChange={(ev) => set("threshold", ev.target.value)} className={inputClass} />
-            </Field>
+            {comboOn ? null : (
+              <Field label={tiered ? t("disc.form.threshold_block", { unit: thresholdUnit }) : t("disc.form.threshold", { unit: thresholdUnit })} htmlFor="of-threshold" required hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
+                <input id="of-threshold" inputMode="numeric" value={f.threshold} onChange={(ev) => set("threshold", ev.target.value)} className={inputClass} />
+              </Field>
+            )}
             <span aria-hidden="true" className="hidden md:block" />
             <Field label={t("disc.form.reward_sku")} htmlFor="of-reward-sku" required error={fieldError("rewardSku")}>
               {sel("of-reward-sku", f.rewardSku, (v) => setUnitInput({ rewardSku: v }), skus.map((s) => ({ value: String(s.id), label: s.label })))}
             </Field>
-            <label htmlFor="of-cross-sku" className="flex items-start gap-2 text-body md:col-span-2" data-testid="of-cross-sku-row">
-              <input id="of-cross-sku" type="checkbox" checked={f.crossSku} onChange={(ev) => set("crossSku", ev.target.checked)} />
-              <span>{t("disc.form.cross_sku")}<span className="block text-caption text-secondary">{t("disc.form.cross_sku_hint")}</span></span>
-            </label>
+            {comboOn ? null : (
+              <label htmlFor="of-cross-sku" className="flex items-start gap-2 text-body md:col-span-2" data-testid="of-cross-sku-row">
+                <input id="of-cross-sku" type="checkbox" checked={f.crossSku} onChange={(ev) => set("crossSku", ev.target.checked)} />
+                <span>{t("disc.form.cross_sku")}<span className="block text-caption text-secondary">{t("disc.form.cross_sku_hint")}</span></span>
+              </label>
+            )}
             {tiered ? null : (
               <Field label={t("disc.form.reward_qty", { unit: rewardUnit })} htmlFor="of-reward-qty" required hint={rewardBase ?? undefined} error={fieldError("rewardQty")}>
                 <input id="of-reward-qty" inputMode="numeric" value={f.rewardQty} onChange={(ev) => set("rewardQty", ev.target.value)} className={inputClass} />
