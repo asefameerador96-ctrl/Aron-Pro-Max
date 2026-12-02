@@ -4,7 +4,7 @@
 --   calls    = SR calls (visit_kind sr_call) that are completed, not voided and keyed on the phone (entry_source device); Web Entry never counts (spec: the likely reason the total is below report 07);
 --   duration = ended_at - opened_at of a call; a negative duration (ended before opened) is left out of min, max, average and the under-one-minute count;
 --   average  = AVG(LEAST(duration, 600 s)): each call capped at ten minutes before averaging;
---   memos    = active device memos with at least one non-voided SALE line of quantity above 0 (free, promo and DRP lines do not make a successful call);
+--   memos    = active device memos of users with role SR (an AMO sells inside the Control Call, visit_kind amo_control_call, and is not an SR of this report) with at least one non-voided SALE line of quantity above 0 (free, promo and DRP lines do not make a successful call);
 --   one-SKU / two-SKU cigarette memos count distinct cigarette SKUs of the memo; no-BLM memos have no bidi, lighter or match SKU;
 --   windows  = the memo's own commit time (the phone's) in Asia/Dhaka local time: [09,11), [11,13), [13,15), [15,17); a memo before 09:00 or from 17:00 is in none;
 --   inactive = a gap above two hours between a call's start and the latest end of the calls before it;
@@ -39,6 +39,7 @@ mm AS (
     FROM dw.v_memo m
     JOIN dw.v_memo_line l ON l.memo_client_uuid = m.memo_client_uuid AND l.business_date = m.business_date AND l.is_effective AND l.line_kind = 'sale' AND l.qty_base > 0
     JOIN dw.v_dim_product p ON p.sku_id = l.sku_id
+    JOIN dw.v_dim_user su ON su.user_id = m.user_id AND su.role = 'SR'
    WHERE m.is_effective AND m.entry_source = 'device' AND m.route_id IS NOT NULL
    GROUP BY m.business_date, m.route_id, m.user_id, m.zone_id, m.memo_client_uuid, m.captured_offline, m.committed_at
 ),
@@ -66,7 +67,7 @@ SELECT k.business_date, k.route_id, coalesce(ca.zone_id, ma.zone_id) AS zone_id,
   LEFT JOIN dw.v_route_day rd ON rd.business_date = k.business_date AND rd.route_id = k.route_id
   JOIN dw.v_dim_geo g ON g.route_id = k.route_id;
 
-COMMENT ON VIEW dw.v_sr_efficiency_day IS 'Stable view: one row per business date, route and SR with the day''s call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos only; Web Entry is never in it.
+COMMENT ON VIEW dw.v_sr_efficiency_day IS 'Stable view: one row per business date, route and SR with the day''s call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos of SR users only (AMO and TSO memos are never in it); Web Entry is never in it.
 owner: worker | capture: SERVER | retention: event_fact | pii: none';
 COMMENT ON COLUMN dw.v_sr_efficiency_day.business_date IS 'Asia/Dhaka business date of the route-day.';
 COMMENT ON COLUMN dw.v_sr_efficiency_day.route_id IS 'Route (app.route) the SR worked that day.';

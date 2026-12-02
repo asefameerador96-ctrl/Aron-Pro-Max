@@ -32,6 +32,16 @@ ALTER TABLE app.memo ENABLE TRIGGER USER;
 ALTER TABLE app.visit DISABLE TRIGGER USER;
 UPDATE app.visit SET ended_at = opened_at + interval '30 seconds' WHERE client_uuid = '00000000-0000-4000-8000-000000000005';
 ALTER TABLE app.visit ENABLE TRIGGER USER;
+-- An AMO Control Call with a sale (one cigarette SKU) on sr001's route: its memo is an AMO's, so it is in no SR sheet.
+INSERT INTO app.app_user (username, full_name, role, must_change_password) VALUES ('amo001','AMO One','AMO',false);
+ALTER TABLE app.visit DISABLE TRIGGER USER;
+ALTER TABLE app.memo DISABLE TRIGGER USER;
+SELECT pg_temp.visit('00000000-0000-4000-8000-000000000006', 'amo001', 'R1', 'O2', 9, TIMESTAMPTZ '2026-10-04 04:20Z', 'in_range', 'sale_allowed', false, 'sold');
+UPDATE app.visit SET visit_kind = 'amo_control_call' WHERE client_uuid = '00000000-0000-4000-8000-000000000006';
+SELECT pg_temp.memo('00000000-0000-4000-8000-0000000000a7', '00000000-0000-4000-8000-000000000006', 'amo001', 'R1', 'O2', 'amo001-261004-001', TIMESTAMPTZ '2026-10-04 04:25Z', 8000, 8000, 1, 'active');
+SELECT pg_temp.line('00000000-0000-4000-8000-0000000000a7', 1, 'SKU1', 10, 800, 'sale');
+ALTER TABLE app.memo ENABLE TRIGGER USER;
+ALTER TABLE app.visit ENABLE TRIGGER USER;
     """.trimIndent()
 
     private val sheets = listOf(
@@ -78,6 +88,17 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         val c = r.rows().by("username", "sr003")
         assertEquals("00:00:30", c.str("avg_call_duration")); assertEquals(1, c.num("call_done_under_1_min").toInt()); assertEquals(1, c.num("memo_with_no_internet").toInt()); assertEquals(1, c.num("memo_01_03_pm").toInt())
         assertEquals("Zone2", c.str("zone"))
+    }
+
+    @Test
+    fun anAmoControlCallMemoIsNotAnSrRowNorCountedInAnySrFigure() = app {
+        val raw = run(10, Role.ANALYST, "sr-air-raw").result().rows()
+        assertTrue(raw.none { it.str("username") == "amo001" })
+        assertEquals(2, raw.by("username", "sr001").num("successful_call").toInt()) // the AMO's memo on R1 is not sr001's
+        val s = run(10, Role.ANALYST, "sr-air-summary").result().rows()
+        assertEquals(3, s.single { it.str("head") == "Total SR" }.num("sr").toInt()); assertEquals(4, s.single { it.str("head") == "Total Successful Call" }.num("call_number").toInt())
+        assertEquals(50.0, s.single { it.str("head") == "AIR %" }.num("pct"))
+        assertEquals(setOf("sr001", "sr002", "sr003"), run(10, Role.ANALYST, "sr-air-top-sr").result().rows().map { it.str("username")!! }.toSet())
     }
 
     @Test
