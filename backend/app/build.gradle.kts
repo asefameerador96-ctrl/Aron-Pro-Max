@@ -71,3 +71,12 @@ tasks.withType<Test>().configureEach {
     // MemoNumberPackSizeTest reads the slice smoke's memo range through aron.repoRoot: declared for the same reason.
     inputs.file(rootProject.layout.projectDirectory.file("infra/scripts/slice-smoke.py")).withPropertyName("sliceSmoke").withPathSensitivity(PathSensitivity.RELATIVE)
 }
+
+// Cutover tooling (docs/runbooks/cutover.md): the bulk first-password batch. Needs --args with --env and --db-host; ARON_ENV, ARON_DB_URL,
+// ARON_DB_USER and ARON_DB_PASSWORD come from the operator's shell. It refuses to run against anything it was not told by name.
+tasks.register<JavaExec>("firstPasswords") {
+    group = "aron cutover"
+    description = "Bulk first-password batch for SR, AMO and TSO accounts (counts on stdout; the plaintext list goes only to the --out file)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.FirstPasswordBatchCliKt")
+}

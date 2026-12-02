@@ -308,7 +308,9 @@ class SchemaV1aTest {
             // KPI absence limit (V0217, D-KPI-ABSENCE-01): the SR KPI dashboard warning (manual screen 60).
             "cfg.target.kpi_absent_limit_days",
             // Which figure counts when a route-day has both app sales and a web entry (V0218, D-WEBENTRY-READ-01): vendor_per_sku (default) or app_wins.
-            "cfg.web.entry_sales_overlap")
+            "cfg.web.entry_sales_overlap",
+            // Parallel-run mode (V0220, D-CUT-PARALLEL-01; docs/19 s3.2.5, D-152).
+            "cfg.flag.parallel_run_mode")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))

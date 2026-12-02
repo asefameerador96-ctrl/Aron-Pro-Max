@@ -1508,7 +1508,10 @@ class IngestService(
         // B6: only the server's own online Sales Submit (or a reviewer releasing what the server held) may carry `anchor_clock`; a device's copy is dropped here, the record is still accepted.
         // The registry hash and the content fingerprint were taken from the record as sent, so a replay still answers duplicate.
         val trustedAnchor = ctx.up.serverStamped || ctx.reviewed
-        val finalPayload = if (trustedAnchor || !written.containsKey("anchor_clock")) written else JsonObject(written - "anchor_clock")
+        val anchored = if (trustedAnchor || !written.containsKey("anchor_clock")) written else JsonObject(written - "anchor_clock")
+        // D-152: the server marks a due collection captured while parallel-run mode was on for the collector (value at the capture instant); the phone's own `parallel` is overwritten.
+        // A web paper backfill (ctx.manual) is the retailer's real paper memo keyed in by staff, not a parallel capture of the new app: never marked.
+        val finalPayload = if (ctx.manual != null) anchored else ParallelRun.stamp(h, r.type, ctx.up.userId, ctx.up.deviceId, captured, anchored)
         val stored = RecordWriter.write(h, r.type, rule, env, finalPayload, ctx.up, ctx.batchUuid, ctx.now, enteredBy = ctx.manual?.actorUserId)
         return when (stored) {
             is RecordWriter.Result.Stored -> {

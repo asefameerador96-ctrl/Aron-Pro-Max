@@ -1,5 +1,7 @@
 # 11 — Migration from Apsis and Zero-Hiccup Cutover
 
+> **Owner update (D-OWNER-DUES-POINTS-01, recorded 2026-12-02):** opening dues per outlet and Astha point balances are NOT migrated: both start at zero when Aron launches (the cycle count starts again). Wherever this page lists "open dues", "loyalty balances" or "outstanding dues" as import or reconciliation items, read zero on both sides. The step-by-step cutover and rollback, with who does each step and what is built, is `docs/runbooks/cutover.md`.
+
 The switch must be invisible to 8,500 SRs. That means the history is migrated, the new system is proven in parallel, and the rollout is staged with a rollback at every step.
 
 ## The Apsis data dump
