@@ -1353,6 +1353,10 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sku-list` | Browse SKU list export with the price types the role may see (three decimals) |
 | `tso-visit-log` | TSO visit plans (contract 1.10.0, lead ruling R-F-12): plan date, TSO, zone, route, outlet, status, completed at, both answers by key, delegate task, the task and its status |
 | `posm-survey` | The answers of the POSM survey and the other surveys (contract 1.16.0, SRM-B-08): date, zone, route, outlet, SR, survey kind, question, answer, photo taken (a flag; the media id is never in the report); read from the reuse view `dw.v_survey_response` |
+| `geo-fencing-progression` | Geo Fencing Progression (contract 1.42.0, docs/reports/01): per route (or per territory with `location` = `territory`) one block per non-Friday day of Total, Scheduled and Geo-Fencing Covered Outlets and Cover %, then the Total block of the period (distinct outlets, month-end snapshot); read from `dw.v_outlet_route_period`, `dw.v_visit`, `dw.dim_geo` |
+| `by-outlet-geo-capture` | By Outlet Geo Capture (contract 1.42.0, docs/reports/10): one row per outlet with Capture_Count (distinct days called inside the geo-fence, from the first approved base update) and Is_Base_Update; read from `dw.v_outlet_route_period`, `dw.v_visit`, `dw.v_outlet_base_location` |
+| `by-outlet-zero-memo-reasoning` | SR Call Details, Zero Memo Reasoning (contract 1.42.0, docs/reports/12): one row per outlet with a zero-memo final call, a Sales_Status and Reason pair per non-Friday day; read from `dw.v_sr_call` |
+| `by-outlet-no-internet-memo` | SR Call Details, No Internet Memo (contract 1.42.0, docs/reports/12): one row per outlet with an offline call, Sale_Status, Internet_Speed (not measured), Data_Connection and Zero_Sale per non-Friday day; read from `dw.v_sr_call` |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

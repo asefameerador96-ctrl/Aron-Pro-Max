@@ -325,5 +325,6 @@ object ReportHandlers {
         QcReport, SettlementReport, RouteQcReport, RetailerListReport, SkuListReport, GeofenceCalibrationReport,
         TsoVisitLogReport, // tso-manual B3 (XA-03, R-F-12)
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
+        GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
     )
 }

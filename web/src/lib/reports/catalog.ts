@@ -39,7 +39,14 @@ export interface WebReport {
   chart?: { label: string; value: string };
   /** The geo-validation summary strip (mock, suspicious and force-sale counts) above the table. */
   geoStrip?: boolean;
+  /** The location levels the report honours (the `location` filter offers only these; the server refuses any other). */
+  locations?: readonly LocationLevel[];
 }
+
+export type LocationLevel = NonNullable<Schemas["ReportQuery"]["location"]>;
+
+/** Roles of the geo and call reports: the report roles without BRAND (see the entries below). */
+const GEO_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT" && r !== "BRAND");
 
 const RANGE = ["period", "geo"] as const satisfies readonly FilterId[];
 const DAY = ["period", "geo"] as const satisfies readonly FilterId[];
@@ -74,6 +81,11 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
+  // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
+  { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES },
+  { row: "GEO-10", slug: "by-outlet-geo-capture", key: "by-outlet-geo-capture", titleKey: "report.by_outlet_geo_capture", area: "geo", filters: RANGE, roles: GEO_ROLES },
+  { row: "GEO-12A", slug: "zero-memo-reasoning", key: "by-outlet-zero-memo-reasoning", titleKey: "report.zero_memo_reasoning", area: "field_force", filters: RANGE, roles: GEO_ROLES },
+  { row: "GEO-12B", slug: "no-internet-memo", key: "by-outlet-no-internet-memo", titleKey: "report.no_internet_memo", area: "field_force", filters: RANGE, roles: GEO_ROLES },
 ];
 
 export function reportBySlug(slug: string): WebReport | undefined {

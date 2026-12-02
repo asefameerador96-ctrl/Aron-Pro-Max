@@ -163,6 +163,11 @@ enum class ReportKey(val wire: String) {
     // contract 1.10.0, lead ruling R-F-12 (TSO manual build)
     @SerialName("tso-visit-log") TSO_VISIT_LOG("tso-visit-log"),
     @SerialName("posm-survey") POSM_SURVEY("posm-survey"),
+    // contract 1.42.0, lane reports-geo (docs/reports/01, 10, 12)
+    @SerialName("geo-fencing-progression") GEO_FENCING_PROGRESSION("geo-fencing-progression"),
+    @SerialName("by-outlet-geo-capture") BY_OUTLET_GEO_CAPTURE("by-outlet-geo-capture"),
+    @SerialName("by-outlet-zero-memo-reasoning") BY_OUTLET_ZERO_MEMO_REASONING("by-outlet-zero-memo-reasoning"),
+    @SerialName("by-outlet-no-internet-memo") BY_OUTLET_NO_INTERNET_MEMO("by-outlet-no-internet-memo"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

@@ -48,6 +48,10 @@ export const dashBn: Record<keyof typeof dashEn, string> = {
   "report.route_qc": "রুট অনুযায়ী কিউসি রিপোর্ট",
   "report.memo_gaps": "মেমো নম্বরের ফাঁক",
   "report.geofence_calibration": "জিওফেন্স ক্যালিব্রেশন",
+  "report.geo_progression": "জিও ফেন্সিং অগ্রগতি",
+  "report.by_outlet_geo_capture": "আউটলেট অনুযায়ী জিও ক্যাপচার",
+  "report.zero_memo_reasoning": "আউটলেট অনুযায়ী জিরো মেমোর কারণ",
+  "report.no_internet_memo": "আউটলেট অনুযায়ী ইন্টারনেট ছাড়া মেমো",
 
   "report.get_data": "তথ্য দেখুন",
   "report.get_excel": "এক্সেল নামান",

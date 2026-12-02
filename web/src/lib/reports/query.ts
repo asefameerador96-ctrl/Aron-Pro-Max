@@ -118,7 +118,7 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   if (has("location")) {
     const l = first(params.location);
-    if (l && ["wing", "division", "territory", "zone", "route", "outlet", "user"].includes(l)) q.location = l as NonNullable<ReportQuery["location"]>;
+    if (l && (report.locations ?? ["wing", "division", "territory", "zone", "route", "outlet", "user"]).includes(l as never)) q.location = l as NonNullable<ReportQuery["location"]>;
   }
   if (has("category")) {
     const c = ids(params.category, 10);

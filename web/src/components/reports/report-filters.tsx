@@ -54,7 +54,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             <span className="block text-xs text-slate-500">{t(locale, "filter.location")}</span>
             <select name="location" defaultValue={val(params, "location")} className={input}>
               <option value="">{t(locale, "common.all")}</option>
-              {(["wing", "division", "territory", "zone", "route", "outlet", "user"] as const).map((l) => (
+              {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
                 <option key={l} value={l}>
                   {t(locale, `filter.location.${l}`)}
                 </option>

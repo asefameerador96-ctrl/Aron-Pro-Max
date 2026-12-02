@@ -80,10 +80,11 @@ The source document carries the split of zero-memo calls by reason and by wing; 
 
 ## Status in our rebuild
 
-**Not built** as a report.
+**Built** (lane reports-geo, 2026-12-02, contract 1.42.0, V0236). Two report keys under one spec: `by-outlet-zero-memo-reasoning` (portal `/reports/zero-memo-reasoning`) and `by-outlet-no-internet-memo` (portal `/reports/no-internet-memo`), both read through `dw.v_sr_call`.
 
-- Have, capture: the same four reasons are a code list `zero_sale_reason` (`db/migrations/V0173__sr_manual_sv1_visit_codes.sql`: stock_available, outlet_closed_during_visit, absence_of_owner, insufficient_cash); visit outcome codes on the visit (`db/migrations/V0007__field_transactions.sql`); `captured_offline` on visits and memos; a sale status of the new / repeat / edited kind is used in the AMO team journey (`backend/analytics/.../AmoTeamReads.kt`, `shared/rules/.../JourneyTimeline.kt`, `db/migrations/V0186__sr_server_train2_flags.sql`); `dw.fact_visit`, `dw.v_visit`.
-- Missing: both layouts (outlet x day with final-call status and reason; outlet x day with offline detail); the "final call of the day" rule in a report; **internet speed and data-connection state at the call are not captured anywhere** (no match for these fields in `backend`, `db/migrations`, `android`, `shared` or the contract).
+Built: the 11 common columns in one order (Wing, Division, Territory_Code, Territory, Zone, Route_Code, Route, Sr_Id, Outlet_Code, Outlet_Name, Owner_Name; Owner_Name is a personal column, masked without the claim) and a block per non-Friday day (a period is at most 62 days). Zero Memo Reasoning: Sales_Status and Reason of the outlet's final completed call of the day when it is a zero-memo call (completed, no active sale memo), `--` otherwise; Reason is the label of the `zero_sale_reason` code. No Internet Memo: Sale_Status, Internet_Speed, Data_Connection, Zero_Sale of the outlet's last completed offline call of the day. Outlets with no such call in the period are not listed. Streamed export through the shared export job. Every portal level except BRAND, scope from the token.
+
+Missing, said plainly: **Internet_Speed is not measured** (no speed test, `docs/04` budgets, D-GEOCALL-03): the column is always empty. Data_Connection is an approximation from the call's connection facts (cellular = Yes; wifi, ethernet, other, none = No; n/a when an older phone sent none), not the real mobile-data switch (a new permission). `repeat_sale` follows the phone's Sales Journey rule and appears only while `cfg.sale.journey_repeat_sale_enabled` is on. Not verified against any real data.
 
 ## Open questions
 

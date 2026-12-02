@@ -50,11 +50,11 @@ The source document carries shares of never-geo-fenced outlets by wing and the u
 
 ## Status in our rebuild
 
-**Not built.**
+**Built** (lane reports-geo, 2026-12-02, contract 1.42.0, V0236; report key `by-outlet-geo-capture`, portal page `/reports/by-outlet-geo-capture`).
 
-- Nearby: `by-route-geo-capture` (`ReportHandlersA.kt`, web `/reports/geo-capture`) is one row per **route** and counts outlets by location state (master, provisional, placeholder, none, confirmed). It does not count calls inside the fence and has no outlet rows.
-- Ingredients that exist: `dw.fact_visit` (geo validity and distance per visit), `dw.v_visit`, `dw.v_geo_integrity`, `dw.v_dim_outlet_history`; outlet location basis and confirmation (`db/migrations/V0004__outlets.sql`, `V0044__outlet_location_basis_none_placeholder.sql`); outlet change workflow page `web/src/app/admin/outlet-change/page.tsx`; the sale position page `/v1/dashboards/sale-position/{outlet_id}`.
-- Missing: the per-outlet Capture_Count, the Is_Base_Update flag, the outlet listing from the assignment history including closed outlets, the export. Not verified: whether a location change needs both AMO and TSO approval in our workflow.
+Built: all 13 columns in the spec's order (Wing, Division, Territory_Code, Territory, House, Zone_Code, Zone, Route_Code, Route, Outlet_Code, Outlet_Name, Capture_Count, Is_Base_Update) plus one column of ours at the end, `Outlet_Status` (the spec asks that closed outlets be listed with their status). One row per outlet assigned to a route of the reach at any time in the period while active, from the placement history (an outlet that closed during the period is listed; one closed before it is not); Route is the outlet's latest assignment in the period. Capture_Count = distinct non-Friday dates with a completed, non-voided phone call inside the radius applied, counted from the date of the first approved base update; Is_Base_Update = an approved base location update exists (`dw.v_outlet_base_location`). Streamed export through the shared export job. Every portal level except BRAND, scope from the token.
+
+Missing, said plainly: the check that a location change was approved by BOTH the AMO and the TSO (our pipeline is AMO verification then portal approval, not verified here); duplicate outlet codes across routes are not cleaned (the code is unique in our master). For an outlet that only carries its migrated location (no approved update) calls count from the start of the period (decision D-GEOREP-03). Not verified against any real data.
 
 ## Open questions
 

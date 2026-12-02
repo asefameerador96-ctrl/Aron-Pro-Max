@@ -81,16 +81,11 @@ The source document carries acceptance figures for the sample month (routes, ter
 
 ## Status in our rebuild
 
-**Not built** at this grain.
+**Built** (lane reports-geo, 2026-12-02, contract 1.42.0, V0236; report key `geo-fencing-progression`, portal page `/reports/geo-progression`, `POST /v1/reports/geo-fencing-progression/query`). Route layout by default, territory layout with `location` = `territory` (the sum of its routes, percentages recomputed from the sums).
 
-Nearby things that exist but are different:
+Built: the 12 (route) or 6 (territory) identifying columns; per non-Friday day Total Outlets (active and assigned that date, historical), Scheduled Outlets (the route's visit days from `app.route_planned`, else the route mask), Geo-Fencing Covered Outlets (distinct, completed, inside the radius applied, under the route the outlet was assigned to that day), Cover % (Covered / Scheduled); the Total block (month-end Total Outlets, covered = a distinct count of those with a geo-fenced call in the period, Cover %, and "geo-fenced at any time in the period" shown apart); a route-view `flag` (`no_outlets`, `manual_route`, `never_geo_fenced`) as the exceptions list. Streamed export through the shared export job (xlsx), role levels: every portal level except BRAND, scope from the token, period at most 62 days.
 
-- `by-route-geo-capture` report (`ReportHandlersA.kt`): outlets per route with or without a captured location. It measures whether a location exists, not whether calls happened inside the fence.
-- `tso-top-sheet` report (`ReportHandlersB.kt`): `geo_valid_pct` per route-day = geo-valid visits / visits (visits, not distinct outlets; denominator is calls, not outlets).
-- National dashboard geo-fencing card `/v1/dashboards/national/geo-fencing` and `/v1/dashboards/geo-validation` (`contract/openapi.yaml`).
-- Ingredients: `dw.fact_visit` (geo validity per visit), `dw.agg_daily_route.geo_valid_visits`, `dw.v_dim_outlet_history`, `dw.v_dim_geo_history`, `dw.v_working_day` (`db/migrations`).
-
-Missing: the day-by-day distinct covered outlets per route and territory, the scheduled-outlets denominator, the historical outlet count, the month-end distinct count and the "any time in period" count, the export in this layout.
+Missing, said plainly: the `AMO Visit` column (empty and undefined in the source); the old daily % (Covered / all route outlets) beside the new one (open question below); public holidays are not excluded (only Fridays); the sample workbook's 3-column blocks are 4 columns here (Scheduled Outlets is the new measure the logic document asks for). Not verified against any real data.
 
 ## Open questions
 

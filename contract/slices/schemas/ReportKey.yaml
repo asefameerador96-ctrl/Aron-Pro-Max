@@ -47,3 +47,7 @@ ReportKey:
   - sku-list
   - tso-visit-log
   - posm-survey
+  - geo-fencing-progression
+  - by-outlet-geo-capture
+  - by-outlet-zero-memo-reasoning
+  - by-outlet-no-internet-memo

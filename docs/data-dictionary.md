@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3099 |
-| `dw` | 84 | 1351 |
+| `dw` | 87 | 1385 |
 
 ## Index
 
@@ -278,9 +278,11 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_memo_promotion`](#dwv_memo_promotion) | view | worker | SERVER | event_fact | none | Stable view: one row per promotion row of a memo (an offer discount of a line, or the free goods an offer gave), with the memo scope keys, the SKU brand and the offer version applied; voided and superseded rows stay with their status (an ordinary total counts is_effective rows). |
 | [`dw.v_offer`](#dwv_offer) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per discount programme (app.offer) with the rule of its current version. The portal exists; the field does not use it yet (memo offer line zero, bundle offers empty). is_effective = status active. |
 | [`dw.v_offer_version`](#dwv_offer_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable offer version with its rule, validity, reward and the product and scope rows as JSON arrays (empty scope = everywhere). is_effective = the current version of an active offer. |
+| [`dw.v_outlet_base_location`](#dwv_outlet_base_location) | view | backend:masterdata | SERVER | master | none | Stable view: one row per outlet saying whether its base (geo-fence) location was set or updated by a capture, a force-sale location change, a base update, a portal edit or a verification (a history row of basis master that did not come from the migration), and the first and last Asia/Dhaka date of one. No coordinates. An outlet that only carries its migrated location has base_updated false and no dates. |
 | [`dw.v_outlet_campaign_sku_target`](#dwv_outlet_campaign_sku_target) | view | worker | SERVER | master | none | Stable view: campaign SKU target per outlet and month in base units (N-3). |
 | [`dw.v_outlet_campaign_target`](#dwv_outlet_campaign_target) | view | worker | SERVER | master | none | Stable view: campaign STD and memo target per outlet and month; the row is the outlet's membership of the campaign (N-3). |
 | [`dw.v_outlet_masked`](#dwv_outlet_masked) | view | backend:masterdata | ONLINE | master | none | Stable view: outlets without owner name, address or national ids; the phone masked to 01*****NNN (D-107). |
+| [`dw.v_outlet_route_period`](#dwv_outlet_route_period) | view | backend:masterdata | SERVER | master | none | Stable view: the periods in which an outlet was assigned to a route AND active (its route placement history intersected with its active status periods), so a count of active outlets of a route on a date is historical, not the current outlet list. valid_to is exclusive; a null bound is open. Outlets that were closed, merged or archived have no period for those dates. is_effective is always true. |
 | [`dw.v_outlet_sku_daily`](#dwv_outlet_sku_daily) | view | worker | SERVER | event_fact | none | Stable view: quantity sold and memo count per outlet, SKU and business date (dw.agg_daily_outlet_sku). is_effective = true. |
 | [`dw.v_programme`](#dwv_programme) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per loyalty programme (app.programme: Diamond League, Astha, campaign, Superstar) with its definition and its tiers as a JSON array. The name, period and window are the columns of app.programme, which the portal copies from the current version in the same transaction while the programme is a draft (never edited afterwards); the tiers are those of the current version. The portal exists; the field does not use it (no points earned or redeemed, bundle programmes null, docs/27). is_effective = status active. |
 | [`dw.v_programme_version`](#dwv_programme_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable programme version with its window, rules, tiers, products and scope as JSON arrays (empty products or scope = everything). is_effective = the current version of an active programme. |
@@ -292,6 +294,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_route_kpi_month`](#dwv_route_kpi_month) | view | worker | SERVER | master | none | Stable view: month card of the SR KPI dashboard per route (allocated KPI, CPR target) (N-5). |
 | [`dw.v_route_monthly_target`](#dwv_route_monthly_target) | view | worker | SERVER | master | none | Stable view: route x SKU monthly targets in base units with the month's working days and the derived daily target (D-TARGET-MIN-01). |
 | [`dw.v_route_programme_target`](#dwv_route_programme_target) | view | worker | SERVER | master | none | Stable view: monthly target of a route for a programme (Match Box Lifting Star) in the programme unit (N-8). |
+| [`dw.v_sr_call`](#dwv_sr_call) | view | worker | OFFLINE | event_fact | none | Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data. |
 | [`dw.v_stock_movement`](#dwv_stock_movement) | view | backend:sync | OFFLINE | transaction | none | Stable view: every stock movement (issue, return and the other kinds of app.stock_movement) in entered and base units. is_effective = not voided. |
 | [`dw.v_support_ticket`](#dwv_support_ticket) | view | backend:masterdata | OFFLINE | transaction | none | Stable view: one row per support ticket with its current status, priority and lifecycle times (app.support_ticket and app.support_ticket_state); no title, description or notes. is_effective = not data-voided. |
 | [`dw.v_survey_response`](#dwv_survey_response) | view | backend:sync | OFFLINE | transaction | personal | Stable view: one row per answered question of a survey taken on a visit (the POSM survey of the SR, the AMO survey, the TSO visit query), every survey kind: outlet, date, question, answer, photo flag. A text answer is free text and can hold personal data (a phone number): the view is personal and bi_reader reads it without answer_text. The photo itself (a media id) is never in a reuse view. is_effective = not voided. |
@@ -7448,6 +7451,21 @@ Stable view: one row per immutable offer version with its rule, validity, reward
 | `data_origin` | app.data_origin | null |  | Always production: offers carry no origin of their own. |
 | `is_effective` | boolean | null |  | True for the current version of an active offer. |
 
+## dw.v_outlet_base_location
+
+Stable view: one row per outlet saying whether its base (geo-fence) location was set or updated by a capture, a force-sale location change, a base update, a portal edit or a verification (a history row of basis master that did not come from the migration), and the first and last Asia/Dhaka date of one. No coordinates. An outlet that only carries its migrated location has base_updated false and no dates.
+
+`owner: backend:masterdata | capture: SERVER | retention: master | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `outlet_id` | bigint | null |  | Outlet (app.outlet). |
+| `base_updated` | boolean | null |  | True when an approved base location update exists (app.outlet_location_history row of basis master whose source is not migration). |
+| `first_update_on` | date | null |  | Asia/Dhaka date of the first such update; null when none. Calls count as captured only from this date on (report By Outlet Geo Capture). |
+| `last_update_on` | date | null |  | Asia/Dhaka date of the latest such update; null when none. |
+| `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
+| `is_effective` | boolean | null |  | Always true: one row per outlet. |
+
 ## dw.v_outlet_campaign_sku_target
 
 Stable view: campaign SKU target per outlet and month in base units (N-3).
@@ -7517,6 +7535,21 @@ Stable view: outlets without owner name, address or national ids; the phone mask
 | `updated_at` | timestamp with time zone | null |  | UTC instant of the last update. |
 | `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
 | `is_effective` | boolean | null |  | True when the outlet is active. |
+
+## dw.v_outlet_route_period
+
+Stable view: the periods in which an outlet was assigned to a route AND active (its route placement history intersected with its active status periods), so a count of active outlets of a route on a date is historical, not the current outlet list. valid_to is exclusive; a null bound is open. Outlets that were closed, merged or archived have no period for those dates. is_effective is always true.
+
+`owner: backend:masterdata | capture: SERVER | retention: master | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `outlet_id` | bigint | null |  | Outlet (app.outlet). |
+| `route_id` | bigint | null |  | Route (app.route) the outlet was assigned to during the period. |
+| `valid_from` | date | null |  | First Asia/Dhaka date of the period (inclusive); null when it reaches back past the first record. |
+| `valid_to` | date | null |  | First date the period no longer holds (exclusive); null while it is open. |
+| `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
+| `is_effective` | boolean | null |  | Always true: every row is a period in which the outlet was active. |
 
 ## dw.v_outlet_sku_daily
 
@@ -7797,6 +7830,37 @@ Stable view: monthly target of a route for a programme (Match Box Lifting Star) 
 | `updated_at` | timestamp with time zone | null |  | UTC instant of the last write. |
 | `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
 | `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
+
+## dw.v_sr_call
+
+Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data.
+
+`owner: worker | capture: OFFLINE | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the call. |
+| `visit_client_uuid` | uuid | null |  | Client-generated UUID of the visit (idempotency key). |
+| `outlet_id` | bigint | null |  | Outlet called on (app.outlet). |
+| `route_id` | bigint | null |  | Route the SR worked at the call; null on a visit with none. |
+| `zone_id` | bigint | null |  | Zone of the call, frozen at capture. |
+| `user_id` | bigint | null |  | User who made the call (app.app_user); names are resolved by the API. |
+| `opened_at` | timestamp with time zone | null |  | Instant the call was opened. |
+| `ended_at` | timestamp with time zone | null |  | Instant the call was closed; null while open. |
+| `completed` | boolean | null |  | True for a call closed with an outcome other than abandoned or not_reached (dw.fact_visit.completed). |
+| `within_fence` | boolean | null |  | True when the server verdict, else the device verdict, is in_range (geo-valid call; dw.fact_visit.within_fence). |
+| `radius_m` | smallint | null |  | Geo-fence radius applied at the call, metres. |
+| `sale_status` | text | null |  | new_sale, edited_sale (a memo of the call was superseded by an edit) or repeat_sale (a sale after an earlier selling call of the same outlet that day); also used for a call with no memo. |
+| `has_sale` | boolean | null |  | True when the call has an active, non-voided sale memo with at least one line. |
+| `zero_call` | boolean | null |  | True for a completed call with no active sale memo (never made, or edited down to zero). |
+| `zero_sale_reason_code` | text | null |  | Code of the reason chosen for a zero-sale call (code list zero_sale_reason); null when none was chosen. |
+| `captured_offline` | boolean | null |  | True when the call was created while the phone had no internet; the flag stays after sync. |
+| `net_type` | text | null |  | Transport of the active network when the call closed (wifi, cellular, ethernet, other, none); null when the phone sent none. |
+| `online` | boolean | null |  | True when the active network had validated internet when the call closed; null when the phone sent none. |
+| `is_final_of_day` | boolean | null |  | True for the last completed call of the outlet that day (by close time). |
+| `is_final_offline_of_day` | boolean | null |  | True for the last completed offline call of the outlet that day. |
+| `data_origin` | app.data_origin | null |  | Origin of the visit (stamped at capture). |
+| `is_effective` | boolean | null |  | Always true: voided calls are not in the view. |
 
 ## dw.v_stock_movement
 
