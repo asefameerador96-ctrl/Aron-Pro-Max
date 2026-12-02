@@ -102,7 +102,7 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         assertEquals(3, row("Memo With No BLM").num("call_number").toInt()); assertEquals(75.0, row("Memo With No BLM").num("pct"))
         assertEquals(1, row("Avg Call < 3 Min").num("sr").toInt()); assertEquals(33.33, row("Avg Call < 3 Min").num("pct"))
         assertEquals(0, row("Outside Geo > 10 Calls").num("sr").toInt()); assertEquals(0.0, row("Outside Geo > 10 Calls").num("pct"))
-        assertEquals(50.0, row("AIR %").num("pct")); assertEquals("B", row("AIR %").str("grade"))
+        assertEquals(50.0, row("AIR %").num("pct")); assertEquals("C", row("AIR %").str("grade")) // above 40 %
         assertEquals(1, row("Memo With 2 SKU (Cigarette), not in AIR").num("call_number").toInt()); assertEquals(1, row("Memo With No Internet, not in AIR").num("call_number").toInt())
         assertEquals(1, row("Call Under 1 Min, not in AIR").num("call_number").toInt())
     }

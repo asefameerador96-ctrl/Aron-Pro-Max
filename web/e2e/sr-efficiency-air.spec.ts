@@ -56,8 +56,8 @@ test("a user with no data in reach gets the empty state, not an error", async ({
 });
 
 test("Bangla titles on a narrow phone-width screen wrap and never scroll the page sideways", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1"); // the signed-in marker is a desktop element, so narrow the screen after it
   await page.setViewportSize({ width: 360, height: 780 });
-  await loginOk(page, "tso334", "tso-pass-1");
   await page.goto("/reports/sr-air-memo-one-sku");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("এসআর দক্ষতা: ১ এসকেইউ মেমো (সিগারেট)");
   await expect(page.getByTestId("report-sheets")).toBeVisible();

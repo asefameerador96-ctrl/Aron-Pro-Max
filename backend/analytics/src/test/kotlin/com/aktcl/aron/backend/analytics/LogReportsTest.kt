@@ -19,7 +19,7 @@ class LogReportsTest : ReportFixture() {
     override val extraSql = """
 INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask, route_class) SELECT 'R4', 'Route4', id, 'sr', 'daily', 127, 'normal' FROM app.zone WHERE code = 'Z1';
 INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask, route_class) SELECT 'AMO1', 'AmoRoute1', id, 'amo', 'daily', 127, 'normal' FROM app.zone WHERE code = 'Z1';
-INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask, route_class) SELECT 'BR-Z2', 'BR Zone2', id, 'sr', NULL, 0, 'dummy_br' FROM app.zone WHERE code = 'Z2';
+INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask, route_class) SELECT 'BR-Z2', 'BR Zone2', id, 'sr', 'daily', 127, 'dummy_br' FROM app.zone WHERE code = 'Z2';
 INSERT INTO app.zone (code, name, territory_id) SELECT 'Z3', 'Zone3', id FROM app.territory;
 INSERT INTO app.zone (code, name, territory_id) SELECT 'Z4', 'Zone4', id FROM app.territory;
 INSERT INTO app.route_day_event (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, kind, scope, submit_cycle, device_counts, device_money)

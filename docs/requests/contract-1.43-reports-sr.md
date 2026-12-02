@@ -1,0 +1,12 @@
+# Contract 1.43.0: the vendor SR Efficiency, Download and Upload Log and Final Submit Log reports (lane reports-sr, D-OWNER-GAPS-01)
+
+Request for lead approval. NOT yet approved by the lead: the lane has no approval, and this file only names the change so the contract gate (docs/30 s3) can compare it. Version 1.37.0 -> 1.43.0 (1.38.0 to 1.40.0 belong to another round; 1.41.0 and 1.42.0 stay unused by this lane).
+
+What changes, and why oasdiff calls it breaking: ReportKey is a response enum (`GET /v1/reports`, `GET /v1/report-exports`, `GET /v1/report-exports/{export_id}`), so each new value is a "new response enum value". The phone apps never read these three responses (they are portal reads, and the web client is built from the same contract in the same release), and an unknown value is tolerated by the shipped parsers (`UnknownEnumToleranceTest`).
+
+- New `ReportKey` values (15): `sr-air-summary`, `sr-air-top-division`, `sr-air-top-territory`, `sr-air-top-zone`, `sr-air-top-sr`, `sr-air-raw`, `sr-air-first-call`, `sr-air-memo-one-sku`, `sr-air-memo-two-sku`, `sr-air-memo-no-blm`, `sr-air-memo-no-internet`, `sr-air-short-calls`, `sr-air-outside-geo` (the 13 sheets of the vendor SR Efficiency workbook, docs/reports/04), `download-upload-log` (docs/reports/05, one row per route for a date) and `final-submit-zone-log` (docs/reports/06, one row per active zone for a date). Keys carry no digit because `SpecCrossCheckTest` reads docs/24 s12.3 with `[a-z-]`.
+- New optional request member `ReportQuery.submit_status` (`all` | `done` | `not_done`, default `all`) and the new `ReportDefinition.filters` value `submit_status`; only `final-submit-zone-log` honours it. A request without it is unchanged.
+- Existing reports keep their keys and shapes: `sr-efficiency`, `data-entry-log` and `final-submit-log` are only retitled ("SR Productivity by Route", "Data Entry Log by User", "Final Submit Log by Route"), because the vendor's own names belong to the new reports.
+- Migrations: V0239 (`dw.v_sr_efficiency_day`) and V0240 (`dw.v_route_sync_day`), views only, no table, no data change; dw view contract 1.12 -> 1.14 (two additive views).
+- Scope: every sheet is refused to the Brand User, AMO and SR levels and reads the caller's server-side reach for the others; a geo selector outside the reach is 403.
+- Tests: `SrAirReportsTest`, `LogReportsTest` (figures on synthetic data, scope refusal, date edges), `DwViewContractTest` (hashes of 1.13 and 1.14), `SpecCrossCheckTest`, the web catalogue test and one e2e spec per page.

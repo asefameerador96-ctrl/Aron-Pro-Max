@@ -26,8 +26,8 @@ test("Download and Upload Log: a user with no data in reach gets the empty state
 });
 
 test("Download and Upload Log in Bangla on a phone-width screen does not scroll the page sideways", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1"); // the signed-in marker is a desktop element, so narrow the screen after it
   await page.setViewportSize({ width: 360, height: 780 });
-  await loginOk(page, "tso334", "tso-pass-1");
   await page.goto("/reports/download-upload-log");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("ডাউনলোড ও আপলোড লগ");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
