@@ -69,5 +69,7 @@ data class ConfigDeltaWire(
         @SerialName("outlet_id") val outletId: Long,
         @SerialName("radius_m") val radiusM: Int,
         @SerialName("max_accuracy_m") val maxAccuracyM: Int,
+        /** Contract 1.37.0: the outlet's outer limit of a force sale; absent on an older server. */
+        @SerialName("force_sale_max_m") val forceSaleMaxM: Int? = null,
     )
 }

@@ -238,6 +238,8 @@ data class BundleOutlet(
     val outlet_kind: String,
     val radius_m: Int,
     val max_accuracy_m: Int,
+    /** Contract 1.37.0 (D-GEOCALL-01): the outer limit of a force sale at this outlet in metres (`cfg.geo.force_sale_max_distance_m` resolved per outlet, default 1000). Absent on an older server: the phone uses 1000. */
+    val force_sale_max_m: Int? = null,
     val visit_sequence: Int?,
     val open_due_mtk: Long,
     val open_due_as_of: String?,

@@ -115,6 +115,8 @@ data class VisitCloseEntity(
     @ColumnInfo(name = "call_declined") val callDeclined: Boolean,
     @ColumnInfo(name = "ended_at") val endedAt: String,
     @ColumnInfo(name = "is_zero_sale") val isZeroSale: Boolean,
+    /** v12 (D-GEOCALL-03, contract 1.37.0): the connection facts at the close of the call as a JSON object (`CallConnection`); null when none were taken. */
+    @ColumnInfo(name = "connection_json") val connectionJson: String? = null,
 )
 
 /** Memo header (record `memo`, rank 1 of the visit family). Money in milli-taka (docs/24 s7). */

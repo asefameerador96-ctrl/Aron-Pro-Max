@@ -116,6 +116,7 @@
     <string name="submit_code_insufficient_points">There were not enough points.</string>
     <string name="submit_code_gift_photo_exists">A photo for this gift was already received.</string>
     <string name="submit_code_programme_inactive">The programme was not active on that date.</string>
+    <string name="submit_code_force_sale_too_far">The force sale was too far from the outlet and is held for review.</string>
     <string name="submit_code_after_final_submit">The record came after the zone\'s final submit for the day.</string>
     <string name="submit_code_day_final_submitted">The day was already closed by the zone\'s final submit.</string>
     <string name="submit_code_ticket_state_invalid">The ticket\'s state does not allow this change.</string>

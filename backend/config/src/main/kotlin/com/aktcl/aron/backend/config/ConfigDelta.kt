@@ -21,7 +21,7 @@ data class ConfigDeltaDto(
 )
 
 @Serializable
-data class OutletRadiusChangeDto(val outlet_id: Long, val radius_m: Int, val max_accuracy_m: Int)
+data class OutletRadiusChangeDto(val outlet_id: Long, val radius_m: Int, val max_accuracy_m: Int, val force_sale_max_m: Int? = null)
 
 /** What a delta call decided: 304 (nothing relevant changed or inside the minimum gap) or the body. */
 sealed interface DeltaOutcome {

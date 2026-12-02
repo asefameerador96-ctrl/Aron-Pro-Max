@@ -27,9 +27,9 @@ object ControlCall {
 
     /** The geo-gated visit target of an outlet, tagged with the AMO visit kind (F-AMO-036: every AMO outlet open is tagged). */
     fun visitOutlet(o: OutletEntity, kind: String = AmoVisitKind.CONTROL_CALL) = VisitOutlet(
-        outletId = o.outletId, routeId = o.routeId, name = o.name, code = o.code, lat = o.lat, lng = o.lng,
-        locationBasis = if (o.lat == null || o.lng == null) "none" else if (o.locationConfirmed) "master" else "provisional",
-        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, visitKind = kind,
+        outletId = o.outletId, routeId = o.routeId, name = o.name, code = o.code, lat = o.lat ?: o.provisionalLat, lng = o.lng ?: o.provisionalLng,
+        locationBasis = if ((o.lat ?: o.provisionalLat) == null || (o.lng ?: o.provisionalLng) == null) "none" else if (o.locationConfirmed) "master" else "provisional",   // D-GEOCALL-02
+        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, forceSaleMaxM = o.forceSaleMaxM, visitKind = kind,
     )
 }
 

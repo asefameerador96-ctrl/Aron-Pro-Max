@@ -300,6 +300,8 @@ class WireDtosDriftTest {
             "SupportTicketDetail", "SupportTicketSummary", "NotificationItem", "NotificationInbox", "NotificationReadRequest",
             "NotificationReadResult", "NationalBrandCpr", "NationalSegmentShare", "LoginSubmitUserRow", "NationalLoginSubmitUsers",
             "TargetAchievementRow", "TargetAchievementNode", "TargetAchievement",
+            // contract 1.37.0 (D-GEOCALL-03): the connection facts of a closing call
+            "CallConnection",
         )
         assertEquals(requested.toSet(), WireDtoNames.serializers.keys)
     }
@@ -352,7 +354,7 @@ internal object WireDtoNames {
         "FixDeviceState" to serializer<FixDeviceState>(), "GnssSummary" to serializer<GnssSummary>(),
         "DeviceGeoVerdict" to serializer<DeviceGeoVerdict>(), "AttendanceEventPayload" to serializer<AttendanceEventPayload>(),
         "StockMovementPayload" to serializer<StockMovementPayload>(), "VisitPayload" to serializer<VisitPayload>(),
-        "VisitClosePayload" to serializer<VisitClosePayload>(), "MemoPayload" to serializer<MemoPayload>(),
+        "VisitClosePayload" to serializer<VisitClosePayload>(), "CallConnection" to serializer<CallConnection>(), "MemoPayload" to serializer<MemoPayload>(),
         "MemoLinePayload" to serializer<MemoLinePayload>(), "MemoDiscountPayload" to serializer<MemoDiscountPayload>(),
         "QcLinePayload" to serializer<QcLinePayload>(),
         "PlayIntegrityUnavailable" to serializer<PlayIntegrityUnavailable>(), "ChangePasswordRequest" to serializer<ChangePasswordRequest>(),

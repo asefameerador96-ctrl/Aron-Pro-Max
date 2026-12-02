@@ -35,7 +35,7 @@ class VisitFlowTest {
 
     private val outlet = VisitOutlet(
         outletId = 50001, routeId = 10231, name = "Rahim Store", code = "DHK-344-003",
-        lat = 23.7938, lng = 90.4042, locationBasis = "master", radiusM = 100, maxAccuracyM = 50,
+        lat = 23.7938, lng = 90.4042, locationBasis = "master", radiusM = 100, maxAccuracyM = 50, forceSaleMaxM = 5000, // the fixtures force-sell about 1.1 km away: ForceSaleOuterLimitTest covers the limit
     )
 
     private fun fix(lat: Double = 23.7938, lng: Double = 90.4042, acc: Double? = 10.0, mock: Boolean = false, status: String = "ok") =

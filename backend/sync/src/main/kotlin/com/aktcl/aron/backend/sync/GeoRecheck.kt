@@ -5,14 +5,26 @@ import com.aktcl.aron.backend.platform.AronClock
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.IngestRecord
 import com.aktcl.aron.backend.platform.RecordHandler
+import com.aktcl.aron.backend.platform.RecordRefusal
 import com.aktcl.aron.contract.ConfigScopeType
+import com.aktcl.aron.contract.RecordOutcomeCode
 import com.aktcl.aron.rules.FixInput
+import com.aktcl.aron.rules.ForceSaleLimit
+import com.aktcl.aron.rules.GeoAction
 import com.aktcl.aron.rules.GeoPolicy
+import com.aktcl.aron.rules.GeoVerdict
+import com.aktcl.aron.rules.GeoVerdictResult
 import com.aktcl.aron.rules.GeoVerdicts
 import com.aktcl.aron.rules.MockPolicy
 import com.aktcl.aron.rules.NoLocationPolicy
 import com.aktcl.aron.rules.OutletGeo
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.jdbi.v3.core.Handle
 import org.slf4j.LoggerFactory
@@ -37,6 +49,33 @@ import java.util.concurrent.TimeUnit
  */
 class GeoRecheckHandler : RecordHandler {
     override val types: Set<String> = setOf("visit")
+
+    /**
+     * D-GEOCALL-01 (contract 1.37.0): the outer limit of a force sale. A visit that the phone booked as a force sale is held `force_sale_too_far` when the
+     * server's own distance of its fix from the outlet is beyond the outlet's `cfg.geo.force_sale_max_distance_m` in force at the capture ([ForceSaleLimit.beyond]:
+     * the shared rule the phone uses offline). The visit is quarantined, not dropped: an AMO or admin can accept it (the reviewer's accept is the override), and
+     * its sale children are held with it, as for every other quarantine. The mock and accuracy rules are not changed: a mocked fix has no distance here and
+     * keeps its own rules, a vague fix counts only the part of its distance its accuracy cannot explain. A paper entry (no fix) and any other action pass.
+     */
+    override fun check(h: Handle, rec: IngestRecord): RecordRefusal? {
+        val action = ((rec.payload["geo"] as? JsonObject)?.get("action") as? JsonPrimitive)?.contentOrNull
+        if (action != GeoAction.FORCE_SALE.wire) return null
+        val fix = rec.payload["fix"] as? JsonObject ?: return null
+        val outletId = (rec.payload["outlet_id"] as? JsonPrimitive)?.longOrNull ?: return null
+        val capturedAt = (rec.envelope["captured_at"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
+        fun num(k: String) = (fix[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
+        val v = VisitFix(
+            capturedAt, outletId, (fix["fix_status"] as? JsonPrimitive)?.contentOrNull, num("lat"), num("lng"), num("accuracy_m"),
+            (fix["is_mock"] as? JsonPrimitive)?.booleanOrNull, rec.role.wire,
+        )
+        val r = recheck(h, v, rec.receivedAt)
+        val verdict = GeoVerdict.entries.firstOrNull { it.wire == r.verdict } ?: return null
+        if (!ForceSaleLimit.beyond(GeoVerdictResult(verdict, GeoAction.FORCE_SALE, r.distanceM), v.accuracyM, r.forceSaleMaxM)) return null
+        return RecordRefusal(
+            RecordOutcomeCode.FORCE_SALE_TOO_FAR,
+            "force sale ${Math.round(r.distanceM ?: 0.0)} m from the outlet, beyond its limit of ${r.forceSaleMaxM} m (cfg.geo.force_sale_max_distance_m)",
+        )
+    }
 
     override fun afterStored(h: Handle, rec: IngestRecord, serverId: Long?) {
         recheckOne(h, rec.clientUuid, rec.businessDate, rec.receivedAt)
@@ -85,7 +124,7 @@ class GeoRecheckHandler : RecordHandler {
         val accuracyM: Double?, val isMock: Boolean?, val role: String,
     )
 
-    data class Result(val verdict: String, val distanceM: Double?, val radiusM: Int, val maxAccuracyM: Int)
+    data class Result(val verdict: String, val distanceM: Double?, val radiusM: Int, val maxAccuracyM: Int, val forceSaleMaxM: Int = ForceSaleLimit.DEFAULT_M)
 
     internal fun recheck(h: Handle, v: VisitFix, receivedAt: Instant): Result {
         val global = ScopedConfig.Chain.of()
@@ -120,6 +159,7 @@ class GeoRecheckHandler : RecordHandler {
         val maxR = cfg.int("cfg.geo.radius_max_m", global, 2000).coerceIn(minR, 5000)
         val radius = cfg.int("cfg.geo.radius_m", chain, 100).coerceIn(minR, maxR).coerceIn(10, 5000)
         val maxAcc = cfg.int("cfg.geo.max_accuracy_m", chain, 100).coerceIn(10, 1000)
+        val forceMax = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.DEFAULT_M))
         fun word(key: String, c: ScopedConfig.Chain) = cfg.value(key, c)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
         val mock = word("cfg.geo.mock_policy", chain)?.let { w -> MockPolicy.entries.firstOrNull { it.wire == w } } ?: MockPolicy.BLOCK_SALE
         val noLoc = word("cfg.geo.no_location_policy", chain)?.let { w -> NoLocationPolicy.entries.firstOrNull { it.wire == w } } ?: NoLocationPolicy.FORCE_SALE_REQUIRED
@@ -144,7 +184,7 @@ class GeoRecheckHandler : RecordHandler {
         val fix = FixInput(v.fixStatus == "ok" && v.lat != null && v.lng != null, v.lat ?: 0.0, v.lng ?: 0.0, v.accuracyM, v.isMock == true)
         // Refreshes are spent by the time a visit is stored; the action is the phone's and is not re-judged.
         val res = GeoVerdicts.verdict(fix, OutletGeo(usable, oLat, oLng), radius, maxAcc, GeoPolicy(mock, noLoc, tolerant, 0, 0))
-        return Result(res.verdict.wire, res.distanceM, radius, maxAcc)
+        return Result(res.verdict.wire, res.distanceM, radius, maxAcc, forceMax)
     }
 
     /**
@@ -185,9 +225,10 @@ class GeoRecheckHandler : RecordHandler {
         private const val SAVEPOINT = "geo_recheck"
         private val log = LoggerFactory.getLogger("aron.geo")
         private const val WINDOW_KEY = "cfg.sys.config_accept_window_h"
+        private const val FORCE_SALE_MAX_KEY = "cfg.geo.force_sale_max_distance_m"
         private val KEYS = setOf(
             "cfg.geo.radius_m", "cfg.geo.radius_min_m", "cfg.geo.radius_max_m", "cfg.geo.max_accuracy_m",
-            "cfg.geo.mock_policy", "cfg.geo.no_location_policy", "cfg.geo.accuracy_tolerant",
+            "cfg.geo.mock_policy", "cfg.geo.no_location_policy", "cfg.geo.accuracy_tolerant", FORCE_SALE_MAX_KEY,
         )
     }
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.33.0
+  version: 1.37.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.37.0 (lane geo-call-gaps, D-GEOCALL-01..04; additive; migrations V0226 to V0228: two config keys (the outer limit of a force sale, default 1000 m, per outlet through the usual scope chain, and the provisional base on first capture, default ON), the quarantine code and request flag below, and `app.visit.call_connection`): `BundleOutlet.force_sale_max_m` (optional) and the same member on `BundleDelta.outlet_radius_changes` items (always sent by this server) (the outer limit of a force sale at that outlet; absent on an older server, the phone uses 1000); the record outcome code `force_sale_too_far` (quarantined, held for review: a visit booked as a force sale whose fix is beyond that limit); `VisitClosePayload.connection` (`CallConnection`: net_type, online, signal_dbm, printer_connected and the print position, cheap facts only, no speed test) and the same optional `connection` member on `CallPhotoReviewRow`; the server flag `provisional_base` on an `OutletRequest` of type `location` (an outlet with no base point took the SR's first good capture as a provisional base at once). Nothing existing changes. (1.34.0 to 1.36.0 belong to other lanes.)
     - 1.33.0 (lane kpi-absence, D-KPI-ABSENCE-01; additive, migration V0217 adds only the config key of the KPI absence limit; request file `docs/requests/sr-kpi-absence-count.md`): two optional members of `RouteKpi` (`RouteSnapshot.kpi`): `absent_days` (working days of the month through `through_date` with no check-in of the route's SR) and `absent_limit_days` (the global setting, default 2). Nothing existing changes. (1.32.0 belongs to another lane.)
     - 1.32.0 (lane promo-slabs, D-PROMO-SLAB-01; additive; migrations V0215 and V0216 relax the V0003 rate CHECKs of `app.offer_version` so a version may carry tiers instead of a flat rate, no new column; request file `docs/requests/contract-1.32-promo-slabs.md`): quantity tiers on a promotion. New schema `OfferTier` and the optional member `tiers` on `Offer` (also the bundle `offers` rows), `OfferVersion`, `OfferWrite` and `OfferPatch`. A percent (`pct_discount`), per-unit (`amount_per_unit`) or same-SKU free-goods (`free_qty`) offer may carry 1 to 20 ordered tiers by quantity in BASE units: `from_qty_base`, `to_qty_base` (null on the last, open-ended tier) and exactly one benefit (`discount_bp`, `discount_mtk_per_unit` or `reward_qty_base`). Exactly one tier applies to a line, by the line's bought quantity, and its rate applies to the WHOLE line quantity (not marginal). Tiers must ascend, must not overlap and must leave no gap after the first threshold (each tier but the last starts where the previous `to_qty_base` + 1 ends), and the last tier is open-ended; the server refuses a list that breaks this at save and publish with `400` `ERR_VALIDATION` and the field errors `body.tiers` / `body.tiers[i].<member>` (codes `tiers_empty`, `tiers_too_many`, `tiers_not_ascending`, `tier_overlap`, `tier_gap`, `tier_open_not_last`, `tier_last_not_open`, `tier_to_before_from`, `tier_benefit_required`, `tier_benefit_not_applicable`, `exceeds_threshold`, `tier_below_threshold`, `threshold_required_with_tiers`, `threshold_not_applicable_with_tiers`, `not_applicable_with_tiers`, `out_of_range`, `not_a_multiple_of_pack_factor`). A tiered version has no flat `discount_bp`, `discount_mtk_per_unit` or (free goods) `reward_qty_base`; for free goods `threshold_qty_base` is the block size and each tier's `reward_qty_base` is the free units per block. The phone prices a tiered offer offline with the same integer rule (half up, once per line) and the server re-checks it at sync with the existing mismatch quarantine; an app that does not know `tiers` skips such an offer (it carries no flat rate), and a memo that claims none is accepted and counted by `promo_not_applied`. No existing member changes.
     - 1.31.0 (lane S-PROMO-APPROVAL, D-PROMO-APPROVAL-01; additive, no migration): maker is not checker on offer activation. `setOfferStatus` to `active` is refused `403` `ERR_FORBIDDEN` with the field error `body.to_status` / `maker_is_checker` (Bangla plus English `message`) when the caller created the offer or authored any of its versions (an edit); the refusal is written to the audit log (`activate_refused`) and nothing else changes, and the activation's audit row names the `checker` and the `makers`. New response member `Offer.made_by_you` (true when the caller is such a maker, so the portal can show the state before the click). `getPromotionReport`: with `offer_id`, `flag_counts` narrow to the effective memos that carry that offer. No request shape changes.
@@ -7731,7 +7732,7 @@ components:
         resolved, a close review before resolved) or on another user's ticket. `issue_type_unknown` (rejected, not
         retryable): a `support_ticket` whose `issue_type_code` is not an active `ticket_issue_type` code on its
         business date.
-      enum: [scope_stale, config_version_unknown, parent_missing, outlet_pending_approval, price_list_unknown, schema_invalid, unknown_record_type, unknown_sku, unknown_outlet, unknown_route, arithmetic_mismatch, memo_no_invalid, memo_no_duplicate, edit_not_allowed, chain_too_deep, voided_by_admin, content_duplicate, lines_exceed_max, qty_invalid, price_invalid, attendance_duplicate, checkout_too_early, server_error, payload_conflict, business_date_out_of_window, scope_out_of_reach, no_assignment_on_date, device_integrity_failed, device_not_enrolled, user_disabled, device_revoked, app_version_blocked, after_month_close, unknown_gift, insufficient_points, gift_photo_exists, programme_inactive, after_final_submit, day_final_submitted, ticket_state_invalid, issue_type_unknown, gift_locked, gift_not_for_tier, cluster_name_exists]
+      enum: [scope_stale, config_version_unknown, parent_missing, outlet_pending_approval, price_list_unknown, schema_invalid, unknown_record_type, unknown_sku, unknown_outlet, unknown_route, arithmetic_mismatch, memo_no_invalid, memo_no_duplicate, edit_not_allowed, chain_too_deep, voided_by_admin, content_duplicate, lines_exceed_max, qty_invalid, price_invalid, attendance_duplicate, checkout_too_early, server_error, payload_conflict, business_date_out_of_window, scope_out_of_reach, no_assignment_on_date, device_integrity_failed, device_not_enrolled, user_disabled, device_revoked, app_version_blocked, after_month_close, unknown_gift, insufficient_points, gift_photo_exists, programme_inactive, after_final_submit, day_final_submitted, ticket_state_invalid, issue_type_unknown, gift_locked, gift_not_for_tier, cluster_name_exists, force_sale_too_far]
     ProblemCode:
       type: string
       description: |
@@ -9319,6 +9320,19 @@ components:
           type: [string, 'null']
           enum: [internet_problem, location_change, null]
           description: 'Why the sale is made outside the geo-fence, chosen on the phone (contract 1.11.0, D-AMO-MAN-08). Allowed only when `geo.action` is `force_sale`; any other combination is rejected `schema_invalid`.'
+    CallConnection:
+      type: object
+      description: 'Contract 1.37.0 (D-GEOCALL-03): connection facts the phone knew when a call closed. Android-cheap only: no speed test, no new permission, no continuous sensor.'
+      required: [net_type, online]
+      additionalProperties: false
+      properties:
+        net_type: { type: string, enum: [wifi, cellular, ethernet, other, none], description: The transport of the active network, or none. }
+        online: { type: boolean, description: The active network has a validated internet connection. }
+        signal_dbm: { type: [integer, 'null'], minimum: -200, maximum: 0, description: 'Signal strength of the active network in dBm when the platform reports one; null otherwise.' }
+        printer_connected: { type: [boolean, 'null'], description: A printer was linked at the close of the call; null when the app does not know. }
+        print_lat: { type: [number, 'null'], minimum: -90, maximum: 90, description: Position of the fix the call already held; kept only when a memo of the call was printed (no extra location sample). }
+        print_lng: { type: [number, 'null'], minimum: -180, maximum: 180 }
+        print_accuracy_m: { type: [number, 'null'], minimum: 0 }
     VisitClosePayload:
       type: object
       required: [visit_client_uuid, outcome_code, call_declined, ended_at, is_zero_sale]
@@ -9346,6 +9360,11 @@ components:
           type: [string, 'null']
           pattern: '^[a-z][a-z0-9_]{1,40}$'
           description: 'Why the SR made a zero sale (code list `zero_sale_reason`, contract 1.14.0, SRM-A-40). Allowed only when `is_zero_sale` is true (otherwise `schema_invalid`). A code that is not an active item of the list on the business date (unknown or retired) is STORED AS SENT and the visit is flagged `reason_code_unlisted`; the close is never rejected for an optional label. The phone sends it for every SR zero-sale memo and leaves it null for a QC-only sale (`is_zero_sale` false).'
+        connection:
+          description: 'Contract 1.37.0, optional (an older phone sends none): the cheap connection facts at the close of the call (D-GEOCALL-03). No speed test, no new permission, no continuous sensor.'
+          oneOf:
+            - { $ref: '#/components/schemas/CallConnection' }
+            - type: 'null'
     VisitSkipPayload:
       type: object
       required: [outlet_id, reason_code]
@@ -10459,6 +10478,7 @@ components:
         outlet_kind: { type: string, enum: [retail, wholesale] }
         radius_m: { type: integer, minimum: 10, maximum: 5000 }
         max_accuracy_m: { type: integer, minimum: 10, maximum: 1000 }
+        force_sale_max_m: { type: integer, minimum: 100, maximum: 50000, description: 'Contract 1.37.0, optional (absent on an older server: the phone uses 1000). The outer limit of a force sale at this outlet in metres: the force-sale limit setting resolved per outlet (outlet > route > zone > geo_class > territory > division > wing > global). Beyond it the phone refuses a force sale and the server holds a force sale record `force_sale_too_far`.' }
         visit_sequence: { type: [integer, 'null'], minimum: 1 }
         open_due_mtk: { $ref: '#/components/schemas/MtkNonNegative' }
         open_due_as_of:
@@ -11431,12 +11451,13 @@ components:
           description: Outlets of the caller's routes whose resolved radius_m or max_accuracy_m changed.
           items:
             type: object
-            required: [outlet_id, radius_m, max_accuracy_m]
+            required: [outlet_id, radius_m, max_accuracy_m, force_sale_max_m]
             additionalProperties: false
             properties:
               outlet_id: { $ref: '#/components/schemas/Id' }
               radius_m: { type: integer, minimum: 10, maximum: 5000 }
               max_accuracy_m: { type: integer, minimum: 10, maximum: 1000 }
+              force_sale_max_m: { type: integer, minimum: 100, maximum: 50000, description: 'Contract 1.37.0: the outlet''s outer limit of a force sale (see BundleOutlet.force_sale_max_m). A 1.37.0 server always sends it; the phone keeps its stored value when an older server sends none.' }
         policy_changed: { type: boolean, description: True when the device policy version changed (fetch GET /v1/devices/me/policy). }
 
     # ---------- media ----------
@@ -12032,7 +12053,7 @@ components:
         requires_tso: { type: boolean }
         flags:
           type: array
-          items: { type: string, enum: [remote_verification, moved_to_home, low_accuracy, mocked_fix, possible_duplicate, cluster_dropped] }
+          items: { type: string, enum: [remote_verification, moved_to_home, low_accuracy, mocked_fix, possible_duplicate, cluster_dropped, provisional_base] }
         possible_duplicate_of:
           oneOf:
             - { $ref: '#/components/schemas/Uuid' }
@@ -12379,6 +12400,11 @@ components:
         fix_accuracy_m: { type: [number, 'null'], minimum: 0 }
         fix_is_mock: { type: [boolean, 'null'] }
         distance_m: { type: [number, 'null'], minimum: 0, description: 'The call''s distance from the outlet point (metres).' }
+        connection:
+          description: 'Contract 1.37.0, optional: the connection facts the phone sent when it closed the call (null when it sent none).'
+          oneOf:
+            - { $ref: '#/components/schemas/CallConnection' }
+            - type: 'null'
         reason_code_unlisted: { type: boolean, description: 'True when the visit_close carried a zero-sale or call-photo skip code that the code list did not hold on the business date (stored as sent); false or absent otherwise.' }
     CallPhotoReviewPage:
       type: object

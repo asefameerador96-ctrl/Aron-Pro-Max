@@ -63,6 +63,8 @@ data class OutletEntity(
     /** JSON array of programme badge codes. */
     @ColumnInfo(name = "programme_flags_json") val programmeFlagsJson: String,
     @ColumnInfo(name = "pending_request") val pendingRequest: Boolean,
+    /** v12 (D-GEOCALL-01, contract 1.37.0): the outer limit of a force sale at this outlet, metres; 1000 when the server sent none. */
+    @ColumnInfo(name = "force_sale_max_m", defaultValue = "1000") val forceSaleMaxM: Int = 1000,
 )
 
 /** A sellable SKU with its base unit and pack factor (contract `Sku`). */

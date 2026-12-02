@@ -242,7 +242,10 @@ class ReferenceRepository(private val db: AronDatabase) {
             dao.insertConfig(rows.map { configRow(it, scheduled = true) })
         }
         delta.removedKeys.forEach { dao.deleteConfigKey(it) }
-        delta.outletRadiusChanges.forEach { dao.updateOutletRadius(it.outletId, it.radiusM, it.maxAccuracyM) }
+        delta.outletRadiusChanges.forEach { c ->
+            dao.updateOutletRadius(c.outletId, c.radiusM, c.maxAccuracyM)
+            c.forceSaleMaxM?.let { dao.updateOutletForceSaleMax(c.outletId, it) }
+        }
         if (delta.calendarChanges.isNotEmpty()) {
             val previous = section("calendar_changes")?.let { Json.parseToJsonElement(it) as? JsonArray }.orEmpty()
             dao.insertSections(listOf(BundleSectionEntity("calendar_changes", JsonArray(previous + delta.calendarChanges).toString())))
@@ -660,7 +663,7 @@ class ReferenceRepository(private val db: AronDatabase) {
             ownerName = o.ownerName, contactNumber = o.contactNumber, lat = o.lat, lng = o.lng, locationConfirmed = o.locationConfirmed,
             provisionalLat = o.provisionalLat, provisionalLng = o.provisionalLng, clusterId = o.clusterId, clusterName = o.clusterName,
             channel = o.channel, subChannelId = o.subChannelId, geoClass = o.geoClass, status = o.status, priceType = o.priceType,
-            outletKind = o.outletKind, radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, visitSequence = o.visitSequence,
+            outletKind = o.outletKind, radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, forceSaleMaxM = o.forceSaleMaxM ?: 1000, visitSequence = o.visitSequence,
             openDueMtk = o.openDueMtk, openDueAsOf = o.openDueAsOf,
             programmeFlagsJson = Json.encodeToString(ListSerializer(String.serializer()), o.programmeFlags),
             pendingRequest = o.pendingRequest,

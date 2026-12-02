@@ -12,7 +12,7 @@ import java.util.UUID
 
 /** F-SR-018. */
 class ForceSaleTest {
-    private val outlet = VisitOutlet(1, 2, "Rahim Store", "DHK-1", 23.7938, 90.4042, "master", 100, 50)
+    private val outlet = VisitOutlet(1, 2, "Rahim Store", "DHK-1", 23.7938, 90.4042, "master", 100, 50, forceSaleMaxM = 5000) // the fixtures force-sell about 1.1 km away: a wide outer limit keeps them about the flow, not the limit (ForceSaleOuterLimitTest covers that)
     private val far = FixReading("ok", 23.8038, 90.4042, 10.0, false)
     private val here = FixReading("ok", 23.7938, 90.4042, 8.0, false)
     private val visits = mutableListOf<Pair<VisitEntity, GeoFixEntity>>()

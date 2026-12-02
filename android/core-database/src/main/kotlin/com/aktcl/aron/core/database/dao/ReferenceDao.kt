@@ -131,6 +131,10 @@ interface ReferenceDao {
     @Query("DELETE FROM config_value WHERE key = :key") suspend fun deleteConfigKey(key: String)
     @Query("UPDATE outlet SET radius_m = :radiusM, max_accuracy_m = :maxAccuracyM WHERE outlet_id = :outletId")
     suspend fun updateOutletRadius(outletId: Long, radiusM: Int, maxAccuracyM: Int): Int
+
+    /** Contract 1.37.0: the outlet's outer limit of a force sale re-resolved by the server (an older server sends none and the row keeps its value). */
+    @Query("UPDATE outlet SET force_sale_max_m = :forceSaleMaxM WHERE outlet_id = :outletId")
+    suspend fun updateOutletForceSaleMax(outletId: Long, forceSaleMaxM: Int): Int
 }
 
 data class SkuCategory(val skuId: Long, val categoryCode: String)

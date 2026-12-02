@@ -313,7 +313,7 @@ class Wiring(
             val radiusBundle = BundleService(db, config, SqlRoutePlanner(db, geo, config), clock)
             val deltaDeps = ConfigDeltaDeps(
                 ConfigDelta(db, configResolver, clock) { user, since ->
-                    radiusBundle.outletRadiusChanges(user, since)?.map { (o, r, a) -> com.aktcl.aron.backend.config.OutletRadiusChangeDto(o, r, a) }
+                    radiusBundle.outletRadiusChanges(user, since)?.map { com.aktcl.aron.backend.config.OutletRadiusChangeDto(it.outletId, it.radiusM, it.maxAccuracyM, it.forceSaleMaxM) }
                 },
                 configService, guard,
             )

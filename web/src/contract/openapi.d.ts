@@ -4778,7 +4778,7 @@ export interface components {
          *     business date.
          * @enum {string}
          */
-        RecordOutcomeCode: "scope_stale" | "config_version_unknown" | "parent_missing" | "outlet_pending_approval" | "price_list_unknown" | "schema_invalid" | "unknown_record_type" | "unknown_sku" | "unknown_outlet" | "unknown_route" | "arithmetic_mismatch" | "memo_no_invalid" | "memo_no_duplicate" | "edit_not_allowed" | "chain_too_deep" | "voided_by_admin" | "content_duplicate" | "lines_exceed_max" | "qty_invalid" | "price_invalid" | "attendance_duplicate" | "checkout_too_early" | "server_error" | "payload_conflict" | "business_date_out_of_window" | "scope_out_of_reach" | "no_assignment_on_date" | "device_integrity_failed" | "device_not_enrolled" | "user_disabled" | "device_revoked" | "app_version_blocked" | "after_month_close" | "unknown_gift" | "insufficient_points" | "gift_photo_exists" | "programme_inactive" | "after_final_submit" | "day_final_submitted" | "ticket_state_invalid" | "issue_type_unknown" | "gift_locked" | "gift_not_for_tier" | "cluster_name_exists";
+        RecordOutcomeCode: "scope_stale" | "config_version_unknown" | "parent_missing" | "outlet_pending_approval" | "price_list_unknown" | "schema_invalid" | "unknown_record_type" | "unknown_sku" | "unknown_outlet" | "unknown_route" | "arithmetic_mismatch" | "memo_no_invalid" | "memo_no_duplicate" | "edit_not_allowed" | "chain_too_deep" | "voided_by_admin" | "content_duplicate" | "lines_exceed_max" | "qty_invalid" | "price_invalid" | "attendance_duplicate" | "checkout_too_early" | "server_error" | "payload_conflict" | "business_date_out_of_window" | "scope_out_of_reach" | "no_assignment_on_date" | "device_integrity_failed" | "device_not_enrolled" | "user_disabled" | "device_revoked" | "app_version_blocked" | "after_month_close" | "unknown_gift" | "insufficient_points" | "gift_photo_exists" | "programme_inactive" | "after_final_submit" | "day_final_submitted" | "ticket_state_invalid" | "issue_type_unknown" | "gift_locked" | "gift_not_for_tier" | "cluster_name_exists" | "force_sale_too_far";
         /**
          * @description Stable problem codes (HTTP status in docs/24 s3.4). From contract 1.10.0 (409): `ERR_TICKET_TRANSITION_INVALID`
          *     (a support-desk status change the ticket's state does not allow, D-TSO-MAN-20), `ERR_TICKET_COMMENTS_CLOSED` (a
@@ -6100,6 +6100,24 @@ export interface components {
              */
             force_sale_reason?: "internet_problem" | "location_change" | null;
         };
+        /** @description Contract 1.37.0 (D-GEOCALL-03): connection facts the phone knew when a call closed. Android-cheap only: no speed test, no new permission, no continuous sensor. */
+        CallConnection: {
+            /**
+             * @description The transport of the active network
+             * @enum {string}
+             */
+            net_type: "wifi" | "cellular" | "ethernet" | "other" | "none";
+            /** @description The active network has a validated internet connection. */
+            online: boolean;
+            /** @description Signal strength of the active network in dBm when the platform reports one; null otherwise. */
+            signal_dbm?: number | null;
+            /** @description A printer was linked at the close of the call; null when the app does not know. */
+            printer_connected?: boolean | null;
+            /** @description Position of the fix the call already held; kept only when a memo of the call was printed (no extra location sample). */
+            print_lat?: number | null;
+            print_lng?: number | null;
+            print_accuracy_m?: number | null;
+        };
         VisitClosePayload: {
             visit_client_uuid: components["schemas"]["Uuid"];
             outcome_code: components["schemas"]["VisitOutcome"];
@@ -6114,6 +6132,8 @@ export interface components {
             call_photo_skip_reason_code?: string | null;
             /** @description Why the SR made a zero sale (code list `zero_sale_reason`, contract 1.14.0, SRM-A-40). Allowed only when `is_zero_sale` is true (otherwise `schema_invalid`). A code that is not an active item of the list on the business date (unknown or retired) is STORED AS SENT and the visit is flagged `reason_code_unlisted`; the close is never rejected for an optional label. The phone sends it for every SR zero-sale memo and leaves it null for a QC-only sale (`is_zero_sale` false). */
             zero_sale_reason_code?: string | null;
+            /** @description Contract 1.37.0, optional (an older phone sends none): the cheap connection facts at the close of the call (D-GEOCALL-03). No speed test, no new permission, no continuous sensor. */
+            connection?: components["schemas"]["CallConnection"] | null;
         };
         VisitSkipPayload: {
             outlet_id: components["schemas"]["Id"];
@@ -6893,6 +6913,8 @@ export interface components {
             outlet_kind: "retail" | "wholesale";
             radius_m: number;
             max_accuracy_m: number;
+            /** @description Contract 1.37.0, optional (absent on an older server: the phone uses 1000). The outer limit of a force sale at this outlet in metres: the force-sale limit setting resolved per outlet (outlet > route > zone > geo_class > territory > division > wing > global). Beyond it the phone refuses a force sale and the server holds a force sale record `force_sale_too_far`. */
+            force_sale_max_m?: number;
             visit_sequence?: number | null;
             open_due_mtk: components["schemas"]["MtkNonNegative"];
             open_due_as_of?: components["schemas"]["Timestamp"] | null;
@@ -7594,6 +7616,8 @@ export interface components {
                 outlet_id: components["schemas"]["Id"];
                 radius_m: number;
                 max_accuracy_m: number;
+                /** @description Contract 1.37.0: the outlet's outer limit of a force sale (see BundleOutlet.force_sale_max_m). A 1.37.0 server always sends it; the phone keeps its stored value when an older server sends none. */
+                force_sale_max_m: number;
             }[];
             /** @description True when the device policy version changed (fetch GET /v1/devices/me/policy). */
             policy_changed?: boolean;
@@ -8031,7 +8055,7 @@ export interface components {
             request_fix?: components["schemas"]["GeoFix"] | null;
             moved_m?: number | null;
             requires_tso?: boolean;
-            flags?: ("remote_verification" | "moved_to_home" | "low_accuracy" | "mocked_fix" | "possible_duplicate" | "cluster_dropped")[];
+            flags?: ("remote_verification" | "moved_to_home" | "low_accuracy" | "mocked_fix" | "possible_duplicate" | "cluster_dropped" | "provisional_base")[];
             /** @description With the flag `possible_duplicate`: the earlier request of the same user that looks like this one (same normalised name and mobile, within 7 days). Null otherwise. The request is stored and decided on its own. */
             possible_duplicate_of?: components["schemas"]["Uuid"] | null;
             photos: components["schemas"]["Uuid"][];
@@ -8300,6 +8324,8 @@ export interface components {
             fix_is_mock: boolean | null;
             /** @description The call's distance from the outlet point (metres). */
             distance_m: number | null;
+            /** @description Contract 1.37.0, optional: the connection facts the phone sent when it closed the call (null when it sent none). */
+            connection?: components["schemas"]["CallConnection"] | null;
             /** @description True when the visit_close carried a zero-sale or call-photo skip code that the code list did not hold on the business date (stored as sent); false or absent otherwise. */
             reason_code_unlisted?: boolean;
         };

@@ -216,6 +216,7 @@ internal class AmoLockFixture(
         clusterId = 1, clusterName = "C", channel = "g", subChannelId = null, geoClass = null, status = "active", priceType = "outlet",
         outletKind = "regular", radiusM = 100, maxAccuracyM = 50, visitSequence = 1, openDueMtk = 0, openDueAsOf = null,
         programmeFlagsJson = "[]", pendingRequest = false,
+        forceSaleMaxM = 5000, // the host tests put the phone about 1.1 km away (phoneOffsetLat = 0.01): a wide outer limit keeps them about the call flow, the limit has its own tests
     )
 
     /** The zone's two routes of today with one outlet each in the held bundle, and the day reloaded on them. */
