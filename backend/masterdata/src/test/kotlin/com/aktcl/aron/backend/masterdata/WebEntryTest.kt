@@ -46,6 +46,8 @@ class WebEntryTest {
         assertEquals(1, env.count("SELECT count(*) FROM app.web_entry_route_day WHERE client_uuid = '$first'")); assertEquals(2, env.count("SELECT count(*) FROM app.web_entry_line WHERE entry_client_uuid = '$first'"))
         assertEquals(HttpStatusCode.Conflict, sendA3(HttpMethod.Post, "/v1/web-entry/route-day", tso, entry(first, listOf(line(s1, 99)))).status)
         assertEquals(1, env.count("SELECT count(*) FROM app.audit_log WHERE entity = 'web_entry_route_day' AND entity_id = '$first' AND action = 'create'"))
+        // V0218 (D-WEBENTRY-READ-01): the save queues the route-day's aggregate rebuild, so dashboards and reports pick the entry up (the restatement log names the reason web_entry).
+        assertEquals(1, env.count("SELECT count(*) FROM app.dirty_key WHERE kind = 'route_day_agg' AND subject_id = $route AND business_date = '$today' AND reason = 'web_entry'"))
         // A re-save under a new uuid needs a reason, closes the old entry and leaves one live entry; the read returns the new one.
         val second = uuid()
         assertEquals(HttpStatusCode.BadRequest, sendA3(HttpMethod.Post, "/v1/web-entry/route-day", tso, entry(second, listOf(line(s1, 60)))).status)

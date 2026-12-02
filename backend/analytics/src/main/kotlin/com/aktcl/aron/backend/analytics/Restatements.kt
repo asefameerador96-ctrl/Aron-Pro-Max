@@ -23,6 +23,7 @@ internal object Restatements {
             "reconcile" -> "reconcile"
             "memo.voided" -> "memo_voided"
             "memo.superseded" -> "memo_superseded"
+            "web_entry" -> "web_entry"
             else -> "late_batch"
         } to null
     }

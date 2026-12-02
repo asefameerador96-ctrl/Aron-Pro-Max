@@ -306,7 +306,9 @@ class SchemaV1aTest {
             // waiting-item sweep (V0204, D-LOY-API-29, lead ruling 2026-11-18): the keys that stop or slow the sweep without a deploy.
             "cfg.sync.waiting_sweep_enabled", "cfg.sync.waiting_sweep_interval_s", "cfg.sync.waiting_sweep_batch",
             // KPI absence limit (V0217, D-KPI-ABSENCE-01): the SR KPI dashboard warning (manual screen 60).
-            "cfg.target.kpi_absent_limit_days")
+            "cfg.target.kpi_absent_limit_days",
+            // Which figure counts when a route-day has both app sales and a web entry (V0218, D-WEBENTRY-READ-01): vendor_per_sku (default) or app_wins.
+            "cfg.web.entry_sales_overlap")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))
