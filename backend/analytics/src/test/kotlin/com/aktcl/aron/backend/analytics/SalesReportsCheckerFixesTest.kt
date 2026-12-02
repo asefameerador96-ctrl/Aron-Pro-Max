@@ -64,7 +64,7 @@ UPDATE app.outlet SET route_id = (SELECT id FROM app.route WHERE code = 'R3'), z
         assertEquals(2, r3.num("target_outlets").toLong()); assertEquals(1, r3.num("successful_calls").toLong()); near(0.5, r3.num("cpr"))
         assertEquals(1, r3.num("p${s1}_memo").toLong()); near(0.5, r3.num("p${s1}_bsr"))
         // BSR of a route never exceeds its memos over a denominator that includes them: no memo without a target
-        for (row in rows) near(row.num("p${s1}_memo") / row.num("target_outlets"), row.num("p${s1}_bsr"))
+        for (row in rows) kotlin.test.assertTrue(kotlin.math.abs(row.num("p${s1}_memo") / row.num("target_outlets") - row.num("p${s1}_bsr")) < 1e-6)
     }
 
     @Test
