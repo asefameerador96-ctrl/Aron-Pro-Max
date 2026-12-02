@@ -325,5 +325,5 @@ object ReportHandlers {
         QcReport, SettlementReport, RouteQcReport, RetailerListReport, SkuListReport, GeofenceCalibrationReport,
         TsoVisitLogReport, // tso-manual B3 (XA-03, R-F-12)
         PosmSurveyReport, // sr-server train 2 (SRM-B-08)
-    ) + SrAirReports.all // contract 1.43.0: the vendor SR Efficiency (AIR) report, one key per workbook sheet (docs/reports/04)
+    ) + SrAirReports.all + LogReports.all // contract 1.43.0: the vendor SR Efficiency (AIR) report, one key per workbook sheet (docs/reports/04)
 }

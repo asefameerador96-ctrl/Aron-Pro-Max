@@ -35,7 +35,7 @@ class SupportReportAccessTest : ReportFixture() {
     @Test
     fun supportGetsForbiddenOnEveryBusinessReportAndKeepsSyncHealth() = app {
         addSupport()
-        assertEquals(47, ReportHandlers.all.size) // tso-manual B3: + tso-visit-log (R-F-12); sr-server train 2: + posm-survey (SRM-B-08); reports-sr: + the 13 sr-air-* sheets (contract 1.43.0)
+        assertEquals(49, ReportHandlers.all.size) // tso-manual B3: + tso-visit-log (R-F-12); sr-server train 2: + posm-survey (SRM-B-08); reports-sr: + the 13 sr-air-* sheets, download-upload-log and final-submit-zone-log (contract 1.43.0)
         for (h in ReportHandlers.all) {
             val key = h.definition.report_key
             val r = run(support, Role.SUPPORT, key)

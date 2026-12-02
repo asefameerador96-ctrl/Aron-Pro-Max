@@ -1366,6 +1366,8 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sr-air-memo-no-internet` | SR Efficiency exception sheet: Raw Data rows with memos captured offline (not in AIR) |
 | `sr-air-short-calls` | SR Efficiency exception sheet: Raw Data rows with an average call under 3 minutes |
 | `sr-air-outside-geo` | SR Efficiency exception sheet: Raw Data rows with more than 10 calls outside the geo-fence |
+| `download-upload-log` | Download and Upload Log (vendor report, contract 1.43.0, docs/reports/05): one row per route for a date with the morning download and the evening upload (Bikroy Joma or Web Entry): first and last time, count, source |
+| `final-submit-zone-log` | Final Submit Log (vendor report, contract 1.43.0, docs/reports/06): one row per active zone for a date with Done or Not Done, last and first Final Submit time, count and submit type |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

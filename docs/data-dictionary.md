@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3099 |
-| `dw` | 85 | 1374 |
+| `dw` | 86 | 1386 |
 
 ## Index
 
@@ -292,6 +292,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_route_kpi_month`](#dwv_route_kpi_month) | view | worker | SERVER | master | none | Stable view: month card of the SR KPI dashboard per route (allocated KPI, CPR target) (N-5). |
 | [`dw.v_route_monthly_target`](#dwv_route_monthly_target) | view | worker | SERVER | master | none | Stable view: route x SKU monthly targets in base units with the month's working days and the derived daily target (D-TARGET-MIN-01). |
 | [`dw.v_route_programme_target`](#dwv_route_programme_target) | view | worker | SERVER | master | none | Stable view: monthly target of a route for a programme (Match Box Lifting Star) in the programme unit (N-8). |
+| [`dw.v_route_sync_day`](#dwv_route_sync_day) | view | worker | SERVER | transaction | none | Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches. |
 | [`dw.v_sr_efficiency_day`](#dwv_sr_efficiency_day) | view | worker | SERVER | event_fact | none | Stable view: one row per business date, route and SR with the day's call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos only; Web Entry is never in it. |
 | [`dw.v_stock_movement`](#dwv_stock_movement) | view | backend:sync | OFFLINE | transaction | none | Stable view: every stock movement (issue, return and the other kinds of app.stock_movement) in entered and base units. is_effective = not voided. |
 | [`dw.v_support_ticket`](#dwv_support_ticket) | view | backend:masterdata | OFFLINE | transaction | none | Stable view: one row per support ticket with its current status, priority and lifecycle times (app.support_ticket and app.support_ticket_state); no title, description or notes. is_effective = not data-voided. |
@@ -7798,6 +7799,27 @@ Stable view: monthly target of a route for a programme (Match Box Lifting Star) 
 | `updated_at` | timestamp with time zone | null |  | UTC instant of the last write. |
 | `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
 | `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
+
+## dw.v_route_sync_day
+
+Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches.
+
+`owner: worker | capture: SERVER | retention: transaction | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
+| `route_id` | bigint | null |  | Route (app.route) of the route-day. |
+| `download_count` | integer | null |  | Number of full bundle downloads that carried the route-day (app.route_day.bundle_count); 0 when none. |
+| `download_first_at` | timestamp with time zone | null |  | UTC time of the first full bundle download of the route-day (the start-of-day time); null when none. |
+| `download_last_at` | timestamp with time zone | null |  | UTC time of the last full bundle download of the route-day; null when none. |
+| `upload_count` | integer | null |  | Number of uploads of the route-day: Sales Submit (Bikroy Joma) events from the phone or the online Sales Submit plus Web Entry saves; more than 1 means sales were submitted again. |
+| `upload_first_at` | timestamp with time zone | null |  | UTC capture time of the first upload of the route-day; null when none. |
+| `upload_last_at` | timestamp with time zone | null |  | UTC capture time of the last upload of the route-day (the effective submit time); null when none. |
+| `upload_app_count` | integer | null |  | Uploads that were a Sales Submit (Bikroy Joma) event of the app. |
+| `upload_web_count` | integer | null |  | Uploads that were a Web Entry save of the portal (source webentry). |
+| `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin. |
+| `is_effective` | boolean | null |  | Always true: the row is an aggregate built from events that stand (not voided) only. |
 
 ## dw.v_sr_efficiency_day
 

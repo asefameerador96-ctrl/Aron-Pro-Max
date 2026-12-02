@@ -131,6 +131,8 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "route-bsr-cpr": { fields: ["route", "visited", "success", "strike"], sum: ["visited", "success"] },
   "tso-top-sheet": { fields: ["zone", "target", "visited", "success", "strike", "geo", "memos"], sum: ["target", "visited", "success", "memos"] },
   "data-entry-log": { fields: ["route", "dl_min", "ul_max", "count"], sum: ["count"] },
+  "download-upload-log": { fields: ["route", "dl_min", "ul_max", "count"], sum: ["count"] },
+  "final-submit-zone-log": { fields: ["zone", "state", "first", "last", "count"], sum: ["count"] },
   "final-submit-log": { fields: ["zone", "route", "state", "first", "last", "count"], sum: ["count"] },
   "online-offline": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
   "free-sample": { fields: ["route", "free"], sum: ["free"] },

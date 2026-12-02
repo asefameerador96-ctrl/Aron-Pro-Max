@@ -78,6 +78,9 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
+  // lane reports-sr (D-REPORTS-LOG-01): the vendor Download and Upload Log (per route) and Final Submit Log (per zone, with the Done / Not Done filter)
+  { row: "R-05", slug: "download-upload-log", key: "download-upload-log", titleKey: "report.download_upload_log", area: "ops", filters: DAY, singleDate: true },
+  { row: "R-06", slug: "final-submit-zone-log", key: "final-submit-zone-log", titleKey: "report.final_submit_zone_log", area: "day_control", filters: [...DAY, "submit_status"], singleDate: true },
   // lane reports-sr (D-REPORTS-SRAIR-01): the vendor SR Efficiency (AIR) workbook, one page per sheet, tabs between them; only the Summary is a menu entry
   { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, family: "sr-air" },
   { row: "R-04-02", slug: "sr-air-top-division", key: "sr-air-top-division", titleKey: "report.sr_air.top_division", area: "field_force", filters: RANGE, family: "sr-air", menu: false },

@@ -60,3 +60,5 @@ ReportKey:
   - sr-air-memo-no-internet
   - sr-air-short-calls
   - sr-air-outside-geo
+  - download-upload-log
+  - final-submit-zone-log

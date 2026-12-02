@@ -110,11 +110,11 @@ The Summary and Top sheets have a "Duration:" title row with the date range. The
 
 ## Status in our rebuild
 
-**Not built.** A report with the key `sr-efficiency` exists (`ReportHandlersA.kt`, web `/reports/sr-efficiency`) but it is a different report: SR x route with target outlets, visited outlets, successful calls, strike rate %, memos, net and hours in field.
+**Built (lane reports-sr, contract 1.43.0).** All 13 sheets, one report key each (the engine serves one table per report): `sr-air-summary`, `sr-air-top-division`, `sr-air-top-territory`, `sr-air-top-zone`, `sr-air-top-sr`, `sr-air-raw` and the seven exception sheets `sr-air-first-call`, `sr-air-memo-one-sku`, `sr-air-memo-two-sku`, `sr-air-memo-no-blm`, `sr-air-memo-no-internet`, `sr-air-short-calls`, `sr-air-outside-geo`; web `/reports/sr-air-*` with tabs between the sheets (menu entry: the Summary). Figures come from the stable view `dw.v_sr_efficiency_day` (V0239). The earlier report of ours with this name keeps its key `sr-efficiency` and is titled "SR Productivity by Route".
 
-Missing: all five AIR indicators, AIR %, the grade, the ranking sheets, the exception sheets and the Raw Data columns (first call time, capped average call duration, 1-SKU and 2-SKU cigarette memos, no-BLM memos, offline memos, calls under 1 minute, time windows, 2-hour inactivity, outside-geo count). No match for "AIR" or "inefficiency" in `backend`, `db/migrations`, `web/src` or `contract/openapi.yaml`.
+Columns built: every column of Raw Data and the exception sheets, in the spec's order (Service_Start_Time and First_Call_Time as text in Dhaka time, durations as hh:mm:ss, the personal `Sr_Name` masked without the pii claim); Summary (Head, SR, Call Number, %; plus No and Grade, and three information-only rows); Top Division, Territory, Zone, SR (plus `Username` after AIR % on Top SR), sorted from the lowest AIR. Rules: working days only in every sheet, one flag rule (more than half of the SR's days worked in the unit), negative durations left out, Web Entry never counted, Brand User and AMO refused.
 
-Ingredients that exist: `dw.fact_visit` (opened and ended times, geo validity, force sale), `dw.fact_memo` (`captured_offline`), `dw.fact_memo_line`, `dw.fact_attendance`, `dw.v_working_day`, `dw.agg_daily_route.force_sale_visits`.
+Not built: one workbook with 13 sheets in a single file (each sheet exports on its own); the settings of the thresholds (10:00, 3 minutes, 10 calls, half of the days, grade bands) as admin-portal config keys (constants in `SrAirSettings`); the Summary's separate "SR count including SRs with no calls" (the ranking count is used: SRs with at least one call or memo on a working day); the "Duration:" title rows above the header.
 
 ## Open questions
 

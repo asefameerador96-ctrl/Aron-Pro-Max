@@ -53,12 +53,9 @@ Illustrative only: final submit event (zone, sales date, submitted by user or SY
 
 ## Status in our rebuild
 
-**Partly** (the behaviour is built; the report in this exact shape is not).
+**Built (lane reports-sr, contract 1.43.0)** as the new key `final-submit-zone-log` (web `/reports/final-submit-zone-log`, one date), over `dw.v_final_submit_log` (no new view). One row per ACTIVE zone, including a zone with no routes; columns built: all of the spec in its order (SUBMIT STATUS Done / Not Done, MAX TIME, MIN TIME, COUNT) and SUBMIT TYPE (extra, last: Manual, Auto, Re-opened and resubmitted, Re-opened); the Submit Status filter is the new `ReportQuery.submit_status`. The earlier per-route report keeps its key `final-submit-log`, now titled "Final Submit Log by Route" (the day-control page and the SR app read it).
 
-- Have, behaviour: Final Submit preview and submit `/v1/day/final-submit/preview`, `/v1/day/final-submit`, void `/v1/day/submit-void` (`contract/openapi.yaml`); the automatic job `backend/sync/src/main/kotlin/com/aktcl/aron/backend/sync/AutoFinalSubmitJob.kt` (`db/migrations/V0135__final_submit_job_and_codes.sql`); web pages `web/src/app/(dashboards)/final-submit/page.tsx` and `.../final-submit/submit/page.tsx`.
-- Have, data: stable view `dw.v_final_submit_log` (`db/migrations/V0101__final_submit_log_view.sql`): per zone and business date the first submit time, who, channel (app or web), number of submits, last submit time, and whether the day is currently reopened. Its comment says second submits are ignored.
-- Have, reports (`ReportHandlersB.kt`): `final-submit-status` (zone-day: target routes by state and a `zone_final` flag) and `final-submit-log` (one row per **route-day** that was final-submitted: sales submitted time, final submitted time, cycle, late rows, voided, count mismatch). National card `/v1/dashboards/national/final-submit`.
-- Missing: one zone-day report with Done / Not Done, MAX TIME, MIN TIME and COUNT side by side for **every active zone** (ours lists zones through their planned routes, so a zone with no planned SR route would not appear); the Submit Status filter; a Submit Type column (manual / auto / reopened). Not verified here: that a second submit creates no event, the not-uploaded warning, and the block on uploads after the lock.
+Not built or not verified: who re-opened and why (the re-open log is not in this report); geography is the zone's current place in the hierarchy, not as it was on the date; the second-submit-is-ignored rule, the not-uploaded warning and the upload block after the lock are behaviour, not report, and were not re-checked here.
 
 ## Open questions
 

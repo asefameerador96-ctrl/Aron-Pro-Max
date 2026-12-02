@@ -177,6 +177,9 @@ enum class ReportKey(val wire: String) {
     @SerialName("sr-air-memo-no-internet") SR_AIR_MEMO_NO_INTERNET("sr-air-memo-no-internet"),
     @SerialName("sr-air-short-calls") SR_AIR_SHORT_CALLS("sr-air-short-calls"),
     @SerialName("sr-air-outside-geo") SR_AIR_OUTSIDE_GEO("sr-air-outside-geo"),
+    // contract 1.43.0: the vendor Download and Upload Log (per route) and Final Submit Log (per zone)
+    @SerialName("download-upload-log") DOWNLOAD_UPLOAD_LOG("download-upload-log"),
+    @SerialName("final-submit-zone-log") FINAL_SUBMIT_ZONE_LOG("final-submit-zone-log"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */
