@@ -686,3 +686,10 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 
 - Owner wants the move run overnight and nothing lost. This session has no Azure sign-in and no laptop attached; the owner must sign in (MFA) on the laptop once, then `tools/final-move.ps1` runs unattended. Old account: nothing deleted, nothing changed.
 - REMIND THE OWNER when the move is done: the rules Apsis documents do not state (Magic Box / Multi Buy / Qps / Pack Redemption thresholds; KPI payout and loyalty point earning formulas; wing/division target split formula; net-of-discount value figures switch). See `docs/status/config-portals-audit-2026-12-03.md`, Deferred.
+
+## 2026-12-03 04:30 — old subscription's billing moved to the new account (owner)
+
+- The owner transferred billing ownership of the old (test) subscription to the new account's billing (MCA to MCA, portal showed "Transfer completed successfully"). Resources and directory unchanged; the dev environment keeps running there. No directory change done (would break role assignments and the deploy identity).
+- Aron's final environment is still a separate step (`tools/final-move.ps1` in the final subscription; it refuses a subscription that holds rg-aron-dev).
+- Budget: the old subscription's cost now lands on the new account's bill; alert to be set per subscription.
+- Train 155 on INT at 2d21044ce5 (CI 46979478374 green); deploy 46982061349 was still running at the time of writing.
