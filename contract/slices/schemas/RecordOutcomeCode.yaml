@@ -65,3 +65,4 @@ RecordOutcomeCode:
   - gift_locked
   - gift_not_for_tier
   - cluster_name_exists
+  - force_sale_too_far

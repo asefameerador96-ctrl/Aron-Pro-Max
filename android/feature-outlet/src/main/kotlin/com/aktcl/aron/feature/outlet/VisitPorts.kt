@@ -80,6 +80,8 @@ data class VisitOutlet(
     val locationBasis: String,
     val radiusM: Int,
     val maxAccuracyM: Int,
+    /** D-GEOCALL-01: the outer limit of a force sale at this outlet, metres (`cfg.geo.force_sale_max_distance_m` resolved by the server; 1000 when none came). */
+    val forceSaleMaxM: Int = com.aktcl.aron.rules.ForceSaleLimit.DEFAULT_M,
     val planned: Boolean = true,
     val visitKind: String = "sr_call",
 ) {

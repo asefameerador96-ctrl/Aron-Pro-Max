@@ -357,6 +357,8 @@ enum class RecordOutcomeCode(val wire: String, val status: AckStatus, val retrya
     @SerialName("gift_not_for_tier") GIFT_NOT_FOR_TIER("gift_not_for_tier", AckStatus.REJECTED, false),
     /** Contract 1.16.0: a `cluster_create` request whose name repeats a cluster of the zone or another open request of it; the detail names which, the SR uses that cluster instead. */
     @SerialName("cluster_name_exists") CLUSTER_NAME_EXISTS("cluster_name_exists", AckStatus.REJECTED, false),
+    /** Contract 1.37.0 (D-GEOCALL-01): a visit booked as a force sale whose fix is beyond the outlet's outer limit (`cfg.geo.force_sale_max_distance_m`, default 1000 m); held for review. */
+    @SerialName("force_sale_too_far") FORCE_SALE_TOO_FAR("force_sale_too_far", AckStatus.QUARANTINED, null),
 }
 
 /** Stable RFC 9457 problem code with its HTTP status (docs/24 s3.4). */

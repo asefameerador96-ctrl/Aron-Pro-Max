@@ -90,6 +90,12 @@ CallPhotoReviewRow:
       - 'null'
       minimum: 0
       description: The call's distance from the outlet point (metres).
+    connection:
+      description: 'Contract 1.37.0, optional: the connection facts the phone sent when it closed the call (null
+        when it sent none).'
+      oneOf:
+      - $ref: '#/components/schemas/CallConnection'
+      - type: 'null'
     reason_code_unlisted:
       type: boolean
       description: True when the visit_close carried a zero-sale or call-photo skip code that the code list did

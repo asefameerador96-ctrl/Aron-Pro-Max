@@ -115,6 +115,7 @@
     <string name="submit_code_insufficient_points">পর্যাপ্ত পয়েন্ট ছিল না।</string>
     <string name="submit_code_gift_photo_exists">এই উপহারের ছবি আগেই পাওয়া গেছে।</string>
     <string name="submit_code_programme_inactive">ওই তারিখে প্রোগ্রামটি চালু ছিল না।</string>
+    <string name="submit_code_force_sale_too_far">ফোর্স সেল দোকান থেকে অনেক দূরে হয়েছে, তাই যাচাইয়ের জন্য রাখা হয়েছে।</string>
     <string name="submit_code_after_final_submit">জোনের দিনের ফাইনাল সাবমিটের পরে রেকর্ডটি এসেছে।</string>
     <string name="submit_code_day_final_submitted">জোনের ফাইনাল সাবমিটে দিনটি আগেই বন্ধ হয়েছে।</string>
     <string name="submit_code_ticket_state_invalid">টিকিটের অবস্থায় এই পরিবর্তন চলে না।</string>

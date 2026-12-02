@@ -110,6 +110,7 @@
     <string name="out_distance_line">আনুমানিক %1$s মি দূরে · সীমা %2$s মি</string>
     <string name="out_refresh_left_line">রিফ্রেশ বাকি: %1$s বার</string>
     <string name="out_no_refresh_left">আর রিফ্রেশ করা যাবে না</string>
+    <string name="out_force_too_far">ফোর্স সেলের জন্য দোকান থেকে অনেক দূরে (সীমা %1$s মি.)। দোকানের কাছে গিয়ে আবার চেষ্টা করুন।</string>
     <string name="out_refresh_n">রিফ্রেশ (%1$s বার বাকি)</string>
     <string name="out_start_call">কল শুরু করুন</string>
     <string name="out_reason_wait_fix">লোকেশন পেলে চালু হবে</string>

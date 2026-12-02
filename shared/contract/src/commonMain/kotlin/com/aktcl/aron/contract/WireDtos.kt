@@ -255,6 +255,7 @@ data class BundleOutlet(
     @SerialName("outlet_kind") val outletKind: String,
     @SerialName("radius_m") val radiusM: Int,
     @SerialName("max_accuracy_m") val maxAccuracyM: Int,
+    @SerialName("force_sale_max_m") val forceSaleMaxM: Int? = null,
     @SerialName("visit_sequence") val visitSequence: Int? = null,
     @SerialName("open_due_mtk") val openDueMtk: Long,
     @SerialName("open_due_as_of") val openDueAsOf: String? = null,
@@ -262,7 +263,7 @@ data class BundleOutlet(
     @SerialName("pending_request") val pendingRequest: Boolean,
     @SerialName("suggested_qty") val suggestedQty: List<JsonElement>? = null,
 ) {
-    override fun toString(): String = "BundleOutlet(outletId=${outletId}, routeId=${routeId}, code=***, name=${name}, nameBn=${nameBn}, nameSortKey=${nameSortKey}, ownerName=${ownerName}, contactNumber=${contactNumber}, lat=${lat}, lng=${lng}, locationConfirmed=${locationConfirmed}, provisionalLat=${provisionalLat}, provisionalLng=${provisionalLng}, clusterId=${clusterId}, clusterName=${clusterName}, channel=${channel}, subChannelId=${subChannelId}, geoClass=${geoClass}, status=${status}, priceType=${priceType}, outletKind=${outletKind}, radiusM=${radiusM}, maxAccuracyM=${maxAccuracyM}, visitSequence=${visitSequence}, openDueMtk=${openDueMtk}, openDueAsOf=${openDueAsOf}, programmeFlags=${programmeFlags}, pendingRequest=${pendingRequest}, suggestedQty=${suggestedQty})"
+    override fun toString(): String = "BundleOutlet(outletId=${outletId}, routeId=${routeId}, code=***, name=${name}, nameBn=${nameBn}, nameSortKey=${nameSortKey}, ownerName=${ownerName}, contactNumber=${contactNumber}, lat=${lat}, lng=${lng}, locationConfirmed=${locationConfirmed}, provisionalLat=${provisionalLat}, provisionalLng=${provisionalLng}, clusterId=${clusterId}, clusterName=${clusterName}, channel=${channel}, subChannelId=${subChannelId}, geoClass=${geoClass}, status=${status}, priceType=${priceType}, outletKind=${outletKind}, radiusM=${radiusM}, maxAccuracyM=${maxAccuracyM}, forceSaleMaxM=${forceSaleMaxM}, visitSequence=${visitSequence}, openDueMtk=${openDueMtk}, openDueAsOf=${openDueAsOf}, programmeFlags=${programmeFlags}, pendingRequest=${pendingRequest}, suggestedQty=${suggestedQty})"
 }
 
 @Serializable
@@ -462,6 +463,19 @@ data class VisitClosePayload(
     @SerialName("call_photo_uuid") val callPhotoUuid: String? = null,
     @SerialName("call_photo_skip_reason_code") val callPhotoSkipReasonCode: String? = null,
     @SerialName("zero_sale_reason_code") val zeroSaleReasonCode: String? = null,
+    @SerialName("connection") val connection: CallConnection? = null,
+)
+
+/** Contract 1.37.0 (D-GEOCALL-03): connection facts the phone knew when a call closed. Android-cheap only: no speed test, no new permission, no continuous sensor. */
+@Serializable
+data class CallConnection(
+    @SerialName("net_type") val netType: String,
+    @SerialName("online") val online: Boolean,
+    @SerialName("signal_dbm") val signalDbm: Int? = null,
+    @SerialName("printer_connected") val printerConnected: Boolean? = null,
+    @SerialName("print_lat") val printLat: Double? = null,
+    @SerialName("print_lng") val printLng: Double? = null,
+    @SerialName("print_accuracy_m") val printAccuracyM: Double? = null,
 )
 
 /** Memo header committed with its lines, discount lines and QC lines in one phone transaction. Server-checked */

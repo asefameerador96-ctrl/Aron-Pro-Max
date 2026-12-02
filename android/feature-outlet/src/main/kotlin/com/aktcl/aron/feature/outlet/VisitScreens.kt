@@ -371,6 +371,8 @@ fun VisitCheckContent(
                         val panelShows = o.lat != null && o.lng != null && state.phoneLat != null && state.phoneLng != null
                         if (!(geoPanel && panelShows)) state.result.distanceM?.let { add(stringResource(R.string.out_distance_line, localizedNumber(Math.round(it)), localizedNumber(o.radiusM.toLong()))) }
                         if (state.mockWarning) add(stringResource(R.string.out_mocked_refresh))
+                        // D-GEOCALL-01: too far for a Force Sale: say so with the limit, and the way out is to go to the outlet
+                        if (state.tooFarForForceSale) add(stringResource(R.string.out_force_too_far, localizedNumber(state.outlet.forceSaleMaxM.toLong())))
                         // a refresh cannot give an outlet its coordinates (Geo.kt always answers FORCE_SALE), so no refresh line there
                         if (!noCoordinates) {
                             if (state.refreshLeft) add(stringResource(R.string.out_refresh_left_line, localizedNumber((state.refreshMax - state.refreshCount).toLong())))
@@ -486,7 +488,7 @@ private fun SrOutOfRangeButtons(state: VisitUiState.NeedsDecision, forceLabel: S
             }
         }
         // nothing to force and nothing to refresh (an outlet with no location and no force sale yet): the page still offers a way out. No "no sale" here: the visit is not open yet, so nothing could be closed
-        if (!state.forceSaleAvailable && noCoordinates) {
+        if (!state.forceSaleAvailable && (noCoordinates || state.tooFarForForceSale)) {
             if (onBack != null) com.aktcl.aron.core.ui.aron.AronDarkButton(stringResource(R.string.out_go_back), onBack, Modifier.fillMaxWidth())
         }
     }

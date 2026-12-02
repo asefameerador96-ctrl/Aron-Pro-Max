@@ -179,3 +179,49 @@ object GeoVerdicts {
         else GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, refreshOrForce, distance)
     }
 }
+
+/**
+ * Outer limit of a force sale (D-GEOCALL-01, lane geo-call-gaps; the vendor's `override_allowed_distance`, default 1000 m inferred from the name).
+ * A force sale is the way round an out-of-range or unreadable fix; it is not a way round the shop being somewhere else. When the haversine
+ * distance of a fix that passed its own mock and accuracy checks is above the outlet's outer limit, the force sale is refused on the phone
+ * (offline, from the downloaded value) and the server quarantines a force sale record that carries it. The mock and accuracy rules of
+ * [GeoVerdicts] are not touched here: a mocked fix never reaches this rule with a distance, and a fix with no distance has nothing to compare.
+ */
+object ForceSaleLimit {
+    /** The shipped default of `cfg.geo.force_sale_max_distance_m`, metres. */
+    const val DEFAULT_M: Int = 1000
+
+    /** Registry bounds of the setting; 0 is not allowed (a limit of nothing would refuse every force sale; the switch to turn it off is the upper bound). */
+    const val MIN_M: Int = 100
+    const val MAX_M: Int = 50_000
+
+    /** A stored or delivered limit clamped into the bounds; null or non-positive (an older bundle, or a value never sent) is the default. */
+    fun resolve(valueM: Int?): Int = if (valueM == null || valueM <= 0) DEFAULT_M else valueM.coerceIn(MIN_M, MAX_M)
+
+    /**
+     * True when [distanceM] (null when none was computed: no fix, a mocked fix, no outlet location) is above [limitM]. Only a measured distance can
+     * exceed the limit, so a force sale for no fix or no outlet location is judged by the existing rules, as before.
+     */
+    fun exceeds(distanceM: Double?, limitM: Int?): Boolean {
+        val d = distanceM ?: return false
+        if (!d.isFinite()) return false
+        return d > resolve(limitM)
+    }
+
+    /**
+     * The one question the phone and the server ask of a verdict: is this force sale beyond the outer limit? Only an OUT_OF_RANGE verdict (the fix passed the
+     * accuracy rule, so its distance can be trusted) or an ACCURACY_TOO_LOW one (the fix is vague, so only the part of the distance the accuracy cannot
+     * explain counts: distance minus accuracy; no accuracy at all counts for nothing) can be beyond it. NO_FIX, MOCKED, NO_OUTLET_LOCATION and IN_RANGE never are.
+     */
+    fun beyond(result: GeoVerdictResult, accuracyM: Double?, limitM: Int?): Boolean {
+        val d = result.distanceM ?: return false
+        return when (result.verdict) {
+            GeoVerdict.OUT_OF_RANGE -> exceeds(d, limitM)
+            GeoVerdict.ACCURACY_TOO_LOW -> {
+                val acc = accuracyM?.takeIf { it.isFinite() && it >= 0 } ?: return false
+                exceeds(d - acc, limitM)
+            }
+            else -> false
+        }
+    }
+}

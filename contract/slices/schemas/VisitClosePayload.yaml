@@ -52,3 +52,9 @@ VisitClosePayload:
         list on the business date (unknown or retired) is STORED AS SENT and the visit is flagged `reason_code_unlisted`;
         the close is never rejected for an optional label. The phone sends it for every SR zero-sale memo and leaves
         it null for a QC-only sale (`is_zero_sale` false).
+    connection:
+      description: 'Contract 1.37.0, optional (an older phone sends none): the cheap connection facts at the close
+        of the call (D-GEOCALL-03). No speed test, no new permission, no continuous sensor.'
+      oneOf:
+      - $ref: '#/components/schemas/CallConnection'
+      - type: 'null'

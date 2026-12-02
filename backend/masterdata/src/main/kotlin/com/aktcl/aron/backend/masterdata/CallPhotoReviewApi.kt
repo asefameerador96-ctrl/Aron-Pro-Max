@@ -27,6 +27,8 @@ data class CallPhotoReviewRowDto(
     val user_id: Long, val user_name: String, val route_id: Long?, val photo_uuid: String?, val skip_reason: String?, val media_status: String?,
     val taken_at: String?, val fix_lat: Double?, val fix_lng: Double?, val fix_accuracy_m: Double?, val fix_is_mock: Boolean?, val distance_m: Double?,
     val reason_code_unlisted: Boolean = false,
+    /** Contract 1.37.0 (D-GEOCALL-03): the connection facts the phone sent when it closed the call (`CallConnection`), or null when it sent none. */
+    val connection: kotlinx.serialization.json.JsonObject? = null,
 )
 
 @Serializable
@@ -64,7 +66,7 @@ private fun review(call: io.ktor.server.application.ApplicationCall, d: CallPhot
         val sql = """
             SELECT v.id, v.client_uuid::text AS vu, v.business_date, v.opened_at, v.outlet_id, o.name AS outlet_name, v.user_id, u.full_name, v.route_id,
                    CASE WHEN fm.client_uuid IS NOT NULL THEN NULL ELSE v.call_photo_uuid::text END AS photo, v.call_photo_skip_reason_code, m.status AS media_status, m.taken_at, m.fix_lat, m.fix_lng, m.fix_accuracy_m,
-                   m.fix_is_mock, v.distance_m, coalesce(v.reason_code_unlisted, false) AS unlisted
+                   m.fix_is_mock, v.distance_m, coalesce(v.reason_code_unlisted, false) AS unlisted, v.call_connection::text AS conn
               FROM app.visit v
               JOIN app.outlet o ON o.id = v.outlet_id
               JOIN app.app_user u ON u.id = v.user_id
@@ -92,6 +94,7 @@ private fun review(call: io.ktor.server.application.ApplicationCall, d: CallPhot
                 rs.getString("photo"), rs.getString("call_photo_skip_reason_code"), rs.getString("media_status"),
                 rs.getObject("taken_at", OffsetDateTime::class.java)?.toInstant()?.wire(), dbl("fix_lat"), dbl("fix_lng"), dbl("fix_accuracy_m"),
                 rs.getObject("fix_is_mock") as Boolean?, dbl("distance_m"), rs.getBoolean("unlisted"),
+                rs.getString("conn")?.let { c -> runCatching { kotlinx.serialization.json.Json.parseToJsonElement(c) as? kotlinx.serialization.json.JsonObject }.getOrNull() },
             ) to rs.getLong("id")
         }.list()
     }

@@ -18,6 +18,7 @@ import com.aktcl.aron.contract.ContractInfo
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
+import com.aktcl.aron.rules.ForceSaleLimit
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -611,7 +612,7 @@ class BundleService(
      * bundle resolves them (the same function). Unchanged outlets ride along: applying a value twice is harmless, and
      * "as of [since]" per outlet is not worth a second resolver. At most 5000 (contract maxItems).
      */
-    fun outletRadiusChanges(userId: Long, since: Long): List<Triple<Long, Int, Int>>? {
+    fun outletRadiusChanges(userId: Long, since: Long): List<OutletRadiusRow>? {
         val now = clock.now()
         val touched = db.jdbi.withHandle<Boolean, Exception> { h ->
             h.createQuery(
@@ -622,11 +623,11 @@ class BundleService(
         val today = BusinessDate.of(now.toEpochMilli()).toJavaLocalDate()
         val routeIds = planner.routesFor(userId, today).map { it.routeId }.distinct()
         if (routeIds.isEmpty()) return emptyList()
-        return db.jdbi.withHandle<List<Triple<Long, Int, Int>>, Exception> { h ->
+        return db.jdbi.withHandle<List<OutletRadiusRow>, Exception> { h ->
             val cfg = ScopedConfig.load(h, now, now, RADIUS_KEYS.toSet())
             val role = h.createQuery("SELECT r.ordinal FROM app.app_user u JOIN app.role_def r ON r.role = u.role WHERE u.id = :u").bind("u", userId)
                 .mapTo(Long::class.java).findOne().orElse(null)
-            outlets(h, routeIds, cfg, role).values.flatten().map { Triple(it.outlet_id, it.radius_m, it.max_accuracy_m) }.take(5000)
+            outlets(h, routeIds, cfg, role).values.flatten().map { OutletRadiusRow(it.outlet_id, it.radius_m, it.max_accuracy_m, it.force_sale_max_m ?: ForceSaleLimit.DEFAULT_M) }.take(5000)
         }
     }
 
@@ -675,12 +676,16 @@ class BundleService(
                 price_type = rs.getString("price_type"), outlet_kind = rs.getString("outlet_kind"),
                 radius_m = cfg.int("cfg.geo.radius_m", chain, 100).coerceIn(minR, maxR).coerceIn(10, 5000),
                 max_accuracy_m = cfg.int("cfg.geo.max_accuracy_m", chain, 100).coerceIn(10, 1000),
+                force_sale_max_m = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.DEFAULT_M)),   // contract 1.37.0: the outlet's outer limit of a force sale (D-GEOCALL-01)
                 visit_sequence = rs.getObject("visit_sequence") as Int?,
                 open_due_mtk = (due?.first ?: 0L).coerceAtLeast(0L), open_due_as_of = due?.second,
                 programme_flags = emptyList(), pending_request = rs.getBoolean("pending"), suggested_qty = emptyList(),
             )
         }.list().groupBy { it.route_id }
     }
+
+    /** One outlet's re-resolved geofence numbers for `outlet_radius_changes` (contract 1.37.0 adds [forceSaleMaxM]). */
+    data class OutletRadiusRow(val outletId: Long, val radiusM: Int, val maxAccuracyM: Int, val forceSaleMaxM: Int)
 
     private class Capped<T>(val rows: List<T>, val truncated: Boolean)
     private fun <T> List<T>.capped(max: Int) = capRows(this, max).let { Capped(it.first, it.second) }
@@ -867,7 +872,10 @@ class BundleService(
         /** The device-scoped config value that carries the phone's lab grant (contract 1.21.0); see [labGrant]. */
         const val LAB_GRANT_KEY = "cfg.integrity.lab_exemption"
 
-        private val RADIUS_KEYS = arrayOf("cfg.geo.radius_m", "cfg.geo.max_accuracy_m", "cfg.geo.radius_min_m", "cfg.geo.radius_max_m")
+        /** `cfg.geo.force_sale_max_distance_m` (V0226): the outer limit of a force sale; the same key is read by the ingest check ([GeoRecheckHandler]). */
+        const val FORCE_SALE_MAX_KEY = "cfg.geo.force_sale_max_distance_m"
+
+        private val RADIUS_KEYS = arrayOf("cfg.geo.radius_m", "cfg.geo.max_accuracy_m", "cfg.geo.radius_min_m", "cfg.geo.radius_max_m", FORCE_SALE_MAX_KEY)
 
         private const val PAGE_CACHE_TTL_S = 300L
         /** The contract caps of `Bundle.clusters` (600) and `Bundle.outlet_sku_stats` (400 outlets). */

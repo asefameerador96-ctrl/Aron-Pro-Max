@@ -498,7 +498,7 @@ class AmoRecordWriterReplayTest {
      */
     @Test fun reasonThenOverridePhotoThenVisitStoresTheChosenReasonAndAReplayAddsNoSecondVisit() = runBlocking {
         for (reason in listOf(com.aktcl.aron.feature.outlet.ForceReason.INTERNET_PROBLEM, com.aktcl.aron.feature.outlet.ForceReason.LOCATION_CHANGE)) {
-            val outlet = com.aktcl.aron.feature.outlet.VisitOutlet(50002, route, "Rahim Store", "DHK-1", 23.79, 90.40, "master", 100, 50)
+            val outlet = com.aktcl.aron.feature.outlet.VisitOutlet(50002, route, "Rahim Store", "DHK-1", 23.79, 90.40, "master", 100, 50, forceSaleMaxM = 50_000) // the fix is about 10 km away: a wide limit keeps this about the replay, not the limit
             val far = FixReading("ok", 23.80, 90.50, 8.0, false)
             val fixes = object : com.aktcl.aron.feature.outlet.LocationFixSource {
                 override suspend fun readFix(purpose: String, refreshCount: Int) = far

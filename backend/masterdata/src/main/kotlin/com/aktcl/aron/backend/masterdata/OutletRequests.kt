@@ -863,6 +863,42 @@ class OutletChangeRequestHandler : RecordHandler {
             flag("flag_cluster_dropped", listOfNotNull(droppedId?.toString(), droppedLink?.let { "cluster_request_uuid=$it" }).joinToString("; "))
         }
         lookAlike(h, rec)?.let { flag("flag_possible_duplicate", it) }
+        provisionalBase(h, rec)?.let { flag("flag_provisional_base", it) }
+    }
+
+    /**
+     * D-GEOCALL-02 (contract 1.37.0): an outlet with NO base point takes the SR's first good capture as a PROVISIONAL base at once, behind
+     * `cfg.geo.provisional_base_on_first_capture` (default ON for the pilot), so the next calls are geo-validated against it instead of becoming force sales.
+     * Only a `location` request of an SR/AMO phone for an ACTIVE outlet that has neither an approved point (`lat`) nor a provisional one qualifies, and only
+     * when the capture is good: fix status ok, not mocked, accuracy within `cfg.geo.max_accuracy_m`, and the phone's anti-spoofing evidence PRESENT and EMPTY
+     * (an older phone that sent none is unknown, not clean, so it never sets a base by itself; any code, hard or soft, blocks). The guard is in the UPDATE, so a
+     * provisional point never overrides an approved one, a second capture never moves the first, and a replay changes nothing. The request itself is untouched: it
+     * stays pending for AMO verification and DMO approval, and carries the flag `provisional_base` (event `flag_provisional_base`, note = the point) that the
+     * portal queue shows; approval then sets the confirmed point as before (a confirmed `lat` outranks the provisional one everywhere). Returns the flag note, or null.
+     */
+    private fun provisionalBase(h: Handle, rec: IngestRecord): String? {
+        if (type(rec) != "location") return null
+        if (!HandleConfig.bool(h, "cfg.geo.provisional_base_on_first_capture", true)) return null
+        val outlet = rec.payload["outlet_id"]?.jsonPrimitive?.longOrNull ?: return null
+        val fix = rec.payload["fix"] as? JsonObject ?: return null
+        fun num(k: String) = (fix[k] as? JsonPrimitive)?.takeIf { it !is JsonNull && !it.isString }?.doubleOrNull
+        val lat = num("lat"); val lng = num("lng"); val acc = num("accuracy_m")
+        if ((fix["fix_status"] as? JsonPrimitive)?.contentOrNull != "ok" || (fix["is_mock"] as? JsonPrimitive)?.booleanOrNull != false) return null
+        if (lat == null || lng == null || acc == null || !com.aktcl.aron.rules.Geo.isValidCoordinate(lat, lng) || !acc.isFinite() || acc < 0) return null
+        if (acc > HandleConfig.int(h, "cfg.geo.max_accuracy_m", 100)) return null
+        val signals = fix["signals"] as? kotlinx.serialization.json.JsonArray ?: return null   // absent = an older phone: unknown, not clean
+        if (signals.isNotEmpty()) return null
+        val n = h.createUpdate(
+            """
+            UPDATE app.outlet SET provisional_lat = :la, provisional_lng = :ln, location_basis = 'provisional', location_accuracy_m = :acc
+             WHERE id = :o AND status = 'active' AND lat IS NULL AND lng IS NULL AND provisional_lat IS NULL AND location_confirmed = false
+            """.trimIndent(),
+        ).bind("la", lat).bind("ln", lng).bind("acc", acc).bind("o", outlet).execute()
+        if (n == 0) return null
+        h.createUpdate(
+            "INSERT INTO app.outlet_location_history (outlet_id, lat, lng, accuracy_m, source, basis, source_client_uuid) VALUES (:o, :la, :ln, :acc, 'capture', 'provisional', CAST(:u AS uuid))",
+        ).bind("o", outlet).bind("la", lat).bind("ln", lng).bind("acc", acc).bind("u", rec.clientUuid).execute()
+        return "provisional base ${"%.6f".format(java.util.Locale.ROOT, lat)},${"%.6f".format(java.util.Locale.ROOT, lng)} accuracy ${Math.round(acc)} m, awaiting AMO verification"
     }
 }
 

@@ -100,6 +100,11 @@ class AmoDay(
     /** D-OWNER-PREREQ-01 rule 1: the operational writes of this day object are refused without an open check-in (the write layer decides, from Room). */
     val capture = CaptureRepository(db, requireCheckIn = true) { iso(clock.nowMs()) }
 
+    /** D-GEOCALL-03: the cheap connection facts a closing call carries (reads state, never samples; no speed test, no new permission). */
+    val callConnectionProbe: com.aktcl.aron.feature.sale.domain.CallConnectionProbe = com.aktcl.aron.feature.sale.domain.AndroidCallConnectionProbe(context, db.captureDao(), db.printDao()) {
+        printerManager.state.value.let { it is com.aktcl.aron.core.printing.bt.PrinterState.Connected || it is com.aktcl.aron.core.printing.bt.PrinterState.Printing || it is com.aktcl.aron.core.printing.bt.PrinterState.PaperOut }
+    }
+
     /** The UI mirror of the gate (see SrDay.dayGate): starts locked, re-read from Room, never trusted by the write layer. */
     val dayGate = kotlinx.coroutines.flow.MutableStateFlow<com.aktcl.aron.core.database.repo.AttendanceRefusal?>(com.aktcl.aron.core.database.repo.AttendanceRefusal.NOT_CHECKED_IN)
     suspend fun refreshDayGate() {
@@ -759,9 +764,9 @@ class AmoDay(
     fun closeSummaryAttempt() { _summaryAttempt.value = null }
 
     fun visitOutlet(o: OutletEntity) = VisitOutlet(
-        outletId = o.outletId, routeId = o.routeId, name = o.name, code = o.code, lat = o.lat, lng = o.lng,
-        locationBasis = if (o.lat == null || o.lng == null) "none" else if (o.locationConfirmed) "master" else "provisional",
-        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM,
+        outletId = o.outletId, routeId = o.routeId, name = o.name, code = o.code, lat = o.lat ?: o.provisionalLat, lng = o.lng ?: o.provisionalLng,
+        locationBasis = if ((o.lat ?: o.provisionalLat) == null || (o.lng ?: o.provisionalLng) == null) "none" else if (o.locationConfirmed) "master" else "provisional",   // D-GEOCALL-02
+        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, forceSaleMaxM = o.forceSaleMaxM,
     )
 
     // ---- stock: one StockLoad per day and screen visit; the re-save guard survives a kill (SharedPreferences)

@@ -50,6 +50,7 @@ internal object OutcomeCodeTexts {
         code == "gift_photo_exists" -> R.string.submit_code_gift_photo_exists
         code == "programme_inactive" -> R.string.submit_code_programme_inactive
         code == "after_final_submit" -> R.string.submit_code_after_final_submit
+        code == "force_sale_too_far" -> R.string.submit_code_force_sale_too_far
         code == "day_final_submitted" -> R.string.submit_code_day_final_submitted
         code == "ticket_state_invalid" -> R.string.submit_code_ticket_state_invalid
         code == "issue_type_unknown" -> R.string.submit_code_issue_type_unknown

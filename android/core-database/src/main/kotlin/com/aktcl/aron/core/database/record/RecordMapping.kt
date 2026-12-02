@@ -157,7 +157,10 @@ object RecordMapping {
     fun visitClose(e: VisitCloseEntity, createdAt: String) = outbox(
         RecordType.VISIT_CLOSE, e.clientUuid, e.visitClientUuid, 1, e.meta, createdAt,
         VisitClosePayload.serializer(),
-        VisitClosePayload(e.visitClientUuid, e.outcomeCode, e.callStartedAt, e.callDeclined, e.endedAt, e.isZeroSale),
+        VisitClosePayload(
+            e.visitClientUuid, e.outcomeCode, e.callStartedAt, e.callDeclined, e.endedAt, e.isZeroSale,
+            connection = e.connectionJson?.let { j -> runCatching { Json.decodeFromString(com.aktcl.aron.contract.CallConnection.serializer(), j) }.getOrNull() },
+        ),
     )
 
     fun memo(e: MemoEntity, editFix: GeoFixEntity?, createdAt: String) = outbox(

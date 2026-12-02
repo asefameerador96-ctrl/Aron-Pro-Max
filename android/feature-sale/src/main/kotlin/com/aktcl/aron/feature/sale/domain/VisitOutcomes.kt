@@ -30,17 +30,21 @@ class VisitCloser(
     private val metaSource: CaptureMetaSource,
     private val nowIso: () -> String,
     private val newUuid: () -> String = ClientIds::newUuid,
+    /** D-GEOCALL-03: the cheap connection facts taken when the call closes; [CallConnectionProbe.None] sends none (the AMO shell and older tests). */
+    private val connection: CallConnectionProbe = CallConnectionProbe.None,
 ) {
     suspend fun close(
         visit: VisitToClose, outcome: VisitOutcomeCode, businessDate: String, callDeclined: Boolean = false,
         phoneMarks: List<com.aktcl.aron.core.database.entity.PhoneMarkEntity> = emptyList(),
     ) {
         val meta: CaptureMeta = metaSource.meta(businessDate, visit.routeId)
+        // never throws into the close and never waits on the network: it reads state the phone already holds
+        val connectionJson = runCatching { connection.connectionJson(visit.visitUuid) }.getOrNull()
         repo.recordVisitClose(
             VisitCloseEntity(
                 clientUuid = newUuid(), meta = meta, visitClientUuid = visit.visitUuid, outcomeCode = outcome.wire,
                 callStartedAt = visit.callStartedAtIso, callDeclined = callDeclined, endedAt = nowIso(),
-                isZeroSale = outcome == VisitOutcomeCode.ZERO_SALE,
+                isZeroSale = outcome == VisitOutcomeCode.ZERO_SALE, connectionJson = connectionJson,
             ),
             phoneMarks,
         )

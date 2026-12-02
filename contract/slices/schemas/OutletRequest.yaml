@@ -63,6 +63,7 @@ OutletRequest:
         - mocked_fix
         - possible_duplicate
         - cluster_dropped
+        - provisional_base
     possible_duplicate_of:
       oneOf:
       - $ref: '#/components/schemas/Uuid'

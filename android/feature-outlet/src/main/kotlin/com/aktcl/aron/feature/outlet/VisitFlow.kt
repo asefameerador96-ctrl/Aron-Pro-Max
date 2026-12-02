@@ -29,6 +29,11 @@ sealed interface VisitUiState {
         val refreshMax: Int,
         val forceSaleAvailable: Boolean,
         val mockWarning: Boolean,
+        /**
+         * D-GEOCALL-01: the fix is beyond the outlet's outer limit of a force sale ([VisitOutlet.forceSaleMaxM]), so a force sale is refused and the screen says to go to the outlet.
+         * Refresh stays (a better fix may be closer); [forceSaleAvailable] is false whenever this is true.
+         */
+        val tooFarForForceSale: Boolean = false,
         /** The phone's position of the last fix, for the on-demand map (N-041); null without a fix. */
         val phoneLat: Double? = null,
         val phoneLng: Double? = null,
@@ -197,6 +202,7 @@ class VisitFlow(
     suspend fun forceSale(reasonCode: String, photoUuid: String?): VisitUiState = lock.withLock {
         val cur = ui.value
         check(cur is VisitUiState.NeedsDecision && cur.forceSaleAvailable) { "force sale is not available" }
+        check(!cur.tooFarForForceSale) { "force sale is beyond the outlet's outer limit" }
         require(reasonCode.matches(REASON)) { "reason code shape" }
         require(!settings().forceRequiresPhoto || photoUuid != null) { "an outlet photo is required for a force sale" }
         require(photoUuid == null || ClientIds.isUuidV4(photoUuid)) { "photo id must be a client uuid" }
@@ -215,6 +221,9 @@ class VisitFlow(
             outlet = OutletGeo(o.locationUsable, o.lat ?: Double.NaN, o.lng ?: Double.NaN),
             radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, policy = policy,
         )
+        // D-GEOCALL-01: the same shared rule the server re-checks; offline, from the limit downloaded with the outlet. A mocked, unreadable or location-less case has no
+        // measured distance, so only the existing rules judge it.
+        val tooFar = result.action == GeoAction.FORCE_SALE && com.aktcl.aron.rules.ForceSaleLimit.beyond(result, fix.accuracyM, o.forceSaleMaxM)
         return when (result.action) {
             GeoAction.SALE_ALLOWED -> commit(o, result, GeoAction.SALE_ALLOWED, null, null)
             GeoAction.BLOCKED -> commit(o, result, GeoAction.BLOCKED, null, null)
@@ -222,8 +231,8 @@ class VisitFlow(
                 val st = VisitUiState.NeedsDecision(
                     outlet = o, result = result, refreshCount = refreshCount,
                     refreshLeft = refreshCount < policy.refreshMax, refreshMax = policy.refreshMax,
-                    forceSaleAvailable = result.action == GeoAction.FORCE_SALE,
-                    mockWarning = result.warnRep,
+                    forceSaleAvailable = result.action == GeoAction.FORCE_SALE && !tooFar,
+                    mockWarning = result.warnRep, tooFarForForceSale = tooFar,
                     phoneLat = fix.lat.takeIf { fix.isOk }, phoneLng = fix.lng.takeIf { fix.isOk },
                 )
                 ui.value = st

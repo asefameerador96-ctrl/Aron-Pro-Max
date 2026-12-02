@@ -28,6 +28,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -2100,6 +2101,8 @@ class IngestService(
             if (photo != null && (photo !is JsonPrimitive || !photo.isString || !UUID_V4.matches(photo.content))) return "call_photo_uuid is not a lower-case UUID v4"
             if (skip != null && ((skip as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { CODE_RE.matches(it) } != true)) return "call_photo_skip_reason_code must be a lower-case code"
         }
+        // Contract 1.37.0 (D-GEOCALL-03): the connection facts are stored as sent, so their members are checked here (types and ranges), never trusted as structure later.
+        if (r.type == "visit_close") connectionProblem(payload["connection"])?.let { return it }
         if (r.type == "visit_close") {
             val reason = payload["zero_sale_reason_code"]?.takeIf { it !is JsonNull }
             if (reason != null) {
@@ -2110,6 +2113,25 @@ class IngestService(
         }
         // Contract 1.19.0: the phone's own anti-spoofing evidence is stored as sent, so its contents are checked here (never trusted as structure later).
         PhoneEvidenceShape.error(r.type, shape, payload)?.let { return it }
+        return null
+    }
+
+    /** Why a `visit_close.connection` is not well formed (contract `CallConnection`), or null: types, the net_type list and the ranges. */
+    private fun connectionProblem(v: kotlinx.serialization.json.JsonElement?): String? {
+        if (v == null || v is JsonNull) return null
+        val o = v as? JsonObject ?: return "connection must be an object"
+        fun prim(k: String): JsonPrimitive? = (o[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }
+        val net = prim("net_type")?.takeIf { it.isString }?.content
+        if (net == null || net !in NET_TYPES) return "connection.net_type must be wifi, cellular, ethernet, other or none"
+        if (prim("online")?.booleanOrNull == null) return "connection.online must be a boolean"
+        o["printer_connected"]?.takeIf { it !is JsonNull }?.let { if ((it as? JsonPrimitive)?.booleanOrNull == null) return "connection.printer_connected must be a boolean" }
+        o["signal_dbm"]?.takeIf { it !is JsonNull }?.let { if (((it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.longOrNull ?: 1L) !in -200L..0L) return "connection.signal_dbm must be an integer from -200 to 0" }
+        for ((k, lo, hi) in listOf(Triple("print_lat", -90.0, 90.0), Triple("print_lng", -180.0, 180.0), Triple("print_accuracy_m", 0.0, 1.0e7))) {
+            o[k]?.takeIf { it !is JsonNull }?.let { e ->
+                val d = (e as? JsonPrimitive)?.takeIf { p -> !p.isString }?.doubleOrNull
+                if (d == null || !d.isFinite() || d < lo || d > hi) return "connection.$k is out of range"
+            }
+        }
         return null
     }
 
@@ -2396,6 +2418,7 @@ class IngestService(
         val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
         private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
         private val FORCE_SALE_REASONS = setOf("internet_problem", "location_change")
+        private val NET_TYPES = setOf("wifi", "cellular", "ethernet", "other", "none")
         private val CODE_RE = Regex("^[a-z][a-z0-9_]{1,40}$")
         private val TYPE_PATTERN = Regex("^[a-z][a-z_]{1,40}$")
 

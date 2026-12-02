@@ -310,7 +310,9 @@ class SchemaV1aTest {
             // Which figure counts when a route-day has both app sales and a web entry (V0218, D-WEBENTRY-READ-01): vendor_per_sku (default) or app_wins.
             "cfg.web.entry_sales_overlap",
             // Parallel-run mode (V0220, D-CUT-PARALLEL-01; docs/19 s3.2.5, D-152).
-            "cfg.flag.parallel_run_mode")
+            "cfg.flag.parallel_run_mode",
+            // Geo and call gaps (V0226, D-GEOCALL-01, -02): the outer limit of a force sale, and the provisional base on a first good capture.
+            "cfg.geo.force_sale_max_distance_m", "cfg.geo.provisional_base_on_first_capture")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))
