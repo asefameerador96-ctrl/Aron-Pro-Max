@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 189 | 3097 |
+| `app` | 189 | 3098 |
 | `dw` | 82 | 1309 |
 
 ## Index

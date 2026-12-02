@@ -26,7 +26,7 @@ class FirstPasswordBatchTest {
     private class Env(val fresh: FreshDb, val dir: Path) : AutoCloseable {
         val db get() = fresh.db
         fun sql(s: String) = fresh.dataSource.connection.use { c -> c.createStatement().use { it.execute(s) } }
-        fun scalar(s: String): String = fresh.dataSource.connection.use { c -> c.createStatement().use { st -> st.executeQuery(s).use { rs -> rs.next(); rs.getString(1) } } }
+        fun scalar(s: String): String = fresh.dataSource.connection.use { c -> c.createStatement().use { st -> st.executeQuery(s).use { rs -> rs.next(); rs.getObject(1)?.toString() ?: "null" } } }
         override fun close() { fresh.close(); dir.toFile().deleteRecursively() }
     }
 
