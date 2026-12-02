@@ -18,13 +18,13 @@ import java.time.LocalDate
  * history at all (older than the history tables) falls back to the master's current value.
  */
 object Aggregator {
-    private const val ACTIVE_MEMO = "m.status = 'active' AND m.line_count > 0 AND m.voided_at IS NULL"
+    internal const val ACTIVE_MEMO = "m.status = 'active' AND m.line_count > 0 AND m.voided_at IS NULL"
 
     /**
      * Joins the SKU's tree as of `:d` (V0119 `dw.v_dim_product_history`) beside `app.sku s`: `ph.variant_id|brand_id|segment_id|category_code`.
      * No row (a SKU older than the history) leaves `ph` null and the caller falls back to the current master with coalesce.
      */
-    private const val PRODUCT_ON = """LEFT JOIN LATERAL (SELECT x.variant_id, x.brand_id, x.segment_id, x.category_code FROM dw.v_dim_product_history x
+    internal const val PRODUCT_ON = """LEFT JOIN LATERAL (SELECT x.variant_id, x.brand_id, x.segment_id, x.category_code FROM dw.v_dim_product_history x
                  WHERE x.sku_id = s.id AND (x.valid_from IS NULL OR x.valid_from <= :d) AND (x.valid_to IS NULL OR x.valid_to > :d) LIMIT 1) ph ON true"""
 
     /** The zone a route belonged to on [date] (`app.route_zone_history`), else its current zone; null for an unknown route. */
@@ -177,6 +177,8 @@ object Aggregator {
             susp AS (SELECT user_id FROM app.risk_signal WHERE business_date = :d AND status IN ('open','confirmed') AND user_id IS NOT NULL
                       GROUP BY user_id HAVING sum(score) >= :thr),
             memo AS (SELECT m.* FROM app.memo m WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO),
+            -- Memo count, gross and net include the Web Entry under the overlap rule: ONE shared definition (V0218 dw.v_route_day_sales), never summed here.
+            ws AS (SELECT s.memo_count, s.gross_mtk, s.net_mtk FROM dw.v_route_day_sales s WHERE s.route_id = :r AND s.business_date = :d),
             dues AS (SELECT coalesce(sum(amount_mtk), 0) AS amt FROM app.due_collection WHERE route_id = :r AND business_date = :d AND voided_at IS NULL)
             INSERT INTO dw.agg_daily_route (business_date, route_id, zone_id, planned, exception_approved, day_state, logged_in_at, sales_submitted_at,
                 final_submitted_at, target_outlets, visited_outlets, successful_calls, visits, geo_valid_visits, force_sale_visits, mock_visits,
@@ -192,10 +194,10 @@ object Aggregator {
                    (SELECT count(*) FROM vis WHERE geo_action = 'force_sale'),
                    (SELECT count(*) FROM vis WHERE fix_is_mock IS TRUE OR verdict = 'mocked'),
                    (SELECT count(*) FROM vis WHERE user_id IN (SELECT user_id FROM susp)),
-                   (SELECT count(*) FROM memo),
-                   (SELECT coalesce(sum(gross_mtk), 0) FROM memo), (SELECT coalesce(sum(offer_discount_mtk), 0) FROM memo),
+                   coalesce((SELECT memo_count FROM ws), 0),
+                   coalesce((SELECT gross_mtk FROM ws), 0), (SELECT coalesce(sum(offer_discount_mtk), 0) FROM memo),
                    (SELECT coalesce(sum(drp_discount_mtk), 0) FROM memo), (SELECT coalesce(sum(qc_deduction_mtk), 0) FROM memo),
-                   (SELECT coalesce(sum(net_mtk), 0) FROM memo), (SELECT coalesce(sum(paid_mtk), 0) FROM memo), (SELECT coalesce(sum(due_mtk), 0) FROM memo),
+                   coalesce((SELECT net_mtk FROM ws), 0), (SELECT coalesce(sum(paid_mtk), 0) FROM memo), (SELECT coalesce(sum(due_mtk), 0) FROM memo),
                    (SELECT amt FROM dues), coalesce((SELECT late_rows_after_final FROM rd), 0), :wm, now()
             ON CONFLICT (business_date, route_id) DO UPDATE SET zone_id = excluded.zone_id, planned = excluded.planned,
               exception_approved = excluded.exception_approved, day_state = excluded.day_state, logged_in_at = excluded.logged_in_at,
@@ -210,58 +212,57 @@ object Aggregator {
         ).bind("r", routeId).bind("z", zoneId).bind("d", date).bind("wm", wm).bind("thr", threshold).execute()
     }
 
+    /** Per SKU from the shared view (V0218 `dw.v_route_day_sku_sales`): app sales and stock plus the Web Entry under the overlap rule. A web line the rule ignores and that has no app row makes no row. */
     private fun rebuildAggRouteSku(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
         h.createUpdate("DELETE FROM dw.agg_daily_route_sku WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
         h.createUpdate(
             """
-            WITH sales AS (
-              SELECT ml.sku_id,
-                     sum(ml.qty_base) FILTER (WHERE ml.line_kind = 'sale') AS sold,
-                     sum(ml.qty_base) FILTER (WHERE ml.line_kind <> 'sale') AS free,
-                     coalesce(sum(ml.gross_mtk) FILTER (WHERE ml.line_kind = 'sale'), 0) AS gross,
-                     count(DISTINCT m.client_uuid) AS memos
-                FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-               WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL GROUP BY ml.sku_id),
-            stock AS (
-              SELECT sku_id, sum(qty_base) FILTER (WHERE kind = 'issue') AS issued, sum(qty_base) FILTER (WHERE kind IN ('return','qc_return')) AS ret
-                FROM app.stock_movement WHERE route_id = :r AND business_date = :d AND voided_at IS NULL GROUP BY sku_id)
             INSERT INTO dw.agg_daily_route_sku (business_date, route_id, sku_id, sold_qty_base, free_qty_base, issued_qty_base, returned_qty_base,
                                                 gross_mtk, memo_count, last_event_id, updated_at)
-            SELECT :d, :r, coalesce(s.sku_id, k.sku_id), coalesce(s.sold, 0), coalesce(s.free, 0), coalesce(k.issued, 0), coalesce(k.ret, 0),
-                   coalesce(s.gross, 0), coalesce(s.memos, 0), :wm, now()
-              FROM sales s FULL JOIN stock k ON k.sku_id = s.sku_id
+            SELECT :d, :r, v.sku_id, v.sold_qty_base, v.app_free_qty_base, v.issued_qty_base, v.returned_qty_base, v.gross_mtk, v.memo_count, :wm, now()
+              FROM dw.v_route_day_sku_sales v
+             WHERE v.route_id = :r AND v.business_date = :d
+               AND (v.source <> 'web_shadowed' OR v.app_memo_count > 0 OR v.app_issued_qty_base <> 0 OR v.app_returned_qty_base <> 0)
             """,
         ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
     }
 
-    private fun rebuildAggRouteBrand(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
-        h.createUpdate("DELETE FROM dw.agg_daily_route_brand WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
-        h.createUpdate(
-            """
-            INSERT INTO dw.agg_daily_route_brand (business_date, route_id, brand_id, memo_count, sold_qty_base, gross_mtk, last_event_id, updated_at)
-            SELECT :d, :r, coalesce(ph.brand_id, b.id), count(DISTINCT m.client_uuid), coalesce(sum(ml.qty_base) FILTER (WHERE ml.line_kind = 'sale'), 0),
-                   coalesce(sum(ml.gross_mtk) FILTER (WHERE ml.line_kind = 'sale'), 0), :wm, now()
-              FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-              JOIN app.sku s ON s.id = ml.sku_id LEFT JOIN app.product_node v ON v.id = s.variant_id LEFT JOIN app.product_node b ON b.id = v.parent_id
-              $PRODUCT_ON
-             WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
-             GROUP BY coalesce(ph.brand_id, b.id)
-            """,
-        ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
-    }
+    private fun rebuildAggRouteBrand(h: Handle, routeId: Long, date: LocalDate, wm: Long) =
+        rebuildRollup(h, "agg_daily_route_brand", "brand_id", "coalesce(ph.brand_id, b.id)", true, routeId, date, wm)
 
     /** Contract `by_segment` (TSO By Segment Value Contribution): like the brand rollup, each memo counted once per segment (segment = the brand's parent node). */
-    private fun rebuildAggRouteSegment(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
-        h.createUpdate("DELETE FROM dw.agg_daily_route_segment WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
+    private fun rebuildAggRouteSegment(h: Handle, routeId: Long, date: LocalDate, wm: Long) =
+        rebuildRollup(h, "agg_daily_route_segment", "segment_id", "coalesce(ph.segment_id, b.parent_id)", true, routeId, date, wm)
+
+    /**
+     * A product-tree rollup of one route-day (brand, segment or variant, as-was tree): the app part is the sale lines of active memos of the SKUs the Web Entry does not replace,
+     * the web part is the Web Entry lines that count under the overlap rule (V0218 `dw.v_route_day_sku_sales`, source `web` or `web_replaces_app`). Quantities and money add;
+     * the memo count is the greater of the app memos (distinct) and the largest memo count of a web line (a lower bound: web lines are per SKU), never their sum.
+     * [keyExpr] uses `ph` (product history, [PRODUCT_ON]), `s` (app.sku), `v` (variant node) and `b` (brand node).
+     */
+    internal fun rebuildRollup(h: Handle, table: String, keyCol: String, keyExpr: String, withGross: Boolean, routeId: Long, date: LocalDate, wm: Long) {
+        h.createUpdate("DELETE FROM dw.$table WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
+        val gCol = if (withGross) ", gross_mtk" else ""
+        val gSel = if (withGross) ", coalesce(a.g, 0) + coalesce(w.g, 0)" else ""
         h.createUpdate(
             """
-            INSERT INTO dw.agg_daily_route_segment (business_date, route_id, segment_id, memo_count, sold_qty_base, gross_mtk, last_event_id, updated_at)
-            SELECT :d, :r, coalesce(ph.segment_id, b.parent_id), count(DISTINCT m.client_uuid), coalesce(sum(ml.qty_base), 0), coalesce(sum(ml.gross_mtk), 0), :wm, now()
-              FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-              JOIN app.sku s ON s.id = ml.sku_id LEFT JOIN app.product_node v ON v.id = s.variant_id LEFT JOIN app.product_node b ON b.id = v.parent_id
-              $PRODUCT_ON
-             WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
-             GROUP BY coalesce(ph.segment_id, b.parent_id)
+            WITH webl AS (SELECT x.sku_id, x.sold_qty_base, x.gross_mtk, x.memo_count FROM dw.v_route_day_sku_sales x
+                           WHERE x.route_id = :r AND x.business_date = :d AND x.source IN ('web', 'web_replaces_app')),
+            a AS (SELECT $keyExpr AS k, count(DISTINCT m.client_uuid) AS n, coalesce(sum(ml.qty_base), 0) AS q, coalesce(sum(ml.gross_mtk), 0) AS g
+                    FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
+                    JOIN app.sku s ON s.id = ml.sku_id LEFT JOIN app.product_node v ON v.id = s.variant_id LEFT JOIN app.product_node b ON b.id = v.parent_id
+                    $PRODUCT_ON
+                   WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
+                     AND ml.sku_id NOT IN (SELECT sku_id FROM webl)
+                   GROUP BY 1),
+            w AS (SELECT $keyExpr AS k, max(x.memo_count) AS n, coalesce(sum(x.sold_qty_base), 0) AS q, coalesce(sum(x.gross_mtk), 0) AS g
+                    FROM webl x JOIN app.sku s ON s.id = x.sku_id LEFT JOIN app.product_node v ON v.id = s.variant_id LEFT JOIN app.product_node b ON b.id = v.parent_id
+                    $PRODUCT_ON
+                   GROUP BY 1)
+            INSERT INTO dw.$table (business_date, route_id, $keyCol, memo_count, sold_qty_base$gCol, last_event_id, updated_at)
+            SELECT :d, :r, coalesce(a.k, w.k), greatest(coalesce(a.n, 0), coalesce(w.n, 0)), coalesce(a.q, 0) + coalesce(w.q, 0)$gSel, :wm, now()
+              FROM a FULL JOIN w ON w.k = a.k
+             WHERE coalesce(a.k, w.k) IS NOT NULL
             """,
         ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
     }

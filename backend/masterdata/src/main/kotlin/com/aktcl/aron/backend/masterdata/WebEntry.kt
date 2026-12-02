@@ -194,6 +194,8 @@ private suspend fun saveRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEnt
                 .bind("e", cu).bind("r", req.route_id).bind("d", date).bind("s", l.sku_id).bind("i", l.issue_qty_base).bind("ret", l.return_qty_base).bind("m", l.memo_count)
                 .bind("c", kotlinx.serialization.json.JsonObject(l.class_qty_base.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString()).execute()
         }
+        // The route-day's aggregates include the live entry (dw.v_route_day_sku_sales, V0218): queue its rebuild in this transaction (the restatement log names the reason web_entry).
+        h.execute("SELECT app.mark_dirty('route_day_agg', ?, ?, 'web_entry')", req.route_id, date)
         AuditWriter.write(h, p, "web_entry_route_day", cu.toString(), if (live != null) "resave" else "create", null, buildJsonObject {
             put("route_id", req.route_id); put("business_date", date.toString()); put("lines", req.lines.size); put("successful_calls", req.successful_calls); put("app_overlap", overlap)
             if (live != null) put("supersedes", live.toString())

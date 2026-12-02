@@ -124,19 +124,8 @@ internal object DashboardSummaries {
             """,
         ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
 
-        h.createUpdate("DELETE FROM dw.agg_daily_route_variant WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
-        h.createUpdate(
-            """
-            INSERT INTO dw.agg_daily_route_variant (business_date, route_id, variant_id, memo_count, sold_qty_base, last_event_id, updated_at)
-            SELECT :d, :r, coalesce(ph.variant_id, s.variant_id), count(DISTINCT m.client_uuid), coalesce(sum(ml.qty_base), 0), :wm, now()
-              FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-              JOIN app.sku s ON s.id = ml.sku_id
-              LEFT JOIN LATERAL (SELECT x.variant_id FROM dw.v_dim_product_history x WHERE x.sku_id = s.id
-                                    AND (x.valid_from IS NULL OR x.valid_from <= :d) AND (x.valid_to IS NULL OR x.valid_to > :d) LIMIT 1) ph ON true
-             WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
-             GROUP BY coalesce(ph.variant_id, s.variant_id)
-            """,
-        ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
+        // The variant rollup includes the Web Entry under the overlap rule, from the one shared view (V0218), like the brand and segment rollups.
+        Aggregator.rebuildRollup(h, "agg_daily_route_variant", "variant_id", "coalesce(ph.variant_id, s.variant_id)", false, routeId, date, wm)
 
         h.createUpdate("DELETE FROM dw.route_last_position WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
         h.createUpdate(

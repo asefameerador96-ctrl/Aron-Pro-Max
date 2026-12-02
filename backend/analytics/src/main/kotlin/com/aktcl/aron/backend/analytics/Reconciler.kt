@@ -9,7 +9,7 @@ import java.time.LocalDate
 
 /**
  * The nightly reconcile (data-architecture review High 2, docs/16 s8.6): for the last [windowDays] closed business dates it recomputes the figures of
- * every route-day from the source rows (`app.memo`, `app.visit`) and of every zone-day from its route-days, compares them with the aggregates and
+ * every route-day from the source rows (`app.memo` and the Web Entry through `dw.v_route_day_sales`, `app.visit`) and of every zone-day from its route-days, compares them with the aggregates and
  * writes `dw.agg_reconcile`: ONE open finding per (date, grain, key, metric); a finding found again bumps `consecutive_runs`, a difference that is
  * gone is closed (`resolved_at`). A finding re-enqueues its key for a rebuild (reason `reconcile`, so the restatement log says why) and, once it
  * survives a second run, counts as an alert (logged at ERROR). Keys that are queued for a rebuild right now are skipped: they are about to change.
@@ -61,12 +61,11 @@ class Reconciler(private val db: Database, private val clock: AronClock = AronCl
         }
     }
 
-    /** Route-days: source memos and visits against `dw.agg_daily_route`. */
+    /** Route-days: the source figures (memos and Web Entry through the shared `dw.v_route_day_sales`, V0218) and visits against `dw.agg_daily_route`. */
     private fun routeDiffs(h: org.jdbi.v3.core.Handle, from: LocalDate, to: LocalDate): List<Diff> = h.createQuery(
         """
-        WITH src AS (SELECT m.route_id, m.business_date, count(*) AS memos, coalesce(sum(m.gross_mtk), 0) AS gross, coalesce(sum(m.net_mtk), 0) AS net
-                       FROM app.memo m WHERE m.business_date BETWEEN :f AND :t AND m.route_id IS NOT NULL
-                        AND m.status = 'active' AND m.line_count > 0 AND m.voided_at IS NULL GROUP BY 1, 2),
+        WITH src AS (SELECT s.route_id, s.business_date, s.memo_count AS memos, s.gross_mtk AS gross, s.net_mtk AS net
+                       FROM dw.v_route_day_sales s WHERE s.business_date BETWEEN :f AND :t),
         vis AS (SELECT route_id, business_date, count(*) AS n FROM app.visit WHERE business_date BETWEEN :f AND :t AND route_id IS NOT NULL
                    AND visit_kind = 'sr_call' AND voided_at IS NULL GROUP BY 1, 2),
         keys AS (SELECT route_id, business_date FROM src UNION SELECT route_id, business_date FROM vis

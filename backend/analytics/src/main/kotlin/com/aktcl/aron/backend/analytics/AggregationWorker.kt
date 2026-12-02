@@ -240,6 +240,7 @@ class AggregationWorker(
             UNION SELECT route_id FROM app.visit WHERE business_date = :d AND route_id IS NOT NULL
             UNION SELECT route_id FROM app.memo WHERE business_date = :d AND route_id IS NOT NULL
             UNION SELECT route_id FROM app.due_collection WHERE business_date = :d AND route_id IS NOT NULL
+            UNION SELECT route_id FROM app.web_entry_route_day WHERE business_date = :d
             """,
         ).bind("d", date).mapTo(Long::class.java).list().onEach { h.execute("SELECT app.mark_dirty('route_day_agg', ?, ?, 'rebuild')", it, date) }.size
             .also {
@@ -263,7 +264,8 @@ class AggregationWorker(
               SELECT route_id, business_date FROM app.route_day WHERE business_date >= :from
               UNION SELECT route_id, business_date FROM app.visit WHERE business_date >= :from AND route_id IS NOT NULL
               UNION SELECT route_id, business_date FROM app.memo WHERE business_date >= :from AND route_id IS NOT NULL
-              UNION SELECT route_id, business_date FROM app.due_collection WHERE business_date >= :from AND route_id IS NOT NULL) k) q
+              UNION SELECT route_id, business_date FROM app.due_collection WHERE business_date >= :from AND route_id IS NOT NULL
+              UNION SELECT route_id, business_date FROM app.web_entry_route_day WHERE business_date >= :from) k) q
             """,
         ).bind("from", today.minusDays(maxDays.toLong())).mapTo(Int::class.java).one()
     }

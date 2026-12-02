@@ -177,7 +177,7 @@ class LoyaltyPortalV0158Test {
     fun theViewsShowTheCurrentVersionWithTiersProductAndScopeAndTheContractIs17() = db.connect().use { c ->
         c.autoCommit = false
         try {
-            assertEquals("1.11", c.scalar("SELECT dw.view_contract_version()"))   // 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); 1.7 at V0162, 1.8 at V0175, 1.9 at V0188
+            assertEquals("1.12", c.scalar("SELECT dw.view_contract_version()"))   // 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); 1.7 at V0162, 1.8 at V0175, 1.9 at V0188
             val p = c.programme("W1", "draft")
             val v1 = c.version(p, 1, "c0ffee00-0000-4000-8000-0000000a0601")
             val v2 = c.version(p, 2, "c0ffee00-0000-4000-8000-0000000a0602")

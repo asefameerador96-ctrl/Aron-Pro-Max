@@ -1034,6 +1034,7 @@ Restrictive direction (D-432) is registered for every key where a direction exis
 | `cfg.web.entry_validate_calls_le_target` | S | bool | true (A) | n/a | G | F | B | srv | C1 | Successful calls cannot exceed the target-outlet snapshot | D-437 | 4c |
 | `cfg.web.entry_enabled_zones` | S | list<zone> | all | zone ids | G | F | B | srv | C1 | | G-man-085 | 4c |
 | `cfg.web.entry_app_overlap_policy` | S | enum(exclusive_flag, replace, add) | exclusive_flag | enum | G | F | B | srv | C2 | Web rows and app rows for one route-day are never added | D-40 | 4c |
+| `cfg.web.entry_sales_overlap` | S | enum(vendor_per_sku, app_wins) | vendor_per_sku | enum | G | F | B | srv | C2 | Which figure the sales aggregates, dashboards and reports count when a route-day has app sales and a Web Entry: the web figure replaces the app figure per SKU (vendor rule), or the app memos win (V0218; applied by the next rebuild or nightly reconcile) | D-WEBENTRY-READ-01 | owner |
 | `cfg.web.menu_by_role` | S | json role x menu x action | The seed matrix of s5.3 | menu ids from the page registry | ROLE | S | B | srv | C3 | The menu hides; the server enforces permissions per action | D-185, D-448; G-man-099 | 4c |
 | `cfg.sales_plan.edit_roles` | S | list<role> | [tso, admin] | subset | G | F | B | srv | C2 | TSO edits own zones | G-man-088 | 6a |
 | `cfg.report.default_range` | S | enum(month_to_yesterday) | month_to_yesterday | enum | G ROLE | O | B | srv | C0 | | G-man-063 | 4b |

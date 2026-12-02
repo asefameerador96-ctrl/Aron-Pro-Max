@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3097 |
-| `dw` | 82 | 1309 |
+| `dw` | 84 | 1351 |
 
 ## Index
 
@@ -287,6 +287,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_route_brand_kpi_target`](#dwv_route_brand_kpi_target) | view | worker | SERVER | master | none | Stable view: memo target and allocated KPI per route, brand and month with the brand code and name (N-5). |
 | [`dw.v_route_day`](#dwv_route_day) | view | worker | SERVER | event_fact | none | Stable view: one row per route and business date (dw.agg_daily_route) with the zone-day flags derived per route (target route, successful login, sales submitted) and the Final Submit of the zone the route-day was stamped with; summing over a caller's routes gives the route-scoped dashboard totals. is_effective = true. |
 | [`dw.v_route_day_channel`](#dwv_route_day_channel) | view | worker | SERVER | event_fact | none | Stable view: active memos, outlets sold to, gross and net per route, business date and the outlet channel frozen on the memo at capture (dw.fact_memo, app.memo.outlet_channel); follows the route that sold, never a later outlet move. is_effective = true. |
+| [`dw.v_route_day_sales`](#dwv_route_day_sales) | view | worker | SERVER | event_fact | none | Stable view: per route and business date the effective memo count, gross and net sales with the app and Web Entry parts, derived from dw.v_route_day_sku_sales under the same overlap rule. Gross and net = app memo totals minus the app lines a web line replaced plus the web lines that count (a web sale has no discount). |
+| [`dw.v_route_day_sku_sales`](#dwv_route_day_sku_sales) | view | worker | SERVER | event_fact | none | Stable view: per route, business date and SKU the app sales, the live Web Entry figures and the effective figures under cfg.web.entry_sales_overlap (vendor_per_sku: the web figure replaces the app figure per SKU; app_wins: any app memo of the route-day shadows the web entry). The one definition every aggregate, dashboard, DSS and report takes web sales from; money of a web line is its sold quantity at the outlet price of the date. |
 | [`dw.v_route_kpi_month`](#dwv_route_kpi_month) | view | worker | SERVER | master | none | Stable view: month card of the SR KPI dashboard per route (allocated KPI, CPR target) (N-5). |
 | [`dw.v_route_monthly_target`](#dwv_route_monthly_target) | view | worker | SERVER | master | none | Stable view: route x SKU monthly targets in base units with the month's working days and the derived daily target (D-TARGET-MIN-01). |
 | [`dw.v_route_programme_target`](#dwv_route_programme_target) | view | worker | SERVER | master | none | Stable view: monthly target of a route for a programme (Match Box Lifting Star) in the programme unit (N-8). |
@@ -7676,6 +7678,66 @@ Stable view: active memos, outlets sold to, gross and net per route, business da
 | `updated_at` | timestamp with time zone | null |  | Latest update of the memo facts behind the row. |
 | `data_origin` | app.data_origin | null |  | Origin (production, pilot, test, seed): the most synthetic of the memos behind the row. |
 | `is_effective` | boolean | null |  | True when the row counts in an ordinary total (the rule of this view is in its description). |
+
+## dw.v_route_day_sales
+
+Stable view: per route and business date the effective memo count, gross and net sales with the app and Web Entry parts, derived from dw.v_route_day_sku_sales under the same overlap rule. Gross and net = app memo totals minus the app lines a web line replaced plus the web lines that count (a web sale has no discount).
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
+| `route_id` | bigint | null |  | Route (app.route). |
+| `zone_id` | bigint | null |  | Zone the route belonged to on the business date (as-was), else its current zone. |
+| `overlap_rule` | text | null |  | cfg.web.entry_sales_overlap in force when the view is read: vendor_per_sku or app_wins. |
+| `app_memo_count` | integer | null |  | Active app memos of the route-day. |
+| `app_gross_mtk` | bigint | null |  | Gross of the active app memos in milli-taka. |
+| `app_net_mtk` | bigint | null |  | Net of the active app memos in milli-taka. |
+| `web_sku_count` | integer | null |  | SKUs whose Web Entry line counts (replaces the app figure or stands alone). |
+| `web_gross_mtk` | bigint | null |  | Gross of the Web Entry lines that count, in milli-taka. |
+| `web_memo_count` | integer | null |  | Most memos any counted Web Entry line names (a lower bound of the entry memo count: lines are per SKU). |
+| `replaced_app_gross_mtk` | bigint | null |  | App gross of the SKUs a web line replaced, in milli-taka (taken out of the app totals). |
+| `web_no_price_sku_count` | integer | null |  | Web Entry lines with no outlet price on the date (their money counts 0). |
+| `memo_count` | integer | null |  | Effective memo count: the greater of the app memos and web_memo_count (never added). |
+| `gross_mtk` | bigint | null |  | Effective gross: app gross minus replaced_app_gross_mtk plus web_gross_mtk, in milli-taka. |
+| `net_mtk` | bigint | null |  | Effective net: app net minus replaced_app_gross_mtk plus web_gross_mtk, in milli-taka (discounts of the app memos stay). |
+| `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
+| `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
+
+## dw.v_route_day_sku_sales
+
+Stable view: per route, business date and SKU the app sales, the live Web Entry figures and the effective figures under cfg.web.entry_sales_overlap (vendor_per_sku: the web figure replaces the app figure per SKU; app_wins: any app memo of the route-day shadows the web entry). The one definition every aggregate, dashboard, DSS and report takes web sales from; money of a web line is its sold quantity at the outlet price of the date.
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
+| `route_id` | bigint | null |  | Route (app.route). |
+| `zone_id` | bigint | null |  | Zone the route belonged to on the business date (as-was), else its current zone. |
+| `sku_id` | bigint | null |  | SKU (app.sku). |
+| `app_sold_qty_base` | bigint | null |  | Quantity sold on active app memos (sale lines), in the SKU base unit. |
+| `app_free_qty_base` | bigint | null |  | Quantity given free on active app memos (free-goods, reward and sample lines), in the base unit. |
+| `app_gross_mtk` | bigint | null |  | Gross value of the app sale lines in milli-taka. |
+| `app_memo_count` | integer | null |  | Distinct active app memos with a line of the SKU. |
+| `app_issued_qty_base` | bigint | null |  | Quantity issued to the route by app stock movements, in the base unit. |
+| `app_returned_qty_base` | bigint | null |  | Quantity returned (returns and QC returns) by app stock movements, in the base unit. |
+| `web_issue_qty_base` | bigint | null |  | Quantity issued on the live Web Entry of the route-day (null when the entry has no line of the SKU). |
+| `web_return_qty_base` | bigint | null |  | Quantity returned on the live Web Entry (null without a line). |
+| `web_sold_qty_base` | bigint | null |  | Web Entry sale quantity: issue minus return (null without a line). |
+| `web_gross_mtk` | bigint | null |  | Web Entry sale quantity priced at the outlet price of the SKU on the business date, in milli-taka; 0 with web_price_missing (null without a line). |
+| `web_memo_count` | integer | null |  | Memos the SKU was sold on, as entered on the Web Entry line (null without a line). |
+| `web_price_missing` | boolean | null |  | True when the Web Entry line has no outlet price on the business date (its money counts 0). |
+| `overlap_rule` | text | null |  | cfg.web.entry_sales_overlap in force when the view is read: vendor_per_sku or app_wins. |
+| `source` | text | null |  | Where the effective figures come from: app, web (no app sales of the SKU), web_replaces_app (web figure replaced the app figure) or web_shadowed (a web line the overlap rule ignores; the effective figures are the app figures). |
+| `sold_qty_base` | bigint | null |  | Effective sold quantity in the base unit (web or app per source). |
+| `gross_mtk` | bigint | null |  | Effective gross sale value in milli-taka (web or app per source). |
+| `memo_count` | integer | null |  | Effective memo count of the SKU (web or app per source). |
+| `issued_qty_base` | bigint | null |  | Effective issued quantity (web issue when the web line counts, else app stock movements). |
+| `returned_qty_base` | bigint | null |  | Effective returned quantity (web return when the web line counts, else app stock movements). |
+| `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
+| `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
 
 ## dw.v_route_kpi_month
 

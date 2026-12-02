@@ -59,6 +59,7 @@ class RebuildService(private val db: Database, private val clock: AronClock = Ar
                   UNION SELECT route_id, business_date FROM app.visit WHERE business_date BETWEEN :f AND :t AND route_id IS NOT NULL
                   UNION SELECT route_id, business_date FROM app.memo WHERE business_date BETWEEN :f AND :t AND route_id IS NOT NULL
                   UNION SELECT route_id, business_date FROM app.due_collection WHERE business_date BETWEEN :f AND :t AND route_id IS NOT NULL
+                  UNION SELECT route_id, business_date FROM app.web_entry_route_day WHERE business_date BETWEEN :f AND :t
                   UNION SELECT route_id, business_date FROM dw.agg_daily_route WHERE business_date BETWEEN :f AND :t) k
                  CROSS JOIN LATERAL (SELECT coalesce(app.route_zone_on(k.route_id, k.business_date), (SELECT zone_id FROM app.route WHERE id = k.route_id)) AS zone_id) z
                  WHERE (:nat OR k.route_id = ANY(:routes) OR z.zone_id = ANY(:zones))
