@@ -71,6 +71,8 @@ class AmoAsthaTileTest {
 
     @AfterAll fun tearDown() = world.close()
 
+    private fun json(s: String): JsonObject = kotlinx.serialization.json.Json.parseToJsonElement(s).jsonObject
+
     private fun JsonObject.str(k: String) = this[k]!!.let { if (it is JsonNull) null else it.jsonPrimitive.content }
 
     private fun rowsOf(bundle: JsonObject): List<JsonObject> = bundle["programmes"]!!.jsonObject["astha_targets"]!!.jsonArray.map { it.jsonObject }
@@ -107,7 +109,9 @@ class AmoAsthaTileTest {
     fun anSrBundleKeepsItsOwnRoutesOnly() = world.withApi {
         with(world) {
             val routes = rowsOf(json(getAs(sr, "/v1/sync/bundle").bodyAsText())).mapNotNull { it.str("route_id")?.toLong() }.toSet()
-            assertTrue(routes.isEmpty() || (routeD in routes && route3F !in routes && lkxRoute !in routes), "an SR's rows are those of the SR's own route: $routes")
+            val own = longs("SELECT route_id FROM app.route_assignment WHERE user_id = ${sr.userId} AND kind = 'primary' AND valid_from <= DATE '$today' AND (valid_to IS NULL OR valid_to > DATE '$today')").toSet()
+            assertTrue(own.isNotEmpty() && routes.isNotEmpty(), "fixture: the SR has routes with Astha rows")
+            assertTrue(own.containsAll(routes) && lkxRoute !in routes, "an SR's rows are those of the SR's own routes only: rows $routes, own $own")
         }
     }
 
