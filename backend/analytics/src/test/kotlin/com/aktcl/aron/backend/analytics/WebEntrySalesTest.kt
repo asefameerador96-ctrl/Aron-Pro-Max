@@ -43,6 +43,7 @@ class WebEntrySalesTest {
             "INSERT INTO app.sku_price (sku_id, price_type, amount_mtk, per_base_qty, valid_from) " +
                 "SELECT id, 'outlet', CASE code WHEN 'SKU1' THEN 800 ELSE 1000 END, 1, DATE '2026-10-01' FROM app.sku WHERE code IN ('SKU1', 'SKU2')",
         )
+        fresh.db.jdbi.useHandle<Exception> { Aggregator.refreshDimensions(it) }   // the dimension copy (dw.dim_geo) the stable views join: R4 is new
         worker().runUntilIdle()
     }
 
@@ -98,6 +99,9 @@ class WebEntrySalesTest {
 
     private fun settle() { worker().runUntilIdle() }
 
+    /** The overlap rule in force as the shared views report it (R1 has app memos, so its route-day is always a row). */
+    private fun rule() = text("SELECT overlap_rule FROM dw.v_route_day_sales WHERE route_id = ${routeId("R1")} AND business_date = '$day'")
+
     /** Every aggregate row as comparable text, without the two bookkeeping columns that move on each run. */
     private fun snapshot(): String = conn.createStatement().use { s ->
         listOf("agg_daily_route", "agg_daily_route_sku", "agg_daily_route_brand", "agg_daily_route_segment", "agg_daily_route_variant", "agg_daily_zone").joinToString("\n") { t ->
@@ -145,7 +149,7 @@ class WebEntrySalesTest {
 
     @Test
     fun theVendorRuleIsTheDefaultAndTheWebFigureReplacesTheAppFigurePerSku() {
-        assertEquals("vendor_per_sku", text("SELECT dw.web_entry_overlap_rule()"))
+        assertEquals("vendor_per_sku", rule())
         assertEquals(34_000, route("R1", "gross_mtk"))
         // R1 already sold SKU1 30 (24 000, 2 memos) and SKU2 10 (10 000, 1 memo) on its phone; the entry lists SKU1 only: 50 issued, 10 returned, 3 memos.
         webEntry("00000000-0000-4000-8000-00000000e002", "R1", "2026-10-04", Triple(sku1, 50 to 10, 3))
@@ -172,7 +176,7 @@ class WebEntrySalesTest {
     @Test
     fun theAppWinsSettingKeepsTheAppFiguresWhereTheRouteDayHasAppMemosAndStillCountsAWebOnlyRoute() {
         setOverlap("app_wins")
-        assertEquals("app_wins", text("SELECT dw.web_entry_overlap_rule()"))
+        assertEquals("app_wins", rule())
         webEntry("00000000-0000-4000-8000-00000000e003", "R1", "2026-10-04", Triple(sku1, 50 to 10, 3))
         webEntry("00000000-0000-4000-8000-00000000e004", "R4", "2026-10-04", Triple(sku1, 100 to 20, 4))
         settle()
@@ -193,7 +197,7 @@ class WebEntrySalesTest {
     @Test
     fun anUnknownSettingValueReadsAsTheDefault() {
         setOverlap("nonsense")
-        assertEquals("vendor_per_sku", text("SELECT dw.web_entry_overlap_rule()"))
+        assertEquals("vendor_per_sku", rule())
     }
 
     // ---------- no double count ----------
@@ -282,11 +286,10 @@ class WebEntrySalesTest {
     // ---------- the stable views are readable by the reader roles ----------
 
     @Test
-    fun theReaderRolesCanReadTheViewsAndTheSetting() {
+    fun theReaderRolesCanReadTheViews() {
         for (role in listOf("bi_reader", "web_ro", "api_rw", "worker_rw")) {
-            assertEquals("t", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sku_sales', 'SELECT')::text"), role)
-            assertEquals("t", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sales', 'SELECT')::text"), role)
-            assertEquals("t", text("SELECT has_function_privilege('$role', 'dw.web_entry_overlap_rule()', 'EXECUTE')::text"), role)
+            assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sku_sales', 'SELECT')::text"), role)
+            assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sales', 'SELECT')::text"), role)
         }
         assertEquals("1.12", text("SELECT dw.view_contract_version()"))
     }

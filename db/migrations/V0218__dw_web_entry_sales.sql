@@ -4,7 +4,8 @@
 -- rule are defined, so nothing can drift:
 --   dw.v_route_day_sku_sales  one row per route, business date and SKU: the app figures, the web figures and the effective figures under the overlap rule;
 --   dw.v_route_day_sales      one row per route and business date: the effective memo count, gross and net (derived from the view above);
---   dw.web_entry_overlap_rule() the setting cfg.web.entry_sales_overlap (global; default vendor_per_sku).
+--   the setting cfg.web.entry_sales_overlap (global; default vendor_per_sku), read inside dw.v_route_day_sku_sales (no function: the readers of dw.v_* hold no
+--   grant on app.cfg_value and read-only logins may not run SECURITY DEFINER functions, so the view, which runs with its owner's rights, reads the setting itself).
 -- The Aggregator (route-day rebuild), the nightly Reconciler and every dashboard, DSS and report that reads dw.agg_* take their figures from these two views, never
 -- from app.web_entry_* directly.
 --
@@ -17,7 +18,7 @@
 -- business date (app.sku_price; the entry carries no price and no outlet, so no other price type can be told; D-WEBENTRY-READ-01 item 3). A SKU with no outlet price
 -- on the date gets money 0 and web_price_missing = true (never a guess). A web entry has no outlet, no memo number, no discount and no payment: only the route,
 -- brand/segment/variant and zone figures include it; outlet-level, memo-level and per-SR figures cannot (docs: D-WEBENTRY-READ-01 item 6).
--- Forward-only; two views, one function, one config key; no table, no data change. dw.view_contract_version() 1.11 -> 1.12 (additive views).
+-- Forward-only; two views, one config key; no table, no data change. dw.view_contract_version() 1.11 -> 1.12 (additive views).
 SET lock_timeout = '5s';
 
 INSERT INTO app.cfg_key (key, area, kind, value_type, default_value, bounds, bounds_rule, scope_levels, risk_class, risk_rule, effect, delivery, requires_ack, future_dated_only, editor_permission, description_en) VALUES
@@ -25,22 +26,15 @@ INSERT INTO app.cfg_key (key, area, kind, value_type, default_value, bounds, bou
    'Which figure counts when a route-day has both app sales and a web entry: vendor_per_sku (the web figure replaces the app figure per SKU; the vendor rule) or app_wins (the app memos win, the web entry is ignored while any app memo exists). Applied by the next rebuild or nightly reconcile.')
 ON CONFLICT (key) DO NOTHING;
 
--- The setting as the views read it: the global value valid now, else the registry default, else vendor_per_sku; an unknown value reads as the default.
--- SECURITY DEFINER because the readers of dw.v_* (bi_reader, web_ro) have no grant on app.cfg_value.
-CREATE FUNCTION dw.web_entry_overlap_rule() RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, app, pg_temp
-AS $$
-  SELECT CASE WHEN v.val IN ('vendor_per_sku', 'app_wins') THEN v.val ELSE 'vendor_per_sku' END
+CREATE VIEW dw.v_route_day_sku_sales AS
+-- The setting: the global value valid now, else the registry default, else vendor_per_sku; an unknown value reads as the default.
+WITH cfg AS (
+  SELECT CASE WHEN v.val IN ('vendor_per_sku', 'app_wins') THEN v.val ELSE 'vendor_per_sku' END AS ovl
     FROM (SELECT coalesce(
             (SELECT x.value #>> '{}' FROM app.cfg_value x WHERE x.key = 'cfg.web.entry_sales_overlap' AND x.scope_type = 'global'
                 AND x.effective_from <= now() AND (x.effective_to IS NULL OR x.effective_to > now()) ORDER BY x.effective_from DESC LIMIT 1),
             (SELECT k.default_value #>> '{}' FROM app.cfg_key k WHERE k.key = 'cfg.web.entry_sales_overlap'),
-            'vendor_per_sku') AS val) v
-$$;
-COMMENT ON FUNCTION dw.web_entry_overlap_rule() IS 'V0218: the value of cfg.web.entry_sales_overlap now (vendor_per_sku or app_wins); the one place the web-entry overlap rule is read from.';
-
-CREATE VIEW dw.v_route_day_sku_sales AS
-WITH cfg AS (SELECT dw.web_entry_overlap_rule() AS ovl),
+            'vendor_per_sku') AS val) v),
 app_s AS (
   SELECT m.route_id, m.business_date, ml.sku_id,
          coalesce(sum(ml.qty_base) FILTER (WHERE ml.line_kind = 'sale'), 0)::bigint AS sold,
@@ -119,7 +113,7 @@ w AS (
    GROUP BY s.route_id, s.business_date),
 keys AS (SELECT route_id, business_date FROM hdr UNION SELECT route_id, business_date FROM w)
 SELECT k.business_date, k.route_id, coalesce(app.route_zone_on(k.route_id, k.business_date), r.zone_id) AS zone_id,
-       coalesce(w.ovl, dw.web_entry_overlap_rule()) AS overlap_rule,
+       coalesce(w.ovl, 'vendor_per_sku') AS overlap_rule,
        coalesce(h.memos, 0)::int AS app_memo_count, coalesce(h.gross, 0)::bigint AS app_gross_mtk, coalesce(h.net, 0)::bigint AS app_net_mtk,
        coalesce(w.web_skus, 0)::int AS web_sku_count, coalesce(w.web_gross, 0)::bigint AS web_gross_mtk, coalesce(w.web_memos, 0)::int AS web_memo_count,
        coalesce(w.replaced_gross, 0)::bigint AS replaced_app_gross_mtk, coalesce(w.no_price_skus, 0)::int AS web_no_price_sku_count,
