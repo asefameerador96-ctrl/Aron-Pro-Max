@@ -666,3 +666,11 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Consequence: the blind mapping on lane/apsis-migration (expects code columns) must switch to id lookups.
 - Gap count reported: have 37, partly 58, gap 30, deferred by decision 11, unclear 2 (138 items). Top: no master data or history loaded and no loader; dues and point balances need another vendor source; cutover tooling on paper only; Web Entry rows read by no dashboard or report; about a quarter of outlets without a base coordinate; calendar-based visit frequency; promotion mechanics (combo, entire memo, cross-SKU free goods, caps, stacking, gifts); BSR and achieved-value definitions differ; 4 of 14 reports not built, 9 partly; no outer limit on a force sale; call photo off by default; per-call connection facts not captured.
 - Waiting for the owner: laptop GitHub sign-in so the branch can be pushed; which gaps to build.
+
+## 2026-12-02 22:30 — train 153 landed (cloud lead, session 01MbUQ)
+
+- INT = 24a233fb17 (train 153: web-entry-read 4478ff77, cutover-tools 39ea9d2d, promo-mechanics 1fe7bc8f, geo-call-gaps 586037ff). Contract 1.37.0, migrations V0218 to V0228 (V0221 unused). CI 46889534584 green, deploy 46892828817 green, health build read = 24a233fb17. APK artifact `aron-release-signed-dev-2700`.
+- Not verified: Flyway output, device walk, browser checks, fleet-size load. Caps and combo were not in train 153.
+- Round 4 running (workflow wf_7db7c63a-ef6, base 24a233fb17): lane/promo-combo (1.38.0, V0229-V0231), lane/parallel-phone (1.39.0, V0232), lane/call-detail-web (1.40.0, no migration). Next free: contract 1.41.0, migration V0233.
+- Blocked: reports and dump loader wait for lane/apsis-structure (laptop, not pushed). Caps wait for the owner's definition.
+- Open owner questions: caps basis and week boundary; stacking on now; pilot parallel mode; web entry cash/credit and channel cards; how the first-password batch reaches the private final database.
