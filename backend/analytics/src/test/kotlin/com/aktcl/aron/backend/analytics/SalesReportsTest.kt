@@ -249,8 +249,13 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
         assertEquals(0, run(10, Role.ANALYST, "by-outlet-product", q(""","active_status":"inactive"""")).result().rows().size)
         // brand level: a memo with two SKUs of one brand counts once; personal columns with the pii claim
         val b2 = node("B2")
-        val brand = run(10, Role.ANALYST, "by-outlet-product", q(""","product_type":"brand"""), pii = true).result().rows().single { it.str("outlet_code") == "O2" }
-        assertEquals(10, brand.num("p${b2}_std").toLong()); assertEquals(1, brand.num("p${b2}_memo").toLong()); assertEquals("SR One", brand.str("sales_rep_name"))
+        val brandResp = run(10, Role.ANALYST, "by-outlet-product", q(""","product_type":"brand""""))
+        assertEquals(HttpStatusCode.OK, brandResp.status, brandResp.bodyAsText())
+        val brand = brandResp.result().rows().single { it.str("outlet_code") == "O2" }
+        assertEquals(10, brand.num("p${b2}_std").toLong()); assertEquals(1, brand.num("p${b2}_memo").toLong())
+        val piiResp = run(10, Role.ANALYST, "by-outlet-product", q(), pii = true)
+        assertEquals(HttpStatusCode.OK, piiResp.status, piiResp.bodyAsText())
+        assertEquals("SR One", piiResp.result().rows().single { it.str("outlet_code") == "O2" }.str("sales_rep_name"))
         // scope: zone 1 outlets for the TSO of zone 1, O5 only for the TSO of zone 2
         assertEquals(listOf("O1", "O2", "O3", "O4", "O6"), run(11, Role.TSO, "by-outlet-product", q()).result().rows().map { it.str("outlet_code")!! }.sorted())
         assertEquals(listOf("O5"), run(14, Role.TSO, "by-outlet-product", q()).result().rows().map { it.str("outlet_code")!! })
