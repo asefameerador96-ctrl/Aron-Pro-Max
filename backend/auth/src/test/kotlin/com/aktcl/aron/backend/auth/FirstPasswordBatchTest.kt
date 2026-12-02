@@ -151,6 +151,28 @@ class FirstPasswordBatchTest {
     }
 
     @Test
+    fun aWaveIsOneOrMoreTerritoriesAndAnAccountWithNoHomeZoneIsLeftOut() = env().use { e ->
+        e.sql(
+            """
+            INSERT INTO app.wing (code, name) VALUES ('WX', 'Wing X');
+            INSERT INTO app.division (code, name, wing_id) SELECT 'DX', 'Div X', id FROM app.wing WHERE code = 'WX';
+            INSERT INTO app.territory (code, name, division_id) SELECT t.c, t.c, d.id FROM (VALUES ('TA'), ('TB')) t(c), app.division d WHERE d.code = 'DX';
+            INSERT INTO app.zone (code, name, territory_id) SELECT z.c, z.c, t.id FROM (VALUES ('ZA', 'TA'), ('ZB', 'TB')) z(c, tc) JOIN app.territory t ON t.code = z.tc;
+            UPDATE app.app_user SET home_zone_id = (SELECT id FROM app.zone WHERE code = 'ZA') WHERE username IN ('srfake01', 'amofake1');
+            UPDATE app.app_user SET home_zone_id = (SELECT id FROM app.zone WHERE code = 'ZB') WHERE username = 'srfake02';
+            """.trimIndent(),
+        )
+        val wave1 = FirstPasswordBatch(e.db).run(roles, false, null, true, null, "test", territoryCodes = setOf("TA"))
+        assertEquals(2, wave1.eligible, "srfake01 and amofake1 are in TA")
+        val out = e.dir.resolve("wave1.csv")
+        FirstPasswordBatch(e.db).run(roles, false, null, false, out, "test", territoryCodes = setOf("TA"))
+        assertEquals(setOf("srfake01", "amofake1"), readFile(out).map { it.first }.toSet())
+        assertEquals("<null>", hashOf(e, "srfake02"), "another territory waits for its own wave")
+        assertEquals("<null>", hashOf(e, "srfake03"), "no home zone: left out")
+        assertFailsWith<FirstPasswordBatch.BatchException> { FirstPasswordBatch(e.db).run(roles, false, null, true, null, "test", territoryCodes = emptySet()) }
+    }
+
+    @Test
     fun portalRolesAreRefused() = env().use { e ->
         for (bad in listOf(setOf(Role.DMO), setOf(Role.SR, Role.ADMIN), emptySet())) {
             assertFailsWith<FirstPasswordBatch.BatchException> { FirstPasswordBatch(e.db).run(bad, false, null, true, null, "test") }

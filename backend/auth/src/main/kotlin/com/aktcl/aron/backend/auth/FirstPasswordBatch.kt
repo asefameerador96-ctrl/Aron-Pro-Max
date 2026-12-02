@@ -54,19 +54,25 @@ class FirstPasswordBatch(
 
     /**
      * [roles] must be a subset of SR, AMO, TSO. [pilotOnly] restricts to `pilot = true` accounts (the 5 to 10 users of the pilot).
-     * [limit] caps how many accounts one run changes. [outFile] is required unless [dryRun].
+     * [limit] caps how many accounts one run changes. [outFile] is required unless [dryRun]. [territoryCodes] (a wave) restricts to
+     * accounts whose home zone is in one of those territories: an account with no home zone is then left out. An account with no password cannot
+     * log in, so issuing wave by wave is the interim wave lever.
      */
-    fun run(roles: Set<Role>, pilotOnly: Boolean, limit: Int?, dryRun: Boolean, outFile: Path?, reason: String): Report {
+    fun run(roles: Set<Role>, pilotOnly: Boolean, limit: Int?, dryRun: Boolean, outFile: Path?, reason: String, territoryCodes: Set<String>? = null): Report {
         if (roles.isEmpty() || !PasswordPolicy.FIELD_ROLES.containsAll(roles)) throw BatchException("roles must be a non-empty subset of SR, AMO, TSO")
         if (limit != null && limit < 1) throw BatchException("limit must be at least 1")
+        if (territoryCodes != null && territoryCodes.isEmpty()) throw BatchException("territories must not be empty when given")
         if (!dryRun) {
             requireNotNull(outFile) { "an output file is required unless this is a dry run" }
             OutputFileGuard.check(outFile)
         }
         val (counts, candidates) = db.jdbi.withHandle<Pair<List<RoleCounts>, List<Candidate>>, Exception> { h ->
             val rows = h.createQuery(
-                "SELECT id, username, role, status, password_hash IS NOT NULL AS has_pw FROM app.app_user WHERE role = ANY(:roles) AND (NOT :pilot OR pilot) ORDER BY id",
+                "SELECT u.id, u.username, u.role, u.status, u.password_hash IS NOT NULL AS has_pw FROM app.app_user u " +
+                    "LEFT JOIN app.zone z ON z.id = u.home_zone_id LEFT JOIN app.territory t ON t.id = z.territory_id " +
+                    "WHERE u.role = ANY(:roles) AND (NOT :pilot OR u.pilot) AND (NOT :byTerritory OR t.code = ANY(:territories)) ORDER BY u.id",
             ).bindArray("roles", String::class.java, roles.map { it.wire }).bind("pilot", pilotOnly)
+                .bind("byTerritory", territoryCodes != null).bindArray("territories", String::class.java, territoryCodes?.toList() ?: listOf(""))
                 .map { rs, _ -> Row(rs.getLong("id"), rs.getString("username"), Role.entries.first { it.wire == rs.getString("role") }, rs.getString("status"), rs.getBoolean("has_pw")) }.list()
             val byRole = roles.sortedBy { it.ordinal }.map { r ->
                 val rr = rows.filter { it.role == r }
