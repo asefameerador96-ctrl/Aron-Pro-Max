@@ -39,7 +39,7 @@ fun main(args: Array<String>) {
             dryRun = a.containsKey("dry-run"),
             volumeUnit = unit,
             minDate = a["min-date"]?.let(LocalDate::parse) ?: defaults.minDate,
-            maxDate = a["max-date"]?.let(LocalDate::parse) ?: defaults.maxDate,
+            maxDate = a["max-date"]?.let(LocalDate::parse),
             sbuId = a["sbu"]?.let { it.toLongOrNull() ?: throw ApsisException("--sbu must be a number") },
             datetimeZone = a["datetime-zone"] ?: defaults.datetimeZone,
             overridesFile = a["overrides"]?.let { Path.of(it) },

@@ -227,6 +227,27 @@ class ApsisLoaderTest {
     }
 
     @Test
+    fun aHistoryStartedWithTheDefaultMaxDateResumesOnAnotherDayAndKeepsItsWindow() = withEnv {
+        seedMasters(); writeDump()
+        fun opts(max: LocalDate? = null) = ApsisOptions(dumpDir = dir, volumeUnit = VolumeUnit.BASE, minDate = LocalDate.of(2019, 1, 1), maxDate = max)
+        val first = opts()
+        assertTrue(first.signature().contains("max=auto"), "the default window is not part of the signature")
+        load(first)
+        val stored = str("SELECT fingerprint FROM apsis_stage.progress WHERE step = 'history'")!!
+        assertTrue(stored.endsWith("|pin=${first.maxDate}"))
+        // The next Dhaka day: the run that wrote the checkpoint used an earlier default, and is not finished.
+        val before = LocalDate.of(2026, 12, 31)
+        exec("UPDATE apsis_stage.progress SET fingerprint = '${first.signature()}|pin=$before', finished = false, last_id = 0 WHERE step = 'history'")
+        val second = opts()
+        val r = load(second)
+        assertEquals(before, second.maxDate, "the resume reuses the pinned window")
+        assertTrue(r.loadedSales > 0)
+        // An explicit window that differs is still a change of options.
+        val e = assertFailsWith<ApsisException> { load(opts(LocalDate.of(2026, 12, 31))) }
+        assertTrue(e.message!!.contains("--reset-history"))
+    }
+
+    @Test
     fun theUnitMustBeStatedAndSeveralBusinessUnitsMustBeNamed() = withEnv {
         seedMasters(); writeDump(salesRows() + sale(17, "2026-04-07", sbu = 2))
         val noUnit = assertFailsWith<ApsisException> { load(options(unit = null)) }

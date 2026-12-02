@@ -268,10 +268,15 @@ class ApsisLoader(private val db: Database, private val target: ApsisTarget.Targ
             }
         }
         val prior = progress("history")
-        if (prior != null && prior.fingerprint != sig) throw ApsisException("the history was loaded with other options (unit, date window, business unit or zone); add --reset-history to load it again")
+        val priorFp = prior?.fingerprint
+        val pinAt = priorFp?.indexOf(PIN)?.takeIf { it >= 0 }
+        val priorSig = if (priorFp != null && pinAt != null) priorFp.substring(0, pinAt) else priorFp
+        if (prior != null && priorSig != sig) throw ApsisException("the history was loaded with other options (unit, date window, business unit or zone); add --reset-history to load it again")
+        if (priorFp != null && pinAt != null) o.pinMaxDate(LocalDate.parse(priorFp.substring(pinAt + PIN.length)))
+        val stored = sig + PIN + o.maxDate
         var last = if (prior == null || prior.finished) 0L else prior.lastId
         db.jdbi.useHandle<Exception> { h ->
-            h.createUpdate("INSERT INTO apsis_stage.progress (step, fingerprint) VALUES ('history', :f) ON CONFLICT (step) DO NOTHING").bind("f", sig).execute()
+            h.createUpdate("INSERT INTO apsis_stage.progress (step, fingerprint) VALUES ('history', :f) ON CONFLICT (step) DO NOTHING").bind("f", stored).execute()
             if (prior?.finished == true) h.createUpdate("UPDATE apsis_stage.progress SET finished = false, last_id = 0 WHERE step = 'history'").execute()
         }
         while (true) {
@@ -437,6 +442,8 @@ class ApsisLoader(private val db: Database, private val target: ApsisTarget.Targ
     }
 
     companion object {
+        /** Separates the options signature from the pinned default max date inside the history checkpoint fingerprint. */
+        private const val PIN = "|pin="
         const val LOCK_KEY = 7204190077L
     }
 }

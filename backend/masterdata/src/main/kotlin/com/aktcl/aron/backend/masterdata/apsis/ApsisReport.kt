@@ -14,7 +14,8 @@ class ApsisOptions(
     val volumeUnit: VolumeUnit? = null,
     /** Vendor dates outside this window are quarantined as `date_out_of_window` (a zero or impossible date is `bad_date`). */
     val minDate: LocalDate = LocalDate.of(2019, 1, 1),
-    val maxDate: LocalDate = LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).plusDays(1),
+    /** Null = the default, Dhaka tomorrow on the day of the first history run. The default is pinned in the history checkpoint and reused on a resume, so the window does not drift with the calendar. */
+    maxDate: LocalDate? = null,
     /** Rows of another business unit are quarantined as `other_sbu`; required when the staged sales carry more than one `sbu_id`. */
     val sbuId: Long? = null,
     /** The zone the vendor's `sales_datetime` (a DATETIME without zone) was written in. An assumption until proved on real rows (runbook). */
@@ -27,14 +28,24 @@ class ApsisOptions(
     val resetHistory: Boolean = false,
     val reportFile: java.nio.file.Path? = null,
 ) {
+    /** True when `--max-date` was given: then it is part of the signature. */
+    val maxDateExplicit: Boolean = maxDate != null
+
+    /** The window's upper end. When it is the default, the history phase replaces it with the value pinned by the first run (see [pinMaxDate]). */
+    var maxDate: LocalDate = maxDate ?: LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")).plusDays(1)
+        private set
+
+    /** Resume of a history that was started with the default window: use the date that run used. */
+    fun pinMaxDate(d: LocalDate) { if (!maxDateExplicit) maxDate = d }
+
     init {
         require(batchStatements >= 1 && batchRows >= 1) { "batch sizes must be at least 1" }
-        require(minDate <= maxDate) { "the date window is empty" }
+        require(minDate <= this.maxDate) { "the date window is empty" }
         java.time.ZoneId.of(datetimeZone)
     }
 
     /** What changes the meaning of a loaded row: a different signature on a re-run needs --reset-history. */
-    fun signature(): String = "unit=${volumeUnit}|min=$minDate|max=$maxDate|sbu=$sbuId|tz=$datetimeZone"
+    fun signature(): String = "unit=${volumeUnit}|min=$minDate|max=${if (maxDateExplicit) maxDate.toString() else "auto"}|sbu=$sbuId|tz=$datetimeZone"
 }
 
 /** Counts only. Never a name, a code, a coordinate, a price or an amount of money. */

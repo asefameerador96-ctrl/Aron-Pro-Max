@@ -43,7 +43,7 @@ Imported history cannot be mistaken for an app memo or counted twice with one: i
 | `--sbu <id>` | The dump carries `sbu_id` on every table (the vendor is multi business unit). Which unit is AKTCL's? | Required when the staged sales hold more than one `sbu_id`; rows of another unit are quarantined as `other_sbu`. |
 | `--datetime-zone` (default `Asia/Dhaka`) | In which zone was the `DATETIME` column `sales_datetime` written? | MySQL does not convert `datetime`. The default is an **assumption**. The business date is never derived from it (the vendor's own `date` column is the business date); only `sold_at` and the counter `sold_date_differs` use it. If the counter shows a large share of rows on another local date, the zone is wrong. |
 
-Changing any of these (or `--min-date`, `--max-date`) after a history was loaded needs `--reset-history`; the loader refuses otherwise.
+When `--max-date` is not given, the default (Dhaka tomorrow on the day the history started) is pinned in the history checkpoint and reused on every resume, so a run stopped before midnight Dhaka resumes the next day with the same command. Changing any of these (or `--min-date`, or an explicit `--max-date`) after a history was loaded needs `--reset-history`; the loader refuses otherwise.
 
 ## Commands
 
