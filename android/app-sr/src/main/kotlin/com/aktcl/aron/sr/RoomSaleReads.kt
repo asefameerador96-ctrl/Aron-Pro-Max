@@ -43,7 +43,9 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val stock = StockTracker.of(db, date)
         val skuList = reference.skus()
         val refs = PromoBundle.skuRefs(reference.section("products"), skuList.associate { it.skuId to it.variantId }) // D-OWNER-PROMO-01: offers that qualify on a brand or category
+        val offered = com.aktcl.aron.feature.sale.domain.SalesPlanFilter.offered(reference.salesPlanSkuIds(), store.memos(date).flatMap { m -> m.lines.map { it.skuId } }.toSet())
         return skuList.mapNotNull { s ->
+            if (offered != null && s.skuId !in offered) return@mapNotNull null // not enabled for the zone by its sales plan (D-OWNER-FOLLOW-APSIS-01)
             val p = db.referenceDao().priceOn(s.skuId, priceType, date) ?: return@mapNotNull null
             SaleSku(
                 skuId = s.skuId, code = s.code, categoryCode = s.categoryCode, name = s.shortName, nameBn = s.nameBn, baseUnit = s.baseUnit,

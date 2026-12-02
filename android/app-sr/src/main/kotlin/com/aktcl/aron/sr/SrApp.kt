@@ -261,6 +261,8 @@ fun SrApp(
     // screen entry of manual 55 is wired by lane android-parity-sr-1 by setting this and screen = LOYALTY_POINTS (docs/status/android-sr-programmes.md).
     var targetOutlet by rememberSaveable { mutableStateOf<Long?>(null) }
     var pointsOutlet by rememberSaveable { mutableStateOf<Long?>(null) }
+    // the Points button on the Sales screen opens the points page for that outlet and Back returns to the call (D-OWNER-FOLLOW-APSIS-01); the Loyalty menu entry still goes Back to its menu
+    var pointsFromVisit by rememberSaveable { mutableStateOf(false) }
     // the request form's kind lives here (saveable): the frame title AND the form read the same value after a recreate or process death
     var requestKind by rememberSaveable { mutableStateOf(day.requestKind) }
     var skipFirstBundle by rememberSaveable { mutableStateOf(false) }
@@ -337,7 +339,9 @@ fun SrApp(
         if (screen == SrScreen.HOME && RoutePicker.needsChoice(planned, day.chosenRouteId())) screen = SrScreen.ROUTE_PICK
     }
     BackHandler(enabled = !SrNav.isRoot(screen)) { screen = SrNav.parent(screen) }
-    val goBack: () -> Unit = rememberSystemBack { screen = SrNav.parent(screen) }
+    val goBack: () -> Unit = rememberSystemBack {
+        screen = if (screen == SrScreen.LOYALTY_POINTS && pointsFromVisit) { pointsFromVisit = false; SrScreen.VISIT } else SrNav.parent(screen)
+    }
 
     // The status chip of every screen (screens-sr s0): outbox counts and the newest ack, read on resume and on every
     // screen change, never polled; connectivity is one read. Offline is a chip state, never a modal.
@@ -370,7 +374,7 @@ fun SrApp(
     LaunchedEffect(data, resumeTick, screen == SrScreen.HOME) { if (screen == SrScreen.HOME) homeStd = runCatching { readHomeStd(day) }.getOrNull() }
     // SRM-B-61: Astha, Loyalty Point and Match Program show only when their cfg.flag.* is on for this user
     var enabledTiles by remember { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(data, resumeTick) { enabledTiles = day.enabledProgrammeTiles() }
+    LaunchedEffect(data, resumeTick) { enabledTiles = day.enabledProgrammeTiles(); day.loadGeoSettings(); try { day.enqueueOldClusters() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { /* closed gate or not checked in: tried again at the next start */ } }
     val onHome = screen == SrScreen.HOME
     LaunchedEffect(data, attendance, resumeTick, onHome, loaded) {
         if (loaded && onHome) homeSnap = runCatching { SrHomeReads.snapshot(day, attendance, locale, { categoryLabels[it] ?: it }, { unitLabels[it] ?: it }) }.getOrNull()
@@ -587,7 +591,7 @@ fun SrApp(
                 val st by day.visitFlow.state.collectAsState()
                 val open by day.visitSession.current.collectAsState()
                 if (open != null) {
-                    SaleHost(day, sunlight, onSunlight, onNoSale = { screen = SrScreen.NO_SALE }, onDone = { screen = SrScreen.HOME }, onSaleData = { saleData = it }, onSaleBarTitle = { saleBarTitle = it }, locale = locale, onOutletTarget = { targetOutlet = it; screen = SrScreen.OUTLET_TARGET }, onOpenStock = { day.forgetStock(); screen = SrScreen.STOCK })
+                    SaleHost(day, sunlight, onSunlight, onNoSale = { screen = SrScreen.NO_SALE }, onDone = { screen = SrScreen.HOME }, onSaleData = { saleData = it }, onSaleBarTitle = { saleBarTitle = it }, locale = locale, onOutletTarget = { targetOutlet = it; screen = SrScreen.OUTLET_TARGET }, onOutletPoints = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null, onOpenStock = { day.forgetStock(); screen = SrScreen.STOCK })
                 } else {
                     // tso-manual X4a (R-W-11): the lock landed while the fix was read, so the committer refused the call (nothing
                     // stored): the lock text instead of the generic failed commit and its retry; follow-up (R-W-23): the submit
@@ -632,7 +636,7 @@ fun SrApp(
         }
         SrScreen.LOYALTY_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_loyalty_point), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) {
             // Points is the interim entry of the outlet points page (the manual opens it from the Sales screen)
-            com.aktcl.aron.feature.programmes.LoyaltyMenuScreen(onPoints = { pointsOutlet = null; screen = SrScreen.LOYALTY_POINTS }, onRedeem = { pointsOutlet = null; screen = SrScreen.LOYALTY_REDEEM })
+            com.aktcl.aron.feature.programmes.LoyaltyMenuScreen(onPoints = { pointsOutlet = null; pointsFromVisit = false; screen = SrScreen.LOYALTY_POINTS }, onRedeem = { pointsOutlet = null; screen = SrScreen.LOYALTY_REDEEM })
         }
         SrScreen.LOYALTY_POINTS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_points), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { OutletPointsHost(day, locale, pointsOutlet) { id -> pointsOutlet = id; screen = SrScreen.LOYALTY_REDEEM } }
         SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_redeem), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
@@ -965,6 +969,12 @@ internal fun soonTitle(t: HomeTile): Int = when (t) {
  * toast), while `SaleRoute` only appears after "Start the call?" and the AV/KV/POSM steps, when a granted printer is long connected and no toast
  * would ever show. Memo, Summary and every other frame never repeat the prompt or the toast.
  */
+/** The programme entries of the call screens. */
+internal object SrProgrammeNav {
+    /** The Points button shows when the loyalty tile is on (`cfg.flag.loyalty_ui`, the same flag as the Home tile). */
+    fun pointsButton(enabledTiles: Set<String>): Boolean = "loyalty_point" in enabledTiles
+}
+
 internal fun printerAssistFor(screen: SrScreen): Boolean = screen == SrScreen.STOCK || screen == SrScreen.VISIT
 
 /**

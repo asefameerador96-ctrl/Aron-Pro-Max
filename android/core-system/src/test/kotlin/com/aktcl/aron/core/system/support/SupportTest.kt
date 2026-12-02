@@ -108,6 +108,34 @@ class SupportTest {
         return q.enqueue("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", sealed, "1.2.3+12", "2026-10-07T05:00:00Z", 1, 1000)
     }
 
+    @Test fun onMobileDataTheDefaultSendsASmallFileAtOnceAndOnlyAfterTheBlobAck() = runTest {
+        // D-OWNER-FOLLOW-APSIS-01: wifi_only default is now false, so a small file goes on mobile data; SENT only after the blob PUT answered 2xx.
+        val q = SupportQueue(tmp.newFolder("support-cell"))
+        val job = queued(q)
+        val up = SupportUploader(q, api(), { 5000 })
+        server.enqueue(sasAnswer(job.uploadUuid)); server.enqueue(MockResponse.Builder().code(500).build())
+        assertTrue(up.run(onWifi = false, online = true, wifiOnly = false)) // blob refused: still queued, not shown as sent
+        assertEquals(SupportState.QUEUED, q.current()!!.state)
+        server.enqueue(sasAnswer(job.uploadUuid)); server.enqueue(MockResponse.Builder().code(201).build())
+        assertFalse(up.run(onWifi = false, online = true, wifiOnly = false))
+        assertEquals(SupportState.SENT, q.current()!!.state)
+    }
+
+    @Test fun wifiOnlyKeyTrueStillWaitsAndABigFileWaitsForWifiOnMobileData() = runTest {
+        val q = SupportQueue(tmp.newFolder("support-big"))
+        val big = q.enqueue("bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee", ByteArray(SupportUploader.MOBILE_DATA_MAX_BYTES + 1), "1.2.3+12", null, 1, 1000)
+        val up = SupportUploader(q, api(), { 5000 })
+        assertTrue(up.run(onWifi = false, online = true, wifiOnly = false)) // over 5 MB on mobile data: waits
+        assertTrue(up.run(onWifi = false, online = true, wifiOnly = true))
+        assertEquals(0, server.requestCount); assertEquals(SupportState.QUEUED, q.current()!!.state)
+        assertFalse(SupportUploader.mayUpload(big.bytes, onWifi = false, wifiOnly = false))
+        assertTrue(SupportUploader.mayUpload(big.bytes, onWifi = true, wifiOnly = true))
+        assertTrue(SupportUploader.mayUpload(1000, onWifi = false, wifiOnly = false))
+        assertFalse(SupportUploader.mayUpload(1000, onWifi = false, wifiOnly = true))
+        val c = SupportController(q, { input() }, { pub }, { 20 }, { }, { 0 })
+        assertEquals(SupportStatus.Queued(online = true, needsWifi = true), c.status(online = true, onWifi = false, wifiOnly = false) { "x" }) // says "sent on Wi-Fi"
+    }
+
     @Test fun offlineItWaitsQueuedThenOnReconnectItIsSentOnce() = runTest {
         val q = SupportQueue(tmp.newFolder("support"))
         val job = queued(q)

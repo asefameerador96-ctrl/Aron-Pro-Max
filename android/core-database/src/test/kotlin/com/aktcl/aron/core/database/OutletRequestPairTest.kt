@@ -56,12 +56,25 @@ class OutletRequestPairTest {
         assertEquals(0, db.captureDao().clusterCreateCount())
     }
 
-    @Test fun aCreatedClusterIsStoredWithItsFixOnceAndNeverQueuedForSync() = runTest {
+    @Test fun aCreatedClusterIsStoredWithItsFixOnceAndQueuedForTheServerInTheSameTransaction() = runTest {
         val c = ClusterCreateEntity(a, "Lakepar", 5, "Agora GoliDaily", "2026-11-12T04:00:00.000Z", "2026-11-12", fa)
-        assertTrue(repo.recordClusterCreate(c, fix(fa, a)))
-        assertTrue("a replay of a stored client uuid reports saved (it is saved) and writes nothing", repo.recordClusterCreate(c, fix(fa, a)))
+        assertTrue(repo.recordClusterCreate(c, fix(fa, a), TestRows.meta(routeId = 5)))
+        assertTrue("a replay of a stored client uuid reports saved (it is saved) and writes nothing", repo.recordClusterCreate(c, fix(fa, a), TestRows.meta(routeId = 5)))
         assertEquals(1, db.captureDao().clusterCreateCount())
         assertEquals("Lakepar", db.captureDao().clusterCreates().single().name)
-        assertEquals("local only: no outbox row until the contract record exists", 0, db.outboxDao().countInState(com.aktcl.aron.core.database.entity.OutboxState.PENDING))
+        val row = db.outboxDao().nextPending(10).single()
+        assertEquals("outlet_change_request", row.recordType); assertEquals(a, row.clientUuid)
+        val payload = kotlinx.serialization.json.Json.parseToJsonElement(row.payloadJson).let { (it as kotlinx.serialization.json.JsonObject)["payload"] as kotlinx.serialization.json.JsonObject }
+        assertEquals("cluster_create", (payload["request_type"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("Lakepar", ((payload["proposed"] as kotlinx.serialization.json.JsonObject)["name"] as kotlinx.serialization.json.JsonPrimitive).content)
+    }
+
+    @Test fun aClusterKeptOnThePhoneByAnOlderBuildIsQueuedOnceAndARestartQueuesNothingNew() = runTest {
+        val c = ClusterCreateEntity(a, "Lakepar", 5, "Agora GoliDaily", "2026-11-12T04:00:00.000Z", "2026-11-12", fa)
+        assertTrue(repo.recordClusterCreate(c, fix(fa, a))) // an older build: no meta, nothing queued
+        assertEquals(0, db.outboxDao().countInState(com.aktcl.aron.core.database.entity.OutboxState.PENDING))
+        assertEquals(1, repo.enqueueUnsentClusters { TestRows.meta(routeId = it) })
+        assertEquals(0, repo.enqueueUnsentClusters { TestRows.meta(routeId = it) })
+        assertEquals(1, db.outboxDao().countInState(com.aktcl.aron.core.database.entity.OutboxState.PENDING))
     }
 }

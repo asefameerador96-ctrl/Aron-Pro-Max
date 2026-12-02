@@ -40,11 +40,11 @@ import java.time.format.DateTimeFormatter
 class SystemShell(context: Context, private val components: SessionComponents, private val databases: UserDatabases) {
     private val app = context.applicationContext
 
-    /** The last `cfg.support.pda_upload_wifi_only` read from a user's bundle; the registry default (Wi-Fi only) until then. */
+    /** The last `cfg.support.pda_upload_wifi_only` read from a user's bundle; the registry default (any internet, files of 5 MB or more wait for Wi-Fi; D-OWNER-FOLLOW-APSIS-01) until then. */
     private val prefs = app.getSharedPreferences("aron-support", Context.MODE_PRIVATE)
 
     /** Kept in preferences too: after a process restart the worker reads the rule before any screen has opened. */
-    @Volatile private var supportWifiOnly: Boolean = prefs.getBoolean("wifi_only", true)
+    @Volatile private var supportWifiOnly: Boolean = prefs.getBoolean("wifi_only", false)
         set(v) { field = v; prefs.edit().putBoolean("wifi_only", v).apply() }
 
     /** Application.onCreate: the support worker finds the signed-in user's uploader and the Wi-Fi rule. */
@@ -86,7 +86,7 @@ class SystemShell(context: Context, private val components: SessionComponents, p
         val ref = ReferenceRepository(db)
         val nowIso = SyncEngine.iso(components.clock.nowMs())
         suspend fun v(key: String): JsonPrimitive? = runCatching { ref.config(key, nowIso)?.let { Json.parseToJsonElement(it) as? JsonPrimitive } }.getOrNull()
-        supportWifiOnly = v("cfg.support.pda_upload_wifi_only")?.booleanOrNull ?: true
+        supportWifiOnly = v("cfg.support.pda_upload_wifi_only")?.booleanOrNull ?: false
         val maxMb = v("cfg.support.max_upload_mb")?.intOrNull ?: 20
         val key = v("cfg.support.public_key_spki")?.contentOrNull?.takeIf { it.isNotBlank() }
         val queue = SupportQueue.forUser(app.filesDir, userId)

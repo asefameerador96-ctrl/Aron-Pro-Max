@@ -49,11 +49,8 @@ object SrHomeReads {
     /** Dhaka `HH:mm` of an ISO instant; null when the text is not an instant. */
     fun timeOf(iso: String?, locale: UiLocale): String? = iso?.let { runCatching { Formats.time(java.time.Instant.parse(it).toEpochMilli(), locale) }.getOrNull() }
 
-    /** "10%" from hundredths (1000); "10.5%" when the rate is not whole; null when nothing is planned. */
-    fun strikeRateText(hundredths: Int?): String? = hundredths?.let { h ->
-        val whole = h / 100; val frac = h % 100
-        if (frac == 0) "$whole%" else "$whole.${frac.toString().padStart(2, '0').trimEnd('0')}%"
-    }
+    /** Whole percent, cut not rounded (vendor rule, D-OWNER-FOLLOW-APSIS-01): 5571 hundredths prints "55%"; null when nothing is planned. */
+    fun strikeRateText(hundredths: Int?): String? = hundredths?.let { h -> "${h / 100}%" }
 
     fun hero(strip: KpiStrip, money: HomeMoney, attendance: AttendanceState, dayState: HomeDayState, locale: UiLocale) = HomeHero(
         grandTotalText = Formats.money(money.grandTotalMtk, locale),

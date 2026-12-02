@@ -103,6 +103,21 @@ data class GeoSettings(
                 accuracyTolerant = false, refreshCount = 0, refreshMax = 3,
             ),
         )
+
+        /** A config text is a JSON scalar (trimmed, quotes stripped); anything unreadable is absent, never a guess. */
+        private fun scalar(raw: String?): String? = raw?.trim()?.trim('"')?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+        /**
+         * D-OWNER-FOLLOW-APSIS-01: the policy part of the verdict from the downloaded config (`cfg.geo.refresh_max` 0..5, `cfg.geo.no_location_policy`,
+         * `cfg.sale.force_requires_photo`) instead of the constant. A key absent from the bundle (an older server, a first run) keeps [DEFAULT]'s value,
+         * so the default refresh_max of 3 is still what an unconfigured phone does; a value outside its bounds is ignored.
+         */
+        fun fromConfig(refreshMax: String?, noLocationPolicy: String?, forceRequiresPhoto: String?): GeoSettings {
+            val max = scalar(refreshMax)?.toIntOrNull()?.takeIf { it in 0..5 } ?: DEFAULT.policyBase.refreshMax
+            val noLoc = NoLocationPolicy.entries.firstOrNull { it.wire == scalar(noLocationPolicy) } ?: DEFAULT.policyBase.noLocationPolicy
+            val photo = when (scalar(forceRequiresPhoto)) { "true" -> true; "false" -> false; else -> DEFAULT.forceRequiresPhoto }
+            return DEFAULT.copy(policyBase = DEFAULT.policyBase.copy(refreshMax = max, noLocationPolicy = noLoc), forceRequiresPhoto = photo)
+        }
     }
 }
 

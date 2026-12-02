@@ -215,7 +215,10 @@ class VisitFlow(
         if (fix.status == "permission_denied" || fix.status == "location_off") {
             return VisitUiState.LocationBlocked(fix.status).also { ui.value = it }
         }
-        val policy = settings().policyBase.copy(refreshCount = refreshCount).refusingSpoofedFixes()
+        // D-OWNER-FOLLOW-APSIS-01: cfg.geo.refresh_max (0..5, default 0) no longer gates Force Sale for an out-of-range fix (Geo.kt offers it at once). It still sets how many
+        // refreshes an unreadable or inaccurate fix needs first, with a floor of one so those stay refresh-first; an out-of-range fix gets a few optional refreshes beside Force Sale.
+        val configuredMax = settings().policyBase.refreshMax
+        val policy = settings().policyBase.copy(refreshCount = refreshCount, refreshMax = maxOf(configuredMax, 1)).refusingSpoofedFixes()
         val result = GeoVerdicts.verdict(
             fix = FixInput(fix.isOk, fix.lat ?: Double.NaN, fix.lng ?: Double.NaN, fix.accuracyM, fix.isMock),
             outlet = OutletGeo(o.locationUsable, o.lat ?: Double.NaN, o.lng ?: Double.NaN),
@@ -228,9 +231,10 @@ class VisitFlow(
             GeoAction.SALE_ALLOWED -> commit(o, result, GeoAction.SALE_ALLOWED, null, null)
             GeoAction.BLOCKED -> commit(o, result, GeoAction.BLOCKED, null, null)
             GeoAction.REFRESH_OFFERED, GeoAction.FORCE_SALE -> {
+                val cap = if (result.verdict == GeoVerdict.OUT_OF_RANGE) maxOf(policy.refreshMax, OPTIONAL_REFRESH_MAX) else policy.refreshMax
                 val st = VisitUiState.NeedsDecision(
                     outlet = o, result = result, refreshCount = refreshCount,
-                    refreshLeft = refreshCount < policy.refreshMax, refreshMax = policy.refreshMax,
+                    refreshLeft = refreshCount < cap, refreshMax = cap,
                     forceSaleAvailable = result.action == GeoAction.FORCE_SALE && !tooFar,
                     mockWarning = result.warnRep, tooFarForForceSale = tooFar,
                     phoneLat = fix.lat.takeIf { fix.isOk }, phoneLng = fix.lng.takeIf { fix.isOk },
@@ -325,6 +329,9 @@ class VisitFlow(
 
         const val PURPOSE_VISIT = "visit_open"
         const val PURPOSE_REFRESH = "refresh"
+
+        /** Optional refreshes offered beside Force Sale for an out-of-range fix (each is a GPS read: the battery cap of docs/04). */
+        const val OPTIONAL_REFRESH_MAX = 3
         private val REASON = Regex("^[a-z][a-z0-9_]{1,40}$")
     }
 }

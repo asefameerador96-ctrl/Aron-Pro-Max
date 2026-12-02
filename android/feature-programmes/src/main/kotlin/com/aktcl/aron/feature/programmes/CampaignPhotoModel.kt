@@ -16,12 +16,18 @@ data class LocalCampaignGift(val redemptionUuid: String, val outletId: Long, val
 
 /** One redeemed gift of one redemption with its unit slots: [doneUnits] have a photo (server or this phone), the rest still need one. */
 data class CampaignGroup(val redemptionUuid: String, val outletId: Long, val giftId: Long, val qty: Int, val doneUnits: Set<Int>) {
-    /** The unit numbers (1..qty) that still need a photo, ascending. */
-    val openUnits: List<Int> get() = (1..qty).filter { it !in doneUnits }
+    /**
+     * D-OWNER-FOLLOW-APSIS-01 (supersedes one photo per redeemed unit): each redeemed gift line has ONE Capture Photo, whatever its quantity. The slot is unit 1; a gift that already
+     * holds a photo of any unit (an older phone took one per unit) is done.
+     */
+    val slots: Int get() = 1
+
+    /** The unit numbers that still need a photo: unit 1 while the gift holds no photo, none after. */
+    val openUnits: List<Int> get() = if (doneUnits.isEmpty()) listOf(1) else emptyList()
 }
 
 /**
- * Campaign gift photos (manual 58, "Gift Verify"): one photo per redeemed unit, `unit_no` 1..qty of each redeemed gift line. The pending list is the bundle's
+ * Campaign gift photos (manual 58, "Gift Verify"): one photo per redeemed gift line (`unit_no` 1; the vendor takes one Capture Photo per gift, D-OWNER-FOLLOW-APSIS-01, which supersedes one per unit). The pending list is the bundle's
  * `pending_gift_verifications` plus this phone's own redemptions of a campaign programme that the bundle cannot hold yet; a unit counts as photographed when this
  * phone holds a photo record for it that the server did not refuse, or when the server's count says so. The first photo by `captured_at` wins on the server and a later one
  * is stored as a flagged duplicate (never refused), so a unit is photographed once on the phone.
@@ -51,7 +57,8 @@ object CampaignPhotoModel {
         val fromServer = server.map { s ->
             val here = mine(s.redemptionUuid, s.giftId)
             val acked = photos.count { it.programmeKind == "campaign" && it.redemptionUuid == s.redemptionUuid && it.giftId == s.giftId && it.state == "acked" }
-            val others = (1..s.qty).filter { it !in here }.take((s.photosCaptured - acked).coerceAtLeast(0)).toSet()
+            // the server holds a photo of this gift (any unit): the gift's one photo is done
+            val others = if (here.isEmpty() && s.photosCaptured - acked > 0) setOf(1) else emptySet()
             CampaignGroup(s.redemptionUuid, s.outletId, s.giftId, s.qty, here + others)
         }
         val known = server.map { it.redemptionUuid to it.giftId }.toSet()

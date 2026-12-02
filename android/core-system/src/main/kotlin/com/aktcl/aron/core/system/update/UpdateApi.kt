@@ -73,5 +73,5 @@ internal fun UpdateCheckDto.toInfo() = UpdateInfo(
         ReleaseInfo(it.versionName, it.versionCode, it.abi, it.sha256.lowercase(), it.sizeBytes, it.downloadUrl, it.signingCertSha256.lowercase(), it.notesEn, it.notesBn)
     },
     promptPolicy = promptPolicy ?: "prompt",
-    wifiOnly = wifiOnly ?: true,
+    wifiOnly = wifiOnly ?: false, // D-OWNER-FOLLOW-APSIS-01: the vendor downloads on any working connection
 )

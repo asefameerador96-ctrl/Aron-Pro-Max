@@ -10,13 +10,28 @@ class HomeKpiTest {
     @Test fun sixOfSixtyIsTenPercentAndNothingPlannedIsNull() {
         assertEquals(1000, KpiStripBuilder.strikeRateHundredths(6, 60))
         assertEquals(3333, KpiStripBuilder.strikeRateHundredths(1, 3))
-        assertEquals(6667, KpiStripBuilder.strikeRateHundredths(2, 3))
+        assertEquals(6666, KpiStripBuilder.strikeRateHundredths(2, 3)) // cut, not rounded (vendor rule, D-OWNER-FOLLOW-APSIS-01)
         assertNull(KpiStripBuilder.strikeRateHundredths(0, 0))
+        assertEquals(9999, KpiStripBuilder.strikeRateHundredths(19_999, 20_000)) // never rounds up to 100 %
+    }
+
+    @Test fun strikeRateCountsSoldOutletsNotVisitedAndPrintsTheWholePercentCut() {
+        // 39 visited, 30 sold, 70 planned: 30/70 = 42.85 -> 42 %; the old visited/planned figure (55 %) is gone.
+        val k = KpiStripBuilder.build(70, 39, 30, emptyMap(), emptyMap(), emptyMap()) { "" }
+        assertEquals(4285, k.strikeRateHundredths); assertEquals(9, k.noSaleOutlets)
+        assertEquals("42", com.aktcl.aron.feature.memo.ui.percentText(k.strikeRateHundredths))
+        // vendor example: 39 successful calls of 70 target outlets is 55 %
+        assertEquals("55", com.aktcl.aron.feature.memo.ui.percentText(KpiStripBuilder.strikeRateHundredths(39, 70)))
+    }
+
+    @Test fun aZeroSaleIsACallNotAStrike() {
+        val k = KpiStripBuilder.build(10, 4, 0, emptyMap(), emptyMap(), emptyMap()) { "" }
+        assertEquals(0, k.strikeRateHundredths); assertEquals(4, k.noSaleOutlets)
     }
 
     @Test fun stripFromSeededDay() {
         val k = KpiStripBuilder.build(60, 6, 6, mapOf(103L to 400L, 105L to 200L, 106L to 200L), mapOf(103L to 25L, 105L to 197L, 106L to 197L), skus) { if (it == "match") "dozen" else "piece" }
-        assertEquals(54, k.nonVisitOutlets); assertEquals(0, k.noSaleOutlets); assertEquals(1000, k.strikeRateHundredths)
+        assertEquals(54, k.nonVisitOutlets); assertEquals(0, k.noSaleOutlets); assertEquals(1000, k.strikeRateHundredths) // 6 sold of 60
         assertEquals(KpiCategory("lighter", 400, 25, "piece"), k.categories[0]); assertEquals(KpiCategory("match", 400, 394, "dozen"), k.categories[1])
     }
 

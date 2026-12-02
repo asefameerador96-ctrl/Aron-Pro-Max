@@ -354,6 +354,20 @@ class ReferenceRepository(private val db: AronDatabase) {
         }
     }
 
+    /**
+     * The SKUs the sales plan of the zone enables for the held routes (`route.<id>.sales_plan_sku_ids` of the bundle, D-OWNER-FOLLOW-APSIS-01: the vendor's
+     * enabled SKUs decide what the SR can sell): the union over the routes held on this phone. EMPTY means no plan is stored (an older bundle, a zone with
+     * none): the caller offers every SKU, never none.
+     */
+    suspend fun salesPlanSkuIds(): Set<Long> {
+        val out = HashSet<Long>()
+        for (name in dao.routeSectionNames()) {
+            val ids = section(name)?.let { runCatching { (Json.parseToJsonElement(it) as? JsonObject)?.get("sales_plan_sku_ids") as? JsonArray }.getOrNull() } ?: continue
+            ids.forEach { e -> (e as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?.let(out::add) }
+        }
+        return out
+    }
+
     /** Every route section's open memos, by route id (read before a delta changes routes). */
     private suspend fun openMemosByRoute(): Map<Long, List<JsonObject>> =
         dao.routeSectionNames().mapNotNull { it.removePrefix("route.").toLongOrNull() }.associateWith { id ->

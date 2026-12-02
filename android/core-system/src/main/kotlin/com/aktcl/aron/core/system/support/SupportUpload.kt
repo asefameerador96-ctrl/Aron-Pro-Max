@@ -97,8 +97,8 @@ class SupportHttpApi(private val client: AronApiClient, baseClient: OkHttpClient
 }
 
 /**
- * Sends the queued support file (F-SYS-021): Wi-Fi only when `cfg.support.pda_upload_wifi_only`, otherwise any validated
- * network; offline it stays QUEUED with its visible state and goes on reconnect (the job waits for the network).
+ * Sends the queued support file (F-SYS-021): Wi-Fi only when `cfg.support.pda_upload_wifi_only` (default off since D-OWNER-FOLLOW-APSIS-01), otherwise any validated
+ * network for a file under [MOBILE_DATA_MAX_BYTES]; offline it stays QUEUED with its visible state and goes on reconnect (the job waits for the network).
  */
 class SupportUploader(
     private val queue: SupportQueue,
@@ -108,7 +108,7 @@ class SupportUploader(
     /** Returns true when a file is still waiting (retry with backoff under the job's network constraint). */
     suspend fun run(onWifi: Boolean, online: Boolean, wifiOnly: Boolean): Boolean {
         val job = queue.current()?.takeIf { it.state == SupportState.QUEUED } ?: return false
-        if (!online || (wifiOnly && !onWifi)) return true // still queued: the job comes back when the network does
+        if (!online || !mayUpload(job.bytes, onWifi, wifiOnly)) return true // still queued: the job comes back when the network does (or Wi-Fi, for a big file)
         val file = withContext(Dispatchers.IO) { queue.read(job.uploadUuid) }
         if (file == null || SupportQueue.sha256(file) != job.sha256) {
             queue.update(job.uploadUuid) { it.copy(state = SupportState.FAILED, lastError = "local_file_damaged") }
@@ -129,6 +129,15 @@ class SupportUploader(
     }
 
     companion object {
+        /**
+         * Vendor rule (D-OWNER-FOLLOW-APSIS-01, supersedes the Wi-Fi-only default): one tap sends the data file on any working internet. Over mobile
+         * data only a file under this size goes (the 2 GB/day pack, docs/04); a bigger one waits for Wi-Fi and the screen says so.
+         */
+        const val MOBILE_DATA_MAX_BYTES = 5 * 1024 * 1024
+
+        /** Whether a file of [bytes] may go now: Wi-Fi always; mobile data only when `cfg.support.pda_upload_wifi_only` is off and the file is small. */
+        fun mayUpload(bytes: Int, onWifi: Boolean, wifiOnly: Boolean): Boolean = onWifi || (!wifiOnly && bytes < MOBILE_DATA_MAX_BYTES)
+
         /** From this many failed attempts the screen shows the failure (while it keeps retrying). */
         const val SHOW_FAILURE_AFTER = 3
         const val GIVE_UP_AFTER = 30

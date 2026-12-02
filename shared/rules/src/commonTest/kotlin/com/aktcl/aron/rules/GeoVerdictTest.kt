@@ -49,7 +49,7 @@ class GeoVerdictTest {
     fun accuracyWorseThanTheLimitIsNotAProof() {
         val r = GeoVerdicts.verdict(at(23.8103, 100.5, false), outlet, 100, 100, pol)
         assertEquals(GeoVerdict.ACCURACY_TOO_LOW, r.verdict)
-        assertEquals(GeoAction.REFRESH_OFFERED, r.action)
+        assertEquals(GeoAction.REFRESH_OFFERED, r.action) // accuracy and no-fix stay refresh-first (D-OWNER-FOLLOW-APSIS-01 keeps them)
         assertEquals(GeoAction.FORCE_SALE, GeoVerdicts.verdict(at(23.8103, 100.5, false), outlet, 100, 100, pol.copy(refreshCount = 3)).action)
         assertEquals(GeoVerdict.IN_RANGE, GeoVerdicts.verdict(at(23.8103, 100.0, false), outlet, 100, 100, pol).verdict)
         assertEquals(GeoVerdict.ACCURACY_TOO_LOW, GeoVerdicts.verdict(at(23.8103, null, false), outlet, 100, 100, pol).verdict)
@@ -64,7 +64,9 @@ class GeoVerdictTest {
         assertEquals(GeoVerdict.IN_RANGE, GeoVerdicts.verdict(edge, outlet, 101, 100, pol).verdict)
         assertEquals(GeoVerdict.IN_RANGE, GeoVerdicts.verdict(edge, outlet, 100, 100, pol.copy(accuracyTolerant = true)).verdict)
         val far = GeoVerdicts.verdict(at(23.8203, 10.0, false), outlet, 100, 100, pol)
-        assertEquals(GeoVerdict.OUT_OF_RANGE, far.verdict); assertEquals(GeoAction.REFRESH_OFFERED, far.action)
+        // D-OWNER-FOLLOW-APSIS-01: out of range offers Force Sale at once (was refresh-first, REFRESH_OFFERED), with zero refreshes done and with refresh_max 0, 3 or 5
+        assertEquals(GeoVerdict.OUT_OF_RANGE, far.verdict); assertEquals(GeoAction.FORCE_SALE, far.action)
+        for (max in listOf(0, 3, 5)) assertEquals(GeoAction.FORCE_SALE, GeoVerdicts.verdict(at(23.8203, 10.0, false), outlet, 100, 100, pol.copy(refreshCount = 0, refreshMax = max)).action)
         assertTrue(far.distanceM!! > 1000)
     }
 

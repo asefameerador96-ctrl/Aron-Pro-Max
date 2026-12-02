@@ -5,7 +5,7 @@ import com.aktcl.aron.core.database.repo.ReferenceRepository
 
 /**
  * The Home tiles of the programmes (SRM-B-61): `cfg.flag.astha_ui` and `cfg.flag.loyalty_ui` (registry default ON) show Astha and Loyalty
- * Point, `cfg.flag.superstar_ui` (registry default OFF) shows Match Program. With every key absent the SR sees 14 tiles (Match Program off).
+ * Point, `cfg.flag.superstar_ui` (registry default ON since D-OWNER-FOLLOW-APSIS-01: the vendor home has 15 tiles ending with Match Program) shows Match Program. With every key absent the SR sees all 15 tiles.
  * A stored value is a JSON boolean text: it is read like AMO reads its flags (trimmed, quotes stripped, case ignored); anything else is
  * the registry default, never a guess.
  */
@@ -18,7 +18,7 @@ internal object ProgrammeFlags {
 
     /** The tile keys of [com.aktcl.aron.feature.home.HomeTile] to show, from the stored texts of the three flags (null = absent). */
     fun tiles(astha: String?, loyalty: String?, superstar: String?): Set<String> = setOfNotNull(
-        "astha".takeIf { on(astha, true) }, "loyalty_point".takeIf { on(loyalty, true) }, "match_program".takeIf { on(superstar, false) },
+        "astha".takeIf { on(astha, true) }, "loyalty_point".takeIf { on(loyalty, true) }, "match_program".takeIf { on(superstar, true) },
     )
 
     suspend fun enabledTiles(reference: ReferenceRepository, nowIso: String): Set<String> = tiles(

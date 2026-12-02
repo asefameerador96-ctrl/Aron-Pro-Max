@@ -176,7 +176,9 @@ object GeoVerdicts {
         }
         val effective = if (policy.accuracyTolerant) distance - accuracy else distance
         return if (effective <= radiusM) GeoVerdictResult(GeoVerdict.IN_RANGE, GeoAction.SALE_ALLOWED, distance)
-        else GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, refreshOrForce, distance)
+        // D-OWNER-FOLLOW-APSIS-01 (supersedes "Force Sale only after refreshMax refreshes"): the vendor's out-of-range screen offers Force Sale at once and Refresh beside it,
+        // zero refreshes required. NO_FIX and ACCURACY_TOO_LOW above stay refresh-first. The phone keeps offering Refresh next to Force Sale (VisitFlow).
+        else GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.FORCE_SALE, distance)
     }
 }
 

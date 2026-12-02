@@ -182,7 +182,7 @@ fun CampaignPhotoScreen(
         groups.filter { it.outletId == chosen.outletId }.forEach { g ->
             Column(Modifier.fillMaxWidth().testTag(CampaignTags.group(g.redemptionUuid, g.giftId)).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(giftName(g.giftId), style = TextStyle(fontSize = 17.sp, color = look.purple, fontWeight = FontWeight.Bold))
-                Text(stringResource(R.string.pg_campaign_progress, Formats.integer(g.doneUnits.size.toLong(), locale), Formats.integer(g.qty.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+                Text(stringResource(R.string.pg_campaign_progress, Formats.integer(g.doneUnits.size.coerceAtMost(g.slots).toLong(), locale), Formats.integer(g.slots.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
                 g.openUnits.forEach { u ->
                     Text(stringResource(R.string.pg_campaign_unit, Formats.integer(u.toLong(), locale)), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Medium))
                     slot(g, u)

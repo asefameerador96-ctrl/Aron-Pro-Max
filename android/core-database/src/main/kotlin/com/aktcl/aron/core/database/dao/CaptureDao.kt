@@ -31,6 +31,13 @@ interface CaptureDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertVisit(row: VisitEntity)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertVisitClose(row: VisitCloseEntity)
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertMemo(row: MemoEntity)
+    // v13 (D-OWNER-FOLLOW-APSIS-01): the open call's pending close facts (call photo or its skip, zero-sale reason)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun ensureCallPending(row: com.aktcl.aron.core.database.entity.CallPendingEntity): Long
+    @Query("UPDATE call_pending SET call_photo_uuid = :photoUuid, call_photo_skip_reason_code = :skipCode WHERE visit_client_uuid = :visit")
+    suspend fun setCallPhoto(visit: String, photoUuid: String?, skipCode: String?)
+    @Query("UPDATE call_pending SET zero_sale_reason_code = :code WHERE visit_client_uuid = :visit") suspend fun setCallZeroReason(visit: String, code: String?)
+    @Query("SELECT * FROM call_pending WHERE visit_client_uuid = :visit") suspend fun callPending(visit: String): com.aktcl.aron.core.database.entity.CallPendingEntity?
+    @Query("DELETE FROM call_pending WHERE visit_client_uuid = :visit") suspend fun deleteCallPending(visit: String)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertClusterCreate(row: com.aktcl.aron.core.database.entity.ClusterCreateEntity): Long
     @Query("SELECT * FROM cluster_create ORDER BY created_at, client_uuid") suspend fun clusterCreates(): List<com.aktcl.aron.core.database.entity.ClusterCreateEntity>
     @Query("SELECT COUNT(*) FROM cluster_create") suspend fun clusterCreateCount(): Int
