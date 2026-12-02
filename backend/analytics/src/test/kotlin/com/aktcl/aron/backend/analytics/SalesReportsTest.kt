@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
  *   R1  web SKU1 issue 50, return 10, 3 memos (sold 40) replaces the app SKU1 (30, 2 memos); SKU2 stays app (10, 1 memo)
  *   memo a2 (R1, O2: SKU1 10 + SKU2 10) captured offline; a new outlet O6 on R2 with a completed zero-sale call, captured offline.
  * Hand-computed control totals of 2026-10-04 (route: target outlets, successful calls | SKU1 std/memos, SKU2 std/memos | category std/memos):
- *   R1: 3, 2 | 40/3, 10/1 | 50/3     R2: 1, 1 | 0/0, 5/1 | 5/1     R3 (zone 2): 1, 1 | 30/1, 0/0 | 30/1     R4: web only | 80/4, 25/2 | 105/4
+ *   R1: 3, 2 (3 with the Web Entry calls in report 07) | 40/3, 10/1 | 50/3     R2: 1, 1 | 0/0, 5/1 | 5/1     R3 (zone 2): 1, 1 | 30/1, 0/0 | 30/1     R4: web only | 80/4, 25/2 | 105/4
  * Cigarette sticks on device memos: R1 online 20 (a1) and offline 20 (a2), R2 online 5, R3 online 30. Completed SR calls: R1 2, R2 2 (one offline), R3 1.
  */
 class SalesReportsTest : ReportFixture() {
@@ -156,14 +156,14 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
         assertEquals(listOf("wing", "division", "territory_code", "territory", "zone", "route_code", "route", "target_outlets", "successful_calls", "cpr"), keys(r).take(10))
         assertEquals(listOf("p${s1}_memo", "p${s1}_bsr", "p${s2}_memo", "p${s2}_bsr"), keys(r).drop(10))
         val r1 = rows.byRoute("R1")
-        assertEquals(3, r1.num("target_outlets").toLong()); assertEquals(2, r1.num("successful_calls").toLong()); near(0.666667, r1.num("cpr"))
+        assertEquals(3, r1.num("target_outlets").toLong()); assertEquals(3, r1.num("successful_calls").toLong()); near(1.0, r1.num("cpr"))   // 2 app calls, 3 on the live Web Entry: the greater counts
         assertEquals(3, r1.num("p${s1}_memo").toLong()); near(1.0, r1.num("p${s1}_bsr"))
         assertEquals(1, r1.num("p${s2}_memo").toLong()); near(0.333333, r1.num("p${s2}_bsr"))   // 1 memo / 3 Target Outlets (the older bsr_pct divides by the route's memos)
         near(1.0, rows.byRoute("R2").num("cpr")); near(1.0, rows.byRoute("R2").num("p${s2}_bsr")); near(0.0, rows.byRoute("R2").num("p${s1}_bsr"))
-        // a higher level sums the counts and divides: zone 1 = R1 + R2 (target 4, calls 3, SKU2 memos 2)
+        // a higher level sums the counts and divides: zone 1 = R1 + R2 (target 4, calls 3 + 1, SKU2 memos 2)
         val zone = run(10, Role.ANALYST, "cpr-bsr-by-route", q(""","location":"zone"""")).result()
         val z1 = zone.rows().single { it.str("zone") == "Zone1" }
-        assertEquals(4, z1.num("target_outlets").toLong()); assertEquals(3, z1.num("successful_calls").toLong()); near(0.75, z1.num("cpr"))
+        assertEquals(4, z1.num("target_outlets").toLong()); assertEquals(4, z1.num("successful_calls").toLong()); near(1.0, z1.num("cpr"))
         assertEquals(2, z1.num("p${s2}_memo").toLong()); near(0.5, z1.num("p${s2}_bsr")); near(0.75, z1.num("p${s1}_bsr"))
         // scope
         assertEquals(listOf("R1", "R2"), run(11, Role.TSO, "cpr-bsr-by-route", q()).result().rows().map { it.str("route_code")!! }.sorted())

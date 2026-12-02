@@ -132,7 +132,7 @@ private fun idColumns07(level: String): List<ReportColumn> {
  * `cpr-bsr-by-route` (docs/reports/07): Target Outlets, Successful Call and CPR per route, then per product the memos that contain it and
  * **BSR = memos containing the product / Target Outlets** (the spec's definition; the older `route-bsr-cpr` and `sales-summary` keep `bsr_pct` = brand memos /
  * the route's active memos, which the spec calls the call/memo ratio). Route-days are the national route set: planned, not excused, normal SR routes (manual,
- * dummy and AMO routes are left out). Higher levels sum the counts and divide (never average ratios). Ratios are fractions of 1 with six decimals.
+ * dummy and AMO routes are left out). Target Outlets falls back to the route's active outlets on a day without a frozen target, and Web Entry calls and targets count (the greater of app and web, never the sum). Higher levels sum the counts and divide (never average ratios). Ratios are fractions of 1 with six decimals.
  */
 object CprBsrByRouteReport : ReportHandler {
     override val roles = SALES_ROLES
@@ -170,8 +170,17 @@ object CprBsrByRouteReport : ReportHandler {
         }
         val pv = (listOf("f.route_id", "f.business_date") + productPivot(ws, "f", "k", null, "memo")).joinToString(", ")
         val sql = """
-            WITH base AS (SELECT a.route_id, a.business_date, a.target_outlets, a.successful_calls FROM dw.agg_daily_route a
-                           WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")} AND a.planned AND NOT a.exception_approved),
+            WITH oc AS (SELECT o.route_id, count(*) AS n FROM app.outlet o WHERE o.status = 'active' AND ${ctx.routeClause("o.route_id")} GROUP BY o.route_id),
+            -- Target Outlets of a route-day: the figure frozen at the first bundle; when no bundle was downloaded (absent SR, Web Entry day) the route's active outlets
+            -- (the fallback the Web Entry screen itself uses); never less than the live Web Entry's own target. Successful Call: the greater of the app and Web Entry calls.
+            base AS (SELECT a.route_id, a.business_date,
+                            greatest(coalesce(rd.target_outlets, oc.n, 0), coalesce(we.target_outlets, 0))::bigint AS target_outlets,
+                            greatest(a.successful_calls, coalesce(we.successful_calls, 0))::bigint AS successful_calls
+                       FROM dw.agg_daily_route a
+                       LEFT JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date
+                       LEFT JOIN app.web_entry_route_day we ON we.route_id = a.route_id AND we.business_date = a.business_date AND we.replaced_at IS NULL AND we.voided_at IS NULL
+                       LEFT JOIN oc ON oc.route_id = a.route_id
+                      WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")} AND a.planned AND NOT a.exception_approved),
             ${categoryFacts(ctx, ws.level == "category")},
             f AS (${levelFacts(ws.level, ctx)}),
             pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date)
@@ -232,7 +241,7 @@ private fun split11Select(part: String, offline: String, online: String): List<S
 /**
  * `online-offline-sales` (docs/reports/11, sheets Territory Sales(Cigarette) and Route Sales(Cigarette)): cigarette sticks sold on memos created offline versus
  * online (the flag the device set at creation, kept after sync); `location` territory or route (default). The route is every memo of the route whoever made it
- * (assigned SR, cover or AMO device). Web Entry sales have no device and so no flag: they are not in this report (Total = Offline + Online holds).
+ * (assigned SR, cover or AMO device). Web Entry sales and paper-backfilled memos (entry_source 'manual') have no device flag: they are not in this report (Total = Offline + Online holds).
  */
 object OnlineOfflineSalesReport : ReportHandler {
     override val roles = SALES_ROLES
@@ -254,7 +263,7 @@ object OnlineOfflineSalesReport : ReportHandler {
                      FROM dw.fact_memo m JOIN dw.fact_memo_line l ON l.memo_client_uuid = m.memo_client_uuid AND l.business_date = m.business_date
                      JOIN dw.dim_product p ON p.sku_id = l.sku_id
                     WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
-                      AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND p.category_code = 'cigarette'
+                      AND m.entry_source = 'device' AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND p.category_code = 'cigarette'
                     GROUP BY m.route_id, m.business_date)
             SELECT ${sel.joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
@@ -351,16 +360,17 @@ object ByOutletProductReport : ReportHandler {
         val status = when (ctx.query.active_status) { "active" -> "AND o.status = 'active'"; "inactive" -> "AND o.status <> 'active'"; else -> "" }
         val zeroFill = if (criteria.isEmpty()) "UNION SELECT x.outlet_id FROM dw.dim_outlet x WHERE ${ctx.zoneClause("x.zone_id")} AND ${ctx.routeClause("x.route_id")}" else ""
         val pv = (listOf("ln.outlet_id") + productPivot(ws, "ln", "k", "std", "memo")).joinToString(", ")
+        val reach = "(${ctx.zoneClause("cg.zone_id")} AND ${ctx.routeClause("o.route_id")})"
         val sel = listOf(
-            "wg.code AS wing_code", "cg.wing_name AS wing", "dv.code AS division_code", "cg.division_name AS division", "tr.code AS territory_code",
-            "cg.territory_name AS territory", "hs.code AS house_code", "cg.house_name AS house", "zn.code AS zone_code", "cg.zone_name AS zone",
-            "cg.route_code AS route_code", "cg.route_name AS route",
-            "CASE r.visit_kind WHEN 'daily' THEN 6 WHEN '3f' THEN 3 WHEN '2f' THEN 2 END AS visit_frequency",
-            "array_to_string(ARRAY[CASE WHEN (r.visit_days_mask & 1) > 0 THEN 'Sat' END, CASE WHEN (r.visit_days_mask & 2) > 0 THEN 'Sun' END, " +
+            "CASE WHEN $reach THEN wg.code END AS wing_code", "CASE WHEN $reach THEN cg.wing_name END AS wing", "CASE WHEN $reach THEN dv.code END AS division_code", "CASE WHEN $reach THEN cg.division_name END AS division", "CASE WHEN $reach THEN tr.code END AS territory_code",
+            "CASE WHEN $reach THEN cg.territory_name END AS territory", "CASE WHEN $reach THEN hs.code END AS house_code", "CASE WHEN $reach THEN cg.house_name END AS house", "CASE WHEN $reach THEN zn.code END AS zone_code", "CASE WHEN $reach THEN cg.zone_name END AS zone",
+            "CASE WHEN $reach THEN cg.route_code END AS route_code", "CASE WHEN $reach THEN cg.route_name END AS route",
+            "CASE WHEN $reach THEN CASE r.visit_kind WHEN 'daily' THEN 6 WHEN '3f' THEN 3 WHEN '2f' THEN 2 END END AS visit_frequency",
+            "CASE WHEN $reach THEN array_to_string(ARRAY[CASE WHEN (r.visit_days_mask & 1) > 0 THEN 'Sat' END, CASE WHEN (r.visit_days_mask & 2) > 0 THEN 'Sun' END, " +
                 "CASE WHEN (r.visit_days_mask & 4) > 0 THEN 'Mon' END, CASE WHEN (r.visit_days_mask & 8) > 0 THEN 'Tue' END, " +
                 "CASE WHEN (r.visit_days_mask & 16) > 0 THEN 'Wed' END, CASE WHEN (r.visit_days_mask & 32) > 0 THEN 'Thu' END, " +
-                "CASE WHEN (r.visit_days_mask & 64) > 0 THEN 'Fri' END], ', ') AS visit_day",
-            "sr.username AS sales_rep_id", "coalesce(sr.full_name, 'Vacant') AS sales_rep_name", "sr.phone AS phone_no",
+                "CASE WHEN (r.visit_days_mask & 64) > 0 THEN 'Fri' END], ', ') END AS visit_day",
+            "CASE WHEN $reach THEN sr.username END AS sales_rep_id", "CASE WHEN $reach THEN coalesce(sr.full_name, 'Vacant') END AS sales_rep_name", "CASE WHEN $reach THEN sr.phone END AS phone_no",
             "o.status AS status", "o.lat AS latitude", "o.lng AS longitude", "o.code AS outlet_code", "o.name AS outlet_name", "cl.name AS cluster",
             "cl.cluster_type AS cluster_type", "sc.name AS sub_channel", "o.channel AS channel",
         ) + ws.products.flatMap { p -> listOf(pKey(p, "std"), pKey(p, "memo")) }.map { "coalesce(pv.$it, 0)::bigint AS $it" }
@@ -380,7 +390,7 @@ object ByOutletProductReport : ReportHandler {
               LEFT JOIN app.wing wg ON wg.id = cg.wing_id LEFT JOIN app.division dv ON dv.id = cg.division_id LEFT JOIN app.territory tr ON tr.id = cg.territory_id
               LEFT JOIN app.house hs ON hs.id = cg.house_id LEFT JOIN app.zone zn ON zn.id = cg.zone_id
               LEFT JOIN app.cluster cl ON cl.id = o.cluster_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
-              LEFT JOIN LATERAL (SELECT u.username, u.full_name, u.phone FROM app.app_user u WHERE u.id = coalesce(
+              LEFT JOIN LATERAL (SELECT u.username, u.full_name, u.phone FROM app.app_user u WHERE $reach AND u.id = coalesce(
                    (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = o.route_id AND ra.kind = 'primary' AND ra.valid_from <= CAST(:to AS date)
                        AND (ra.valid_to IS NULL OR ra.valid_to > CAST(:to AS date)) LIMIT 1),
                    (SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = o.route_id AND rd.business_date BETWEEN CAST(:from AS date) AND CAST(:to AS date)
