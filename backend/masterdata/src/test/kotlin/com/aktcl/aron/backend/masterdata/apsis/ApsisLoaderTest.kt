@@ -121,8 +121,8 @@ class ApsisLoaderTest {
             "UNION ALL SELECT 'R ' || row_to_json(r)::text FROM apsis_hist.recon_day r UNION ALL SELECT 'T ' || row_to_json(t)::text FROM apsis_hist.recon_table t) u",
     ) ?: ""
 
-    private fun md5Uuid(s: String): UUID {
-        val h = MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun nameUuid(s: String): UUID {
+        val h = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
         return UUID.fromString("${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}")
     }
 
@@ -174,8 +174,8 @@ class ApsisLoaderTest {
         seedMasters(); writeDump(); load()
         assertEquals("0", str("SELECT count(*)::text FROM apsis_hist.sales_line WHERE data_origin <> 'apsis_import'"))
         assertEquals("0", str("SELECT count(*)::text FROM apsis_hist.sales_day WHERE data_origin <> 'apsis_import'"))
-        assertEquals(md5Uuid("apsis:trans_sales_by_outlet:1").toString(), str("SELECT row_uuid::text FROM apsis_hist.sales_line WHERE vendor_id = 1"))
-        assertEquals(md5Uuid("apsis:master_outlets:1000").toString(), str("SELECT row_uuid::text FROM apsis_map.id_map WHERE vendor_table = 'master_outlets' AND vendor_id = 1000"))
+        assertEquals(nameUuid("apsis:trans_sales_by_outlet:1").toString(), str("SELECT row_uuid::text FROM apsis_hist.sales_line WHERE vendor_id = 1"))
+        assertEquals(nameUuid("apsis:master_outlets:1000").toString(), str("SELECT row_uuid::text FROM apsis_map.id_map WHERE vendor_table = 'master_outlets' AND vendor_id = 1000"))
         // Nothing of the history is in app or dw: no memo, no due, no point, no stock row came from the dump.
         assertEquals("0", str("SELECT count(*)::text FROM app.memo"))
         assertEquals("0", str("SELECT count(*)::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('app','dw') AND c.relname LIKE '%apsis%'"))

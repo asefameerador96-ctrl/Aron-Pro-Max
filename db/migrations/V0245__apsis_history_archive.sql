@@ -13,7 +13,7 @@ CREATE SCHEMA apsis_map;
 COMMENT ON SCHEMA apsis_hist IS 'Imported Apsis sales history (read-only after load, outside app and dw on purpose: never an app memo, never double counted).';
 COMMENT ON SCHEMA apsis_map IS 'Crosswalk from the vendor integer ids to our rows (deterministic, idempotent) and the operator overrides.';
 
--- One row per vendor row of a master table that a history row refers to. row_uuid is md5('apsis:<table>:<vendor id>') read as a uuid:
+-- One row per vendor row of a master table that a history row refers to. row_uuid is the first 128 bits of SHA-256('apsis:<table>:<vendor id>') read as a uuid:
 -- the same input always gives the same value, so a re-run changes nothing. our_id is null while we have no matching row (kept, counted).
 CREATE TABLE apsis_map.id_map (
   vendor_table text   NOT NULL CHECK (vendor_table IN ('master_dep','master_sections','master_field_forces','master_outlets','master_sku')),
@@ -39,7 +39,7 @@ CREATE TABLE apsis_map.override (
 CREATE TABLE apsis_hist.sales_line (
   business_date   date    NOT NULL,                       -- the vendor's own `date` (Asia/Dhaka business date), never recomputed
   vendor_id       bigint  NOT NULL,                       -- trans_sales_by_outlet.id
-  row_uuid        uuid    NOT NULL,                       -- md5('apsis:trans_sales_by_outlet:<id>') as uuid
+  row_uuid        uuid    NOT NULL,                       -- sha256('apsis:trans_sales_by_outlet:<id>'), first 128 bits, as uuid
   data_origin     text    NOT NULL DEFAULT 'apsis_import' CHECK (data_origin = 'apsis_import'),
   zone_id         bigint  NOT NULL,                       -- hard key: a row without a zone is quarantined
   route_id        bigint,                                 -- null = the section does not resolve (unresolved & 2)

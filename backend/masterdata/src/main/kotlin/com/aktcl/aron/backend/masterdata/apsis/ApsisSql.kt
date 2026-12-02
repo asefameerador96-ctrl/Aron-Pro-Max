@@ -9,6 +9,10 @@ internal object ApsisSql {
 
     /** Executed with plain JDBC (the regular expressions contain characters a named-parameter parser would misread). */
     val functions: List<String> = listOf(
+        // A deterministic uuid from a name: the first 128 bits of the SHA-256 of the text (not an RFC 4122 uuid). The same text always gives the same value.
+        """CREATE OR REPLACE FUNCTION $STAGE.det_uuid(t text) RETURNS uuid LANGUAGE sql IMMUTABLE AS ${'$'}${'$'}
+             SELECT substr(encode(sha256(convert_to(t, 'UTF8')), 'hex'), 1, 32)::uuid
+           ${'$'}${'$'}""",
         // A date text is valid only if it is a real calendar date: '0000-00-00', '2023-02-30' and '2023-13-01' give NULL, never an error.
         """CREATE OR REPLACE FUNCTION $STAGE.safe_date(t text) RETURNS date LANGUAGE sql IMMUTABLE AS ${'$'}${'$'}
              SELECT CASE WHEN t ~ '^[1-9][0-9]{3}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])${'$'}'
@@ -71,7 +75,7 @@ internal object ApsisSql {
             ).joinToString("\n         UNION ALL ")
         return """
             INSERT INTO apsis_map.id_map (vendor_table, vendor_id, row_uuid, our_id, match_basis, load_run)
-            SELECT '${r.vendorTable}', v.id, md5('apsis:${r.vendorTable}:' || v.id)::uuid, m.id, COALESCE(m.basis, 'unmatched'), :run
+            SELECT '${r.vendorTable}', v.id, $STAGE.det_uuid('apsis:${r.vendorTable}:' || v.id), m.id, COALESCE(m.basis, 'unmatched'), :run
               FROM ${r.from}
               LEFT JOIN LATERAL (
                 SELECT x.id, x.basis FROM (
@@ -124,7 +128,7 @@ internal object ApsisSql {
     val insertLoaded = """
         INSERT INTO apsis_hist.sales_line (business_date, vendor_id, row_uuid, zone_id, route_id, outlet_id, sku_id, user_id, unresolved, vendor_dep_id, vendor_section_id,
                vendor_ff_id, vendor_outlet_id, vendor_sku_id, outlet_code, volume_vendor, qty_base, unit_price_mtk, gross_mtk, price_mismatch, sold_at, sold_date_differs, load_run)
-        SELECT d, id, md5('apsis:trans_sales_by_outlet:' || id)::uuid, zone_id, route_id, outlet_id, sku_id, user_id, unresolved, dep_id, section_id,
+        SELECT d, id, apsis_stage.det_uuid('apsis:trans_sales_by_outlet:' || id), zone_id, route_id, outlet_id, sku_id, user_id, unresolved, dep_id, section_id,
                ff_id, vendor_outlet_id, vendor_sku_id, outlet_code, volume, qty_base, unit_price_mtk, gross, price_mismatch, sold_at, sold_date_differs, :run
           FROM _b WHERE reason IS NULL""".trimIndent()
 
