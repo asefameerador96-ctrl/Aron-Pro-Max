@@ -127,8 +127,8 @@ class SaleCommitter(
         val allLines = lines + freeLines
         val promoDiscounts = review.promo.map {
             MemoDiscountEntity(
-                clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, kind = it.kind.wire, skuId = it.skuId,
-                qtyBase = it.qtyBase, valueMtk = it.valueMtk, offerId = it.offerId, offerVersionId = it.offerVersionId, lineNo = it.lineIndex + 1,
+                clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, kind = it.kind.wire, skuId = it.skuId.takeIf { s -> s > 0L },
+                qtyBase = it.qtyBase, valueMtk = it.valueMtk, offerId = it.offerId, offerVersionId = it.offerVersionId, lineNo = (it.lineIndex + 1).takeIf { n -> n >= 1 },
             )
         }
         val discounts = promoDiscounts + review.drp.map {

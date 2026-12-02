@@ -40,7 +40,7 @@ class PromoMechanicsVectorsTest {
 
     private fun lineOf(l: JsonObject): PromoLine {
         val q = long(l["qty_base"])!!; val unit = long(l["unit_price_mtk"])!!; val per = long(l["price_per_qty"])!!
-        return PromoLine(long(l["sku_id"])!!, q, Money.lineGrossMtk(q, unit, per), unit, per)
+        return PromoLine(long(l["sku_id"])!!, q, Money.lineGrossMtk(q, unit, per), unit, per, free = (l["free"] as? JsonPrimitive)?.content == "true")
     }
 
     private fun rows(applied: List<PromoApplied>): List<List<Long>> =
@@ -48,7 +48,7 @@ class PromoMechanicsVectorsTest {
 
     private fun expected(a: JsonArray): List<List<Long>> = a.map { r ->
         val o = r.jsonObject
-        listOf(long(o["line_index"])!!, long(o["offer_id"])!!, if (o.getValue("kind").jsonPrimitive.content == "offer") 0L else 1L, long(o["sku_id"])!!, long(o["qty_base"])!!, long(o["value_mtk"])!!,
+        listOf(long(o["line_index"])!!, long(o["offer_id"])!!, if (o.getValue("kind").jsonPrimitive.content == "offer") 0L else 1L, long(o["sku_id"]) ?: 0L, long(o["qty_base"])!!, long(o["value_mtk"])!!,
             long(o["unit_price_mtk"])!!, long(o["price_per_qty"])!!)
     }
 
@@ -61,6 +61,37 @@ class PromoMechanicsVectorsTest {
         val cases = root.getValue("cross_sku_cases").jsonArray
         assertTrue(cases.size >= 40)
         cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+    }
+
+    /** Entire Memo (level `memo`): the offers are read from the served JSON (`level`, `min_memo_value_mtk`), the memo row has no line and no SKU (line -1, SKU 0). */
+    @Test fun everyMemoCaseGivesTheOraclesRows() {
+        val cases = root.getValue("memo_cases").jsonArray
+        assertTrue(cases.size >= 30)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+    }
+
+    @Test fun aMemoQuantityEditFollowsTheNewQuantity() {
+        root.getValue("memo_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content
+            val keys = o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }
+            val sku = long(o["sku_id"])!!
+            o.getValue("qty_path").jsonArray.forEachIndexed { i, q ->
+                val line = JsonObject(mapOf("sku_id" to JsonPrimitive(sku), "qty_base" to JsonPrimitive(q.jsonPrimitive.content.toLong()), "unit_price_mtk" to JsonPrimitive(prices.getValue(sku).unitPriceMtk), "price_per_qty" to JsonPrimitive(prices.getValue(sku).pricePerQty)))
+                price("$name[$i]", keys, JsonArray(listOf(line)), o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
+    }
+
+    /** A memo-level offer with no threshold at all is refused by the shared rules, so the phone skips it (never priced on a guess); a level this phone does not know is skipped too. */
+    @Test fun aMemoOfferWithoutAThresholdOrOfAnUnknownLevelIsNotPriced() {
+        val base = offerJson.getValue("memo_pct_value").jsonObject
+        assertEquals(1, PromoBundle.offers(JsonArray(listOf(base)).toString()).size)
+        val noThreshold = JsonObject(base + ("min_memo_value_mtk" to JsonNull))
+        assertTrue(PromoBundle.offers(JsonArray(listOf(noThreshold)).toString()).isEmpty())
+        assertTrue(PromoBundle.offers(JsonArray(listOf(JsonObject(base + ("level" to JsonPrimitive("basket"))))).toString()).isEmpty())
+        // an older server serves no min_memo_value_mtk and no memo offers at all: a line offer without the member reads as before
+        val line = JsonObject(offerJson.getValue("pct10").jsonObject - "min_memo_value_mtk")
+        assertEquals(com.aktcl.aron.rules.PromoLevel.LINE, PromoBundle.offers(JsonArray(listOf(line)).toString()).single().level)
     }
 
     /** A quantity edited after the first pricing: the same offer priced again on each new quantity gives the rows of the CURRENT quantity, whatever came before. */

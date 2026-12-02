@@ -87,6 +87,15 @@ OfferVersion:
       description: 'Contract 1.36.0, D-PROMO-MECH-01: free_qty only. True = the reward SKU is a DIFFERENT product
         from the bought line (buy A, get B free; B leaves the stock and is valued at its own list price); false
         (default) = the same SKU as the bought line. Always sent.'
+    min_memo_value_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: 'Contract 1.36.0, D-PROMO-MECH-01: memo-level (Entire Memo) offers only. The memo value in milli-taka
+        (the gross of the qualifying sale lines, before any offer) that triggers the offer; threshold_qty_base is
+        then the qualifying memo quantity, and when both are set both must hold. Always sent (null when none).'
     tiers:
       type: array
       maxItems: 20

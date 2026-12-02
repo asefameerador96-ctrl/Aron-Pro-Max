@@ -19,7 +19,7 @@ export interface Option { value: string; label: string }
 export interface SkuOption { id: number; label: string; unit: SkuUnit }
 type NodeType = (typeof SCOPE_NODE_TYPES)[number];
 
-const POINTER_FIELD: Record<string, string> = { code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers" };
+const POINTER_FIELD: Record<string, string> = { level: "level", min_memo_value_mtk: "memoMin", code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers" };
 
 export function OfferFormView({ mode, offerId, version, initial, original, skus, productNodes, nodes, backHref }: { mode: "create" | "edit"; offerId?: number; version?: number; initial: OfferForm; original?: RuleSnapshot; skus: SkuOption[]; productNodes: Record<"category" | "brand" | "variant", Option[]>; nodes: Record<NodeType, Option[]>; backHref: string }) {
   const { t, problem, locale } = useI18n();
@@ -126,7 +126,8 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
   const rewardUnit = rewardUnits && f.inBase.reward ? baseWord(locale, rewardUnits) : unitWord(locale, rewardUnits);
   // The base figure (and, for a base entry, the packs and remainder) beside the typed quantity.
   const baseHint = (text: string, factor: number, ctx: typeof qualUnits): string | undefined => (ctx && /^\d+$/.test(text.trim()) ? qtyText(locale, Number(text) * factor, ctx) : undefined);
-  const tiered = f.tiers.length > 0;
+  const memo = f.level === "memo";
+  const tiered = f.tiers.length > 0 && !memo;
   // quantity tiers (contract 1.32.0): where each tier starts, in the qualifying unit (or base units when one start is not a whole number of packs)
   const tierUnit = qualUnits && !f.inBase.tiers ? unitWord(locale, qualUnits) : baseWord(locale, qualUnits);
   const tierBenefitLabel = f.offer_type === "pct_discount" ? t("disc.form.tier_benefit_pct") : f.offer_type === "amount_per_unit" ? t("disc.form.tier_benefit_amount", { unit: unitWord(locale, qualUnits) }) : t("disc.form.tier_benefit_free", { unit: rewardUnit });
@@ -154,7 +155,7 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
           <Field label={t("disc.form.type")} htmlFor="of-type">
             {sel("of-type", f.offer_type, (v) => set("offer_type", v as OfferForm["offer_type"]), OFFER_TYPES.map((x) => ({ value: x, label: t(`disc.type.${x}` as MessageKey) })), false)}
           </Field>
-          <Field label={t("disc.form.level")} htmlFor="of-level">
+          <Field label={t("disc.form.level")} htmlFor="of-level" error={fieldError("level")}>
             {sel("of-level", f.level, (v) => set("level", v as OfferForm["level"]), LEVELS.map((x) => ({ value: x, label: t(`disc.level.${x}` as MessageKey) })), false)}
           </Field>
           <Field label={t("disc.form.stacking")} htmlFor="of-stacking">
@@ -202,9 +203,20 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
           </Field>
         ) : null}
         {f.offer_type === "amount_per_unit" && !tiered ? (
-          <Field label={perUnitLabel} htmlFor="of-per-unit" required hint={t("disc.form.per_unit_hint")} error={fieldError("perUnit")}>
+          <Field label={memo ? t("disc.form.memo_amount") : perUnitLabel} htmlFor="of-per-unit" required hint={memo ? undefined : t("disc.form.per_unit_hint")} error={fieldError("perUnit")}>
             <input id="of-per-unit" inputMode="decimal" value={f.perUnit} onChange={(ev) => set("perUnit", ev.target.value)} className={inputClass} />
           </Field>
+        ) : null}
+        {memo && f.offer_type !== "free_qty" ? (
+          <div className="grid gap-4 md:grid-cols-2" data-testid="of-memo-thresholds">
+            <p className="text-caption text-secondary md:col-span-2">{t("disc.form.memo_hint")}</p>
+            <Field label={t("disc.form.memo_qty", { unit: thresholdUnit })} htmlFor="of-threshold" hint={thresholdBase ?? undefined} error={fieldError("threshold")}>
+              <input id="of-threshold" inputMode="numeric" value={f.threshold} onChange={(ev) => set("threshold", ev.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t("disc.form.memo_value")} htmlFor="of-memo-min" error={fieldError("memoMin")}>
+              <input id="of-memo-min" inputMode="decimal" value={f.memoMin} onChange={(ev) => set("memoMin", ev.target.value)} className={inputClass} />
+            </Field>
+          </div>
         ) : null}
         {f.offer_type === "free_qty" ? (
           <div className="grid gap-4 md:grid-cols-2">
@@ -226,7 +238,7 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
             )}
           </div>
         ) : null}
-        {f.offer_type !== "drp_slide" ? (
+        {f.offer_type !== "drp_slide" && !memo ? (
           <div className="space-y-3 border-t border-black/10 pt-4" data-testid="of-tiers">
             <label htmlFor="of-tiers-on" className="flex items-center gap-2 text-body">
               <input id="of-tiers-on" type="checkbox" checked={tiered} onChange={(ev) => set("tiers", ev.target.checked ? [{ from: "", benefit: "" }] : [])} />

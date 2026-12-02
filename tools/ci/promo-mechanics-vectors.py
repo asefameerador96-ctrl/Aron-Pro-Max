@@ -17,6 +17,12 @@ Rounding rule (the same on both sides, D-PROMO-MECH-01 and D-PROMO-SLAB-01): int
                  a price of 0 still gives the free units (a row of value 0).
   A cross-SKU offer needs the `cross_sku` flag: without it a line of another SKU than the reward earns nothing (the rule of every offer made before 1.36.0).
   At most one offer per line: the largest value wins, a tie goes to the lowest offer id.
+  Entire Memo (level `memo`): after the line offers, at most ONE memo-level offer per memo. The qualifying SALE lines (the offer's products, every line when none are listed;
+                 a free line never counts) give the memo quantity (sum of qty_base) and the memo value (sum of gross, before any offer). The offer applies when
+                 qty >= threshold_qty_base (if set) and value >= min_memo_value_mtk (if set); at least one is set, when both are set both must hold.
+                 payable = value - the line OFFER values already applied to those lines (never below 0);
+                 percent  = min(div_half_up(payable x bp, 10000), payable), once;   amount = min(discount_mtk_per_unit, payable) (at memo level this member is the amount off the memo);
+                 a value below 1 gives no row. The row has no line and no SKU (line_index -1, sku_id null), qty_base = the memo quantity. The largest value wins, a tie the lowest offer id.
 
 Usage: promo-mechanics-vectors.py [--write]   (default: --check, exit 1 when the committed file is not what this generates)
 """
@@ -46,7 +52,7 @@ def offer(oid, typ, **kw):
     o = {
         "id": oid, "offer_version_id": oid * 10, "offer_type": typ, "level": "line", "valid_from": "2026-12-01", "valid_to": "2026-12-31",
         "threshold_qty_base": None, "discount_bp": None, "discount_mtk_per_unit": None, "reward_sku_id": None, "reward_qty_base": None,
-        "qualifying": [], "scope": [], "tiers": [], "cross_sku": False,
+        "qualifying": [], "scope": [], "tiers": [], "cross_sku": False, "min_memo_value_mtk": None,
     }
     o.update(kw)
     return o
@@ -77,6 +83,12 @@ OFFERS = {
     "cross_self": offer(7, "free_qty", threshold_qty_base=20, reward_sku_id=1, reward_qty_base=30, cross_sku=True),
     # a percent offer to compete with: the best value wins
     "pct10": offer(8, "pct_discount", discount_bp=1000, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    # Entire Memo offers (level memo): a percent or an amount off the memo once a memo quantity and/or value threshold is met
+    "memo_pct_value": offer(11, "pct_discount", level="memo", discount_bp=500, min_memo_value_mtk=1_000_000),
+    "memo_pct_qty": offer(12, "pct_discount", level="memo", discount_bp=300, threshold_qty_base=100),
+    "memo_amount": offer(13, "amount_per_unit", level="memo", discount_mtk_per_unit=50_000, min_memo_value_mtk=500_000),
+    "memo_both": offer(14, "pct_discount", level="memo", discount_bp=1000, threshold_qty_base=40, min_memo_value_mtk=400_000, qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "memo_amount_big": offer(15, "amount_per_unit", level="memo", discount_mtk_per_unit=10_000_000_000, min_memo_value_mtk=1),
     # the free units would pass the memo line limit: the offer gives nothing
     "cross_huge": offer(9, "free_qty", threshold_qty_base=1, reward_sku_id=2, reward_qty_base=10_000_000, cross_sku=True, qualifying=[{"product_level": "sku", "product_id": 1}]),
 }
@@ -87,9 +99,40 @@ def line_of(sku, q):
     return {"sku_id": sku, "qty_base": q, "unit_price_mtk": price, "price_per_qty": per}
 
 
+def custom(sku, q, price, per=1, free=False):
+    l = {"sku_id": sku, "qty_base": q, "unit_price_mtk": price, "price_per_qty": per}
+    if free:
+        l["free"] = True
+    return l
+
+
+def memo_candidate(o, lines, rows):
+    idx = [i for i, l in enumerate(lines) if not l.get("free") and l["qty_base"] >= 1
+           and (not o["qualifying"] or any(x["product_level"] == "sku" and x["product_id"] == l["sku_id"] for x in o["qualifying"]))]
+    if not idx:
+        return None
+    qty = sum(lines[i]["qty_base"] for i in idx)
+    gross = sum(div_half_up(lines[i]["qty_base"] * lines[i]["unit_price_mtk"], lines[i]["price_per_qty"]) for i in idx)
+    if o["threshold_qty_base"] is not None and qty < o["threshold_qty_base"]:
+        return None
+    if o["min_memo_value_mtk"] is not None and gross < o["min_memo_value_mtk"]:
+        return None
+    taken = sum(r["value_mtk"] for r in rows if r["kind"] == "offer" and r["line_index"] in idx)
+    payable = max(0, gross - taken)
+    if o["offer_type"] == "pct_discount":
+        v = min(div_half_up(payable * o["discount_bp"], 10_000), payable)
+    else:
+        v = min(o["discount_mtk_per_unit"], payable)
+    if v < 1:
+        return None
+    return {"line_index": -1, "offer_id": o["id"], "kind": "offer", "sku_id": None, "qty_base": qty, "value_mtk": v, "unit_price_mtk": 0, "price_per_qty": 1}
+
+
 def candidate(o, line, idx):
     """The row offer `o` gives on `line`, or None."""
     q = line["qty_base"]
+    if line.get("free"):
+        return None
     gross = div_half_up(q * line["unit_price_mtk"], line["price_per_qty"])
     if q < 1:
         return None
@@ -137,6 +180,8 @@ def apply(offer_keys, lines):
     for i, line in enumerate(lines):
         best = None
         for k in offer_keys:
+            if OFFERS[k]["level"] == "memo":
+                continue
             c = candidate(OFFERS[k], line, i)
             if c is None:
                 continue
@@ -144,6 +189,17 @@ def apply(offer_keys, lines):
                 best = c
         if best is not None:
             rows.append(best)
+    best = None
+    for k in offer_keys:
+        if OFFERS[k]["level"] != "memo":
+            continue
+        c = memo_candidate(OFFERS[k], lines, rows)
+        if c is None:
+            continue
+        if best is None or c["value_mtk"] > best["value_mtk"] or (c["value_mtk"] == best["value_mtk"] and c["offer_id"] < best["offer_id"]):
+            best = c
+    if best is not None:
+        rows.append(best)
     return rows
 
 
@@ -177,6 +233,31 @@ def build():
     for key, path in (("cross_tiers", [19, 20, 39, 40, 19, 60]), ("cross_flat", [20, 19, 40, 0, 21])):
         edits.append({"name": f"edit_{key}", "offers": [key], "qty_path": path, "sku_id": 1,
                       "expect": [apply([key], [line_of(1, q)]) for q in path]})
+    memo = []
+    for key, qtys in (("memo_pct_value", [0, 1, 79, 80, 81, 200]), ("memo_pct_qty", [99, 100, 101, 500]), ("memo_amount", [39, 40, 41, 1000]), ("memo_amount_big", [1, 10])):
+        for q in qtys:
+            memo.append(case(f"{key}_q{q}", [key], [line_of(1, q)]))
+    memo.append(case("memo_amount_two_lines", ["memo_amount"], [line_of(1, 30), line_of(2, 40)]))
+    memo.append(case("memo_amount_two_lines_just_short", ["memo_amount"], [line_of(1, 30), line_of(2, 39)]))
+    memo.append(case("memo_pct_value_half_up", ["memo_pct_value"], [custom(1, 80, 12_500), custom(5, 1, 10)]))
+    memo.append(case("memo_pct_value_half_up_below", ["memo_pct_value"], [custom(1, 80, 12_500), custom(5, 1, 9)]))
+    memo.append(case("memo_both_39", ["memo_both"], [line_of(1, 39), line_of(3, 100)]))
+    memo.append(case("memo_both_40", ["memo_both"], [line_of(1, 40), line_of(3, 100)]))
+    memo.append(case("memo_both_qty_not_value", ["memo_both"], [custom(1, 40, 9_999)]))
+    memo.append(case("memo_both_value_not_qty", ["memo_both"], [custom(1, 39, 20_000)]))
+    memo.append(case("memo_free_line_never_counts", ["memo_amount"], [line_of(1, 30), custom(2, 100, 80_000, 20, free=True)]))
+    memo.append(case("memo_amount_capped_at_payable", ["memo_amount_big"], [line_of(1, 3), line_of(2, 5)]))
+    memo.append(case("memo_tie_lowest_offer_id", ["memo_amount", "memo_pct_value"], [line_of(1, 80)]))
+    memo.append(case("memo_larger_value_wins", ["memo_pct_qty", "memo_amount", "memo_pct_value"], [line_of(1, 200)]))
+    memo.append(case("memo_one_per_memo", ["memo_pct_qty", "memo_pct_value"], [line_of(1, 100), line_of(2, 40)]))
+    # a memo offer after the line offers: its benefit is on what the qualifying lines still cost
+    memo.append(case("memo_after_line_offer", ["pct10", "memo_pct_value"], [line_of(1, 100)]))
+    memo.append(case("memo_after_line_offer_two_lines", ["pct10", "cross_flat", "memo_amount"], [line_of(1, 40), line_of(3, 20)]))
+    memo.append(case("memo_threshold_on_gross_not_payable", ["pct10", "memo_pct_value"], [line_of(1, 80)]))
+    memo.append(case("memo_line_offer_alone_without_memo_threshold", ["pct10", "memo_pct_value"], [line_of(1, 30)]))
+    memo_edits = []
+    for key, path in (("memo_pct_value", [79, 80, 79, 200, 0]), ("memo_pct_qty", [99, 100, 20, 150])):
+        memo_edits.append({"name": f"edit_{key}", "offers": [key], "qty_path": path, "sku_id": 1, "expect": [apply([key], [line_of(1, q)]) for q in path]})
     return {
         "version": 1,
         "about": "Generated by tools/ci/promo-mechanics-vectors.py (integer-only Python oracle). Rounding: see the script header. Do not edit by hand.",
@@ -185,6 +266,8 @@ def build():
         "offers": OFFERS,
         "cross_sku_cases": cross,
         "cross_sku_edit_sequences": edits,
+        "memo_cases": memo,
+        "memo_edit_sequences": memo_edits,
     }
 
 

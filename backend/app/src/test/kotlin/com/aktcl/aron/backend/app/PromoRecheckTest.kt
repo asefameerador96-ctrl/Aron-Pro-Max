@@ -125,7 +125,7 @@ class PromoRecheckTest {
         "device":{"device_owner":true,"dev_options_enabled":false,"adb_enabled":false,"auto_time_enabled":true,"mock_app_present":false}}"""
 
     /** A discount row the phone would send: (kind, sku, qty, value, version id). */
-    private class D(val kind: String, val qty: Long, val value: Long, val version: Long?, val sku: Long? = null)
+    private class D(val kind: String, val qty: Long, val value: Long, val version: Long?, val sku: Long? = null, val memoLevel: Boolean = false)
 
     private fun gross(qty: Long) = Money.lineGrossMtk(qty, sku[1], sku[2])
 
@@ -158,7 +158,7 @@ class PromoRecheckTest {
         if (freeQty > 0) recs += envelope("memo_line", uuid(), visit, 2, line(2, "promo_free", freeQty, freePrice ?: reward?.get(1) ?: sku[1], reward?.get(0) ?: sku[0], reward?.get(2) ?: sku[2]), envRoute)
         discounts.forEach { d ->
             recs += envelope("memo_discount", uuid(), visit, 2, buildJsonObject {
-                put("memo_client_uuid", memo); put("kind", d.kind); put("sku_id", d.sku ?: sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
+                put("memo_client_uuid", memo); put("kind", d.kind); if (!d.memoLevel) put("sku_id", d.sku ?: sku[0]); put("qty_base", d.qty); put("value_mtk", d.value)
                 d.version?.let { put("offer_version_id", it) }
             }, envRoute)
         }
@@ -288,6 +288,40 @@ class PromoRecheckTest {
         assertEquals("quarantined arithmetic_mismatch", send(boughtSkuLine).ack(boughtSkuLine[1])); assertEquals(0, stored(boughtSkuLine))
         val noLine = sale(45, listOf(D("free_goods", 4, v, crossVersion, sku = reward[0])), listOf(crossVersion), freeQty = 0, reward = reward)
         assertEquals("quarantined arithmetic_mismatch", send(noLine).ack(noLine[1])); assertEquals(0, stored(noLine))
+    }
+
+    /**
+     * D-PROMO-MECH-01 (Entire Memo, money T1): a memo-level offer is a percent off the memo once the qualifying memo value is met. The memo row has no SKU and no line; the server recomputes
+     * it after the line offers, on what the qualifying lines still cost, and quarantines a claim that does not recompute (below the threshold, a wrong value).
+     */
+    @Test
+    fun anEntireMemoClaimIsRecomputedAndStoredWithNoSkuAndNoLine() {
+        val memoVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            offer(h, "PROMO-ENTIRE", "pct_discount", "discount_bp, rule, ", "500, '{\"min_memo_value_mtk\": ${gross(40)}}'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31", level = "memo")
+        }
+        val d = java.time.LocalDate.parse(day)
+        val row = fresh.db.jdbi.withHandle<PromoOffers.Row, Exception> { h -> PromoOffers.byVersionIds(h, listOf(memoVersion)).rows.single() }
+        assertEquals(com.aktcl.aron.rules.PromoLevel.MEMO, row.offer.level); assertEquals(gross(40), row.offer.memoMinValueMtk)
+        assertEquals(true, fresh.db.jdbi.withHandle<Boolean, Exception> { h -> PromoOffers.activeFor(h, d, d, listOf(routeId)).any { it.offer.offerVersionId == memoVersion } }, "a memo-level offer is served to the phone")
+        val v = Money.divHalfUp(gross(40) * 500, 10_000)
+        val ok = sale(40, listOf(D("offer", 40, v, memoVersion, memoLevel = true)), listOf(memoVersion))
+        val res = send(ok)
+        assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, res.acks.toString())
+        assertEquals(1, count("SELECT count(*) FROM app.memo_discount WHERE memo_client_uuid = '${uuidOf(ok[1])}' AND sku_id IS NULL AND line_no IS NULL AND kind = 'offer' AND value_mtk = $v AND offer_version_id = $memoVersion"))
+        assertEquals(v, count("SELECT offer_discount_mtk FROM app.memo WHERE client_uuid = '${uuidOf(ok[1])}'"))
+        // below the memo value threshold, or a wrong value: quarantined, never stored
+        val below = sale(39, listOf(D("offer", 39, Money.divHalfUp(gross(39) * 500, 10_000), memoVersion, memoLevel = true)), listOf(memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(below).ack(below[1])); assertEquals(0, stored(below))
+        val wrong = sale(40, listOf(D("offer", 40, v + 1, memoVersion, memoLevel = true)), listOf(memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(wrong).ack(wrong[1])); assertEquals(0, stored(wrong))
+        // with a line offer on the same line (the 10 percent one): the memo offer is taken on what still is payable, and both rows are needed
+        val lineV = Money.divHalfUp(gross(40) * 1000, 10_000)
+        val memoAfter = Money.divHalfUp((gross(40) - lineV) * 500, 10_000)
+        val both = sale(40, listOf(D("offer", 40, lineV, pctVersion), D("offer", 40, memoAfter, memoVersion, memoLevel = true)), listOf(pctVersion, memoVersion))
+        val rb = send(both)
+        assertEquals(both.map { "accepted" }, both.map { rb.ack(it) }, rb.acks.toString())
+        val onGross = sale(40, listOf(D("offer", 40, lineV, pctVersion), D("offer", 40, v, memoVersion, memoLevel = true)), listOf(pctVersion, memoVersion))
+        assertEquals("quarantined arithmetic_mismatch", send(onGross).ack(onGross[1]), "the memo offer is not taken on the gross the line offer already reduced")
     }
 
     @Test

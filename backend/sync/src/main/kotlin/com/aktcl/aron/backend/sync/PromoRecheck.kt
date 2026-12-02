@@ -142,7 +142,7 @@ object PromoRecheck {
         val dayEnd = day.plusDays(1).atStartOfDay(DHAKA).toInstant()
         for (r in loaded.rows) {
             val v = r.offer.offerVersionId
-            if (r.level != "line") return "promo_version_invalid: offer version $v is not a line-level offer"
+            if (r.level != "line" && r.level != "memo") return "promo_version_invalid: offer version $v is not a line-level or memo-level offer"
             if (!r.current) return "promo_version_invalid: offer version $v was superseded before its offer was activated"
             val (activatedAt, endedAt) = activity[r.offer.offerId] ?: (null to null)
             if (activatedAt == null) return "promo_version_invalid: offer version $v was never activated"
@@ -191,7 +191,8 @@ object PromoRecheck {
         val promoLines = lines.map { l -> PromoLine(l.sku, l.qty, l.gross, l.price, l.per, refs[l.sku] ?: setOf(ProductRef("sku", l.sku)), free = l.kind != "sale") }
         val res = Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices)
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
-        val computed = res.applied.map { row(it.offerVersionId, it.skuId, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()
+        // a memo-level row (Entire Memo) has no SKU: its stored `sku_id` is null
+        val computed = res.applied.map { row(it.offerVersionId, it.skuId.takeIf { s -> s > 0L }, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()
         val stated = discounts.map { row(it.versionId, it.sku, it.kind, it.qty, it.value) }.sorted()
         if (computed != stated) return "promotion rows stated $stated, recomputed $computed"
         if (claimed.toSortedSet() != res.offerVersionIds.toSortedSet()) return "offer_version_ids stated ${claimed.sorted()}, recomputed ${res.offerVersionIds}"

@@ -762,4 +762,56 @@ class AdminOffersTest {
         assertTrue(refusal { insert("pct_discount", """{"cross_sku":true}""") }.contains("offer_version_cross_sku_shape"), "cross_sku on a percent version")
         assertTrue(refusal { insert("free_qty", """{"cross_sku":"yes"}""") }.contains("offer_version_cross_sku_shape"), "cross_sku that is not a boolean")
     }
+
+    private fun memoBody(type: String = "pct_discount", discount: String = """"discount_bp":500,"min_memo_value_mtk":1000000""", qualifying: String = "[]") =
+        createBody(type = type, discount = discount, qualifying = qualifying).replace(""""level":"line"""", """"level":"memo"""")
+
+    /**
+     * D-PROMO-MECH-01 (contract 1.36.0, Entire Memo): a memo-level offer is a percent or an amount off the memo once a memo quantity and/or value threshold is met. The value threshold
+     * `min_memo_value_mtk` is stored in `rule`, returned in every read, and judged by the server at save and publish.
+     */
+    @Test
+    fun anEntireMemoOfferIsStoredReturnedEditedAndActivated() = app {
+        val r = create(adminW, memoBody()); r.expect(HttpStatusCode.Created)
+        val o = r.obj(); val id = o.getValue("id").jsonPrimitive.content.toLong()
+        assertEquals("memo", o.getValue("level").jsonPrimitive.content)
+        assertEquals(1_000_000L, o.getValue("min_memo_value_mtk").jsonPrimitive.content.toLong())
+        assertEquals("""{"min_memo_value_mtk": 1000000}""", scalar("SELECT rule::text FROM app.offer_version WHERE offer_id = $id"))
+        call(HttpMethod.Get, "/v1/admin/offers/$id/versions", super1).also { assertEquals(1_000_000L, it.obj().getValue("items").jsonArray.first().jsonObject.getValue("min_memo_value_mtk").jsonPrimitive.content.toLong()) }
+        // a quantity threshold alone, an amount off the memo, and both thresholds together are accepted
+        create(adminW, memoBody(discount = """"discount_bp":300,"threshold_qty_base":100""")).expect(HttpStatusCode.Created)
+        create(adminW, memoBody(type = "amount_per_unit", discount = """"discount_mtk_per_unit":50000,"min_memo_value_mtk":500000""")).expect(HttpStatusCode.Created)
+        create(adminW, memoBody(discount = """"discount_bp":1000,"threshold_qty_base":40,"min_memo_value_mtk":400000""", qualifying = "[${q("sku", fx["s1"]!!)}]")).also { it.expect(HttpStatusCode.Created) }
+        // refused: no threshold at all, free goods, tiers, a line-level offer with a memo value, a value out of range
+        create(adminW, memoBody(discount = """"discount_bp":500""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.threshold_qty_base")
+        create(adminW, memoBody(type = "free_qty", discount = """"reward_sku_id":${fx["s1"]},"reward_qty_base":10,"threshold_qty_base":100,"min_memo_value_mtk":1000""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.offer_type")
+        create(adminW, memoBody(discount = """"tiers":[{"from_qty_base":20,"to_qty_base":null,"discount_bp":100}],"min_memo_value_mtk":1000""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.tiers")
+        create(adminW, createBody(discount = """"discount_bp":500,"min_memo_value_mtk":1000""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.min_memo_value_mtk")
+        create(adminW, memoBody(discount = """"discount_bp":500,"min_memo_value_mtk":0""")).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.min_memo_value_mtk")
+        // an edit keeps the member, can change it, and removing it from a value-only offer leaves no threshold (refused)
+        val etag = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","title_en":"Renamed memo offer","change_reason":"$why"}""", etag).also {
+            it.expect(HttpStatusCode.OK); assertEquals(1_000_000L, it.obj().getValue("min_memo_value_mtk").jsonPrimitive.content.toLong())
+        }
+        val etag2 = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","min_memo_value_mtk":null,"change_reason":"$why"}""", etag2).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.threshold_qty_base")
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","level":"line","change_reason":"$why"}""", etag2).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.min_memo_value_mtk")
+        call(HttpMethod.Post, "/v1/admin/offers/$id/status", super2, """{"request_uuid":"${uuid()}","to_status":"active","reason":"$why"}""").expect(HttpStatusCode.OK)
+    }
+
+    /** D-PROMO-MECH-01: the database keeps the `min_memo_value_mtk` member coherent even for a row written around the API (V0224). */
+    @Test
+    fun theDatabaseRefusesAMemoValueOnALineOfferOrNotANumber() {
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('MEMO-DB', 'TEST', 'draft')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'MEMO-DB'").toLong()
+        fun insert(level: String, rule: String) = sql(
+            "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, stacking, discount_bp, rule) " +
+                "VALUES ($oid, ${seq.incrementAndGet()}, 'pct_discount', '$level', 't', DATE '$from', DATE '$to', 'exclusive', 500, '$rule'::jsonb)",
+        )
+        fun refusal(block: () -> Unit): String = runCatching(block).exceptionOrNull()?.let { e -> generateSequence(e) { it.cause }.joinToString(" | ") { it.message.orEmpty() } } ?: "accepted"
+        insert("memo", """{"min_memo_value_mtk":1000000}""")   // accepted
+        insert("line", "{}")                                   // the plain rule is unchanged
+        assertTrue(refusal { insert("line", """{"min_memo_value_mtk":1000000}""") }.contains("offer_version_memo_min_shape"), "a memo value on a line-level version")
+        assertTrue(refusal { insert("memo", """{"min_memo_value_mtk":"1000"}""") }.contains("offer_version_memo_min_shape"), "a memo value that is not a number")
+    }
 }

@@ -43,6 +43,7 @@ class PromoMechanicsVectorsServerTest {
     private fun rule(o: JsonObject) = buildJsonObject {
         if (o.getValue("tiers").jsonArray.isNotEmpty()) put("tiers", o.getValue("tiers"))
         if (o.getValue("cross_sku").jsonPrimitive.content == "true") put("cross_sku", JsonPrimitive(true))
+        long(o["min_memo_value_mtk"])?.let { put("min_memo_value_mtk", JsonPrimitive(it)) }
     }.toString()
 
     private fun offerOf(o: JsonObject): PromoOffer = PromoOffers.promoOffer(
@@ -50,11 +51,12 @@ class PromoMechanicsVectorsServerTest {
         java.time.LocalDate.parse(o.getValue("valid_to").jsonPrimitive.content), long(o["threshold_qty_base"]), long(o["discount_bp"])?.toInt(), long(o["discount_mtk_per_unit"]),
         long(o["reward_sku_id"]), long(o["reward_qty_base"]),
         o.getValue("qualifying").jsonArray.map { ProductRef(it.jsonObject.getValue("product_level").jsonPrimitive.content, long(it.jsonObject["product_id"])!!) }.toSet(), emptySet(), rule(o),
+        o.getValue("level").jsonPrimitive.content,
     )!!
 
     private fun lineOf(l: JsonObject): PromoLine {
         val q = long(l["qty_base"])!!; val unit = long(l["unit_price_mtk"])!!; val per = long(l["price_per_qty"])!!
-        return PromoLine(long(l["sku_id"])!!, q, Money.lineGrossMtk(q, unit, per), unit, per)
+        return PromoLine(long(l["sku_id"])!!, q, Money.lineGrossMtk(q, unit, per), unit, per, free = (l["free"] as? JsonPrimitive)?.content == "true")
     }
 
     private fun rows(applied: List<PromoApplied>): List<List<Long>> =
@@ -62,7 +64,7 @@ class PromoMechanicsVectorsServerTest {
 
     private fun expected(a: JsonArray): List<List<Long>> = a.map { r ->
         val o = r.jsonObject
-        listOf(long(o["line_index"])!!, long(o["offer_id"])!!, if (o.getValue("kind").jsonPrimitive.content == "offer") 0L else 1L, long(o["sku_id"])!!, long(o["qty_base"])!!, long(o["value_mtk"])!!,
+        listOf(long(o["line_index"])!!, long(o["offer_id"])!!, if (o.getValue("kind").jsonPrimitive.content == "offer") 0L else 1L, long(o["sku_id"]) ?: 0L, long(o["qty_base"])!!, long(o["value_mtk"])!!,
             long(o["unit_price_mtk"])!!, long(o["price_per_qty"])!!)
     }
 
@@ -76,6 +78,40 @@ class PromoMechanicsVectorsServerTest {
         val cases = root.getValue("cross_sku_cases").jsonArray
         assertTrue(cases.size >= 40)
         cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+    }
+
+    @Test
+    fun everyMemoCaseGivesTheOraclesRows() {
+        val cases = root.getValue("memo_cases").jsonArray
+        assertTrue(cases.size >= 30)
+        cases.forEach { c -> val o = c.jsonObject; price(o.getValue("name").jsonPrimitive.content, o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, o.getValue("lines").jsonArray, o.getValue("expect").jsonArray) }
+    }
+
+    @Test
+    fun aMemoQuantityEditFollowsTheNewQuantity() {
+        root.getValue("memo_edit_sequences").jsonArray.forEach { e ->
+            val o = e.jsonObject; val name = o.getValue("name").jsonPrimitive.content
+            val sku = long(o["sku_id"])!!
+            o.getValue("qty_path").jsonArray.forEachIndexed { i, q ->
+                val line = JsonObject(mapOf("sku_id" to JsonPrimitive(sku), "qty_base" to JsonPrimitive(q.jsonPrimitive.content.toLong()),
+                    "unit_price_mtk" to JsonPrimitive(prices.getValue(sku).unitPriceMtk), "price_per_qty" to JsonPrimitive(prices.getValue(sku).pricePerQty)))
+                price("$name[$i]", o.getValue("offers").jsonArray.map { it.jsonPrimitive.content }, JsonArray(listOf(line)), o.getValue("expect").jsonArray[i].jsonArray)
+            }
+        }
+    }
+
+    /** A memo-level offer is read from the table members and the rule; one with no threshold is refused by the shared rules (never served or recomputed on a guess). */
+    @Test
+    fun aMemoOfferReadsItsValueThresholdFromTheRuleAndNeedsAThreshold() {
+        val memo = offers.getValue("memo_pct_value").jsonObject
+        val o = offerOf(memo)
+        assertEquals(com.aktcl.aron.rules.PromoLevel.MEMO, o.level); assertEquals(1_000_000L, o.memoMinValueMtk)
+        assertEquals(1_000_000L, PromoOffers.memoMinFromRule("""{"min_memo_value_mtk": 1000000}""")); assertEquals(null, PromoOffers.memoMinFromRule("{}"))
+        val served = PromoOffers.json(PromoOffers.Row(o, "C", "G", "active", "memo", "t", null, "exclusive", 1, 1))
+        assertEquals("memo", served.getValue("level").jsonPrimitive.content); assertEquals(JsonPrimitive(1_000_000L), served.getValue("min_memo_value_mtk"))
+        kotlin.test.assertFailsWith<IllegalArgumentException>("a memo-level offer with no threshold must not build") {
+            PromoOffers.promoOffer(1, 10, "pct_discount", java.time.LocalDate.parse("2026-12-01"), java.time.LocalDate.parse("2026-12-31"), null, 500, null, null, null, emptySet(), emptySet(), "{}", "memo")
+        }
     }
 
     @Test

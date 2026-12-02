@@ -20,6 +20,9 @@ import kotlinx.datetime.LocalDate
  */
 enum class PromoType(val wire: String) { PCT_DISCOUNT("pct_discount"), AMOUNT_PER_UNIT("amount_per_unit"), FREE_QTY("free_qty") }
 
+/** Where an offer applies: to ONE sale line (`line`), or to the whole memo once a memo threshold is met (`memo`, "Entire Memo", D-PROMO-MECH-01). */
+enum class PromoLevel(val wire: String) { LINE("line"), MEMO("memo") }
+
 /** A product node a line belongs to or an offer qualifies on: [level] is `category`, `brand`, `variant` or `sku`. */
 data class ProductRef(val level: String, val id: Long)
 
@@ -71,11 +74,22 @@ data class PromoOffer(
      * the same-SKU rule: a line of another SKU than the reward earns nothing.
      */
     val crossSku: Boolean = false,
+    /** `line` (the default) or `memo` (D-PROMO-MECH-01). */
+    val level: PromoLevel = PromoLevel.LINE,
+    /** Memo level only: the memo's qualifying gross (before any offer) must reach this many milli-taka. [thresholdQtyBase] is then the qualifying memo QUANTITY; at least one of the two is set, and when both are, both must hold. */
+    val memoMinValueMtk: Long? = null,
 ) {
     init {
         require(validTo >= validFrom) { "validTo must be >= validFrom" }
         require(thresholdQtyBase == null || thresholdQtyBase >= 1) { "thresholdQtyBase must be >= 1" }
         require(!crossSku || (type == PromoType.FREE_QTY && rewardSkuId != null)) { "crossSku needs a free_qty offer with a reward SKU" }
+        require(memoMinValueMtk == null || memoMinValueMtk >= 1) { "memoMinValueMtk must be >= 1" }
+        require(level == PromoLevel.MEMO || memoMinValueMtk == null) { "memoMinValueMtk is for a memo-level offer" }
+        if (level == PromoLevel.MEMO) {
+            require(type != PromoType.FREE_QTY) { "a memo-level offer is a percent or amount benefit" }
+            require(slabs.isEmpty()) { "a memo-level offer has no quantity tiers" }
+            require(thresholdQtyBase != null || memoMinValueMtk != null) { "a memo-level offer needs a quantity or a value threshold" }
+        }
         require(slabs.zipWithNext().all { (a, b) -> a.fromQtyBase < b.fromQtyBase && (a.toQtyBase == null || a.toQtyBase < b.fromQtyBase) }) { "slab steps must ascend strictly and not overlap" }
         when (type) {
             PromoType.PCT_DISCOUNT -> {
@@ -145,7 +159,10 @@ data class PromoApplied(
     val unitPriceMtk: Long = 0L,
     val pricePerQty: Long = 1L,
 ) {
-    fun toDiscountLine(): DiscountLine = DiscountLine(skuId, qtyBase, valueMtk, kind)
+    /** A memo-level row (Entire Memo) belongs to no line and no SKU: [lineIndex] is -1 and [skuId] 0 (the stored row carries no `sku_id` and no `line_no`). */
+    val memoLevel: Boolean get() = lineIndex < 0
+
+    fun toDiscountLine(): DiscountLine = DiscountLine(skuId.takeIf { it > 0L }, qtyBase, valueMtk, kind)
 
     // The valuation price is derived (valueMtk = qtyBase x price), so two rows are equal when the row itself is: the stored fields, as before 1.36.0.
     override fun equals(other: Any?): Boolean = other is PromoApplied && lineIndex == other.lineIndex && offerId == other.offerId && offerVersionId == other.offerVersionId &&
@@ -185,7 +202,8 @@ object Promotions {
         lines: List<PromoLine>, offers: List<PromoOffer>, businessDate: LocalDate, outletNodes: Set<ScopeRef>,
         rewardPrices: Map<Long, PromoPrice> = emptyMap(),
     ): PromoResult {
-        val live = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
+        val liveAll = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
+        val live = liveAll.filter { it.level == PromoLevel.LINE }
         val out = ArrayList<PromoApplied>()
         lines.forEachIndexed { i, line ->
             if (line.free) return@forEachIndexed
@@ -199,7 +217,42 @@ object Promotions {
             }
             best?.let { out += it }
         }
+        // Entire Memo (D-PROMO-MECH-01): at most ONE memo-level offer per memo, after the line offers, on what the qualifying lines still cost
+        memoRow(lines, out, liveAll.filter { it.level == PromoLevel.MEMO })?.let { out += it }
         return PromoResult(out)
+    }
+
+    /**
+     * The best memo-level row, or null. Of each offer: the qualifying SALE lines (a free line never counts; the offer's products, every line when none are listed) give the memo quantity and
+     * the memo value (their gross, before any offer); the offer applies once `thresholdQtyBase` (quantity) and `memoMinValueMtk` (value) are met, whichever are set. The benefit is taken on
+     * the PAYABLE amount of those lines, their gross less the line offers already applied to them (a percent once, half up; an amount is capped at the payable), so the memo is never discounted
+     * below zero. The largest value wins, a tie goes to the lowest offer id, then version id. An arithmetic overflow gives that offer nothing.
+     */
+    private fun memoRow(lines: List<PromoLine>, applied: List<PromoApplied>, offers: List<PromoOffer>): PromoApplied? {
+        var best: PromoApplied? = null
+        for (o in offers) {
+            val c = runCatching { memoCandidate(lines, applied, o) }.getOrNull() ?: continue
+            val b = best
+            if (b == null || c.valueMtk > b.valueMtk || (c.valueMtk == b.valueMtk && (c.offerId < b.offerId || (c.offerId == b.offerId && c.offerVersionId < b.offerVersionId)))) best = c
+        }
+        return best
+    }
+
+    private fun memoCandidate(lines: List<PromoLine>, applied: List<PromoApplied>, o: PromoOffer): PromoApplied? {
+        val idx = lines.indices.filter { i -> val l = lines[i]; !l.free && l.qtyBase >= 1 && (o.qualifying.isEmpty() || o.qualifying.any { it in l.productRefs }) }
+        if (idx.isEmpty()) return null
+        var qty = 0L; var gross = 0L
+        for (i in idx) { qty = checkedAdd(qty, lines[i].qtyBase); gross = checkedAdd(gross, lines[i].grossMtk) }
+        if (o.thresholdQtyBase != null && qty < o.thresholdQtyBase) return null
+        if (o.memoMinValueMtk != null && gross < o.memoMinValueMtk) return null
+        val taken = applied.filter { it.kind == DiscountKind.OFFER && it.lineIndex in idx }.fold(0L) { a, p -> checkedAdd(a, p.valueMtk) }
+        val payable = maxOf(0L, gross - taken)
+        val value = when (o.type) {
+            PromoType.PCT_DISCOUNT -> minOf(pctOf(payable, o.discountBp ?: return null), payable)
+            PromoType.AMOUNT_PER_UNIT -> minOf(o.discountMtkPerUnit ?: return null, payable)
+            PromoType.FREE_QTY -> return null
+        }
+        return if (value < 1L) null else PromoApplied(-1, o.offerId, o.offerVersionId, DiscountKind.OFFER, 0L, qty, value, qty)
     }
 
     /** The ONE tier of [o] that a line of [qtyBase] falls in (null = below the first tier, in a gap of a legacy list, or past a closed last tier). Validated tiers never overlap, so at most one matches; of legacy steps the highest reached wins. */

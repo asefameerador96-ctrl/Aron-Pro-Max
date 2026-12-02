@@ -203,6 +203,8 @@ object SaleReviewCalculator {
         val promoApplied = if (orig != null && sameLines) {
             val used = HashSet<Int>()
             orig.rows.mapIndexedNotNull { n, r ->
+                // a memo-level row (Entire Memo) is kept as it was: it belongs to no line and names no SKU
+                if (r.skuId == 0L) return@mapIndexedNotNull PromoApplied(-1, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, 0L, r.qtyBase, r.valueMtk, r.qtyBase)
                 // a cross-SKU free-goods row names the REWARD SKU: its bought line is the one at its stored line number, when no bought line is of the row's own SKU
                 val byNo = orig.rowLineNos.getOrNull(n)?.minus(1)?.takeIf { it in rawLines.indices && it !in used && rawLines.none { l -> l.sku.skuId == r.skuId } }
                 val i = byNo ?: rawLines.indices.firstOrNull { it !in used && rawLines[it].sku.skuId == r.skuId } ?: return@mapIndexedNotNull null
@@ -280,7 +282,7 @@ object SaleReviewCalculator {
         }
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
         // the tier of each applied row: the shared rule on the line's own quantity (an edit that kept its offers shows the tier the unchanged quantity falls in)
-        val promoTiers = promoApplied.map { p -> promo?.offers?.firstOrNull { it.offerVersionId == p.offerVersionId }?.let { Promotions.tierFor(it, rawLines[p.lineIndex].qtyBase) } }
+        val promoTiers = promoApplied.map { p -> if (p.memoLevel) null else promo?.offers?.firstOrNull { it.offerVersionId == p.offerVersionId }?.let { Promotions.tierFor(it, rawLines[p.lineIndex].qtyBase) } }
         return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied, promoTiers)
     }
 }
