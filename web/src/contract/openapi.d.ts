@@ -6103,7 +6103,7 @@ export interface components {
         /** @description Contract 1.37.0 (D-GEOCALL-03): connection facts the phone knew when a call closed. Android-cheap only: no speed test, no new permission, no continuous sensor. */
         CallConnection: {
             /**
-             * @description The transport of the active network
+             * @description The transport of the active network, or none.
              * @enum {string}
              */
             net_type: "wifi" | "cellular" | "ethernet" | "other" | "none";

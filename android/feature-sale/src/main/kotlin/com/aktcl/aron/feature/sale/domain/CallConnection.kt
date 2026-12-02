@@ -1,5 +1,6 @@
 package com.aktcl.aron.feature.sale.domain
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -62,6 +63,8 @@ class AndroidCallConnectionProbe(
     private val print: PrintDao,
     private val printerLinked: () -> Boolean?,
 ) : CallConnectionProbe {
+    // ACCESS_NETWORK_STATE is a normal permission the SR, AMO and TSO manifests already hold (nothing new is asked); a SecurityException would be caught below
+    @SuppressLint("MissingPermission")
     override suspend fun connectionJson(visitUuid: String): String? = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val net = cm?.activeNetwork

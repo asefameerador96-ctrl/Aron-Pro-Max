@@ -177,7 +177,7 @@ Source: contract/openapi.yaml, version 1.37.0.
 - `schemas/DayExceptionPayload.yaml` (593 B)
 - `schemas/StockMovementPayload.yaml` (1047 B)
 - `schemas/VisitPayload.yaml` (1356 B)
-- `schemas/CallConnection.yaml` (1381 B)
+- `schemas/CallConnection.yaml` (1370 B)
 - `schemas/VisitClosePayload.yaml` (2766 B)
 - `schemas/VisitSkipPayload.yaml` (310 B)
 - `schemas/MemoPayload.yaml` (2986 B)

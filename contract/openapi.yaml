@@ -9326,11 +9326,11 @@ components:
       required: [net_type, online]
       additionalProperties: false
       properties:
-        net_type: { type: string, enum: [wifi, cellular, ethernet, other, none], description: The transport of the active network, or none. }
-        online: { type: boolean, description: The active network has a validated internet connection. }
+        net_type: { type: string, enum: [wifi, cellular, ethernet, other, none], description: 'The transport of the active network, or none.' }
+        online: { type: boolean, description: 'The active network has a validated internet connection.' }
         signal_dbm: { type: [integer, 'null'], minimum: -200, maximum: 0, description: 'Signal strength of the active network in dBm when the platform reports one; null otherwise.' }
-        printer_connected: { type: [boolean, 'null'], description: A printer was linked at the close of the call; null when the app does not know. }
-        print_lat: { type: [number, 'null'], minimum: -90, maximum: 90, description: Position of the fix the call already held; kept only when a memo of the call was printed (no extra location sample). }
+        printer_connected: { type: [boolean, 'null'], description: 'A printer was linked at the close of the call; null when the app does not know.' }
+        print_lat: { type: [number, 'null'], minimum: -90, maximum: 90, description: 'Position of the fix the call already held; kept only when a memo of the call was printed (no extra location sample).' }
         print_lng: { type: [number, 'null'], minimum: -180, maximum: 180 }
         print_accuracy_m: { type: [number, 'null'], minimum: 0 }
     VisitClosePayload:

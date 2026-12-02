@@ -15,8 +15,7 @@ CallConnection:
       - ethernet
       - other
       - none
-      description: The transport of the active network
-      or none.: null
+      description: The transport of the active network, or none.
     online:
       type: boolean
       description: The active network has a validated internet connection.

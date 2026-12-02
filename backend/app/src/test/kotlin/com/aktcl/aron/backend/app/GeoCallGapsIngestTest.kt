@@ -102,14 +102,14 @@ class GeoCallGapsIngestTest {
             .bind("basis", if (withPin) "master" else "none").bind("conf", withPin).bind("t", template).mapTo(Long::class.java).one()
     }
 
-    private fun commitCfg(key: String, scopeType: String, scopeId: Long, valueJson: String) {
+    private fun commitCfg(key: String, scopeType: String, scopeId: Long, valueJson: String, fromSql: String = "TIMESTAMPTZ '2027-01-01 00:00:00+00'") {
         fresh.db.jdbi.useHandle<Exception> { h ->
             h.execute(
                 "INSERT INTO app.cfg_version (config_version, kind, committed_by, summary) SELECT max(config_version) + 1, 'change', (SELECT id FROM app.app_user WHERE username = 'aron.system'), 'geo call gaps' FROM app.cfg_version",
             )
             h.execute(
                 "INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, effective_to, config_version, reason) " +
-                    "SELECT '$key', '$scopeType', $scopeId, '$valueJson'::jsonb, TIMESTAMPTZ '2027-01-01 00:00:00+00', NULL, max(config_version), 'geo call gaps' FROM app.cfg_version",
+                    "SELECT '$key', '$scopeType', $scopeId, '$valueJson'::jsonb, $fromSql, NULL, max(config_version), 'geo call gaps' FROM app.cfg_version",
             )
         }
     }
@@ -228,7 +228,7 @@ class GeoCallGapsIngestTest {
         assertEquals("provisional", str("SELECT location_basis FROM app.outlet WHERE id = $o"))
         assertEquals(pinLat.toString(), str("SELECT provisional_lat FROM app.outlet WHERE id = $o"))
         assertNull(str("SELECT lat FROM app.outlet WHERE id = $o"), "an approved point is never written by the capture")
-        assertEquals("false", str("SELECT location_confirmed FROM app.outlet WHERE id = $o"))
+        assertEquals("f", str("SELECT location_confirmed FROM app.outlet WHERE id = $o"))
         assertEquals(listOf("flag_provisional_base"), flagsOf(uuidOf(r)), "the portal queue shows it")
         assertEquals("pending", str("SELECT status FROM app.outlet_change_request WHERE client_uuid = CAST('${uuidOf(r)}' AS uuid)"), "still awaiting AMO verification")
         assertEquals("provisional", str("SELECT basis FROM app.outlet_location_history WHERE outlet_id = $o"))
@@ -268,11 +268,12 @@ class GeoCallGapsIngestTest {
         blocked("VAGUE") { locationRequest(it, accuracy = 250.0) }
         blocked("OLD") { locationRequest(it, signals = null) }
         // the setting OFF (the pilot default is ON): the same good capture changes nothing
-        commitCfg("cfg.geo.provisional_base_on_first_capture", "global", 0, "false")
+        // the handler reads the setting as of the database clock (HandleConfig), so the row starts in the real past; it is closed, never deleted, afterwards
+        commitCfg("cfg.geo.provisional_base_on_first_capture", "global", 0, "false", "now() - interval '1 hour'")
         try {
             blocked("OFF") { locationRequest(it) }
         } finally {
-            fresh.db.jdbi.useHandle<Exception> { h -> h.execute("DELETE FROM app.cfg_value WHERE key = 'cfg.geo.provisional_base_on_first_capture'") }
+            fresh.db.jdbi.useHandle<Exception> { h -> h.execute("UPDATE app.cfg_value SET effective_to = now() WHERE key = 'cfg.geo.provisional_base_on_first_capture' AND effective_to IS NULL") }
         }
     }
 
