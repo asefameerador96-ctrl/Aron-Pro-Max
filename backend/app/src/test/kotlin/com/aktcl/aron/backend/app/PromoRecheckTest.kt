@@ -263,7 +263,7 @@ class PromoRecheckTest {
             ).map { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getLong(3)) }.one()
         }
         val crossVersion = fresh.db.jdbi.withHandle<Long, Exception> { h ->
-            offer(h, "PROMO-CROSS", "free_qty", "threshold_qty_base, reward_sku_id, reward_qty_base, rule, ", "20, ${reward[0]}, 2, '{\"cross_sku\": true}'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31")
+            offer(h, "PROMO-CROSS-SKU", "free_qty", "threshold_qty_base, reward_sku_id, reward_qty_base, rule, ", "20, ${reward[0]}, 2, '{\"cross_sku\": true}'::jsonb, ", "active", null, null, "2026-12-01", "2027-12-31")
         }
         val d = java.time.LocalDate.parse(day)
         // what the server serves and recomputes from: the version reads as a cross-SKU offer, and the reward's list price comes from the price list
