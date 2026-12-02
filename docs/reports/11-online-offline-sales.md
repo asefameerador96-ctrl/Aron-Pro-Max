@@ -78,6 +78,8 @@ The source document carries the company offline shares and where offline selling
 - Missing: the STD split (cigarette sticks online and offline); the call split over **all** completed calls including zero-sale calls (ours counts memos only); the territory sheets; the SR columns; fractions shown as in the workbook.
 - Behaviour to check against the rule above: the source says a sync after Bikroy Joma must be rejected. Our design never drops a record (late records are kept and flagged or quarantined). The owner should confirm which applies.
 
+**Update 2026-12-02 (lane reports-sales, D-REPORTS-SALES-01, D-REPORTS-SALES-03).** Built as `online-offline-sales` (cigarette sticks) and `online-offline-calls` (all completed SR calls), per route or territory, with counts and fractions. Web Entry sticks have no device flag and are not in them. The older `online-offline` (memo counts and sync delays) is kept. Open: whether a sync after Bikroy Joma is rejected (the spec) or kept and flagged (our design).
+
 ## Open questions
 
 - None open in the source.

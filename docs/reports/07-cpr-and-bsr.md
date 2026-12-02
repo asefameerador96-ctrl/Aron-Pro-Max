@@ -66,6 +66,8 @@ Header: 10 leading columns, then 42 product blocks of two columns. The sub-heade
 - Missing: product levels other than brand (SKU, variant, segment, category); the wide one-row-per-route layout; the "manual route" attribute and its exclusion; Web Entry calls and memos in the counts (not verified).
 - Not verified: that our target outlets are counted day by day from the outlet history in the same way.
 
+**Update 2026-12-02 (lane reports-sales, D-REPORTS-SALES-01, D-REPORTS-SALES-02).** Built as the new key `cpr-bsr-by-route`: BSR = memos containing the product / Target Outlets, CPR = successful calls / Target Outlets, summed then divided at higher levels, normal planned SR route-days only (manual, dummy and AMO routes left out), any product level. The older `route-bsr-cpr` and `sales-summary` keep `bsr_pct` = memos with the brand / the route's active memos (the spec's call/memo ratio); that figure was NOT changed. Still missing: Web Entry successful calls (the aggregate counts app calls only).
+
 ## Open questions
 
 - None open in the source.
