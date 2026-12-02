@@ -92,7 +92,7 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         val t = run(10, Role.ANALYST, "tso-top-sheet").result()
         assertEquals(3, t.rows().size)
         val r1 = t.rows().by("route_code", "R1")
-        assertEquals(66.67, r1.num("strike_rate_pct")); assertEquals(33.33, r1.num("geo_valid_pct")); assertEquals(34_000, r1.num("net_mtk").toLong()); assertEquals(100.0, t.rows().by("route_code", "R2").num("geo_valid_pct"))
+        assertEquals(66.67, r1.num("strike_rate_pct")); assertEquals(50.0, r1.num("geo_valid_pct"), "geo = completed calls in the fence / completed calls (D-OWNER-FOLLOW-APSIS-01 row 70): R1 has 2 completed calls, 1 inside"); assertEquals(34_000, r1.num("net_mtk").toLong()); assertEquals(100.0, t.rows().by("route_code", "R2").num("geo_valid_pct"))
         assertEquals(setOf("R3"), run(14, Role.TSO, "tso-top-sheet").result().rows().map { it.str("route_code")!! }.toSet())
     }
 

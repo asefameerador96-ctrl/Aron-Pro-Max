@@ -66,7 +66,7 @@ function FfGeoInner({ search, date, mapsEnabled, onRetry }: { search: string; da
     (p: FfPin, d: FfPopup | null) => infoNode(
       [
         { label: t("nat.pop.sr"), value: d?.sr_name ?? "—" },
-        { label: t("nat.pop.contact"), value: d?.contact ?? "—" },
+        { label: t("nat.pop.contact"), value: d?.contact ?? (d ? t("nat.pop.contact_hidden") : "—") },
         { label: t("nat.pop.territory"), value: d ? `${d.territory} (${d.territory_code})` : "—" },
         { label: t("nat.pop.zone"), value: d?.zone ?? "—" },
         { label: t("nat.pop.route"), value: d?.route ?? String(p.route_id) },

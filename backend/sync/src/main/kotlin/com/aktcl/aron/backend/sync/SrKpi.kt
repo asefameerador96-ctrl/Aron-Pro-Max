@@ -25,7 +25,7 @@ import java.time.YearMonth
  *   of a BLM category, and in `achievement_mtd`);
  * - totals are SUMS of the brand rows (tested with the screenshot's rows 119 and 146, memo achievement 90 and 68: 75.63% and 46.58%; the screenshot's full
  *   totals 1,102 and 397 are NOT reproduced by a test, the claim of D-TKPI-06 is withdrawn in D-TKPI-10); the volume totals count the cigarette brands only, the
- *   match and lighter volume is the `categories` list (BLM rows), each brand and category also by pack size (`by_pack`, base units);
+ *   bidi, lighter and match volume is the `categories` list (BLM rows), each brand and category also by pack size (`by_pack`, base units);
  * - percentages are integer basis points, rounded once, null when the target is 0 (the screenshot's dash);
  * - `achieved_mtk`, `achievement_bp` and each brand's `kpi_today_mtk` are null: the owner has not defined them (question Q-F), so nothing is invented.
  * Never accepts a client id; only the routes the bundle was built for are read.
@@ -78,16 +78,16 @@ object SrKpi {
             }
             memosOf.forEach { (brandId, set) -> brand(route, brandId).memoAchieved = set.size.toLong() }
         }
-        // BLM rows: volume by category for match and lighter (screen 60); the target is the route's SKU targets of the category.
+        // BLM rows: volume by category for bidi, lighter and match (screen 60; vendor BLM = Bidi, Lighter, Match, D-OWNER-FOLLOW-APSIS-01 row 60); the target is the route's SKU targets of the category.
         val categories = HashMap<Long, MutableMap<String, LongArray>>()
         fun cat(route: Long, code: String) = categories.getOrPut(route) { LinkedHashMap() }.getOrPut(code) { LongArray(2) }
         h.createQuery(
-            "SELECT t.route_id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('match','lighter') GROUP BY 1, 2",
+            "SELECT t.route_id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('bidi','match','lighter') GROUP BY 1, 2",
         ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getLong(3)) }.list().forEach { cat(it.first, it.second)[0] = it.third }
         for ((route, f) in figures) for (l in f.lines) {
             val c = dim.skus[l.skuId]?.category ?: continue
             if (l.saleQty == 0L) continue   // a free-only line is not a sale: it must not create a category row (and so a `kpi` member) of its own
-            if (c == "match" || c == "lighter") cat(route, c)[1] += l.saleQty
+            if (c == "match" || c == "lighter" || c == "bidi") cat(route, c)[1] += l.saleQty
         }
 
         // Per pack size (owner rule 5: the phone shows packets, and a stick sum of 20s and 10s cannot be turned into packets): target and achieved of every brand and
@@ -115,14 +115,14 @@ object SrKpi {
             if (sku.brandId != null && l.saleQty != 0L) packOf(brandPacks, route, sku.brandId, PackKey(checkNotNull(sku.category) { "SKU ${l.skuId} has no category_code (the column is NOT NULL)" }, sku.basePerPack))[1] += l.saleQty
         }
         h.createQuery(
-            "SELECT t.route_id, s.category_code, s.base_per_pack, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('match','lighter') GROUP BY 1, 2, 3",
+            "SELECT t.route_id, s.category_code, s.base_per_pack, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('bidi','match','lighter') GROUP BY 1, 2, 3",
         ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getLong(4)) }.list().forEach {
             catPacks.getOrPut((it[0] as Long) to (it[1] as String)) { java.util.TreeMap() }.getOrPut(PackKey(it[1] as String, it[2] as Int)) { LongArray(2) }[0] = it[3] as Long
         }
         for ((route, f) in figures) for (l in f.lines) {
             val sku = dim.skus[l.skuId] ?: continue
             val c = sku.category
-            if ((c == "match" || c == "lighter") && l.saleQty != 0L) catPacks.getOrPut(route to c) { java.util.TreeMap() }.getOrPut(PackKey(c, sku.basePerPack)) { LongArray(2) }[1] += l.saleQty
+            if ((c == "match" || c == "lighter" || c == "bidi") && l.saleQty != 0L) catPacks.getOrPut(route to c) { java.util.TreeMap() }.getOrPut(PackKey(c, sku.basePerPack)) { LongArray(2) }[1] += l.saleQty
         }
         fun packsJson(m: Map<PackKey, LongArray>?) = buildJsonArray {
             m.orEmpty().forEach { (key, v) -> if (v[0] > 0 || v[1] > 0) add(buildJsonObject { put("pack_factor", key.pack); put("category_code", key.category); put("target", v[0]); put("achieved", v[1]) }) }

@@ -66,6 +66,8 @@ data class GeoValidationSummary(
     val signals_by_code: Map<String, Int>, val children: List<GeoValidationChild>,
     /** The numerator of [geo_valid_pct] (web request web-geo-validated-visits), never derived from the rounded percent. */
     val geo_valid_visits: Int,
+    /** Contract 1.49.0 (D-OWNER-FOLLOW-APSIS-01, vendor Force Sales): completed calls outside the fence = [visits] - [geo_valid_visits], and its share (100 - geo %). `force_sale_pct` stays the separately labelled recorded force sale. */
+    val outside_fence_calls: Int = 0, val outside_fence_pct: Double? = null,
 )
 
 @Serializable
@@ -191,11 +193,11 @@ class DashboardService(
         // A route-only caller reads the route-days of its routes (dw.v_route_day, the zone rollup's rows at route grain).
         val days = "${if (ns.routeOnly) "dw.v_route_day" else "dw.agg_daily_zone"} a ${ns.chain("zn", "a.zone_id", "a.business_date")}"
         val inScope = ns.clause("a.zone_id", "a.route_id") + ns.inNode("zn")
-        data class Totals(val vis: Long, val gv: Long, val fs: Long, val mock: Long, val susp: Long)
+        data class Totals(val vis: Long, val cc: Long, val cg: Long, val fs: Long, val mock: Long, val susp: Long)
         val t = q(
-            "SELECT coalesce(sum(visits),0), coalesce(sum(geo_valid_visits),0), coalesce(sum(force_sale_visits),0), coalesce(sum(mock_visits),0), " +
+            "SELECT coalesce(sum(visits),0), coalesce(sum(completed_calls),0), coalesce(sum(completed_geo_valid_calls),0), coalesce(sum(force_sale_visits),0), coalesce(sum(mock_visits),0), " +
                 "coalesce(sum(suspicious_visits),0) FROM $days WHERE a.business_date BETWEEN :f AND :t AND $inScope",
-        ) { it.map { rs, _ -> Totals(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5)) }.one() }
+        ) { it.map { rs, _ -> Totals(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)) }.one() }
         val asOf = q("SELECT max(a.updated_at) FROM $days WHERE a.business_date BETWEEN :f AND :t AND $inScope") {
             it.map { rs, _ -> rs.getObject(1, java.time.OffsetDateTime::class.java)?.toInstant() }.one()
         } ?: clock.now()
@@ -213,7 +215,7 @@ class DashboardService(
         val children: List<GeoValidationChild> = if (lv.childCol != null && lv.childName != null) {
             q(
                 """
-                SELECT zg.${lv.childCol} cid, zg.${lv.childName} cname, coalesce(sum(a.visits),0) vis, coalesce(sum(a.geo_valid_visits),0) gv,
+                SELECT zg.${lv.childCol} cid, zg.${lv.childName} cname, coalesce(sum(a.completed_calls),0) vis, coalesce(sum(a.completed_geo_valid_calls),0) gv,
                        coalesce(sum(a.suspicious_visits),0) susp
                   FROM dw.agg_daily_zone a ${AsWasSql.zone("zg", "a.zone_id", "a.business_date", lo = ":f", hi = ":t", plain = asWas.geo)}
                  WHERE a.business_date BETWEEN :f AND :t AND ${ns.clause("a.zone_id", "a.route_id")}${ns.inNode("zg")} GROUP BY 1, 2 ORDER BY 1
@@ -222,7 +224,7 @@ class DashboardService(
         } else {
             q(
                 """
-                SELECT g.route_id cid, g.route_name cname, g.route_code ccode, coalesce(sum(a.visits),0) vis, coalesce(sum(a.geo_valid_visits),0) gv,
+                SELECT g.route_id cid, g.route_name cname, g.route_code ccode, coalesce(sum(a.completed_calls),0) vis, coalesce(sum(a.completed_geo_valid_calls),0) gv,
                        coalesce(sum(a.suspicious_visits),0) susp
                   FROM dw.agg_daily_route a JOIN dw.dim_geo g ON g.route_id = a.route_id
                  WHERE a.business_date BETWEEN :f AND :t AND ${ns.clause("a.zone_id", "a.route_id")} GROUP BY 1, 2, 3 ORDER BY 1
@@ -230,8 +232,9 @@ class DashboardService(
             ) { it.map { rs, _ -> GeoValidationChild(NodeRefDto("route", rs.getLong("cid"), rs.getString("ccode"), rs.getString("cname")), rs.getInt("vis"), pct(rs.getLong("gv"), rs.getLong("vis")), rs.getInt("susp"), rs.getInt("gv")) }.list() }
         }
         return GeoValidationSummary(
-            asOf.wire(), from.toString(), to.toString(), ns.ref, t.vis.toInt(), pct(t.gv, t.vis), pct(t.fs, t.vis), pct(t.mock, t.vis),
-            pct(mismatched, checked), pct(t.susp, t.vis), signals, children, t.gv.toInt(),
+            asOf.wire(), from.toString(), to.toString(), ns.ref, t.cc.toInt(), pct(t.cg, t.cc), pct(t.fs, t.vis), pct(t.mock, t.vis),
+            pct(mismatched, checked), pct(t.susp, t.vis), signals, children, t.cg.toInt(),
+            outside_fence_calls = (t.cc - t.cg).toInt(), outside_fence_pct = if (t.cc > 0) pct(t.cc - t.cg, t.cc) else null,
         )
     }
 
@@ -318,7 +321,7 @@ class DashboardService(
         val brandOnly = brands != null
         val sums = "coalesce(sum(target_routes),0) tr, coalesce(sum(logged_in_routes),0) lr, coalesce(sum(sales_submitted_routes),0) sr, " +
             "coalesce(sum(target_outlets),0) tout, coalesce(sum(visited_outlets),0) vout, coalesce(sum(successful_calls),0) sc, coalesce(sum(visits),0) vis, " +
-            "coalesce(sum(geo_valid_visits),0) gv, coalesce(sum(force_sale_visits),0) fs, coalesce(sum(mock_visits),0) mock, coalesce(sum(suspicious_visits),0) susp, " +
+            "coalesce(sum(completed_geo_valid_calls),0) gv, coalesce(sum(completed_calls),0) cc, coalesce(sum(force_sale_visits),0) fs, coalesce(sum(mock_visits),0) mock, coalesce(sum(suspicious_visits),0) susp, " +
             "coalesce(sum(active_memo_count),0) memos, coalesce(sum(gross_mtk),0) gross, coalesce(sum(net_mtk),0) net, " +
             "count(*) FILTER (WHERE target_routes > 0) zt, count(*) FILTER (WHERE target_routes > 0 AND final_submitted) zf"
         // A route-only caller (D-BC-DASH-ROUTE-KEYED-01): the zone rollup's rules applied to its route-days (dw.v_route_day). The
@@ -326,7 +329,7 @@ class DashboardService(
         val routeSums = "count(*) FILTER (WHERE is_target_route) tr, count(*) FILTER (WHERE is_target_route AND successful_login) lr, " +
             "count(*) FILTER (WHERE is_target_route AND sales_submitted) sr, coalesce(sum(target_outlets) FILTER (WHERE is_target_route),0) tout, " +
             "coalesce(sum(visited_outlets),0) vout, coalesce(sum(successful_calls),0) sc, coalesce(sum(visits),0) vis, " +
-            "coalesce(sum(geo_valid_visits),0) gv, coalesce(sum(force_sale_visits),0) fs, coalesce(sum(mock_visits),0) mock, coalesce(sum(suspicious_visits),0) susp, " +
+            "coalesce(sum(completed_geo_valid_calls),0) gv, coalesce(sum(completed_calls),0) cc, coalesce(sum(force_sale_visits),0) fs, coalesce(sum(mock_visits),0) mock, coalesce(sum(suspicious_visits),0) susp, " +
             "coalesce(sum(active_memo_count),0) memos, coalesce(sum(gross_mtk),0) gross, coalesce(sum(net_mtk),0) net, " +
             "count(DISTINCT (zone_id, business_date)) FILTER (WHERE is_target_route) zt, " +
             "count(DISTINCT (zone_id, business_date)) FILTER (WHERE is_target_route AND zone_final_submitted) zf"
@@ -476,7 +479,7 @@ class DashboardService(
                   count(*) FILTER (WHERE a.planned AND NOT a.exception_approved AND $login) lr,
                   count(*) FILTER (WHERE a.planned AND NOT a.exception_approved AND a.day_state IN ('sales_submitted','final_submitted') AND $login) sr,
                   coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved),0) tout, coalesce(sum(a.visited_outlets),0) vout,
-                  coalesce(sum(a.successful_calls),0) sc, coalesce(sum(a.visits),0) vis, coalesce(sum(a.geo_valid_visits),0) gv,
+                  coalesce(sum(a.successful_calls),0) sc, coalesce(sum(a.visits),0) vis, coalesce(sum(a.completed_geo_valid_calls),0) gv, coalesce(sum(a.completed_calls),0) cc,
                   coalesce(sum(a.force_sale_visits),0) fs, coalesce(sum(a.mock_visits),0) mock, coalesce(sum(a.suspicious_visits),0) susp,
                   coalesce(sum(a.active_memo_count),0) memos, coalesce(sum(a.gross_mtk),0) gross, coalesce(sum(a.net_mtk),0) net, 0 zt, 0 zf
                   FROM dw.agg_daily_route a JOIN dw.dim_geo g ON g.route_id = a.route_id
@@ -498,15 +501,21 @@ class DashboardService(
         return ns.bind(h.createQuery(
             """
             WITH s AS (SELECT ${group ?: "CAST(0 AS bigint)"} AS k, a.zone_id, a.business_date, ($login) AS ok, a.sales_submitted_at IS NOT NULL AS sub,
-                              a.target_outlets, a.successful_calls, a.completed_calls, a.completed_geo_valid_calls
+                              a.target_outlets, a.successful_calls
                          FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":f", hi = ":t", plain = asWas.geo)}
                         WHERE a.business_date BETWEEN :f AND :t AND $NATIONAL_ROUTE_SET AND ${ns.clause("g.zone_id", "a.route_id")}${ns.inNode("g")}),
+            -- Geo: every completed call in scope, on any route (vendor Geo Fencing Total Calls, D-OWNER-FOLLOW-APSIS-01, rows 67/69): no route-set filter, the scope stays.
+            gs AS (SELECT ${group ?: "CAST(0 AS bigint)"} AS k, coalesce(sum(a.completed_calls), 0) cc, coalesce(sum(a.completed_geo_valid_calls), 0) cgv
+                         FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":f", hi = ":t", plain = asWas.geo)}
+                        WHERE a.business_date BETWEEN :f AND :t AND ${ns.clause("g.zone_id", "a.route_id")}${ns.inNode("g")} GROUP BY 1),
             r AS (SELECT k, count(*) tr, count(*) FILTER (WHERE ok) lr, count(*) FILTER (WHERE ok AND sub) sr, coalesce(sum(target_outlets), 0) tout,
-                         coalesce(sum(successful_calls), 0) sc, coalesce(sum(completed_calls), 0) cc, coalesce(sum(completed_geo_valid_calls), 0) cgv
+                         coalesce(sum(successful_calls), 0) sc
                     FROM s GROUP BY k),
             z AS (SELECT k, count(*) zt, count(*) FILTER (WHERE ${zoneSubmittedSql("d.zone_id", "d.business_date")}) zf
                     FROM (SELECT DISTINCT k, zone_id, business_date FROM s) d GROUP BY k)
-            SELECT r.k, r.tr, r.lr, r.sr, r.tout, r.sc, r.cc, r.cgv, coalesce(z.zt, 0) zt, coalesce(z.zf, 0) zf FROM r LEFT JOIN z ON z.k = r.k
+            SELECT ks.k, coalesce(r.tr, 0) tr, coalesce(r.lr, 0) lr, coalesce(r.sr, 0) sr, coalesce(r.tout, 0) tout, coalesce(r.sc, 0) sc, coalesce(gs.cc, 0) cc, coalesce(gs.cgv, 0) cgv,
+                   coalesce(z.zt, 0) zt, coalesce(z.zf, 0) zf
+              FROM (SELECT k FROM r UNION SELECT k FROM gs) ks LEFT JOIN r ON r.k = ks.k LEFT JOIN gs ON gs.k = ks.k LEFT JOIN z ON z.k = ks.k
             """,
         ).bind("f", from).bind("t", to)).map { rs, _ ->
             rs.getLong("k") to SetFigures(rs.getLong("tr"), rs.getLong("lr"), rs.getLong("sr"), rs.getLong("tout"), rs.getLong("sc"), rs.getLong("cc"), rs.getLong("cgv"), rs.getInt("zt"), rs.getInt("zf"))
@@ -530,7 +539,7 @@ class DashboardService(
             target_routes = tr.toInt(), logged_in_routes = lr.toInt(), login_pct = pct(lr, tr), sales_submitted_routes = sr.toInt(),
             submit_pct_of_logged_in = pct(sr, lr), day_completion_pct = pct(sr, tr), target_outlets = rs.getInt("tout"), visited_outlets = rs.getInt("vout"),
             successful_calls = rs.getInt("sc"), strike_rate_pct = pct(rs.getLong("sc"), rs.getLong("tout")), active_memo_count = rs.getInt("memos"),
-            gross_mtk = rs.getLong("gross"), net_mtk = rs.getLong("net"), geo_valid_pct = pct(rs.getLong("gv"), vis), force_sale_pct = pct(rs.getLong("fs"), vis),
+            gross_mtk = rs.getLong("gross"), net_mtk = rs.getLong("net"), geo_valid_pct = pct(rs.getLong("gv"), rs.getLong("cc")), force_sale_pct = pct(rs.getLong("fs"), vis),
             mock_visits = rs.getInt("mock"), suspicious_visits = rs.getInt("susp"),
             zones_with_target_routes = if (zones) zt else null, zones_final_submitted = if (zones) zf else null,
             final_submit_pct = if (zones) pct(zf.toLong(), zt.toLong()) else null,

@@ -193,9 +193,10 @@ object TsoTopSheetReport : ReportHandler {
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT a.business_date, g.zone_name, g.route_code, u.username, a.day_state AS state, a.target_outlets, a.visited_outlets, a.successful_calls,
-               round(100.0 * a.successful_calls / nullif(a.target_outlets, 0), 2) AS strike_rate_pct, a.active_memo_count AS memos, a.net_mtk,
-               round(100.0 * a.geo_valid_visits / nullif(a.visits, 0), 2) AS geo_valid_pct
+        SELECT a.business_date, g.zone_name, g.route_code, u.username, a.day_state AS state, CASE WHEN $VENDOR_CPR_ROUTE THEN a.target_outlets ELSE 0 END AS target_outlets, a.visited_outlets,
+               CASE WHEN $VENDOR_CPR_ROUTE THEN a.successful_calls ELSE 0 END AS successful_calls,
+               CASE WHEN $VENDOR_CPR_ROUTE THEN round(100.0 * a.successful_calls / nullif(a.target_outlets, 0), 2) END AS strike_rate_pct, a.active_memo_count AS memos, a.net_mtk,
+               round(100.0 * a.completed_geo_valid_calls / nullif(a.completed_calls, 0), 2) AS geo_valid_pct
           FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
           LEFT JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date LEFT JOIN app.app_user u ON u.id = $USER_OF_DAY
          WHERE ${ctx.dateClause("a.business_date")} AND (a.planned OR a.exception_approved) AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")}
@@ -222,7 +223,7 @@ object DailyTrackingReport : ReportHandler {
                  round(100.0 * a.successful_calls / nullif(a.target_outlets, 0), 2) AS achievement_pct
             FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
             LEFT JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date LEFT JOIN app.app_user u ON u.id = $USER_OF_DAY
-           WHERE ${ctx.dateClause("a.business_date")} AND (a.planned OR a.exception_approved) AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")})
+           WHERE ${ctx.dateClause("a.business_date")} AND (a.planned OR a.exception_approved) AND $VENDOR_CPR_ROUTE AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")})
         SELECT business_date, zone_name, route_code, username, state, target_outlets, successful_calls, achievement_pct,
                CASE WHEN exception_approved THEN 'exception' WHEN state = 'not_started' OR NOT login_ok THEN 'not_logged_in' WHEN achievement_pct IS NULL THEN 'below_80'
                     WHEN achievement_pct >= 100 THEN 'ge_100' WHEN achievement_pct >= 90 THEN 'from_90' WHEN achievement_pct >= 80 THEN 'from_80' ELSE 'below_80' END AS bucket
@@ -256,8 +257,8 @@ object LeaderboardReport : ReportHandler {
         return SqlSpec(
             """
             SELECT rank() OVER (ORDER BY sum(a.net_mtk) DESC)::int AS rank, $label AS name, sum(a.net_mtk)::bigint AS net_mtk, sum(a.active_memo_count)::int AS memos,
-                   sum(a.successful_calls)::int AS successful_calls,
-                   round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved), 0), 2) AS strike_rate_pct
+                   coalesce(sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE), 0)::int AS successful_calls,
+                   round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0), 2) AS strike_rate_pct
               FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")} $join
              WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")}
              GROUP BY $id, $label
@@ -401,8 +402,11 @@ object SalesSummaryReport : ReportHandler {
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        WITH rt AS (SELECT route_id, sum(target_outlets) FILTER (WHERE planned AND NOT exception_approved) AS t, sum(successful_calls) AS sc, sum(active_memo_count) AS memos, sum(net_mtk) AS net
-                      FROM dw.agg_daily_route WHERE ${ctx.dateClause("business_date")} AND ${ctx.zoneClause("zone_id")} AND ${ctx.routeClause("route_id")} GROUP BY route_id),
+        -- Target outlets, successful calls, CPR and BSR count the normal SR routes only (vendor rule, row 41); memos and net keep every route.
+        WITH rt AS (SELECT a.route_id, sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) AS t,
+                           sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE) AS sc, sum(a.active_memo_count) AS memos, sum(a.net_mtk) AS net, bool_or($VENDOR_CPR_ROUTE) AS cls
+                      FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
+                     WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")} GROUP BY a.route_id),
         br AS (SELECT route_id, brand_id, sum(memo_count) AS bm FROM dw.agg_daily_route_brand WHERE ${ctx.dateClause("business_date")} GROUP BY 1, 2),
         tg AS (SELECT t.route_id, p.brand_id, sum(t.qty_base)::bigint AS q,
                       sum((t.qty_base * pr.amount_mtk * 2 + pr.per_base_qty) / (2 * pr.per_base_qty)) FILTER (WHERE pr.amount_mtk IS NOT NULL)::bigint AS v
@@ -419,7 +423,7 @@ object SalesSummaryReport : ReportHandler {
                 WHERE ${ctx.dateClause("l.business_date")} AND l.line_kind = 'sale' AND NOT l.voided AND l.memo_status = 'active' AND (l.route_id, l.business_date) IN (SELECT d.route_id, d.business_date FROM dw.agg_daily_route d WHERE ${ctx.dateClause("d.business_date")} AND ${ctx.zoneClause("d.zone_id")} AND ${ctx.routeClause("d.route_id")}) GROUP BY 1),
         bb AS (SELECT route_id, brand_id FROM br UNION SELECT route_id, brand_id FROM tg)
         SELECT g.route_code, rt.route_id, g.route_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls, round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct,
-               rt.memos::int AS memos, rt.net::bigint AS net_mtk, p.brand_name, br.bm::int AS brand_memos, round(100.0 * br.bm / nullif(rt.memos, 0), 2) AS bsr_pct,
+               rt.memos::int AS memos, rt.net::bigint AS net_mtk, p.brand_name, br.bm::int AS brand_memos, CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.memos, 0), 2) END AS bsr_pct,
                tg.q AS target_qty_base, tg.v AS target_value_mtk, tr.q AS route_target_qty_base, tr.v AS route_target_value_mtk,
                coalesce(cm.m_cig, 0) AS memos_cigarette, coalesce(cm.m_bidi, 0) AS memos_bidi, coalesce(cm.m_match, 0) AS memos_match, coalesce(cm.m_lighter, 0) AS memos_lighter
           FROM rt JOIN dw.dim_geo g ON g.route_id = rt.route_id LEFT JOIN cm ON cm.route_id = rt.route_id LEFT JOIN bb ON bb.route_id = rt.route_id

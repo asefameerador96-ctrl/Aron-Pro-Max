@@ -12,7 +12,7 @@ Standard filter on data pages: Wing → Division → Territory → House → Zon
 - **Retailer:** Browse Retailer (outlet list + detail; edit = basic info, address, business, additional-detail sections). PII-gated columns.
 - **Products:** Category, Segment, Brand, Variant, SKU, Product Tree (reference views).
 - **Route Planning:** Browse Routes (route → SR/SS by zone).
-- **Reports (the bulk):** Task Planner, By-Route Geo Capture, STD Memo Report, SR Efficiency, Route-wise STD, Data Entry Log (download/upload per route), Final Submit Log, CPR & BSR, By Outlet Report, Astha Report, GIGO (attendance), Campaign Gift Redemption, Discount Report, By Outlet By Day, Online/Offline Sales, Free Sample, TSO Top Sheet Performance, TSO Daily Tracking Dashboard.
+- **Reports (the bulk):** Task Planner, Outlet Location Coverage by Route (the old By-Route Geo Capture; the vendor "By Route Geo Capture" is the route view of Geo Fencing Progression, D-OWNER-FOLLOW-APSIS-01), STD Memo Report, SR Efficiency, Route-wise STD, Data Entry Log (download/upload per route), Final Submit Log, CPR & BSR, By Outlet Report, Astha Report, GIGO (attendance), Campaign Gift Redemption, Discount Report, By Outlet By Day, Online/Offline Sales, Free Sample, TSO Top Sheet Performance, TSO Daily Tracking Dashboard.
 - **Target:** Target Allocation Report, Target Revise List (approval queue).
 - **Outlet:** SR Outlets Reports (created/changed), Outlet Approval Panel (pending new-outlet requests + who verified).
 - **Credentials:** change password (≥12 chars, mixed case + number, not last 10, not within 24 h of last change).

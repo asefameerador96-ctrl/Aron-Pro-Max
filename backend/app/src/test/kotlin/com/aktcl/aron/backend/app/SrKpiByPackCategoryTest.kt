@@ -108,6 +108,20 @@ class SrKpiByPackCategoryTest {
         assertEquals(listOf("match"), cats.map { it["category_code"]!!.jsonPrimitive.content }, "the match category row's entries say match")
     }
 
+    /** D-OWNER-FOLLOW-APSIS-01 row 60: the BLM line is Bidi, Lighter and Match; a bidi SKU has its own category row with target and achieved. */
+    @Test
+    fun theBlmLineCountsBidiAsItsOwnRow() {
+        val cig = q("SELECT id FROM app.sku WHERE category_code = 'cigarette' ORDER BY id LIMIT 1")
+        val bidi = newSku("BLMBIDI", cig, "bidi", 25)
+        val match = newSku("BLMMATCH", cig, "match", 1)
+        for ((sku, qty) in listOf(bidi to 500, match to 30)) x("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) VALUES ($route, $sku, DATE '2027-01-01', $qty, $batch)")
+        fx.memo("00000000-0000-4000-8000-0000000d0002", route, outlet, "2027-01-02", listOf(SrMemoFixture.L(bidi, 200), SrMemoFixture.L(match, 12)))
+        val cats = kpi()["categories"]!!.jsonArray.map { it.jsonObject }.associateBy { it["category_code"]!!.jsonPrimitive.content }
+        assertEquals(500L to 200L, cats.getValue("bidi").l("volume_target") to cats.getValue("bidi").l("volume_achieved"), "bidi is a BLM row")
+        assertEquals(30L to 12L, cats.getValue("match").l("volume_target") to cats.getValue("match").l("volume_achieved"), "match is unchanged")
+        assertEquals(listOf("bidi"), cats.getValue("bidi")["by_pack"]!!.jsonArray.map { it.jsonObject["category_code"]!!.jsonPrimitive.content }.distinct())
+    }
+
     @Test
     fun anInactiveSkuAndAnInactiveVariantAreCountedAndLabelledLikeAnyOther() {
         val cig = q("SELECT id FROM app.sku WHERE category_code = 'cigarette' ORDER BY id LIMIT 1"); val brand = brandOf(cig)

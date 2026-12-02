@@ -74,9 +74,10 @@ class GeoValidationTest {
     fun nationalFiguresEqualTheHandComputedOnes() {
         val g = service.geoValidation(reach(national = true), null, null, day, day)
         assertEquals("national", g.node.type)
-        assertEquals(5, g.visits)
-        // Geo-valid follows the server verdict where there is one: only visit 1 stays in range (1 of 5).
-        assertEquals(20.0, g.geo_valid_pct); assertEquals(20.0, g.force_sale_pct); assertEquals(20.0, g.mock_pct)
+        // D-OWNER-FOLLOW-APSIS-01 (rows 67, 69, 70): geo counts COMPLETED calls only (the abandoned visit is no call): 1 of 4 in the fence, 3 outside.
+        assertEquals(4, g.visits)
+        assertEquals(25.0, g.geo_valid_pct); assertEquals(3, g.outside_fence_calls); assertEquals(75.0, g.outside_fence_pct)
+        assertEquals(20.0, g.force_sale_pct); assertEquals(20.0, g.mock_pct)
         assertEquals(50.0, g.geo_mismatch_pct, "2 of the 4 re-checked visits disagree")
         val summary = service.summary(reach(national = true), null, null, day, day)
         // tso-manual B2 (D-TSO-MAN-09): the summary's geo % is the national Geo Fencing card's (completed calls of the national route set:
@@ -86,20 +87,20 @@ class GeoValidationTest {
             .geoFencing(NationalCaller(reach(national = true)), NationalDashboardFilter(date = "2026-10-04"))
         assertEquals(1 to 4, card.geo_validated to card.total_calls)
         assertEquals(summary.kpis.geo_valid_pct, com.aktcl.aron.backend.analytics.pct(card.geo_validated.toLong(), card.total_calls.toLong()), "summary geo == the national Geo Fencing card")
-        assertEquals(com.aktcl.aron.backend.analytics.pct(summary.kpis.suspicious_visits.toLong(), 5), g.suspicious_pct)
+        assertEquals(com.aktcl.aron.backend.analytics.pct(summary.kpis.suspicious_visits.toLong(), 5), g.suspicious_pct, "the risk rates still divide by every visit")
         assertEquals(mapOf("CLOCK_SKEW" to 1, "GEO_MOCK" to 1, "GEO_TELEPORT" to 1), g.signals_by_code, "dismissed and other dates left out")
         assertEquals(listOf("wing"), g.children.map { it.node.type }.distinct())
-        assertEquals(5, g.children.sumOf { it.visits })
+        assertEquals(4, g.children.sumOf { it.visits })
         assertEquals(1, g.geo_valid_visits); assertEquals(1, g.children.sumOf { it.geo_valid_visits }, "children sum to the parent")
     }
 
     @Test
     fun theGeoValidCountIsTheNumeratorOfThePercent() {
         val g = service.geoValidation(reach(z1), null, null, day, day)
-        assertEquals(1, g.geo_valid_visits); assertEquals(25.0, g.geo_valid_pct)
+        assertEquals(1, g.geo_valid_visits); assertEquals(33.33, g.geo_valid_pct, "1 of the 3 completed calls of Z1")
         assertEquals(g.geo_valid_visits, g.children.sumOf { it.geo_valid_visits })
-        val r1 = g.children.single { it.visits == 3 }
-        assertEquals(1, r1.geo_valid_visits); assertEquals(33.33, r1.geo_valid_pct)
+        val r1 = g.children.single { it.visits == 2 }   // R1: 3 visits, 2 completed
+        assertEquals(1, r1.geo_valid_visits); assertEquals(50.0, r1.geo_valid_pct)
         for (c in g.children) assertEquals(com.aktcl.aron.backend.analytics.pct(c.geo_valid_visits.toLong(), c.visits.toLong()), c.geo_valid_pct, "${c.node}")
     }
 
@@ -107,11 +108,11 @@ class GeoValidationTest {
     fun aZoneCallerSeesOnlyItsZone() {
         val g = service.geoValidation(reach(z1), null, null, day, day)
         assertEquals("zone" to z1, g.node.type to g.node.id)
-        assertEquals(4, g.visits)
+        assertEquals(3, g.visits, "completed calls of Z1")
         assertEquals(33.33, g.geo_mismatch_pct, "1 of 3 re-checked visits in Z1")
         assertEquals(mapOf("GEO_MOCK" to 1), g.signals_by_code, "no Z2 signal and no zone-less signal")
         assertEquals(setOf("route"), g.children.map { it.node.type }.toSet())
-        assertEquals(4, g.children.sumOf { it.visits })
+        assertEquals(3, g.children.sumOf { it.visits })
         val z2g = service.geoValidation(reach(z2), null, null, day, day)
         assertEquals(100.0, z2g.geo_mismatch_pct); assertEquals(mapOf("GEO_TELEPORT" to 1), z2g.signals_by_code)
         assertEquals(ProblemCode.ERR_FORBIDDEN, assertFailsWith<ApiProblem> { service.geoValidation(reach(z1), "zone", z2, day, day) }.code)

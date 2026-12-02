@@ -57,6 +57,26 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
     private fun sku(code: String) = one("SELECT id FROM app.sku WHERE code = '$code'")
     private fun node(code: String) = one("SELECT id FROM app.product_node WHERE code = '$code'")
 
+    /** D-OWNER-FOLLOW-APSIS-01 row 34: the sale is attributed to the channel the outlet had on the memo date, totals unchanged. */
+    @Test
+    fun byOutletProductAttributesTheSaleToTheChannelOfTheMemoDate() = app {
+        val s1 = sku("SKU1")
+        // O2 moves to MT on 2026-10-05: the master and the dimension say MT today, the memo of 2026-10-04 was made while it was GT
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("UPDATE app.outlet_class_history SET valid_to = DATE '2026-10-05' WHERE status = 'active' AND valid_to IS NULL AND outlet_id = (SELECT id FROM app.outlet WHERE code = 'O2')")
+            h.execute("INSERT INTO app.outlet_class_history (outlet_id, zone_id, channel, outlet_kind, price_type, status, valid_from) SELECT id, zone_id, 'MT', outlet_kind, price_type, 'active', DATE '2026-10-05' FROM app.outlet WHERE code = 'O2'")
+            h.execute("UPDATE app.outlet SET channel = 'MT' WHERE code = 'O2'")
+            h.execute("UPDATE dw.dim_outlet SET channel = 'MT' WHERE outlet_code = 'O2'")
+        }
+        val rows = run(10, Role.ANALYST, "by-outlet-product", q()).result().rows()
+        val o2 = rows.filter { it.str("outlet_code") == "O2" }
+        assertEquals(1, o2.size, "all of O2's sales are on one day: one placement, one row")
+        assertEquals("GT", o2.single().str("channel"), "the channel on the memo date (GT), not today's (MT)")
+        assertEquals(10, o2.single().num("p${s1}_std").toLong(), "totals unchanged")
+        assertEquals(listOf("O1", "O2", "O3", "O4", "O5", "O6"), rows.map { it.str("outlet_code")!! }.sorted(), "no outlet gains or loses a row")
+        assertEquals("GT", rows.single { it.str("outlet_code") == "O1" }.str("channel"))
+    }
+
     private fun keys(r: JsonObject) = r["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
     private fun List<JsonObject>.byRoute(code: String) = single { it.str("route_code") == code }
     private fun near(expected: Double, actual: Double) = assertTrue(kotlin.math.abs(expected - actual) < 1e-9, "expected $expected but was $actual")

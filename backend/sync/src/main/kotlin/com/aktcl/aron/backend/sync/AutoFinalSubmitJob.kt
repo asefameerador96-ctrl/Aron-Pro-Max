@@ -33,11 +33,11 @@ import java.util.concurrent.TimeUnit
  * them when it comes back. One pass ([runOnce]) covers the dates `today - window .. today - 1` oldest first; each pass
  * is idempotent, so a second worker replica or a second pass closes nothing twice.
  *
- * - **Which zone-days:** every service zone of the date (a planned route-day of a normal SR route that no approved day
- *   exception removes, the rule of the national final-submit figure) without a live submit (D-TSO-MAN-30). A zone-day
+ * - **Which zone-days:** every active zone of the date with any route-day (any route kind or class, planned or not, excused or not; vendor rule,
+ *   D-OWNER-FOLLOW-APSIS-01) without a live submit (D-TSO-MAN-30 narrowed this to planned normal SR route-days). A zone-day
  *   that a TSO, a delegate or this job closed is skipped while that close is live; one an ADMIN reopened is closed
  *   again by the next pass inside the window, unless a person closed it first (D-B3-11, revised in the fix round).
- * - **Switch:** `cfg.day.auto_final_submit_enabled` (default false, D-TSO-MAN-49, D-262) resolved at the zone's wing, then global.
+ * - **Switch:** `cfg.day.auto_final_submit_enabled` (default TRUE since V0275, vendor rule; was false, D-TSO-MAN-49, D-262) resolved at the zone's wing, then global.
  * - **The close** is the manual submit's locked code path ([DayService.closeLocked]) under the same zone-day advisory
  *   lock, with `via = 'job'`, `submitted_by` NULL (V0135 CHECK `final_submit_job_actor`) and a client uuid derived from
  *   the zone-day and its cycle (`aron.final-submit.job:<zone>:<date>:<submit_seq>`, submit_seq = the reopened closes,
@@ -88,7 +88,7 @@ class AutoFinalSubmitJob(
         val switch = db.jdbi.withHandle<ScopedConfig, Exception> { h -> ScopedConfig.load(h, clock.now(), clock.now(), setOf(SWITCH_KEY)) }
         val out = ArrayList<Closed>()
         for ((zone, wing) in zones) {
-            val on = switch.value(SWITCH_KEY, ScopedConfig.Chain.of(ConfigScopeType.WING to wing))?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } ?: false
+            val on = switch.value(SWITCH_KEY, ScopedConfig.Chain.of(ConfigScopeType.WING to wing))?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() } ?: true
             if (!on) continue
             val closed = runCatching { closeZone(zone, date, tsos.covering(zone)) }
                 .onFailure { e -> e.exitIfFatal(log, "auto Final Submit"); log.error("auto Final Submit of zone {} on {} failed", zone, date, e) }.getOrNull() ?: continue
@@ -122,15 +122,17 @@ class AutoFinalSubmitJob(
         Closed(zone, date, uuid, tsos, field)
     }
 
-    /** The service zones of [date] without a live submit, with their wing (D-TSO-MAN-30; D-B3-11), in zone id order. */
+    /**
+     * The open zones of [date] with their wing, in zone id order (D-OWNER-FOLLOW-APSIS-01, vendor rule: the 00:00 job final-submits EVERY zone still open): every active zone
+     * that has any route-day of the date (a normal SR route, and also an AMO, BR, Institutional or manual-only zone, a planned or an unplanned day) and no live submit.
+     * Was: zones with a planned, not excused, normal SR route-day (D-TSO-MAN-30, D-B3-11).
+     */
     private fun openServiceZones(h: Handle, date: LocalDate): List<Pair<Long, Long>> = h.createQuery(
         """
         SELECT z.id, dv.wing_id FROM app.zone z
           JOIN app.territory t ON t.id = z.territory_id JOIN app.division dv ON dv.id = t.division_id
-         WHERE EXISTS (SELECT 1 FROM app.route_day rd JOIN app.route r ON r.id = rd.route_id
-                        WHERE r.zone_id = z.id AND rd.business_date = :d AND rd.planned AND r.kind = 'sr' AND r.route_class = 'normal'
-                          AND NOT EXISTS (SELECT 1 FROM app.day_exception e WHERE e.status = 'approved' AND e.voided_at IS NULL
-                                           AND r.id = ANY (e.route_ids) AND :d BETWEEN e.from_date AND e.to_date))
+         WHERE z.status = 'active'
+           AND EXISTS (SELECT 1 FROM app.route_day rd JOIN app.route r ON r.id = rd.route_id WHERE r.zone_id = z.id AND rd.business_date = :d)
            AND NOT EXISTS (SELECT 1 FROM app.final_submit f WHERE f.zone_id = z.id AND f.business_date = :d AND f.reopened_at IS NULL)
          ORDER BY z.id
         """.trimIndent(),

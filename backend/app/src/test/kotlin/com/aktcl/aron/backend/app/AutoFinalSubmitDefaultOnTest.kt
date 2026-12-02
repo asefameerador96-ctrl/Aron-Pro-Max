@@ -20,12 +20,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * D-TSO-MAN-49 (D-262: auto-close stays off until the owner confirms): with NO `cfg.day.auto_final_submit_enabled` row (the shipped
- * default, false) the midnight job writes nothing: a due, planned zone-day is left open, no close, no inbox row. The job's own
- * behaviour with the switch on is [AutoFinalSubmitJobTest].
+ * D-OWNER-FOLLOW-APSIS-01 (reconcile rows 47, 52, 85; supersedes D-TSO-MAN-49 and D-262): the vendor closes every zone still open at 00:00, always on. With NO
+ * `cfg.day.auto_final_submit_enabled` override row (the shipped default, now true, V0275) the midnight job final-submits the zone-day with no submitter (SYSTEM);
+ * a repeat changes nothing. Overrides, manual-only zones and the rest of the job are [AutoFinalSubmitJobTest].
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class AutoFinalSubmitDefaultOffTest {
+class AutoFinalSubmitDefaultOnTest {
     private val repoRoot = File(System.getProperty("aron.repoRoot") ?: "../..")
     private val afterMidnight = Instant.parse("2027-01-02T18:00:05Z")
     private val d01 = LocalDate.parse("2027-01-01")
@@ -53,12 +53,15 @@ class AutoFinalSubmitDefaultOffTest {
     fun tearDown() { workerDb.close(); world.close() }
 
     @Test
-    fun theShippedDefaultIsOffAndThePassClosesNothing() {
+    fun theShippedDefaultIsOnAndThePassClosesTheOpenZoneOnceBySystem() {
         assertEquals(0, world.rows("SELECT 1 FROM app.cfg_value WHERE key = 'cfg.day.auto_final_submit_enabled'").size, "no override row: the shipped default")
-        assertEquals("false", world.rows("SELECT default_value::text AS v FROM app.cfg_key WHERE key = 'cfg.day.auto_final_submit_enabled'").single()["v"].toString())
-        assertTrue(job.closeDate(d01).isEmpty(), "a planned, due zone-day is left alone under the default")
-        assertTrue(job.runOnce().isEmpty(), "the whole window is left alone")
-        assertEquals(0, world.rows("SELECT 1 FROM app.final_submit WHERE zone_id = $zone").size, "nothing is written")
-        assertEquals(0, world.rows("SELECT 1 FROM app.user_notification").size, "no inbox row")
+        assertEquals("true", world.rows("SELECT default_value::text AS v FROM app.cfg_key WHERE key = 'cfg.day.auto_final_submit_enabled'").single()["v"].toString())
+        val closed = job.closeDate(d01)
+        assertTrue(closed.any { it.zoneId == zone }, "a planned, due zone-day is closed under the default")
+        val rows = world.rows("SELECT via, submitted_by FROM app.final_submit WHERE zone_id = $zone AND business_date = DATE '$d01'")
+        assertEquals(1, rows.size)
+        assertEquals("job", rows.single()["via"]); assertEquals(null, rows.single()["submitted_by"], "SYSTEM: no submitter")
+        assertTrue(job.runOnce().none { it.zoneId == zone }, "a repeat pass changes nothing")
+        assertEquals(1, world.rows("SELECT 1 FROM app.final_submit WHERE zone_id = $zone AND business_date = DATE '$d01'").size)
     }
 }

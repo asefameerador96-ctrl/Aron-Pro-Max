@@ -85,11 +85,11 @@ object SrEfficiencyReport : ReportHandler {
         WITH hrs AS (SELECT route_id, business_date, extract(epoch FROM max(coalesce(ended_at, opened_at)) - min(opened_at)) / 3600.0 AS h
                        FROM dw.fact_visit WHERE ${ctx.dateClause("business_date")} AND NOT voided AND visit_kind = 'sr_call' GROUP BY 1, 2)
         SELECT u.username, u.full_name, g.route_code,
-               coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved), 0)::int AS target_outlets,
-               coalesce(sum(a.visited_outlets), 0)::int AS visited_outlets, coalesce(sum(a.successful_calls), 0)::int AS successful_calls,
-               round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved), 0), 2) AS strike_rate_pct,
+               coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0)::int AS target_outlets,
+               coalesce(sum(a.visited_outlets), 0)::int AS visited_outlets, coalesce(sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE), 0)::int AS successful_calls,
+               round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0), 2) AS strike_rate_pct,
                coalesce(sum(a.active_memo_count), 0)::int AS memos, coalesce(sum(a.net_mtk), 0)::bigint AS net_mtk, round(coalesce(sum(hrs.h), 0)::numeric, 2) AS hours_in_field
-          FROM dw.agg_daily_route a JOIN dw.dim_geo g ON g.route_id = a.route_id
+          FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
           JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date
           JOIN app.app_user u ON u.id = coalesce(rd.acting_user_id, rd.assigned_user_id)
           LEFT JOIN hrs ON hrs.route_id = a.route_id AND hrs.business_date = a.business_date
@@ -153,13 +153,16 @@ object RouteBsrCprReport : ReportHandler {
         }
         return SqlSpec(
             """
-            WITH rt AS (SELECT route_id, sum(target_outlets) FILTER (WHERE planned AND NOT exception_approved) AS t, sum(successful_calls) AS sc, sum(active_memo_count) AS memos
-                          FROM dw.agg_daily_route WHERE ${ctx.dateClause("business_date")} AND ${ctx.zoneClause("zone_id")} AND ${ctx.routeClause("route_id")} GROUP BY route_id),
+            -- Target outlets, successful calls, CPR and BSR count the normal SR routes only (vendor rule, row 41); the memo columns keep every route (web-entry routes included).
+            WITH rt AS (SELECT a.route_id, sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) AS t,
+                               sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE) AS sc, sum(a.active_memo_count) AS memos, bool_or($VENDOR_CPR_ROUTE) AS cls
+                          FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
+                         WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")} GROUP BY a.route_id),
             br AS (SELECT b.route_id, b.brand_id, sum(b.memo_count) AS bm FROM dw.agg_daily_route_brand b
                     WHERE ${ctx.dateClause("b.business_date")} $brandFilter GROUP BY 1, 2)
             SELECT g.route_code, g.route_name, p.brand_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls,
                    round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct, rt.memos::int AS active_memos, br.bm::int AS brand_memos,
-                   round(100.0 * br.bm / nullif(rt.memos, 0), 2) AS bsr_pct
+                   CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.memos, 0), 2) END AS bsr_pct
               FROM rt JOIN br ON br.route_id = rt.route_id JOIN dw.dim_geo g ON g.route_id = rt.route_id
               JOIN LATERAL (SELECT coalesce((SELECT name FROM app.product_node WHERE id = br.brand_id), 'n' || br.brand_id) AS brand_name) p ON true
             """,
@@ -288,10 +291,10 @@ object TaskPlannerReport : ReportHandler {
     )
 }
 
-/** `by-route-geo-capture`: outlets per route with and without a captured location (placeholders and provisional pins counted apart). */
+/** `by-route-geo-capture` (retitled "Outlet Location Coverage by Route", D-OWNER-FOLLOW-APSIS-01 row 71: the vendor's By Route Geo Capture is the route view of `geo-fencing-progression`; key and slug stay): outlets per route with and without a captured location (placeholders and provisional pins counted apart). */
 object ByRouteGeoCaptureReport : ReportHandler {
     override val definition = definition(
-        "by-route-geo-capture", "By-Route Geo Capture", "outlet", "route",
+        "by-route-geo-capture", "Outlet Location Coverage by Route", "outlet", "route",
         listOf(
             col("route_code", "Route", "string"), col("route_name", "Route name", "string"), col("outlets", "Outlets", "integer"), col("master_location", "With master location", "integer"),
             col("provisional_location", "Provisional", "integer"), col("placeholder_location", "Placeholder", "integer"), col("no_location", "No location", "integer"),

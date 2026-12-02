@@ -110,6 +110,8 @@ class FinalSubmitProjectionEndToEndTest {
     @Test
     fun aJobCloseAReopenAndAJobReCloseMoveTheCardTheSummaryAndTheOpsFlagsThroughTheWorker() = world.withApi {
         with(world) {
+            // The planned route-day (and its zone-day) is aggregated before anything closes: the planner/stale catch-up now reaches the last 7 closed days (D-OWNER-FOLLOW-APSIS-01 row 2).
+            worker.runUntilIdle()
             for (u in listOf("fsetso1001", "superadmin1001")) assertEquals(counted(false), view(u), "$u: nothing closed")
 
             // 1. The midnight job's real close (DayService.closeLocked, via job), then the worker alone.

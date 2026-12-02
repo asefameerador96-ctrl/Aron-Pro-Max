@@ -175,6 +175,10 @@ class WebEntrySalesTest {
         assertEquals(89_000, long("SELECT gross_mtk FROM dw.v_route_day_sales WHERE route_id = ${routeId("R4")} AND business_date = '$day'"))
         // Nothing of the entry sits in the outlet-level aggregates (a web entry has no outlet).
         assertEquals(0, long("SELECT count(*) FROM dw.agg_daily_outlet WHERE route_id = ${routeId("R4")}"))
+        // D-OWNER-FOLLOW-APSIS-01 row 62: the entry's successful calls (3) count in CPR; a rebuild replay keeps the figure (idempotent, never doubled).
+        assertEquals(3, route("R4", "successful_calls"))
+        worker().requestRebuild(day); settle()
+        assertEquals(3, route("R4", "successful_calls"), "a replayed rebuild changes nothing")
     }
 
     // ---------- the overlap rule, both settings ----------
@@ -192,6 +196,7 @@ class WebEntrySalesTest {
         assertEquals(10, sku("R1", sku2, "sold_qty_base")); assertEquals(10_000, sku("R1", sku2, "gross_mtk")); assertEquals(1, sku("R1", sku2, "memo_count"))
         // The route: app 34 000 minus the replaced SKU1 app gross 24 000 plus the web 32 000 = 42 000; the memos are the greater of 2 app memos and the web 3, never 5.
         assertEquals(42_000, route("R1", "gross_mtk")); assertEquals(42_000, route("R1", "net_mtk")); assertEquals(3, route("R1", "active_memo_count"))
+        assertEquals(3, route("R1", "successful_calls"), "row 62: the greater of the app outlets with a memo (2) and the web entry (3), never the sum")
         assertEquals(26_000, route("R1", "paid_mtk"), "payments are app facts: untouched")
         // Brand B1 = the web SKU1 only (the app SKU1 lines are replaced, not added); B2 stays the app SKU2; the segment adds both, its memo count is the larger of the two parts.
         assertEquals(40, rollup("agg_daily_route_brand", "brand_id", "R1", "B1", "sold_qty_base")); assertEquals(32_000, rollup("agg_daily_route_brand", "brand_id", "R1", "B1", "gross_mtk"))
@@ -214,6 +219,7 @@ class WebEntrySalesTest {
         settle()
         // R1 has app memos: its figures are exactly the seeded ones and the web line is only kept, flagged web_shadowed.
         assertEquals(34_000, route("R1", "gross_mtk")); assertEquals(2, route("R1", "active_memo_count"))
+        assertEquals(2, route("R1", "successful_calls"), "app_wins: the route-day has app memos, its web calls are not counted")
         assertEquals(30, sku("R1", sku1, "sold_qty_base")); assertEquals(24_000, sku("R1", sku1, "gross_mtk")); assertEquals(100, sku("R1", sku1, "issued_qty_base"))
         assertEquals("web_shadowed", text("SELECT source FROM dw.v_route_day_sku_sales v JOIN app.sku s ON s.id = v.sku_id WHERE v.route_id = ${routeId("R1")} AND s.code = 'SKU1'"))
         assertEquals(40, long("SELECT web_sold_qty_base FROM dw.v_route_day_sku_sales v JOIN app.sku s ON s.id = v.sku_id WHERE v.route_id = ${routeId("R1")} AND s.code = 'SKU1'"))
@@ -323,6 +329,6 @@ class WebEntrySalesTest {
             assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sku_sales', 'SELECT')::text"), role)
             assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sales', 'SELECT')::text"), role)
         }
-        assertEquals("1.14", text("SELECT dw.view_contract_version()"))
+        assertEquals("1.15", text("SELECT dw.view_contract_version()"))
     }
 }

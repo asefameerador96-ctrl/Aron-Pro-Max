@@ -80,7 +80,7 @@ class AmoManualV0150Test {
 
     @Test
     fun theViewContractIs18AndTheVisitViewCarriesTheReasonBeforeIsEffective() = db.connect().use { c ->
-        assertEquals("1.14", c.scalar("SELECT dw.view_contract_version()"))   // 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); V0175, 1.9 at V0188 (1.7 at V0162, 1.6 at V0152, 1.5 at V0151)
+        assertEquals("1.15", c.scalar("SELECT dw.view_contract_version()"))   // 1.15 at V0274 (lane server-kpi-dashboard), 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); V0175, 1.9 at V0188 (1.7 at V0162, 1.6 at V0152, 1.5 at V0151)
         val cols = c.column("SELECT column_name FROM information_schema.columns WHERE table_schema = 'dw' AND table_name = 'v_visit' ORDER BY ordinal_position").filterNotNull()
         assertEquals("is_effective", cols.last())
         assertEquals(cols.indexOf("geo_action") + 1, cols.indexOf("force_sale_reason"))

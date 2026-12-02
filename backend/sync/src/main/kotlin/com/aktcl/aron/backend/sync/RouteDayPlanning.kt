@@ -127,9 +127,21 @@ class RouteDayPlanningJob(
         return planDay(local.toLocalDate())
     }
 
+    /**
+     * Plans the last [CATCH_UP_DAYS] closed days (D-OWNER-FOLLOW-APSIS-01, vendor rule: the target outlets of a period are the outlets of every
+     * scheduled visit day, whether or not the SR logged in or the planner ran that day). Idempotent (`ON CONFLICT DO NOTHING`): a submitted, frozen
+     * or already planned route-day is never changed. Returns the route-days created now.
+     */
+    fun catchUpClosedDays(): Int {
+        val today = clock.now().atZone(DHAKA).toLocalDate()
+        var created = 0
+        for (back in CATCH_UP_DAYS downTo 1) created += planDay(today.minusDays(back.toLong()))
+        return created
+    }
+
     fun start() {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "route-day-planning").apply { isDaemon = true } }.scheduleWithFixedDelay({
-            runCatching { tick() }.onSuccess { if (it > 0) log.info("route-day planning created {} route-day(s)", it) }
+            runCatching { tick() + catchUpClosedDays() }.onSuccess { if (it > 0) log.info("route-day planning created {} route-day(s)", it) }
                 .onFailure { it.exitIfFatal(log, "route-day planning"); log.error("route-day planning failed", it) }
         }, 1, everyMin, TimeUnit.MINUTES)
     }
@@ -137,5 +149,8 @@ class RouteDayPlanningJob(
     companion object {
         private val DHAKA: ZoneId = ZoneId.of("Asia/Dhaka")
         val START: LocalTime = LocalTime.of(0, 5)
+
+        /** Closed days the tick plans again (vendor target-outlets rule; planDay is idempotent). */
+        const val CATCH_UP_DAYS = 7
     }
 }

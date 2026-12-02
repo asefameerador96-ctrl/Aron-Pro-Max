@@ -77,6 +77,20 @@ class NationalMapsTest {
         assertEquals(ProblemCode.ERR_NOT_FOUND, assertFailsWith<ApiProblem> { svc.ffGeoRoutePopup(zones(z2), r1, "2026-10-04") }.code)   // outside the reach: no existence leak
     }
 
+    /** D-OWNER-FOLLOW-APSIS-01 row 32: the pop-up contact (SR phone) and the outlet contacts arrive only with the pii claim; a caller without it gets null. */
+    @Test
+    fun theContactsArePersonalDataAndComeOnlyWithThePiiClaim() {
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("UPDATE app.app_user SET phone = '01700000001' WHERE id = (SELECT assigned_user_id FROM app.route_day WHERE route_id = $r1 AND business_date = DATE '2026-10-04' LIMIT 1)")
+            h.execute("UPDATE app.outlet SET contact_number = '01800000001' WHERE code = 'O1'")
+        }
+        val withPii = NationalCaller(Reach(1, Role.TOP, day, true, emptySet(), emptySet(), false, emptyList()), null, true)
+        assertNull(svc.ffGeoRoutePopup(national(), r1, "2026-10-04").contact, "no pii claim: no phone")
+        assertEquals("01700000001", svc.ffGeoRoutePopup(withPii, r1, "2026-10-04").contact)
+        assertTrue(svc.routeMap(national(), r1, "2026-10-04").outlets.all { it.contact == null })
+        assertEquals("01800000001", svc.routeMap(withPii, r1, "2026-10-04").outlets.first { it.code == "O1" }.contact)
+    }
+
     @Test
     fun routeMapShowsMarkersPathAndTheThreeCards() {
         val m = svc.routeMap(national(), r1, "2026-10-04")

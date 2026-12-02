@@ -178,7 +178,10 @@ object Aggregator {
                       GROUP BY user_id HAVING sum(score) >= :thr),
             memo AS (SELECT m.* FROM app.memo m WHERE m.route_id = :r AND m.business_date = :d AND $ACTIVE_MEMO),
             -- Memo count, gross and net include the Web Entry under the overlap rule: ONE shared definition (V0218 dw.v_route_day_sales), never summed here.
-            ws AS (SELECT s.memo_count, s.gross_mtk, s.net_mtk FROM dw.v_route_day_sales s WHERE s.route_id = :r AND s.business_date = :d),
+            ws AS (SELECT s.memo_count, s.gross_mtk, s.net_mtk, s.overlap_rule, s.app_memo_count FROM dw.v_route_day_sales s WHERE s.route_id = :r AND s.business_date = :d),
+            -- Successful calls typed on the live Web Entry count like app data (vendor rule, D-OWNER-FOLLOW-APSIS-01, row 62): the greater of the app calls and the entry's,
+            -- never the sum, as the cpr-bsr-by-route report does; under cfg.web.entry_sales_overlap = app_wins an app memo on the route-day shadows the entry.
+            wc AS (SELECT w.successful_calls FROM app.web_entry_route_day w WHERE w.route_id = :r AND w.business_date = :d AND w.replaced_at IS NULL AND w.voided_at IS NULL),
             dues AS (SELECT coalesce(sum(amount_mtk), 0) AS amt FROM app.due_collection WHERE route_id = :r AND business_date = :d AND voided_at IS NULL)
             INSERT INTO dw.agg_daily_route (business_date, route_id, zone_id, planned, exception_approved, day_state, logged_in_at, sales_submitted_at,
                 final_submitted_at, target_outlets, visited_outlets, successful_calls, visits, geo_valid_visits, force_sale_visits, mock_visits,
@@ -188,7 +191,9 @@ object Aggregator {
                    (SELECT logged_in_at FROM rd), (SELECT sales_submitted_at FROM rd), (SELECT final_submitted_at FROM rd),
                    coalesce((SELECT target_outlets FROM rd), 0),
                    (SELECT count(DISTINCT outlet_id) FROM vis WHERE outcome_code IS DISTINCT FROM 'abandoned'),
-                   (SELECT count(DISTINCT outlet_id) FROM memo),
+                   greatest((SELECT count(DISTINCT outlet_id) FROM memo),
+                            CASE WHEN coalesce((SELECT overlap_rule FROM ws), 'vendor_per_sku') = 'app_wins' AND coalesce((SELECT app_memo_count FROM ws), 0) > 0 THEN 0
+                                 ELSE coalesce((SELECT successful_calls FROM wc), 0) END),
                    (SELECT count(*) FROM vis),
                    (SELECT count(*) FROM vis WHERE coalesce(server_verdict, verdict) = 'in_range'),
                    (SELECT count(*) FROM vis WHERE geo_action = 'force_sale'),
@@ -374,13 +379,16 @@ object Aggregator {
         h.createUpdate(
             """
             WITH r AS (SELECT * FROM dw.agg_daily_route WHERE zone_id = :z AND business_date = :d),
-            tgt AS (SELECT * FROM r WHERE planned AND NOT exception_approved),
+            -- Target routes and target outlets count only normal SR routes as they were on the date (vendor rule, D-OWNER-FOLLOW-APSIS-01, row 41): V0273.
+            tgt AS (SELECT * FROM r WHERE planned AND NOT exception_approved AND dw.is_normal_sr_route_on(route_id, business_date)),
+            -- Successful calls feed CPR with the target outlets, so they follow the same route set (normal SR routes only; the memo and sales columns keep every route).
+            cls AS (SELECT * FROM r WHERE dw.is_normal_sr_route_on(route_id, business_date)),
             susp AS (SELECT count(*) AS n FROM (SELECT user_id FROM app.risk_signal WHERE business_date = :d AND status IN ('open','confirmed') AND user_id IS NOT NULL
                                                    GROUP BY user_id HAVING sum(score) >= :thr) s
                       WHERE s.user_id IN (SELECT user_id FROM dw.fact_visit WHERE zone_id = :z AND business_date = :d))
             INSERT INTO dw.agg_daily_zone (business_date, zone_id, territory_id, target_routes, logged_in_routes, sales_submitted_routes, final_submitted,
                 target_outlets, visited_outlets, successful_calls, visits, geo_valid_visits, force_sale_visits, mock_visits, suspicious_visits,
-                suspicious_user_days, active_memo_count, gross_mtk, net_mtk, dues_collected_mtk, last_event_id, updated_at)
+                suspicious_user_days, active_memo_count, gross_mtk, net_mtk, dues_collected_mtk, completed_calls, completed_geo_valid_calls, last_event_id, updated_at)
             SELECT :d, :z, coalesce((SELECT x.territory_id FROM app.zone_history x WHERE x.zone_id = :z
                                       AND (x.valid_from IS NULL OR x.valid_from <= :d) AND (x.valid_to IS NULL OR x.valid_to > :d) LIMIT 1),
                                     (SELECT territory_id FROM app.zone WHERE id = :z)),
@@ -389,19 +397,21 @@ object Aggregator {
                    (SELECT count(*) FROM tgt WHERE day_state IN ('sales_submitted','final_submitted') AND $login),
                    (SELECT count(*) > 0 AND bool_and(day_state = 'final_submitted') FROM tgt),
                    (SELECT coalesce(sum(target_outlets), 0) FROM tgt),
-                   (SELECT coalesce(sum(visited_outlets), 0) FROM r), (SELECT coalesce(sum(successful_calls), 0) FROM r),
+                   (SELECT coalesce(sum(visited_outlets), 0) FROM r), (SELECT coalesce(sum(successful_calls), 0) FROM cls),
                    (SELECT coalesce(sum(visits), 0) FROM r), (SELECT coalesce(sum(geo_valid_visits), 0) FROM r),
                    (SELECT coalesce(sum(force_sale_visits), 0) FROM r), (SELECT coalesce(sum(mock_visits), 0) FROM r),
                    (SELECT coalesce(sum(suspicious_visits), 0) FROM r), (SELECT n FROM susp),
                    (SELECT coalesce(sum(active_memo_count), 0) FROM r), (SELECT coalesce(sum(gross_mtk), 0) FROM r),
-                   (SELECT coalesce(sum(net_mtk), 0) FROM r), (SELECT coalesce(sum(dues_collected_mtk), 0) FROM r), :wm, now()
+                   (SELECT coalesce(sum(net_mtk), 0) FROM r), (SELECT coalesce(sum(dues_collected_mtk), 0) FROM r),
+                   (SELECT coalesce(sum(completed_calls), 0) FROM r), (SELECT coalesce(sum(completed_geo_valid_calls), 0) FROM r), :wm, now()
             ON CONFLICT (business_date, zone_id) DO UPDATE SET territory_id = excluded.territory_id, target_routes = excluded.target_routes,
               logged_in_routes = excluded.logged_in_routes, sales_submitted_routes = excluded.sales_submitted_routes,
               final_submitted = excluded.final_submitted, target_outlets = excluded.target_outlets, visited_outlets = excluded.visited_outlets,
               successful_calls = excluded.successful_calls, visits = excluded.visits, geo_valid_visits = excluded.geo_valid_visits,
               force_sale_visits = excluded.force_sale_visits, mock_visits = excluded.mock_visits, suspicious_visits = excluded.suspicious_visits,
               suspicious_user_days = excluded.suspicious_user_days, active_memo_count = excluded.active_memo_count, gross_mtk = excluded.gross_mtk,
-              net_mtk = excluded.net_mtk, dues_collected_mtk = excluded.dues_collected_mtk, last_event_id = excluded.last_event_id, updated_at = now()
+              net_mtk = excluded.net_mtk, dues_collected_mtk = excluded.dues_collected_mtk, completed_calls = excluded.completed_calls,
+              completed_geo_valid_calls = excluded.completed_geo_valid_calls, last_event_id = excluded.last_event_id, updated_at = now()
             """,
         ).bind("z", zoneId).bind("d", date).bind("wm", wm).bind("thr", suspiciousThreshold).execute()
 

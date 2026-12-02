@@ -96,6 +96,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
   // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
+  // The vendor's "By Route Geo Capture" is the route view of Geo Fencing Progression (outlets called inside the radius / outlets per route and day; D-OWNER-FOLLOW-APSIS-01 row 71).
+  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES },
   { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES },
   { row: "GEO-10", slug: "by-outlet-geo-capture", key: "by-outlet-geo-capture", titleKey: "report.by_outlet_geo_capture", area: "geo", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12A", slug: "zero-memo-reasoning", key: "by-outlet-zero-memo-reasoning", titleKey: "report.zero_memo_reasoning", area: "field_force", filters: RANGE, roles: GEO_ROLES },

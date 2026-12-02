@@ -226,6 +226,18 @@ class NationalDashboardTest {
         "DO $$ DECLARE t text; BEGIN FOR t IN SELECT history_table FROM app.master_history_map LOOP EXECUTE format('DELETE FROM app.%I', t); END LOOP; END $$",
     )
 
+    /** D-OWNER-FOLLOW-APSIS-01 row 31: Total Zone is the active zones in the filter, whether or not they have a route. */
+    @Test
+    fun totalZoneCountsTheActiveZonesOfTheFilterRoutelessOnesIncluded() {
+        val before = svc.finalSubmit(national(), all).total_zones
+        sql("INSERT INTO app.zone (code, name, territory_id) SELECT 'Z-EMPTY', 'Empty zone', territory_id FROM app.zone WHERE code = 'Z1'")
+        val f = svc.finalSubmit(national(), all)
+        assertEquals(before + 1, f.total_zones, "a zone with no route counts")
+        assertEquals(2, f.service_zones, "service zones are unchanged")
+        sql("UPDATE app.zone SET status = 'inactive' WHERE code = 'Z-EMPTY'")
+        assertEquals(before, svc.finalSubmit(national(), all).total_zones, "a deactivated zone does not count")
+    }
+
     @Test
     fun checker_manualDummyAndAmoRoutesAreNotTargetRoutes() {
         sql("UPDATE app.route SET route_class = 'manual' WHERE code = 'R3'")

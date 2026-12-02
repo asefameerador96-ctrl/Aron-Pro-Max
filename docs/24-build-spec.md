@@ -1339,7 +1339,7 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `memo-number-gaps` | gaps and voids in memo number series per user and day |
 | `sales-summary` | AMO Sales Summary Up To Now: route cards (CPR, memos) and a brand table per route |
 | `task-planner` | tasks assigned and resolved by scope and date |
-| `by-route-geo-capture` | outlets per route with and without coordinates, placeholders included |
+| `by-route-geo-capture` | titled "Outlet Location Coverage by Route" since D-OWNER-FOLLOW-APSIS-01 (row 71): outlets per route with and without coordinates, placeholders included. The vendor "By Route Geo Capture" is the route view of `geo-fencing-progression` (web catalog row GEO-01R) |
 | `free-sample` | free-sample quantities by SKU and route (`line_kind` free_sample) |
 | `target-allocation` | monthly targets by route and zone |
 | `route-qc` | QC by route for a date range and QC type |

@@ -163,7 +163,7 @@ class DiscountPortalV0152Test {
     fun theViewsShowTheCurrentVersionWithProductAndScopeRowsAndTheContractIs16() = db.connect().use { c ->
         c.autoCommit = false
         try {
-            assertEquals("1.14", c.scalar("SELECT dw.view_contract_version()"))   // 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); 1.8 at V0175, 1.9 at V0188
+            assertEquals("1.15", c.scalar("SELECT dw.view_contract_version()"))   // 1.15 at V0274 (lane server-kpi-dashboard), 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); 1.8 at V0175, 1.9 at V0188
             val o = c.offer("W1", "active")
             val v1 = c.version(o, 1, null)
             val v2 = c.version(o, 2, null)

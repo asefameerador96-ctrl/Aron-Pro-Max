@@ -7184,7 +7184,8 @@ export interface components {
         /** @description Volume of a category row (match and lighter). */
         KpiCategory: {
             /** @enum {string} */
-            category_code: "match" | "lighter";
+            /** @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter). */
+            category_code: "bidi" | "match" | "lighter";
             /** Format: int64 */
             volume_target: number;
             /** Format: int64 */
@@ -9336,10 +9337,15 @@ export interface components {
             from: components["schemas"]["BusinessDate"];
             to: components["schemas"]["BusinessDate"];
             node: components["schemas"]["NodeRef"];
+            /** @description Completed SR calls (with or without a memo; abandoned and not-reached calls are not counted) in the period and node, the denominator of geo_valid_pct (1.49.0). */
             visits: number;
-            /** @description Visits counted as geo-valid in the period and node; the numerator of geo_valid_pct. */
+            /** @description Completed calls inside the fence in the period and node; the numerator of geo_valid_pct. */
             geo_valid_visits: number;
             geo_valid_pct: number | null;
+            /** @description Completed calls outside the fence (visits - geo_valid_visits; 1.49.0). */
+            outside_fence_calls?: number;
+            /** @description outside_fence_calls / visits x 100; null with no completed call (1.49.0). */
+            outside_fence_pct?: number | null;
             force_sale_pct: number | null;
             mock_pct: number | null;
             geo_mismatch_pct: number | null;

@@ -24,8 +24,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** Who is asking: the server-side reach and, for a BRAND user, the brand ids (null for every other level; docs/34 s1). */
-class NationalCaller(val reach: Reach, val brandIds: Set<Long>? = null)
+/**
+ * Who is asking: the server-side reach and, for a BRAND user, the brand ids (null for every other level; docs/34 s1). [pii] is the principal's reveal claim after the
+ * guard's gate (D-AUTHZ-PII: the role holds `pii.reveal`, the window is open and the read is in the audit log): only then does a map pop-up carry a phone number.
+ */
+class NationalCaller(val reach: Reach, val brandIds: Set<Long>? = null, val pii: Boolean = false)
 
 /** Basis points (10000 = 100 %): [Percent.bp] (F3, rounded once, half up); null when the denominator is 0. Never a float (docs/31 money gate). */
 internal fun pctBp(n: Long, d: Long): Int? = if (d <= 0) null else Percent.bp(n, d)?.let { Math.toIntExact(it) }
@@ -35,6 +38,13 @@ internal fun pctBp(n: Long, d: Long): Int? = if (d <= 0) null else Percent.bp(n,
  * as-was `dw.dim_geo g`. Target routes, logins, Bikroy Joma, CPR and Geo Fencing of the national cards and of the summary
  * count these route-days only, so an AMO, manual or dummy route and an excused route-day never move them.
  */
+/**
+ * The vendor route class for CPR, BSR, Target Outlet and Target Route (D-OWNER-FOLLOW-APSIS-01, vendor doc 07, reconcile row 41): normal SR routes only, as-was
+ * over `dw.dim_geo g` from [AsWasSql.geo]. Reports apply it to the target, call, CPR and BSR expressions only; rows and memo/sales columns of manual, BR,
+ * Institutional and web-entry routes stay (D-WEBENTRY-READ-01/02).
+ */
+internal const val VENDOR_CPR_ROUTE = "g.route_class = 'normal' AND g.route_kind = 'sr'"
+
 internal const val NATIONAL_ROUTE_SET = "a.planned AND NOT a.exception_approved AND g.route_class = 'normal' AND g.route_kind = 'sr'"
 
 /**
@@ -109,6 +119,19 @@ internal class NationalSql(private val caller: NationalCaller, private val f: Na
         if (f.zone_ids.isNotEmpty()) append(" AND g.zone_id = ANY(:zones)")
     }
 
+    /**
+     * `AND ...` over the zone table (aliases z = app.zone, t = app.territory, d = app.division, hs = the zone's house, LEFT JOIN): the zones IN THE FILTER whether or not
+     * they have a route (vendor Total Zone, D-OWNER-FOLLOW-APSIS-01, row 31). Scope as in [geo]: a route-only TSO keeps the zones of its routes. [ZONE_TABLE_FROM] is the FROM.
+     */
+    val zoneTable: String = buildString {
+        if (!r.national) append(if (scopeRoutes != null) " AND z.id IN (SELECT r2.zone_id FROM app.route r2 WHERE r2.id = ANY(:scopeRoutes))" else " AND z.id = ANY(:scopeZones)")
+        if (f.wing_ids.isNotEmpty()) append(" AND d.wing_id = ANY(:wings)")
+        if (f.division_ids.isNotEmpty()) append(" AND d.id = ANY(:divisions)")
+        if (f.territory_ids.isNotEmpty()) append(" AND t.id = ANY(:territories)")
+        if (f.house_ids.isNotEmpty()) append(" AND $CANON_HOUSE = ANY(:houses)")
+        if (f.zone_ids.isNotEmpty()) append(" AND z.id = ANY(:zones)")
+    }
+
     /** `AND ...` over alias p. */
     val product: String = buildString {
         if (f.category_codes.isNotEmpty()) append(" AND p.category_code = ANY(:cats)")
@@ -119,6 +142,12 @@ internal class NationalSql(private val caller: NationalCaller, private val f: Na
     }
 
     val hasProductFilter: Boolean = product.isNotEmpty()
+
+    companion object {
+        /** The canonical active house of the zone's house (as `dw.dim_geo.house_id`, [DashboardSummaries.refreshDimensions]). */
+        const val CANON_HOUSE = "(SELECT min(h2.id) FROM app.house h2 WHERE h2.territory_id = hs.territory_id AND lower(h2.name) = lower(hs.name) AND coalesce(to_jsonb(h2)->>'status', 'active') = 'active')"
+        const val ZONE_TABLE_FROM = "app.zone z JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id LEFT JOIN app.house hs ON hs.id = z.house_id"
+    }
 
     /** True when the request names any geography (wing, division, territory, house or zone). */
     val hasGeoFilter: Boolean = f.wing_ids.isNotEmpty() || f.division_ids.isNotEmpty() || f.territory_ids.isNotEmpty() || f.house_ids.isNotEmpty() || f.zone_ids.isNotEmpty()
@@ -437,7 +466,8 @@ class NationalDashboardService(
         return read { h ->
             ensureReady(h)
             val asWas = AsWasSql.probe(h, date)
-            val total = sql.bind(h.createQuery("SELECT count(DISTINCT g.zone_id) FROM dw.dim_geo g WHERE g.status = 'active' ${sql.geo}")).mapTo(Long::class.java).one().toInt()
+            // Total Zone = the active zones in the filter and the caller's scope, with or without a route (vendor rule, row 31; was: distinct zones of active routes).
+            val total = sql.bind(h.createQuery("SELECT count(*) FROM ${NationalSql.ZONE_TABLE_FROM} WHERE z.status = 'active' ${sql.zoneTable}")).mapTo(Long::class.java).one().toInt()
             // D-TSO-MAN-30: a service zone (a route-day of the national route set) counts as submitted by its live app.final_submit rows (the
             // midnight job's included) through the zone-day projection; the dw-only stamp is gone, so this % and the summary's are one formula.
             val (service, submitted) = sql.bind(h.createQuery(
@@ -598,12 +628,13 @@ class NationalDashboardService(
         return read { h ->
             ensureReady(h)
             val asWas = AsWasSql.probe(h, date)
-            // D-TSO-MAN-09: completed SR calls of the national route set (an abandoned or open visit is no call), like the summary's geo_valid_pct.
+            // Vendor rule (D-OWNER-FOLLOW-APSIS-01, reconcile rows 67/69; supersedes the route set of D-TSO-MAN-09 for this card): every COMPLETED call in scope, memo or not,
+            // on any route (an abandoned or open visit is no call); the scope filter stays. The summary's geo_valid_pct follows the same rows (TsoDashboardParityTest).
             val (total, valid) = sql.bind(h.createQuery(
                 """
                 SELECT coalesce(sum(a.completed_calls), 0), coalesce(sum(a.completed_geo_valid_calls), 0)
                   FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":d", hi = ":d", plain = asWas.geo)}
-                 WHERE a.business_date = :d AND $NATIONAL_ROUTE_SET ${sql.geo}
+                 WHERE a.business_date = :d ${sql.geo}
                 """,
             ).bind("d", date)).map { rs, _ -> rs.getInt(1) to rs.getInt(2) }.one()
             val m = meta(h, date, listOf("agg_daily_route"))
@@ -623,7 +654,8 @@ class NationalDashboardService(
             val divisions = nodes("SELECT DISTINCT d.id, d.code, d.name, d.wing_id FROM dw.dim_geo g JOIN app.division d ON d.id = g.division_id WHERE true ${sql.geo} ORDER BY 3") { OptionNode(it.getLong(1), it.getString(2), it.getString(3), wing_id = it.getLong(4)) }
             val territories = nodes("SELECT DISTINCT t.id, t.code, t.name, t.division_id FROM dw.dim_geo g JOIN app.territory t ON t.id = g.territory_id WHERE true ${sql.geo} ORDER BY 3") { OptionNode(it.getLong(1), it.getString(2), it.getString(3), division_id = it.getLong(4)) }
             val houses = nodes("SELECT DISTINCT hs.id, hs.code, hs.name, hs.territory_id FROM dw.dim_geo g JOIN app.house hs ON hs.id = g.house_id WHERE hs.is_active ${sql.geo} ORDER BY 3") { OptionNode(it.getLong(1), it.getString(2), it.getString(3), territory_id = it.getLong(4)) }
-            val zones = nodes("SELECT DISTINCT z.id, z.code, z.name, g.house_id, z.territory_id FROM dw.dim_geo g JOIN app.zone z ON z.id = g.zone_id LEFT JOIN app.house hz ON hz.id = z.house_id WHERE (z.house_id IS NULL OR hz.is_active) ${sql.geo} ORDER BY 3") {
+            // Every active zone in scope, routeless ones too, so "zones in the filter" and Final Submit's Total Zone are one number (row 31).
+            val zones = nodes("SELECT z.id, z.code, z.name, ${NationalSql.CANON_HOUSE} AS house_id, z.territory_id FROM ${NationalSql.ZONE_TABLE_FROM} WHERE z.status = 'active' AND (z.house_id IS NULL OR hs.is_active) ${sql.zoneTable} ORDER BY 3") {
                 OptionNode(it.getLong(1), it.getString(2), it.getString(3), house_id = it.getObject(4) as Long?, territory_id = it.getLong(5))
             }
             fun codes(q: String, map: (java.sql.ResultSet) -> OptionCode) = sql.bind(h.createQuery(q)).map { rs, _ -> map(rs) }.list()

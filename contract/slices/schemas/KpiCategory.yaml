@@ -12,8 +12,10 @@ KpiCategory:
     category_code:
       type: string
       enum:
+      - bidi
       - match
       - lighter
+      description: bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter).
     volume_target:
       type: integer
       format: int64

@@ -80,23 +80,23 @@ class TeamService(private val db: Database, private val dashboards: DashboardSer
 
     /**
      * An SR's home strip: the same KPI definitions over the route-days of the SR's own routes, so the phone's local strip equals it after sync
-     * (docs/24 s12.4). Zone and territory callers get the dashboard rollup of their reach.
+     * (docs/24 s12.4); since V0274 the geo % counts completed calls only (vendor rule) while the phone's local strip may still count all visits: follow-up for the Android lane. Zone and territory callers get the dashboard rollup of their reach.
      */
     private fun routeHome(reach: Reach, date: LocalDate): AppHome = db.readJdbi.withHandle<AppHome, Exception> { h ->
         val ids = reach.routeIds.toList().ifEmpty { listOf(-1L) }
         val row = h.createQuery(
             """
             SELECT g.route_id, g.route_name, g.route_code, a.day_state, a.planned, a.exception_approved, a.target_outlets, a.visited_outlets, a.successful_calls, a.visits,
-                   a.geo_valid_visits, a.force_sale_visits, a.mock_visits, a.suspicious_visits, a.active_memo_count, a.gross_mtk, a.net_mtk, a.updated_at
+                   a.completed_calls, a.completed_geo_valid_calls, a.force_sale_visits, a.mock_visits, a.suspicious_visits, a.active_memo_count, a.gross_mtk, a.net_mtk, a.updated_at
               FROM dw.agg_daily_route a JOIN dw.dim_geo g ON g.route_id = a.route_id WHERE a.business_date = :d AND a.route_id = ANY(:r) ORDER BY g.route_code
             """,
         ).bind("d", date).bindArray("r", Long::class.javaObjectType, ids).map { rs, _ -> rs.toRow() }.list()
         val target = row.filter { it.planned && !it.excused }
         val tr = target.size.toLong(); val lr = target.count { it.state != "not_started" }.toLong(); val sr = target.count { it.state == "sales_submitted" || it.state == "final_submitted" }.toLong()
-        val tout = target.sumOf { it.targetOutlets.toLong() }; val sc = row.sumOf { it.calls.toLong() }; val vis = row.sumOf { it.visits.toLong() }
+        val tout = target.sumOf { it.targetOutlets.toLong() }; val sc = row.sumOf { it.calls.toLong() }; val vis = row.sumOf { it.visits.toLong() }; val cc = row.sumOf { it.completedCalls.toLong() }
         val k = DashboardKpis(
             tr.toInt(), lr.toInt(), pct(lr, tr), sr.toInt(), pct(sr, lr), pct(sr, tr), tout.toInt(), row.sumOf { it.visited }, sc.toInt(), pct(sc, tout), row.sumOf { it.memos },
-            row.sumOf { it.gross }, row.sumOf { it.net }, pct(row.sumOf { it.geoValid.toLong() }, vis), pct(row.sumOf { it.force.toLong() }, vis), row.sumOf { it.mock }, row.sumOf { it.susp },
+            row.sumOf { it.gross }, row.sumOf { it.net }, pct(row.sumOf { it.geoValid.toLong() }, cc), pct(row.sumOf { it.force.toLong() }, vis), row.sumOf { it.mock }, row.sumOf { it.susp },
         )
         val first = row.firstOrNull()
         val asOf = row.maxOfOrNull { it.updatedAt } ?: clock.now()
@@ -105,12 +105,12 @@ class TeamService(private val db: Database, private val dashboards: DashboardSer
 
     private class RouteRow(
         val routeId: Long, val name: String, val code: String, val state: String, val planned: Boolean, val excused: Boolean, val targetOutlets: Int, val visited: Int, val calls: Int, val visits: Int,
-        val geoValid: Int, val force: Int, val mock: Int, val susp: Int, val memos: Int, val gross: Long, val net: Long, val updatedAt: java.time.Instant,
+        val completedCalls: Int, val geoValid: Int, val force: Int, val mock: Int, val susp: Int, val memos: Int, val gross: Long, val net: Long, val updatedAt: java.time.Instant,
     )
 
     private fun java.sql.ResultSet.toRow() = RouteRow(
         getLong("route_id"), getString("route_name"), getString("route_code"), getString("day_state"), getBoolean("planned"), getBoolean("exception_approved"), getInt("target_outlets"), getInt("visited_outlets"),
-        getInt("successful_calls"), getInt("visits"), getInt("geo_valid_visits"), getInt("force_sale_visits"), getInt("mock_visits"), getInt("suspicious_visits"), getInt("active_memo_count"),
+        getInt("successful_calls"), getInt("visits"), getInt("completed_calls"), getInt("completed_geo_valid_calls"), getInt("force_sale_visits"), getInt("mock_visits"), getInt("suspicious_visits"), getInt("active_memo_count"),
         getLong("gross_mtk"), getLong("net_mtk"), getObject("updated_at", OffsetDateTime::class.java).toInstant(),
     )
 

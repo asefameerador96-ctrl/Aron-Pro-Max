@@ -105,11 +105,20 @@ internal object DashboardSummaries {
                                   AND g.business_date = f.business_date AND g.voided_at IS NULL)
             """,
         ).bind("r", routeId).bind("d", date).execute()
-        // Target outlets are frozen at the first bundle; a route nobody downloaded yet counts its active outlets.
+        // Target outlets are frozen at the first bundle. A route-day nobody downloaded counts the outlets that were active AND on the route ON THAT DAY (vendor rule,
+        // D-OWNER-FOLLOW-APSIS-01, reconcile row 15), read from the placement and class histories, and only on a scheduled (planned) day; an unplanned day stays 0.
+        // An outlet with no history row at all reads its current route and status; one whose history starts after the day was not yet there.
         h.createUpdate(
             """
-            UPDATE dw.agg_daily_route a SET target_outlets = (SELECT count(*) FROM app.outlet o WHERE o.route_id = :r AND o.status = 'active')
-             WHERE a.route_id = :r AND a.business_date = :d AND a.target_outlets = 0
+            UPDATE dw.agg_daily_route a SET target_outlets = (
+                SELECT count(*) FROM app.outlet o
+                 WHERE CASE WHEN EXISTS (SELECT 1 FROM app.outlet_placement_history x WHERE x.outlet_id = o.id)
+                            THEN (SELECT pl.route_id FROM app.outlet_placement_history pl WHERE pl.outlet_id = o.id AND pl.valid_from <= :d AND (pl.valid_to IS NULL OR pl.valid_to > :d))
+                            ELSE o.route_id END = :r
+                   AND CASE WHEN EXISTS (SELECT 1 FROM app.outlet_class_history x WHERE x.outlet_id = o.id)
+                            THEN (SELECT ch.status FROM app.outlet_class_history ch WHERE ch.outlet_id = o.id AND (ch.valid_from IS NULL OR ch.valid_from <= :d) AND (ch.valid_to IS NULL OR ch.valid_to > :d))
+                            ELSE o.status END = 'active')
+             WHERE a.route_id = :r AND a.business_date = :d AND a.target_outlets = 0 AND a.planned
                AND NOT EXISTS (SELECT 1 FROM app.route_day rd WHERE rd.route_id = :r AND rd.business_date = :d AND rd.target_frozen_at IS NOT NULL)
             """,
         ).bind("r", routeId).bind("d", date).execute()
@@ -197,14 +206,14 @@ internal object DashboardSummaries {
     }
 
     /**
-     * Route-days the outbox does not announce: planned ones with no aggregate row yet (nobody opened the app) and ones whose positions
+     * Route-days the outbox does not announce: planned ones of the last 7 days and today with no aggregate row yet (nobody opened the app; the planner catches the closed days up, vendor target-outlets rule) and ones whose positions
      * or check-ins arrived since [since] (neither emits an event). Marks them dirty; the next drain rebuilds them.
      */
     fun dirtyStale(h: Handle, since: Instant, today: LocalDate): Int = h.createQuery(
         """
         SELECT DISTINCT route_id, business_date FROM (
           SELECT rd.route_id, rd.business_date FROM app.route_day rd
-           WHERE rd.business_date = :today AND rd.planned
+           WHERE rd.business_date BETWEEN :today - 7 AND :today AND rd.planned
              AND NOT EXISTS (SELECT 1 FROM dw.agg_daily_route a WHERE a.route_id = rd.route_id AND a.business_date = rd.business_date)
           UNION ALL
           SELECT g.route_id, g.business_date FROM app.geo_fix g WHERE g.received_at > :since AND g.route_id IS NOT NULL AND g.business_date >= :today - 1

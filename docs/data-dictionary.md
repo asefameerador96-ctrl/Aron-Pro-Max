@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 189 | 3099 |
-| `dw` | 89 | 1420 |
+| `dw` | 89 | 1422 |
 
 ## Index
 
@@ -6030,6 +6030,8 @@ Per zone and business date: route and visit counts, geo and risk counts, and sal
 | `updated_at` | timestamp with time zone | not null |  | UTC instant of the last update. |
 | `final_submitted_at` | timestamp with time zone | null |  | UTC time of the zone-day's first live app.final_submit row (not reopened), whoever made it: the TSO or a delegate role (via app or web) or the midnight job (via job). Null when there is none or every one is reopened. |
 | `auto_submitted` | boolean | not null |  | Retired (V0141, D-TSO-MAN-30): always false. The midnight job writes a real app.final_submit row (via job), and app.final_submit is the only source of a zone-day's Final Submit; final_submitted_at is the first live app.final_submit row. Kept so the stable dw view keeps its column. |
+| `completed_calls` | integer | not null |  | SR calls of the zone-day closed with an outcome other than abandoned or not_reached, with or without a memo, on every route of the zone (Geo Fencing Total Calls; V0274). |
+| `completed_geo_valid_calls` | integer | not null |  | Completed calls of the zone-day whose server verdict, else device verdict, is in_range (Geo Validation; V0274). |
 
 Keys: `PRIMARY KEY (business_date, zone_id)`
 
@@ -6901,8 +6903,8 @@ Stable view: per field user and business date, SR calls, successful calls, geo v
 | `visits` | bigint | null |  | Number of visits. |
 | `visited_outlets` | bigint | null |  | Distinct outlets visited in SR calls not abandoned or declined. |
 | `successful_calls` | bigint | null |  | Distinct outlets with an active memo with at least one line. |
-| `geo_valid_visits` | bigint | null |  | SR calls in range by the server's re-check. |
-| `geo_valid_pct` | numeric | null |  | geo_valid_visits / visits x 100; null when there were no visits. |
+| `geo_valid_visits` | bigint | null |  | Completed SR calls of the day whose server verdict, else device verdict, is in_range (V0274; vendor rule: only completed calls count). |
+| `geo_valid_pct` | numeric | null |  | geo_valid_visits / completed SR calls x 100 (V0274); null when the SR completed no call. |
 | `force_sale_visits` | bigint | null |  | SR calls whose geo action was force_sale. |
 | `mock_visits` | bigint | null |  | SR calls with a mocked fix. |
 | `active_memo_count` | bigint | null |  | Number of active (not voided or superseded) memos with at least one line. |
@@ -7203,7 +7205,7 @@ Stable view: per user and business date, geo-validation outcomes of visits and m
 | `user_id` | bigint | null |  | User (app.app_user); for device records the capturing user from the token. |
 | `visits` | bigint | null |  | Number of visits. |
 | `server_in_range` | bigint | null |  | Visits in range by the server's re-check. |
-| `geo_valid_pct` | numeric | null |  | server_in_range / visits x 100; null when there were no visits. |
+| `geo_valid_pct` | numeric | null |  | Completed calls inside the fence (server verdict, else device verdict) / completed calls x 100 (V0274). server_in_range stays the server-verdict-only integrity count. |
 | `server_out_of_range` | bigint | null |  | Visits out of range by the server's re-check. |
 | `no_fix` | bigint | null |  | Visits where the phone got no location fix. |
 | `accuracy_too_low` | bigint | null |  | Visits whose fix was less accurate than the allowed maximum. |
@@ -7658,7 +7660,7 @@ Stable view: one row per route and business date (dw.agg_daily_route) with the z
 | `zone_id` | bigint | null |  | Zone (app.zone). |
 | `planned` | boolean | null |  | True when the route or outlet was planned for the business date. |
 | `exception_approved` | boolean | null |  | True when a day exception was approved for the route-day. |
-| `is_target_route` | boolean | null |  | True when the route was planned for the day and no day exception was approved (counted in the zone's target_routes and the strike-rate denominator). |
+| `is_target_route` | boolean | null |  | Planned, not excused and a normal SR route on the date (vendor rule, V0273): manual, dummy BR / Institutional and AMO routes are never target routes. |
 | `day_state` | text | null |  | Route-day state at the time of the last event. |
 | `downloaded_at` | timestamp with time zone | null |  | First full bundle download of the route-day (app.route_day.target_frozen_at when bundle_count > 0); Login = check-in and download. |
 | `logged_in_at` | timestamp with time zone | null |  | UTC time of the route's first day_open. |
