@@ -123,7 +123,7 @@ class ApsisLoaderTest {
 
     private fun nameUuid(s: String): UUID {
         val h = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
-        return UUID.fromString("${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}")
+        return UUID.fromString("${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}")
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------------------

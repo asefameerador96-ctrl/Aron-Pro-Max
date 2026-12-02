@@ -109,7 +109,7 @@ class ApsisLoader(private val db: Database, private val target: ApsisTarget.Targ
 
     private fun uuidOf(s: String): UUID {
         val hex = MessageDigest.getInstance("SHA-256").digest(s.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
-        return UUID.fromString(hex.substring(0, 8) + "-" + hex.substring(8, 12) + "-" + hex.substring(12, 16) + "-" + hex.substring(16, 20) + "-" + hex.substring(20))
+        return UUID.fromString(hex.substring(0, 8) + "-" + hex.substring(8, 12) + "-" + hex.substring(12, 16) + "-" + hex.substring(16, 20) + "-" + hex.substring(20, 32))
     }
 
     // ---------------------------------------------------------------- phase 1: stage

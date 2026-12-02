@@ -8,6 +8,8 @@
 -- Money is integer milli-taka, quantities base units, dates Asia/Dhaka business dates (the vendor's own `date` column, never derived).
 -- Nothing here holds dues, points, memo numbers, discounts or free quantities: the dump has none (docs/reference/apsis-gap-list-2026-12.md).
 
+SET lock_timeout = '5s';
+
 CREATE SCHEMA apsis_hist;
 CREATE SCHEMA apsis_map;
 COMMENT ON SCHEMA apsis_hist IS 'Imported Apsis sales history (read-only after load, outside app and dw on purpose: never an app memo, never double counted).';
