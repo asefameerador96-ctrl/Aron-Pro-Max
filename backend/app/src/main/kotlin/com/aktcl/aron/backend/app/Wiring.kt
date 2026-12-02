@@ -144,6 +144,7 @@ import com.aktcl.aron.backend.sync.SyncDeps
 import com.aktcl.aron.backend.sync.syncRoutes
 import com.aktcl.aron.backend.sync.dayRoutes
 import com.aktcl.aron.backend.sync.memoRoutes
+import com.aktcl.aron.backend.sync.callDetailRoutes
 import com.aktcl.aron.backend.sync.nearbyRoutes
 import com.aktcl.aron.backend.sync.riskSignalRoutes
 import com.aktcl.aron.backend.media.mediaRoutes
@@ -383,7 +384,7 @@ class Wiring(
                 visitPlanRoutes(VisitPlanDeps(db, reach, config, guard, clock))
                 callTargetsRoutes(CallTargetsDeps(db, reach, config, configResolver, guard, clock))
                 callPhotoReviewRoutes(CallPhotoReviewDeps(db, reach, guard, clock))
-                com.aktcl.aron.backend.sync.callDetailRoutes(com.aktcl.aron.backend.sync.CallDetailDeps(db, reach, guard, clock))
+                callDetailRoutes(com.aktcl.aron.backend.sync.CallDetailDeps(db, reach, guard, clock))
                 routeAssignmentRoutes(RouteAssignmentsDeps(db, reach, guard, clock))
                 leaveRoutes(LeaveDeps(db, reach, config, guard, clock, nudger = push)) // tso-manual B3: push after a leave decision (D-TSO-MAN-26)
                 tutorialRoutes(TutorialsDeps(db, blob, guard))
