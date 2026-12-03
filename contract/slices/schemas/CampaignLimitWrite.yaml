@@ -1,0 +1,47 @@
+CampaignLimitWrite:
+  type: object
+  description: 'Caps and budgets of a campaign: GENERIC STORAGE ONLY (D-PROMO-PORTAL-03). The vendor rule is not
+    stated, so nothing enforces them: no phone, bundle, memo or server check reads them, and the member `enforced`
+    is not accepted (`400`). `cap_kind` `once_per_outlet` takes no `cap_value`; the other kinds need one; `cap_value`
+    and `cap_reset` need a `cap_kind`.'
+  additionalProperties: false
+  properties:
+    cap_kind:
+      type:
+      - string
+      - 'null'
+      enum:
+      - uses_per_outlet
+      - value_per_outlet
+      - once_per_outlet
+      - null
+    cap_value:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: A count for `uses_per_outlet`, integer milli-taka for `value_per_outlet`.
+    cap_reset:
+      type:
+      - string
+      - 'null'
+      enum:
+      - daily
+      - weekly
+      - monthly
+      - null
+    budget_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: Overall budget in integer milli-taka.
+    budget_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: Overall budget in base units.

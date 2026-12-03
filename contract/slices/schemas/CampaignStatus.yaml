@@ -1,0 +1,11 @@
+CampaignStatus:
+  type: string
+  enum:
+  - draft
+  - pending
+  - approved
+  - paused
+  - ended
+  description: 'Stored status of a campaign (1.53.0): `draft` being prepared; `pending` waiting for the approval
+    of its publication; `approved` published (its offers are active); `paused` paused (reversible); `ended` ended
+    early, discarded, or its last day has passed.'

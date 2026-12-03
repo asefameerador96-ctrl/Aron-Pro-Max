@@ -1,0 +1,41 @@
+path: /v1/admin/campaigns
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: createCampaign
+  summary: Create a campaign as a draft (1.53.0).
+  description: 'Always creates `status: draft`, version 1, and attaches the named draft offers to it. SUPERADMIN,
+    or ADMIN with the `w` grant on module `discounts`. Idempotent by `request_uuid` (required by the server): a
+    repeat of the same call returns the first result with `201`; the same `request_uuid` with different content
+    is `409`, and so is a `code` that exists. Every offer in `offer_ids` must be a draft, in no other campaign,
+    and fit the campaign: its dates inside the campaign period (`offer_outside_campaign_period`), its geography
+    inside the campaign''s when the campaign names any (`offer_outside_campaign_scope`), its sub-channels inside
+    the campaign''s (`offer_outside_campaign_channel`) and its products, combo SKUs and reward SKU inside the campaign''s
+    (`offer_outside_campaign_products`); each refusal is `400` with the pointer `body.offer_ids[i]`. Other codes:
+    `offer_not_found`, `offer_not_draft`, `offer_in_another_campaign`. Caps and budgets in `limits` are stored only:
+    nothing enforces them (D-PROMO-PORTAL-03).'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignWrite'
+  responses:
+    '201':
+      description: Created (or the stored first result of a replayed `request_uuid`).
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '409':
+      $ref: '#/components/responses/Conflict'

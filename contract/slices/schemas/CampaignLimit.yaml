@@ -1,0 +1,53 @@
+CampaignLimit:
+  type: object
+  description: The stored cap and budget fields of a campaign, always shown as not active.
+  required:
+  - cap_kind
+  - cap_value
+  - cap_reset
+  - budget_mtk
+  - budget_qty_base
+  - enforced
+  additionalProperties: false
+  properties:
+    cap_kind:
+      type:
+      - string
+      - 'null'
+      enum:
+      - uses_per_outlet
+      - value_per_outlet
+      - once_per_outlet
+      - null
+    cap_value:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    cap_reset:
+      type:
+      - string
+      - 'null'
+      enum:
+      - daily
+      - weekly
+      - monthly
+      - null
+    budget_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    budget_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    enforced:
+      type: boolean
+      enum:
+      - false
+      description: Always false (the database pins it); nothing enforces these fields.

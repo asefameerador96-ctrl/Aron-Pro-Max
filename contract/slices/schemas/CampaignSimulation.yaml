@@ -1,0 +1,175 @@
+CampaignSimulation:
+  type: object
+  required:
+  - date
+  - price_type
+  - lines
+  - applied
+  - totals
+  - offers_considered
+  - warnings
+  additionalProperties: false
+  properties:
+    date:
+      $ref: '#/components/schemas/BusinessDate'
+    price_type:
+      type: string
+      enum:
+      - outlet
+      - cc
+      - distributor
+    lines:
+      type: array
+      description: 'The basket as the phone would draw it: the sale lines, then one free line per free-goods row.'
+      items:
+        type: object
+        required:
+        - sku_id
+        - qty_base
+        - unit_price_mtk
+        - price_per_qty
+        - gross_mtk
+        - free
+        additionalProperties: false
+        properties:
+          sku_id:
+            $ref: '#/components/schemas/Id'
+          qty_base:
+            type: integer
+            format: int64
+            minimum: 0
+          unit_price_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          price_per_qty:
+            type: integer
+            format: int64
+            minimum: 1
+          gross_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          free:
+            type: boolean
+    applied:
+      type: array
+      items:
+        type: object
+        required:
+        - line_index
+        - offer_id
+        - offer_code
+        - offer_version_id
+        - kind
+        - sku_id
+        - qty_base
+        - value_mtk
+        - basis_qty_base
+        additionalProperties: false
+        properties:
+          line_index:
+            type: integer
+            minimum: -1
+            description: -1 for a memo-level offer.
+          offer_id:
+            $ref: '#/components/schemas/Id'
+          offer_code:
+            type: string
+          offer_version_id:
+            $ref: '#/components/schemas/Id'
+          kind:
+            type: string
+            enum:
+            - offer
+            - drp
+            - free_goods
+          sku_id:
+            type: integer
+            format: int64
+            minimum: 0
+          qty_base:
+            type: integer
+            format: int64
+            minimum: 0
+          value_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          basis_qty_base:
+            type: integer
+            format: int64
+            minimum: 0
+    totals:
+      type: object
+      required:
+      - sale_gross_mtk
+      - free_goods_value_mtk
+      - cash_discount_mtk
+      - offer_discount_mtk
+      - gross_mtk
+      - raw_mtk
+      - net_mtk
+      - round_adj_mtk
+      additionalProperties: false
+      properties:
+        sale_gross_mtk:
+          type: integer
+          format: int64
+        free_goods_value_mtk:
+          type: integer
+          format: int64
+        cash_discount_mtk:
+          type: integer
+          format: int64
+        offer_discount_mtk:
+          type: integer
+          format: int64
+          description: Cash discounts plus the value of the free goods, the memo header member `offer_discount_mtk`.
+        gross_mtk:
+          type: integer
+          format: int64
+        raw_mtk:
+          type: integer
+          format: int64
+        net_mtk:
+          type: integer
+          format: int64
+          description: Rounded once to the paisa, half up (`half_up_paisa`).
+        round_adj_mtk:
+          type: integer
+          format: int64
+    offers_considered:
+      type: array
+      items:
+        type: object
+        required:
+        - offer_id
+        - code
+        - status
+        - offer_version_id
+        - source
+        - eligible
+        additionalProperties: false
+        properties:
+          offer_id:
+            $ref: '#/components/schemas/Id'
+          code:
+            type: string
+          status:
+            $ref: '#/components/schemas/OfferStatus'
+          offer_version_id:
+            $ref: '#/components/schemas/Id'
+          source:
+            type: string
+            enum:
+            - campaign
+            - active
+          eligible:
+            type: boolean
+            description: True when the offer is live on the date and its scope matches the outlet or route (the
+              other conditions are judged per line).
+    warnings:
+      type: array
+      items:
+        type: string

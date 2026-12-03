@@ -277,3 +277,14 @@ GET /v1/programmes/astha/gift-choices -> case LoyaltyFieldRoutesTest#theGiftChoi
 PUT /v1/programmes/astha/targets -> case LoyaltyFieldRoutesTest#onlyTheConfiguredRolesUploadAndATsoOnlyForItsOwnTerritory
 GET /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAndRolesAreChecked
 PUT /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAndRolesAreChecked
+GET /v1/admin/campaigns -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+GET /v1/admin/campaigns/{id} -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+GET /v1/admin/campaigns/{id}/events -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/simulate -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/{id}/submit -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/{id}/pause -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/{id}/resume -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/{id}/end -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+POST /v1/admin/campaigns/{id}/clone -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
+PATCH /v1/admin/campaigns/{id} -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite

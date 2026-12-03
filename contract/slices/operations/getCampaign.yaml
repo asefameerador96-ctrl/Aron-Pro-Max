@@ -1,0 +1,29 @@
+path: /v1/admin/campaigns/{id}
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: getCampaign
+  summary: One campaign with its offers, scope, products and cap fields (1.53.0).
+  description: Same read rules as `listCampaigns`; a campaign outside the caller's server-side scope is `404` (its
+    existence is not revealed).
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  responses:
+    '200':
+      description: The campaign.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

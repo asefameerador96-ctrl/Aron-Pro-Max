@@ -1,0 +1,48 @@
+path: /v1/admin/campaigns/{id}/pause
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: pauseCampaign
+  summary: Pause a live campaign (1.53.0).
+  description: '`approved` to `paused`. Reversible, no approval: the campaign''s offers keep their status, but the
+    phone bundle no longer serves them and the server re-check never holds a memo of a business day the campaign
+    was paused against them (D-PROMO-PORTAL-04). A memo that already carries the offer is judged as always. SUPERADMIN,
+    or ADMIN with the `w` grant on module `discounts`. Idempotent by `request_uuid`; `If-Match` is optional.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  - name: If-Match
+    in: header
+    required: false
+    description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+    schema:
+      type: string
+      pattern: ^"[0-9]{1,10}"$
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignTransition'
+  responses:
+    '200':
+      description: The paused campaign (or the stored first result of a replay).
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

@@ -1,0 +1,11 @@
+CampaignPhase:
+  type: string
+  enum:
+  - draft
+  - pending
+  - scheduled
+  - live
+  - paused
+  - ended
+  description: 'What the campaign is today (Asia/Dhaka business date): the stored status, with `approved` shown
+    as `scheduled` before `valid_from`, `live` from `valid_from` to `valid_to`, and `ended` after `valid_to`.'

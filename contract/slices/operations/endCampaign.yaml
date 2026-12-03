@@ -1,0 +1,49 @@
+path: /v1/admin/campaigns/{id}/end
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: endCampaign
+  summary: End a campaign early (1.53.0).
+  description: '`approved` or `paused` to `ended`: every active offer of the campaign becomes `inactive` on its
+    own status trail in the same transaction (an ended offer is final, as ever) and an open pause is closed. A `draft`
+    campaign is discarded instead (`ended`, its draft offers released to stand alone again, event `discard`). No
+    approval is needed to stop a campaign. Anything else is `409` `ERR_REQUEST_STATE`. SUPERADMIN, or ADMIN with
+    the `w` grant on module `discounts`. Idempotent by `request_uuid`; `If-Match` is optional.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  - name: If-Match
+    in: header
+    required: false
+    description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+    schema:
+      type: string
+      pattern: ^"[0-9]{1,10}"$
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignTransition'
+  responses:
+    '200':
+      description: The ended campaign (or the stored first result of a replay).
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

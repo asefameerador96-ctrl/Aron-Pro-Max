@@ -1,0 +1,94 @@
+Campaign:
+  type: object
+  description: A campaign (1.53.0, lane promo-portal), the first-class object that groups offers.
+  required:
+  - id
+  - code
+  - name_en
+  - name_bn
+  - valid_from
+  - valid_to
+  - status
+  - phase
+  - version
+  - cloned_from
+  - scope
+  - products
+  - offers
+  - limits
+  - approval_request_id
+  - made_by_you
+  - created_at
+  - updated_at
+  additionalProperties: false
+  properties:
+    id:
+      $ref: '#/components/schemas/Id'
+    code:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$
+    name_en:
+      type: string
+      maxLength: 200
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    valid_from:
+      $ref: '#/components/schemas/BusinessDate'
+    valid_to:
+      $ref: '#/components/schemas/BusinessDate'
+    status:
+      $ref: '#/components/schemas/CampaignStatus'
+    phase:
+      $ref: '#/components/schemas/CampaignPhase'
+    version:
+      type: integer
+      minimum: 1
+      description: Row version (ETag / If-Match).
+    cloned_from:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: The campaign this one was cloned from.
+    scope:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/CampaignScopeNode'
+      description: Geography (wing, division, territory, zone, route) and sub-channel nodes; none = everywhere.
+        The member offers must fit inside it.
+    products:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/CampaignProductRef'
+      description: Product set; none = every product. The member offers must fit inside it.
+    offers:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/CampaignOffer'
+      description: The member offers the caller may see.
+    limits:
+      $ref: '#/components/schemas/CampaignLimit'
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: The pending approval request of the publication, when status is `pending`.
+    made_by_you:
+      type: boolean
+      description: True when the caller created, edited or cloned the campaign or made one of its offers; such a
+        caller may not publish it directly or give its final approval (maker is not checker).
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time

@@ -1,0 +1,50 @@
+CampaignOffer:
+  type: object
+  description: A member offer of a campaign, with its current version (read-only here; an offer is edited through
+    `updateOffer` while its campaign is a draft).
+  required:
+  - offer_id
+  - code
+  - title_en
+  - title_bn
+  - status
+  - offer_version_id
+  - offer_type
+  - level
+  - valid_from
+  - valid_to
+  additionalProperties: false
+  properties:
+    offer_id:
+      $ref: '#/components/schemas/Id'
+    code:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$
+    title_en:
+      type: string
+      maxLength: 200
+    title_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    status:
+      $ref: '#/components/schemas/OfferStatus'
+    offer_version_id:
+      $ref: '#/components/schemas/Id'
+    offer_type:
+      type: string
+      enum:
+      - pct_discount
+      - amount_per_unit
+      - free_qty
+      - drp_slide
+    level:
+      type: string
+      enum:
+      - line
+      - memo
+    valid_from:
+      $ref: '#/components/schemas/BusinessDate'
+    valid_to:
+      $ref: '#/components/schemas/BusinessDate'
