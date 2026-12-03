@@ -27,6 +27,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.jdbi.v3.core.Handle
 import java.nio.ByteBuffer
@@ -141,6 +142,7 @@ class BundleService(
         }
 
         val configVersion = config.configVersion() // one read: config.version and device_policy_version agree
+        val bidiKpiAllowed = bidiKpiAllowed(appVersion)
         // B2 of the T1 review: ONE read-only REPEATABLE READ transaction around EVERY memo-derived read of the bundle (route figures, outlet stats, the programmes section, the open memos...), so a memo
         // that commits while the bundle is built is in all of them or in none. The inner transactions of routeSnapshots and of the programmes section join this one (same isolation level). The Astha
         // section keeps its landed rule (a live snapshot through today), now taken inside this same snapshot.
@@ -160,7 +162,7 @@ class BundleService(
             // The AMO and the TSO carry the outlets of every route of their zones (the TSO's login snapshot, F-TSO-027, lead
             // ruling 2026-10-18): same builder, scope from the token, paged above cfg.bundle.page_threshold_rows like any section.
             val zoneRoutes = if (supReach != null && (p.role == Role.AMO || p.role == Role.TSO)) routeSnapshots(h, user.id, zonePlans, date, emptyMap(), cfg, roleOrdinal, zoneIds = supReach.zoneIds.toList(), now = now) else emptyList()
-            val routes = own + zoneRoutes
+            val routes = (own + zoneRoutes).let { all -> if (bidiKpiAllowed) all else all.map { r -> r.kpi?.let { k -> r.copy(kpi = withoutBidiRow(k)) } ?: r } }
             // Contract 1.16.0 caps (600 clusters, 400 outlets of stats): beyond them the rows are cut in a fixed order and the section says so (`*_truncated`), never an over-long section.
             val clustersCapped = if (p.role == Role.SR) clusters(h, own).capped(MAX_CLUSTERS) else Capped(emptyList(), false)
             val statsCapped = if (p.role == Role.SR) outletSkuStats(h, own.flatMap { r -> r.outlets.map { it.outlet_id } }, date, SrMemoFigures.through(date, now)).capped(MAX_STATS_OUTLETS) else Capped(emptyList(), false)
@@ -405,6 +407,24 @@ class BundleService(
                 }.list()
         }
         return (1L..14L).map { today.plusDays(it) }.firstOrNull { DayPlan.isSellingDay(it, chain, calendar, weekend) } ?: today.plusDays(1)
+    }
+
+    /**
+     * D-VENDOR-KPI-FOLLOW-19: does this build understand a `bidi` row of the KPI `categories`? An older SR build reads every category that is not `match` as a lighter row, so a bidi target
+     * in sticks would show as lighter pieces. Only a build whose version code is at least `cfg.release.kpi_bidi_version_code` (0 = no such release yet) gets the row; an unknown or
+     * unparseable version gets none. Same shape as `cfg.release.short_rep_id_version_code`.
+     */
+    private fun bidiKpiAllowed(appVersion: String?): Boolean {
+        val release = runCatching { config.int("cfg.release.kpi_bidi_version_code") }.getOrDefault(0)
+        if (release <= 0) return false
+        val code = appVersion?.substringAfterLast('+', "")?.toIntOrNull() ?: return false
+        return code >= release
+    }
+
+    private fun withoutBidiRow(kpi: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
+        val cats = kpi["categories"] as? kotlinx.serialization.json.JsonArray ?: return kpi
+        val kept = cats.filter { (it as? kotlinx.serialization.json.JsonObject)?.get("category_code")?.jsonPrimitive?.contentOrNull != "bidi" }
+        return if (kept.size == cats.size) kpi else kotlinx.serialization.json.JsonObject(kpi + ("categories" to kotlinx.serialization.json.JsonArray(kept)))
     }
 
     /**
