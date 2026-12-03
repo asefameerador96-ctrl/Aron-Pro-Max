@@ -148,6 +148,7 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "suspicious-location": { fields: ["date", "route", "user", "mock", "susp"], sum: ["mock", "susp"] },
   "memo-number-gaps": { fields: ["user", "memos", "offline"], sum: ["memos"] },
     "amo-call": { fields: ["user", "visited", "success", "memos"], sum: ["visited", "success", "memos"] },
+  "dss-by-route": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
   "dss": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
   "ds-rrs": { fields: ["route", "memos", "gross", "net"], sum: ["memos", "gross", "net"] },
   "qc-report": { fields: ["source", "route", "visited", "success"], sum: ["visited", "success"] },

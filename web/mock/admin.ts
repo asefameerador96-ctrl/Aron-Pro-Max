@@ -251,7 +251,7 @@ export async function handleAdmin(h: AdminHost, method: string, path: string, ur
   }
 
   if (path.startsWith("/v1/outlet-requests")) {
-    const ACT: Role[] = ["DMO", "WM", "ADMIN", "SUPERADMIN"];
+    const ACT: Role[] = ["TSO", "DMO", "ADMIN", "SUPERADMIN"];
     const READ: Role[] = ["TSO", "DMO", "WM", "TOP", "ANALYST", "ADMIN", "SUPERADMIN"];
     if (!(method === "GET" ? READ : ACT).includes(user.summary.role)) return send(res, 403, problem(403, "ERR_FORBIDDEN"));
     const ctx2: Ctx = { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) };

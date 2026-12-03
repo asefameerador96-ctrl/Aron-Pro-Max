@@ -2,7 +2,7 @@ import { Forbidden } from "@/components/forbidden";
 import { WholesaleBasket, type BasketRow } from "@/components/admin/wholesale-basket";
 import { FilterBar, type FilterControl } from "@/components/admin/kit/filter-bar";
 import { loadAllRows, loadRefOptions } from "@/components/admin/crud/server";
-import { outlets } from "../_entities/outlets";
+import { WHOLESALE_MARK_ROLES, hasRole } from "@/lib/auth/roles";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { t } from "@/lib/i18n";
@@ -15,7 +15,7 @@ const ZONES = { path: "/v1/admin/geo/{level}", params: { level: "zone" }, label:
 // to the (at most 500) rows of the page; use the zone or search filter to narrow big zones.
 export default async function WholesaleMarkingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [session, locale, sp] = await Promise.all([requireSession(), getLocale(), searchParams]);
-  if (!outlets.writeRoles.includes(session.user.role)) return <Forbidden locale={locale} />;
+  if (!hasRole(session.user.role, WHOLESALE_MARK_ROLES)) return <Forbidden locale={locale} />;
   const kind = one(sp.kind);
   const query = { zone_id: one(sp.zone_id), q: one(sp.q), status: "active" };
   const [all, zones] = await Promise.all([loadAllRows("/v1/admin/outlets", session.at, query), loadRefOptions(ZONES, session.at)]);
@@ -41,7 +41,7 @@ export default async function WholesaleMarkingPage({ searchParams }: { searchPar
       <h1 className="text-2xl font-bold">{t(locale, "wholesale.title")}</h1>
       <FilterBar controls={controls} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/wholesale-marking" />
       {all.failed ? <p role="alert" className="rounded border border-red-200 bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] p-3 text-danger-on-container">{t(locale, "error.ref_load")}</p> : null}
-      <WholesaleBasket rows={rows} total={matching.length} />
+      <WholesaleBasket rows={rows} total={matching.length} canUnmark={session.user.role !== "TSO"} />
     </div>
   );
 }

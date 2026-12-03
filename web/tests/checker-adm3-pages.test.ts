@@ -122,9 +122,9 @@ describe("F-WEB-032: Outlet Approval Panel", () => {
     expect(calls.filter((c) => c.path === "/v1/admin/users").length).toBeLessThanOrEqual(1);
   });
 
-  it("CB3-3: a reject page (no ref input) does not page through all users either", async () => {
+  it("CB3-3: a reject page (on a verified request, D-WEBPORTAL-10) (no ref input) does not page through all users either", async () => {
     ROLE = "DMO";
-    handler = (p, q) => (p === `/v1/outlet-requests/${U}` ? { ...reqRow, status: "pending" } : p === "/v1/admin/users" ? paged(users)(q) : { items: [], next_cursor: null });
+    handler = (p, q) => (p === `/v1/outlet-requests/${U}` ? { ...reqRow, status: "verified" } : p === "/v1/admin/users" ? paged(users)(q) : { items: [], next_cursor: null });
     renderToStaticMarkup(await EntityActionPage({ meta: outletRequests, id: U, actionKey: "reject", searchParams: {} }));
     expect(calls.filter((c) => c.path === "/v1/admin/users").length).toBeLessThanOrEqual(1);
   });

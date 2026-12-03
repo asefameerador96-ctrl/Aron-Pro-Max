@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
+import type { MessageKey } from "@/lib/i18n";
 import { buildEntry, saleOf, type EntryRow } from "@/lib/admin/web-entry";
 import { digitsOnly } from "@/lib/admin/taka";
 import { inputClass } from "../kit/field";
@@ -13,9 +14,11 @@ import { ReasonField, REASON_MIN_LENGTH } from "../kit/reason-field";
 export interface GridSku {
   id: number;
   label: string;
+  /** Product category code (cigarette, bidi, lighter, match): the "Total [Category] Memo" is typed per category. */
+  category?: string;
 }
 
-export function WebEntryGrid({ routeId, date, skus: listed, initialLines, targetOutlets, initialCalls, saved, appOverlap, canWrite, classes = [] }: { routeId: number; date: string; skus: GridSku[]; initialLines: { sku_id: number; issue_qty_base: number; return_qty_base: number; memo_count: number; class_qty_base?: Record<string, number> }[]; classes?: number[]; targetOutlets: number; initialCalls: number; saved: boolean; appOverlap: boolean; canWrite: boolean }) {
+export function WebEntryGrid({ routeId, date, skus: listed, initialLines, targetOutlets, initialCalls, saved, appOverlap, canWrite, classes = [], classLabels = {}, initialCategoryMemos = [] }: { routeId: number; date: string; skus: GridSku[]; initialLines: { sku_id: number; issue_qty_base: number; return_qty_base: number; memo_count: number; class_qty_base?: Record<string, number> }[]; classes?: number[]; classLabels?: Record<string, string>; initialCategoryMemos?: { category_code: string; memo_count: number }[]; targetOutlets: number; initialCalls: number; saved: boolean; appOverlap: boolean; canWrite: boolean }) {
   const { t, problem, number } = useI18n();
   // Stored lines of a SKU that is not in the list (made inactive, or beyond the list limit) stay in the grid: a re-save replaces the whole entry and must not drop them.
   const skus: GridSku[] = [...listed, ...initialLines.filter((l) => !listed.some((s) => s.id === l.sku_id)).map((l) => ({ id: l.sku_id, label: `#${l.sku_id}` }))];
@@ -25,6 +28,9 @@ export function WebEntryGrid({ routeId, date, skus: listed, initialLines, target
     return { sku_id: s.id, issue: l ? String(l.issue_qty_base) : "", ret: l ? String(l.return_qty_base) : "", memos: l ? String(l.memo_count) : "", cls: Object.fromEntries(classes.map((c) => [String(c), l?.class_qty_base?.[String(c)] !== undefined ? String(l.class_qty_base[String(c)]) : ""])) };
   }));
   const [calls, setCalls] = useState(String(initialCalls));
+  const catOf = Object.fromEntries(skus.filter((s) => s.category).map((s) => [s.id, s.category!]));
+  const categories = [...new Set(skus.map((s) => s.category).filter((c): c is string => !!c))];
+  const [catMemos, setCatMemos] = useState<Record<string, string>>(() => Object.fromEntries(categories.map((c) => [c, String(initialCategoryMemos.find((m) => m.category_code === c)?.memo_count ?? "")])));
   const [reason, setReason] = useState("");
   const [uuid, setUuid] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -37,16 +43,16 @@ export function WebEntryGrid({ routeId, date, skus: listed, initialLines, target
 
   async function save() {
     setBanner(null);
-    const { lines, errors: errs } = buildEntry(rows, calls, targetOutlets, classes);
+    const { lines, errors: errs, category_memos } = buildEntry(rows, calls, targetOutlets, classes, catOf, catMemos);
     const e: Record<string, string> = {};
-    for (const x of errs) e[`${x.row ?? "c"}.${x.field}`] = t(x.code === "class_sum" ? "we.class_sum" : x.code === "return_exceeds_issue" ? "we.return_exceeds" : x.code === "too_big" ? "cfgc.error.too_big" : "error.field.invalid");
+    for (const x of errs) e[x.field === "category" ? `cat.${x.category}` : `${x.row ?? "c"}.${x.field}`] = t(x.code === "class_sum" ? "we.class_sum" : x.code === "return_exceeds_issue" ? "we.return_exceeds" : x.code === "too_big" ? "cfgc.error.too_big" : x.code === "required_with_quantity" ? "we.memo_required" : x.code === "required_for_category" ? "we.cat_memo_required" : x.code === "below_line_memos" ? "we.cat_memo_low" : "error.field.invalid");
     if ((saved || needReason) && Array.from(reason.trim()).length < REASON_MIN_LENGTH) e.reason = t("admin.reason.too_short");
     if (lines.length === 0 && Number(calls || "0") === 0 && !saved) e.empty = t("we.nothing");
     setErrors(e);
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/bff/team-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "web-entry.save", body: { client_uuid: uuid, route_id: routeId, business_date: date, lines, successful_calls: Number(calls || "0") }, ...(saved || needReason ? { reason: reason.trim() } : {}) }) });
+      const res = await fetch("/api/bff/team-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "web-entry.save", body: { client_uuid: uuid, route_id: routeId, business_date: date, lines, category_memos, successful_calls: Number(calls || "0") }, ...(saved || needReason ? { reason: reason.trim() } : {}) }) });
       const data = (await res.json().catch(() => ({}))) as Partial<Problem>;
       if (res.ok) {
         setBanner({ ok: true, text: t("we.saved") });
@@ -82,7 +88,7 @@ export function WebEntryGrid({ routeId, date, skus: listed, initialLines, target
               <th className={`${cell} text-right`}>{t("we.col.issue")}</th>
               <th className={`${cell} text-right`}>{t("we.col.return")}</th>
               <th className={`${cell} text-right`}>{t("we.col.sale")}</th>
-              {classes.length > 1 ? classes.map((c) => <th key={c} className={`${cell} text-right`}>{t("we.col.class", { id: number(c) })}</th>) : null}
+              {classes.map((c) => <th key={c} className={`${cell} text-right`}>{classLabels[String(c)] ?? t("we.col.class", { id: number(c) })}</th>)}
               <th className={`${cell} text-right`}>{t("we.col.memos")}</th>
             </tr>
           </thead>
@@ -95,7 +101,7 @@ export function WebEntryGrid({ routeId, date, skus: listed, initialLines, target
                   <td className={cell}><input aria-label={`${s.label} ${t("we.col.issue")}`} value={rows[i]!.issue} disabled={!canWrite} inputMode="numeric" onChange={(ev) => set(i, "issue", ev.target.value)} className={num} />{err(`${i}.issue`)}</td>
                   <td className={cell}><input aria-label={`${s.label} ${t("we.col.return")}`} value={rows[i]!.ret} disabled={!canWrite} inputMode="numeric" onChange={(ev) => set(i, "ret", ev.target.value)} className={num} />{err(`${i}.ret`)}</td>
                   <td className={`${cell} text-right`} data-testid={`sale-${s.id}`}>{sale === null ? "—" : number(sale)}</td>
-                  {classes.length > 1 ? classes.map((c) => <td key={c} className={cell}><input aria-label={`${s.label} ${t("we.col.class", { id: number(c) })}`} value={rows[i]!.cls?.[String(c)] ?? ""} disabled={!canWrite} inputMode="numeric" onChange={(ev) => setClass(i, c, ev.target.value)} className={num} /></td>) : null}
+                  {classes.length === 1 ? <td className={`${cell} text-right`} data-testid={`class-${s.id}`}>{sale === null ? "—" : number(sale)}</td> : classes.map((c) => <td key={c} className={cell}><input aria-label={`${s.label} ${t("we.col.class", { id: number(c) })}`} value={rows[i]!.cls?.[String(c)] ?? ""} disabled={!canWrite} inputMode="numeric" onChange={(ev) => setClass(i, c, ev.target.value)} className={num} /></td>)}
                   <td className={cell}><input aria-label={`${s.label} ${t("we.col.memos")}`} value={rows[i]!.memos} disabled={!canWrite} inputMode="numeric" onChange={(ev) => set(i, "memos", ev.target.value)} className={num} />{err(`${i}.memos`)}{err(`${i}.classes`)}</td>
                 </tr>
               );
@@ -104,6 +110,21 @@ export function WebEntryGrid({ routeId, date, skus: listed, initialLines, target
         </table>
       </div>
       )}
+      {categories.length > 0 ? (
+        <div className="space-y-2" data-testid="category-memos">
+          <p className="text-sm font-medium">{t("we.cat_memos")}</p>
+          <p className="text-xs text-slate-500">{t("we.cat_memos.hint")}</p>
+          <div className="flex flex-wrap gap-3">
+            {categories.map((c) => (
+              <div key={c} className="max-w-xs">
+                <label htmlFor={`catmemo-${c}`} className="block text-sm">{t("we.cat_memo", { category: t(`sku.cat.${c}` as MessageKey) })}</label>
+                <input id={`catmemo-${c}`} value={catMemos[c] ?? ""} disabled={!canWrite} inputMode="numeric" onChange={(ev) => setCatMemos((m) => ({ ...m, [c]: digitsOnly(ev.target.value).slice(0, 6) }))} className={`${inputClass} w-28 text-right`} />
+                {err(`cat.${c}`)}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="max-w-xs">
         <label htmlFor="calls" className="block text-sm font-medium">{t("we.calls")}</label>
         <input id="calls" value={calls} disabled={!canWrite} inputMode="numeric" onChange={(e) => setCalls(digitsOnly(e.target.value).slice(0, 6))} className={inputClass} />

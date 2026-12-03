@@ -62,3 +62,4 @@ export type WebEntryRouteDay = S["WebEntryRouteDay"];
 export type WebEntryLine = S["WebEntryLine"];
 export type Sku = S["Sku"];
 export type Route = S["Route"];
+export type WebEntryCategoryMemo = S["WebEntryCategoryMemo"];

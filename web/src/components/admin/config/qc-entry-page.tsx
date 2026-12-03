@@ -38,5 +38,5 @@ export async function QcEntryPageContent({ searchParams, source }: { searchParam
     faultItems = c.ok ? (c.data.lists.find((l) => l.list_key === "qc_fault_type")?.items ?? []) : null;
     skus = s;
   }
-  return <QcEntryView locale={locale} source={source} options={options} selection={selection} date={date} today={today} routes={routes} routeId={routeId} faultItems={faultItems} skus={skus} />;
+  return <QcEntryView locale={locale} source={source} options={options} selection={selection} date={date} today={today} routes={routes} routeId={routeId} faultItems={faultItems} skus={skus} reasonRequired={session.user.role !== "TSO"} />;
 }

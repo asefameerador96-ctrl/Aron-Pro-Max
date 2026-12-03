@@ -76,6 +76,8 @@ describe("checker WebEntryGrid", () => {
     const props = { ...base, skus: [{ id: 1, label: "Gold Leaf" }], saved: false, initialLines: [] };
     let els = render(WebEntryGrid, props);
     (byLabel(els, "Gold Leaf Issue").props.onChange as (e: unknown) => void)({ target: { value: "5" } });
+    // Vendor rule (D-WEBPORTAL-13): a memo count is mandatory when a quantity is entered, so these save tests type it.
+    (byLabel(els, "Gold Leaf Memos").props.onChange as (e: unknown) => void)({ target: { value: "2" } });
     els = render(WebEntryGrid, props);
     reply = { status: 400, body: { type: "x", title: "x", status: 400, code: "ERR_VALIDATION", errors: [{ pointer: "/change_reason", code: "required" }] } };
     await (button(els).props.onClick as () => Promise<void>)();
@@ -89,6 +91,7 @@ describe("checker WebEntryGrid", () => {
     const props = { ...base, skus: [{ id: 1, label: "Gold Leaf" }], saved: false, initialLines: [] };
     let els = render(WebEntryGrid, props);
     (byLabel(els, "Gold Leaf Issue").props.onChange as (e: unknown) => void)({ target: { value: "5" } });
+    (byLabel(els, "Gold Leaf Memos").props.onChange as (e: unknown) => void)({ target: { value: "2" } });
     reply = { status: 500, body: { code: "ERR_INTERNAL" } };
     els = render(WebEntryGrid, props);
     await (button(els).props.onClick as () => Promise<void>)();

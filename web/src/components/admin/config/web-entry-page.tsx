@@ -5,6 +5,7 @@ import { Forbidden } from "@/components/forbidden";
 import { canTeamOp } from "@/lib/admin/access";
 import { GEO_LEVELS, loadGeoOptions, type GeoLevel } from "@/lib/admin/geo";
 import { isRealDate } from "@/lib/admin/time";
+import { pickedClasses, resolveClasses, type ClassItem } from "@/lib/admin/web-entry";
 import type { Route, Sku, WebEntryRouteDay } from "@/lib/admin/types";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
@@ -39,10 +40,18 @@ export async function WebEntryPageContent({ searchParams }: { searchParams: Prom
     entry = e.data;
     skus = s;
   }
+  // WEB-S-18: the configured classifications (cfg.web.entry_classes: sub-channel ids or codes) are the default; the picker (`cls` in the address) replaces them.
   let classes: number[] = [];
+  let classOptions: { id: number; label: string }[] = [];
   if (routeId && selection.zone) {
-    const c = await apiGet<{ value: unknown }>("/v1/admin/config/resolve", session.at, { key: "cfg.web.entry_classes", node_type: "zone", node_id: selection.zone });
-    if (c.ok && Array.isArray(c.data.value)) classes = c.data.value.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+    const [c, subs] = await Promise.all([
+      apiGet<{ value: unknown }>("/v1/admin/config/resolve", session.at, { key: "cfg.web.entry_classes", node_type: "zone", node_id: selection.zone }),
+      apiGet<{ lists: { list_key: string; items: (ClassItem & { label_en: string; label_bn?: string | null; valid_to?: string })[] }[] }>("/v1/admin/code-lists", session.at, {}),
+    ]);
+    const items = subs.ok ? (subs.data.lists.find((l) => l.list_key === "sub_channel")?.items ?? []).filter((i) => i.id !== undefined && (typeof i.valid_to !== "string" || i.valid_to > today)) : [];
+    classOptions = items.map((i) => ({ id: i.id!, label: locale === "bn" && i.label_bn ? i.label_bn : i.label_en }));
+    const configured = c.ok ? resolveClasses(c.data.value, items) : [];
+    classes = pickedClasses(sp.cls, classOptions.map((o) => o.id)) ?? configured;
   }
-  return <WebEntryView locale={locale} options={options} selection={selection} date={date} today={today} routes={routes} routeId={routeId} entry={entry} skus={skus} canWrite classes={classes} />;
+  return <WebEntryView locale={locale} options={options} selection={selection} date={date} today={today} routes={routes} routeId={routeId} entry={entry} skus={skus} canWrite classes={classes} classOptions={classOptions} />;
 }

@@ -38,6 +38,7 @@ const SUMS: Record<string, [string, "visited" | "successful" | "memos" | "net_mt
   "tso-top-sheet": ["successful", "successful"],
   "route-bsr-cpr": ["visited", "visited"],
   dss: ["memos", "memos"],
+  "dss-by-route": ["memos", "memos"],
   "ds-rrs": ["net_mtk", "net_mtk"],
   "by-outlet-by-day": ["net_mtk", "net_mtk"],
   "amo-call": ["visited", "visited"],

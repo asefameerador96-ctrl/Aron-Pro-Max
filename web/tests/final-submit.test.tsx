@@ -7,7 +7,7 @@ import { html, text } from "./helpers/render";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }) }));
 
-const route = (id: number, over: Partial<FinalSubmitPreview["routes"][number]> = {}) => ({ route_id: id, route_code: `R-${id}`, route_name: `Route ${id}`, kind: "sr" as const, state: "sales_submitted" as const, had_data: true, memo_count: 12, net_mtk: 1_234_567, ff_user_id: 5, ff_user_name: "Rahim", pending_rows_reported: 0, ...over });
+const route = (id: number, over: Partial<FinalSubmitPreview["routes"][number]> = {}) => ({ route_id: id, route_code: `R-${id}`, route_name: `Route ${id}`, kind: "sr" as const, state: "sales_submitted" as const, had_data: true, web_entry: true, memo_count: 12, net_mtk: 1_234_567, ff_user_id: 5, ff_user_name: "Rahim", pending_rows_reported: 0, ...over });
 const preview = (over: Partial<FinalSubmitPreview> = {}): FinalSubmitPreview => ({ zone_id: 334, business_date: "2026-10-06", already_submitted: false, routes: [route(1), route(2, { state: "in_field", pending_rows_reported: 3, ff_user_id: null, ff_user_name: null })], warnings: ["routes_not_sales_submitted"], submitted_at: null, submitted_by: null, ...over });
 const base: FinalSubmitViewProps = { locale: "en", options: { wing: [], division: [], territory: [], house: [], zone: [] }, selection: { zone: "334" }, date: "2026-10-06", today: "2026-10-06", preview: preview(), canSubmit: true, canVoid: true };
 
@@ -52,7 +52,20 @@ describe("FinalSubmitView", () => {
     const m = html(<FinalSubmitView {...base} canSubmit={false} canVoid={false} />);
     expect(m).not.toContain("final-submit-form");
     expect(m).not.toContain("void-1");
-    expect(html(<FinalSubmitView {...base} preview={preview({ routes: [route(3, { had_data: false })] })} />)).not.toContain("void-3");
+    expect(html(<FinalSubmitView {...base} preview={preview({ routes: [route(3, { had_data: false, web_entry: false })] })} />)).not.toContain("void-3");
+  });
+  it("Delete Section Data follows the Web Entry, not the app data (WEB-S-19, D-WEBPORTAL-07)", () => {
+    // app data only: nothing for the void to remove, no button; a live Web Entry (even without app data): the button
+    expect(html(<FinalSubmitView {...base} preview={preview({ routes: [route(5, { had_data: true, web_entry: false })] })} />)).not.toContain("void-5");
+    expect(html(<FinalSubmitView {...base} preview={preview({ routes: [route(6, { had_data: false, web_entry: true })] })} />)).toContain("void-6");
+    expect(html(<FinalSubmitView {...base} preview={preview({ routes: [route(7, { had_data: true, web_entry: undefined })] })} />)).not.toContain("void-7");
+  });
+  it("the cut-off banner is always shown, with the date, in both languages (WEB-S-19, D-WEBPORTAL-08)", () => {
+    const today = html(<FinalSubmitView {...base} />);
+    expect(today).toContain("cutoff-banner"); expect(today).not.toContain("backdate-banner");
+    const earlier = html(<FinalSubmitView {...base} date="2026-10-04" />);
+    expect(earlier).toContain("cutoff-banner"); expect(earlier).toContain("backdate-banner");
+    expect(text(html(<FinalSubmitView {...base} locale="bn" />))).toContain("ফাইনাল সাবমিট জোনের");
   });
   it("asks for a zone first", () => {
     expect(text(html(<FinalSubmitView {...base} preview={null} selection={{}} />))).toContain("Choose a zone");
@@ -61,7 +74,7 @@ describe("FinalSubmitView", () => {
     expect(text(html(<FinalSubmitView {...base} locale="bn" />))).toContain("ফাইনাল সাবমিট");
   });
   describe("not due routes (D-BC-PREVIEW-01)", () => {
-    const rows = (over: Partial<FinalSubmitPreview["routes"][number]>) => preview({ routes: [route(7, { state: "not_started", had_data: false, memo_count: 0, net_mtk: 0, pending_rows_reported: 4, ...over })] });
+    const rows = (over: Partial<FinalSubmitPreview["routes"][number]>) => preview({ routes: [route(7, { state: "not_started", had_data: false, web_entry: false, memo_count: 0, net_mtk: 0, pending_rows_reported: 4, ...over })] });
     it("planned false and no data: grey row, status text not due, no pending figure", () => {
       const m = html(<FinalSubmitView {...base} preview={rows({ planned: false })} />);
       expect(m).toContain('data-row-state="not-due"');
@@ -78,7 +91,7 @@ describe("FinalSubmitView", () => {
       }
     });
     it("planned false with data stays an ordinary row (the work happened)", () => {
-      const m = html(<FinalSubmitView {...base} preview={rows({ planned: false, had_data: true, state: "in_field" })} />);
+      const m = html(<FinalSubmitView {...base} preview={rows({ planned: false, had_data: true, web_entry: true, state: "in_field" })} />);
       expect(m).not.toContain("data-row-state");
       expect(text(m)).toContain("In the field");
       expect(m).toContain("void-7");

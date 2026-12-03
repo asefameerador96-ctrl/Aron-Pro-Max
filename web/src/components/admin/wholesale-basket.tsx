@@ -28,7 +28,7 @@ function readStore(): number[] {
 }
 
 /** Basket of outlets to mark wholesale (or back to retail): live count, one confirm step, idempotent by batch_uuid. */
-export function WholesaleBasket({ rows, total = rows.length }: { rows: BasketRow[]; total?: number }) {
+export function WholesaleBasket({ rows, total = rows.length, canUnmark = true }: { rows: BasketRow[]; total?: number; canUnmark?: boolean }) {
   const { t, number, problem } = useI18n();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [target, setTarget] = useState<"wholesale" | "retail">("wholesale");
@@ -157,7 +157,7 @@ export function WholesaleBasket({ rows, total = rows.length }: { rows: BasketRow
           <span className="mb-1 block">{t("wholesale.mark_as")}</span>
           <select value={target} onChange={(e) => { setTarget(e.target.value as "wholesale" | "retail"); setConfirming(false); }} className={`${inputClass} w-48`}>
             <option value="wholesale">{t("outlet.kind.wholesale")}</option>
-            <option value="retail">{t("outlet.kind.retail")}</option>
+            {canUnmark ? <option value="retail">{t("outlet.kind.retail")}</option> : null}
           </select>
         </label>
         <button type="button" disabled={count === 0 || busy} data-testid="basket-continue" onClick={() => setConfirming(true)} className="rounded bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50">

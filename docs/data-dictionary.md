@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 189 | 3099 |
+| `app` | 190 | 3108 |
 | `dw` | 89 | 1420 |
 
 ## Index
@@ -210,6 +210,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.visit_plan`](#appvisit_plan) | table | backend:masterdata | OFFLINE | transaction | none | A TSO visit plan for a date. |
 | [`app.visit_plan_outlet`](#appvisit_plan_outlet) | table | backend:masterdata | OFFLINE | transaction | none | An outlet included in a TSO visit plan. |
 | [`app.visit_skip`](#appvisit_skip) | table | backend:sync | OFFLINE | transaction | none | An outlet of the day's route not visited, with a reason. |
+| [`app.web_entry_category_memo`](#appweb_entry_category_memo) | table | backend:masterdata | ONLINE | transaction | none | One row is the number of memos of a product category on a route-day web entry ("Total [Category] Memo"), typed by the TSO. |
 | [`app.web_entry_line`](#appweb_entry_line) | table | backend:masterdata | ONLINE | transaction | none | One row is the per-SKU quantities of a route-day web entry. |
 | [`app.web_entry_route_day`](#appweb_entry_route_day) | table | backend:masterdata | ONLINE | transaction | none | One row is a back-office web entry of a route-day (issue, return and memos per SKU, successful calls); a re-save is a new row that closes the old one. |
 | [`app.wing`](#appwing) | table | backend:masterdata | ONLINE | master | none | Top level of the sales geography. |
@@ -5673,6 +5674,28 @@ An outlet of the day's route not visited, with a reason.
 Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (outlet_id) REFERENCES app.outlet(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
+## app.web_entry_category_memo
+
+One row is the number of memos of a product category on a route-day web entry ("Total [Category] Memo"), typed by the TSO.
+
+`owner: backend:masterdata | capture: ONLINE | retention: transaction | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `client_uuid` | uuid | not null |  | Server-generated UUID of the row (the browser sends category memos without one); data void reports it. |
+| `entry_client_uuid` | uuid | not null |  | client_uuid of the route-day entry the row belongs to. |
+| `route_id` | bigint | not null |  | Route of the entry (equal to the entry's by foreign key). |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the entry (equal to the entry's by foreign key). |
+| `category_code` | text | not null |  | Product category (app.sku.category_code: cigarette, bidi, lighter, match). |
+| `memo_count` | integer | not null |  | Number of memos that hold at least one SKU of the category, as typed by the TSO (at least the largest per-SKU memo count of the category). |
+| `voided_at` | timestamp with time zone | null |  | UTC time a data void voided the row (tombstone); written once. |
+| `data_origin` | app.data_origin | null |  | Origin of the row (production, pilot, test, seed): the most synthetic of its users, outlet, route and parent row (app.web_entry_route_day), stamped at insert; changes only through app.restamp_data_origin. |
+
+Keys: `UNIQUE (client_uuid)`; `UNIQUE (entry_client_uuid, category_code)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (entry_client_uuid, route_id, business_date) REFERENCES app.web_entry_route_day(client_uuid, route_id, business_date)`
 
 ## app.web_entry_line
 

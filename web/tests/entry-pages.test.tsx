@@ -167,6 +167,8 @@ describe("web entry class split (cfg.web.entry_classes)", () => {
     const m = text(html(<WebEntryView {...baseWe} classes={[7, 9]} />));
     expect(m).toContain("Class 7");
     expect(m).toContain("Class 9");
-    expect(text(html(<WebEntryView {...baseWe} classes={[7]} />))).not.toContain("Class 7");
+    // Vendor rule (D-WEBPORTAL-14): one configured classification also draws its column, labelled by the sub-channel (here the fallback "Class 7"), mirroring the sale.
+    expect(text(html(<WebEntryView {...baseWe} classes={[7]} />))).toContain("Class 7");
+    expect(text(html(<WebEntryView {...baseWe} classes={[7]} classOptions={[{ id: 7, label: "GT" }]} />))).toContain("GT");
   });
 });

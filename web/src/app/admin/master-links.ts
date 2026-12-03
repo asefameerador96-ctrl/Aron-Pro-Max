@@ -1,6 +1,6 @@
 // Master-data pages that are not generated entities or code lists but belong on the master-data hub (F-ADM-046).
 import type { MasterGroup } from "@/components/admin/crud/meta";
-import { ADMIN_PORTAL_ROLES, type RoleList } from "@/lib/auth/roles";
+import { ADMIN_PORTAL_ROLES, SALES_PLAN_ROLES, type RoleList } from "@/lib/auth/roles";
 import type { MessageKey } from "@/lib/i18n";
 
 export interface MasterLink {
@@ -23,7 +23,7 @@ export const MASTER_LINKS: readonly MasterLink[] = [
   { id: "house-dedupe", href: "/admin/house-dedupe", labelKey: "menu.admin.house_dedupe", group: "geography", roles: ADMIN_PORTAL_ROLES },
   // Outlet import from Excel: the channel is mandatory on every row (docs/34 s2).
   { id: "outlet-import", href: "/admin/outlet-import", labelKey: "oi.title", group: "outlets", roles: ["ADMIN", "SUPERADMIN"] },
-  { id: "sales-plan", href: "/admin/sales-plan", labelKey: "menu.admin.sales_plan", group: "products", roles: ADMIN_PORTAL_ROLES },
+  { id: "sales-plan", href: "/admin/sales-plan", labelKey: "menu.admin.sales_plan", group: "products", roles: SALES_PLAN_ROLES },
   { id: "sr-transfer", href: "/admin/sr-transfer", labelKey: "menu.admin.sr_transfer", group: "routes", roles: ADMIN_PORTAL_ROLES },
   { id: "code-lists", href: "/admin/code-lists/qc_fault_type", labelKey: "menu.config.qc_faults", group: "lists", roles: ADMIN_PORTAL_ROLES },
   { id: "print-templates", href: "/admin/print-templates", labelKey: "menu.config.print_templates", group: "lists", roles: ADMIN_PORTAL_ROLES },
