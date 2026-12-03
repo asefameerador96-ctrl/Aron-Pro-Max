@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 193 | 3162 |
+| `app` | 195 | 3192 |
 | `dw` | 89 | 1422 |
 
 ## Index
@@ -184,6 +184,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.sub_channel`](#appsub_channel) | table | backend:masterdata | ONLINE | master | none | Outlet sub-channel within a channel. |
 | [`app.submit_void_event`](#appsubmit_void_event) | table | backend:sync | ONLINE | audit | none | Append-only record of a Sales Submit being voided by a TSO or above. |
 | [`app.supervisor_day`](#appsupervisor_day) | table | backend:sync | SERVER | transaction | none | Attendance and Sales Submit state of an AMO or TSO for a date outside a route-day. |
+| [`app.supervisor_target`](#appsupervisor_target) | table | backend:admin | ONLINE | master | none | Call targets of an AMO for a month: total, control-call, joint-call and an optional daily figure; a row wins over the cfg.amo.* chain. |
 | [`app.support_ticket`](#appsupport_ticket) | table | backend:masterdata | OFFLINE | transaction | personal | A support ticket a field user raised from the phone (Quick Ticket or Create Ticket), with its INC number; write-once, its state is in app.support_ticket_state and its thread in app.support_ticket_event. |
 | [`app.support_ticket_event`](#appsupport_ticket_event) | table | backend:masterdata | OFFLINE | transaction | personal | Append-only thread of a support ticket: the reporter's comments and close review (synced from the phone) and the desk's replies, status changes, resolution, priority and assignment. |
 | [`app.support_ticket_state`](#appsupport_ticket_state) | table | backend:masterdata | ONLINE | transaction | personal | Current state of one support ticket (status, priority, assignee, resolution, close, cancel), written by the record handler at creation and by the support desk; status moves only forward (no reopen). |
@@ -195,6 +196,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.sync_quarantine`](#appsync_quarantine) | table | backend:sync | SERVER | quarantine | personal | Records held for a human decision with their payload and resolution. |
 | [`app.sync_rejected`](#appsync_rejected) | table | backend:sync | SERVER | quarantine | personal | Records rejected or parked at ingest with the payload as received and the reason code. |
 | [`app.target`](#apptarget) | table | backend:masterdata | ONLINE | master | none | Live target of a route or zone for a product and month; revisions close and replace rows. |
+| [`app.target_change_log`](#apptarget_change_log) | table | backend:admin | ONLINE | audit | none | Append-only history of target changes: one line per target cell, with the value before and after, who made and who applied the change, the batch and the approval request. |
 | [`app.target_revision`](#apptarget_revision) | table | backend:masterdata | ONLINE | audit | none | One revision of a target set, with the change reason and stored result for idempotent replay. |
 | [`app.target_set`](#apptarget_set) | table | backend:masterdata | ONLINE | master | none | Targets of a route or zone for one month. |
 | [`app.task`](#apptask) | table | backend:notify | OFFLINE | transaction | personal | A task created by a supervisor for a user, optionally tied to an outlet or visit. |
@@ -4849,6 +4851,29 @@ Keys: `UNIQUE (user_id, business_date)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
 
+## app.supervisor_target
+
+Call targets of an AMO for a month: total, control-call, joint-call and an optional daily figure; a row wins over the cfg.amo.* chain.
+
+`owner: backend:admin | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `user_id` | bigint | not null |  | The AMO user (app.app_user) the targets are for. |
+| `month` | date | not null |  | Target month: the first day of the Asia/Dhaka month. |
+| `total_call_target` | integer | not null |  | Number of calls (all kinds) the AMO should make in the month. |
+| `control_call_target` | integer | not null |  | Number of control calls (amo_control_call visits) the AMO should make in the month. |
+| `joint_call_target` | integer | not null |  | Number of joint calls (amo_joint_call visits) the AMO should make in the month. |
+| `daily_call_target` | integer | null |  | Optional daily call figure; null = today's share is the total divided by the working days. |
+| `batch_uuid` | uuid | not null |  | Write batch that last wrote the row (app.route_target_batch). |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the row was first inserted. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last write. |
+| `updated_by` | bigint | null |  | User whose write last changed the row (the maker of an approved request). |
+
+Keys: `PRIMARY KEY (user_id, month)`
+
+References: `FOREIGN KEY (batch_uuid) REFERENCES app.route_target_batch(batch_uuid)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
 ## app.support_ticket
 
 A support ticket a field user raised from the phone (Quick Ticket or Create Ticket), with its INC number; write-once, its state is in app.support_ticket_state and its thread in app.support_ticket_event.
@@ -5210,6 +5235,33 @@ Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (revision_id) REFERENCES app.target_revision(id)`; `FOREIGN KEY (superseded_by_revision_id) REFERENCES app.target_revision(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
 
+## app.target_change_log
+
+Append-only history of target changes: one line per target cell, with the value before and after, who made and who applied the change, the batch and the approval request.
+
+`owner: backend:admin | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key; the order of changes. |
+| `kind` | text | not null |  | Kind of target the line is about: route_volume, route_kpi_brand, route_kpi_month, route_programme, campaign_outlet, campaign_outlet_sku, supervisor_call, sales_plan, astha or zone_product. |
+| `key` | text | not null |  | Natural key of the cell as text, for example route code, SKU code and month; the portal history filters by it. |
+| `old_value` | jsonb | null |  | The cell before the change (JSON); null for an insert. |
+| `new_value` | jsonb | null |  | The cell after the change (JSON). |
+| `change` | text | not null |  | insert (the cell did not exist) or update (it held another value); an unchanged cell writes no line. |
+| `batch_uuid` | uuid | not null |  | Client batch or request UUID of the change (the idempotency key of the write). |
+| `approval_request_id` | bigint | null |  | Approval request that carried the change; null under the direct policy. |
+| `made_by` | bigint | not null |  | User who made the change (the maker). |
+| `applied_by` | bigint | not null |  | User whose action applied it: the last approver, or the maker under the direct policy. |
+| `reason` | text | not null |  | Reason given with the change, 10 to 500 characters. |
+| `correction` | boolean | not null |  | True when the change was applied after the first day of the month it targets (cfg.target.lock_after_month_start). |
+| `applied_at` | timestamp with time zone | not null |  | UTC instant the change was applied. |
+| `business_date` | date | not null |  | Asia/Dhaka business date the change was applied. |
+
+Keys: `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (applied_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (made_by) REFERENCES app.app_user(id)`
+
 ## app.target_revision
 
 One revision of a target set, with the change reason and stored result for idempotent replay.
@@ -5227,10 +5279,16 @@ One revision of a target set, with the change reason and stored result for idemp
 | `result` | jsonb | null |  | JSON result stored for replays of the write request. |
 | `created_at` | timestamp with time zone | not null |  | UTC instant the row was inserted on the server. |
 | `created_by` | bigint | null |  | User who created the row (null for migrations and jobs). |
+| `status` | text | not null |  | pending_approval (waits in the approval engine), approved (applied to app.target), rejected, or superseded (closed without a decision or replaced). |
+| `lines` | jsonb | null |  | The validated lines of the revision as submitted (JSON array); the approval request keeps the same content with its hash. |
+| `lines_count` | integer | not null |  | Number of lines in the revision. |
+| `scope_summary` | text | null |  | Short text of the scopes the lines touch (for the approval list), at most 200 characters. |
+| `approval_request_id` | bigint | null |  | Approval request of the revision; null under the direct policy. |
+| `applied_at` | timestamp with time zone | null |  | UTC instant the revision was applied to app.target; null until then. |
 
 Keys: `UNIQUE (batch_uuid)`; `UNIQUE (target_set_id, revision_no)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
 
 ## app.target_set
 
