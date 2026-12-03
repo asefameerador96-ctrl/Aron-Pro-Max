@@ -96,7 +96,7 @@ data class PromoOffer(
     val memoMinValueMtk: Long? = null,
     /**
      * True when the offer is flagged `stackable` (the stored `stacking` member, D-PROMO-MECH-01): on ONE line a stackable percent offer and a stackable per-unit offer apply together,
-     * the percent first, then the per-unit amount on what is left. Every offer made before is `exclusive` (false), so nothing changes for it. Free goods and memo-level offers never stack.
+     * the percent first, then the per-unit amount on what is left. Every offer made before is `exclusive` (false), so nothing changes for it. A memo-level offer never stacks on a line; free goods stack BESIDE the cash rows since 1.51.0 (D-MONEY-01).
      */
     val stackable: Boolean = false,
     /**
@@ -231,14 +231,14 @@ object Promotions {
     }
 
     /**
-     * Applies [offers] to the [lines] of one memo on [businessDate] (the Dhaka date of the commit) for an outlet in [outletNodes]. At most one applied row per line; the
+     * Applies [offers] to the [lines] of one memo on [businessDate] (the Dhaka date of the commit) for an outlet in [outletNodes]. At most one applied row per line, except a stackable pair (percent then per-unit) and a stackable free-goods row beside the cash rows (D-MONEY-01); the
      * result is sorted by line index and does not depend on the order of [offers]. Ignored, deterministically: a version that is not [PromoOffer.wellFormed], every version of an
      * offer id that has TWO live versions on the date, and free goods of another SKU than the line when [rewardPrices] holds no price for that SKU (cross-SKU free goods, D-PROMO-MECH-01:
      * the caller passes the list price of every reward SKU it can price; the phone and the server read the same price list day, so a missing price means "give nothing", never a guess).
      */
     fun apply(
         lines: List<PromoLine>, offers: List<PromoOffer>, businessDate: LocalDate, outletNodes: Set<ScopeRef>,
-        rewardPrices: Map<Long, PromoPrice> = emptyMap(),
+        rewardPrices: Map<Long, PromoPrice> = emptyMap()
     ): PromoResult {
         val liveAll = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
         val live = liveAll.filter { it.level == PromoLevel.LINE }
@@ -255,16 +255,28 @@ object Promotions {
             // Stacking (D-PROMO-MECH-01): the best stackable percent offer takes its percent of the line gross, then the best stackable per-unit offer takes its amount off what is left
             // (capped at what is left). The pair applies only when it is worth STRICTLY more than the best single offer (an exclusive or free-goods offer, or either of the two alone).
             val pct = cands.filter { (o, _) -> o.stackable && o.type == PromoType.PCT_DISCOUNT }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
+            var amt: PromoApplied? = null
             if (pct != null) {
                 val left = line.grossMtk - pct.valueMtk
-                var amt: PromoApplied? = null
                 for ((o, _) in cands) {
                     if (!o.stackable || o.type != PromoType.AMOUNT_PER_UNIT) continue
                     val c = runCatching { amountRow(i, line, o, left) }.getOrNull() ?: continue
                     if (better(c, amt)) amt = c
                 }
-                if (amt != null && checkedAdd(pct.valueMtk, amt.valueMtk) > (best?.valueMtk ?: 0L)) { out += pct; out += amt; return@forEachIndexed }
             }
+            val pairRaw = if (pct != null && amt != null) listOf(pct, amt) else null
+            val pair = pairRaw?.takeIf { checkedAdd(it[0].valueMtk, it[1].valueMtk) > (best?.valueMtk ?: 0L) }
+            // Free goods beside cash (D-MONEY-01, the vendor's rule: several offers run on one product at once and all add up): a stackable free-goods offer gives its free units IN ADDITION to the stackable
+            // cash rows of the line (the pair, else the best single stackable percent or per-unit offer). Order of the rows: percent, per-unit on what is left, free goods. The bundle applies
+            // when it is worth strictly more than the best NON-stackable offer of the line (a non-stackable offer keeps largest-wins); otherwise the line falls back to the rule above, unchanged.
+            val fg = cands.filter { (o, _) -> o.stackable && o.type == PromoType.FREE_QTY }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
+            val cash: List<PromoApplied>? = pairRaw ?: cands.filter { (o, _) -> o.stackable && o.type != PromoType.FREE_QTY }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }?.let { listOf(it) }
+            if (fg != null && cash != null) {
+                val rival = cands.filter { (o, _) -> !o.stackable }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
+                val total = cash.fold(fg.valueMtk) { a, r -> checkedAdd(a, r.valueMtk) }
+                if (total > (rival?.valueMtk ?: 0L)) { out += cash; out += fg; return@forEachIndexed }
+            }
+            if (pair != null) { out += pair; return@forEachIndexed }
             best?.let { out += it }
         }
         // Entire Memo (D-PROMO-MECH-01): at most ONE memo-level offer per memo, after the line offers, on what the qualifying lines still cost

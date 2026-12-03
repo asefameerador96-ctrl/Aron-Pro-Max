@@ -124,6 +124,30 @@ class PromoRecheckProblemTest {
         assertNotNull(run(listOf(stPct.copy(stackable = false), stAmt), listOf(80, 90), listOf(line(40)), both))
     }
 
+    // ---- free goods beside cash (D-MONEY-01, 1.51.0): a stackable free-goods offer gives its free units IN ADDITION to the stackable cash row
+    private val stFree = free.copy(offerId = 10, offerVersionId = 100, stackable = true)
+
+    @Test fun stackableFreeGoodsBesideACashRowNeedBothRowsAndTheFreeLine() {
+        val p = Money.divHalfUp(45 * price * 1000, 10_000)
+        val fv = 4 * price // 45 bought = 2 blocks of 20, 2 free each
+        val rows = listOf(disc("offer", 45, p, 80), disc("free_goods", 4, fv, 100))
+        val ls = listOf(line(45), line(4, "promo_free"))
+        assertNull(run(listOf(stPct, stFree), listOf(80, 100), ls, rows))
+        assertNotNull(run(listOf(stPct, stFree), listOf(80, 100), listOf(line(45)), listOf(disc("offer", 45, p, 80))), "the free-goods row is missing")
+        assertNotNull(run(listOf(stPct, stFree), listOf(80, 100), listOf(line(45)), listOf(rows[1])), "the cash row is missing")
+        // the free line must be there: a free-goods row without its line is a mismatch
+        assertNotNull(run(listOf(stPct, stFree), listOf(80, 100), listOf(line(45)), rows))
+        // a non-stackable free-goods offer keeps largest-wins: the 10 percent (56,250) is worth more than 4 free sticks (50,000), one row
+        assertNull(run(listOf(stPct, stFree.copy(stackable = false)), listOf(80), listOf(line(45)), listOf(disc("offer", 45, p, 80))))
+        assertNotNull(run(listOf(stPct, stFree.copy(stackable = false)), listOf(80, 100), ls, rows))
+    }
+
+    @Test fun anOlderAppsSingleClaimIsNeverAMismatchBecauseOnlyTheClaimedVersionsAreJudged() {
+        // an app before 1.51.0 claims the best single offer: only that version is named, so the check recomputes that offer alone and finds no gap (it under-discounts, never over-discounts)
+        val p = Money.divHalfUp(45 * price * 1000, 10_000)
+        assertNull(run(listOf(stPct), listOf(80), listOf(line(45)), listOf(disc("offer", 45, p, 80))))
+    }
+
     // ---- combo (D-PROMO-COMBO-01): sku 1 x 20 (12,500 a stick) and sku 2 x 10 (priced 4,000 a stick) bought together, 10 percent off the combo units
     private val combo = PromoOffer(31, 310, PromoType.PCT_DISCOUNT, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), discountBp = 1000, level = com.aktcl.aron.rules.PromoLevel.MEMO,
         combo = listOf(com.aktcl.aron.rules.ComboItem(1, 20), com.aktcl.aron.rules.ComboItem(2, 10)))
