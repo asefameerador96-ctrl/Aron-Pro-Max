@@ -17,7 +17,7 @@ export interface MasterOpDef {
 const ADMINS = ["ADMIN", "SUPERADMIN"] as const;
 
 export const MASTER_OPS = {
-  "sales-plan.put": { method: "PUT", path: "/v1/admin/sales-plans/{zone_id}", roles: ADMINS, reason: "change_reason" },
+  "sales-plan.put": { method: "PUT", path: "/v1/admin/sales-plans/{zone_id}", roles: ["TSO", "ADMIN", "SUPERADMIN"], reason: "change_reason" },
   "user-scope.put": { method: "PUT", path: "/v1/admin/users/{id}/scope", roles: ADMINS, reason: "change_reason" },
   "price.preview": { method: "POST", path: "/v1/admin/prices/preview", roles: ADMINS, reason: "change_reason" },
   "price.publish": { method: "POST", path: "/v1/admin/prices", roles: ADMINS, reason: "change_reason" },

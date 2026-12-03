@@ -331,5 +331,6 @@ object ReportHandlers {
         StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
         GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
         PromotionSpecReport, AsthaOutletReport, // lane reports-master (docs/reports/09, 08)
+        DssByRouteReport, // lane web-portal-pages (WEB-S-23, D-WEBPORTAL-15)
     ) + SrAirReports.all + LogReports.all + OutletRequestsReport + PRODUCT_MASTER_REPORTS // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
 }

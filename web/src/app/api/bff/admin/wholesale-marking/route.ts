@@ -18,13 +18,15 @@ const Body = z
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const auth = await authenticate(req, req.nextUrl.pathname);
   if (auth instanceof NextResponse) return auth;
-  if (!["ADMIN", "SUPERADMIN"].includes(auth.session.user.role)) return problemResponse(403, "ERR_FORBIDDEN");
+  if (!["TSO", "ADMIN", "SUPERADMIN"].includes(auth.session.user.role)) return problemResponse(403, "ERR_FORBIDDEN");
   const raw = await req.json().catch(() => null);
   const body = Body.safeParse(raw);
   const reason = reasonSchema.safeParse((raw as { reason?: unknown } | null)?.reason);
   if (!body.success || !reason.success) {
     return problemResponse(400, "ERR_VALIDATION", { errors: [...(body.success ? [] : toFieldErrors(body.error, "")), ...(reason.success ? [] : toFieldErrors(reason.error, "/reason"))] });
   }
+  // The TSO of the territory marks wholesale only; un-marking is an administrator action (the server refuses it too).
+  if (auth.session.user.role === "TSO" && body.data.outlet_kind !== "wholesale") return problemResponse(403, "ERR_FORBIDDEN");
   if (new Set(body.data.outlet_ids).size !== body.data.outlet_ids.length) return problemResponse(400, "ERR_VALIDATION", { errors: [{ pointer: "/outlet_ids", code: "duplicate" }] });
   const r = await outcome(apiClient(auth.session.at).POST("/v1/admin/outlets/outlet-kind", { body: { batch_uuid: body.data.batch_uuid, outlet_kind: body.data.outlet_kind, outlet_ids: body.data.outlet_ids, reason: reason.data } }));
   if (!r.ok) return auth.finish(NextResponse.json(r.problem as Problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } }));

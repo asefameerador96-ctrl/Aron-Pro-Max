@@ -131,7 +131,9 @@ export const outletRequests = defineEntity<OutletRequestSummary, Record<never, n
         { name: "geo_class", labelKey: "entity.field.geo_class", kind: "enum", nullable: true, required: false, ...GEO },
       ],
       reasonMember: "note", // note (<= 500) doubles as the mandatory reason
-      when: (row) => row.status === "pending",
+      // Vendor rule (D-WEBPORTAL-10): the TSO of the territory verifies new, close and info requests; a base location update is verified by the AMO on the phone (not offered here).
+      writeRoles: ["TSO", "ADMIN", "SUPERADMIN"],
+      when: (row) => row.status === "pending" && row.request_type !== "location",
     }),
     defineAction<OutletRequestApproveRequest>({
       key: "approve",
@@ -150,7 +152,8 @@ export const outletRequests = defineEntity<OutletRequestSummary, Record<never, n
       path: "/v1/outlet-requests/{request_uuid}/reject",
       fields: [],
       reasonMember: "reason",
-      when: (row) => row.status === "pending" || row.status === "verified",
+      // Vendor rule (D-WEBPORTAL-10): like Approve, Reject is only on a verified request (the server answers 409 on a pending one).
+      when: (row) => row.status === "verified",
     }),
   ],
 });

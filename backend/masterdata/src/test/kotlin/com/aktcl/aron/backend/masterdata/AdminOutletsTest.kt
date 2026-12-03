@@ -223,9 +223,33 @@ class AdminOutletsTest {
         assertEquals(HttpStatusCode.BadRequest, post("""{"batch_uuid":"${UUID.randomUUID()}","outlet_kind":"wholesale","outlet_ids":[$ids]}""").status)
         assertEquals(HttpStatusCode.BadRequest, post("""{"batch_uuid":"${UUID.randomUUID()}","outlet_kind":"wholesale","outlet_ids":[$ids,99999999],"reason":"One id does not exist"}""").status)
         assertEquals("0", env.sql("SELECT count(*) FROM app.outlet WHERE id IN ($ids) AND outlet_kind = 'wholesale'"), "an invalid batch changes nothing")
-        assertEquals(HttpStatusCode.Forbidden, post(ok, env.token("tso1001", Role.TSO)).status)
         assertEquals(HttpStatusCode.Forbidden, post(ok, env.token("support1001", Role.SUPPORT)).status)
         assertEquals(HttpStatusCode.Forbidden, post(ok, env.token("sr1001", Role.SR)).status)
         assertEquals(HttpStatusCode.OK, post(ok).status)
+    }
+
+    @Test
+    fun theTsoMarksWholesaleInOwnTerritoryOnlyAndUnmarkingStaysWithTheAdmin() = env.app {
+        val tso1 = env.token("tso1001", Role.TSO); val tso2 = env.token("tso2001", Role.TSO)
+        val own = env.sql("SELECT string_agg(id::text, ',') FROM (SELECT id FROM app.outlet WHERE zone_id = ${zone("Z-MIR")} AND outlet_kind = 'retail' ORDER BY id LIMIT 2) x")!!
+        suspend fun post(b: String, t: String) = sendA1(HttpMethod.Post, "/admin/outlets/outlet-kind", t, b)
+        val batch = UUID.randomUUID()
+        val req = """{"batch_uuid":"$batch","outlet_kind":"wholesale","outlet_ids":[$own],"reason":"Wholesalers seen on the round"}"""
+        val r1 = post(req, tso1)
+        assertEquals(HttpStatusCode.OK, r1.status, r1.bodyAsText())
+        assertEquals(2, r1.objA1().lng("updated"))
+        assertEquals("2", env.sql("SELECT count(*) FROM app.outlet WHERE id IN ($own) AND outlet_kind = 'wholesale'"))
+        assertEquals("2", env.sql("SELECT count(*) FROM app.audit_log WHERE entity = 'outlet' AND action = 'set_outlet_kind' AND after::text LIKE '%$batch%'"), "one audit row per outlet")
+        // A replay by the batch uuid changes nothing.
+        val auditTotal = env.count("SELECT count(*) FROM app.audit_log")
+        val r2 = post(req, tso1)
+        assertEquals("true", r2.objA1().getValue("replayed").toString()); assertEquals(auditTotal, env.count("SELECT count(*) FROM app.audit_log"))
+        // The un-marking is refused for the TSO and nothing changes; another territory's outlets are outside the reach.
+        assertEquals(HttpStatusCode.Forbidden, post("""{"batch_uuid":"${UUID.randomUUID()}","outlet_kind":"retail","outlet_ids":[$own],"reason":"Back to retail by the TSO"}""", tso1).status)
+        assertEquals("2", env.sql("SELECT count(*) FROM app.outlet WHERE id IN ($own) AND outlet_kind = 'wholesale'"))
+        assertEquals(HttpStatusCode.Forbidden, post("""{"batch_uuid":"${UUID.randomUUID()}","outlet_kind":"wholesale","outlet_ids":[$own],"reason":"Another territory's outlets"}""", tso2).status)
+        // The administrator un-marks.
+        assertEquals(HttpStatusCode.OK, post("""{"batch_uuid":"${UUID.randomUUID()}","outlet_kind":"retail","outlet_ids":[$own],"reason":"Back to retail by the admin"}""", admin).status)
+        assertEquals("0", env.sql("SELECT count(*) FROM app.outlet WHERE id IN ($own) AND outlet_kind = 'wholesale'"))
     }
 }

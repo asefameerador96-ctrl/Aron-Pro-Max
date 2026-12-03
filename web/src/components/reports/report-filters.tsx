@@ -171,6 +171,16 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
+        {has("qc_source") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.qc_source")}</span>
+            <select name="qc" defaultValue={val(params, "qc")} className={input} data-testid="filter-qc-source">
+              <option value="">{t(locale, "common.all")}</option>
+              <option value="market">{t(locale, "filter.qc_source.market")}</option>
+              <option value="warehouse">{t(locale, "filter.qc_source.warehouse")}</option>
+            </select>
+          </label>
+        ) : null}
         {has("sub_channels") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>

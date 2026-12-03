@@ -85,10 +85,13 @@ describe("outlet approval panel", () => {
     expect((await list("flag=provisional_base")).map((r) => r.request_uuid)).toEqual([U5]);
   });
   it("verify (pending) then approve (verified): a new outlet gets a code; a closure closes the outlet; both audited with the reason", async () => {
+    // Vendor rule (D-WEBPORTAL-10): the TSO verifies, the DMO decides (the DMO no longer verifies).
     const dmo = await signIn("dmo1");
-    const v = await act("outlet-requests", U1, "verify", { values: { sub_channel_id: "11", geo_class: "Urban" }, reason: "Checked the photos and the address" }, dmo);
+    const tso = await signIn("mtso1");
+    expect((await act("outlet-requests", U1, "verify", { values: { sub_channel_id: "11" }, reason: REASON }, dmo)).status).toBe(403);
+    const v = await act("outlet-requests", U1, "verify", { values: { sub_channel_id: "11", geo_class: "Urban" }, reason: "Checked the photos and the address" }, tso);
     expect(v.status).toBe(200);
-    expect((await act("outlet-requests", U1, "verify", { values: { sub_channel_id: "11" }, reason: REASON }, dmo)).status).toBe(409); // already verified
+    expect((await act("outlet-requests", U1, "verify", { values: { sub_channel_id: "11" }, reason: REASON }, tso)).status).toBe(409); // already verified
     const before = mock.state.tables.outlets!.length;
     const ok = await act("outlet-requests", U2, "approve", { values: { outlet_code: "DHK-NEW-9", route_id: "1" }, reason: "Verified on the ground by the AMO" }, dmo);
     expect(ok.status).toBe(200);
@@ -99,15 +102,15 @@ describe("outlet approval panel", () => {
     expect(mock.state.tables.outlets!.find((o) => o.id === 2)).toMatchObject({ status: "closed" });
     expect(mock.state.audit.at(-1)).toMatchObject({ entity: "outlet_request", reason: "Owner confirmed the permanent closure" });
   });
-  it("approve is refused for a pending request; reject needs a reason and closes the request", async () => {
+  it("approve is refused for a pending request; reject (only from verified, D-WEBPORTAL-10) needs a reason and closes the request", async () => {
     const dmo = await signIn("dmo1");
     const pending = await act("outlet-requests", U1, "approve", { values: {}, reason: REASON }, dmo);
     expect(pending.status).toBe(409);
     expect((await pending.json()).code).toBe("ERR_REQUEST_STATE");
-    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: "short" }, dmo)).status).toBe(400);
-    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: "Not the owner of record" }, dmo)).status).toBe(200);
-    expect(mock.state.tables.outletRequests!.find((r) => r.request_uuid === U4)).toMatchObject({ status: "rejected", rejection_reason: "Not the owner of record" });
-    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: "Rejecting a second time" }, dmo)).status).toBe(409);
+    expect((await act("outlet-requests", U2, "reject", { values: {}, reason: "short" }, dmo)).status).toBe(400);
+    expect((await act("outlet-requests", U2, "reject", { values: {}, reason: "Not the owner of record" }, dmo)).status).toBe(200);
+    expect(mock.state.tables.outletRequests!.find((r) => r.request_uuid === U2)).toMatchObject({ status: "rejected", rejection_reason: "Not the owner of record" });
+    expect((await act("outlet-requests", U2, "reject", { values: {}, reason: "Rejecting a second time" }, dmo)).status).toBe(409);
   });
   it("separation of duties: the verifier cannot approve", async () => {
     mock.state.tables.outletRequests!.find((r) => r.request_uuid === U2)!.verified_by_user_id = 2004; // dmo1 verified it
@@ -116,9 +119,11 @@ describe("outlet approval panel", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("ERR_SEPARATION_OF_DUTIES");
   });
-  it("TSO and TOP read but cannot act; ids must be UUIDs", async () => {
+  it("a role outside the actors cannot act; the TSO verifies and decides (D-WEBPORTAL-10); ids must be UUIDs", async () => {
+    const support = await signIn("msupport1");
+    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: REASON }, support)).status).toBe(403);
     const tso = await signIn("mtso1");
-    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: REASON }, tso)).status).toBe(403);
+    expect((await act("outlet-requests", U4, "reject", { values: {}, reason: REASON }, tso)).status).toBe(409); // allowed to act, but U4 is not verified yet
     const dmo = await signIn("dmo1");
     expect((await act("outlet-requests", "not-a-uuid", "reject", { values: {}, reason: REASON }, dmo)).status).toBe(404);
     expect((await act("outlet-requests", "1", "reject", { values: {}, reason: REASON }, dmo)).status).toBe(404);

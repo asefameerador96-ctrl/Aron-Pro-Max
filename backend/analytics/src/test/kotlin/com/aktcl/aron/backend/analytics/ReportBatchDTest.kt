@@ -20,10 +20,14 @@ class ReportBatchDTest : ReportFixture() {
     fun retailerListIsScopedMaskedAndFiltered() = app {
         val all = run(10, Role.ANALYST, "retailer-list").result().rows()
         assertEquals(setOf("O1", "O2", "O3", "O4", "O5"), all.map { it.str("code")!! }.toSet())
-        assertFalse(all.any { it.containsKey("owner_name") || it.containsKey("phone") }, "personal columns are hidden without the claim")
+        assertFalse(all.any { it.containsKey("owner_name") || it.containsKey("phone") || it.containsKey("address") }, "personal columns are hidden without the claim")
         val pii = run(10, Role.ANALYST, "retailer-list", pii = true).result().rows().by("code", "O1")
-        assertEquals("Owner O1", pii.str("owner_name")); assertEquals("01711111111", pii.str("phone"))
+        assertEquals("Owner O1", pii.str("owner_name")); assertEquals("01711111111", pii.str("phone")); assertTrue(pii.containsKey("address"))
         // Scope: each TSO sees only the outlets of their own zone; a foreign zone selector is 403.
+        // Browse Retailer columns (D-WEBPORTAL-14): the earlier keys stay; zone code, route name, cluster and position are open, the address is a personal column (masked without the pii claim, like owner and phone), NID, TIN and trade licence are envelope-encrypted and not report columns.
+        val keys = run(10, Role.ANALYST, "retailer-list").result().rows().first().keys
+        assertTrue(keys.containsAll(setOf("code", "name", "sub_channel", "status", "zone_name", "route_code", "zone_code", "route_name", "cluster", "cluster_type", "lat", "lng")), keys.toString())
+        assertTrue("address" !in keys, keys.toString())
         assertEquals(setOf("O1", "O2", "O3", "O4"), run(11, Role.TSO, "retailer-list").result().rows().map { it.str("code")!! }.toSet())
         assertEquals(setOf("O5"), run(14, Role.TSO, "retailer-list").result().rows().map { it.str("code")!! }.toSet())
         assertEquals(HttpStatusCode.Forbidden, run(11, Role.TSO, "retailer-list", body(""","geo":{"zone":[$z2]}""")).status)

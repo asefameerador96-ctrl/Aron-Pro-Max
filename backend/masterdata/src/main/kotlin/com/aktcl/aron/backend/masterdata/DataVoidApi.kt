@@ -56,7 +56,7 @@ internal val APP_VOID_TABLES = listOf(
 )
 
 /** Back-office entry tables (docs/24 s11); absent until the db lane ships them (docs/requests/backend-admin-web-entry-tables.md). */
-internal val WEB_TABLES = listOf("web_entry_route_day", "web_entry_line", "qc_summary_entry")
+internal val WEB_TABLES = listOf("web_entry_route_day", "web_entry_line", "web_entry_category_memo", "qc_summary_entry")
 
 /** `POST /v1/admin/data-void` (F-API-048, F-ADM-058). */
 fun Route.dataVoidRoutes(d: DataVoidDeps) {

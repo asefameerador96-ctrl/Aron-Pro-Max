@@ -77,7 +77,16 @@ object SuspiciousLocationReport : ReportHandler {
 
 private fun qcScope(ctx: ReportContext) = "l.voided_at IS NULL AND ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("coalesce(l.route_id, -1)")}"
 
-/** `qc-report`: quality-control entries by visit, SKU and fault. */
+
+/**
+ * The QC the TSO entered on the web (app.qc_summary_entry, market with a route, warehouse per zone; D-34) is read next to the app QC of the SR visits, never added
+ * to it: every row names its `origin` (app or web), a web row has no outlet, no unit price and no settlement (the vendor evidence gives the web QC no price; D-WEBPORTAL-12), and a
+ * quantity is per row. The web QC type follows the app's: market = MKT, warehouse = MFC. The `qc_source` filter (QC Type: market or warehouse) narrows both origins.
+ */
+private fun qcSourceClause(ctx: ReportContext, expr: String) = if (ctx.query.qc_source == "all") "true" else "$expr = :qcs"
+private fun webQcScope(ctx: ReportContext) = "e.voided_at IS NULL AND ${ctx.dateClause("e.business_date")} AND ${ctx.zoneClause("e.zone_id")} AND ${ctx.routeClause("coalesce(e.route_id, -1)")}"
+
+/** `qc-report`: quality-control entries by visit, SKU and fault (the app QC and the web QC, each row naming its origin). */
 object QcReport : ReportHandler {
     override val definition = definition(
         "qc-report", "QC Report", "sales", "QC line",
@@ -85,20 +94,26 @@ object QcReport : ReportHandler {
             col("business_date", "Date", "date"), col("route_code", "Route", "string"), col("username", "SR", "string"), col("outlet_code", "Outlet code", "string"), col("outlet_name", "Outlet", "string"),
             col("sku_code", "SKU", "string"), col("fault_type_code", "Fault", "string"), col("fault_group", "QC type", "string"), col("source", "Source", "string"), col("qty_base", "Quantity", "integer"),
             col("unit_price_mtk", "Unit price", "mtk", unit = "mtk"), col("settlement_mtk", "Settlement", "mtk", unit = "mtk"), col("applied_to_memo", "Applied to memo", "bool"),
+            col("origin", "Origin", "string"),
         ),
-        listOf("period", "geo", "category", "product_type", "products"),
+        listOf("period", "geo", "category", "product_type", "products", "qc_source"),
     )
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val (prod, binds) = productClause(ctx, "p")
         return SqlSpec(
             """
-            SELECT l.business_date, g.route_code, u.username, o.outlet_code, o.outlet_name, p.sku_code, l.fault_type_code, l.fault_group, CASE l.fault_group WHEN 'MKT' THEN 'market' ELSE 'warehouse' END AS source, l.qty_base, l.unit_price_mtk, l.settlement_mtk, l.applied_to_memo
+            SELECT l.business_date, g.route_code, u.username, o.outlet_code, o.outlet_name, p.sku_code, l.fault_type_code, l.fault_group, CASE l.fault_group WHEN 'MKT' THEN 'market' ELSE 'warehouse' END AS source, l.qty_base, l.unit_price_mtk, l.settlement_mtk, l.applied_to_memo, 'app' AS origin
               FROM app.qc_entry_line l JOIN app.qc_entry e ON e.id = l.qc_entry_id ${AsWasSql.geo("g", "l.route_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")} JOIN app.app_user u ON u.id = l.user_id
               JOIN dw.dim_outlet o ON o.outlet_id = e.outlet_id ${AsWasSql.product("p", "l.sku_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")}
-             WHERE ${qcScope(ctx)} AND $prod
+             WHERE ${qcScope(ctx)} AND $prod AND ${qcSourceClause(ctx, "(CASE l.fault_group WHEN 'MKT' THEN 'market' ELSE 'warehouse' END)")}
+            UNION ALL
+            SELECT e.business_date, r.code, u.username, NULL, NULL, p.sku_code, wl.fault_type_code, CASE e.qc_source WHEN 'market' THEN 'MKT' ELSE 'MFC' END, e.qc_source, wl.qty_base, NULL::bigint, NULL::bigint, NULL::boolean, 'web'
+              FROM app.qc_summary_entry_line wl JOIN app.qc_summary_entry e ON e.client_uuid = wl.entry_client_uuid LEFT JOIN app.route r ON r.id = e.route_id JOIN app.app_user u ON u.id = e.entered_by
+              ${AsWasSql.product("p", "wl.sku_id", "e.business_date", "JOIN", lo = ":from", hi = ":to")}
+             WHERE ${webQcScope(ctx)} AND $prod AND ${qcSourceClause(ctx, "e.qc_source")}
             """,
-            binds, listOf("settlement_mtk"),   // quantities of different categories (stick, piece, dozen) are never added
+            binds + ("qcs" to ctx.query.qc_source), listOf("settlement_mtk"),   // quantities of different categories (stick, piece, dozen) are never added; a web row has no settlement
         )
     }
 }
@@ -135,15 +150,27 @@ object RouteQcReport : ReportHandler {
             col("route_code", "Route", "string"), col("route_name", "Route name", "string"), col("fault_group", "QC type", "string"),
             col("category_code", "Category", "string"), col("base_unit", "Unit", "string"), col("lines", "Lines", "integer"),
             col("qty_base", "Quantity", "integer"), col("settlement_mtk", "Settlement", "mtk", unit = "mtk"),
+            col("origin", "Origin", "string"), col("web_lines", "Web lines", "integer"),
         ),
-        listOf("period", "geo"),
+        listOf("period", "geo", "qc_source"),
     )
 
+    /**
+     * The app QC rows are as before (`lines`, `settlement_mtk`); the web QC (market per route, warehouse per zone: no route, so `route_code` is empty and `route_name` is the
+     * zone's name) comes as rows of its own with `origin` = web, counted in `web_lines` (never in `lines`) and with no settlement, so no total adds web to app.
+     */
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT g.route_code, g.route_name, l.fault_group, p.category_code, p.base_unit, count(*)::int AS lines, sum(l.qty_base)::bigint AS qty_base, sum(l.settlement_mtk)::bigint AS settlement_mtk
-          FROM app.qc_entry_line l ${AsWasSql.geo("g", "l.route_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")} ${AsWasSql.product("p", "l.sku_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")} WHERE ${qcScope(ctx)} GROUP BY 1, 2, 3, 4, 5
+        SELECT g.route_code, g.route_name, l.fault_group, p.category_code, p.base_unit, count(*)::int AS lines, sum(l.qty_base)::bigint AS qty_base, sum(l.settlement_mtk)::bigint AS settlement_mtk, 'app' AS origin, 0::int AS web_lines
+          FROM app.qc_entry_line l ${AsWasSql.geo("g", "l.route_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")} ${AsWasSql.product("p", "l.sku_id", "l.business_date", "JOIN", lo = ":from", hi = ":to")}
+         WHERE ${qcScope(ctx)} AND ${qcSourceClause(ctx, "(CASE l.fault_group WHEN 'MKT' THEN 'market' ELSE 'warehouse' END)")} GROUP BY 1, 2, 3, 4, 5
+        UNION ALL
+        SELECT r.code, coalesce(r.name, z.name), CASE e.qc_source WHEN 'market' THEN 'MKT' ELSE 'MFC' END, p.category_code, p.base_unit, 0::int, sum(wl.qty_base)::bigint, NULL::bigint, 'web', count(*)::int
+          FROM app.qc_summary_entry_line wl JOIN app.qc_summary_entry e ON e.client_uuid = wl.entry_client_uuid JOIN app.zone z ON z.id = e.zone_id LEFT JOIN app.route r ON r.id = e.route_id
+          ${AsWasSql.product("p", "wl.sku_id", "e.business_date", "JOIN", lo = ":from", hi = ":to")}
+         WHERE ${webQcScope(ctx)} AND ${qcSourceClause(ctx, "e.qc_source")} GROUP BY 1, 2, 3, 4, 5
         """,
-        totalColumns = listOf("lines", "settlement_mtk"),   // one quantity row per category and unit; no cross-category total
+        mapOf("qcs" to ctx.query.qc_source),
+        totalColumns = listOf("lines", "web_lines", "settlement_mtk"),   // one quantity row per category and unit; no cross-category total; web and app lines never share a column
     )
 }

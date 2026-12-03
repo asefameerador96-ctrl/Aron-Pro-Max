@@ -77,6 +77,8 @@ data class ReportQuery(
     val request_type: String = "all",
     /** Contract 1.49.0: all | pending | verified | approved | rejected | lapsed | discarded (the status filter of `outlet-requests`). */
     val request_status: String = "all",
+    /** Contract 1.50.0: all | market | warehouse (the QC Type of `qc-report` and `route-qc`; it filters the app and the web QC alike). */
+    val qc_source: String = "all",
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,

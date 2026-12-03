@@ -23,6 +23,12 @@ WebEntryRouteDay:
       maxItems: 500
       items:
         $ref: '#/components/schemas/WebEntryLine'
+    category_memos:
+      type: array
+      maxItems: 20
+      items:
+        $ref: '#/components/schemas/WebEntryCategoryMemo'
+      description: The typed category memos of the entry (1.50.0); empty for an entry saved before they existed.
     successful_calls:
       type: integer
       minimum: 0

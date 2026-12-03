@@ -92,7 +92,7 @@ export function geoFromParams(params: Params): Partial<Record<GeoLevel, number[]
 
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -153,6 +153,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   if (has("request_status")) {
     const s = first(params.rstatus);
     q.request_status = s === "pending" || s === "verified" || s === "approved" || s === "rejected" || s === "lapsed" || s === "discarded" ? s : "all";
+  }
+  if (has("qc_source")) {
+    const s = first(params.qc);
+    q.qc_source = s === "market" || s === "warehouse" ? s : "all";
   }
   if (has("sub_channels")) {
     const s = ids(params.sub_channels, 20);

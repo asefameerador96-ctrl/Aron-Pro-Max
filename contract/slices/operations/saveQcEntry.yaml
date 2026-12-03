@@ -6,8 +6,8 @@ operation:
   operationId: saveQcEntry
   summary: Market or Warehouse QC entry (SKU by fault type) stored as a separate web source, never added to app
     QC.
-  description: Idempotent by `client_uuid`. Warehouse entries need a reason and the warehouse QC permission (403
-    otherwise); each save writes an audit row.
+  description: Idempotent by `client_uuid`. Warehouse entries need a reason for an administrator (optional for the
+    TSO of the zone since 1.50.0) and a role that may enter them (403 otherwise); each save writes an audit row.
   requestBody:
     required: true
     content:

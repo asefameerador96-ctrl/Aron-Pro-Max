@@ -131,6 +131,57 @@ class OutletRequestsTest {
         }
     }
 
+    /**
+     * Reconcile rows 53, 68, 93 (D-WEBPORTAL-10, supersedes D-111): the TSO of the territory verifies and decides new, close and info requests, a location
+     * update is verified by the AMO and approved by the TSO at any distance, Reject is only on a verified request, and the requester never decides.
+     */
+    @Test
+    fun theTsoVerifiesAndDecidesInOwnTerritoryAndLocationNeedsAmoThenTso() = env.app {
+        val outlet = id("SELECT id FROM app.outlet WHERE route_id = $route AND status = 'active' ORDER BY id LIMIT 1 OFFSET 3")
+        val other = t("tso2001", Role.TSO)
+        val u = appRequest("close", outlet, """{"close_reason_code":"shop_shut"}""")
+        val verify = """{"sub_channel_id":$sub}"""
+        // Out of the territory: 404 on every step, nothing moves.
+        assertEquals(HttpStatusCode.NotFound, sendA1(HttpMethod.Post, "/outlet-requests/$u/verify", other, verify).status)
+        assertEquals(HttpStatusCode.NotFound, sendA1(HttpMethod.Post, "/outlet-requests/$u/approve", other, """{"change_reason":"Not my territory at all"}""").status)
+        assertEquals("pending", env.sql("SELECT status FROM app.outlet_change_request WHERE client_uuid = '$u'"))
+        // Reject (and Approve) are only on a verified request: from pending both are 409, even for the TSO and the DMO.
+        assertEquals("ERR_CONFLICT", sendA1(HttpMethod.Post, "/outlet-requests/$u/reject", tso, """{"reason":"Reject straight from pending"}""").code())
+        assertEquals("ERR_CONFLICT", sendA1(HttpMethod.Post, "/outlet-requests/$u/reject", dmo, """{"reason":"Reject straight from pending"}""").code())
+        assertEquals("ERR_CONFLICT", sendA1(HttpMethod.Post, "/outlet-requests/$u/approve", tso, """{"change_reason":"Approve straight from pending"}""").code())
+        // The AMO can no longer reject at all (it verifies); the TSO verifies in own territory, a repeat is the same answer, and the same TSO decides.
+        assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Post, "/outlet-requests/$u/reject", amo, """{"reason":"The AMO does not decide"}""").status)
+        assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u/verify", tso, verify).objA1().strA1("status"))
+        assertEquals(HttpStatusCode.OK, sendA1(HttpMethod.Post, "/outlet-requests/$u/verify", tso, verify).status)
+        assertEquals(HttpStatusCode.NotFound, sendA1(HttpMethod.Post, "/outlet-requests/$u/reject", other, """{"reason":"Not my territory at all"}""").status)
+        val r = sendA1(HttpMethod.Post, "/outlet-requests/$u/reject", tso, """{"reason":"The shop is still trading"}""")
+        assertEquals("rejected", r.objA1().strA1("status"), r.objA1().toString())
+        assertEquals("active", env.sql("SELECT status FROM app.outlet WHERE id = $outlet"))
+        // The same TSO verifies and approves an info request in one go; a verifier who is not the TSO still cannot decide what it verified.
+        val u2 = appRequest("info", outlet, """{"owner_name":"Karim Mia"}""")
+        assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u2/verify", tso, verify).objA1().strA1("status"))
+        val a = sendA1(HttpMethod.Post, "/outlet-requests/$u2/approve", tso, """{"change_reason":"Owner confirmed on the call"}""")
+        assertEquals(HttpStatusCode.OK, a.status, a.objA1().toString())
+        assertEquals("Karim Mia", env.sql("SELECT owner_name FROM app.outlet WHERE id = $outlet"))
+        // The AMO verifies but never decides; outside the TSO's own two roles the verifier cannot decide either (an admin who verified).
+        val u3 = appRequest("info", outlet, """{"owner_name":"Rahim Mia"}""")
+        assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u3/verify", amo, verify).objA1().strA1("status"))
+        assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Post, "/outlet-requests/$u3/approve", amo, """{"change_reason":"The AMO approving its own check"}""").status)
+        val u3b = appRequest("info", outlet, """{"owner_name":"Rahim Mia"}""")
+        assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u3b/verify", admin, verify).objA1().strA1("status"))
+        assertEquals("ERR_SEPARATION_OF_DUTIES", sendA1(HttpMethod.Post, "/outlet-requests/$u3b/approve", admin, """{"change_reason":"An admin approving its own check"}""").code())
+        // A base location update: the TSO cannot verify it (the AMO does), the DMO cannot approve it, the TSO approves even a small move.
+        env.db.fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET lat = 23.8100, lng = 90.4100 WHERE id = $outlet") }
+        val u4 = appRequest("location", outlet, """{"lat":23.81003,"lng":90.41003}""")
+        assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Post, "/outlet-requests/$u4/verify", tso, verify).status)
+        assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u4/verify", amo, verify).objA1().strA1("status"))
+        assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Post, "/outlet-requests/$u4/approve", dmo, """{"change_reason":"The DMO does not approve a base"}""").status)
+        assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Post, "/outlet-requests/$u4/reject", dmo, """{"reason":"The DMO does not decide a base"}""").status)
+        assertEquals(HttpStatusCode.NotFound, sendA1(HttpMethod.Post, "/outlet-requests/$u4/approve", other, """{"change_reason":"Not my territory at all"}""").status)
+        assertEquals(true, sendA1(HttpMethod.Get, "/outlet-requests/$u4", tso).objA1().getValue("requires_tso").toString().toBoolean(), "every location request needs the TSO")
+        assertEquals(HttpStatusCode.OK, sendA1(HttpMethod.Post, "/outlet-requests/$u4/approve", tso, """{"change_reason":"Base moved by three metres"}""").status)
+    }
+
     @Test
     fun aLargeMoveOfAConfirmedPinIsApprovedByTheTsoAndTheVerifierCannotDecide() = env.app {
         val outlet = id("SELECT id FROM app.outlet WHERE route_id = $route AND status = 'active' AND location_confirmed ORDER BY id LIMIT 1")
@@ -158,7 +209,8 @@ class OutletRequestsTest {
         env.db.fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET lat = 23.8095, lng = 90.4100, location_confirmed = false WHERE id = $outlet") }
         suspend fun tryApprove(u: UUID): io.ktor.client.statement.HttpResponse {
             assertEquals("verified", sendA1(HttpMethod.Post, "/outlet-requests/$u/verify", amo, """{"sub_channel_id":$sub}""").objA1().strA1("status"))
-            return sendA1(HttpMethod.Post, "/outlet-requests/$u/approve", dmo, """{"change_reason":"Update Base checked on site"}""")
+            // D-WEBPORTAL-10: a base location update is approved by the TSO of the territory (the DMO no longer approves it).
+            return sendA1(HttpMethod.Post, "/outlet-requests/$u/approve", tso, """{"change_reason":"Update Base checked on site"}""")
         }
         suspend fun guardOf(u: UUID): String {
             val r = tryApprove(u)

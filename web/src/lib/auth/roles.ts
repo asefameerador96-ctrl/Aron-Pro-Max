@@ -22,9 +22,16 @@ export const MFA_ROLES = ["SUPPORT", "ADMIN", "SUPERADMIN"] as const satisfies r
 
 export type RoleList = readonly Role[];
 
-/** Roles that read or act on outlet requests on the web (docs/24 s8.5): DMO and WM approve, TSO/TOP/ANALYST read. */
+/** Roles that read or act on outlet requests on the web. Vendor rule (D-WEBPORTAL-10): the TSO of the territory verifies and decides new, close and info-change requests
+ *  (and approves a base location update the AMO verified); the DMO and the admins keep the decision; the WM no longer acts (the server refuses it); TOP/ANALYST/WM read. */
 export const OUTLET_REQUEST_READ_ROLES = ["TSO", "DMO", "WM", "TOP", "NATIONAL", "ANALYST", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
-export const OUTLET_REQUEST_ACT_ROLES = ["DMO", "WM", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+export const OUTLET_REQUEST_ACT_ROLES = ["TSO", "DMO", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+
+/** Roles that open the Sales Plan page: the TSO sets the plan of own zones (D-WEBPORTAL-04, vendor WEB-S-27), SUPPORT reads, the admins write. */
+export const SALES_PLAN_ROLES = ["TSO", "SUPPORT", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+
+/** Roles that mark outlets as wholesale from the web (the TSO of the territory; un-marking is an administrator action, D-WEBPORTAL-11). */
+export const WHOLESALE_MARK_ROLES = ["TSO", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
 /** Admin-group paths that roles outside the portal may open (longest prefix wins). Everything else under /admin is portal only. */
 /** Roles that reset a password or unlock an SR or AMO on the team page (docs/24 s8.5); a TSO only for its own zones (server side). */
@@ -44,6 +51,9 @@ export const ADMIN_PATH_ROLES: readonly { prefix: string; roles: RoleList }[] = 
   { prefix: "/admin/outlet-change", roles: OUTLET_REQUEST_RAISE_ROLES },
   { prefix: "/admin/team", roles: TEAM_CREDENTIAL_ROLES },
   { prefix: "/admin/radius", roles: ["TSO"] },
+  { prefix: "/admin/sales-plan", roles: SALES_PLAN_ROLES },
+  { prefix: "/admin/wholesale-marking", roles: WHOLESALE_MARK_ROLES },
+  { prefix: "/api/bff/admin/wholesale-marking", roles: WHOLESALE_MARK_ROLES },
   { prefix: "/admin/audit", roles: AUDIT_READ_ROLES },
   { prefix: "/admin/approvals", roles: APPROVAL_PAGE_ROLES }, // approval-core
   { prefix: "/admin/mdm", roles: ["ADMIN", "SUPERADMIN"] },

@@ -104,8 +104,8 @@ internal fun levelFacts(level: String, ctx: ReportContext): String {
 /**
  * The CTE chain `csold, wsk, capp, cweb, cm, cat` (route_id, business_date, cat, std, memo) of the category level: quantity from the SKU aggregate (effective,
  * Web Entry included); distinct memos with a sale line of the category from the memo-line facts of the SKUs the Web Entry does not replace, and for the SKUs it
- * does the largest memo count a counted web line of the category names (a lower bound: the entry types memos per SKU; a category memo field is not stored),
- * the greater of the two, never their sum. [needed] false gives an empty `cat` so no memo line is read.
+ * does the "Total [Category] Memo" the TSO typed on the entry (app.web_entry_category_memo, D-WEBPORTAL-13), or, for an entry saved before that field existed, the largest memo count
+ * a counted web line of the category names (the earlier lower bound), the greater of the two sources, never their sum. [needed] false gives an empty `cat` so no memo line is read.
  */
 internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
     if (!needed) return "cat AS (SELECT NULL::bigint AS route_id, NULL::date AS business_date, NULL::bigint AS cat, 0::bigint AS std, 0::bigint AS memo WHERE false)"
@@ -122,7 +122,12 @@ internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
                   WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
                     AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND wsk.sku_id IS NULL
                   GROUP BY 1, 2, 3),
-        cweb AS (SELECT w.route_id, w.business_date, p.category_id AS cat, max(w.memo_count) AS n FROM wsk w JOIN dw.dim_product p ON p.sku_id = w.sku_id GROUP BY 1, 2, 3),
+        cwl AS (SELECT w.route_id, w.business_date, p.category_id AS cat, p.category_code, max(w.memo_count) AS n FROM wsk w JOIN dw.dim_product p ON p.sku_id = w.sku_id GROUP BY 1, 2, 3, 4),
+        cweb AS (SELECT l.route_id, l.business_date, l.cat,
+                        coalesce((SELECT cm.memo_count FROM app.web_entry_category_memo cm JOIN app.web_entry_route_day we ON we.client_uuid = cm.entry_client_uuid
+                                   WHERE cm.route_id = l.route_id AND cm.business_date = l.business_date AND cm.category_code = l.category_code
+                                     AND cm.voided_at IS NULL AND we.replaced_at IS NULL AND we.voided_at IS NULL), l.n) AS n
+                   FROM cwl l),
         cm AS (SELECT coalesce(a.route_id, w.route_id) AS route_id, coalesce(a.business_date, w.business_date) AS business_date, coalesce(a.cat, w.cat) AS cat,
                       greatest(coalesce(a.n, 0), coalesce(w.n, 0)) AS memo
                  FROM capp a FULL JOIN cweb w ON w.route_id = a.route_id AND w.business_date = a.business_date AND w.cat = a.cat),

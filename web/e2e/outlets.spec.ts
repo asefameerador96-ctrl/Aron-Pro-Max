@@ -32,7 +32,7 @@ test("retailer detail: four sections, an audited edit, reopen a wrongly closed o
   expect((await stateOf()).tables.outlets.find((o: { id: number }) => o.id === 4)).toMatchObject({ status: "active" });
 });
 
-test("outlet approval panel: a DMO sees only the panel, verifies then approves a new outlet and a closure", async ({ page }) => {
+test("outlet approval panel: a DMO sees only the panel, approves a closure and rejects a verified request", async ({ page }) => {
   await loginOk(page, "dmo1", "dmo-pass-1");
   await expect(page.getByRole("link", { name: "আউটলেট অনুমোদন" })).toBeVisible();
   await expect(page.getByRole("link", { name: "মাস্টার ডেটা" })).toHaveCount(0);
@@ -53,30 +53,30 @@ test("outlet approval panel: a DMO sees only the panel, verifies then approves a
   await page.waitForURL(/\/admin\/outlet-requests$/);
   expect((await stateOf()).tables.outlets.find((o: { id: number }) => o.id === 2)).toMatchObject({ status: "closed" });
 
-  // verify the pending new outlet, then reject the info request with a reason
+  // reject a verified request with a reason (vendor rule, D-WEBPORTAL-10: the DMO decides what the TSO verified; reject is only on a verified request)
   await page.goto("/admin/outlet-requests?request_type=new");
+  await hydrated(page.getByRole("row", { name: /Verified Fresh Store/ }).getByTestId("action-reject")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
+  await expect(page.getByRole("row", { name: /New Corner Mart/ }).getByTestId("action-verify")).toHaveCount(0); // the DMO does not verify
+  await page.getByRole("row", { name: /Verified Fresh Store/ }).getByTestId("action-reject").click();
+  await page.locator("#reason").fill("Not the owner of record");
+  await page.getByRole("button", { name: "বাতিল", exact: true }).first().click();
+  await page.waitForURL(/\/admin\/outlet-requests$/);
+  const s = await stateOf();
+  expect(s.tables.outletRequests.find((r: { request_uuid: string }) => r.request_uuid.startsWith("2222"))).toMatchObject({ status: "rejected", rejection_reason: "Not the owner of record" });
+});
+
+test("TSO verifies a pending new outlet request (vendor rule, D-WEBPORTAL-10)", async ({ page }) => {
+  await loginOk(page, "mtso1", "tso-pass-1");
+  await page.goto("/admin/outlet-requests?request_type=new");
+  await expect(page.getByTestId("data-table")).toContainText("New Corner Mart");
   await hydrated(page.getByRole("row", { name: /New Corner Mart/ }).getByTestId("action-verify")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
   await page.getByRole("row", { name: /New Corner Mart/ }).getByTestId("action-verify").click();
   await page.locator("#f-sub_channel_id").selectOption("11");
   await page.locator("#reason").fill("Checked the photos and the address");
   await page.getByRole("button", { name: "যাচাই" }).click();
   await page.waitForURL(/\/admin\/outlet-requests$/);
-  await page.goto("/admin/outlet-requests?request_type=info");
-  await hydrated(page.getByRole("row", { name: /Banani Store/ }).getByTestId("action-reject")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
-  await page.getByRole("row", { name: /Banani Store/ }).getByTestId("action-reject").click();
-  await page.locator("#reason").fill("Not the owner of record");
-  await page.getByRole("button", { name: "বাতিল", exact: true }).first().click();
-  await page.waitForURL(/\/admin\/outlet-requests$/);
   const s = await stateOf();
-  expect(s.tables.outletRequests.find((r: { request_uuid: string }) => r.request_uuid.startsWith("4444"))).toMatchObject({ status: "rejected", rejection_reason: "Not the owner of record" });
-});
-
-test("TSO reads the approval panel but has no actions", async ({ page }) => {
-  await loginOk(page, "mtso1", "tso-pass-1");
-  await page.goto("/admin/outlet-requests");
-  await expect(page.getByTestId("data-table")).toContainText("New Corner Mart");
-  await expect(page.getByTestId("action-approve")).toHaveCount(0);
-  await expect(page.getByTestId("action-reject")).toHaveCount(0);
+  expect(s.tables.outletRequests.find((r: { request_uuid: string }) => r.request_uuid.startsWith("1111"))).toMatchObject({ status: "verified" });
 });
 
 test("wholesale marking: basket with a live count, confirm step, one audit row per outlet, idempotent retry", async ({ page }) => {

@@ -146,6 +146,15 @@ ReportQuery:
       - discarded
       default: all
       description: 'Contract 1.49.0: the status filter of outlet-requests.'
+    qc_source:
+      type: string
+      enum:
+      - all
+      - market
+      - warehouse
+      default: all
+      description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the
+        app QC and the web QC alike.'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

@@ -19,6 +19,12 @@ WebEntryRouteDayWrite:
       maxItems: 500
       items:
         $ref: '#/components/schemas/WebEntryLine'
+    category_memos:
+      type: array
+      maxItems: 20
+      items:
+        $ref: '#/components/schemas/WebEntryCategoryMemo'
+      description: One row per category with a sale (1.50.0); a line with a quantity needs memo_count at least 1.
     successful_calls:
       type: integer
       minimum: 0

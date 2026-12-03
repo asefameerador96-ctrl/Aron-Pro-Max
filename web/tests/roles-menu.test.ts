@@ -36,7 +36,7 @@ describe("menu is driven from data", () => {
     for (const r of ["TSO", "ANALYST"] as const) {
       expect(menuFor(r).map((s) => s.group), r).toEqual(["main", "reports", "products", "admin"]);
     }
-    expect(menuFor("TSO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/team", "/admin/radius", "/admin/approvals"]); // approval-core: + /admin/approvals for the approver levels
+    expect(menuFor("TSO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/team", "/admin/radius", "/admin/wholesale-marking", "/admin/sales-plan", "/admin/approvals"]); // approval-core: + /admin/approvals for the approver levels; web-portal-pages: + wholesale-marking and sales-plan
     expect(menuFor("WM").find((s) => s.group === "admin")?.items.map((i) => i.href), "WM").toEqual(["/admin/outlet-requests", "/admin/approvals"]);
     expect(menuFor("TOP").find((s) => s.group === "admin")?.items.map((i) => i.href), "TOP").toEqual(["/admin/outlet-requests"]);
     // ANALYST also reads the audit log (docs/24 s8.5, listAudit).

@@ -92,9 +92,10 @@ data class OutletRequestReasonDto(val reason: String)
  * F-API-055 (contract listOutletRequests, getOutletRequest, createOutletRequest, verifyOutletRequest, approveOutletRequest,
  * rejectOutletRequest; docs/24 s12.2, BC-84). One table for app and web requests (`app.outlet_change_request`, keyed by
  * the request uuid) and one trail (`app.outlet_request_event`). Life cycle: pending -> verified (AMO, in the app or here)
- * -> approved or rejected (DMO or admin; a request whose pin moves more than `cfg.sec.fraud.location_move_alert_m` on a
- * confirmed outlet is approved by the TSO or an admin); approver, verifier and requester are three different people
- * (409 `ERR_SEPARATION_OF_DUTIES`). The contract's decision bodies carry no event uuid, so a decision is idempotent by
+ * -> approved or rejected. Vendor rule (D-WEBPORTAL-10, supersedes D-111; reconcile rows 53, 68, 93): the TSO of the territory (from the token's reach) verifies
+ * and decides new, close and info-change requests (the DMO and the admins keep the decision); a base location update needs the AMO to verify and the TSO to approve,
+ * at any distance; Verify is only on a pending request, Reject and Approve only on a verified one; the requester is never the verifier or the decider, and
+ * outside the TSO's own two roles the verifier and the decider differ too (409 `ERR_SEPARATION_OF_DUTIES`). The contract's decision bodies carry no event uuid, so a decision is idempotent by
  * state: the same person repeating the decision the request already has gets it back unchanged; any other decision on a
  * decided request is 409 `ERR_CONFLICT`. An approval applies the change to the outlet master through the admin outlet
  * entity (validation, audit, placement and location history) in the same transaction.
@@ -289,7 +290,8 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
         // The request row keeps only the fix's status, position and mock flag; the full contract GeoFix is rebuilt from
         // the request's own app.geo_fix row (BC-84). A web request carries no fix, so the member is null.
         val fix = requestFix(h, r, viewer.pii || (r["user_id"] as Number).toLong() == viewer.userId)
-        val (moved, tso) = movement(h, r)
+        val (moved, _) = movement(h, r)
+        val tso = r["request_type"] == "location"   // a base location update is always approved by the TSO (vendor rule)
         // Only the server's own flag events (via job, no actor) are flags; a device record can never write one.
         val flagEvents = events.filter { (it["event"] as String).startsWith("flag_") && it["via"] == "job" && it["actor_user_id"] == null }.map { (it["event"] as String).removePrefix("flag_") to it["note"] as String? }
         val status = r["status"] as String
@@ -496,7 +498,8 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
 
     private fun sod(p: AronPrincipal, r: Map<String, Any?>) {
         if ((r["user_id"] as Number).toLong() == p.userId) throw ApiProblem(ProblemCode.ERR_SEPARATION_OF_DUTIES, "the requester cannot decide their own request")
-        if ((r["verified_by"] as Number?)?.toLong() == p.userId) throw ApiProblem(ProblemCode.ERR_SEPARATION_OF_DUTIES, "the verifier cannot also decide the request")
+        // The vendor's TSO verifies and decides the same request (a location request is split: the AMO verifies, so the TSO is never both there).
+        if (p.role != Role.TSO && (r["verified_by"] as Number?)?.toLong() == p.userId) throw ApiProblem(ProblemCode.ERR_SEPARATION_OF_DUTIES, "the verifier cannot also decide the request")
     }
 
     private fun event(h: Handle, u: UUID, event: String, p: AronPrincipal, note: String?, subChannel: Long? = null, geoClass: String? = null) {
@@ -507,7 +510,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
     }
 
     fun verify(call: ApplicationCall, p: AronPrincipal, u: UUID, req: OutletRequestVerifyDto): OutletRequestDto {
-        if (p.role !in VERIFIERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "requests are verified by the AMO")
+        if (p.role !in VERIFIERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "requests are verified by the AMO or the TSO")
         if (req.sub_channel_id < 1) bad("/sub_channel_id")
         if (req.geo_class != null && req.geo_class !in setOf("Hill", "Urban", "SemiUrban", "Rural")) bad("/geo_class")
         if ((req.note?.length ?: 0) > 500) bad("/note")
@@ -517,6 +520,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
                 val r = one(h, u, reach, lock = true) ?: admNotFound("request not found")
                 if (r["status"] == "verified" && (r["verified_by"] as Number?)?.toLong() == p.userId) return@inTransaction dto(h, r, p)
                 if (r["status"] != "pending") throw ApiProblem(ProblemCode.ERR_CONFLICT, "the request is ${r["status"]}")
+                if (r["request_type"] == "location" && p.role !in LOCATION_VERIFIERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a base location update is verified by the AMO")
                 if ((r["user_id"] as Number).toLong() == p.userId) throw ApiProblem(ProblemCode.ERR_SEPARATION_OF_DUTIES, "the requester cannot verify their own request")
                 // A cluster proposal has no sub-channel: the value is required by the schema but ignored and not recorded for it.
                 val shop = r["request_type"] != "cluster_create"
@@ -530,16 +534,16 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
     }
 
     fun reject(call: ApplicationCall, p: AronPrincipal, u: UUID, req: OutletRequestReasonDto): OutletRequestDto {
-        if (p.role !in DECIDERS + VERIFIERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this role cannot reject requests")
+        if (p.role !in DECIDERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this role cannot reject requests")
         if (req.reason.length !in 10..500) bad("/reason")
         val reach = reachOf(p)
         return admWrite {
             d.db.jdbi.inTransaction<OutletRequestDto, Exception> { h ->
                 val r = one(h, u, reach, lock = true) ?: admNotFound("request not found")
                 if (r["status"] == "rejected" && (r["decided_by"] as Number?)?.toLong() == p.userId) return@inTransaction dto(h, r, p)
-                if (r["status"] !in setOf("pending", "verified")) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the request is ${r["status"]}")
-                // A verified request is decided by the approvers; a pending one may also be turned down by a verifier.
-                if (r["status"] == "verified" && p.role !in DECIDERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a verified request is decided by the DMO or an admin")
+                // Vendor rule (reconcile row 93): Reject, like Approve, is only on a verified request; a pending one is verified first.
+                if (r["status"] != "verified") throw ApiProblem(ProblemCode.ERR_CONFLICT, "only a verified request can be rejected (it is ${r["status"]})")
+                if (r["request_type"] == "location" && p.role !in LOCATION_DECIDERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a base location update is decided by the TSO")
                 sod(p, r)
                 h.createUpdate("UPDATE app.outlet_change_request SET status = 'rejected', status_changed_at = :at, decided_by = :me, decided_at = :at, decision_reason = :why WHERE client_uuid = :u")
                     .bind("at", odt(d.clock.now())).bind("me", p.userId).bind("why", req.reason).bind("u", u).execute()
@@ -550,7 +554,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
     }
 
     fun approve(call: ApplicationCall, p: AronPrincipal, u: UUID, req: OutletRequestApproveDto): OutletRequestDto {
-        if (p.role !in DECIDERS + Role.TSO) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "requests are approved by the DMO or an admin")
+        if (p.role !in DECIDERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "requests are approved by the TSO, the DMO or an admin")
         if (req.change_reason.length !in 10..500) bad("/change_reason")
         req.outlet_code?.let { if (!Regex("^[0-9A-Za-z][0-9A-Za-z._/-]{0,31}$").matches(it)) bad("/outlet_code") }
         val ctx = d.ctx(call, p)
@@ -569,9 +573,7 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
                 if (r["status"] != "verified") throw ApiProblem(ProblemCode.ERR_CONFLICT, "only a verified request can be approved (it is ${r["status"]})")
                 sod(p, r)
                 updateBaseGuards(h, r)
-                val (_, tso) = movement(h, r)
-                if (tso && p.role !in setOf(Role.TSO, Role.ADMIN, Role.SUPERADMIN)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a move above the alert distance is approved by the TSO")
-                if (!tso && p.role == Role.TSO) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "requests are approved by the DMO or an admin")
+                if (r["request_type"] == "location" && p.role !in LOCATION_DECIDERS) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a base location update is approved by the TSO")
                 val created = apply(h, ctx, r, req)
                 // The cluster the approval used, recorded with it (write-once): a retry that names another cluster is a conflict against THIS value.
                 val usedCluster = if (r["request_type"] in setOf("new", "cluster")) (h.row("SELECT cluster_id FROM app.outlet WHERE id = :o", "o" to (created ?: r["outlet_id"]))?.get("cluster_id") as Number?)?.toLong() else null
@@ -718,8 +720,11 @@ internal class OutletRequests(private val d: AdminMasterDeps) {
     }
 
     companion object {
-        val VERIFIERS = setOf(Role.AMO, Role.ADMIN, Role.SUPERADMIN)
-        val DECIDERS = setOf(Role.DMO, Role.ADMIN, Role.SUPERADMIN)
+        val VERIFIERS = setOf(Role.AMO, Role.TSO, Role.ADMIN, Role.SUPERADMIN)
+        val DECIDERS = setOf(Role.DMO, Role.TSO, Role.ADMIN, Role.SUPERADMIN)
+        /** A base location update needs the AMO to verify and the TSO to approve, always (vendor rule, reconcile row 68). */
+        val LOCATION_VERIFIERS = setOf(Role.AMO, Role.ADMIN, Role.SUPERADMIN)
+        val LOCATION_DECIDERS = setOf(Role.TSO, Role.ADMIN, Role.SUPERADMIN)
     }
 }
 

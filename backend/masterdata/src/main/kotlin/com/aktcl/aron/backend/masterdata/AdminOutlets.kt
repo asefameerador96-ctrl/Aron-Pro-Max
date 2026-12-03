@@ -3,6 +3,7 @@ package com.aktcl.aron.backend.masterdata
 import com.aktcl.aron.backend.platform.ApiProblem
 import com.aktcl.aron.backend.platform.authenticated
 import com.aktcl.aron.contract.ProblemCode
+import com.aktcl.aron.contract.Role
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
@@ -156,20 +157,22 @@ private suspend fun getOutlet(call: ApplicationCall, d: AdminMasterDeps) {
 private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
 /**
- * `POST /v1/admin/outlets/outlet-kind` (contract bulkSetOutletKind): marks outlets retail or wholesale, idempotent by
+ * `POST /v1/admin/outlets/outlet-kind` (contract bulkSetOutletKind): marks outlets retail or wholesale (the TSO of the territory only marks wholesale), idempotent by
  * `batch_uuid`. The batch is recorded as one audit row (`outlet_kind_batch`, entity id = the batch uuid, holding the request
  * fingerprint and the result) next to one audit row per outlet, all in the same transaction. A replay finds that row under
  * an advisory lock and returns the stored result with `replayed: true` and changes nothing; the same uuid with another
  * outlet set or kind is 409 `ERR_SYNC_BATCH_UUID_REUSED`.
  */
 private suspend fun bulkOutletKind(call: ApplicationCall, d: AdminMasterDeps) {
-    val p = call.admPrincipal(MASTER_WRITERS, "outlet changes")
+    // Vendor rule (D-WEBPORTAL-11, reconcile row 29): the TSO marks outlets of own territory as wholesale (the reach comes from the token); un-marking stays an admin action.
+    val p = call.admPrincipal(MASTER_WRITERS + Role.TSO, "outlet changes")
     val f = call.admBody(setOf("batch_uuid", "outlet_kind", "outlet_ids", "reason"))
     fun need(k: String) { if (!f.has(k)) admBad("body.$k", "required", "$k is required") }
     need("batch_uuid"); need("outlet_kind"); need("outlet_ids")
     val batch = f.obj["batch_uuid"]?.let { runCatching { UUID.fromString((it as JsonPrimitive).content) }.getOrNull() }?.takeIf { f.obj["batch_uuid"]!!.jsonPrimitive.isString }
         ?: admBad("body.batch_uuid")
     val kind = f.value(Col("outlet_kind", Kind.ENUM, values = setOf("retail", "wholesale"))) as String
+    if (p.role == Role.TSO && kind != "wholesale") throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the TSO marks outlets as wholesale; un-marking is an administrator action")
     val arr = f.obj["outlet_ids"] as? JsonArray ?: admBad("body.outlet_ids", "invalid_type")
     if (arr.size !in 1..5000) admBad("body.outlet_ids", "length")
     val ids = arr.mapIndexed { i, el -> (el as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()?.takeIf { it >= 1 } ?: admBad("body.outlet_ids/$i", "out_of_range") }.toSortedSet().toList()
@@ -228,6 +231,6 @@ fun Route.adminOutletsRoutes(d: AdminMasterDeps) {
 
 /** Everything under `/v1/admin` that this file set serves, registered in one call. */
 fun Route.adminMasterRoutes(d: AdminMasterDeps) {
-    adminGeographyRoutes(d); adminCalendarRoutes(d); adminUsersRoutes(d); userAccessRoutes(d); adminRoutesRoutes(d); adminOutletsRoutes(d)
+    adminGeographyRoutes(d); adminCalendarRoutes(d); adminUsersRoutes(d); userAccessRoutes(d); adminRoutesRoutes(d); adminOutletsRoutes(d); salesPlanRoutes(d)
     outletRequestRoutes(d)
 }

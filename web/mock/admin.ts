@@ -66,7 +66,7 @@ export async function handleAdmin(h: AdminHost, method: string, path: string, ur
 
   if (path.startsWith("/v1/admin/")) {
     const write = method !== "GET";
-    if (!(write ? (path.endsWith("/credentials") ? [...ADMIN_WRITE, "SUPPORT" as Role] : ADMIN_WRITE) : ADMIN_READ).includes(user.summary.role)) return send(res, 403, problem(403, "ERR_FORBIDDEN"));
+    if (!(write ? (path.endsWith("/credentials") ? [...ADMIN_WRITE, "SUPPORT" as Role] : ADMIN_WRITE) : path === "/v1/admin/code-lists" ? [...ADMIN_READ, "TSO" as Role] : ADMIN_READ).includes(user.summary.role)) return send(res, 403, problem(403, "ERR_FORBIDDEN"));
   }
 
   if (path === "/v1/admin/code-lists" && method === "GET") return send(res, 200, { lists: Object.entries(state.codeLists).map(([list_key, items]) => ({ list_key, items })) });
@@ -251,7 +251,7 @@ export async function handleAdmin(h: AdminHost, method: string, path: string, ur
   }
 
   if (path.startsWith("/v1/outlet-requests")) {
-    const ACT: Role[] = ["DMO", "WM", "ADMIN", "SUPERADMIN"];
+    const ACT: Role[] = ["TSO", "DMO", "ADMIN", "SUPERADMIN"];
     const READ: Role[] = ["TSO", "DMO", "WM", "TOP", "ANALYST", "ADMIN", "SUPERADMIN"];
     if (!(method === "GET" ? READ : ACT).includes(user.summary.role)) return send(res, 403, problem(403, "ERR_FORBIDDEN"));
     const ctx2: Ctx = { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) };

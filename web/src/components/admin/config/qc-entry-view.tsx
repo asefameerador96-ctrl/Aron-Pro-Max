@@ -18,10 +18,12 @@ export interface QcEntryViewProps {
   routeId: string;
   faultItems: CodeItem[] | null;
   skus: Sku[];
+  /** The warehouse QC reason: required for the admin, optional for the TSO (vendor flow, D-WEBPORTAL-12). */
+  reasonRequired?: boolean;
 }
 
 /** F-WEB-052 Market QC (zone, route, date) and F-WEB-060 Warehouse QC (zone, one date): the same grid. */
-export function QcEntryView({ locale, source, options, selection, date, today, routes, routeId, faultItems, skus }: QcEntryViewProps) {
+export function QcEntryView({ locale, source, options, selection, date, today, routes, routeId, faultItems, skus, reasonRequired = true }: QcEntryViewProps) {
   const base = source === "market" ? "/entry/qc" : "/entry/warehouse-qc";
   const levels: CascadeLevel[] = GEO_LEVELS.map((l) => ({ param: l, label: t(locale, `otp.level.${l}` as MessageKey), value: selection[l] ?? "", options: options[l].map((n) => ({ value: String(n.id), label: locale === "bn" && n.name_bn ? n.name_bn : n.name })) }));
   const faults = faultItems ? activeFaults(faultItems, today).map((f) => ({ code: f.code, label: locale === "bn" && f.label_bn ? f.label_bn : f.label_en, group: String(f.attrs?.group ?? "") })) : [];
@@ -50,7 +52,7 @@ export function QcEntryView({ locale, source, options, selection, date, today, r
       ) : (
         <Card title={formatBusinessDate(locale, date)}>
           <p className="text-xs text-slate-600">{t(locale, "qcg.separate")}</p>
-          <QcGrid key={`${selection.zone}-${routeId}-${date}`} source={source} zoneId={Number(selection.zone)} routeId={source === "market" ? Number(routeId) : undefined} date={date} skus={skus.map((s) => ({ id: s.id, label: s.short_name ?? s.name }))} faults={faults} />
+          <QcGrid key={`${selection.zone}-${routeId}-${date}`} source={source} zoneId={Number(selection.zone)} routeId={source === "market" ? Number(routeId) : undefined} date={date} skus={skus.map((s) => ({ id: s.id, label: s.short_name ?? s.name }))} faults={faults} reasonRequired={reasonRequired} />
         </Card>
       )}
     </div>

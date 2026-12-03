@@ -258,7 +258,7 @@ class DataVoidAcceptanceTest {
         val sku = skus[0].first
         suspend fun save(cu: String) = client.post("/v1/web-entry/route-day") {
             bearerAuth(tso); contentType(ContentType.Application.Json)
-            setBody("""{"client_uuid":"$cu","route_id":$routeId,"business_date":"$day","successful_calls":2,"lines":[{"sku_id":$sku,"issue_qty_base":10,"return_qty_base":1,"memo_count":3}]}""")
+            setBody("""{"client_uuid":"$cu","route_id":$routeId,"business_date":"$day","successful_calls":2,"lines":[{"sku_id":$sku,"issue_qty_base":10,"return_qty_base":1,"memo_count":3}],"category_memos":[{"category_code":"${fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT category_code FROM app.sku WHERE id = $sku").mapTo(String::class.java).one() }}","memo_count":3}]}""")
         }
         val first = uuid()
         assertEquals(HttpStatusCode.OK, save(first).status)

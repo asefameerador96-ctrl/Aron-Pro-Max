@@ -19,7 +19,7 @@ vi.mock("@/lib/auth/require", () => ({ requireSession: async () => session.curre
 vi.mock("@/lib/auth/service", async (orig) => ({ ...(await orig<Record<string, unknown>>()), getLocale: async () => "en" }));
 const h = setupMock();
 
-const route = (id: number, over: Partial<FinalSubmitPreview["routes"][number]> = {}) => ({ route_id: id, route_code: `R-${id}`, route_name: `Route ${id}`, kind: "sr" as const, state: "sales_submitted" as const, had_data: true, memo_count: 3, net_mtk: 10_000, ff_user_id: 5, ff_user_name: "Rahim", pending_rows_reported: 0, ...over });
+const route = (id: number, over: Partial<FinalSubmitPreview["routes"][number]> = {}) => ({ route_id: id, route_code: `R-${id}`, route_name: `Route ${id}`, kind: "sr" as const, state: "sales_submitted" as const, had_data: true, web_entry: true, memo_count: 3, net_mtk: 10_000, ff_user_id: 5, ff_user_name: "Rahim", pending_rows_reported: 0, ...over });
 const preview = (over: Partial<FinalSubmitPreview> = {}): FinalSubmitPreview => ({ zone_id: 334, business_date: "2026-10-06", already_submitted: false, routes: [route(1)], warnings: [], submitted_at: null, submitted_by: null, ...over });
 const base: FinalSubmitViewProps = { locale: "en", options: { wing: [], division: [], territory: [], house: [], zone: [] }, selection: { zone: "334" }, date: "2026-10-06", today: "2026-10-06", preview: preview(), canSubmit: true, canVoid: true };
 const col = (key: string, type: ReportResult["columns"][number]["type"] = "string") => ({ key, label_en: key, type });

@@ -241,7 +241,7 @@ export function tableDefs(h: Holder): TableDef[] {
           path: /^\/v1\/outlet-requests\/([0-9a-f-]{36})\/reject$/,
           required: ["reason"],
           allowed: ["reason"],
-          run: (row, b) => (row.status !== "pending" && row.status !== "verified" ? { status: 409, body: null, code: "ERR_REQUEST_STATE" } : { status: 200, body: { ...row, status: "rejected" }, mutate: { status: "rejected", rejection_reason: b.reason } }),
+          run: (row, b) => (row.status !== "verified" ? { status: 409, body: null, code: "ERR_REQUEST_STATE" } : { status: 200, body: { ...row, status: "rejected" }, mutate: { status: "rejected", rejection_reason: b.reason } }),
         },
       ],
     },

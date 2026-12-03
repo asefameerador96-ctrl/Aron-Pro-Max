@@ -28,7 +28,7 @@ class WebEntryCheckerTest {
     private fun zoneOf(route: Long) = env.scalar("SELECT zone_id FROM app.route WHERE id = $route")!!.toLong()
 
     private fun entry(cu: String, route: Long, calls: Int = 0, cls: String = "{}", why: String? = "Checker test entry reason") =
-        """{"client_uuid":"$cu","route_id":$route,"business_date":"$today","lines":[{"sku_id":$sku,"issue_qty_base":50,"return_qty_base":10,"memo_count":8,"class_qty_base":$cls}],"successful_calls":$calls${why?.let { ""","change_reason":"$it"""" } ?: ""}}"""
+        """{"client_uuid":"$cu","route_id":$route,"business_date":"$today","lines":[{"sku_id":$sku,"issue_qty_base":50,"return_qty_base":10,"memo_count":8,"class_qty_base":$cls}],"successful_calls":$calls,"category_memos":[{"category_code":"${env.scalar("SELECT category_code FROM app.sku WHERE id = $sku")}","memo_count":8}]${why?.let { ""","change_reason":"$it"""" } ?: ""}}"""
 
     /** WebEntry.kt:142 `values.sum()` overflows: two Long.MAX class quantities wrap to -2 and pass "sum <= sale". */
     @Test

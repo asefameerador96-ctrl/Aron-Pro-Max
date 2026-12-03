@@ -30,7 +30,7 @@ const LOGINS: Record<string, [string, string, boolean]> = {
   SUPPORT: ["support1", "support-pass-1", true],
 };
 const cookiesOf = (role: string) => signIn(...LOGINS[role]!);
-const preview: FinalSubmitPreview = { zone_id: 3341, business_date: "2026-10-29", already_submitted: false, routes: [{ route_id: 10231, route_code: "R-10231", route_name: "RouteDaily", kind: "sr", state: "sales_submitted", had_data: true, memo_count: 3, net_mtk: 10_000, ff_user_id: 1001, ff_user_name: "Testing Banani", pending_rows_reported: 0 }], warnings: [], submitted_at: null, submitted_by: null };
+const preview: FinalSubmitPreview = { zone_id: 3341, business_date: "2026-10-29", already_submitted: false, routes: [{ route_id: 10231, route_code: "R-10231", route_name: "RouteDaily", kind: "sr", state: "sales_submitted", had_data: true, web_entry: true, memo_count: 3, net_mtk: 10_000, ff_user_id: 1001, ff_user_name: "Testing Banani", pending_rows_reported: 0 }], warnings: [], submitted_at: null, submitted_by: null };
 
 async function pageAs(role: string, p: FinalSubmitPreview = preview): Promise<string> {
   session.current = { at: token(await cookiesOf(role)), user: { role } };

@@ -20,7 +20,7 @@ export interface QcFault {
   group: string;
 }
 
-export function QcGrid({ source, zoneId, routeId, date, skus, faults }: { source: "market" | "warehouse"; zoneId: number; routeId?: number; date: string; skus: QcSku[]; faults: QcFault[] }) {
+export function QcGrid({ source, zoneId, routeId, date, skus, faults, reasonRequired = true }: { source: "market" | "warehouse"; reasonRequired?: boolean; zoneId: number; routeId?: number; date: string; skus: QcSku[]; faults: QcFault[] }) {
   const { t, problem } = useI18n();
   const router = useRouter();
   const [cells, setCells] = useState<Record<string, string>>({});
@@ -37,14 +37,14 @@ export function QcGrid({ source, zoneId, routeId, date, skus, faults }: { source
     const e: Record<string, string> = {};
     if (errors.length) e.cells = t("error.field.invalid");
     if (rows.length === 0 && errors.length === 0) e.cells = t("qcg.nothing");
-    if (source === "warehouse" && Array.from(reason.trim()).length < REASON_MIN_LENGTH) e.reason = t("admin.reason.too_short");
+    if (source === "warehouse" && reasonRequired && Array.from(reason.trim()).length < REASON_MIN_LENGTH) e.reason = t("admin.reason.too_short");
     setBad(errors);
     setErr(e);
     if (Object.keys(e).length) return;
     setBusy(true);
     try {
       const body = { client_uuid: uuid, source, business_date: date, zone_id: zoneId, ...(source === "market" ? { route_id: routeId } : {}), rows };
-      const res = await fetch("/api/bff/team-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "qc-entry.save", body, ...(source === "warehouse" ? { reason: reason.trim() } : {}) }) });
+      const res = await fetch("/api/bff/team-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "qc-entry.save", body, ...(source === "warehouse" && reason.trim() ? { reason: reason.trim() } : {}) }) });
       const data = (await res.json().catch(() => ({}))) as Partial<Problem>;
       if (res.ok) {
         setBanner({ ok: true, text: t("qcg.saved") });

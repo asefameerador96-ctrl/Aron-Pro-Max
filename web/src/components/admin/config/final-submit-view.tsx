@@ -42,7 +42,8 @@ export function FinalSubmitView({ locale, options, selection, date, today, previ
       key: "void",
       header: t(locale, "common.actions"),
       render: (r) =>
-        canVoid && preview && !preview.already_submitted && r.had_data ? (
+        // Vendor rule (D-WEBPORTAL-07): Delete Section Data only on a route whose status is "exist", that is a live Web Entry the void removes (the server sends `web_entry`).
+        canVoid && preview && !preview.already_submitted && r.web_entry === true ? (
           <OpInline op="day.data-void" endpoint={TEAM} uuidMembers={["client_uuid"]} body={{ route_id: r.route_id, business_date: preview.business_date, scope: "web_entry" }} label={t(locale, "fs.void")} danger successKey="fs.void.done" testId={`void-${r.route_id}`} />
         ) : null,
     },
@@ -52,6 +53,9 @@ export function FinalSubmitView({ locale, options, selection, date, today, previ
     <div className="space-y-4">
       <PageHeading title={t(locale, "fs.title")} intro={t(locale, "fs.intro")} />
       <GeoCascade levels={levels} viewLabel={t(locale, "fs.get")} allLabel={t(locale, "common.all")} action="/final-submit/submit" extra={[{ name: "date", value: date, label: t(locale, "cfgc.col.date"), type: "date" }]} />
+      <p role="note" data-testid="cutoff-banner" className="rounded border border-slate-300 bg-white p-3 text-sm text-slate-700">
+        {t(locale, "fs.cutoff", { date: formatBusinessDate(locale, date) })}
+      </p>
       {backdated ? (
         <p role="status" data-testid="backdate-banner" className="rounded border border-[var(--warning)] bg-[color-mix(in_srgb,var(--warning)_14%,transparent)] p-3 text-sm text-warning-on-container">
           {t(locale, "fs.backdate", { date: formatBusinessDate(locale, date) })}

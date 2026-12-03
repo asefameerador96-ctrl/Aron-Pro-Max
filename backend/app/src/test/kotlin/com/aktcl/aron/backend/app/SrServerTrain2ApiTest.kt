@@ -381,6 +381,7 @@ class SrServerTrain2ApiTest {
             val shop = """{"request_type":"new","proposed":{"name":"Refused Shop ${UUID.randomUUID().toString().take(4)}","owner_name":"Rahim Uddin","contact_number":"01966778899","cluster_request_uuid":"$cr"},"photo_uuids":[],"fix":$fix}"""
             assertEquals("accepted", ack(sync(sr, listOf(record("outlet_change_request", shop, route, cu = shopReq, family = shopReq))), shopReq).status(), "the shop record is kept whatever the cluster request does")
             postWeb("admin1001", "/v1/outlet-requests/$shopReq/verify", """{"sub_channel_id":$sub}""")
+            postWeb("admin1001", "/v1/outlet-requests/$cr/verify", """{"sub_channel_id":$sub}""")
             val rej = postWeb("superadmin1001", "/v1/outlet-requests/$cr/reject", """{"reason":"not a real cluster, use the existing one"}""")
             assertEquals(HttpStatusCode.OK, rej.status, rej.bodyAsText())
             assertEquals(0L, scalar("SELECT count(*) FROM app.cluster WHERE name = '$name'")!!.toLong(), "a refused request makes no cluster")
@@ -416,7 +417,7 @@ class SrServerTrain2ApiTest {
                 val pending = postWeb("superadmin1001", "/v1/outlet-requests/$shopReq/approve", """{"route_id":$route,"change_reason":"approve while the cluster request is pending"}""")
                 assertEquals(HttpStatusCode.Conflict, pending.status, pending.bodyAsText()); assertTrue(pending.bodyAsText().contains("cluster_request_pending") && pending.bodyAsText().contains("cluster_id"), pending.bodyAsText())
                 when (state) {
-                    "rejected" -> assertEquals(HttpStatusCode.OK, postWeb("superadmin1001", "/v1/outlet-requests/$cr/reject", """{"reason":"not a real cluster, use the existing one"}""").status)
+                    "rejected" -> { postWeb("admin1001", "/v1/outlet-requests/$cr/verify", """{"sub_channel_id":$sub}"""); assertEquals(HttpStatusCode.OK, postWeb("superadmin1001", "/v1/outlet-requests/$cr/reject", """{"reason":"not a real cluster, use the existing one"}""").status) }
                     else -> fresh.db.jdbi.useHandle<Exception> { h -> h.execute("SET session_replication_role = replica"); try { h.execute("UPDATE app.outlet_change_request SET status = '$state' WHERE client_uuid = '$cr'") } finally { h.execute("SET session_replication_role = origin") } }
                 }
                 val stuck = postWeb("superadmin1001", "/v1/outlet-requests/$shopReq/approve", """{"route_id":$route,"change_reason":"approve with the $state cluster request"}""")

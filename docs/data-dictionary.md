@@ -19,8 +19,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 189 | 3099 |
-| `dw` | 89 | 1422 |
+| `app` | 190 | 3108 |
+| `dw` | 89 | 1420 |
 
 ## Index
 
@@ -210,6 +210,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.visit_plan`](#appvisit_plan) | table | backend:masterdata | OFFLINE | transaction | none | A TSO visit plan for a date. |
 | [`app.visit_plan_outlet`](#appvisit_plan_outlet) | table | backend:masterdata | OFFLINE | transaction | none | An outlet included in a TSO visit plan. |
 | [`app.visit_skip`](#appvisit_skip) | table | backend:sync | OFFLINE | transaction | none | An outlet of the day's route not visited, with a reason. |
+| [`app.web_entry_category_memo`](#appweb_entry_category_memo) | table | backend:masterdata | ONLINE | transaction | none | One row is the number of memos of a product category on a route-day web entry ("Total [Category] Memo"), typed by the TSO. |
 | [`app.web_entry_line`](#appweb_entry_line) | table | backend:masterdata | ONLINE | transaction | none | One row is the per-SKU quantities of a route-day web entry. |
 | [`app.web_entry_route_day`](#appweb_entry_route_day) | table | backend:masterdata | ONLINE | transaction | none | One row is a back-office web entry of a route-day (issue, return and memos per SKU, successful calls); a re-save is a new row that closes the old one. |
 | [`app.wing`](#appwing) | table | backend:masterdata | ONLINE | master | none | Top level of the sales geography. |
@@ -5674,6 +5675,28 @@ Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (outlet_id) REFERENCES app.outlet(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
 
+## app.web_entry_category_memo
+
+One row is the number of memos of a product category on a route-day web entry ("Total [Category] Memo"), typed by the TSO.
+
+`owner: backend:masterdata | capture: ONLINE | retention: transaction | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `client_uuid` | uuid | not null |  | Server-generated UUID of the row (the browser sends category memos without one); data void reports it. |
+| `entry_client_uuid` | uuid | not null |  | client_uuid of the route-day entry the row belongs to. |
+| `route_id` | bigint | not null |  | Route of the entry (equal to the entry's by foreign key). |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the entry (equal to the entry's by foreign key). |
+| `category_code` | text | not null |  | Product category (app.sku.category_code: cigarette, bidi, lighter, match). |
+| `memo_count` | integer | not null |  | Number of memos that hold at least one SKU of the category, as typed by the TSO (at least the largest per-SKU memo count of the category). |
+| `voided_at` | timestamp with time zone | null |  | UTC time a data void voided the row (tombstone); written once. |
+| `data_origin` | app.data_origin | null |  | Origin of the row (production, pilot, test, seed): the most synthetic of its users, outlet, route and parent row (app.web_entry_route_day), stamped at insert; changes only through app.restamp_data_origin. |
+
+Keys: `UNIQUE (client_uuid)`; `UNIQUE (entry_client_uuid, category_code)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (entry_client_uuid, route_id, business_date) REFERENCES app.web_entry_route_day(client_uuid, route_id, business_date)`
+
 ## app.web_entry_line
 
 One row is the per-SKU quantities of a route-day web entry.
@@ -6030,8 +6053,6 @@ Per zone and business date: route and visit counts, geo and risk counts, and sal
 | `updated_at` | timestamp with time zone | not null |  | UTC instant of the last update. |
 | `final_submitted_at` | timestamp with time zone | null |  | UTC time of the zone-day's first live app.final_submit row (not reopened), whoever made it: the TSO or a delegate role (via app or web) or the midnight job (via job). Null when there is none or every one is reopened. |
 | `auto_submitted` | boolean | not null |  | Retired (V0141, D-TSO-MAN-30): always false. The midnight job writes a real app.final_submit row (via job), and app.final_submit is the only source of a zone-day's Final Submit; final_submitted_at is the first live app.final_submit row. Kept so the stable dw view keeps its column. |
-| `completed_calls` | integer | not null |  | SR calls of the zone-day closed with an outcome other than abandoned or not_reached, with or without a memo, on every route of the zone (Geo Fencing Total Calls; V0274). |
-| `completed_geo_valid_calls` | integer | not null |  | Completed calls of the zone-day whose server verdict, else device verdict, is in_range (Geo Validation; V0274). |
 
 Keys: `PRIMARY KEY (business_date, zone_id)`
 
@@ -6903,8 +6924,8 @@ Stable view: per field user and business date, SR calls, successful calls, geo v
 | `visits` | bigint | null |  | Number of visits. |
 | `visited_outlets` | bigint | null |  | Distinct outlets visited in SR calls not abandoned or declined. |
 | `successful_calls` | bigint | null |  | Distinct outlets with an active memo with at least one line. |
-| `geo_valid_visits` | bigint | null |  | Completed SR calls of the day whose server verdict, else device verdict, is in_range (V0274; vendor rule: only completed calls count). |
-| `geo_valid_pct` | numeric | null |  | geo_valid_visits / completed SR calls x 100 (V0274); null when the SR completed no call. |
+| `geo_valid_visits` | bigint | null |  | SR calls in range by the server's re-check. |
+| `geo_valid_pct` | numeric | null |  | geo_valid_visits / visits x 100; null when there were no visits. |
 | `force_sale_visits` | bigint | null |  | SR calls whose geo action was force_sale. |
 | `mock_visits` | bigint | null |  | SR calls with a mocked fix. |
 | `active_memo_count` | bigint | null |  | Number of active (not voided or superseded) memos with at least one line. |
@@ -7205,7 +7226,7 @@ Stable view: per user and business date, geo-validation outcomes of visits and m
 | `user_id` | bigint | null |  | User (app.app_user); for device records the capturing user from the token. |
 | `visits` | bigint | null |  | Number of visits. |
 | `server_in_range` | bigint | null |  | Visits in range by the server's re-check. |
-| `geo_valid_pct` | numeric | null |  | Completed calls inside the fence (server verdict, else device verdict) / completed calls x 100 (V0274). server_in_range stays the server-verdict-only integrity count. |
+| `geo_valid_pct` | numeric | null |  | server_in_range / visits x 100; null when there were no visits. |
 | `server_out_of_range` | bigint | null |  | Visits out of range by the server's re-check. |
 | `no_fix` | bigint | null |  | Visits where the phone got no location fix. |
 | `accuracy_too_low` | bigint | null |  | Visits whose fix was less accurate than the allowed maximum. |
@@ -7660,7 +7681,7 @@ Stable view: one row per route and business date (dw.agg_daily_route) with the z
 | `zone_id` | bigint | null |  | Zone (app.zone). |
 | `planned` | boolean | null |  | True when the route or outlet was planned for the business date. |
 | `exception_approved` | boolean | null |  | True when a day exception was approved for the route-day. |
-| `is_target_route` | boolean | null |  | Planned, not excused and a normal SR route on the date (vendor rule, V0273): manual, dummy BR / Institutional and AMO routes are never target routes. |
+| `is_target_route` | boolean | null |  | True when the route was planned for the day and no day exception was approved (counted in the zone's target_routes and the strike-rate denominator). |
 | `day_state` | text | null |  | Route-day state at the time of the last event. |
 | `downloaded_at` | timestamp with time zone | null |  | First full bundle download of the route-day (app.route_day.target_frozen_at when bundle_count > 0); Login = check-in and download. |
 | `logged_in_at` | timestamp with time zone | null |  | UTC time of the route's first day_open. |
@@ -7759,7 +7780,7 @@ Stable view: per route, business date and SKU the app sales, the live Web Entry 
 | `app_sold_qty_base` | bigint | null |  | Quantity sold on active app memos (sale lines), in the SKU base unit. |
 | `app_free_qty_base` | bigint | null |  | Quantity given free on active app memos (free-goods, reward and sample lines), in the base unit. |
 | `app_gross_mtk` | bigint | null |  | Gross value of the app sale lines in milli-taka. |
-| `app_memo_count` | integer | null |  | Distinct active app memos with a SOLD line of the SKU (V0276; a memo with only a free line of the SKU does not count). |
+| `app_memo_count` | integer | null |  | Distinct active app memos with a line of the SKU. |
 | `app_issued_qty_base` | bigint | null |  | Quantity issued to the route by app stock movements, in the base unit. |
 | `app_returned_qty_base` | bigint | null |  | Quantity returned (returns and QC returns) by app stock movements, in the base unit. |
 | `web_issue_qty_base` | bigint | null |  | Quantity issued on the live Web Entry of the route-day (null when the entry has no line of the SKU). |

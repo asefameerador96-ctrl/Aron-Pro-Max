@@ -1,5 +1,5 @@
 // Web Entry grid rules (F-WEB-050): integer quantities in the SKU's base unit, sale = issue - return (read-only), calls <= targets.
-import type { WebEntryLine } from "./types";
+import type { WebEntryCategoryMemo, WebEntryLine } from "./types";
 
 export interface EntryRow {
   sku_id: number;
@@ -9,7 +9,13 @@ export interface EntryRow {
   /** Sale split by web-entry class (cfg.web.entry_classes), sub-channel id to typed quantity. */
   cls?: Record<string, string>;
 }
-export type EntryError = { row: number | null; field: "issue" | "ret" | "memos" | "calls" | "classes"; code: "invalid" | "return_exceeds_issue" | "too_big" | "class_sum" };
+export type EntryError = {
+  row: number | null;
+  field: "issue" | "ret" | "memos" | "calls" | "classes" | "category";
+  code: "invalid" | "return_exceeds_issue" | "too_big" | "class_sum" | "required_with_quantity" | "required_for_category" | "below_line_memos";
+  /** The category a `category` error is about. */
+  category?: string;
+};
 
 const INT = /^\d{1,8}$/;
 export const MAX_QTY = 10_000_000;
@@ -22,7 +28,14 @@ export const saleOf = (r: EntryRow): number | null => {
 };
 
 /** Validate rows and the successful-calls figure; returns the lines to send (rows with any quantity) or the errors. */
-export function buildEntry(rows: readonly EntryRow[], calls: string, targetOutlets: number, classes: readonly number[] = []): { lines: WebEntryLine[]; errors: EntryError[] } {
+/**
+ * Vendor rule (D-WEBPORTAL-13): a memo count is mandatory when a quantity is entered, and the TSO types "Total [Category] Memo" per category: one row for a category with
+ * a sale, never below the largest memo count of its lines. `catOf` maps a SKU to its category code, `catMemos` the typed category memos; the rows to send come back as
+ * `category_memos` (categories with a line that has a quantity or a memo count).
+ */
+export function buildEntry(
+  rows: readonly EntryRow[], calls: string, targetOutlets: number, classes: readonly number[] = [], catOf: Readonly<Record<number, string>> = {}, catMemos: Readonly<Record<string, string>> = {},
+): { lines: WebEntryLine[]; errors: EntryError[]; category_memos: WebEntryCategoryMemo[] } {
   const errors: EntryError[] = [];
   const lines: WebEntryLine[] = [];
   rows.forEach((r, i) => {
@@ -53,11 +66,56 @@ export function buildEntry(rows: readonly EntryRow[], calls: string, targetOutle
           if (sum > 0) line.class_qty_base = Object.fromEntries(typed.map(([k, v]) => [k, Number(v)]));
         }
       }
+      if (sale > 0 && Number(memos) < 1) errors.push({ row: i, field: "memos", code: "required_with_quantity" });
       lines.push(line);
     }
   });
+  const category_memos: WebEntryCategoryMemo[] = [];
+  const cats = [...new Set(lines.map((l) => catOf[l.sku_id]).filter((c): c is string => !!c))];
+  for (const cat of cats) {
+    const own = lines.filter((l) => catOf[l.sku_id] === cat);
+    const sold = own.some((l) => l.issue_qty_base - l.return_qty_base > 0);
+    const raw = catMemos[cat] ?? "";
+    if (raw === "") {
+      if (sold) errors.push({ row: null, field: "category", code: "required_for_category", category: cat });
+      continue;
+    }
+    if (!INT.test(raw) || Number(raw) > MAX_MEMOS) { errors.push({ row: null, field: "category", code: INT.test(raw) ? "too_big" : "invalid", category: cat }); continue; }
+    const n = Number(raw);
+    if (n < Math.max(...own.map((l) => l.memo_count))) errors.push({ row: null, field: "category", code: "below_line_memos", category: cat });
+    else if (sold && n < 1) errors.push({ row: null, field: "category", code: "required_with_quantity", category: cat });
+    else category_memos.push({ category_code: cat, memo_count: n });
+  }
   const c = calls === "" ? "0" : calls;
   if (!/^\d{1,6}$/.test(c)) errors.push({ row: null, field: "calls", code: "invalid" });
   else if (Number(c) > targetOutlets) errors.push({ row: null, field: "calls", code: "too_big" });
-  return { lines, errors };
+  return { lines, errors, category_memos };
+}
+
+export interface ClassItem {
+  id?: number;
+  code: string;
+}
+
+/**
+ * The classifications of a Web Entry (cfg.web.entry_classes, WEB-S-18): each configured value is a sub-channel id or a sub-channel code (the shipped default is ["GT"]), resolved against
+ * the sub-channel list; an unknown value is dropped. The result is in the config's order, without repeats.
+ */
+export function resolveClasses(value: unknown, items: readonly ClassItem[]): number[] {
+  if (!Array.isArray(value)) return [];
+  const out: number[] = [];
+  for (const v of value) {
+    const hit = typeof v === "number" || (typeof v === "string" && /^[1-9]\d{0,14}$/.test(v))
+      ? items.find((i) => i.id === Number(v))
+      : typeof v === "string" ? items.find((i) => i.code.toLowerCase() === v.trim().toLowerCase()) : undefined;
+    if (hit?.id !== undefined && !out.includes(hit.id)) out.push(hit.id);
+  }
+  return out;
+}
+
+/** The picked classifications of the address (`cls`, repeated or comma separated): only ids of the offered sub-channels, at most [max]; null when none was sent (the configured ones apply). */
+export function pickedClasses(raw: string | string[] | undefined, offered: readonly number[], max = 6): number[] | null {
+  if (raw === undefined) return null;
+  const ids = (Array.isArray(raw) ? raw : [raw]).flatMap((x) => x.split(",")).map((x) => Number(x.trim())).filter((n) => Number.isSafeInteger(n) && offered.includes(n));
+  return [...new Set(ids)].slice(0, max);
 }

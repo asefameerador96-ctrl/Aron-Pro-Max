@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.49.0
+  version: 1.50.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,12 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.50.0 (lane web-portal-pages, D-WEBPORTAL-01 to -16; additive; migration V0281 and later; the neighbouring versions 1.45.0 to 1.49.0 and 1.51.0 on belong to other lanes): `WebEntryCategoryMemo`
+      (`category_code`, `memo_count`) and the optional `WebEntryRouteDayWrite.category_memos` / `WebEntryRouteDay.category_memos` (the "Total [Category] Memo" the TSO types; a memo count is
+      mandatory when a quantity is entered, and a category with a sale needs its row, never below the largest line memo of the category: `400 ERR_VALIDATION` with the codes
+      `required_with_quantity`, `required_for_category`, `below_line_memos`); the optional `FinalSubmitPreview.routes[].web_entry` (a saved Web Entry stands for the route-day: the web offers
+      "Delete Section Data" only then); `ReportQuery.qc_source` (all, market, warehouse) and the filter name `qc_source`: `qc-report` and `route-qc` now also read the QC the TSO entered on the web, each row naming its `origin` (app or web; web rows have no settlement, route-qc counts them in `web_lines`, never in `lines`); `ReportKey` gains `dss-by-route` (WEB-S-23 DSS by route); `saveQcEntry` warehouse entries are open to the TSO of the zone (reason optional for the TSO).
+      The already listed `getSalesPlan`/`putSalesPlan` and `getAsthaWebEntry`/`saveAsthaWebEntry` now have handlers; their shapes are unchanged.
     - 1.49.0 (lane server-kpi-dashboard, D-OWNER-FOLLOW-APSIS-01; additive; migrations V0273 to V0277, dw view contract 1.15; versions 1.45.0 to 1.48.0 belong to other lanes): `GeoValidationSummary` gains `outside_fence_calls` and `outside_fence_pct` (optional) and its `visits` now counts completed calls; `ReportKey` gains `outlet-requests` (vendor SR Outlets Reports: outlet requests by category and date range; `ReportQuery` gains optional `request_type` and `request_status`, `ReportDefinition.filters` the same two values; response enum value, see docs/requests/contract-1.49.0-server-kpi.md); `KpiCategory.category_code` gains `bidi` (the BLM line counts bidi, match and lighter; an old phone would show a bidi row as lighter, so the bundle leaves the bidi entry out of `kpi.categories` for every build below the first SR release that knows it (a server setting added by V0277, see D-VENDOR-KPI-FOLLOW-19); the web KPI page gets every category).
     - 1.48.0 (lane amo-app, D-OWNER-FOLLOW-APSIS-01; additive; migration V0265 registers only one config key (the AMO daily Manual Override limit, see the request file); request file `docs/requests/contract-1.48-amo-app.md`): `getOutletSalesByDate` now accepts a `business_date` up to 400 days back (was 90; the vendor shows an earlier sale for any date), never the future; the description says so. `CodeItem.id` is now actually sent on the `sub_channel` list in every bundle (the id of the active sub-channel row; absent on every other list and on an item with no active row), so the AMO's New shop form can send `sub_channel_id`. The bundle `programmes.astha_targets` of an AMO now carries the Astha target rows of every route of the AMO's zone (chosen on the server from the token, same cap `MAX_ASTHA_ROWS` and `astha_truncated` flags; an SR's and a TSO's rows are unchanged), and `listAsthaTargets` serves the AMO role with the quarter only. Report `amo-call` (WEB-S-37, D-AMO-CALLREPORT-01): `ReportQuery` gains the optional `user_id` (one AMO, checked on the server against the caller's reach, 403 `ERR_FORBIDDEN` otherwise), `report_type` (`detail` default = today's rows byte for byte, or `summary`) and `report_by` (`date` default or `month`, summary only), and the `ReportDefinition.filters` enum gains `user_id`, `report_type`, `report_by`; the summary is one row per AMO and day or month (`user_id`, `amo`, `period`, `control_calls`, `joint_calls`, `sales_calls`, `total_calls`, `outlets_covered`). No other schema member is added or removed. (1.45.0 to 1.47.0 and the neighbouring versions belong to other lanes.)
     - 1.46.0 (lane approval-core, D-APPROVAL-CORE-01; additive; migrations V0250 and V0251): one maker-checker approval engine. New module `approvals` (`AdminModule`), tag `admin-approvals` and eight operations: `listApprovalPolicies`, `getApprovalPolicy`, `putApprovalPolicy` (SUPERADMIN only; versioned, effective-dated, optional value bands and scope rule, one-Super-Admin deadlock guard), `listApprovals` (inbox, mine, all), `submitApproval`, `getApproval` (with timeline), `decideApproval` and `withdrawApproval`. `RouteTargetCommitResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` for a commit that waits for approval; with the default direct policy nothing changes. (1.41.0 to 1.45.0 belong to other lanes.)
@@ -5516,7 +5522,7 @@ paths:
       tags: [web-entry]
       operationId: saveQcEntry
       summary: Market or Warehouse QC entry (SKU by fault type) stored as a separate web source, never added to app QC.
-      description: Idempotent by `client_uuid`. Warehouse entries need a reason and the warehouse QC permission (403 otherwise); each save writes an audit row.
+      description: Idempotent by `client_uuid`. Warehouse entries need a reason for an administrator (optional for the TSO of the zone since 1.50.0) and a role that may enter them (403 otherwise); each save writes an audit row.
       requestBody:
         required: true
         content:
@@ -5772,7 +5778,7 @@ paths:
     post:
       tags: [admin-outlets]
       operationId: bulkSetOutletKind
-      summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet.
+      summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet (the TSO of the territory marks wholesale only; un-marking is an administrator action).
       requestBody:
         required: true
         content:
@@ -8118,7 +8124,7 @@ components:
     ReportKey:
       type: string
       description: Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
-      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests]
+      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests, dss-by-route]
 
     # ---------- problem details ----------
     Problem:
@@ -11851,6 +11857,7 @@ components:
               ff_user_name: { type: [string, 'null'], maxLength: 120 }
               state: { $ref: '#/components/schemas/DayState' }
               had_data: { type: boolean }
+              web_entry: { type: boolean, description: 'A live Web Entry exists for the route-day (1.50.0); the web offers "Delete Section Data" only then (vendor rule: status "exist"). Optional until the server sends it.' }
               planned:
                 type: [boolean, 'null']
                 description: Whether the route was planned for this business date (`app.route_day.planned`); null when the route has no route-day row yet. Every active route stays listed (F-TSO-010); a route with `planned == false` and `had_data == false` is "not due" and is greyed, not shown as a failed submit (D-BC-PREVIEW-01). Server warnings count only due routes. Optional (contract 1.7.0).
@@ -15102,7 +15109,7 @@ components:
         filters:
           type: array
           description: ReportQuery members this report honours.
-          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status] }
+          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status, qc_source] }
         columns_known: { type: boolean, description: False until a real sample workbook fixed the column set. }
     ReportDefinitionList:
       type: object
@@ -15156,6 +15163,7 @@ components:
         user_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is 403 ERR_FORBIDDEN (the same answer for an unknown id).' }
         request_type: { type: string, enum: [all, new, close, info], default: all, description: 'Contract 1.49.0: the category of outlet-requests (New, Close, Info Changes).' }
         request_status: { type: string, enum: [all, pending, verified, approved, rejected, lapsed, discarded], default: all, description: 'Contract 1.49.0: the status filter of outlet-requests.' }
+        qc_source: { type: string, enum: [all, market, warehouse], default: all, description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the app QC and the web QC alike.' }
         std_criteria: { $ref: '#/components/schemas/Criteria' }
         memo_criteria: { $ref: '#/components/schemas/Criteria' }
         outlet_code: { type: [string, 'null'], maxLength: 32 }
@@ -18548,6 +18556,14 @@ components:
           description: Sale split by web-entry class (cfg.web.entry_classes), sub-channel id to quantity.
           propertyNames: { type: string, pattern: '^[1-9][0-9]{0,17}$' }
           additionalProperties: { type: integer, minimum: 0 }
+    WebEntryCategoryMemo:
+      type: object
+      required: [category_code, memo_count]
+      additionalProperties: false
+      description: 'The "Total [Category] Memo" of a route-day, typed by the TSO (1.50.0): the memos that hold at least one SKU of the category. At least the largest memo_count of the category''s lines; mandatory (at least 1) for a category with a sale.'
+      properties:
+        category_code: { type: string, pattern: '^[a-z][a-z0-9_]{1,40}$', description: 'Product category (cigarette, bidi, lighter, match).' }
+        memo_count: { type: integer, minimum: 0, maximum: 100000 }
     WebEntryRouteDayWrite:
       type: object
       required: [client_uuid, route_id, business_date, lines, successful_calls]
@@ -18560,6 +18576,11 @@ components:
           type: array
           maxItems: 500
           items: { $ref: '#/components/schemas/WebEntryLine' }
+        category_memos:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/WebEntryCategoryMemo' }
+          description: 'One row per category with a sale (1.50.0); a line with a quantity needs memo_count at least 1.'
         successful_calls: { type: integer, minimum: 0, description: At most the route-day's target outlets (cfg.web.entry_validate_calls_le_target). }
         change_reason: { oneOf: [{ $ref: '#/components/schemas/ChangeReason' }, { type: 'null' }], description: Required on a re-save. }
     WebEntryRouteDay:
@@ -18574,6 +18595,11 @@ components:
           type: array
           maxItems: 500
           items: { $ref: '#/components/schemas/WebEntryLine' }
+        category_memos:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/WebEntryCategoryMemo' }
+          description: 'The typed category memos of the entry (1.50.0); empty for an entry saved before they existed.'
         successful_calls: { type: integer, minimum: 0 }
         target_outlets: { type: integer, minimum: 0 }
         app_overlap: { type: boolean, description: 'True when app memos exist for the same route-day (flagged, never added).' }
