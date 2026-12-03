@@ -7759,7 +7759,7 @@ Stable view: per route, business date and SKU the app sales, the live Web Entry 
 | `app_sold_qty_base` | bigint | null |  | Quantity sold on active app memos (sale lines), in the SKU base unit. |
 | `app_free_qty_base` | bigint | null |  | Quantity given free on active app memos (free-goods, reward and sample lines), in the base unit. |
 | `app_gross_mtk` | bigint | null |  | Gross value of the app sale lines in milli-taka. |
-| `app_memo_count` | integer | null |  | Distinct active app memos with a line of the SKU. |
+| `app_memo_count` | integer | null |  | Distinct active app memos with a SOLD line of the SKU (V0276; a memo with only a free line of the SKU does not count). |
 | `app_issued_qty_base` | bigint | null |  | Quantity issued to the route by app stock movements, in the base unit. |
 | `app_returned_qty_base` | bigint | null |  | Quantity returned (returns and QC returns) by app stock movements, in the base unit. |
 | `web_issue_qty_base` | bigint | null |  | Quantity issued on the live Web Entry of the route-day (null when the entry has no line of the SKU). |

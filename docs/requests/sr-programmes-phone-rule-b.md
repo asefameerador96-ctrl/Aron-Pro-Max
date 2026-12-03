@@ -16,7 +16,7 @@ Status: BUILT on `lane/sr-targets-server` (D-TKPI-14, the lead's ruling after th
 
 Definitions, the same for the phone's local additions:
 - quantities (`achieved_qty_base`, brand and category `volume_*`, `by_pack`, Star STD, campaign STD, campaign SKU `sold_qty_base`): SALE lines only;
-- `achievement_mtd.memo_count`: a memo counts once per SKU when it has ANY non-voided line of that SKU (free lines included; a free-only memo gives `achieved_qty_base` 0 and `memo_count` 1);
+- `achievement_mtd.memo_count`: a memo counts once per SKU when it has a SOLD (sale) line of that SKU (vendor rule, D-VENDOR-KPI-FOLLOW-14: a free-only memo gives `achieved_qty_base` 0 and `memo_count` 0; before V0276 it counted 1; the phone's local addition has always counted sale lines only);
 - KPI brand `memo_achieved` and campaign `memo`: a memo counts once when it has a SALE line of the brand (campaign: of a shown campaign SKU);
 - brand sums use ONE hierarchy, the current product tree, for target and figure;
 - campaign figures are the OUTLET's: every route's memos at the outlet through `through_date`, plus this phone's own local memos. Another SR's sales at a shared outlet are in the figure; that SR's unsynced and today's memos are not.

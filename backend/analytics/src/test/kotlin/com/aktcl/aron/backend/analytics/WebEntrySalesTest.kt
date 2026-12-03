@@ -145,6 +145,41 @@ class WebEntrySalesTest {
         assertEquals(34_000, long("SELECT sum(gross_mtk) FROM dw.v_route_day_sku_sales WHERE route_id = $r AND business_date = DATE '$day'"))
     }
 
+    // ---------- memo count per SKU counts SOLD lines only (V0276, D-VENDOR-KPI-FOLLOW-14, reconcile row 80) ----------
+
+    /** A second memo of R2's SR to O4 on the seeded day that carries one FREE line of [skuCode] and no sale line (gross 0). The seed's pg_temp helpers live on this connection. */
+    private fun freeOnlyMemo(vararg lines: Pair<String, Int>) {
+        exec("SELECT pg_temp.memo('00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-000000000004', 'sr002', 'R2', 'O4', 'sr002-261004-009', TIMESTAMPTZ '2026-10-04 09:10Z', 0, 0, ${lines.size}, 'active')")
+        lines.forEachIndexed { i, (skuCode, qty) -> exec("SELECT pg_temp.line('00000000-0000-4000-8000-0000000000b1', ${i + 1}, '$skuCode', $qty, 0, 'promo_free')") }
+        exec("SELECT app.mark_dirty('route_day_agg', ${routeId("R2")}, DATE '$day', 'memo')")
+    }
+
+    @Test
+    fun aMemoWithOnlyAFreeLineOfASkuIsNotAMemoOfThatSkuButKeepsItsFreeQuantity() {
+        assertEquals(1, sku("R2", sku2, "memo_count"))           // seeded: one sale memo of SKU2 on R2
+        freeOnlyMemo(sku1 to 3, sku2 to 2)
+        settle()
+        assertEquals(0, sku("R2", sku1, "memo_count"), "a free-only memo is no SKU memo")
+        assertEquals(3, sku("R2", sku1, "free_qty_base")); assertEquals(0, sku("R2", sku1, "sold_qty_base"))
+        assertEquals(1, sku("R2", sku2, "memo_count"), "the free line of the second memo does not add a memo to a SKU that is sold on another memo")
+        assertEquals(2, sku("R2", sku2, "free_qty_base"))
+        assertEquals(0, long("SELECT app_memo_count FROM dw.v_route_day_sku_sales WHERE route_id = ${routeId("R2")} AND business_date = DATE '$day' AND sku_id = (SELECT id FROM app.sku WHERE code = '$sku1')"))
+        // idempotent: a second run of the day changes nothing
+        val before = snapshot(); exec("SELECT app.mark_dirty('route_day_agg', ${routeId("R2")}, DATE '$day', 'replay')"); settle()
+        assertEquals(before, snapshot())
+    }
+
+    @Test
+    fun aSkuShadowedByTheAppRuleKeepsItsRowForAFreeOnlyAppLine() {
+        setOverlap("app_wins")
+        webEntry("00000000-0000-4000-8000-00000000e101", "R2", day.toString(), Triple(sku1, 10 to 2, 4))
+        freeOnlyMemo(sku1 to 3)
+        settle()
+        assertEquals("web_shadowed", text("SELECT source FROM dw.v_route_day_sku_sales WHERE route_id = ${routeId("R2")} AND business_date = DATE '$day' AND sku_id = (SELECT id FROM app.sku WHERE code = '$sku1')"))
+        assertEquals(1, long("SELECT count(*) FROM dw.agg_daily_route_sku a JOIN app.sku s ON s.id = a.sku_id WHERE a.route_id = ${routeId("R2")} AND a.business_date = DATE '$day' AND s.code = '$sku1'"), "the free quantity is not lost")
+        assertEquals(3, sku("R2", sku1, "free_qty_base")); assertEquals(0, sku("R2", sku1, "memo_count"))
+    }
+
     // ---------- a route with only a web entry is no longer zero ----------
 
     @Test

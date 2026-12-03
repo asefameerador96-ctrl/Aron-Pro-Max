@@ -217,7 +217,7 @@ object Aggregator {
         ).bind("r", routeId).bind("z", zoneId).bind("d", date).bind("wm", wm).bind("thr", threshold).execute()
     }
 
-    /** Per SKU from the shared view (V0218 `dw.v_route_day_sku_sales`): app sales and stock plus the Web Entry under the overlap rule. A web line the rule ignores and that has no app row makes no row. */
+    /** Per SKU from the shared view (V0218 `dw.v_route_day_sku_sales`): app sales and stock plus the Web Entry under the overlap rule. A web line the rule ignores and that has no app row makes no row; a shadowed SKU keeps its row when the app has a sold memo, a free quantity (a free-only memo counts no SKU memo since V0276), stock or a return. */
     private fun rebuildAggRouteSku(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
         h.createUpdate("DELETE FROM dw.agg_daily_route_sku WHERE route_id = :r AND business_date = :d").bind("r", routeId).bind("d", date).execute()
         h.createUpdate(
@@ -227,7 +227,7 @@ object Aggregator {
             SELECT :d, :r, v.sku_id, v.sold_qty_base, v.app_free_qty_base, v.issued_qty_base, v.returned_qty_base, v.gross_mtk, v.memo_count, :wm, now()
               FROM dw.v_route_day_sku_sales v
              WHERE v.route_id = :r AND v.business_date = :d
-               AND (v.source <> 'web_shadowed' OR v.app_memo_count > 0 OR v.app_issued_qty_base <> 0 OR v.app_returned_qty_base <> 0)
+               AND (v.source <> 'web_shadowed' OR v.app_memo_count > 0 OR v.app_free_qty_base <> 0 OR v.app_issued_qty_base <> 0 OR v.app_returned_qty_base <> 0)
             """,
         ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
     }
