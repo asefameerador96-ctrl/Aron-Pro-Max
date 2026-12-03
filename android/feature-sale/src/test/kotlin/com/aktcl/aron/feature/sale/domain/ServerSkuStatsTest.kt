@@ -41,7 +41,7 @@ class ServerSkuStatsTest {
 
     @Test fun aUnitMismatchStaysAsItIsSoThePopupShowsNaNotAMixedFigure() {
         val local = mapOf(105L to SkuStats("stick", previousDay = 9))
-        assertEquals(local, ServerSkuStats.merge(local, ServerSkuStats.parse(json, 7)) { cig })
+        assertEquals(local, ServerSkuStats.merge(local, ServerSkuStats.parse(json, 7)) { if (it == 105L) cig else null })
     }
 
     @Test fun aListedSkuNotBoughtOnThatDayIsAZeroNotNa() {
