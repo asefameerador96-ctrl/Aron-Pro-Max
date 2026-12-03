@@ -126,10 +126,11 @@ object BundleProgrammes {
     }
 
     /**
-     * Redeemed campaign gifts of [outlets] still short of their Gift Verify photos (SRM-B-77 to 80): per redemption and gift, `qty` units against the units that hold a stored photo (a flagged duplicate does not
-     * count, a voided photo does not count, a photo without a unit or above the CURRENT `qty` does not count). ONE filtered set per row, the distinct units 1..qty, decides everything: the row is listed when that set
-     * is smaller than `qty`, `units_captured` IS that set and `photos_captured` is its size (so a stale photo of a unit above a lowered `qty` can neither hide an open unit nor be offered). Redemptions of the last
-     * [PENDING_VERIFICATION_DAYS] business days; a partial submit is allowed, so a gift with some photos stays listed with `photos_captured` < `qty`.
+     * Redeemed campaign gifts of [outlets] still short of their Gift Verify photo (SRM-B-77 to 80). VENDOR RULE (D-SR-DAYFLOW-13, owner D-OWNER-FOLLOW-APSIS-01): ONE photo per redeemed gift LINE whatever its quantity,
+     * the same rule as the phone (D-SR-DAYFLOW-09). Per redemption and gift, the units that hold a stored photo (a flagged duplicate does not count, a voided photo does not count, a photo without a unit or above the
+     * CURRENT `qty` does not count) are one filtered set of the distinct units 1..qty; the row is listed only when that set is EMPTY (no photo yet), `units_captured` IS that set (so always empty on a listed row) and
+     * `photos_captured` is its size; `qty` stays the redeemed quantity for display. A phone of an older build that photographs every unit simply sees the gift leave the list after its first photo.
+     * Redemptions of the last [PENDING_VERIFICATION_DAYS] business days.
      */
     internal fun pendingGiftVerifications(h: Handle, outlets: List<Long>, date: LocalDate): Capped<JsonObject> = h.createQuery(
         """
@@ -144,7 +145,7 @@ object BundleProgrammes {
                     JOIN app.redemption_line l ON l.redemption_client_uuid = r.client_uuid AND l.voided_at IS NULL
                    WHERE r.voided_at IS NULL AND r.outlet_id = ANY(CAST(:o AS bigint[])) AND r.business_date > :from AND r.business_date <= :d
                    GROUP BY r.client_uuid, r.outlet_id, l.gift_id) g
-        ) x WHERE cardinality(units) < qty ORDER BY ru, gift_id LIMIT :lim
+        ) x WHERE cardinality(units) < 1 ORDER BY ru, gift_id LIMIT :lim
         """.trimIndent(),
     ).bindArray("o", Long::class.javaObjectType, outlets).bind("from", date.minusDays(PENDING_VERIFICATION_DAYS)).bind("d", date).bind("lim", MAX_PENDING_VERIFICATIONS + 1)
         .map { rs, _ ->
