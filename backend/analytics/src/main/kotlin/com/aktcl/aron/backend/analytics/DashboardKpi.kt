@@ -8,6 +8,8 @@ import com.aktcl.aron.backend.platform.FieldError
 import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.authenticated
+import com.aktcl.aron.backend.platform.kpi.KpiMeasures
+import com.aktcl.aron.backend.platform.kpi.KpiRegistry
 import com.aktcl.aron.backend.platform.principal
 import com.aktcl.aron.backend.platform.wire
 import com.aktcl.aron.backend.sync.SrKpi
@@ -64,7 +66,7 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
     private class CatAcc { var vt = 0L; var va = 0L; val packs = packMap() }
 
     /** The sums over a group of routes. */
-    private class Agg(val brandFilter: Set<Long>?) {
+    private class Agg(val brandFilter: Set<Long>?, val volumeShown: Boolean = true) {
         var routesWithKpi = 0
         var volT = 0L; var volA = 0L; var memT = 0L; var memA = 0L
         var alloc = 0L; var hasAlloc = false; var cprAlloc = 0L; var hasCprAlloc = false
@@ -102,7 +104,11 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
         fun memoAchieved() = if (brandFilter == null) memA else brands.values.sumOf { it.ma }
     }
 
-    fun kpi(reach: Reach, brandIds: List<Long>?, brandUser: Boolean, monthParam: String?, level: String?, nodeId: Long?): JsonObject {
+    /**
+     * [audience] is the caller's role: the KPI registry (D-KPI-REG-01) says which figures that role sees (a figure no definition shows to the role is null or empty here), and the
+     * definitions in force on the figures' date are returned as `defs`. The default shows everything the registry holds for the highest role.
+     */
+    fun kpi(reach: Reach, brandIds: List<Long>?, brandUser: Boolean, monthParam: String?, level: String?, nodeId: Long?, audience: Role = Role.SUPERADMIN): JsonObject {
         val month = monthParam?.let { m -> if (MONTH.matches(m)) YearMonth.parse(m) else throw bad("query.month", "invalid_value") } ?: throw bad("query.month", "required")
         val now = clock.now()
         val today = BusinessDate.of(now.toEpochMilli()).toJavaLocalDate()
@@ -119,9 +125,11 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
                   FROM dw.dim_geo g WHERE ${node.clause("g.zone_id", "g.route_id")} ORDER BY g.route_id
                 """,
             )).map { rs, _ -> Geo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getLong(6), rs.getString(7), rs.getLong(8), rs.getString(9), rs.getLong(10), rs.getString(11)) }.list()
-            val perRoute = SrKpi.load(h, geos.map { it.route }, date, through)
+            val view = KpiRegistry.view(h, date, audience)
+            val perRoute = SrKpi.load(h, geos.map { it.route }, date, through, audience = audience, defs = view)
+            val volumeShown = view.single(KpiMeasures.VOLUME_TOTAL) != null
             val names = h.createQuery("SELECT id, name, name_bn FROM app.product_node WHERE level = 'brand'").map { rs, _ -> rs.getLong(1) to (rs.getString(2) to rs.getString(3)) }.list().toMap()
-            val all = Agg(filter).also { a -> geos.forEach { g -> perRoute[g.route]?.let(a::add) } }
+            val all = Agg(filter, volumeShown).also { a -> geos.forEach { g -> perRoute[g.route]?.let(a::add) } }
             val groups = when (node.ref.type) {
                 "national" -> geos.groupBy { Triple("wing", it.wing, it.wingName) }
                 "wing" -> geos.groupBy { Triple("division", it.division, it.divisionName) }
@@ -131,7 +139,7 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
             }
             val srNames = if (node.ref.type == "zone" && geos.isNotEmpty()) srNamesOf(h, geos.map { it.route }, date) else emptyMap()
             val children = groups.entries.sortedBy { it.key.third }.take(MAX_CHILDREN).map { (key, members) ->
-                val a = Agg(filter).also { x -> members.forEach { g -> perRoute[g.route]?.let(x::add) } }
+                val a = Agg(filter, volumeShown).also { x -> members.forEach { g -> perRoute[g.route]?.let(x::add) } }
                 buildJsonObject {
                     put("node", buildJsonObject { put("type", key.first); put("id", key.second); put("code", if (key.first == "route") members.first().routeCode else null as String?); put("name", key.third) })
                     if (key.first == "route") put("sr_name", srNames[key.second]?.let(::JsonPrimitive) ?: JsonNull)
@@ -144,6 +152,7 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
                 put("node", buildJsonObject { put("type", node.ref.type); put("id", node.ref.id); put("code", node.ref.code); put("name", node.ref.name) })
                 put("routes", geos.size); put("routes_with_kpi", all.routesWithKpi)
                 putFigures(all)
+                put("defs", KpiRegistry.defsJson(view))
                 put("brands", buildJsonArray {
                     all.brands.entries.map { (id, b) -> id to b }.sortedWith(compareBy({ names[it.first]?.first ?: "" }, { it.first })).take(MAX_BRANDS).forEach { (id, b) ->
                         add(buildJsonObject {
@@ -196,7 +205,7 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
             val brandUser = a.brandFilter != null
             if (!brandUser && a.hasAlloc) put("allocated_mtk", a.alloc) else put("allocated_mtk", JsonNull)
             put("achieved_mtk", JsonNull); put("achievement_bp", JsonNull)
-            if (brandUser) put("volume", JsonNull) else put("volume", buildJsonObject { put("target", a.volT); put("achieved", a.volA); put("bp", bp(a.volA, a.volT)) })
+            if (brandUser || !a.volumeShown) put("volume", JsonNull) else put("volume", buildJsonObject { put("target", a.volT); put("achieved", a.volA); put("bp", bp(a.volA, a.volT)) })
             val mt = a.memoTarget(); val ma = a.memoAchieved()
             put("memo", buildJsonObject { put("target", mt); put("achieved", ma); put("bp", bp(ma, mt)) })
             if (!brandUser && a.hasCprAlloc) put("cpr_alloc_mtk", a.cprAlloc) else put("cpr_alloc_mtk", JsonNull)
@@ -221,7 +230,7 @@ fun Route.dashboardKpiRoutes(d: DashboardKpiDeps) {
             val nodeId = q["node_id"]?.let { it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad node_id", errors = listOf(FieldError("query.node_id", "invalid_value"))) }
             val today = BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate()
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, today)
-            call.respond(d.service.kpi(reach, p.brands, p.role == Role.BRAND, q["month"], q["level"], nodeId))
+            call.respond(d.service.kpi(reach, p.brands, p.role == Role.BRAND, q["month"], q["level"], nodeId, p.role))
         }
     }
 }
