@@ -856,8 +856,11 @@ private fun RequestHost(day: SrDay, outlets: List<OutletEntity>, kind: OutletReq
     val clusterNote = stringResource(OutR.string.out_info_cluster_note)
     // only confirmed clusters can take a new shop; a cluster created on the phone is never offered here (SRM-B-44)
     val clusters = remember(outlets) { SrClusters.selectable(SrClusters.list(outlets, "", emptyList())) }
+    // D-SR-DAYFLOW-18: a new shop may join a cluster created on this phone and not yet confirmed (it travels as `proposed.cluster_request_uuid`, after its own cluster_create)
+    var pendingClusters by remember { mutableStateOf<List<com.aktcl.aron.feature.outlet.PendingCluster>>(emptyList()) }
+    LaunchedEffect(Unit) { day.chosenRouteId()?.let { pendingClusters = day.pendingClusters(it) } }
     SrOutletRequestContent(
-        form = form, errors = errors, clusters = clusters, outlets = outlets, capture = cap, saving = saving || savedDialog, savedDialog = savedDialog,
+        form = form, errors = errors, clusters = clusters, outlets = outlets, capture = cap, saving = saving || savedDialog, savedDialog = savedDialog, pendingClusters = pendingClusters,
         onChange = { form = it },
         onPickOutlet = { o ->
             outletId = o.outletId; day.requestOutlet = o; form = requestForm(kind, o, requestUuid); errors = emptySet()

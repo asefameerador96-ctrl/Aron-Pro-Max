@@ -114,6 +114,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             com.aktcl.aron.feature.memo.ui.SaleDataScreen(
                 h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = true,
                 skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
+                loadOlder = { d -> kit.saleHistoryOn(v.outletId, d) },
             )
             return
         }
@@ -293,6 +294,7 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
             h != null -> com.aktcl.aron.feature.memo.ui.SaleDataScreen(
                 h, today = day.businessDate(), outletLabel = outletLabel(sel?.memo?.outletId ?: 0L), offlineBanner = true,
                 skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
+                loadOlder = { d -> kit.saleHistoryOn(sel?.memo?.outletId ?: 0L, d) },
             )
             sel == null -> MemoMenuScreen(st.rows.map { it.copy(dueMtk = st.remainingByMemo[it.memoUuid] ?: it.dueMtk) }, outletLabel, onOpen = { vm.open(it.memoUuid) }, banner = stringResource(com.aktcl.aron.feature.memo.R.string.memo_banner_manual))
             else -> {

@@ -418,6 +418,16 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
             SaleHistoryBuilder.build(history(), outletId)
         }
 
+    /**
+     * D-SR-DAYFLOW-17 (vendor row 18): one outlet's sales of ONE date older than the local window, read from the server (`GET /v1/memos`, scoped by the token). Null = could not be read now (offline, refused, slow);
+     * the screen then says so, never "no sale". Nothing is stored: the server's page is a view, the local window and the outbox are untouched.
+     */
+    suspend fun saleHistoryOn(outletId: Long, iso: String): com.aktcl.aron.feature.memo.domain.SaleHistory? {
+        if (!online()) return null
+        val body = day.memoHistory.fetch(outletId, iso, iso) ?: return null
+        return com.aktcl.aron.feature.memo.domain.SaleHistoryBuilder.build(com.aktcl.aron.feature.memo.domain.ServerMemoHistory.parse(body), outletId, fromServer = true)
+    }
+
     /** The oldest date the local window holds (today and the six days before it): older dates cannot be shown offline. */
     fun historyOldest(): String = java.time.LocalDate.parse(day.businessDate()).minusDays((LOCAL_HISTORY_DAYS - 1).toLong()).toString()
 

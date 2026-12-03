@@ -22,6 +22,8 @@ data class OutletRequestForm(
     val ownerName: String? = null,
     val mobile: String? = null,
     val clusterId: Long? = null,
+    /** D-SR-DAYFLOW-18 (vendor row 7): a new shop may join a cluster this SR created and the server has not confirmed yet: the client uuid of that pending `cluster_create` request. Used only while [clusterId] is null. */
+    val clusterRequestUuid: String? = null,
     /** The outlet's current cluster, to refuse a cluster change to the same cluster. */
     val currentClusterId: Long? = null,
     val closeReasonCode: String? = null,
@@ -70,6 +72,8 @@ data class OutletRequestDraft(
     val pointLng: Double? = null,
     val subChannelId: Long? = null,
     val geoClass: String? = null,
+    /** Set only for a new shop that joins a pending cluster of this phone (no confirmed [clusterId]). */
+    val clusterRequestUuid: String? = null,
 )
 
 sealed interface RequestValidation {
@@ -112,7 +116,7 @@ class OutletRequests(
             if (o.length !in 2..120) e += RequestError.OWNER_INVALID
             if (f.mobile == null || TextRules.normalisePhone(f.mobile) == null) e += RequestError.MOBILE_INVALID
         }
-        if (k == OutletRequestKind.NEW && f.clusterId == null) e += RequestError.CLUSTER_REQUIRED
+        if (k == OutletRequestKind.NEW && f.clusterId == null && f.clusterRequestUuid == null) e += RequestError.CLUSTER_REQUIRED
         if (k == OutletRequestKind.CLUSTER) {
             if (f.clusterId == null) e += RequestError.CLUSTER_REQUIRED
             else if (f.clusterId == f.currentClusterId) e += RequestError.CLUSTER_UNCHANGED
@@ -142,6 +146,7 @@ class OutletRequests(
             clusterId = f.clusterId, closeReasonCode = f.closeReasonCode, note = f.note?.trim()?.takeIf { it.isNotEmpty() },
             fix = f.fix, photoUuids = f.photoUuids, originVisitUuid = f.originVisitUuid, pointLat = f.pointLat, pointLng = f.pointLng,
             subChannelId = f.subChannelId, geoClass = f.geoClass,
+            clusterRequestUuid = f.clusterRequestUuid.takeIf { f.clusterId == null && k == OutletRequestKind.NEW },
         )
         return RequestValidation.Ok(draft, warnOpenDues = k == OutletRequestKind.CLOSE && f.openDueMtk > 0)
     }

@@ -162,6 +162,10 @@ class SrDay(
         userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.SyncTotalsDigestApi(components.apiClient),
         nowMs = { components.clock.elapsedRealtimeMs() },
     )
+    /** D-SR-DAYFLOW-17: Sale History of a date older than the phone's window, read online on demand (`GET /v1/memos`). */
+    val memoHistory = com.aktcl.aron.core.sync.MemoHistorySource(
+        userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.ListMemosApi(components.apiClient),
+    )
     /** The sync sheet's "sync now" (screens-sr s19): a manual trigger, scheduled, never awaited. */
     fun requestSyncNow() = scheduler.requestSync(userId, SyncTrigger.MANUAL)
     fun businessDate(): String = BusinessDate.of(clock.nowMs()).toString()

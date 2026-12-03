@@ -25,6 +25,15 @@ class OutletRequestMappingTest {
         assertTrue(e.photoUuidsJson.contains("0002"))
     }
 
+    @Test fun aNewShopInAPendingClusterCarriesTheClusterRequestUuidAndNoClusterId() {
+        val pending = "00000000-0000-4000-8000-0000000000aa"
+        val p = Json.parseToJsonElement(draft(OutletRequestKind.NEW, null).copy(clusterId = null, clusterRequestUuid = pending).toEntities(meta, fix).first.proposedJson).jsonObject
+        assertEquals(pending, p["cluster_request_uuid"]!!.jsonPrimitive.content); assertFalse("cluster_id" in p.keys)
+        // a confirmed cluster wins: never both
+        val both = Json.parseToJsonElement(draft(OutletRequestKind.NEW, null).copy(clusterRequestUuid = pending).toEntities(meta, fix).first.proposedJson).jsonObject
+        assertEquals("7", both["cluster_id"]!!.jsonPrimitive.content); assertFalse("cluster_request_uuid" in both.keys)
+    }
+
     @Test fun closeAndClusterAndRouteAddCarryOnlyTheirFacts() {
         assertEquals(setOf("close_reason_code"), Json.parseToJsonElement(draft(OutletRequestKind.CLOSE).toEntities(meta, fix).first.proposedJson).jsonObject.keys)
         assertEquals(setOf("cluster_id"), Json.parseToJsonElement(draft(OutletRequestKind.CLUSTER).toEntities(meta, fix).first.proposedJson).jsonObject.keys)
