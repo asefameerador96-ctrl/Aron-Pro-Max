@@ -237,6 +237,8 @@ class ProgrammeApprovalTest {
         assertEquals(HttpStatusCode.NotFound, decide("dmo1001", reqG).status, "a DMO does not see a gift request")
         assertEquals(HttpStatusCode.OK, decide("superadmin1001", reqA).status)
         assertEquals("active", programmeStatus(prog))
+        // leave no gift_change request behind: another test of this class asserts that a direct policy records none (the request never had a decision)
+        env.exec("DELETE FROM app.approval_request WHERE id = $reqG")
         putPolicy("programme_activation", "direct"); putPolicy("gift_change", "direct")
     }
 }
