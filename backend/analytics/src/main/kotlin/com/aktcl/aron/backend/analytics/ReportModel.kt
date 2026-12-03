@@ -73,6 +73,8 @@ data class ReportQuery(
     val field_force_type: String = "all",
     /** Contract 1.43.0: all | done | not_done (the Final Submit status filter of `final-submit-log`). */
     val submit_status: String = "all",
+    /** Contract 1.51.0: all | yes | no (the Gift Status filter of `astha-gift-choice`: an outlet with a chosen gift, or none yet). */
+    val gift_status: String = "all",
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,
