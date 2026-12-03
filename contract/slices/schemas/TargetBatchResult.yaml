@@ -25,6 +25,16 @@ TargetBatchResult:
       format: int64
       minimum: 1
       description: Monthly targets - the pending revision created (live after approval).
+    status:
+      type: string
+      enum:
+      - pending_approval
+      description: 'Contract 1.52.0: only when the approval policy of the subject is maker_checker; the batch waits
+        for approval.'
+    approval_request_id:
+      $ref: '#/components/schemas/Id'
+    approval_request_uuid:
+      $ref: '#/components/schemas/Uuid'
     revision_status:
       oneOf:
       - $ref: '#/components/schemas/TargetRevisionStatus'

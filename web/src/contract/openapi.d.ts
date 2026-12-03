@@ -3461,7 +3461,7 @@ export interface paths {
         get: operations["listAsthaTargets"];
         /**
          * Upsert Astha targets for a quarter (roles in cfg.astha.target_entry_roles; targets never negative).
-         * @description Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`.
+         * @description Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`. Under a maker_checker policy of `astha_target_upload` the upload waits as an approval request (TargetBatchResult.status). `?dry_run=true` returns the preview and stores nothing.
          */
         put: operations["putAsthaTargets"];
         post?: never;
@@ -10223,6 +10223,28 @@ export interface components {
             valid_from: components["schemas"]["BusinessDate"];
             valid_to?: components["schemas"]["BusinessDate"] | null;
             sku_ids: components["schemas"]["Id"][];
+            /**
+             * @description Contract 1.52.0: the replacement waits for approval; the plan shown is the one in force.
+             * @enum {string}
+             */
+            status?: "pending_approval";
+            approval_request_id?: components["schemas"]["Id"];
+            approval_request_uuid?: components["schemas"]["Uuid"];
+        };
+        AsthaTargetPreview: {
+            batch_uuid: components["schemas"]["Uuid"];
+            /** @enum {boolean} */
+            dry_run: true;
+            inserted: number;
+            updated: number;
+            unchanged: number;
+            /**
+             * @description single = the rows bind to the one active Astha programme; none or ambiguous = programme-less (the bundle reads by route and month).
+             * @enum {string}
+             */
+            programme_binding: "single" | "none" | "ambiguous";
+            /** @description Total value target in integer milli-taka (decimal string). */
+            value_target_mtk: string;
         };
         SalesPlanWrite: {
             valid_from: components["schemas"]["BusinessDate"];
@@ -10762,6 +10784,13 @@ export interface components {
              * @description Monthly targets - the pending revision created (live after approval).
              */
             revision_id?: number | null;
+            /**
+             * @description Contract 1.52.0: only when the approval policy of the subject is maker_checker; the batch waits for approval.
+             * @enum {string}
+             */
+            status?: "pending_approval";
+            approval_request_id?: components["schemas"]["Id"];
+            approval_request_uuid?: components["schemas"]["Uuid"];
             revision_status?: components["schemas"]["TargetRevisionStatus"] | null;
         };
         Holiday: {
@@ -19687,7 +19716,10 @@ export interface operations {
     };
     putAsthaTargets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Preview only (contract 1.52.0). */
+                dry_run?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19704,7 +19736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TargetBatchResult"];
+                    "application/json": components["schemas"]["TargetBatchResult"] | components["schemas"]["AsthaTargetPreview"];
                 };
             };
             400: components["responses"]["BadRequest"];
