@@ -431,7 +431,16 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
                 d.skuRows.map { r -> com.aktcl.aron.feature.sale.domain.StatRow(d.businessDate, r.skuId, r.qtyEntered, r.unitEntered) }
             }
         }
-        return com.aktcl.aron.feature.sale.domain.SkuStatsBuilder.build(rows, day.businessDate())
+        val local = com.aktcl.aron.feature.sale.domain.SkuStatsBuilder.build(rows, day.businessDate())
+        // D-SR-DAYFLOW-16: the server's history of the outlet (bundle `outlet_sku_stats`, base units) fills what the phone's own memos cannot give (a new phone, an outlet not sold in the last 8 days, the ADS).
+        // Used only when the bundle is OF TODAY: its previous day and same weekday last week are counted from the bundle's own date.
+        return com.aktcl.aron.core.common.orDefaultKeepingCancellation(local) {
+            if (day.reference.businessDate() != day.businessDate()) return@orDefaultKeepingCancellation local
+            val server = com.aktcl.aron.feature.sale.domain.ServerSkuStats.parse(day.reference.section("outlet_sku_stats"), outletId)
+            if (server.isEmpty()) return@orDefaultKeepingCancellation local
+            val specs = day.reference.skus().associate { it.skuId to EntryUnits.resolve(it.baseUnit, it.basePerPack, it.entryUnitDefault) }
+            com.aktcl.aron.feature.sale.domain.ServerSkuStats.merge(local, server) { specs[it] }
+        }
     }
 
     companion object {
