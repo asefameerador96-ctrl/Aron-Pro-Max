@@ -197,6 +197,7 @@ private fun parseContent(key: String, body: JsonObject, pointerBase: String = "b
         val c = filters.categoryCodes
         if (c == null || c.size != 1 || c.single() !in KpiMeasures.CATEGORY_ROW_CATEGORIES) bad("$pointerBase.filters.category_codes", "one_category_required")
     }
+    if (m.code == KpiMeasures.VOLUME_TOTAL && filters.categoryCodes != setOf("cigarette")) bad("$pointerBase.filters.category_codes", "cigarette_only_required")
     val rolesArr = body["roles"] as? JsonArray ?: bad("$pointerBase.roles", "required")
     if (rolesArr.isEmpty() || rolesArr.size > KpiMeasures.ROLES.size) bad("$pointerBase.roles", "length")
     val roles = rolesArr.map { e -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it in KpiMeasures.ROLES } ?: bad("$pointerBase.roles", "invalid_value") }

@@ -43,8 +43,9 @@ object KpiMeasures {
 
     val CATALOGUE: List<Measure> = listOf(
         Measure(BRAND_ROWS, "mixed", setOf(F_BRANDS), true, "Brand rows (volume, memo and allocated KPI per brand)", "ব্র্যান্ডের সারি (ভলিউম, মেমো ও বরাদ্দ কেপিআই)"),
-        Measure(VOLUME_TOTAL, "base_qty", setOf(F_CATEGORIES, F_BRANDS, F_SKUS), true, "Volume total (sold quantity against the SKU targets, base units)", "ভলিউম মোট (বিক্রি বনাম এসকেইউ টার্গেট, বেস একক)"),
-        Measure(MEMO_TOTAL, "memos", setOf(F_BRANDS), true, "Memo total (the sum of the brand rows' memo counts)", "মেমো মোট (ব্র্যান্ডের সারির মেমো সংখ্যার যোগফল)"),
+        // The phone and the dashboard show the volume total as the cigarette total in packets and the memo total as the all-memo count, and the bundle carries no brand or SKU filter: until it does, the measure takes only the cigarette category filter.
+        Measure(VOLUME_TOTAL, "base_qty", setOf(F_CATEGORIES), true, "Volume total (sold quantity against the SKU targets, base units)", "ভলিউম মোট (বিক্রি বনাম এসকেইউ টার্গেট, বেস একক)"),
+        Measure(MEMO_TOTAL, "memos", emptySet(), true, "Memo total (the sum of the brand rows' memo counts)", "মেমো মোট (ব্র্যান্ডের সারির মেমো সংখ্যার যোগফল)"),
         Measure(CATEGORY_VOLUME, "base_qty", setOf(F_CATEGORIES), false, "Category row (bidi, lighter or match volume)", "ক্যাটাগরির সারি (বিড়ি, লাইটার বা ম্যাচের ভলিউম)"),
         Measure(MONTH_ALLOCATION, "mtk", emptySet(), true, "Month KPI allocation (integer milli-taka)", "মাসের কেপিআই বরাদ্দ (পূর্ণসংখ্যা মিলি-টাকা)"),
         Measure(CPR_BLOCK, "bp", emptySet(), true, "CPR target block (basis points and allocation)", "সিপিআর টার্গেট ব্লক (বেসিস পয়েন্ট ও বরাদ্দ)"),

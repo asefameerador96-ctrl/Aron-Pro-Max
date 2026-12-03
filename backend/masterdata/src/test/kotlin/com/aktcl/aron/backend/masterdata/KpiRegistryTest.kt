@@ -140,7 +140,12 @@ class KpiRegistryTest {
         expect(HttpStatusCode.BadRequest, "vk_a", body(effective = YearMonth.now().minusMonths(3).toString()), field = "body.effective_month", code = "must_be_a_later_month")
         // Brands and SKUs must exist.
         expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[999999]}"""), field = "body.filters.brand_ids", code = "unknown_brand")
-        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = """{"sku_ids":[999999]}""", roles = """["SUPPORT"]"""), field = "body.filters.sku_ids", code = "unknown_sku")
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = """{"sku_ids":[999999]}""", roles = """["SUPPORT"]"""), field = "body.filters.sku_ids", code = "filter_not_of_measure")
+        // The volume total is the cigarette total (the phone shows it in packets): no other category, no category mix, no brand or SKU cut, and the memo total takes no brand cut.
+        for (f in listOf("{}", """{"category_codes":["match"]}""", """{"category_codes":["bidi"]}""", """{"category_codes":["cigarette","match"]}""")) expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = f, roles = """["SUPPORT"]"""), field = "body.filters.category_codes", code = "cigarette_only_required")
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"],"brand_ids":[1]}""", roles = """["SUPPORT"]"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"],"sku_ids":[1]}""", roles = """["SUPPORT"]"""), field = "body.filters.sku_ids", code = "filter_not_of_measure")
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "memo_total", unit = "memos", filters = """{"brand_ids":[1]}""", roles = """["SUPPORT"]"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
         assertEquals(0, env.count("SELECT count(*) FROM app.kpi_def WHERE def_key IN ('vk_a','vk_im','vk_roles')"), "a refused write leaves no key behind")
     }
 
@@ -148,11 +153,10 @@ class KpiRegistryTest {
     fun aNewKeyAndARevisionAreWrittenIdempotentlyWithTheOneSlotRule() = env.app {
         val admin = "admin1001"
         val brandId = env.scalar("SELECT min(id) FROM app.product_node WHERE level = 'brand'")!!.toLong()
-        val skuId = env.scalar("SELECT min(id) FROM app.sku")!!.toLong()
         val m = month(2)
         // The one-slot rule: a second ACTIVE definition of the same category row for an overlapping role is refused; for a disjoint role it is allowed.
         expect(HttpStatusCode.Conflict, "vk_dup_match", body(filters = """{"category_codes":["match"]}""", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
-        expect(HttpStatusCode.Conflict, "vk_dup_vol", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["bidi"]}""", roles = """["TSO"]"""), field = "body.measure", code = "measure_in_use")
+        expect(HttpStatusCode.Conflict, "vk_dup_vol", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["TSO"]"""), field = "body.measure", code = "measure_in_use")
         // An inactive duplicate is fine (it shows nothing); a disjoint audience is fine.
         val u1 = uuid()
         val inactive = put("vk_inactive", body(filters = """{"category_codes":["match"]}""", roles = """["SR"]""", active = false, u = u1))
@@ -162,11 +166,11 @@ class KpiRegistryTest {
         assertEquals(HttpStatusCode.OK, retireVol.status, retireVol.bodyAsText())
         // Create (If-Match "0"): version 1, effective from the month, audited, readable; the old behaviour still holds for the other dates.
         val u2 = uuid()
-        val create = body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["bidi","cigarette"],"brand_ids":[$brandId],"sku_ids":[$skuId]}""", roles = """["SUPPORT"]""", effective = m, u = u2)
+        val create = body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m, u = u2)
         val r1 = put("vk_vol_support", create)
         assertEquals(HttpStatusCode.OK, r1.status, r1.bodyAsText())
         val v1 = r1.objA3().getValue("version").jsonObject
-        assertEquals("1", v1.strA3("version")); assertEquals("$m-01", v1.strA3("effective_from")); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("""{"brand_ids":[$brandId],"category_codes":["bidi","cigarette"],"sku_ids":[$skuId]}"""), v1.getValue("filters"))
+        assertEquals("1", v1.strA3("version")); assertEquals("$m-01", v1.strA3("effective_from")); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("""{"category_codes":["cigarette"]}"""), v1.getValue("filters"))
         assertEquals(env.ids.getValue(admin).toString(), v1.strA3("created_by")); assertEquals(1, env.count("SELECT count(*) FROM app.audit_log WHERE entity = 'kpi_def' AND entity_id = 'vk_vol_support' AND action = 'create'"))
         // Replay: same uuid, same content and maker answers the stored version even with a stale If-Match; other content, other key and another maker are 409.
         val again = put("vk_vol_support", create, ifMatch = 7)
@@ -175,13 +179,13 @@ class KpiRegistryTest {
         expect(HttpStatusCode.Conflict, "vk_vol_other", create)
         expect(HttpStatusCode.Conflict, "vk_vol_support", create, who = "superadmin1001")
         // Revision: If-Match is the latest version; the effective month may not move back; the later write for the same month wins in the reader.
-        expect(HttpStatusCode.PreconditionFailed, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", effective = m), ifMatch = 0)
-        expect(HttpStatusCode.BadRequest, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", effective = month(1)), ifMatch = 1, field = "body.effective_month", code = "before_latest_version")
-        val r2 = put("vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", effective = m, order = 9), who = "superadmin1001", ifMatch = 1)
+        expect(HttpStatusCode.PreconditionFailed, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m), ifMatch = 0)
+        expect(HttpStatusCode.BadRequest, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = month(1)), ifMatch = 1, field = "body.effective_month", code = "before_latest_version")
+        val r2 = put("vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m, order = 9), who = "superadmin1001", ifMatch = 1)
         assertEquals(HttpStatusCode.OK, r2.status, r2.bodyAsText()); assertEquals("2", r2.objA3().getValue("version").strA3("version"))
         val atM = LocalDate.parse("$m-15")
         val view = env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, atM, Role.SUPPORT) }
-        assertEquals(setOf("bidi"), view.single(KpiMeasures.VOLUME_TOTAL)!!.filters.categoryCodes, "the later write of the same month wins")
+        assertEquals(9, view.single(KpiMeasures.VOLUME_TOTAL)!!.displayOrder, "the later write of the same month wins")
         assertEquals(2, view.single(KpiMeasures.VOLUME_TOTAL)!!.version)
         // Before the retirement month the seeded definition (cigarette) is still the one in force; the list shows the scheduled version.
         val before = env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, LocalDate.parse("${month(1)}-01").minusDays(1), Role.SUPPORT) }
@@ -210,7 +214,7 @@ class KpiRegistryTest {
         assertEquals(HttpStatusCode.OK, pol.status, pol.bodyAsText())
         try {
             val u = uuid()
-            val json = body(labelEn = "Pending bidi", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", active = false, u = u, effective = month(4))
+            val json = body(labelEn = "Pending bidi", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", active = false, u = u, effective = month(4))
             val r = put("vk_appr", json)
             assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
             val o = r.objA3()
@@ -241,7 +245,7 @@ class KpiRegistryTest {
             assertEquals("committed", replay.strA3("status")); assertEquals("true", replay.strA3("replayed"))
             assertEquals(1, env.count("SELECT count(*) FROM app.kpi_def_version v JOIN app.kpi_def d ON d.id = v.kpi_def_id WHERE d.def_key = 'vk_appr'"))
             // A stale base is refused at the decision: request a revision, then let another version land first through a second request that is approved first.
-            val a = put("vk_appr", body(labelEn = "Rev A", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", active = false, effective = month(4), order = 1), ifMatch = 1).objA3().strA3("approval_request_id")
+            val a = put("vk_appr", body(labelEn = "Rev A", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", active = false, effective = month(4), order = 1), ifMatch = 1).objA3().strA3("approval_request_id")
             val stale = sendA3(HttpMethod.Get, "/v1/admin/approvals/$a", sup).objA3()
             assertEquals("pending", stale.strA3("status"))
             env.exec("INSERT INTO app.kpi_def_version (kpi_def_id, version, effective_from, label_en, label_bn, measure_code, unit, filters, period, roles, display_order, active, change_reason, request_uuid, content_sha256) " +

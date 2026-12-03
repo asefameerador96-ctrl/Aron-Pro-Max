@@ -148,23 +148,6 @@ class SrKpiRegistryEffectTest {
     }
 
     @Test
-    fun aBrandFilterOnTheMemoTotalChangesOnlyTheMemoTotal() {
-        change("memo_total", filters = """{"brand_ids":[${brands[0]}]}""")
-        val k = kpi()
-        assertEquals(119, k["memo"]!!.jsonObject.long("target")); assertEquals(90, k["memo"]!!.jsonObject.long("achieved")); assertEquals(7563, k["memo"]!!.jsonObject.long("bp"))
-        assertEquals(26800, k["volume"]!!.jsonObject.long("target")); assertEquals(4388, k["volume"]!!.jsonObject.long("achieved")); assertEquals(3, k["brands"]!!.jsonArray.size)
-        val w = web()["memo"]!!.jsonObject
-        assertEquals(119, w.long("target")); assertEquals(90, w.long("achieved"))
-    }
-
-    @Test
-    fun aBrandFilterOnTheVolumeTotalCutsTheVolumeTotal() {
-        change("volume_total", filters = """{"brand_ids":[${brands[1]}],"category_codes":["cigarette"]}""")
-        val v = kpi()["volume"]!!.jsonObject
-        assertEquals(16000, v.long("target")); assertEquals(1981, v.long("achieved"))
-    }
-
-    @Test
     fun retiringTheVolumeTotalRemovesItFromThePhoneAndTheDashboardAndFromTheDefsList() {
         change("volume_total", active = false)
         val k = kpi()
@@ -194,9 +177,9 @@ class SrKpiRegistryEffectTest {
 
     @Test
     fun aVersionTakesEffectOnlyFromItsMonthAndTheEarlierMonthKeepsTheOldDefinition() {
-        change("memo_total", eff = "2027-02-01", filters = """{"brand_ids":[${brands[0]}]}""")
+        change("memo_total", eff = "2027-02-01", active = false)
         assertEquals(265, kpi()["memo"]!!.jsonObject.long("target"), "January is still computed with version 1")
-        change("memo_total", eff = "2027-01-01", filters = """{"brand_ids":[${brands[1]}]}""")
-        assertEquals(146, kpi()["memo"]!!.jsonObject.long("target"), "January now follows the version effective in January")
+        change("memo_total", eff = "2027-01-01", active = false)
+        assertEquals(0, kpi()["memo"]!!.jsonObject.long("target"), "January now follows the version effective in January")
     }
 }
