@@ -89,6 +89,22 @@ class VisitFlowTest {
         assertTrue(nf.refreshLeft); assertFalse(nf.forceSaleAvailable) // refresh-first, floor of one
     }
 
+    @Test fun unconfiguredPhoneKeepsNoFixAndLowAccuracyRefreshFirstUntilThreeRefreshes() = runTest {
+        val cfg = GeoSettings.fromConfig(null, null, null)
+        val (f, _, _) = flow(List(4) { fix(status = "timeout", acc = null) }, cfg)
+        var st = f.open(outlet) as VisitUiState.NeedsDecision
+        assertFalse(st.forceSaleAvailable)
+        st = f.refresh() as VisitUiState.NeedsDecision; assertFalse(st.forceSaleAvailable) // 1 refresh
+        st = f.refresh() as VisitUiState.NeedsDecision; assertFalse(st.forceSaleAvailable) // 2 refreshes
+        st = f.refresh() as VisitUiState.NeedsDecision; assertTrue(st.forceSaleAvailable) // 3 refreshes
+        val (g, _, _) = flow(List(4) { fix(acc = 500.0) }, cfg)
+        var lo = g.open(outlet) as VisitUiState.NeedsDecision
+        assertEquals("accuracy_too_low", lo.result.verdict.wire)
+        assertFalse(lo.forceSaleAvailable)
+        lo = g.refresh() as VisitUiState.NeedsDecision; assertFalse(lo.forceSaleAvailable)
+        lo = g.refresh() as VisitUiState.NeedsDecision; assertFalse(lo.forceSaleAvailable)
+    }
+
     @Test fun theConfigReachesTheGateAndTheDefaultStaysThree() {
         assertEquals(3, GeoSettings.DEFAULT.policyBase.refreshMax)
         assertEquals(3, GeoSettings.fromConfig(null, null, null).policyBase.refreshMax) // absent key: unchanged

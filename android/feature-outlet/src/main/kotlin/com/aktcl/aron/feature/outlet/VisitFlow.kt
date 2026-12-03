@@ -215,7 +215,7 @@ class VisitFlow(
         if (fix.status == "permission_denied" || fix.status == "location_off") {
             return VisitUiState.LocationBlocked(fix.status).also { ui.value = it }
         }
-        // D-OWNER-FOLLOW-APSIS-01: cfg.geo.refresh_max (0..5, default 0) no longer gates Force Sale for an out-of-range fix (Geo.kt offers it at once). It still sets how many
+        // D-OWNER-FOLLOW-APSIS-01: cfg.geo.refresh_max (0..5, default 3) no longer gates Force Sale for an out-of-range fix (Geo.kt offers it at once). It still sets how many
         // refreshes an unreadable or inaccurate fix needs first, with a floor of one so those stay refresh-first; an out-of-range fix gets a few optional refreshes beside Force Sale.
         val configuredMax = settings().policyBase.refreshMax
         val policy = settings().policyBase.copy(refreshCount = refreshCount, refreshMax = maxOf(configuredMax, 1)).refusingSpoofedFixes()

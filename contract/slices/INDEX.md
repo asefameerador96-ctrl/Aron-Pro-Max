@@ -560,7 +560,7 @@ Source: contract/openapi.yaml, version 1.44.0.
 - `schemas/GiftList.yaml` (195 B)
 - `schemas/LoyaltyBalance.yaml` (3595 B)
 - `schemas/LoyaltyBalanceList.yaml` (477 B)
-- `schemas/AsthaTargetRow.yaml` (4141 B)
+- `schemas/AsthaTargetRow.yaml` (3806 B)
 - `schemas/AsthaTargetPage.yaml` (447 B)
 - `schemas/AsthaTargetWrite.yaml` (1334 B)
 - `schemas/GiftAssignment.yaml` (1030 B)

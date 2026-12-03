@@ -11586,7 +11586,6 @@ export interface components {
             std_target: components["schemas"]["Decimal3"];
             std_achieved: components["schemas"]["Decimal3"];
             memo_target: number;
-            /** @description On the All Brand row (`brand_id` null): the outlet's memos of the month (active, latest version, any seller) that hold at least one cigarette SALE line, each memo once (the vendor's Till Date Memo: a bidi, lighter or match-only memo does not count). Description only, no contract version change. */
             memo_achieved: number;
             /** @description Value target in integer milli-taka (a string; parse as a 64-bit integer), never negative, "0" until uploaded (owner Q5). Percent on the phone is achieved / target with 2 decimals rounded half-up and 0.00% when the target is 0. */
             value_target_mtk: string;
