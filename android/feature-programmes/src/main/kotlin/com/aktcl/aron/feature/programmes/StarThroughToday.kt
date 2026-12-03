@@ -20,6 +20,10 @@ import kotlinx.serialization.json.longOrNull
  * is of the same snapshot, and the programme unit divisor is at most 1000 (the server's rounded STD can then be turned back into base units exactly). Offline, nothing more is needed than the stored bundle.
  */
 object StarThroughToday {
+    /** The largest ladder the settings allow; the server leaves out the rungs and lines above its own limits from the rules it sends, so reading all of them reads exactly the server's ladder (D-PROGRAMME-RULES-05). */
+    private const val MAX_SLABS = 30
+    private const val MAX_STATUS_BANDS = 12
+
     private val lenient = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** The `rules` object of programme [programmeId] in the stored `programmes` section, or null. */
@@ -46,8 +50,8 @@ object StarThroughToday {
             val stdBase = (Math.multiplyExact(star.stdMilli, divisor) + 500L) / 1000L
             val lmsBase = (Math.multiplyExact(star.lmsMilli, divisor) + 500L) / 1000L
             val res = StarProgress.compute(StarProgress.Input(star.targetMilli, Math.addExact(stdBase, today.qtyBase), lmsBase, divisor, ewd, star.wd, star.lmwd))
-            val rungs = if (rules == null) null else (1..6).mapNotNull { n -> rules.num("slab${n}_min_bp")?.let { StarProgress.Rung(rules.str("slab${n}_label") ?: "S$n", it, rules.num("slab${n}_amount_mtk") ?: 0L) } }
-            val statuses = if (rules == null) null else (1..4).mapNotNull { n -> rules.num("status${n}_min_bp")?.let { StarProgress.StatusRule(it, rules.str("status${n}_en") ?: "", rules.str("status${n}_bn") ?: "") } }
+            val rungs = if (rules == null) null else (1..MAX_SLABS).mapNotNull { n -> rules.num("slab${n}_min_bp")?.let { StarProgress.Rung(rules.str("slab${n}_label") ?: "S$n", it, rules.num("slab${n}_amount_mtk") ?: 0L) } }
+            val statuses = if (rules == null) null else (1..MAX_STATUS_BANDS).mapNotNull { n -> rules.num("status${n}_min_bp")?.let { StarProgress.StatusRule(it, rules.str("status${n}_en") ?: "", rules.str("status${n}_bn") ?: "") } }
             val base = star.copy(
                 ewd = ewd, stdMilli = res.stdMilli, projectionMilli = res.projectionMilli, achievementBp = res.achievementBp, padsMilli = res.padsMilli, growthBp = res.growthBp, lmadsMilli = res.lmadsMilli,
             )

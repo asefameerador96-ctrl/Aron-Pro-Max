@@ -113,19 +113,27 @@ class SrStarBundleTest {
             h.execute("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2026-12-01 00:00+00' + interval '1 hour' * $tick WHERE key = '$key' AND effective_to IS NULL")
             if (v != null) h.execute("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, reason) SELECT '$key', 'global', 0, '$v'::jsonb, TIMESTAMPTZ '2026-12-01 00:00+00' + interval '1 hour' * $tick, max(config_version), 'test' FROM app.cfg_version")
         }
+        // D-PROGRAMME-RULES-05: the rules the bundle carries for the phone hold only the rungs and lines the server reads, so the phone's recompute reads the same ladder (the programme is enrolled to appear in the section)
+        x("INSERT INTO app.programme_enrolment (programme_id, outlet_id, valid_from) SELECT $programme, id, DATE '2026-12-01' FROM app.outlet WHERE route_id = $route ORDER BY id LIMIT 1")
+        fun carried(): Set<String> = (assertNotNull(bundle().full.programmes)["programmes"] as kotlinx.serialization.json.JsonArray).map { it as JsonObject }.single { (it["programme_id"] as kotlinx.serialization.json.JsonPrimitive).content == programme.toString() }
+            .let { (it["rules"] as JsonObject).keys }.filter { it.startsWith("slab") || it.startsWith("status") }.map { it.substringBefore('_') }.toSet()
         try {
+            assertEquals((1..6).map { "slab$it" }.toSet() + (1..4).map { "status$it" }, carried(), "default: the 7th and 8th slabs and the 5th and 6th lines stay out of the rules sent to the phone")
             val d = assertNotNull(star())
             assertEquals("R6", d.s("projected_slab"), "default: 6 slabs are read, the 7th and 8th are ignored (the old behaviour)"); assertEquals("6000", d.s("projected_amount_mtk"))
             assertEquals("B4", d.s("status_en"), "default: 4 status lines are read")
             setLimit("cfg.programme.star_max_slabs", 8); setLimit("cfg.programme.star_max_status_bands", 6)
             val r = assertNotNull(star())
             assertEquals("R8", r.s("projected_slab")); assertEquals("8000", r.s("projected_amount_mtk")); assertEquals("B6", r.s("status_en"), "raised: the 7th and 8th slabs and the 5th and 6th lines are read")
+            assertEquals((1..8).map { "slab$it" }.toSet() + (1..6).map { "status$it" }, carried(), "raised: the phone gets all of them")
             // a lowered limit reads fewer
             setLimit("cfg.programme.star_max_slabs", 3); setLimit("cfg.programme.star_max_status_bands", 2)
             val l = assertNotNull(star())
             assertEquals("R3", l.s("projected_slab")); assertEquals("B2", l.s("status_en"))
+            assertEquals((1..3).map { "slab$it" }.toSet() + (1..2).map { "status$it" }, carried(), "lowered: the phone gets only the rungs and lines the server read")
         } finally {
             setLimit("cfg.programme.star_max_slabs", null); setLimit("cfg.programme.star_max_status_bands", null)
+            x("DELETE FROM app.programme_enrolment WHERE programme_id = $programme")
             x("UPDATE app.programme SET rules = '${original.replace("'", "''")}'::jsonb WHERE id = $programme")
         }
         assertNotEquals("R6", assertNotNull(star()).s("projected_slab"), "the original rules are back")

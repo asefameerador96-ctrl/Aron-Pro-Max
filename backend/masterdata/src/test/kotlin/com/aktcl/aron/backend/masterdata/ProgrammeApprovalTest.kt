@@ -214,4 +214,29 @@ class ProgrammeApprovalTest {
         assertEquals("direct", all.getValue("programme_activation").getValue("policy").jsonObject.strA3("mode"))
         assertEquals("direct", all.getValue("gift_change").getValue("policy").jsonObject.strA3("mode"))
     }
+
+    /** A programme or gift decision is national: a DMO (or WM, TSO) named in the policy never sees or decides it, even with scope_rule off (the subjects report every zone). */
+    @Test
+    fun aNonNationalApproverNamedInThePolicyNeitherSeesNorDecidesAProgrammeOrGiftRequest() = env.app(approvals = true) {
+        val admin = env.tok("admin1001")
+        for (type in listOf("programme_activation", "gift_change")) {
+            val v = sendA3(HttpMethod.Get, "/v1/admin/approval-policies/$type", env.tok("superadmin1001")).objA3().strA3("latest_version").toInt()
+            val r = sendA3(HttpMethod.Put, "/v1/admin/approval-policies/$type", env.tok("superadmin1001"),
+                """{"request_uuid":"${uuid()}","mode":"maker_checker","levels":[{"roles":["DMO","SUPERADMIN"]}],"scope_rule":false,"change_reason":"$why"}""", mapOf("If-Match" to "\"$v\""))
+            assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
+        }
+        val prog = createProgramme()
+        val asked = status(admin, prog, "active")
+        assertEquals(HttpStatusCode.Accepted, asked.status, asked.bodyAsText())
+        val reqA = asked.objA3().strA3("approval_request_id")
+        assertEquals(HttpStatusCode.NotFound, decide("dmo1001", reqA).status, "a DMO does not see a national programme request")
+        assertEquals("draft", programmeStatus(prog))
+        val gift = sendA3(HttpMethod.Post, "/v1/admin/gifts", admin, giftBody(prog))
+        assertEquals(HttpStatusCode.Accepted, gift.status, gift.bodyAsText())
+        val reqG = gift.objA3().strA3("approval_request_id")
+        assertEquals(HttpStatusCode.NotFound, decide("dmo1001", reqG).status, "a DMO does not see a gift request")
+        assertEquals(HttpStatusCode.OK, decide("superadmin1001", reqA).status)
+        assertEquals("active", programmeStatus(prog))
+        putPolicy("programme_activation", "direct"); putPolicy("gift_change", "direct")
+    }
 }

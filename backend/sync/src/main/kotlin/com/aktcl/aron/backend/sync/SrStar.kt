@@ -38,6 +38,10 @@ object SrStar {
     /** The most SKU ids carried in `sku_ids` of one Star row (the STD itself counts every listed SKU). */
     const val MAX_SKU_IDS = 500
 
+    /** The largest limits the settings allow (the coerce bounds of [Limits.read]); the phone reads rungs and lines up to these. */
+    const val MAX_SLABS_LIMIT = 30
+    const val MAX_STATUS_LIMIT = 12
+
     /** The SKU categories of the contract enum (`RouteStar.sku_category`). */
     val CATEGORIES = setOf("cigarette", "bidi", "match", "lighter")
 
@@ -59,7 +63,7 @@ object SrStar {
             fun read(h: Handle, now: Instant): Limits = runCatching {
                 val cfg = ScopedConfig.load(h, now, now, setOf(SLABS_KEY, STATUS_BANDS_KEY))
                 val chain = ScopedConfig.Chain.of()
-                Limits(cfg.int(SLABS_KEY, chain, DEFAULT_SLABS, now).coerceIn(1, 30), cfg.int(STATUS_BANDS_KEY, chain, DEFAULT_STATUS_BANDS, now).coerceIn(1, 12))
+                Limits(cfg.int(SLABS_KEY, chain, DEFAULT_SLABS, now).coerceIn(1, MAX_SLABS_LIMIT), cfg.int(STATUS_BANDS_KEY, chain, DEFAULT_STATUS_BANDS, now).coerceIn(1, MAX_STATUS_LIMIT))
             }.getOrDefault(DEFAULT)
         }
     }
@@ -71,6 +75,19 @@ object SrStar {
     /** The status lines of a programme's rules, `status1_*` .. `statusN_*` for N up to [maxBands]. */
     internal fun statusesOf(rules: JsonObject, maxBands: Int): List<StarProgress.StatusRule> =
         (1..maxBands).mapNotNull { n -> rules.num("status${n}_min_bp")?.let { StarProgress.StatusRule(it, rules.str("status${n}_en") ?: "", rules.str("status${n}_bn") ?: "") } }
+
+    /**
+     * The rules as they go to the phone: the `slabN_*` keys above [Limits.maxSlabs] and the `statusN_*` keys above [Limits.maxStatusBands] are left out, so the phone (which reads every rung
+     * and line it finds, up to the settings maxima [MAX_SLABS_LIMIT] and [MAX_STATUS_LIMIT]) reads exactly the ladder the server row was made from (D-PROGRAMME-RULES-05).
+     */
+    internal fun limitRules(rules: JsonObject, lim: Limits): JsonObject {
+        val re = Regex("^(slab|status)(\\d+)_")
+        return JsonObject(rules.filterKeys { k ->
+            val m = re.find(k) ?: return@filterKeys true
+            val n = m.groupValues[2].toIntOrNull() ?: return@filterKeys true
+            n <= if (m.groupValues[1] == "slab") lim.maxSlabs else lim.maxStatusBands
+        })
+    }
 
     /** Parses a programme's rules text (the same reading [load] uses); an unreadable text is an empty rule set. */
     internal fun rulesOf(text: String): JsonObject = parseRules(text)

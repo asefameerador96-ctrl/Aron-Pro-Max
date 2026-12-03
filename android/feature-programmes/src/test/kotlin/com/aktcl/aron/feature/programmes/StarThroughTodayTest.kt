@@ -39,6 +39,18 @@ class StarThroughTodayTest {
         assertEquals("Keep Pushing", r.statusEn); assertEquals("b1", r.statusBn)
     }
 
+    /** D-PROGRAMME-RULES-05: a ladder longer than the old 6 slabs / 4 lines is recomputed in full (the server leaves out whatever is above its own limit, so what the phone finds is the server's ladder). */
+    @Test fun aLadderOfEightSlabsAndSixLinesIsReadInFullAndALoweredOneIsReadAsSent() {
+        fun ladder(slabs: Int, bands: Int) = Json.parseToJsonElement(
+            "{" + (1..slabs).joinToString(",") { "\"slab${it}_label\":\"R$it\",\"slab${it}_min_bp\":${it * 500},\"slab${it}_amount_mtk\":${it * 1000}" } + "," +
+                (1..bands).joinToString(",") { "\"status${it}_min_bp\":${it * 1000},\"status${it}_en\":\"B$it\",\"status${it}_bn\":\"b$it\"" } + "}",
+        ) as JsonObject
+        val wide = StarThroughToday.apply(star, cal, today(6), "2026-11-11", ladder(8, 6))!!   // projection 43.33 percent: slab 8 needs 4000 bp, status 4 needs 4000 bp, status 5 needs 5000 bp
+        assertEquals("R8", wide.projectedSlab); assertEquals(8_000L, wide.projectedAmountMtk); assertEquals("B4", wide.statusEn)
+        val narrow = StarThroughToday.apply(star, cal, today(6), "2026-11-11", ladder(3, 2))!!   // only what the server sent
+        assertEquals("R3", narrow.projectedSlab); assertEquals(3_000L, narrow.projectedAmountMtk); assertEquals("B2", narrow.statusEn)
+    }
+
     @Test fun aDayThatIsNotAWorkingDayDoesNotAddAnElapsedDayButItsMemosStillCount() {
         val r = StarThroughToday.apply(star, cal.copy(todayIsWorking = false), today(6), "2026-11-11", null)!!
         assertEquals(9, r.ewd) // the shared THROUGH_TODAY rule counts today only when it is a working day

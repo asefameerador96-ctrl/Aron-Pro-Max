@@ -742,12 +742,21 @@ private suspend fun setProgrammeStatus(call: ApplicationCall, d: AdminLoyaltyDep
 }
 
 /**
+ * The zones a programme or gift decision concerns, for the approval engine's reach check. Programmes are national objects written only by national roles, so a decision on one
+ * may only be taken by a national reach: this returns EVERY zone, which a non-national approver can never cover (and `-1` when no zone exists, so the set is never empty, as an
+ * empty set means "no geography" and is open to the listed roles when scope_rule is off). A WM, DMO or TSO named in the policy therefore neither sees nor decides these requests.
+ */
+private fun allZonesForReach(h: Handle): Set<Long> = h.createQuery("SELECT id FROM app.zone").mapTo(Long::class.java).list().toSet().ifEmpty { setOf(-1L) }
+
+/**
  * Programme activation in the approval engine (D-PROGRAMME-RULES-02). Under a non-direct policy `POST /admin/programmes/{id}/status` to `active` records a request
  * (the programme stays a draft); the final approval runs [apply], the same move the direct path makes, in the same transaction as the last decision. The request
  * is valid only while the programme is still the draft it was submitted for (same row version, not ended); a draft edited meanwhile is a 409 to approve and the maker asks again.
  */
 class ProgrammeActivationSubject(private val clock: AronClock = AronClock.SYSTEM) : ApprovalSubject {
     override val type: String = PROGRAMME_ACTIVATION_SUBJECT
+
+    override fun scopeZones(h: Handle, subjectId: String, payload: JsonElement?): Set<Long> = allZonesForReach(h)
 
     private fun today(): LocalDate = BusinessDate.of(clock.now().toEpochMilli()).toJavaLocalDate()
     private fun idOf(subjectId: String): Long = subjectId.toLongOrNull()?.takeIf { it >= 1 } ?: adminBad("body.subject_id", "invalid_value")
@@ -1159,6 +1168,8 @@ private suspend fun updateGift(call: ApplicationCall, d: AdminLoyaltyDeps): Gift
  */
 class GiftChangeSubject(private val blob: BlobSasIssuer = UnconfiguredBlobSasIssuer) : ApprovalSubject {
     override val type: String = GIFT_CHANGE_SUBJECT
+
+    override fun scopeZones(h: Handle, subjectId: String, payload: JsonElement?): Set<Long> = allZonesForReach(h)
 
     private fun op(r: ApprovalRequestView) = ((r.payload as JsonObject)["op"] as JsonPrimitive).content
     private fun fp(r: ApprovalRequestView) = ((r.payload as JsonObject)["fingerprint"] as JsonPrimitive).content

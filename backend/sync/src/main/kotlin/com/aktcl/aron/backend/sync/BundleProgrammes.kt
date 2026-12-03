@@ -66,13 +66,13 @@ object BundleProgrammes {
         fun kinds(): List<String> = buildList { if (loyalty) { add("diamond_league"); add("campaign") }; if (astha) add("astha"); if (superstar) add("superstar") }
     }
 
-    fun section(h: Handle, reach: Reach?, routeIds: List<Long>, outletIds: Set<Long>, date: LocalDate, flags: Flags, quarterStartMonth: Int): JsonObject? {
+    fun section(h: Handle, reach: Reach?, routeIds: List<Long>, outletIds: Set<Long>, date: LocalDate, flags: Flags, quarterStartMonth: Int, starLimits: (() -> SrStar.Limits)? = null): JsonObject? {
         probe?.at("start", h)
         val kinds = flags.kinds()
         if (kinds.isEmpty() || outletIds.isEmpty()) return null
         val outlets = outletIds.toList()
         val scope = scopeOf(h, reach, outlets)
-        val progs = programmes(h, date, kinds, outlets, scope)
+        val progs = programmes(h, date, kinds, outlets, scope, starLimits = starLimits)
         if (progs.items.isEmpty()) return null
         val programmes = progs.items
         val ids = programmes.map { it.first }
@@ -159,7 +159,7 @@ object BundleProgrammes {
         }.list().capped(MAX_PENDING_VERIFICATIONS)
 
     /** (id, kind, JSON) of the active programmes covering [date] whose kind is shown and that enrol one of [outlets] (a campaign needs no enrolment). */
-    internal fun programmes(h: Handle, date: LocalDate, kinds: List<String>, outlets: List<Long>, scope: ProgrammeScopeParams, only: Long? = null): Capped<Triple<Long, String, JsonObject>> {
+    internal fun programmes(h: Handle, date: LocalDate, kinds: List<String>, outlets: List<Long>, scope: ProgrammeScopeParams, only: Long? = null, starLimits: (() -> SrStar.Limits)? = null): Capped<Triple<Long, String, JsonObject>> {
         return h.createQuery(
         """
         SELECT p.id, p.kind, p.code, p.name_en, p.name_bn, p.period_label, p.active_from, p.active_to, p.points_expire_on, p.rules::text AS rules, p.version,
@@ -176,12 +176,15 @@ object BundleProgrammes {
         """.trimIndent(),
     ).bind("d", date).bind("only", only).also { scope.bindTo(it) }.bindArray("kinds", String::class.java, kinds).bindArray("outlets", Long::class.javaObjectType, outlets).map { rs, _ ->
         val id = rs.getLong("id")
-        Triple(id, rs.getString("kind"), buildJsonObject {
+        val kind = rs.getString("kind")
+        // A Lifting Star carries only the slabs and status lines the server itself reads (cfg.programme.star_max_*), so the phone's recompute can never show a rung or line the server row does not (D-PROGRAMME-RULES-05).
+        val rules = Json.parseToJsonElement(rs.getString("rules")).let { r -> if (kind == "superstar" && starLimits != null && r is JsonObject) SrStar.limitRules(r, starLimits()) else r }
+        Triple(id, kind, buildJsonObject {
             put("programme_id", id); put("kind", rs.getString("kind")); put("code", rs.getString("code"))
             put("name_en", rs.getString("name_en")); put("name_bn", rs.getString("name_bn")); put("period_label", rs.getString("period_label"))
             put("active_from", rs.getObject("active_from", LocalDate::class.java).toString()); put("active_to", rs.getObject("active_to", LocalDate::class.java).toString())
             put("points_expire_on", rs.getObject("points_expire_on", LocalDate::class.java)?.toString())
-            put("rules", Json.parseToJsonElement(rs.getString("rules"))); put("status", "active"); put("version", rs.getInt("version"))
+            put("rules", rules); put("status", "active"); put("version", rs.getInt("version"))
             rs.getObject("vid")?.let { put("programme_version_id", (it as Number).toLong()); put("version_no", rs.getInt("version_no")) }
             put("tiers", Json.parseToJsonElement(rs.getString("tiers")))
         })
