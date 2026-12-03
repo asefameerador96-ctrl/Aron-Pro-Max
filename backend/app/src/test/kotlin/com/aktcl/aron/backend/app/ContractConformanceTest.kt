@@ -419,7 +419,7 @@ class ContractConformanceTest {
             "POST /v1/admin/config/changes" to Fx(body = { n, _, _ -> obj(n.path("changes").firstOrNull())?.put("value", 150) }),
 
             // Outlet requests: tso1001 raises an info change on its own outlet, amo1001 verifies, admin1001 approves
-            // (separation of duties); the seeded second request is rejected by amo1001.
+            // (separation of duties); the seeded second request (verified by amo1001) is rejected by a decider.
             "POST /v1/outlet-requests" to Fx(body = { n, _, x ->
                 n.put("request_type", "info"); n.put("outlet_id", x.id("outlet_req")); n.putObject("proposed").put("name", "QA Renamed Outlet")
             }),

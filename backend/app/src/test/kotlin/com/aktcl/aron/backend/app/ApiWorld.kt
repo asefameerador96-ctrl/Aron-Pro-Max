@@ -120,15 +120,15 @@ class ApiWorld(
 
     /**
      * Rows for the contract suite (N-014 E) that no served operation creates, in the home world, and their ids in [ids]:
-     * a second pending outlet request (reject), an export job (read), a risk signal (review), yesterday's route-day
+     * a second outlet request already verified by amo1001 (reject: only a verified request can be rejected), an export job (read), a risk signal (review), yesterday's route-day
      * (Daily Tracking action) and the dw dimensions (the worker role fills them in production).
      */
     private fun conformanceSeed(h: org.jdbi.v3.core.Handle) {
         fun one(sql: String) = h.createQuery(sql).mapTo(Long::class.java).one()
         h.execute(
-            "INSERT INTO app.outlet_change_request (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, request_type, outlet_id, proposed, note) " +
-                "SELECT '$SECOND_REQUEST', '$SECOND_REQUEST', DATE '$BUSINESS_DATE', u.id, o.route_id, TIMESTAMPTZ '${BUSINESS_DATE}T03:00:00Z', 0, 'info', o.id, '{\"name\":\"QA Reject Me\"}'::jsonb, 'qa harness' " +
-                "FROM app.app_user u, app.outlet o WHERE u.username = 'tso1001' AND o.id = (SELECT min(id) FROM app.outlet WHERE code LIKE 'MIR-%' AND status = 'active')",
+            "INSERT INTO app.outlet_change_request (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, request_type, outlet_id, proposed, note, status, status_changed_at, verified_by, verified_at) " +
+                "SELECT '$SECOND_REQUEST', '$SECOND_REQUEST', DATE '$BUSINESS_DATE', u.id, o.route_id, TIMESTAMPTZ '${BUSINESS_DATE}T03:00:00Z', 0, 'info', o.id, '{\"name\":\"QA Reject Me\"}'::jsonb, 'qa harness', 'verified', TIMESTAMPTZ '${BUSINESS_DATE}T03:10:00Z', v.id, TIMESTAMPTZ '${BUSINESS_DATE}T03:10:00Z' " +
+                "FROM app.app_user u, app.app_user v, app.outlet o WHERE u.username = 'tso1001' AND v.username = 'amo1001' AND o.id = (SELECT min(id) FROM app.outlet WHERE code LIKE 'MIR-%' AND status = 'active')",
         )
         h.execute(
             "INSERT INTO app.report_export (export_id, report_key, user_id, format, status, filters, scope_hash, row_count, finished_at) " +
