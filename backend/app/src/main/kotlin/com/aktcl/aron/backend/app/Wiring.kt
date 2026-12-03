@@ -75,7 +75,10 @@ import com.aktcl.aron.backend.masterdata.BackfillMatchOut
 import com.aktcl.aron.backend.masterdata.BackfillMatcher
 import com.aktcl.aron.backend.masterdata.backfillMatchRoutes
 import com.aktcl.aron.backend.masterdata.DuesAdjustmentDeps
+import com.aktcl.aron.backend.masterdata.KpiDefCommitSubject
+import com.aktcl.aron.backend.masterdata.KpiRegistryDeps
 import com.aktcl.aron.backend.masterdata.RouteTargetCommitSubject
+import com.aktcl.aron.backend.masterdata.kpiRegistryRoutes
 import com.aktcl.aron.backend.masterdata.RouteTargetDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalEngine
@@ -399,10 +402,11 @@ class Wiring(
                 entryUnlockRoutes(EntryUnlockDeps(db, reach, config, guard, clock))
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
                 // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
-                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock)), reach, clock)
+                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock)).register(KpiDefCommitSubject(clock)), reach, clock)
                 approvalRoutes(ApprovalDeps(approvals, guard))
                 routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals))
                 routeKpiTargetRoutes(RouteTargetDeps(db, guard, clock))
+                kpiRegistryRoutes(KpiRegistryDeps(db, guard, clock, approvals))   // lane kpi-registry (D-KPI-REG-01): the KPI registry admin, versioned and approved through the engine
                 backfillMatchRoutes(BackfillMatchDeps(db, reach, guard, sync.ingest?.let { svc ->
                     BackfillMatcher { qid, resolver, why ->
                         val m = svc.matchBackfill(qid, resolver, why)

@@ -97,6 +97,8 @@ object AdminModules {
         p("/v1/admin/targets/**") to "targets",
         p("/v1/admin/route-targets/**") to "targets",
         p("/v1/admin/route-kpi-targets/**") to "targets",
+        p("/v1/admin/kpi-defs/**") to "targets", // lane kpi-registry (contract 1.54.0, D-KPI-REG-01): the versioned KPI definitions, in the module of the KPI targets
+        p("/v1/admin/kpi-measures") to "targets", // lane kpi-registry (contract 1.54.0): the fixed catalogue of source measures the definition form offers
         p("/v1/admin/target-revisions/**") to "targets",
         p("/v1/admin/supervisor-targets/**") to "targets",
         p("/v1/admin/sales-plans/**") to "targets",
