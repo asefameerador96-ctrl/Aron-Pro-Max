@@ -75,9 +75,10 @@ export const emptyCampaignForm = (): CampaignForm => ({
 
 /** Integer milli-taka as taka text (1250000 mtk -> "1250"; a part-taka keeps its digits), from integers only. */
 export function mtkToTakaText(mtk: number): string {
-  const whole = Math.trunc(mtk / 1000);
-  const frac = mtk % 1000;
-  return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(3, "0").replace(/0+$/, "")}`;
+  const big = BigInt(mtk);
+  const whole = big / 1000n;
+  const frac = big % 1000n;
+  return frac === 0n ? String(whole) : `${whole}.${String(frac).padStart(3, "0").replace(/0+$/, "")}`;
 }
 
 export function formFromCampaign(c: Campaign): CampaignForm {
