@@ -51,6 +51,9 @@ AsthaTargetRow:
     memo_achieved:
       type: integer
       minimum: 0
+      description: 'On the All Brand row (`brand_id` null): the outlet''s memos of the month (active, latest version,
+        any seller) that hold at least one cigarette SALE line, each memo once (the vendor''s Till Date Memo: a
+        bidi, lighter or match-only memo does not count). Description only, no contract version change.'
     value_target_mtk:
       type: string
       pattern: ^(0|[1-9][0-9]{0,17})$

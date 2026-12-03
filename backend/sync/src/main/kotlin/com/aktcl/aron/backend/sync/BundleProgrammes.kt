@@ -283,7 +283,7 @@ object BundleProgrammes {
      * Astha target rows of the quarter's months for the caller's routes, with server-side achievement up to `as_of` = [now]: value = sum of the
      * SALE lines' gross milli-taka per brand (memo-level deductions are not split by brand; the memo offer line is zero), qty in base units (STD basis) in total and per `pack_factor` (the SKU's base units per pack: `by_pack`, whose std_achieved sum to the row total),
      * memos `active` and not voided only (a superseded memo is replaced by its editing memo). The brand-NULL row is the memo target: achievement is the
-     * count of active sale memos of the outlet in the month.
+     * count of the outlet's active sale memos in the month that hold at least one cigarette SALE line (the vendor's Till Date Memo; a bidi, lighter or match-only memo does not count).
      */
     fun asthaTargets(h: Handle, routeIds: List<Long>, outlets: List<Long>, q: AsthaQuarter, asOf: Instant, limit: Int = 20000, offset: Int = 0): List<JsonObject> =
         asthaTargets(h, routeIds, outlets, q.months.first(), q.months.last().plusMonths(1), asOf, limit, offset, dropEmpty = false)
@@ -313,7 +313,9 @@ object BundleProgrammes {
             ), memos AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, count(*)::int AS n
               FROM app.memo m WHERE m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale' AND m.business_date >= :first AND m.business_date < :after
-                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL) GROUP BY 1, 2
+                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
+                AND EXISTS (SELECT 1 FROM app.memo_line cl JOIN app.sku cs ON cs.id = cl.sku_id WHERE cl.memo_client_uuid = m.client_uuid AND cl.business_date = m.business_date AND cl.voided_at IS NULL AND cl.line_kind = 'sale' AND cs.category_code = 'cigarette')
+              GROUP BY 1, 2
             )
             SELECT t.route_id, t.outlet_id, t.brand_id, pb.name AS brand_name, pb.name_bn AS brand_name_bn, pb.status AS brand_status, t.month, t.std_target::text AS std_target, t.memo_target, t.value_target_mtk,
                    COALESCE(s.std, 0)::text AS std_achieved, COALESCE(s.value_mtk, 0) AS value_achieved, COALESCE(s.packs, '[]') AS packs, COALESCE(mm.n, 0) AS memo_achieved

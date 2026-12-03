@@ -18,7 +18,7 @@ data class LocalMemo(
  * [ackedBeforeRequest] is the set of memo uuids the phone had an acknowledgement for when it SENT the request for the held bundle (recorded under the sync lock: no upload in flight). A local
  * memo is added when it is not in that set; a memo in the set that this phone has since superseded or voided (the edit not in the set) is taken back out; an `uncertain` memo (sent, answer lost)
  * is neither added nor subtracted. Without the recorded set (a promoted prefetch, a bundle stored before it was recorded) only the memos that never left the phone are added (they are certainly not in the server figure); acknowledged ones are not (they may be) and the page says so. A memo is added only to rows of its own
- * route and only for outlets that are enrolled (have Astha rows); a zero-sale memo adds no memo count. Recomputed from scratch on every read, never accumulated.
+ * route and only for outlets that are enrolled (have Astha rows); a zero-sale memo and a memo with no cigarette sale line add no memo count. Recomputed from scratch on every read, never accumulated.
  */
 object AsthaLocal {
     /** Memos SENT but unanswered when the held snapshot was requested (state `uncertain`): the server figure may already hold them, so they are never added; the page says so. */
@@ -34,7 +34,7 @@ object AsthaLocal {
     fun delta(memos: List<LocalMemo>, ackedBeforeRequest: Set<String>?, month: String?): Pair<List<LocalMemo>, List<LocalMemo>>? =
         FigureRuleB.delta(memos, ackedBeforeRequest, month, null)?.let { it.add to it.subtract }
 
-    /** [data] with the memos' sale lines added to the matching brand rows (route row and the outlet's row), the memo counts to the All Brand rows, and by_pack kept per pack size. */
+    /** [data] with the memos' sale lines added to the matching brand rows (route row and the outlet's row), the memo counts (only for a memo with a cigarette sale line, the vendor's Till Date Memo) to the All Brand rows, and by_pack kept per pack size. */
     fun apply(data: AsthaData, memos: List<LocalMemo>, ackedBeforeRequest: Set<String>?, month: String?): AsthaData {
         val (add, out) = delta(memos, ackedBeforeRequest, month) ?: return data
         val enrolled = data.outletIds.toSet()
@@ -43,10 +43,12 @@ object AsthaLocal {
         fun bump(m: LocalMemo, sign: Int) {
             val month = m.businessDate.take(7)
             val sales = m.lines.filter { it.lineKind == "sale" }
+            // vendor rule (D-SR-DAYFLOW-12): a memo counts toward Astha "Till Date Memo" only when it holds at least one cigarette SALE line; a bidi, lighter or match-only memo does not
+            val hasCigaretteSale = sales.any { data.skuUnits[it.skuId]?.category == "cigarette" }
             val perBrand = sales.groupBy { data.skuBrand[it.skuId] }
             rows = rows.map { r ->
                 if (r.month != month || m.outletId !in enrolled || (r.outletId != null && r.outletId != m.outletId) || (m.routeId != null && r.routeId != m.routeId)) return@map r
-                if (r.brandId == null) return@map if (m.memoKind == "sale") r.copy(memoAchieved = (r.memoAchieved + sign).coerceAtLeast(0)) else r
+                if (r.brandId == null) return@map if (m.memoKind == "sale" && hasCigaretteSale) r.copy(memoAchieved = (r.memoAchieved + sign).coerceAtLeast(0)) else r
                 val ls = perBrand[r.brandId].orEmpty()
                 if (ls.isEmpty()) return@map r
                 val std = ls.sumOf { it.qtyBase * 1000L }; val mtk = ls.sumOf { it.grossMtk }

@@ -17553,7 +17553,7 @@ components:
         std_target: { $ref: '#/components/schemas/Decimal3' }
         std_achieved: { $ref: '#/components/schemas/Decimal3' }
         memo_target: { type: integer, minimum: 0 }
-        memo_achieved: { type: integer, minimum: 0 }
+        memo_achieved: { type: integer, minimum: 0, description: "On the All Brand row (`brand_id` null): the outlet's memos of the month (active, latest version, any seller) that hold at least one cigarette SALE line, each memo once (the vendor's Till Date Memo: a bidi, lighter or match-only memo does not count). Description only, no contract version change." }
         value_target_mtk: { type: string, pattern: '^(0|[1-9][0-9]{0,17})$', description: 'Value target in integer milli-taka (a string; parse as a 64-bit integer), never negative, "0" until uploaded (owner Q5). Percent on the phone is achieved / target with 2 decimals rounded half-up and 0.00% when the target is 0.' }
         value_achieved_mtk: { type: string, pattern: '^(0|[1-9][0-9]{0,17})$', description: 'Integer milli-taka sold by the outlet for the brand in the month up to `as_of`: the gross of SALE lines of memos that are active (voided and superseded memos, voided lines and free or reward lines are out). The memo offer line is zero (docs/27). The server figure follows the snapshot rule of `ProgrammesSection` (ACHIEVEMENT RULE): it includes every memo of the user whose sync acknowledgement was sent before the bundle request was received; the phone adds the rest by that rule.' }
         as_of: { $ref: '#/components/schemas/Timestamp', description: 'Absent in the bundle (see `ProgrammesSection.astha_as_of`). Display only ("data as of"), never a rule. In `listAsthaTargets` the instant of the read.' }
