@@ -41,6 +41,7 @@ const pairs = {
   "appr.role.SUPERADMIN": ["Super Admin", "সুপার অ্যাডমিন"],
   "appr.role.other": ["Other role", "অন্য ভূমিকা"],
   "appr.subject.route_target_commit": ["Route x SKU target batch", "রুট x এসকেইউ টার্গেট ব্যাচ"],
+  "appr.subject.campaign_publish": ["Campaign publication", "ক্যাম্পেইন প্রকাশ"],
   "appr.subject.other": ["Change", "পরিবর্তন"],
   "appr.detail.title": ["Approval request {id}", "অনুমোদনের অনুরোধ {id}"],
   "appr.detail.summary": ["What changes", "কী বদলাবে"],

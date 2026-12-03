@@ -14,6 +14,7 @@ export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-sales-plan", labelKey: "menu.admin.sales_plan", href: "/admin/sales-plan", roles: ["TSO"], group: "admin" }, // the TSO sets the Sales Plan of own zones (the portal roles reach it through master data)
   { id: "admin-mdm", labelKey: "menu.admin.mdm", href: "/admin/mdm", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-discounts", labelKey: "menu.admin.discounts", href: "/admin/discounts", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // portal-discount-web: listed for SUPERADMIN and an ADMIN with a `discounts` grant (module filter in menuFor)
+  { id: "admin-campaigns", labelKey: "menu.admin.campaigns", href: "/admin/campaigns", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // promo-portal: SUPERADMIN and an ADMIN with a `discounts` grant (module filter in menuFor)
   { id: "admin-loyalty", labelKey: "menu.admin.loyalty", href: "/admin/loyalty", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // portal-loyalty-web: SUPERADMIN and an ADMIN with a `loyalty` grant (module filter in menuFor)
   { id: "admin-approvals", labelKey: "menu.admin.approvals", href: "/admin/approvals", roles: APPROVAL_PAGE_ROLES, group: "admin" }, // approval-core: approver levels, NATIONAL (read) and the portal admins; an ADMIN needs the `approvals` grant (module filter in menuFor)
   { id: "admin-audit", labelKey: "menu.admin.audit", href: "/admin/audit", roles: AUDIT_READ_ROLES, group: "admin" },

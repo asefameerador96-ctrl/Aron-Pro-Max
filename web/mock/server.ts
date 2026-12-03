@@ -14,6 +14,7 @@ import { freshMdmStore, type MdmStore } from "./mdm";
 import { freshDashStore, handleDash, type DashStore } from "./dash";
 import { freshTicketStore, handleTickets, type TicketStore } from "./tickets"; // tso-manual W1
 import { freshOfferStore, handleOffers, type OfferStore } from "./offers"; // portal-discount-web
+import { freshCampaignStore, handleCampaigns, type CampaignStore } from "./campaigns"; // promo-portal
 import { freshLoyaltyStore, handleLoyalty, type LoyaltyStore } from "./loyalty"; // portal-loyalty-web
 import { freshTsoManStore, handleTsoManual, type TsoManStore } from "./tso-manual"; // tso-manual W1 (step 2)
 import type { AuditEntry, Cluster, LoginResponse, Me, Problem, ProblemCode, Role, ScopeSummary, TokenPair, UserSummary } from "../src/contract/types";
@@ -107,6 +108,8 @@ export interface State {
   tickets: TicketStore;
   /** portal-discount-web: discount programmes (mock/offers.ts, contract 1.12.0). */
   offers: OfferStore;
+  /** promo-portal: campaigns (mock/campaigns.ts, contract 1.53.0). */
+  campaigns: CampaignStore;
   /** portal-loyalty-web: loyalty programmes, gifts, enrolments (mock/loyalty.ts, contract 1.12.2 + the brief's 1.13.0 sketch). */
   loyalty: LoyaltyStore;
   /** tso-manual W1 (step 2): day reopen and the notifications inbox (mock/tso-manual.ts). */
@@ -131,7 +134,7 @@ export function createMock(opts: MockOptions = {}): { server: Server; state: Sta
 
 function freshState(accessTtlS = Number(process.env.MOCK_ACCESS_TTL_S ?? 900)): State {
   const tables = seedTables();
-  return { failPrefix: null, reauthFails: new Map(), piiWindowS: 900, stubs: [], calls: [], users: users(), tables, blobs: new Map(), custom: { tables, ...seedCustom() }, mdm: freshMdmStore(), codeLists: seedCodeLists(), bulkBatches: new Map(), clusters: tables.clusters as unknown as Cluster[], audit: [], access: new Map(), refresh: new Map(), mfaTokens: new Map(), mfaEnrolled: new Set(["mgrant1", "mdisc1", "mloy1", "admin1", "madmin1", "msuper1", "msupport1", "support1", "pwmfa1"]), pwcTokens: new Map(), refreshCount: 0, nextId: 100, accessTtlS, dash: freshDashStore(), cfg: freshConfigStore(), tickets: freshTicketStore(), offers: freshOfferStore(), loyalty: freshLoyaltyStore(), tsoman: freshTsoManStore() }; // tso-manual W1: tsoman
+  return { failPrefix: null, reauthFails: new Map(), piiWindowS: 900, stubs: [], calls: [], users: users(), tables, blobs: new Map(), custom: { tables, ...seedCustom() }, mdm: freshMdmStore(), codeLists: seedCodeLists(), bulkBatches: new Map(), clusters: tables.clusters as unknown as Cluster[], audit: [], access: new Map(), refresh: new Map(), mfaTokens: new Map(), mfaEnrolled: new Set(["mgrant1", "mdisc1", "mloy1", "admin1", "madmin1", "msuper1", "msupport1", "support1", "pwmfa1"]), pwcTokens: new Map(), refreshCount: 0, nextId: 100, accessTtlS, dash: freshDashStore(), cfg: freshConfigStore(), tickets: freshTicketStore(), offers: freshOfferStore(), campaigns: freshCampaignStore(),loyalty: freshLoyaltyStore(), tsoman: freshTsoManStore() }; // tso-manual W1: tsoman
 }
 
 function problem(status: number, code: ProblemCode, extra: Partial<Problem> = {}): Problem {
@@ -408,6 +411,7 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
   }
 
   // portal-discount-web: the discount programmes (contract 1.12.0); after the stubs, so a test can still answer any offer path itself
+  if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleCampaigns(state.campaigns, { send, problem, readJson, audit: () => undefined }, { role: user.summary.role, username: user.summary.username }, method, url, req, res)) return; // promo-portal
   if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleOffers(state.offers, { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) }, { role: user.summary.role, username: user.summary.username }, method, url, req, res)) return;
   if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleLoyalty(state.loyalty, { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) }, { role: user.summary.role, username: user.summary.username }, method, url, req, res)) return;
   // tso-manual W1: the support desk (contract 1.10.0); after the stubs, so a test can still answer any ticket path itself
