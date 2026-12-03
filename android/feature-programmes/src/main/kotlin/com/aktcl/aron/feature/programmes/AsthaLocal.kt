@@ -1,7 +1,11 @@
 package com.aktcl.aron.feature.programmes
 
 /** One memo line of this phone: only `sale` lines count toward an Astha achievement (free and reward lines are out), in base units and integer milli-taka. */
-data class LocalMemoLine(val skuId: Long, val lineKind: String, val qtyBase: Long, val packFactor: Int, val grossMtk: Long)
+data class LocalMemoLine(
+    val skuId: Long, val lineKind: String, val qtyBase: Long, val packFactor: Int, val grossMtk: Long,
+    /** The offer discount priced ON this line (`memo_discount` kind offer with this line_no); a memo-level offer (no line) is in no line. Used only when the bundle's `cfg.kpi.value_net_of_discount` is on (D-MONEY-05). */
+    val offerMtk: Long = 0L,
+)
 
 /** A memo this phone holds with its outbox state ([state] pending, in_flight, quarantined, acked, rejected; [ackedAt] the trusted-clock time of the ack). */
 data class LocalMemo(
@@ -35,7 +39,11 @@ object AsthaLocal {
         FigureRuleB.delta(memos, ackedBeforeRequest, month, null)?.let { it.add to it.subtract }
 
     /** [data] with the memos' sale lines added to the matching brand rows (route row and the outlet's row), the memo counts to the All Brand rows, and by_pack kept per pack size. */
-    fun apply(data: AsthaData, memos: List<LocalMemo>, ackedBeforeRequest: Set<String>?, month: String?): AsthaData {
+    /**
+     * [valueNet] mirrors the server: true only when the bundle's `cfg.kpi.value_net_of_discount` is on (D-MONEY-05), the value of a line is its gross less the offer discount priced on that line (a memo-level
+     * offer is left out, as on the server); false (the default and every build before) it is the gross, byte for byte as before.
+     */
+    fun apply(data: AsthaData, memos: List<LocalMemo>, ackedBeforeRequest: Set<String>?, month: String?, valueNet: Boolean = false): AsthaData {
         val (add, out) = delta(memos, ackedBeforeRequest, month) ?: return data
         val enrolled = data.outletIds.toSet()
         if (add.isEmpty() && out.isEmpty()) return data
@@ -49,7 +57,7 @@ object AsthaLocal {
                 if (r.brandId == null) return@map if (m.memoKind == "sale") r.copy(memoAchieved = (r.memoAchieved + sign).coerceAtLeast(0)) else r
                 val ls = perBrand[r.brandId].orEmpty()
                 if (ls.isEmpty()) return@map r
-                val std = ls.sumOf { it.qtyBase * 1000L }; val mtk = ls.sumOf { it.grossMtk }
+                val std = ls.sumOf { it.qtyBase * 1000L }; val mtk = ls.sumOf { if (valueNet) it.grossMtk - it.offerMtk else it.grossMtk }
                 var packs = r.byPack
                 ls.groupBy { data.skuPack[it.skuId] ?: it.packFactor }.forEach { (f, l) ->
                     val d = l.sumOf { it.qtyBase * 1000L }

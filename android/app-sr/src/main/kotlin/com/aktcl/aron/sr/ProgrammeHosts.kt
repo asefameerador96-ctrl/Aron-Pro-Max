@@ -73,6 +73,11 @@ internal suspend fun astahStartMonth(day: SrDay): Int? = withContext(Dispatchers
     day.reference.config("cfg.astha.quarter_start_month", com.aktcl.aron.core.sync.SyncEngine.iso(System.currentTimeMillis()))?.trim('"')?.toIntOrNull()?.takeIf { it in 1..12 }
 }
 
+/** `cfg.kpi.value_net_of_discount` of the bundle's config (D-MONEY-05): true only when the bundle says it is on; absent or anything else is off (gross, as before). */
+internal suspend fun asthaValueNet(day: SrDay): Boolean = withContext(Dispatchers.IO) {
+    day.reference.config("cfg.kpi.value_net_of_discount", com.aktcl.aron.core.sync.SyncEngine.iso(System.currentTimeMillis()))?.trim() == "true"
+}
+
 internal suspend fun readAsthaPage(day: SrDay, locale: UiLocale): AsthaLoad = withContext(Dispatchers.IO) {
     val date = day.reference.businessDate()
     // The figures, this phone's memos and the cut-off must come from ONE snapshot of the bundle: the request instant is read before and after, and a bundle applied in between
@@ -92,7 +97,7 @@ internal suspend fun readAsthaPage(day: SrDay, locale: UiLocale): AsthaLoad = wi
         awaiting = AsthaLocal.awaiting(memos, acked)
         unknownOrder = AsthaLocal.unknownOrder(memos, acked != null, date?.take(7))
         held = AsthaLocal.heldForReview(memos)
-        data = server?.let { d -> if (date == null) d else AsthaLocal.apply(d, memos, acked, date.take(7)) }
+        data = server?.let { d -> if (date == null) d else AsthaLocal.apply(d, memos, acked, date.take(7), asthaValueNet(day)) }
         if (day.programmes.bundleRequestedAt() == before || ++attempts >= 3) break
     }
     val outlets = readShopOutlets(day)

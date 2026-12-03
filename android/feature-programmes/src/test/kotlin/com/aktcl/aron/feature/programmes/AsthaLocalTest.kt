@@ -30,6 +30,20 @@ class AsthaLocalTest {
         assertEquals(listOf(AsthaPack(20, 140_000)), brandRoute(x).byPack)
     }
 
+    // D-MONEY-05 (rows 45 and 58): gross 100 with an offer of 10 on the line counts 90 only when the bundle's switch is on; off, byte for byte the gross; a memo-level offer is in no line.
+    private fun offered(offer: Long) = LocalMemo("m1", 501, "2026-11-18", null, "pending", null, listOf(LocalMemoLine(900, "sale", 40, 20, 100, offer)), 7, "sale")
+
+    @Test fun switchOffTheValueIsTheGrossWhateverTheOfferOnTheLine() {
+        val off = AsthaLocal.apply(d, listOf(offered(10)), emptySet(), "2026-11", valueNet = false)
+        assertEquals(1_000_000L + 100, brandRoute(off).valueAchievedMtk)
+        assertEquals("off: the offer on the line changes nothing", apply(listOf(offered(0))).rows, off.rows)
+    }
+
+    @Test fun switchOnTheValueIsGrossLessTheOfferOnTheLine() {
+        assertEquals(1_000_000L + 90, brandRoute(AsthaLocal.apply(d, listOf(offered(10)), emptySet(), "2026-11", valueNet = true)).valueAchievedMtk)
+        assertEquals("a memo-level offer is on no line: unchanged", 1_000_000L + 100, brandRoute(AsthaLocal.apply(d, listOf(offered(0)), emptySet(), "2026-11", valueNet = true)).valueAchievedMtk)
+    }
+
     @Test fun aMemoAcknowledgedBeforeTheRequestIsInsideTheServerFigureAndNotCountedTwice() {
         assertEquals(d.rows, apply(listOf(memo("m1", "acked")), setOf("m1")).rows)
     }
