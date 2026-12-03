@@ -7184,7 +7184,7 @@ export interface components {
         /** @description Volume of a category row (match and lighter). */
         KpiCategory: {
             /**
-             * @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter). The SR bundle sends it only to builds at or above cfg.release.kpi_bidi_version_code (0 = none yet); the web KPI page always gets it.
+             * @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter). The SR bundle sends it only to builds at or above the server setting named in D-VENDOR-KPI-FOLLOW-19 (none yet by default); the web KPI page always gets it.
              * @enum {string}
              */
             category_code: "bidi" | "match" | "lighter";
