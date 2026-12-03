@@ -35,6 +35,20 @@ class PerfAssessmentTest {
         assertTrue(PerfAssessment.brands(null).isEmpty() && PerfAssessment.brands("junk").isEmpty() && PerfAssessment.brands("{}").isEmpty())
     }
 
+    @Test fun theConfiguredBrandListKeepsOnlyThoseBrandsInListOrderAndSkipsUnknownIds() {
+        assertEquals(listOf("Avon", "Maxim"), PerfAssessment.brands(products, listOf(5L, 4L)).map { it.name }) // list order, not bundle order
+        assertEquals(listOf("Avon"), PerfAssessment.brands(products, listOf(5L)).map { it.name })
+        assertEquals(listOf("Maxim"), PerfAssessment.brands(products, listOf(777L, 4L, 9L, 4L)).map { it.name }) // unknown id, a non-brand node and a repeat
+        assertTrue(PerfAssessment.brands(products, listOf(777L)).isEmpty())
+        assertEquals(listOf("Maxim", "Avon"), PerfAssessment.brands(products, emptyList()).map { it.name }) // empty = every brand
+    }
+
+    @Test fun theConfigValueIsReadAsAJsonListOfIds() {
+        assertEquals(listOf(5L, 4L), PerfAssessment.allowedIds("[5, 4]"))
+        assertEquals(listOf(5L, 4L), PerfAssessment.allowedIds("[\"5\",4]"))
+        assertTrue(PerfAssessment.allowedIds(null).isEmpty() && PerfAssessment.allowedIds("junk").isEmpty() && PerfAssessment.allowedIds("[]").isEmpty() && PerfAssessment.allowedIds("5").isEmpty())
+    }
+
     @Test fun oosOnlyForDistributedBrandsAndUntickingDistributionClearsIt() {
         var s = PerfState()
         assertEquals(s, s.toggleOos(4)) // not distributed: nothing changes

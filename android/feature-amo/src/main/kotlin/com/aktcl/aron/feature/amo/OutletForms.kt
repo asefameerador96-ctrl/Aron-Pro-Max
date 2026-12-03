@@ -110,7 +110,7 @@ fun shopReadOnlyItems(name: String?, owner: String?, mobile: String?): List<AmoF
 
 /**
  * New shop (54, 55): route, then cluster; the form (name, owner, mobile, Sub-Channel, Geo Classification, GEO and photo) opens once a cluster is
- * chosen. The AMO's own request goes to the web approver, so the two classification drop-downs are optional here.
+ * chosen. Every field is required, the two classification drop-downs included (D-OWNER-FOLLOW-APSIS-01, item 14): the host stops a save without them ([AmoNewShopRules]).
  */
 @Composable
 fun newShopItems(route: Pick, cluster: Pick, text: ShopText, sub: Pick, geoClass: String?, onGeoClass: (String) -> Unit, capture: GeoPhotoState, onShutter: () -> Unit, errors: Set<AmoFormError>): List<AmoFormItem> =

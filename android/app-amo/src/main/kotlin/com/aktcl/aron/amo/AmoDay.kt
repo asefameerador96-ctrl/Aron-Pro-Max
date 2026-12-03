@@ -525,6 +525,22 @@ class AmoDay(
     fun manualOverrideMax(): Int = overrideMax
     @Volatile private var overrideMax: Int = com.aktcl.aron.feature.amo.ManualOverrideCap.DEFAULT_MAX
 
+    /** The Astha months read online, kept in this user's own private files (read-only Astha, item 38). */
+    val asthaMonths by lazy { com.aktcl.aron.feature.programmes.AsthaMonthCache(java.io.File(context.filesDir, "astha-months-amo-$userId")) }
+
+    /**
+     * Reads one quarter of Astha rows online for the AMO's reach and keeps its months. The request names the quarter only; the routes are the server's choice from the token
+     * ([routeIds] are the routes of this phone's own bundle and only say which empty months to write). Null when all came, else why not.
+     */
+    suspend fun readAsthaQuarter(quarter: String, routeIds: Collection<Long>, months: List<String>): com.aktcl.aron.feature.programmes.QuarterFetch? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aktcl.aron.feature.programmes.AsthaZoneFetcher(asthaMonths) { q, cursor -> api.asthaTargetsPage(q, cursor) }.fetch(quarter, routeIds, months)
+        }
+
+    /** `cfg.rubric.distribution_brands`: the Perf Assessment brand ids in order; empty (or unreadable) means every brand (D-OWNER-FOLLOW-APSIS-01). */
+    suspend fun distributionBrandIds(): List<Long> =
+        com.aktcl.aron.feature.amo.PerfAssessment.allowedIds(runCatching { reference.config("cfg.rubric.distribution_brands", iso(clock.nowMs())) }.getOrNull())
+
     /** Today's visits, for the Manual Override daily limit. */
     suspend fun visitsToday() = db.captureDao().visitsOn(businessDate())
 

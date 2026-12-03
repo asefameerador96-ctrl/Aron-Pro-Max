@@ -35,7 +35,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const query = buildReportQuery(report, sp, session.scope, "json", today);
   const token = session.at;
 
-  const [me, result, cats, skus, job, geo] = await Promise.all([
+  // The AMO picker lists the AMOs that have calls in the chosen period and geography: the options come from the report itself (summary by month, no AMO filter),
+  // so they are exactly the AMOs inside the caller's reach, decided on the server.
+  const amoQuery = report.filters.includes("user_id") ? { ...query, user_id: undefined, report_type: "summary" as const, report_by: "month" as const, output: { format: "json" as const, page: 1, page_size: 500 as const } } : null;
+  const [me, result, cats, skus, job, geo, amoRows] = await Promise.all([
     getMe(token),
     runReportJson(token, report.key, query),
     report.filters.includes("category")
@@ -44,7 +47,15 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     report.filters.includes("products") ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
     typeof sp.job === "string" && /^[0-9a-f-]{36}$/.test(sp.job) ? getExportJob(token, sp.job) : Promise.resolve(null),
     report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
+    amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
   ]);
+  const amoOptions: GeoOption[] = [];
+  if (amoRows?.ok) {
+    for (const r of amoRows.data.rows) {
+      const id = Number(r.user_id);
+      if (Number.isInteger(id) && id > 0 && !amoOptions.some((o) => o.id === id)) amoOptions.push({ id, label: String(r.amo ?? id) });
+    }
+  }
   const categories: GeoOption[] = cats?.ok ? cats.data.items.map((c) => ({ id: c.id, label: locale === "bn" ? (c.name_bn ?? c.name) : c.name })) : [];
   const skuOptions: GeoOption[] = skus?.ok ? skus.data.items.map((s) => ({ id: s.id, label: `${s.short_name} (${s.code})` })) : [];
   const pii = me.ok ? Boolean(me.data.pii) : false;
@@ -76,7 +87,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </nav>
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
-      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} today={today} />
+      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} today={today} />
       {job?.ok ? (
         <p role="status" className="rounded bg-sky-50 p-3 text-sm text-sky-900" data-testid="export-job">
           {job.data.status === "done" && job.data.download_url ? (

@@ -42,6 +42,20 @@ class AmoApi(private val client: AronApiClient, context: Context, userId: Long) 
      */
     suspend fun callTargets(month: String): AmoFetch = get("/v1/supervisor/call-targets", null, mapOf("month" to month))
 
+    /**
+     * `GET /v1/programmes/astha/targets?quarter=` (D-OWNER-FOLLOW-APSIS-01, item 38): one page of the quarter's Astha target rows of the AMO's whole reach. NO route or zone id is sent:
+     * the server derives the routes from the token. Not kept as a file here (the months live in the Astha month cache); a refusal is Failed, a missing connection is Offline.
+     */
+    suspend fun asthaTargetsPage(quarter: String, cursor: String?): com.aktcl.aron.feature.programmes.PageOutcome {
+        val query = linkedMapOf("quarter" to quarter, "limit" to "500").also { if (cursor != null) it["cursor"] = cursor }
+        val (fetch, status) = getRaw("/v1/programmes/astha/targets", null, query)
+        return when {
+            fetch is AmoFetch.Fresh -> com.aktcl.aron.feature.programmes.PageOutcome.Page(fetch.json)
+            fetch is AmoFetch.Gone || status != null -> com.aktcl.aron.feature.programmes.PageOutcome.Failed
+            else -> com.aktcl.aron.feature.programmes.PageOutcome.Offline
+        }
+    }
+
     suspend fun outletRequest(uuid: String): AmoFetch = get("/v1/outlet-requests/$uuid", "req_$uuid")
 
     /** `GET /v1/team/locations` (F-API-023): the last synced fix of each SR of the zone. */

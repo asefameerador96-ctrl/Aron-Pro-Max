@@ -76,4 +76,10 @@ data class ReportQuery(
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,
+    /** Contract 1.48.0 (amo-call): detail (one row per call, the default) or summary (AMO x day or month). */
+    val report_type: String = "detail",
+    /** Contract 1.48.0 (amo-call summary): the grouping of the summary, by date or by month. */
+    val report_by: String = "date",
+    /** Contract 1.48.0 (amo-call): one AMO; checked on the server against the caller's reach. */
+    val user_id: Long? = null,
 )

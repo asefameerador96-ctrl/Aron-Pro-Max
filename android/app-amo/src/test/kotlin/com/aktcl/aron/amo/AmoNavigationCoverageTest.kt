@@ -13,7 +13,7 @@ import java.io.File
 /**
  * Navigation coverage (no placeholders): every AMO Home tile and every hub entry reaches a real screen. The wiring is static (a
  * screens map in MainActivity and the hubs' own `when`s), so the test reads the sources: a tile or leaf without its real screen fails
- * here instead of showing a "coming soon" frame on a phone. Deferred programmes (Astha, docs/27) are the one named exception.
+ * here instead of showing a "coming soon" frame on a phone. Campaign Enrollment (docs/27, deferred) is the one named exception.
  */
 class AmoNavigationCoverageTest {
     private fun source(name: String): String {
@@ -31,14 +31,15 @@ class AmoNavigationCoverageTest {
 
     @Test fun everyHomeTileHasItsOwnNavigationEntryAndAScreen() {
         val tiles = AmoMenu.tiles(AmoReach(subordinateSrs = 3, pendingVerifications = 0))
-        assertEquals("nineteen tiles: the old app's order with the two deferred hooks (D-PAR-AMO-01)", 19, tiles.size)
+        assertEquals("nineteen tiles: the old app's order with the Campaign Enrollment hook (D-PAR-AMO-01)", 19, tiles.size)
         // AmoApp itself draws Home, Settings and the Sales Journey empty state (lane A3 fills the journey); every other tile is built in MainActivity
-        val inApp = setOf(AmoScreen.SETTINGS, AmoScreen.SALES_JOURNEY, AmoScreen.ASTHA, AmoScreen.CAMPAIGN_ENROLLMENT)
+        val inApp = setOf(AmoScreen.SETTINGS, AmoScreen.SALES_JOURNEY, AmoScreen.CAMPAIGN_ENROLLMENT)
         tiles.forEach { t ->
             val screen = AmoScreen.of(t)
             assertTrue("tile ${t.id} maps to a screen of its own", screen.tileId == t.id)
             assertTrue("tile ${t.id} (${screen.name}) has a real screen in MainActivity, not the placeholder", screen in built || screen in inApp)
         }
+        assertTrue("Astha is a real read-only screen built in MainActivity since item 38 (D-OWNER-FOLLOW-APSIS-01)", AmoScreen.ASTHA in built)
         assertTrue("Sales Journey shows an empty state until A3", File("../feature-amo/src/main/kotlin/com/aktcl/aron/feature/amo/AmoApp.kt").readText().contains("amo_journey_empty"))
         assertTrue("Exceptions has a Settings row and a host", AmoScreen.EXCEPTIONS in built)
     }

@@ -25,6 +25,7 @@ import com.aktcl.aron.core.ui.BannerKind
 import com.aktcl.aron.feature.amo.AmoBanner
 import com.aktcl.aron.feature.amo.AmoFormError
 import com.aktcl.aron.feature.amo.AmoFormItem
+import com.aktcl.aron.feature.amo.AmoNewShopRules
 import com.aktcl.aron.feature.amo.AmoOption
 import com.aktcl.aron.feature.amo.AmoOutletFormBody
 import com.aktcl.aron.feature.amo.AmoOutletLists
@@ -116,6 +117,7 @@ private fun NewShopForm(day: AmoDay, days: List<RouteDay>, onCleared: () -> Unit
     var subId by rememberSaveable { mutableStateOf<Long?>(null) }
     var geo by rememberSaveable { mutableStateOf<String?>(null) }
     var errors by remember { mutableStateOf<Set<RequestError>>(emptySet()) }
+    var requiredMissing by remember { mutableStateOf<Set<AmoFormError>>(emptySet()) }
     var failed by remember { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -128,20 +130,24 @@ private fun NewShopForm(day: AmoDay, days: List<RouteDay>, onCleared: () -> Unit
     val routeOutlets = routeId?.let { ControlCallOutlets.of(days, it) }.orEmpty()
     val clusters = AmoOutletLists.clusters(routeOutlets.ifEmpty { day.zoneOutlets })
     if (saved) { AmoSuccessDialog(stringResource(AmoR.string.amo_out_saved), stringResource(AmoR.string.amo_ok)) { saved = false; onCleared() }; return }
-    val formErrors = mapErrors(errors)
+    val formErrors = mapErrors(errors) + requiredMissing
     AmoOutletFormBody(
         items = failedNotice(failed) + otherErrors(errors) + newShopItems(
             route = Pick(AmoOutletLists.routes(days), routeId, { routeId = it; clusterId = null }),
             cluster = Pick(clusters, clusterId, { clusterId = it }, enabled = routeId != null),
             text = ShopText(name, owner, mobile, { name = it }, { owner = it }, { mobile = it }),
-            sub = Pick(subs.map { AmoOption(it.id, if (bangla) it.labelBn ?: it.labelEn else it.labelEn) }, subId, { subId = it }),
-            geoClass = geo, onGeoClass = { geo = it }, capture = cap, onShutter = { scope.launch { capture.shutter() } }, errors = formErrors,
+            sub = Pick(subs.map { AmoOption(it.id, if (bangla) it.labelBn ?: it.labelEn else it.labelEn) }, subId, { subId = it; requiredMissing = requiredMissing - AmoFormError.SUB_CHANNEL }),
+            geoClass = geo, onGeoClass = { geo = it; requiredMissing = requiredMissing - AmoFormError.GEO_CLASS }, capture = cap, onShutter = { scope.launch { capture.shutter() } }, errors = formErrors,
         ),
         onSave = {
             if (!busy && !writeGuard.refused()) {
                 busy = true
                 scope.launch {
                     if (cap.fix?.isMock == true) { errors = setOf(RequestError.MOCK_FIX); busy = false; return@launch } // anti-spoofing: a fake fix is never queued
+                    // D-OWNER-FOLLOW-APSIS-01 (item 14): the vendor's New Shop needs every field, Sub-Channel and Geo Classification included. Shown here, never queued.
+                    val missing = AmoNewShopRules.missing(subId, geo)
+                    if (missing.isNotEmpty()) { requiredMissing = missing; busy = false; return@launch }
+                    requiredMissing = emptySet()
                     val f = OutletRequestForm(
                         kind = OutletRequestKind.NEW, name = name, ownerName = owner, mobile = mobile, clusterId = clusterId,
                         subChannelId = subId, geoClass = geo, fix = cap.fix, photoUuids = listOfNotNull(cap.photo?.photoUuid),

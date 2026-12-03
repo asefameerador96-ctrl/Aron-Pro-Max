@@ -1116,7 +1116,8 @@ export interface paths {
          * Everything sold to an outlet on a date by any SR (the AMO's previous sale data; contract 1.11.0).
          * @description Reach-checked: the outlet's route (else its zone) must be in the caller's reach, otherwise 403 `ERR_FORBIDDEN`.
          *     Supervisor roles only (SR and the other roles 403). `business_date` defaults to today and must lie within the
-         *     last 90 days (else 400 `ERR_VALIDATION`). Lines are per SKU in the SKU's field unit (`report_unit`: pack for cigarettes
+         *     last 400 days, never the future (else 400 `ERR_VALIDATION`; 1.48.0 widened it from 90 days, the vendor shows an earlier sale for
+         *     any date; one outlet and one date per request). Lines are per SKU in the SKU's field unit (`report_unit`: pack for cigarettes
          *     and bidi, box (of 25) for lighters, dozen for matches; docs/34 s4.2) and in base units, from active sale memo lines only.
          */
         get: operations["getOutletSalesByDate"];
@@ -9675,7 +9676,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -9729,6 +9730,20 @@ export interface components {
              * @enum {string}
              */
             submit_status: "all" | "done" | "not_done";
+            /**
+             * @description Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.
+             * @default detail
+             * @enum {string}
+             */
+            report_type: "detail" | "summary";
+            /**
+             * @description Contract 1.48.0: grouping of the amo-call summary, by date or by month. Ignored by detail.
+             * @default date
+             * @enum {string}
+             */
+            report_by: "date" | "month";
+            /** @description Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is 403 ERR_FORBIDDEN (the same answer for an unknown id). */
+            user_id?: components["schemas"]["Id"];
             std_criteria?: components["schemas"]["Criteria"];
             memo_criteria?: components["schemas"]["Criteria"];
             outlet_code?: string | null;

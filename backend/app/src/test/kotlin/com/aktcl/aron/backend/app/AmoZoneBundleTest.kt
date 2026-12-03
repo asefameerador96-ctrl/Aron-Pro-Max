@@ -250,4 +250,25 @@ class AmoZoneBundleTest {
             assertEquals(HttpStatusCode.Gone, r.status, "an SR must not get the AMO's cached page")
         }
     }
+
+    /** D-AMO-SUBCH-01 (lane amo-app, item 14): the AMO's new-shop form needs the sub-channel ids; the code list carries them, and only for sub_channel. */
+    @Test
+    @Order(6)
+    fun theSubChannelCodeListCarriesTheSubChannelIdsOfTheActiveRowsAndNoOtherListDoes() = testApplication {
+        application { aronApi(wiring) }
+        val token = client.login("amo1001", "app_amo", amoPhone)
+        val lists = client.amoBundle(token)["code_lists"]!!.jsonArray.map { it.jsonObject }
+        val subs = lists.single { it["list_key"]!!.jsonPrimitive.content == "sub_channel" }["items"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(subs.isNotEmpty(), "the AMO bundle always carries the sub-channel list")
+        val activeIds = ids("SELECT id FROM app.sub_channel WHERE status = 'active'").toSet()
+        val withId = subs.filter { "id" in it }
+        assertTrue(withId.isNotEmpty(), "at least one sub-channel the new-shop form can pick")
+        assertTrue(withId.all { it["id"]!!.jsonPrimitive.long in activeIds }, "an id is the id of an active app.sub_channel row")
+        val byCode = fresh.db.jdbi.withHandle<Map<String, Long>, Exception> { h ->
+            h.createQuery("SELECT i.code, sc.id FROM app.code_list_item i JOIN app.sub_channel sc ON sc.code = i.attrs ->> 'value' AND sc.status = 'active' WHERE i.list_key = 'sub_channel'")
+                .map { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap()
+        }
+        for (i in withId) assertEquals(byCode[i["code"]!!.jsonPrimitive.content], i["id"]!!.jsonPrimitive.long, "the item stands for the sub-channel with its value")
+        assertTrue(lists.filter { it["list_key"]!!.jsonPrimitive.content != "sub_channel" }.all { l -> l["items"]!!.jsonArray.none { "id" in it.jsonObject } }, "no other list gets an id")
+    }
 }

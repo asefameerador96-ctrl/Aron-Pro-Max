@@ -317,7 +317,7 @@ fun AmoStockHost(day: AmoDay) {
     refused?.let { AmoRefusalDialog(day, it, onOk = { refused = null }) }
 }
 
-/** Previous sale data (screenshots 24, 26): the date steps from today back 90 days; the lines are read when the date changes. */
+/** Previous sale data (screenshots 24, 26): the date steps from today back 400 days; the lines are read when the date changes. */
 @Composable
 fun PreviousSalesHost(day: AmoDay, outletId: Long) {
     val today = remember { day.businessDate() }

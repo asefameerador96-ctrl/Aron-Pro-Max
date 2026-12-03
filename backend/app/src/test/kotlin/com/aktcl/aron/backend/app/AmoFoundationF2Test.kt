@@ -305,12 +305,14 @@ class AmoFoundationF2Test {
     }
 
     @Test
-    fun salesByDateWindowIsNinetyDaysBackToTodayAndNothingFuture() = world.withApi {
+    fun salesByDateWindowIs400DaysBackToTodayAndNothingFuture() = world.withApi {
         with(world) {
+            // D-OWNER-FOLLOW-APSIS-01 (item 30, contract 1.48.0): the vendor shows an earlier sale for any date; was 90 days
             suspend fun at(d: java.time.LocalDate) = getAs(amo, "/v1/outlets/$outletA/sales-by-date?business_date=$d").status
             assertEquals(HttpStatusCode.OK, at(today()))
-            assertEquals(HttpStatusCode.OK, at(today().minusDays(90)), "day 90 is inside")
-            assertEquals(HttpStatusCode.BadRequest, at(today().minusDays(91)), "day 91 is outside")
+            assertEquals(HttpStatusCode.OK, at(today().minusDays(91)), "the old 90-day edge is now inside")
+            assertEquals(HttpStatusCode.OK, at(today().minusDays(400)), "day 400 is inside")
+            assertEquals(HttpStatusCode.BadRequest, at(today().minusDays(401)), "day 401 is outside")
             assertEquals(HttpStatusCode.BadRequest, at(today().plusDays(1)), "the future has no sales")
             assertEquals(HttpStatusCode.BadRequest, getAs(amo, "/v1/outlets/$outletA/sales-by-date?business_date=x").status)
             assertEquals(HttpStatusCode.BadRequest, getAs(amo, "/v1/outlets/zero/sales-by-date").status)
