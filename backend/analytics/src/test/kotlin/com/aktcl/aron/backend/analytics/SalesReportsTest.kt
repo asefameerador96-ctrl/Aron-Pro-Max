@@ -260,6 +260,36 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
         assertEquals(listOf("O1", "O2", "O3", "O4", "O6"), run(11, Role.TSO, "by-outlet-product", q()).result().rows().map { it.str("outlet_code")!! }.sorted())
         assertEquals(listOf("O5"), run(14, Role.TSO, "by-outlet-product", q()).result().rows().map { it.str("outlet_code")!! })
     }
+
+    // ---- dss-by-route (WEB-S-23, D-WEBPORTAL-15) ----
+
+    @Test
+    fun dssByRouteHasOneRowPerRouteAClassRowPerChannelAndATotalRow() = app {
+        val s1 = sku("SKU1"); val s2 = sku("SKU2")
+        val r = run(10, Role.ANALYST, "dss-by-route", q()).result()
+        val rows = r.rows()
+        assertEquals(listOf("section", "route_code", "route", "username", "target_outlets", "memos", "p${s1}_std", "p${s2}_std"), keys(r).filter { it != "sr_name" })
+        val routes = rows.filter { it.str("section") == "Route" }
+        assertEquals(listOf("R1", "R2", "R3", "R4"), routes.map { it.str("route_code")!! }.sorted())
+        assertEquals(40, routes.byRoute("R1").num("p${s1}_std").toLong()); assertEquals(10, routes.byRoute("R1").num("p${s2}_std").toLong())   // as std-memo-by-route: the Web Entry is inside
+        assertEquals(80, routes.byRoute("R4").num("p${s1}_std").toLong()); assertEquals(25, routes.byRoute("R4").num("p${s2}_std").toLong())
+        assertEquals("sr001", routes.byRoute("R1").str("username"))
+        // the Total row is last and sums the route rows; the class rows sit between
+        assertEquals(listOf("Route", "Outlet class", "Total"), rows.map { it.str("section")!! }.distinct())
+        val total = rows.last(); assertEquals("Total", total.str("section"))
+        assertEquals(40 + 0 + 30 + 80, total.num("p${s1}_std").toLong()); assertEquals(10 + 5 + 0 + 25, total.num("p${s2}_std").toLong())
+        assertEquals(routes.sumOf { it.num("memos").toLong() }, total.num("memos").toLong()); assertEquals(routes.sumOf { it.num("target_outlets").toLong() }, total.num("target_outlets").toLong())
+        // the class rows are app sales of the outlet's channel only: a Web Entry has no outlet, so they stay below the Total
+        val classes = rows.filter { it.str("section") == "Outlet class" }
+        assertTrue(classes.isNotEmpty() && classes.all { it.str("route")!!.startsWith("Total ") })
+        assertTrue(classes.sumOf { it.num("p${s1}_std").toLong() } <= 40 + 30, "class rows never carry the Web Entry quantity")
+        // Scope: zone 2's TSO sees its own route and total only; a BRAND user is refused like the other sales reports.
+        val z2 = run(14, Role.TSO, "dss-by-route", q()).result().rows()
+        assertEquals(listOf("R3"), z2.filter { it.str("section") == "Route" }.map { it.str("route_code")!! })
+        assertEquals(30, z2.last().num("p${s1}_std").toLong())
+        assertEquals(HttpStatusCode.Forbidden, run(10, Role.BRAND, "dss-by-route", q()).status)
+        assertEquals(HttpStatusCode.OK, run(10, Role.ANALYST, "dss-by-route", q(format = "xlsx")).status, "a small Excel export is answered at once")
+    }
 }
 
 /** An export above the synchronous limit runs as a job over the run's own (wide) columns and streams every row. */

@@ -10,14 +10,19 @@ object RetailerListReport : ReportHandler {
         listOf(
             col("code", "Code", "string"), col("name", "Name", "string"), col("owner_name", "Owner", "string", pii = true), col("phone", "Phone", "string", pii = true),
             col("sub_channel", "Sub-channel", "string"), col("status", "Status", "string"), col("zone_name", "Zone", "string"), col("route_code", "Route", "string"),
+            // Browse Retailer (WEB-S-04, D-WEBPORTAL-14): the vendor's further columns. NID, TIN and trade licence are held envelope-encrypted (nid_enc, V0049): a report cannot decrypt them, so they are not columns here (D-WEBPORTAL-14).
+            col("zone_code", "Zone code", "string"), col("route_name", "Route name", "string"), col("cluster_type", "Cluster type", "string"), col("cluster", "Cluster", "string"),
+            col("address", "Address", "string"), col("lat", "Latitude", "decimal"), col("lng", "Longitude", "decimal"),
         ),
         listOf("geo", "active_status"),
     )
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT o.code, o.name, o.owner_name, o.contact_number AS phone, sc.name AS sub_channel, o.status, z.name AS zone_name, r.code AS route_code
+        SELECT o.code, o.name, o.owner_name, o.contact_number AS phone, sc.name AS sub_channel, o.status, z.name AS zone_name, r.code AS route_code,
+               z.code AS zone_code, r.name AS route_name, cl.cluster_type, cl.name AS cluster, o.address, coalesce(o.lat, o.provisional_lat) AS lat, coalesce(o.lng, o.provisional_lng) AS lng
           FROM app.outlet o JOIN app.zone z ON z.id = o.zone_id LEFT JOIN app.route r ON r.id = o.route_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
+          LEFT JOIN app.cluster cl ON cl.id = o.cluster_id
          WHERE ${ctx.zoneClause("o.zone_id")} AND ${ctx.routeClause("coalesce(o.route_id, -1)")}
            AND (:astatus = 'all' OR (:astatus = 'active' AND o.status = 'active') OR (:astatus = 'inactive' AND o.status <> 'active'))
         """,

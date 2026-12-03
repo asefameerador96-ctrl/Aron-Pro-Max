@@ -24,6 +24,9 @@ class ReportBatchDTest : ReportFixture() {
         val pii = run(10, Role.ANALYST, "retailer-list", pii = true).result().rows().by("code", "O1")
         assertEquals("Owner O1", pii.str("owner_name")); assertEquals("01711111111", pii.str("phone"))
         // Scope: each TSO sees only the outlets of their own zone; a foreign zone selector is 403.
+        // Browse Retailer columns (D-WEBPORTAL-14): the earlier keys stay; zone code, route name, cluster, address and position are open, NID, TIN and trade licence are envelope-encrypted and not report columns.
+        val keys = run(10, Role.ANALYST, "retailer-list").result().rows().first().keys
+        assertTrue(keys.containsAll(setOf("code", "name", "sub_channel", "status", "zone_name", "route_code", "zone_code", "route_name", "cluster", "cluster_type", "address", "lat", "lng")), keys.toString())
         assertEquals(setOf("O1", "O2", "O3", "O4"), run(11, Role.TSO, "retailer-list").result().rows().map { it.str("code")!! }.toSet())
         assertEquals(setOf("O5"), run(14, Role.TSO, "retailer-list").result().rows().map { it.str("code")!! }.toSet())
         assertEquals(HttpStatusCode.Forbidden, run(11, Role.TSO, "retailer-list", body(""","geo":{"zone":[$z2]}""")).status)
