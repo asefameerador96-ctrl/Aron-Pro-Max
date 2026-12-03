@@ -109,6 +109,9 @@ class ReportEngine(
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
         if (q.submit_status !in setOf("all", "done", "not_done")) bad("submit_status")
+        if (q.report_type !in setOf("detail", "summary")) bad("report_type")
+        if (q.report_by !in setOf("date", "month")) bad("report_by")
+        q.user_id?.let { if (it < 1) bad("user_id") }
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
@@ -162,6 +165,9 @@ class ReportEngine(
             }
         }
         if (zones != null && zones.isEmpty()) zones = listOf(-1L)   // an empty reach reads nothing, never "everything"
+        // The AMO picker (contract 1.48.0, honoured by the reports that list `user_id` among their filters): the user must be an AMO whose own scope covers a zone the caller can read
+        // (a national caller: any AMO). Unknown, not an AMO and out of reach all answer the same 403, so the picker leaks no existence; the rows are zone-clamped on top of this.
+        if (q.user_id != null && "user_id" in def.filters && !amoInReach(h, q.user_id, zones, from, to)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a selected AMO is outside your reach")
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
             repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false))
@@ -173,6 +179,22 @@ class ReportEngine(
             for (s in q.output.sort) if (cols.none { it.key == s.col && (p.pii || !it.pii) }) bad("output.sort.col", "unknown_column")
         }
         return ctx
+    }
+
+    /** True when [userId] is an AMO whose `user_scope` (any day of the period) covers a zone of [zones] by that zone's own place, house, territory, division, wing or national; [zones] null = every zone. */
+    private fun amoInReach(h: Handle, userId: Long, zones: List<Long>?, from: LocalDate, to: LocalDate): Boolean {
+        val isAmo = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.app_user WHERE id = :u AND role = 'AMO')").bind("u", userId).mapTo(Boolean::class.java).one()
+        if (!isAmo) return false
+        if (zones == null) return true
+        return h.createQuery(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM app.user_scope s JOIN app.zone z ON z.id = ANY(:zones) JOIN app.territory t ON t.id = z.territory_id JOIN app.division dv ON dv.id = t.division_id
+               WHERE s.user_id = :u AND s.valid_from <= :to AND (s.valid_to IS NULL OR s.valid_to > :from)
+                 AND (s.node_type = 'national' OR (s.node_type = 'zone' AND s.node_id = z.id) OR (s.node_type = 'house' AND s.node_id = z.house_id)
+                      OR (s.node_type = 'territory' AND s.node_id = t.id) OR (s.node_type = 'division' AND s.node_id = dv.id) OR (s.node_type = 'wing' AND s.node_id = dv.wing_id)))
+            """,
+        ).bind("u", userId).bind("from", from).bind("to", to).bindArray("zones", Long::class.javaObjectType, zones).mapTo(Boolean::class.java).one()
     }
 
     private fun period(p: PeriodDto, today: LocalDate, bad: (String, String) -> Nothing): Pair<LocalDate, LocalDate> {

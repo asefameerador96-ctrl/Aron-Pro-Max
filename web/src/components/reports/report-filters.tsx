@@ -13,7 +13,7 @@ const val = (p: Params, k: string): string => {
 const input = "rounded border border-slate-300 bg-white px-2 py-1 text-sm";
 
 /** The filter bar of a report page: a plain GET form, so a filtered report is a shareable link and works without client JS. */
-export async function ReportFilters({ report, locale, params, token, scope, categories, skus, today }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; today: string }) {
+export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], today }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; amos?: GeoOption[]; today: string }) {
   const has = (f: string) => report.filters.includes(f as never);
   const picked = (k: string) => new Set((Array.isArray(params[k]) ? (params[k] as string[]) : String(params[k] ?? "").split(",")).filter(Boolean));
   return (
@@ -105,6 +105,37 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               <option value="">{t(locale, "common.all")}</option>
               <option value="sr">{t(locale, "filter.ff.sr")}</option>
               <option value="amo">{t(locale, "filter.ff.amo")}</option>
+            </select>
+          </label>
+        ) : null}
+        {has("report_type") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.report_type")}</span>
+            <select name="rtype" defaultValue={val(params, "rtype") || "detail"} className={input} data-testid="filter-report-type">
+              <option value="detail">{t(locale, "filter.report_type.detail")}</option>
+              <option value="summary">{t(locale, "filter.report_type.summary")}</option>
+            </select>
+          </label>
+        ) : null}
+        {has("report_by") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.report_by")}</span>
+            <select name="by" defaultValue={val(params, "by") || "date"} className={input} data-testid="filter-report-by">
+              <option value="date">{t(locale, "filter.report_by.date")}</option>
+              <option value="month">{t(locale, "filter.report_by.month")}</option>
+            </select>
+          </label>
+        ) : null}
+        {has("user_id") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.amo")}</span>
+            <select name="amo" defaultValue={val(params, "amo")} className={input} data-testid="filter-amo">
+              <option value="">{t(locale, "common.all")}</option>
+              {amos.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
             </select>
           </label>
         ) : null}

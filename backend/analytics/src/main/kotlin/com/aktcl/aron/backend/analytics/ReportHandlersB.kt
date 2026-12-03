@@ -266,29 +266,64 @@ object LeaderboardReport : ReportHandler {
     }
 }
 
-/** `amo-call`: the AMO's control and joint calls with the assessment score. */
+/**
+ * `amo-call` (WEB-S-37; vendor: Wing..Zone, field force AMO, AMO picker, Report Type Summary, date, Report By = By Date or By Month).
+ * `report_type` detail (the default, unchanged: one row per control or joint call with the assessment score) or summary (D-AMO-CALLREPORT-01): one row per AMO and day
+ * (`report_by` date) or per AMO and month (`report_by` month) with the control, joint and sales calls and the distinct outlets covered. A sales call is a control or joint
+ * call at which a live sale memo was captured on that very visit (ours: the vendor columns are not known); total_calls = control + joint. Voided calls are never counted.
+ * `user_id` narrows to one AMO and is checked against the caller's reach by the engine; the rows are zone-clamped on top. No personal data columns.
+ */
 object AmoCallReport : ReportHandler {
-    override val definition = definition(
-        "amo-call", "AMO Call Report", "field_force", "AMO call",
-        listOf(
-            col("business_date", "Date", "date"), col("amo", "AMO", "string"), col("route_code", "Route", "string"), col("outlet_code", "Outlet code", "string"), col("outlet_name", "Outlet", "string"),
-            col("visit_kind", "Call kind", "string"), col("opened_at", "Time", "timestamp"), col("assessed_sr", "Assessed SR", "string"), col("total_score", "Score", "integer"), col("max_score", "Maximum", "integer"),
-            col("score_pct", "Score %", "pct", unit = "%"),
-        ),
-        listOf("period", "geo", "field_force_type"),
+    private val DETAIL = listOf(
+        col("business_date", "Date", "date"), col("amo", "AMO", "string"), col("route_code", "Route", "string"), col("outlet_code", "Outlet code", "string"), col("outlet_name", "Outlet", "string"),
+        col("visit_kind", "Call kind", "string"), col("opened_at", "Time", "timestamp"), col("assessed_sr", "Assessed SR", "string"), col("total_score", "Score", "integer"), col("max_score", "Maximum", "integer"),
+        col("score_pct", "Score %", "pct", unit = "%"),
     )
 
-    override fun spec(ctx: ReportContext) = SqlSpec(
-        """
-        SELECT v.business_date, am.username AS amo, g.route_code, o.outlet_code, o.outlet_name, v.visit_kind, v.opened_at, sr.username AS assessed_sr, ca.total_score, ca.max_score,
-               round(100.0 * ca.total_score / nullif(ca.max_score, 0), 2) AS score_pct
-          FROM dw.fact_visit v JOIN app.app_user am ON am.id = v.user_id JOIN dw.dim_outlet o ON o.outlet_id = v.outlet_id LEFT JOIN dw.dim_geo g ON g.route_id = v.route_id
-          LEFT JOIN app.call_assessment ca ON ca.visit_client_uuid = v.visit_client_uuid AND ca.voided_at IS NULL LEFT JOIN app.app_user sr ON sr.id = ca.assessed_user_id
-         WHERE ${ctx.dateClause("v.business_date")} AND v.visit_kind IN ('amo_control_call', 'amo_joint_call') AND NOT v.voided AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("coalesce(v.route_id, -1)")}
-           AND :fft <> 'sr'
-        """,
-        mapOf("fft" to ctx.query.field_force_type),
-    )
+    override val definition = definition("amo-call", "AMO Call Report", "field_force", "AMO call (detail) or AMO x day or month (summary)", DETAIL, listOf("period", "geo", "field_force_type", "user_id", "report_type", "report_by"))
+
+    override val dynamicColumns get() = true
+
+    override fun columns(ctx: ReportContext): List<ReportColumn> =
+        if (ctx.query.report_type != "summary") DETAIL
+        else listOf(
+            col("user_id", "AMO id", "integer"), col("amo", "AMO", "string"), col("period", if (ctx.query.report_by == "month") "Month" else "Date", if (ctx.query.report_by == "month") "string" else "date"),
+            col("control_calls", "Control calls", "integer"), col("joint_calls", "Joint calls", "integer"), col("sales_calls", "Calls with a sale", "integer"),
+            col("total_calls", "Total calls", "integer"), col("outlets_covered", "Outlets covered", "integer"),
+        )
+
+    override fun spec(ctx: ReportContext): SqlSpec {
+        val user = if (ctx.query.user_id == null) "" else "AND v.user_id = :amoid"
+        val binds = mapOf("fft" to ctx.query.field_force_type, "amoid" to ctx.query.user_id)
+        if (ctx.query.report_type == "summary") {
+            val period = if (ctx.query.report_by == "month") "to_char(v.business_date, 'YYYY-MM')" else "v.business_date"
+            return SqlSpec(
+                """
+                SELECT v.user_id, am.username AS amo, $period AS period,
+                       count(*) FILTER (WHERE v.visit_kind = 'amo_control_call')::int AS control_calls, count(*) FILTER (WHERE v.visit_kind = 'amo_joint_call')::int AS joint_calls,
+                       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM app.memo m WHERE m.visit_client_uuid = v.visit_client_uuid AND m.business_date = v.business_date
+                                                        AND m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale'))::int AS sales_calls,
+                       count(*)::int AS total_calls, count(DISTINCT v.outlet_id)::int AS outlets_covered
+                  FROM dw.fact_visit v JOIN app.app_user am ON am.id = v.user_id
+                 WHERE ${ctx.dateClause("v.business_date")} AND v.visit_kind IN ('amo_control_call', 'amo_joint_call') AND NOT v.voided AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("coalesce(v.route_id, -1)")}
+                   AND :fft <> 'sr' $user
+                 GROUP BY v.user_id, am.username, $period
+                """,
+                binds, listOf("control_calls", "joint_calls", "sales_calls", "total_calls"),
+            )
+        }
+        return SqlSpec(
+            """
+            SELECT v.business_date, am.username AS amo, g.route_code, o.outlet_code, o.outlet_name, v.visit_kind, v.opened_at, sr.username AS assessed_sr, ca.total_score, ca.max_score,
+                   round(100.0 * ca.total_score / nullif(ca.max_score, 0), 2) AS score_pct
+              FROM dw.fact_visit v JOIN app.app_user am ON am.id = v.user_id JOIN dw.dim_outlet o ON o.outlet_id = v.outlet_id LEFT JOIN dw.dim_geo g ON g.route_id = v.route_id
+              LEFT JOIN app.call_assessment ca ON ca.visit_client_uuid = v.visit_client_uuid AND ca.voided_at IS NULL LEFT JOIN app.app_user sr ON sr.id = ca.assessed_user_id
+             WHERE ${ctx.dateClause("v.business_date")} AND v.visit_kind IN ('amo_control_call', 'amo_joint_call') AND NOT v.voided AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("coalesce(v.route_id, -1)")}
+               AND :fft <> 'sr' $user
+            """,
+            binds,
+        )
+    }
 }
 
 /** `sr-outlets`: the outlets of the routes in scope with the SR on the route, the last visit and the outstanding dues at the end of the period. */
