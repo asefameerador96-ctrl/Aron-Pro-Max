@@ -39,11 +39,11 @@ class KpiModelTest {
                        {"category_code":"match","volume_target":30,"volume_achieved":12,"volume_bp":4000,"by_pack":[{"pack_factor":1,"target":30,"achieved":12}]},
                        {"category_code":"lighter","volume_target":100,"volume_achieved":0,"volume_bp":null,"by_pack":[{"pack_factor":25,"target":100,"achieved":0}]}]"""
         val d = KpiModel.build(listOf(route(kpi(emptyList(), cats = cats))), names)!!
-        assertEquals(listOf("match", "lighter", "bidi"), d.categories.map { it.categoryCode }, "bidi is its own row, after match and lighter")
+        assertEquals("bidi is its own row, after match and lighter", listOf("match", "lighter", "bidi"), d.categories.map { it.categoryCode })
         val bidi = d.categories.last()
         assertEquals(UNIT_PENDING, bidi.pair.target); assertEquals(com.aktcl.aron.rules.Percent.DASH, KpiModel.qtyText(bidi.pair.target, UiLocale.EN))
-        assertEquals(com.aktcl.aron.rules.Percent.DASH, KpiModel.qtyText(bidi.pair.achieved, UiLocale.EN), "the quantity is a dash, never sticks guessed as lighter pieces")
-        assertEquals(2000L, bidi.pair.bp, "the server's percentage is unit free and stays")
+        assertEquals("the quantity is a dash, never sticks guessed as lighter pieces", com.aktcl.aron.rules.Percent.DASH, KpiModel.qtyText(bidi.pair.achieved, UiLocale.EN))
+        assertEquals("the server's percentage is unit free and stays", 2000L, bidi.pair.bp)
         assertEquals("box", d.categories.first { it.categoryCode == "lighter" }.pair.target.unitKey)
     }
 

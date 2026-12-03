@@ -156,6 +156,7 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "by-route-geo-capture": { fields: ["route", "target", "geo"], sum: ["target"] },
   "sr-outlets": { fields: ["user", "target", "visited"], sum: ["target", "visited"] },
   "by-outlet-by-day": { fields: ["route", "visited", "success", "net"], sum: ["visited", "success", "net"] },
+  "outlet-requests": { fields: ["route", "target", "visited"], sum: ["target", "visited"] },
 };
 
 function inScope(user: DashCtx["user"], q: Schemas["ReportQuery"] | null): SeedRoute[] {

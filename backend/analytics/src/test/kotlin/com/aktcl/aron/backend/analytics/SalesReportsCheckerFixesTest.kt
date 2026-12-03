@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Checker findings on the sales reports (D-REPORTS-SALES-06), synthetic data on top of seed_day.sql (2026-10-04):
@@ -70,12 +71,14 @@ UPDATE app.outlet SET route_id = (SELECT id FROM app.route WHERE code = 'R3'), z
     @Test
     fun byOutletProductDoesNotShowAnotherTerritorysPlacementOrSr() = app {
         val s1 = one("SELECT id FROM app.sku WHERE code = 'SKU1'")
-        // O1 sold on R1 / zone 1, then moved to R3 / zone 2. The TSO of zone 1 still sees its sales, but not where it is now nor who works there.
+        // O1 sold on R1 / zone 1, then moved to R3 / zone 2. Vendor rule (D-OWNER-FOLLOW-APSIS-01 row 34): the sale stays with the route it was made on, so the TSO of zone 1
+        // sees its sales on R1 with the geography and the SR of that route on the memo date, and nothing of where O1 is today (R3, zone 2) nor who works there now.
         val tso1 = run(11, Role.TSO, "by-outlet-product", q(), pii = true).result().rows()
-        val o1 = tso1.single { it.str("outlet_code") == "O1" }
-        assertEquals(20, o1.num("p${s1}_std").toLong())
-        for (col in listOf("wing_code", "wing", "division_code", "division", "territory_code", "territory", "house_code", "house", "zone_code", "zone", "route_code", "route",
-            "visit_frequency", "visit_day", "sales_rep_id", "sales_rep_name", "phone_no")) assertNull(o1.str(col), "$col of an outlet placed outside the caller's reach")
+        val o1 = tso1.filter { it.str("outlet_code") == "O1" }
+        assertEquals(1, o1.size, "one placement: the sales are all on R1")
+        assertEquals(20, o1.single().num("p${s1}_std").toLong())
+        assertEquals("R1", o1.single().str("route_code")); assertEquals("sr001", o1.single().str("sales_rep_id")); assertEquals("W1", o1.single().str("wing_code"))
+        assertTrue(o1.single().str("sales_rep_id") != "sr003", "today's SR of R3 is not shown")
         // an outlet inside the reach keeps its placement and SR
         val o2 = tso1.single { it.str("outlet_code") == "O2" }
         assertEquals("R1", o2.str("route_code")); assertEquals("sr001", o2.str("sales_rep_id")); assertEquals("SR One", o2.str("sales_rep_name"))
