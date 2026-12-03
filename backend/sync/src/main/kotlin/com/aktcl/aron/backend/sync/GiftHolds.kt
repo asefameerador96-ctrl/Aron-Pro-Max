@@ -21,23 +21,27 @@ import com.aktcl.aron.contract.RecordOutcomeCode
  * open quarter and lock checks are never waived by any code. One hold code waives one check: a record failing two checks stays refused after an accept for either of them.
  */
 object GiftHolds {
-    enum class Check { REACH, PROGRAMME, ENROLMENT }
+    enum class Check { REACH, PROGRAMME, ENROLMENT, ELIGIBILITY }
 
     /** The table. A code not in it waives nothing. */
     val WAIVES: Map<RecordOutcomeCode, Set<Check>> = mapOf(
         RecordOutcomeCode.SCOPE_OUT_OF_REACH to setOf(Check.REACH),
         RecordOutcomeCode.NO_ASSIGNMENT_ON_DATE to setOf(Check.REACH),
-        RecordOutcomeCode.PROGRAMME_INACTIVE to setOf(Check.PROGRAMME, Check.ENROLMENT),
+        RecordOutcomeCode.PROGRAMME_INACTIVE to setOf(Check.PROGRAMME, Check.ENROLMENT, Check.ELIGIBILITY),
     )
 
     /** True when the accept of [released] waives [check]. PROGRAMME_INACTIVE covers two checks: use [firstProgrammeCheck] to apply it to one. */
     fun waives(released: RecordOutcomeCode?, check: Check): Boolean = released != null && check in (WAIVES[released] ?: emptySet())
 
-    /** For a PROGRAMME_INACTIVE accept: the one check that is waived, the earliest of PROGRAMME, ENROLMENT that fails now (the status check runs first). Null = neither fails or the code is another. */
-    fun firstProgrammeCheck(released: RecordOutcomeCode?, programmeFails: Boolean, enrolmentFails: Boolean): Check? = when {
+    /**
+     * For a PROGRAMME_INACTIVE accept: the one check that is waived, the earliest of PROGRAMME, ENROLMENT, ELIGIBILITY that fails now (the status check runs first). Null = none fails or the code is another.
+     * ELIGIBILITY (D-MONEY-04, the vendor's "100 percent volume and memo for the quarter" rule) is held under this same code, its detail starts `not_eligible`.
+     */
+    fun firstProgrammeCheck(released: RecordOutcomeCode?, programmeFails: Boolean, enrolmentFails: Boolean, eligibilityFails: Boolean = false): Check? = when {
         released != RecordOutcomeCode.PROGRAMME_INACTIVE -> null
         programmeFails -> Check.PROGRAMME
         enrolmentFails -> Check.ENROLMENT
+        eligibilityFails -> Check.ELIGIBILITY
         else -> null
     }
 }
