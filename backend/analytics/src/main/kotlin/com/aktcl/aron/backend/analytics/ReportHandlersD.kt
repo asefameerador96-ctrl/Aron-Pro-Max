@@ -12,7 +12,7 @@ object RetailerListReport : ReportHandler {
             col("sub_channel", "Sub-channel", "string"), col("status", "Status", "string"), col("zone_name", "Zone", "string"), col("route_code", "Route", "string"),
             // Browse Retailer (WEB-S-04, D-WEBPORTAL-14): the vendor's further columns. NID, TIN and trade licence are held envelope-encrypted (nid_enc, V0049): a report cannot decrypt them, so they are not columns here (D-WEBPORTAL-14).
             col("zone_code", "Zone code", "string"), col("route_name", "Route name", "string"), col("cluster_type", "Cluster type", "string"), col("cluster", "Cluster", "string"),
-            col("address", "Address", "string"), col("lat", "Latitude", "decimal"), col("lng", "Longitude", "decimal"),
+            col("address", "Address", "string", pii = true), col("lat", "Latitude", "decimal"), col("lng", "Longitude", "decimal"),
         ),
         listOf("geo", "active_status"),
     )

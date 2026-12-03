@@ -1,0 +1,10 @@
+# Contract 1.50.0: the web portal pages follow the vendor rules (lane web-portal-pages, D-WEBPORTAL-01..16)
+
+Additive. oasdiff reports new values of RESPONSE enums as breaking (an old client that does not know a value), so this file names them; lead approval of this contract step is requested with this push (the lane does not approve its own request).
+
+- `ReportKey` gains `dss-by-route` (WEB-S-23, DSS by route; D-WEBPORTAL-15). It appears in the responses of `GET /v1/reports`, `GET /v1/report-exports` and `GET /v1/report-exports/{export_id}`. An old client lists a report it does not know by its title and does not run it.
+- `ReportQuery` gains the optional member `qc_source` (all, market, warehouse; default all) and the report filter name `qc_source` (a new value of the `filters` response enum of `GET /v1/reports`): `qc-report` and `route-qc` read the QC the TSO entered on the web as well as the app QC (D-WEBPORTAL-12). A client that does not send it gets today's behaviour plus the web rows, each named by the new `origin` column.
+- `WebEntryCategoryMemo` and the optional `category_memos` member of the Web Entry save and read (D-WEBPORTAL-13); `FinalSubmitPreview` route gains the optional `web_entry` flag (D-WEBPORTAL-07). Both are optional and ignored by an old client.
+- Roles: the TSO may now save warehouse QC, set the sales plan, mark wholesale outlets and verify or decide outlet requests (D-WEBPORTAL-04, -05, -09, -10); the descriptions of `saveQcEntry` and `bulkSetOutletKind` say so. No request or response shape changes.
+- Migrations V0281 (new table `app.web_entry_category_memo`) and V0282 (the V0007 check that decided_by differs from verified_by is replaced by decider-not-requester); no dw view changes.
+- Tests: `SalesPlanTest`, `SalesPlanBundleTest`, `WebEntryCategoryMemoReportTest`, `WebQcReportTest`, `OutletRequestsTest`, `AdminOutletsTest`, `ReportBatchDTest`, `SalesReportsTest`, `SupportReportAccessTest` (70 handlers), `SpecCrossCheckTest`, and the web `web-portal-lane.test.ts`.

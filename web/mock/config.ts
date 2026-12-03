@@ -289,7 +289,7 @@ export async function handleConfig(c: CfgCtx): Promise<boolean> {
       const key = `${b.route_id}|${b.business_date}`;
       if (store.entries.has(key) && (typeof b.change_reason !== "string" || Array.from(b.change_reason).length < 10)) return bad(c, "/change_reason", "required"), true;
       const lines = b.lines.map((l) => ({ ...l, sale_qty_base: l.issue_qty_base - l.return_qty_base }));
-      const entry: WebEntryRouteDay = { client_uuid: b.client_uuid ?? randomUUID(), route_id: b.route_id, business_date: b.business_date, lines, successful_calls: b.successful_calls ?? 0, target_outlets: 20, app_overlap: false, source: "web_entry", saved_by_user_id: c.userId, saved_at: new Date().toISOString() };
+      const entry: WebEntryRouteDay = { client_uuid: b.client_uuid ?? randomUUID(), category_memos: (b as { category_memos?: WebEntryRouteDay["category_memos"] }).category_memos ?? [], route_id: b.route_id, business_date: b.business_date, lines, successful_calls: b.successful_calls ?? 0, target_outlets: 20, app_overlap: false, source: "web_entry", saved_by_user_id: c.userId, saved_at: new Date().toISOString() };
       store.entries.set(key, entry);
       return c.send(200, entry), true;
     }

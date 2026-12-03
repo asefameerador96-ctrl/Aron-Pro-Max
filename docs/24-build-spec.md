@@ -1387,6 +1387,7 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `product-tree` | Product Master sheet Product Tree: every node and SKU with parent, children and path |
 | `product-price-types` | Product Master sheet Price Types: SKUs above zero, at zero and equal to the outlet price per price type |
 | `product-data-issues` | Product Master sheet Data Issues: the master-data problems found in the data (no outlet price, negative distributor gap, missing price types, duplicate short names, inactive levels, placeholder levels) |
+| `dss-by-route` | DSS Report by route (WEB-S-23, D-WEBPORTAL-15): one row per route with a column per product (the vendor DSS layout), plus the Total row and the outlet-class rows; the date, category, product type and product filters apply |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

@@ -136,6 +136,8 @@ test("web entry: the sale splits across the zone's classes, a wrong split is ref
   await inputs.nth(2).fill("50");
   await inputs.nth(3).fill("30"); // 80 != 90
   await inputs.nth(4).fill("3");
+  // Vendor rule (D-WEBPORTAL-13): the TSO types "Total [Category] Memo" for a category with a sale, never below the largest memo count of its lines.
+  for (const c of await page.locator('[id^="catmemo-"]').all()) await c.fill("3");
   await page.locator("#calls").fill("2");
   await grid.getByRole("button", { name: "Save" }).click();
   await expect(grid.getByRole("alert").filter({ hasText: /class|sale|total|sum/i }).first()).toBeVisible(); // the split error, nothing was sent
@@ -152,6 +154,7 @@ test("web entry: the sale splits across the zone's classes, a wrong split is ref
   await expect(row.nth(0)).toHaveValue("100"); // the saved entry is reloaded, split intact
   await hydrated(again.getByRole("button", { name: "Save" }));
   await row.nth(4).fill("4"); // memo count only: the split stays valid
+  for (const c of await page.locator('[id^="catmemo-"]').all()) await c.fill("4"); // the category memo may not be below the line's
   await again.getByRole("button", { name: "Save" }).click();
   await expect(again.getByText("Write at least 10 characters.")).toBeVisible(); // a re-save is refused without a reason
   await again.locator("textarea").fill(REASON);

@@ -1,5 +1,7 @@
 -- D-WEBPORTAL-10 (reconcile rows 53, 68, 93): the vendor's TSO verifies and decides the same outlet request, so the table check that the decider differs from the
 -- verifier (V0007) is relaxed. The requester is still never the verifier or the decider; the API keeps verifier <> decider for every role except the TSO.
+SET lock_timeout = '5s';
+
 DO $$
 DECLARE c text;
 BEGIN
@@ -10,4 +12,5 @@ BEGIN
   END LOOP;
 END $$;
 ALTER TABLE app.outlet_change_request ADD CONSTRAINT outlet_change_request_decider_not_requester
-  CHECK (decided_by IS NULL OR decided_by <> user_id);
+  CHECK (decided_by IS NULL OR decided_by <> user_id) NOT VALID;
+ALTER TABLE app.outlet_change_request VALIDATE CONSTRAINT outlet_change_request_decider_not_requester;
