@@ -139,7 +139,14 @@ class KpiRegistryTest {
         expect(HttpStatusCode.BadRequest, "vk_a", body(effective = YearMonth.now().toString()), field = "body.effective_month", code = "must_be_a_later_month")
         expect(HttpStatusCode.BadRequest, "vk_a", body(effective = YearMonth.now().minusMonths(3).toString()), field = "body.effective_month", code = "must_be_a_later_month")
         // Brands and SKUs must exist.
-        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[999999]}"""), field = "body.filters.brand_ids", code = "unknown_brand")
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[999999]}"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
+        // The brand rows take no brand cut (it would break the phone's packet total), and the volume and memo totals stay active for every field role (the phone cannot tell a hidden figure from a zero).
+        expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[1]}"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
+        val allRoles = """["SR","AMO","TSO","DMO","WM","TOP","NATIONAL","BRAND","ANALYST","SUPPORT","ADMIN","SUPERADMIN"]"""
+        expect(HttpStatusCode.BadRequest, "volume_total", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = allRoles, active = false), ifMatch = 1, field = "body.active", code = "measure_required_on_phone")
+        expect(HttpStatusCode.BadRequest, "volume_total", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SR","AMO"]"""), ifMatch = 1, field = "body.roles", code = "measure_required_on_phone")
+        expect(HttpStatusCode.BadRequest, "memo_total", body(measure = "memo_total", unit = "memos", filters = "{}", roles = allRoles, active = false), ifMatch = 1, field = "body.active", code = "measure_required_on_phone")
+        expect(HttpStatusCode.BadRequest, "memo_total", body(measure = "memo_total", unit = "memos", filters = "{}", roles = """["TSO","SR"]"""), ifMatch = 1, field = "body.roles", code = "measure_required_on_phone")
         expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = """{"sku_ids":[999999]}""", roles = """["SUPPORT"]"""), field = "body.filters.sku_ids", code = "filter_not_of_measure")
         // The volume total is the cigarette total (the phone shows it in packets): no other category, no category mix, no brand or SKU cut, and the memo total takes no brand cut.
         for (f in listOf("{}", """{"category_codes":["match"]}""", """{"category_codes":["bidi"]}""", """{"category_codes":["cigarette","match"]}""")) expect(HttpStatusCode.BadRequest, "vk_a", body(measure = "volume_total", unit = "base_qty", filters = f, roles = """["SUPPORT"]"""), field = "body.filters.category_codes", code = "cigarette_only_required")
@@ -156,21 +163,21 @@ class KpiRegistryTest {
         val m = month(2)
         // The one-slot rule: a second ACTIVE definition of the same category row for an overlapping role is refused; for a disjoint role it is allowed.
         expect(HttpStatusCode.Conflict, "vk_dup_match", body(filters = """{"category_codes":["match"]}""", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
-        expect(HttpStatusCode.Conflict, "vk_dup_vol", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["TSO"]"""), field = "body.measure", code = "measure_in_use")
+        expect(HttpStatusCode.Conflict, "vk_dup_alloc", body(measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["TSO"]"""), field = "body.measure", code = "measure_in_use")
         // An inactive duplicate is fine (it shows nothing); a disjoint audience is fine.
         val u1 = uuid()
         val inactive = put("vk_inactive", body(filters = """{"category_codes":["match"]}""", roles = """["SR"]""", active = false, u = u1))
         assertEquals(HttpStatusCode.OK, inactive.status, inactive.bodyAsText()); assertEquals("committed", inactive.objA3().strA3("status"))
         // Retire the seeded volume total from next month, which frees the slot for the SUPPORT audience below.
-        val retireVol = put("volume_total", body(labelEn = "Volume", measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SR","AMO","TSO","DMO","WM","TOP","NATIONAL","BRAND","ANALYST","SUPPORT","ADMIN","SUPERADMIN"]""", order = 20, active = false, effective = month(1)), ifMatch = 1)
+        val retireVol = put("month_allocation", body(labelEn = "Volume", measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["SR","AMO","TSO","DMO","WM","TOP","NATIONAL","BRAND","ANALYST","SUPPORT","ADMIN","SUPERADMIN"]""", order = 20, active = false, effective = month(1)), ifMatch = 1)
         assertEquals(HttpStatusCode.OK, retireVol.status, retireVol.bodyAsText())
         // Create (If-Match "0"): version 1, effective from the month, audited, readable; the old behaviour still holds for the other dates.
         val u2 = uuid()
-        val create = body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m, u = u2)
+        val create = body(measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["SUPPORT"]""", effective = m, u = u2)
         val r1 = put("vk_vol_support", create)
         assertEquals(HttpStatusCode.OK, r1.status, r1.bodyAsText())
         val v1 = r1.objA3().getValue("version").jsonObject
-        assertEquals("1", v1.strA3("version")); assertEquals("$m-01", v1.strA3("effective_from")); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("""{"category_codes":["cigarette"]}"""), v1.getValue("filters"))
+        assertEquals("1", v1.strA3("version")); assertEquals("$m-01", v1.strA3("effective_from")); assertEquals(kotlinx.serialization.json.Json.parseToJsonElement("{}"), v1.getValue("filters"))
         assertEquals(env.ids.getValue(admin).toString(), v1.strA3("created_by")); assertEquals(1, env.count("SELECT count(*) FROM app.audit_log WHERE entity = 'kpi_def' AND entity_id = 'vk_vol_support' AND action = 'create'"))
         // Replay: same uuid, same content and maker answers the stored version even with a stale If-Match; other content, other key and another maker are 409.
         val again = put("vk_vol_support", create, ifMatch = 7)
@@ -179,18 +186,18 @@ class KpiRegistryTest {
         expect(HttpStatusCode.Conflict, "vk_vol_other", create)
         expect(HttpStatusCode.Conflict, "vk_vol_support", create, who = "superadmin1001")
         // Revision: If-Match is the latest version; the effective month may not move back; the later write for the same month wins in the reader.
-        expect(HttpStatusCode.PreconditionFailed, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m), ifMatch = 0)
-        expect(HttpStatusCode.BadRequest, "vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = month(1)), ifMatch = 1, field = "body.effective_month", code = "before_latest_version")
-        val r2 = put("vk_vol_support", body(measure = "volume_total", unit = "base_qty", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", effective = m, order = 9), who = "superadmin1001", ifMatch = 1)
+        expect(HttpStatusCode.PreconditionFailed, "vk_vol_support", body(measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["SUPPORT"]""", effective = m), ifMatch = 0)
+        expect(HttpStatusCode.BadRequest, "vk_vol_support", body(measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["SUPPORT"]""", effective = month(1)), ifMatch = 1, field = "body.effective_month", code = "before_latest_version")
+        val r2 = put("vk_vol_support", body(measure = "month_allocation", unit = "mtk", filters = "{}", roles = """["SUPPORT"]""", effective = m, order = 9), who = "superadmin1001", ifMatch = 1)
         assertEquals(HttpStatusCode.OK, r2.status, r2.bodyAsText()); assertEquals("2", r2.objA3().getValue("version").strA3("version"))
         val atM = LocalDate.parse("$m-15")
         val view = env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, atM, Role.SUPPORT) }
-        assertEquals(9, view.single(KpiMeasures.VOLUME_TOTAL)!!.displayOrder, "the later write of the same month wins")
-        assertEquals(2, view.single(KpiMeasures.VOLUME_TOTAL)!!.version)
-        // Before the retirement month the seeded definition (cigarette) is still the one in force; the list shows the scheduled version.
+        assertEquals(9, view.single(KpiMeasures.MONTH_ALLOCATION)!!.displayOrder, "the later write of the same month wins")
+        assertEquals(2, view.single(KpiMeasures.MONTH_ALLOCATION)!!.version)
+        // Before the retirement month the seeded definition (the allocation) is still the one in force; the list shows the scheduled version.
         val before = env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, LocalDate.parse("${month(1)}-01").minusDays(1), Role.SUPPORT) }
         assertNull(before.defs.firstOrNull { it.key == "vk_vol_support" }, "not in force before its month")
-        assertEquals(setOf("cigarette"), before.single(KpiMeasures.VOLUME_TOTAL)!!.filters.categoryCodes)
+        assertEquals("month_allocation", before.single(KpiMeasures.MONTH_ALLOCATION)!!.key)
         val item = sendA3(HttpMethod.Get, "/v1/admin/kpi-defs", env.tok(admin)).objA3().itemsA3().single { it.strA3("key") == "vk_vol_support" }
         assertEquals("2", item.strA3("latest_version")); assertTrue(item["current"] is kotlinx.serialization.json.JsonNull); assertEquals("2", item.getValue("scheduled").jsonObject.strA3("version"))
         assertEquals(2, sendA3(HttpMethod.Get, "/v1/admin/kpi-defs/vk_vol_support", env.tok(admin)).objA3().getValue("versions").jsonArray.size)
@@ -201,8 +208,9 @@ class KpiRegistryTest {
         val past = env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, LocalDate.parse("${month(3)}-10"), Role.SR) }
         assertFalse(past.categoryRows().any { it.first == "match" }, "retired from its month")
         assertTrue(env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, LocalDate.parse("${month(3)}-10").minusMonths(1), Role.SR) }.categoryRows().any { it.first == "match" }, "still shown before")
-        // Brand rows may name brands; the one-slot rule also covers them for the same roles.
-        expect(HttpStatusCode.Conflict, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[$brandId]}""", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
+        // Brand rows take no brand cut; the one-slot rule also covers them for the same roles.
+        expect(HttpStatusCode.BadRequest, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[$brandId]}""", roles = """["SR"]"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
+        expect(HttpStatusCode.Conflict, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = "{}", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
     }
 
     @Test

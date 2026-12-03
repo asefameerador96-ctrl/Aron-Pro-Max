@@ -204,6 +204,11 @@ private fun parseContent(key: String, body: JsonObject, pointerBase: String = "b
     if (roles.toSet().size != roles.size) bad("$pointerBase.roles", "duplicate")
     val order = (body["display_order"] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content?.takeIf { Regex("^(0|[1-9][0-9]{0,3})$").matches(it) }?.toInt() ?: bad("$pointerBase.display_order", "invalid_value")
     val active = (body["active"] as? JsonPrimitive)?.takeIf { !it.isString }?.content.let { when (it) { "true" -> true; "false" -> false; else -> bad("$pointerBase.active", "required") } }
+    // The phone's KPI screen cannot tell a hidden figure from a real zero (the bundle carries no definitions), so the two totals stay shown to every field role until the bundle says "not shown" and the phone honours it.
+    if (m.code == KpiMeasures.VOLUME_TOTAL || m.code == KpiMeasures.MEMO_TOTAL) {
+        if (!active) bad("$pointerBase.active", "measure_required_on_phone")
+        if (!roles.containsAll(KpiMeasures.PHONE_REQUIRED_ROLES)) bad("$pointerBase.roles", "measure_required_on_phone")
+    }
     val monthRaw = text(body, "effective_month", 7, "$pointerBase.effective_month")
     if (!MONTH_RE.matches(monthRaw)) bad("$pointerBase.effective_month", "invalid_month")
     val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content, "$pointerBase.change_reason")

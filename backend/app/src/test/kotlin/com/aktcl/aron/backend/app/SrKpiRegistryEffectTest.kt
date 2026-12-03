@@ -126,7 +126,6 @@ class SrKpiRegistryEffectTest {
     @AfterEach fun resetRegistry() = x("DELETE FROM app.kpi_def_version WHERE version > 1")
 
     private fun web(audience: Role = Role.NATIONAL) = service.kpi(routeReach(), null, false, "2027-01", null, null, audience)
-    private fun brandIds(k: JsonObject) = k["brands"]!!.jsonArray.map { it.jsonObject.long("brand_id") }
     private fun defKeys(k: JsonObject) = k["defs"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
 
     @Test
@@ -139,20 +138,20 @@ class SrKpiRegistryEffectTest {
     }
 
     @Test
-    fun aBrandFilterOnTheBrandRowsCutsTheListNotTheTotals() {
-        change("brand_rows", filters = """{"brand_ids":[${brands[0]}]}""")
+    fun theVolumeTotalIsTheSumOfTheListedBrandsCigarettePacksSoThePhoneKeepsShowingPackets() {
+        // The phone builds the volume total in packets from the listed brands' cigarette by_pack entries and falls back to sticks when they do not add up to volume.target.
+        // The write API refuses a brand cut on the brand rows (KpiRegistryTest), which is what keeps this equality true for every registry the GUI can save.
         val k = kpi()
-        assertEquals(listOf(brands[0]), brandIds(k))
-        assertEquals(26800, k["volume"]!!.jsonObject.long("target")); assertEquals(161, k["memo"]!!.jsonObject.long("achieved"))
-        assertEquals(listOf(brands[0]), brandIds(web()))
+        val cig = k["brands"]!!.jsonArray.flatMap { it.jsonObject["by_pack"]!!.jsonArray }.map { it.jsonObject }.filter { it["category_code"]!!.jsonPrimitive.content == "cigarette" }
+        assertTrue(cig.isNotEmpty())
+        assertEquals(k["volume"]!!.jsonObject.long("target"), cig.sumOf { it.long("target") })
+        assertEquals(k["volume"]!!.jsonObject.long("achieved"), cig.sumOf { it.long("achieved") })
     }
 
     @Test
-    fun retiringTheVolumeTotalRemovesItFromThePhoneAndTheDashboardAndFromTheDefsList() {
+    fun aVolumeTotalRetiredAroundTheApiStillHidesTheDashboardFigureAndTheDefsListEntry() {
+        // The write API refuses retiring the volume and memo totals (the phone cannot show a hidden figure); this writes the row directly.
         change("volume_total", active = false)
-        val k = kpi()
-        assertEquals(0, k["volume"]!!.jsonObject.long("target")); assertEquals(0, k["volume"]!!.jsonObject.long("achieved")); assertEquals(null, k["volume"]!!.jsonObject.longOrNull("bp"))
-        assertEquals(265, k["memo"]!!.jsonObject.long("target"))
         val w = web()
         assertTrue(w["volume"] is JsonNull)
         assertTrue("volume_total" !in defKeys(w))
@@ -177,9 +176,9 @@ class SrKpiRegistryEffectTest {
 
     @Test
     fun aVersionTakesEffectOnlyFromItsMonthAndTheEarlierMonthKeepsTheOldDefinition() {
-        change("memo_total", eff = "2027-02-01", active = false)
-        assertEquals(265, kpi()["memo"]!!.jsonObject.long("target"), "January is still computed with version 1")
-        change("memo_total", eff = "2027-01-01", active = false)
-        assertEquals(0, kpi()["memo"]!!.jsonObject.long("target"), "January now follows the version effective in January")
+        change("month_allocation", eff = "2027-02-01", active = false)
+        assertEquals(5700000, kpi().long("allocated_mtk"), "January is still computed with version 1")
+        change("month_allocation", eff = "2027-01-01", active = false)
+        assertEquals(null, kpi().longOrNull("allocated_mtk"), "January now follows the version effective in January")
     }
 }
