@@ -39,4 +39,19 @@ INSERT INTO app.web_entry_category_memo (entry_client_uuid, route_id, business_d
         assertEquals(4, rows.byRoute("R5").num("p${cat}_memo").toLong(), "no typed row: the largest line memo (earlier lower bound)")
         assertEquals(rows.byRoute("R4").num("p${cat}_std").toLong(), rows.byRoute("R5").num("p${cat}_std").toLong(), "the quantity is not touched")
     }
+
+    /** D-WEBPORTAL-17: a typed category memo above every line memo (R4: lines 4 and 2, typed 5) is also the route-day memo total, so the category and the route never disagree. */
+    @Test
+    fun theRouteMemoTotalIsNeverBelowTheTypedCategoryMemo() = app {
+        val cat = one("SELECT id FROM app.product_node WHERE code = 'CAT'")
+        fun aggMemos(code: String) = one("SELECT a.active_memo_count FROM dw.agg_daily_route a JOIN app.route r ON r.id = a.route_id WHERE r.code = '$code' AND a.business_date = '2026-10-04'")
+        fun viewMemos(code: String) = one("SELECT v.memo_count FROM dw.v_route_day_sales v JOIN app.route r ON r.id = v.route_id WHERE r.code = '$code' AND v.business_date = '2026-10-04'")
+        assertEquals(5, aggMemos("R4"), "agg_daily_route.active_memo_count takes the typed category memo")
+        assertEquals(5, viewMemos("R4"))
+        assertEquals(4, aggMemos("R5"), "no typed row: the largest line memo")
+        val rows = run(10, Role.ANALYST, "dss-by-route", """{"period":{"from":"2026-10-04","to":"2026-10-04"},"output":{"format":"json","page_size":500}}""").result().rows()
+        assertEquals(5, rows.single { it.str("section") == "Route" && it.str("route_code") == "R4" }.num("memos").toLong(), "the DSS Memos column")
+        val std = run(10, Role.ANALYST, "std-memo-by-route", """{"period":{"from":"2026-10-04","to":"2026-10-04"},"output":{"format":"json","page_size":500},"product_type":"category"}""").result().rows()
+        assertEquals(std.byRoute("R4").num("p${cat}_memo").toLong(), aggMemos("R4"), "the category memo and the route memo agree")
+    }
 }
