@@ -4,7 +4,8 @@ operation:
   tags:
   - admin-outlets
   operationId: bulkSetOutletKind
-  summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet.
+  summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet (the TSO
+    of the territory marks wholesale only; un-marking is an administrator action).
   requestBody:
     required: true
     content:

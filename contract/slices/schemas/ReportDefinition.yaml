@@ -67,6 +67,7 @@ ReportDefinition:
         - memo_criteria
         - outlet_code
         - submit_status
+        - qc_source
     columns_known:
       type: boolean
       description: False until a real sample workbook fixed the column set.

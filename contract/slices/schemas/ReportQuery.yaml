@@ -105,6 +105,15 @@ ReportQuery:
       - not_done
       default: all
       description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).'
+    qc_source:
+      type: string
+      enum:
+      - all
+      - market
+      - warehouse
+      default: all
+      description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the
+        app QC and the web QC alike.'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

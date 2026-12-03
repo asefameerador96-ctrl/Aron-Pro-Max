@@ -3751,7 +3751,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet. */
+        /** Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet (the TSO of the territory marks wholesale only; un-marking is an administrator action). */
         post: operations["bulkSetOutletKind"];
         delete?: never;
         options?: never;
@@ -9549,7 +9549,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "qc_source")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -9603,6 +9603,12 @@ export interface components {
              * @enum {string}
              */
             submit_status: "all" | "done" | "not_done";
+            /**
+             * @description Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the app QC and the web QC alike.
+             * @default all
+             * @enum {string}
+             */
+            qc_source: "all" | "market" | "warehouse";
             std_criteria?: components["schemas"]["Criteria"];
             memo_criteria?: components["schemas"]["Criteria"];
             outlet_code?: string | null;

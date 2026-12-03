@@ -129,7 +129,7 @@ info:
       (`category_code`, `memo_count`) and the optional `WebEntryRouteDayWrite.category_memos` / `WebEntryRouteDay.category_memos` (the "Total [Category] Memo" the TSO types; a memo count is
       mandatory when a quantity is entered, and a category with a sale needs its row, never below the largest line memo of the category: `400 ERR_VALIDATION` with the codes
       `required_with_quantity`, `required_for_category`, `below_line_memos`); the optional `FinalSubmitPreview.routes[].web_entry` (a saved Web Entry stands for the route-day: the web offers
-      "Delete Section Data" only then); `ReportKey` gains `dss-by-route` (WEB-S-23 DSS by route); `saveQcEntry` warehouse entries are open to the TSO of the zone (reason optional for the TSO).
+      "Delete Section Data" only then); `ReportQuery.qc_source` (all, market, warehouse) and the filter name `qc_source`: `qc-report` and `route-qc` now also read the QC the TSO entered on the web, each row naming its `origin` (app or web; web rows have no settlement, route-qc counts them in `web_lines`, never in `lines`); `ReportKey` gains `dss-by-route` (WEB-S-23 DSS by route); `saveQcEntry` warehouse entries are open to the TSO of the zone (reason optional for the TSO).
       The already listed `getSalesPlan`/`putSalesPlan` and `getAsthaWebEntry`/`saveAsthaWebEntry` now have handlers; their shapes are unchanged.
     - 1.44.0 (lane reports-master, D-REPORT-PROMO-01, D-REPORT-ASTHA-01, D-REPORT-PRODUCT-01; additive; no migration number used): `ReportKey` gains `promotion` (docs/reports/09: date x route x promotion x discount type, per category), `product-guide`, `product-master`, `product-categories`, `product-segments`, `product-brands`, `product-variants`, `product-tree`, `product-price-types` and `product-data-issues` (the nine sheets of docs/reports/00); the already listed key `astha` now has a handler (docs/reports/08). `getPromotionReport` gains the optional query member `category` (cigarette, bidi, lighter, match), the `group_by` value `discount_type` and the optional `PromotionRow.discount_type` (Absolute Cash, Gift, Product Discount; Card has no mechanic yet). Nothing existing changes. (1.38.0 to 1.43.0 belong to other lanes.)
     - 1.43.0 (lane reports-sr, D-REPORTS-SRAIR-01 and D-REPORTS-LOG-01; additive; migrations V0239 and V0240 add only the views `dw.v_sr_efficiency_day` and `dw.v_route_sync_day` (dw view contract 1.14); specs `docs/reports/04-sr-efficiency.md`, `05-download-and-upload-log.md`, `06-final-submit-log.md`): thirteen new report keys, one per sheet of the vendor SR Efficiency workbook (`sr-air-summary`, `sr-air-top-division`, `sr-air-top-territory`, `sr-air-top-zone`, `sr-air-top-sr`, `sr-air-raw`, `sr-air-first-call`, `sr-air-memo-one-sku`, `sr-air-memo-two-sku`, `sr-air-memo-no-blm`, `sr-air-memo-no-internet`, `sr-air-short-calls`, `sr-air-outside-geo`) and two for the vendor logs (`download-upload-log`: one row per route for a date, download and upload times, counts and sources; `final-submit-zone-log`: one row per active zone for a date with Done or Not Done, max and min time, count and submit type); the optional `ReportQuery.submit_status` (`all`, `done`, `not_done`, default `all`; honoured by `final-submit-zone-log`) and the matching `submit_status` member of the `ReportDefinition.filters` enum. The existing reports `sr-efficiency`, `data-entry-log` and `final-submit-log` keep their keys and shapes (a portal page and the SR app's day control read them) and are now titled "SR Productivity by Route", "Data Entry Log by User" and "Final Submit Log by Route". Nothing else changes. (1.38.0 to 1.40.0 belong to another round.)
@@ -5772,7 +5772,7 @@ paths:
     post:
       tags: [admin-outlets]
       operationId: bulkSetOutletKind
-      summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet.
+      summary: Mark outlets wholesale or retail in bulk, idempotent by batch_uuid, one audit row per outlet (the TSO of the territory marks wholesale only; un-marking is an administrator action).
       requestBody:
         required: true
         content:
@@ -14923,7 +14923,7 @@ components:
         filters:
           type: array
           description: ReportQuery members this report honours.
-          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status] }
+          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, qc_source] }
         columns_known: { type: boolean, description: False until a real sample workbook fixed the column set. }
     ReportDefinitionList:
       type: object
@@ -14972,6 +14972,7 @@ components:
         sub_channels: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
         field_force_type: { type: string, enum: [sr, amo, all], default: all }
         submit_status: { type: string, enum: [all, done, not_done], default: all, description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).' }
+        qc_source: { type: string, enum: [all, market, warehouse], default: all, description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the app QC and the web QC alike.' }
         std_criteria: { $ref: '#/components/schemas/Criteria' }
         memo_criteria: { $ref: '#/components/schemas/Criteria' }
         outlet_code: { type: [string, 'null'], maxLength: 32 }

@@ -73,6 +73,8 @@ data class ReportQuery(
     val field_force_type: String = "all",
     /** Contract 1.43.0: all | done | not_done (the Final Submit status filter of `final-submit-log`). */
     val submit_status: String = "all",
+    /** Contract 1.50.0: all | market | warehouse (the QC Type of `qc-report` and `route-qc`; it filters the app and the web QC alike). */
+    val qc_source: String = "all",
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,
