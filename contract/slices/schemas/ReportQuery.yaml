@@ -105,6 +105,15 @@ ReportQuery:
       - not_done
       default: all
       description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).'
+    gift_status:
+      type: string
+      enum:
+      - all
+      - true
+      - false
+      default: all
+      description: 'Contract 1.51.0: Gift Status filter of astha-gift-choice (yes = an outlet with a chosen gift,
+        no = an enrolled outlet with none yet).'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

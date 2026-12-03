@@ -120,6 +120,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
   { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", area: "sales", filters: [...RANGE, "category"], roles: REPORT_ROLES },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", area: "outlet", filters: RANGE, roles: NO_BRAND },
+  // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
+  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },
   { row: "GAP-00-3", slug: "product-categories", key: "product-categories", titleKey: "report.product_categories", area: "sales", filters: [], roles: NO_BRAND },

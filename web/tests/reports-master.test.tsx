@@ -56,6 +56,14 @@ describe("catalogue entries of the reports of this lane", () => {
       expect(canSeeReport(reportBySlug(slug)!, "SUPPORT"), slug).toBe(false);
     }
   });
+  it("the Astha Gift Choice report (WEB-S-46) is in the catalogue with the Gift Status filter, for the web roles but not a brand user or support", () => {
+    const r = reportBySlug("astha-gift-choice")!;
+    expect(r.key).toBe("astha-gift-choice");
+    expect(r.filters).toContain("gift_status");
+    expect(canSeeReport(r, "TSO")).toBe(true);
+    expect(canSeeReport(r, "BRAND")).toBe(false);
+    expect(canSeeReport(r, "SUPPORT")).toBe(false);
+  });
   it("lists the nine product master sheets, the promotion report and the Astha report once each", () => {
     const keys = WEB_REPORTS.map((r) => r.key);
     for (const k of ["promotion", "astha", "product-guide", "product-master", "product-categories", "product-segments", "product-brands", "product-variants", "product-tree", "product-price-types", "product-data-issues"]) expect(keys.filter((x) => x === k)).toHaveLength(1);
