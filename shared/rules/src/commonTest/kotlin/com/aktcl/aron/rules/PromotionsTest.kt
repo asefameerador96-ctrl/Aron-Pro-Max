@@ -277,6 +277,44 @@ class PromotionsTest {
         return Triple(lines, offers, nodes)
     }
 
+    // ---- free goods beside cash (D-MONEY-01, 1.51.0): the vendor's rule, several offers on one product all add up
+    @Test fun aStackableFreeGoodsOfferGivesItsUnitsBesideTheStackableCashRows() {
+        val l = line(qty = 45)                                        // 562,500 mtk, two blocks of 20
+        val stPct = pct(1, 1000).copy(stackable = true)
+        val stAmt = amt(2, 100).copy(stackable = true)
+        val stFree = free(3, 20, 2, sku = 1).copy(stackable = true)    // 4 free sticks = 50,000 mtk at the bought price
+        val r = Promotions.apply(listOf(l), listOf(stFree, stAmt, stPct), d, emptySet())
+        // order: percent, per-unit on what is left, free goods
+        assertEquals(listOf(DiscountKind.OFFER, DiscountKind.OFFER, DiscountKind.FREE_GOODS), r.applied.map { it.kind })
+        assertEquals(listOf(1L, 2L, 3L), r.applied.map { it.offerId })
+        assertEquals(listOf(56_250L, 4_500L, 50_000L), r.applied.map { it.valueMtk })
+        assertEquals(4L, r.applied[2].qtyBase)
+        // one cash offer alone: cash row + free row
+        assertEquals(listOf(1L, 3L), Promotions.apply(listOf(l), listOf(stFree, stPct), d, emptySet()).applied.map { it.offerId })
+        // no cash offer: the free goods alone, one row as before
+        assertEquals(listOf(3L), Promotions.apply(listOf(l), listOf(stFree), d, emptySet()).applied.map { it.offerId })
+        // a non-stackable free-goods offer stays exclusive: largest wins (the percent, 56,250 > 50,000)
+        assertEquals(listOf(1L), Promotions.apply(listOf(l), listOf(stFree.copy(stackable = false), stPct), d, emptySet()).applied.map { it.offerId })
+        // a non-stackable cash offer bigger than the whole bundle wins alone
+        assertEquals(listOf(4L), Promotions.apply(listOf(l), listOf(stFree, stPct, pct(4, 5000)), d, emptySet()).applied.map { it.offerId })
+        // free goods worth more than the pair do not stop the pair: all three rows
+        val big = free(5, 20, 10, sku = 1).copy(stackable = true)
+        assertEquals(listOf(1L, 2L, 5L), Promotions.apply(listOf(l), listOf(big, stAmt, stPct), d, emptySet()).applied.map { it.offerId })
+        // the memo total is the sum of the rows and the order of the offers does not matter
+        assertEquals(110_750L, r.offerDiscountMtk)
+        assertEquals(r, Promotions.apply(listOf(l), listOf(stPct, stFree, stAmt), d, emptySet()))
+    }
+
+    @Test fun theLegacySwitchGivesTheRuleOfPhonesBefore151() {
+        // D-MONEY-08: 5 percent and 2 free per 20, both stackable, on two lines (19 and 40 sticks). Old rule: the best single offer per line. New rule: the free goods ride beside the percent on line 2.
+        val p5 = pct(1, 500).copy(stackable = true); val f = free(3, 20, 2, sku = 1).copy(stackable = true)
+        val ls = listOf(line(qty = 19), line(qty = 40))
+        val old = Promotions.apply(ls, listOf(p5, f), d, emptySet(), freeGoodsBesideCash = false)
+        assertEquals(listOf(0 to 1L, 1 to 3L), old.applied.map { it.lineIndex to it.offerId })
+        val new = Promotions.apply(ls, listOf(p5, f), d, emptySet())
+        assertEquals(listOf(0 to 1L, 1 to 1L, 1 to 3L), new.applied.map { it.lineIndex to it.offerId })
+    }
+
     @Test fun applyAgreesWithTheIndependentOracleAndHoldsItsInvariants() {
         var outside = 0; var inside = 0
         repeat(3_000) { seed ->

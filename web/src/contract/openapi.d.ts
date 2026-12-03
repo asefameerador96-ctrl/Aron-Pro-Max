@@ -9686,7 +9686,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -9772,6 +9772,12 @@ export interface components {
              * @enum {string}
              */
             qc_source: "all" | "market" | "warehouse";
+            /**
+             * @description Contract 1.51.0: Gift Status filter of astha-gift-choice (yes = an outlet with a chosen gift, no = an enrolled outlet with none yet).
+             * @default all
+             * @enum {string}
+             */
+            gift_status: "all" | "yes" | "no";
             std_criteria?: components["schemas"]["Criteria"];
             memo_criteria?: components["schemas"]["Criteria"];
             outlet_code?: string | null;

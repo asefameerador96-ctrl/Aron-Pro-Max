@@ -170,7 +170,11 @@ class ProgrammeStore(
             val state = readState(m.clientUuid in unsure, ob?.state, ob?.ackedAt, restoredIsAcked = true)
             LocalMemo(
                 m.clientUuid, m.outletId, m.meta.businessDate, m.supersedesClientUuid, state, ob?.ackedAt,
-                db.captureDao().linesOf(m.clientUuid).map { LocalMemoLine(it.skuId, it.lineKind, it.qtyBase, it.packFactor, it.grossMtk) },
+                db.captureDao().let { dao ->
+                    // the offer priced on each line (D-MONEY-05, read only when the bundle's value-net switch is on); a memo-level offer has no line_no and is in no line
+                    val offers = dao.discountsOf(m.clientUuid).filter { it.kind == "offer" && it.lineNo != null }.groupBy { it.lineNo }.mapValues { (_, d) -> d.sumOf { it.valueMtk } }
+                    dao.linesOf(m.clientUuid).map { LocalMemoLine(it.skuId, it.lineKind, it.qtyBase, it.packFactor, it.grossMtk, offers[it.lineNo] ?: 0L) }
+                },
                 m.meta.routeId, m.memoKind, null, ob?.state == "acked" && ob.lastCode?.startsWith("resolved_") == true,
             )
         }

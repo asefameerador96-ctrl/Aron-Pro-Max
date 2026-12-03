@@ -181,6 +181,16 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
+        {has("gift_status") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.gift_status")}</span>
+            <select name="gift" defaultValue={val(params, "gift")} className={input} data-testid="filter-gift-status">
+              <option value="">{t(locale, "common.all")}</option>
+              <option value="yes">{t(locale, "filter.gift_status.yes")}</option>
+              <option value="no">{t(locale, "filter.gift_status.no")}</option>
+            </select>
+          </label>
+        ) : null}
         {has("sub_channels") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>

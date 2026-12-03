@@ -126,6 +126,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", area: "outlet", filters: RANGE, roles: NO_BRAND },
+  // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
+  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },
   { row: "GAP-00-3", slug: "product-categories", key: "product-categories", titleKey: "report.product_categories", area: "sales", filters: [], roles: NO_BRAND },

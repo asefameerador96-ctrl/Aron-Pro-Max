@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.50.0
+  version: 1.51.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.51.0 (lane money-offers-programmes, D-MONEY-01..06; additive; migration V0290; neighbouring versions 1.45.0 to 1.50.0 belong to other lanes): `ReportKey` `astha-gift-choice` (WEB-S-46) now has a handler: the Astha Gift Choice Report, one row per enrolled outlet and quarter, with the new `ReportQuery.gift_status` (all, yes, no) and the `gift_status` member of `ReportDefinition.filters`. Behaviour without a new member: a stackable free-goods offer is applied beside the stackable cash rows (`Promotions` 1.51.0; the older single-offer claims stay valid and a missing free-goods row is flagged `promo_not_applied`); a `redemption` carries `cash_points` and `cash_mtk` at `cfg.loyalty.cash_rate_mtk_per_point`, re-checked on the server (`arithmetic_mismatch` hold); a new boolean config switch of area kpi (V0290, default false, D-MONEY-05) makes the Astha `value_achieved_mtk` the lines' gross less the offer discount priced on the line (off: the gross, as before).
     - 1.50.0 (lane web-portal-pages, D-WEBPORTAL-01 to -16; additive; migration V0281 and later; the neighbouring versions 1.45.0 to 1.49.0 and 1.51.0 on belong to other lanes): `WebEntryCategoryMemo`
       (`category_code`, `memo_count`) and the optional `WebEntryRouteDayWrite.category_memos` / `WebEntryRouteDay.category_memos` (the "Total [Category] Memo" the TSO types; a memo count is
       mandatory when a quantity is entered, and a category with a sale needs its row, never below the largest line memo of the category: `400 ERR_VALIDATION` with the codes
@@ -15109,7 +15110,7 @@ components:
         filters:
           type: array
           description: ReportQuery members this report honours.
-          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status, qc_source] }
+          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status, qc_source, gift_status] }
         columns_known: { type: boolean, description: False until a real sample workbook fixed the column set. }
     ReportDefinitionList:
       type: object
@@ -15164,6 +15165,7 @@ components:
         request_type: { type: string, enum: [all, new, close, info], default: all, description: 'Contract 1.49.0: the category of outlet-requests (New, Close, Info Changes).' }
         request_status: { type: string, enum: [all, pending, verified, approved, rejected, lapsed, discarded], default: all, description: 'Contract 1.49.0: the status filter of outlet-requests.' }
         qc_source: { type: string, enum: [all, market, warehouse], default: all, description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the app QC and the web QC alike.' }
+        gift_status: { type: string, enum: [all, 'yes', 'no'], default: all, description: 'Contract 1.51.0: Gift Status filter of astha-gift-choice (yes = an outlet with a chosen gift, no = an enrolled outlet with none yet).' }
         std_criteria: { $ref: '#/components/schemas/Criteria' }
         memo_criteria: { $ref: '#/components/schemas/Criteria' }
         outlet_code: { type: [string, 'null'], maxLength: 32 }

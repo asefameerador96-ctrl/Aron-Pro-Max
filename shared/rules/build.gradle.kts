@@ -23,4 +23,8 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/kpi-format-corpus.json"))
         .withPropertyName("kpiCorpus")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // D-MONEY-04: AsthaEligibilityVectorsTest reads the eligibility vectors (the phone and the server read the same file).
+    inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/astha-eligibility-vectors.json"))
+        .withPropertyName("asthaEligibilityVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

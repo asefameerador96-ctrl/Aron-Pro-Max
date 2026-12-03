@@ -7,6 +7,7 @@ import com.aktcl.aron.backend.platform.RecordRefusal
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.ServerConfig
 import com.aktcl.aron.contract.RecordOutcomeCode
+import com.aktcl.aron.rules.AsthaEligibility
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -21,6 +22,7 @@ import java.time.ZoneOffset
  *  - who: the roles of `cfg.astha.gift_choice_roles` (default SR and TSO), for an outlet in the uploader's reach (the rule ingest applies to an outlet) - else `scope_out_of_reach`;
  *  - what: an active gift of an active Astha programme (else `unknown_gift` / `programme_inactive`), for an outlet with an active enrolment on the business date, and a gift that is
  *    for the outlet's tier (`gift.tier_codes`, empty = every tier) - else `gift_not_for_tier`;
+ *  - eligibility (D-MONEY-04, revised): NOT a gate. The phone warns when the quarter's figures say NOT_YET; the server stores the choice (owner question open: block or warn);
  *  - the lock: once the hand-over photo locked the assignment (`locked_at`), a choice is refused `gift_locked` (a reason the phone shows, never a silent drop);
  *  - last writer wins by `captured_at` until then: an older choice that arrives after a newer one changes nothing (out-of-order safe), and a replay is a duplicate before this runs.
  */
@@ -66,7 +68,10 @@ class GiftChoiceRecords(private val reach: ReachResolver, private val config: Se
         val tier = h.createQuery(
             "SELECT tier_code FROM app.programme_enrolment WHERE programme_id = :p AND outlet_id = :o AND valid_from <= :d AND (valid_to IS NULL OR valid_to > :d) ORDER BY valid_from DESC LIMIT 1",
         ).bind("p", programmeId).bind("o", outletId).bind("d", rec.businessDate).map { rs, _ -> rs.getString(1) ?: "" }.findOne().orElse(null)
-        val waivedProgramme = GiftHolds.firstProgrammeCheck(waived, programmeFails, tier == null)
+        // D-MONEY-04 (revised after the T1 finding): the eligibility verdict WARNS on the phone only; the server stores the choice of an enrolled outlet in the open quarter whatever its figures so far
+        // (the vendor judges eligibility on the whole quarter once its figures are known, and its gift-choice screens have no gate). Block-or-warn is an open owner question (D-MONEY-04).
+        val notEligible = false
+        val waivedProgramme = GiftHolds.firstProgrammeCheck(waived, programmeFails, tier == null, notEligible)
         if (programmeFails && waivedProgramme != GiftHolds.Check.PROGRAMME) return RecordRefusal(RecordOutcomeCode.PROGRAMME_INACTIVE, "gift $giftId is not of an active Astha programme") to null
         if (tier == null && waivedProgramme != GiftHolds.Check.ENROLMENT) return RecordRefusal(RecordOutcomeCode.PROGRAMME_INACTIVE, "outlet $outletId is not enrolled in the programme") to null
         // A reviewer who accepted an outlet without an enrolment has no tier to judge the gift against (tier null).

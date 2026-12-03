@@ -155,6 +155,15 @@ ReportQuery:
       default: all
       description: 'Contract 1.50.0: the QC Type of qc-report and route-qc (market or warehouse); it narrows the
         app QC and the web QC alike.'
+    gift_status:
+      type: string
+      enum:
+      - all
+      - 'yes'
+      - 'no'
+      default: all
+      description: 'Contract 1.51.0: Gift Status filter of astha-gift-choice (yes = an outlet with a chosen gift,
+        no = an enrolled outlet with none yet).'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

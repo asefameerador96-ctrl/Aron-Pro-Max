@@ -6,6 +6,7 @@ import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.PromoPrice
+import com.aktcl.aron.rules.PromoResult
 import com.aktcl.aron.rules.Promotions
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.DateTimeUnit
@@ -189,7 +190,13 @@ object PromoRecheck {
         businessDate: LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>, rewardPrices: Map<Long, PromoPrice> = emptyMap(),
     ): String? {
         val promoLines = lines.map { l -> PromoLine(l.sku, l.qty, l.gross, l.price, l.per, refs[l.sku] ?: setOf(ProductRef("sku", l.sku)), free = l.kind != "sale") }
-        val res = Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices)
+        // The memo carries no app version: a claim is accepted when it holds under the current rule (free goods beside cash, 1.51.0) OR under the rule of older phones (D-MONEY-08).
+        val first = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices), claimed, lines, discounts) ?: return null
+        val legacy = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices, freeGoodsBesideCash = false), claimed, lines, discounts)
+        return if (legacy == null) null else first
+    }
+
+    private fun judge(res: PromoResult, claimed: List<Long>, lines: List<PLine>, discounts: List<PDisc>): String? {
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
         // a memo-level row (Entire Memo) has no SKU: its stored `sku_id` is null
         val computed = res.applied.map { row(it.offerVersionId, it.skuId.takeIf { s -> s > 0L }, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()
@@ -213,7 +220,9 @@ object PromoRecheck {
     fun flagIfUnderDiscounted(h: Handle, memoUuid: String) {
         val m = h.createQuery("SELECT outlet_id, price_list_date, offer_discount_mtk FROM app.memo WHERE client_uuid = CAST(:m AS uuid)").bind("m", memoUuid)
             .map { rs, _ -> Triple(rs.getLong(1), rs.getDate(2).toLocalDate(), rs.getLong(3)) }.findOne().orElse(null) ?: return
-        if (m.third != 0L) return
+        // A memo that states a discount is judged only for the one gap of the rule of 1.51.0 (D-MONEY-01): free goods BESIDE cash. An app older than that claims the single best offer; the claim is accepted
+        // (the check judges the claimed versions only, so it is never a mismatch and never an over-discount) and counted below when a live free-goods offer would have been given in addition.
+        val stated = m.third != 0L
         // only offers that were live on the memo's business day: activated before the day ended, not ended before it began (the same went-live rule as the claim)
         val day = m.second
         val dayStart = day.atStartOfDay(DHAKA).toInstant(); val dayEnd = day.plusDays(1).atStartOfDay(DHAKA).toInstant()
@@ -228,7 +237,10 @@ object PromoRecheck {
         val promoLines = lines.map { (sku, n, kind) -> PromoLine(sku, n[0], n[1], n[2], n[3], refs[sku] ?: setOf(ProductRef("sku", sku)), free = kind != "sale") }
         val priceType = h.createQuery("SELECT price_type FROM app.memo WHERE client_uuid = CAST(:m AS uuid)").bind("m", memoUuid).mapTo(String::class.java).findOne().orElse("outlet")
         val would = Promotions.apply(promoLines, offers, kotlinx.datetime.LocalDate(m.second.year, m.second.monthValue, m.second.dayOfMonth), PromoOffers.outletNodes(h, m.first), rewardPrices(h, offers, priceType, kotlinx.datetime.LocalDate(m.second.year, m.second.monthValue, m.second.dayOfMonth)))
-        if (would.applied.isNotEmpty()) MemoChecks.flagStored(h, memoUuid, "promo_not_applied")
+        if (!stated) { if (would.applied.isNotEmpty()) MemoChecks.flagStored(h, memoUuid, "promo_not_applied"); return }
+        val claimedVersions = h.createQuery("SELECT DISTINCT offer_version_id FROM app.memo_discount WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL AND offer_version_id IS NOT NULL")
+            .bind("m", memoUuid).mapTo(Long::class.java).list().toSet()
+        if (would.applied.any { it.kind == DiscountKind.FREE_GOODS && it.offerVersionId !in claimedVersions }) MemoChecks.flagStored(h, memoUuid, "promo_not_applied")
     }
 
     /**

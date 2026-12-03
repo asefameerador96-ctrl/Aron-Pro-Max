@@ -316,7 +316,9 @@ class SchemaV1aTest {
             // Geo and call gaps (V0226, D-GEOCALL-01, -02): the outer limit of a force sale, and the provisional base on a first good capture.
             "cfg.geo.force_sale_max_distance_m", "cfg.geo.provisional_base_on_first_capture",
             // AMO daily Manual Override limit (V0265, D-AMO-OVERRIDE-CAP-01).
-            "cfg.amo.manual_override_max_per_day")
+            "cfg.amo.manual_override_max_per_day",
+            // Value net of the offer discount in programme and KPI figures (V0290, D-MONEY-05, rows 45 and 58): off by default.
+            "cfg.kpi.value_net_of_discount")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))
@@ -325,6 +327,7 @@ class SchemaV1aTest {
             assertEquals("100", c.scalar("SELECT default_value->>'GEO_MOCK' FROM app.cfg_key WHERE key = 'cfg.geo.integrity_weight'"))
             assertEquals("40", c.scalar("SELECT default_value->>'GEO_OUT_OF_BOUNDS' FROM app.cfg_key WHERE key = 'cfg.geo.integrity_weight'"))
             assertEquals("2000", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.loyalty.cash_rate_mtk_per_point'"))
+            assertEquals("false", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.kpi.value_net_of_discount'"), "the switch is off until the owner turns it on")
             assertTrue(c.scalar("SELECT requires_ack FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'") == "t")
         }
     }

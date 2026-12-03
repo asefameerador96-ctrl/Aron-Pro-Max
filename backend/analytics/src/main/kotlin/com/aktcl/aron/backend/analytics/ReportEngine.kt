@@ -70,10 +70,11 @@ class ReportContext(
     /** Successful Login (login AND download AND check-in) over `dw.agg_daily_route` columns of alias `a`; see [DashboardSummaries.successfulLoginSql]. */ val successfulLogin: String = "a.day_state <> 'not_started'",
     /** The probe's verdict for the product tree over the period (D-REPORTS-ASWAS-05): true when no product-history period closed after the period's first day (the probe has no upper bound), so today's `dw.dim_product` answers a qualification exactly. Default false = as was. */ val plainProduct: Boolean = false,
     /** cfg.sale.journey_repeat_sale_enabled: when off, a `repeat_sale` of `dw.v_sr_call` is reported as `new_sale` (the phone's Sales Journey rule, D-GEOREP-04). */ val repeatSaleEnabled: Boolean = false,
+    /** cfg.astha.quarter_start_month (default 1): the quarters a period touches (the Astha gift choice report, D-MONEY-06). */ val asthaStartMonth: Int = 1,
     /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
 ) {
     /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, w)
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -115,6 +116,7 @@ class ReportEngine(
         if (q.request_type !in setOf("all", "new", "close", "info")) bad("request_type")
         if (q.request_status !in setOf("all", "pending", "verified", "approved", "rejected", "lapsed", "discarded")) bad("request_status")
         if (q.qc_source !in setOf("all", "market", "warehouse")) bad("qc_source")
+        if (q.gift_status !in setOf("all", "yes", "no")) bad("gift_status")
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
@@ -173,7 +175,8 @@ class ReportEngine(
         if (q.user_id != null && "user_id" in def.filters && !amoInReach(h, q.user_id, zones, from, to)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a selected AMO is outside your reach")
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
-            repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false))
+            repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false),
+            asthaStartMonth = runCatching { config.int("cfg.astha.quarter_start_month") }.getOrNull()?.takeIf { it in 1..12 } ?: 1)
         val handler = handler(key)
         handler.check(base)
         val ctx = handler.prepare(h, base)

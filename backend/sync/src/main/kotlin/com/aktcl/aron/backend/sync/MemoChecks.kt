@@ -4,6 +4,7 @@ import com.aktcl.aron.rules.DiscountKind
 import com.aktcl.aron.rules.DiscountLine
 import com.aktcl.aron.rules.MemoLine
 import com.aktcl.aron.rules.MemoMath
+import com.aktcl.aron.rules.LoyaltyMath
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.QcLine
 import com.aktcl.aron.rules.StatedMemo
@@ -212,8 +213,20 @@ object MemoChecks {
     }
 
     /** Equations a single record shows on its own; null when they hold (or the record is not money). */
-    fun recordMismatch(type: String, p: JsonObject, clientUuid: String? = null): String? = runCatching {
+    fun recordMismatch(type: String, p: JsonObject, clientUuid: String? = null, cashMaxPoints: Long = LoyaltyMath.DEFAULT_CASH_MAX_POINTS, cashRateMtk: Long? = null, otherRates: Set<Long> = emptySet(), otherCaps: Set<Long> = emptySet()): String? = runCatching {
         when (type) {
+            // The cash-back gift (D-MONEY-03, vendor: 2 Tk a point, at most 199 points): the stated cash is the points at the stated rate, within the cap and within the redemption's own points.
+            // The rate must be the configured one (cashRateMtk, resolved for the outlet's wing at confirmed_at; null = not judged): the server sets the money, the phone only carries it. A rate or cap that was in force for the wing at any time of the bundle-staleness window before confirmed_at (otherRates, otherCaps) is also accepted: a phone that loaded its bundle before an admin's change paid out correctly by what it showed (D-MONEY-13). The pure arithmetic is never relaxed. A record that fails is held (arithmetic_mismatch), never dropped. The balance is NOT judged here: the phone's figure may be stale offline, the ledger flags an overdraw.
+            "redemption" -> runCatching {
+                val cp = p.long("cash_points")!!; val rate = p.long("cash_rate_mtk_per_point")!!; val mtk = p.long("cash_mtk")!!; val total = p.long("points_total")!!
+                when {
+                    cp > 0L && cashRateMtk != null && rate != cashRateMtk && rate !in otherRates -> "cash_rate_mtk_per_point $rate is not the configured rate $cashRateMtk"
+                    mtk != LoyaltyMath.cashMtk(cp, rate) -> "cash_mtk $mtk, recomputed ${LoyaltyMath.cashMtk(cp, rate)} (cash_points $cp x rate $rate)"
+                    cp > cashMaxPoints && otherCaps.none { cp <= it } ->"cash_points $cp is above the cap $cashMaxPoints"
+                    cp > total -> "cash_points $cp is more than points_total $total"
+                    else -> null
+                }?.let { (clientUuid?.let { u -> "redemption $u: " } ?: "") + it }
+            }.getOrElse { "unreadable cash member" }
             "memo" -> {
                 val kind = runCatching { kindLinesProblem(p) }.getOrNull()
                 // the money members are read in their OWN runCatching: a missing or unreadable one is a problem to JOIN with the kind problem, never a reason to lose it

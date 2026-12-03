@@ -282,7 +282,8 @@ object BundleProgrammes {
 
     /**
      * Astha target rows of the quarter's months for the caller's routes, with server-side achievement up to `as_of` = [now]: value = sum of the
-     * SALE lines' gross milli-taka per brand (memo-level deductions are not split by brand; the memo offer line is zero), qty in base units (STD basis) in total and per `pack_factor` (the SKU's base units per pack: `by_pack`, whose std_achieved sum to the row total),
+     * SALE lines' gross milli-taka per brand (memo-level deductions are not split by brand; the memo offer line is zero; D-LOY-API-10), or, ONLY when `cfg.kpi.value_net_of_discount` is on (D-MONEY-05,
+     * default off), the gross LESS the offers priced on that line ([ValueNetOfDiscount]: a memo-level offer, which belongs to no line, is left out), qty in base units (STD basis) in total and per `pack_factor` (the SKU's base units per pack: `by_pack`, whose std_achieved sum to the row total),
      * memos `active` and not voided only (a superseded memo is replaced by its editing memo). The brand-NULL row is the memo target: achievement is the
      * count of the outlet's active sale memos in the month that hold at least one cigarette SALE line (the vendor's Till Date Memo; a bidi, lighter or match-only memo does not count).
      */
@@ -291,15 +292,18 @@ object BundleProgrammes {
 
     /** The rows of the months in [first, after); [dropEmpty] leaves out a row whose targets and achievements are all zero (the bundle's cut). */
     internal fun asthaTargets(h: Handle, routeIds: List<Long>, outlets: List<Long>, first: LocalDate, after: LocalDate, asOf: Instant, limit: Int, offset: Int, dropEmpty: Boolean, perRowAsOf: Boolean = true): List<JsonObject> {
+        // D-MONEY-05 (rows 45 and 58): with cfg.kpi.value_net_of_discount ON the value is the lines' gross less the offers priced on those lines; OFF (the default) the query is the old one.
+        val net = ValueNetOfDiscount.sql(ValueNetOfDiscount.on(h))
         return h.createQuery(
             """
             WITH t AS (
               SELECT * FROM app.astha_target WHERE route_id = ANY(CAST(:routes AS bigint[])) AND month >= :first AND month < :after AND (outlet_id IS NULL OR outlet_id = ANY(CAST(:outlets AS bigint[])))
             ), sp AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, b.id AS brand_id, s.base_per_pack,
-                     SUM(ml.qty_base)::numeric(16,3) AS std, SUM(ml.gross_mtk)::bigint AS value_mtk
+                     SUM(ml.qty_base)::numeric(16,3) AS std, SUM(${net.value})::bigint AS value_mtk
               FROM app.memo m
               JOIN app.memo_line ml ON ml.memo_client_uuid = m.client_uuid AND ml.business_date = m.business_date AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
+              ${net.join}
               JOIN app.sku s ON s.id = ml.sku_id
               JOIN app.product_node v ON v.id = s.variant_id
               JOIN app.product_node b ON b.id = v.parent_id

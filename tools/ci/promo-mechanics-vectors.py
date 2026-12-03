@@ -20,7 +20,11 @@ Rounding rule (the same on both sides, D-PROMO-MECH-01 and D-PROMO-SLAB-01): int
   Stacking: an offer flagged `stacking: stackable` (percent or per-unit type only) can apply together with another stackable one ON ONE LINE: the best stackable PERCENT offer
                  takes its percent of the line gross, then the best stackable PER-UNIT offer takes min(qty x mtk_per_unit, what is left of the gross) off what is left. The pair applies
                  only when its total is STRICTLY more than the best single offer (any offer, exclusive or free goods); otherwise the single one applies as before. Two rows, one per offer.
-                 Free goods and memo-level offers never stack; an `exclusive` offer (the default) never stacks.
+                 A memo-level offer never stacks on a line; an `exclusive` offer (the default) never stacks.
+  Free goods beside cash (1.51.0, D-MONEY-01, the vendor's rule: several offers run on one product and all add up): a STACKABLE free-goods offer gives its free units IN ADDITION to the stackable cash
+                 rows of the line (the pair, else the best single stackable percent or per-unit offer). Row order: percent, per-unit, free goods. The bundle applies when its total value
+                 (the cash rows plus the free goods' list value) is STRICTLY more than the best NON-stackable offer of the line; otherwise the rule above applies unchanged. A stackable free-goods offer with no
+                 stackable cash offer on the line behaves as before (one row).
   Entire Memo (level `memo`): after the line offers, at most ONE memo-level offer per memo. The qualifying SALE lines (the offer's products, every line when none are listed;
                  a free line never counts) give the memo quantity (sum of qty_base) and the memo value (sum of gross, before any offer). The offer applies when
                  qty >= threshold_qty_base (if set) and value >= min_memo_value_mtk (if set); at least one is set, when both are set both must hold.
@@ -111,6 +115,8 @@ OFFERS = {
     "st_amt_big": offer(24, "amount_per_unit", discount_mtk_per_unit=20_000, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
     "ex_pct20": offer(25, "pct_discount", discount_bp=2000, qualifying=[{"product_level": "sku", "product_id": 1}]),
     "st_free": offer(26, "free_qty", threshold_qty_base=20, reward_qty_base=2, reward_sku_id=1, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "st_free_big": offer(29, "free_qty", threshold_qty_base=20, reward_qty_base=10, reward_sku_id=1, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
+    "ex_free": offer(28, "free_qty", threshold_qty_base=20, reward_qty_base=2, reward_sku_id=1, qualifying=[{"product_level": "sku", "product_id": 1}]),
     "st_amt_gt": offer(27, "amount_per_unit", discount_mtk_per_unit=300, threshold_qty_base=50, stacking="stackable", qualifying=[{"product_level": "sku", "product_id": 1}]),
     # Entire Memo offers (level memo): a percent or an amount off the memo once a memo quantity and/or value threshold is met
     "memo_pct_value": offer(11, "pct_discount", level="memo", discount_bp=500, min_memo_value_mtk=1_000_000),
@@ -298,19 +304,42 @@ def apply(offer_keys, lines):
         for k, c in cands:
             if OFFERS[k]["stacking"] == "stackable" and OFFERS[k]["offer_type"] == "pct_discount" and better(c, pct):
                 pct = c
+        amt = None
         if pct is not None:
             gross = div_half_up(line["qty_base"] * line["unit_price_mtk"], line["price_per_qty"])
             left = gross - pct["value_mtk"]
-            amt = None
             for k, _ in cands:
                 if OFFERS[k]["stacking"] == "stackable" and OFFERS[k]["offer_type"] == "amount_per_unit":
                     c = amount_row(OFFERS[k], line, i, left)
                     if c is not None and better(c, amt):
                         amt = c
-            if amt is not None and pct["value_mtk"] + amt["value_mtk"] > (best["value_mtk"] if best else 0):
-                rows.append(pct)
-                rows.append(amt)
+        pair_raw = [pct, amt] if pct is not None and amt is not None else None
+        pair = pair_raw if pair_raw is not None and pct["value_mtk"] + amt["value_mtk"] > (best["value_mtk"] if best else 0) else None
+        # free goods beside cash (1.51.0): a stackable free-goods offer is added to the stackable cash rows of the line
+        fg = None
+        single = None
+        for k, c in cands:
+            if OFFERS[k]["stacking"] != "stackable":
                 continue
+            if OFFERS[k]["offer_type"] == "free_qty":
+                if better(c, fg):
+                    fg = c
+            elif better(c, single):
+                single = c
+        cash = pair_raw if pair_raw is not None else ([single] if single is not None else None)
+        if fg is not None and cash is not None:
+            rival = None
+            for k, c in cands:
+                if OFFERS[k]["stacking"] != "stackable" and better(c, rival):
+                    rival = c
+            total = fg["value_mtk"] + sum(r["value_mtk"] for r in cash)
+            if total > (rival["value_mtk"] if rival else 0):
+                rows.extend(cash)
+                rows.append(fg)
+                continue
+        if pair is not None:
+            rows.extend(pair)
+            continue
         if best is not None:
             rows.append(best)
     best = None
@@ -389,7 +418,14 @@ def build():
         ("stack_two_pct_only_the_best", ["st_pct5", "st_pct10"]),
         ("stack_exclusive_bigger_than_the_pair", ["st_pct10", "st_amt", "ex_pct20"]),
         ("stack_exclusive_with_a_stackable_pct_stays_single", ["st_pct5", "st_amt", "ex_pct20"]),
-        ("stack_free_goods_never_stack", ["st_pct10", "st_amt", "st_free"]),
+        ("stack_free_goods_beside_the_pair", ["st_pct10", "st_amt", "st_free"]),
+        ("stack_free_goods_worth_more_than_the_pair_still_beside_it", ["st_pct10", "st_amt", "st_free_big"]),
+        ("stack_free_goods_beside_one_percent", ["st_pct10", "st_free"]),
+        ("stack_free_goods_beside_one_amount", ["st_amt", "st_free"]),
+        ("stack_free_goods_alone_stays_one_row", ["st_free"]),
+        ("stack_exclusive_free_goods_never_stack", ["st_pct10", "st_amt", "ex_free"]),
+        ("stack_free_goods_beside_cash_but_exclusive_bigger", ["st_pct5", "st_free", "ex_pct20"]),
+        ("stack_free_goods_beside_cash_and_exclusive_smaller", ["st_pct10", "st_free", "ex_free"]),
         ("stack_amount_with_a_threshold", ["st_pct10", "st_amt_gt"]),
         ("stack_order_of_offers_is_irrelevant", ["st_amt_big", "st_amt", "st_pct10", "st_pct5"]),
     ):

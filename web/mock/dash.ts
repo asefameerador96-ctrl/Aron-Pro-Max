@@ -234,6 +234,12 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     });
     return { columns, rows, totals: null };
   }
+  if (key === "astha-gift-choice") {
+    const columns = [c("sl", "SL", "integer"), c("territory_code", "Territory Code", "string"), c("route", "Route", "string"), c("outlet_code", "Outlet Code", "string"), c("outlet_name", "Outlet Name", "string"), c("tier", "Tier", "string"), c("quarter", "Quarter", "string"), c("gift", "Gift", "string"), c("chosen_at", "Chosen At", "timestamp"), c("locked", "Locked", "string")];
+    const all = inScope(user, q).filter((r) => r.kind === "sr").map((r, i): Row => ({ sl: i + 1, territory_code: `T${r.territory_id}`, route: r.route_name, outlet_code: `A-${r.route_id}`, outlet_name: `Astha Outlet ${r.route_id}`, tier: "Gold", quarter: "2026-Q4", gift: i % 2 === 0 ? "Steel Flask" : null, chosen_at: i % 2 === 0 ? "2026-11-02T05:00:00.000Z" : null, locked: "No" }));
+    const rows = q.gift_status === "yes" ? all.filter((x) => x.gift !== null) : q.gift_status === "no" ? all.filter((x) => x.gift === null) : all;
+    return { columns, rows, totals: null };
+  }
   const PRODUCT_SHEETS: Record<string, { columns: Col[]; rows: Row[] }> = {
     "product-guide": { columns: [c("level", "Level", "string"), c("meaning", "What it means", "string"), c("item_count", "Count", "integer")], rows: [{ level: "1 Category", meaning: "The kind of product", item_count: 2 }, { level: "5 SKU", meaning: "What the SR sells", item_count: SKUS.length }] },
     "product-master": { columns: [c("sku_code", "SKU Code", "string"), c("sku_id", "SKU ID", "integer"), c("short_name", "Short Name", "string"), c("category", "Category", "string"), c("outlet_price_mtk", "Outlet Price (BDT)", "mtk"), ...(pii ? [c("distributor_price_mtk", "Distributor Price (BDT)", "mtk", { pii: true }), c("distributor_gap_mtk", "Distributor Gap (BDT)", "mtk", { pii: true })] : []), c("in_product_tree", "In Product Tree", "bool"), c("status", "Status", "string"), c("flags", "Flags", "string")], rows: SKUS.filter((k) => !q.active_status || q.active_status === "all" || k.status === q.active_status).map((k): Row => ({ sku_code: k.code, sku_id: k.id, short_name: k.name.slice(0, 12), category: k.category_id === 1 ? "Cigarette" : "Bidi", outlet_price_mtk: k.retail_mtk, ...(pii ? { distributor_price_mtk: k.trade_mtk, distributor_gap_mtk: k.retail_mtk - k.trade_mtk } : {}), in_product_tree: k.status === "active", status: k.status, flags: k.status === "active" ? "" : "not_in_tree" })) },
@@ -256,7 +262,7 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
   return { columns, rows: out, totals };
 }
 
-const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log", "geo-fencing-progression", "by-outlet-geo-capture", "by-outlet-zero-memo-reasoning", "by-outlet-no-internet-memo", "promotion", "astha", "product-guide", "product-master", "product-categories", "product-segments", "product-brands", "product-variants", "product-tree", "product-price-types", "product-data-issues"]; // tso-manual W1: the first two; reports-geo: the last four
+const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log", "geo-fencing-progression", "by-outlet-geo-capture", "by-outlet-zero-memo-reasoning", "by-outlet-no-internet-memo", "promotion", "astha", "astha-gift-choice", "product-guide", "product-master", "product-categories", "product-segments", "product-brands", "product-variants", "product-tree", "product-price-types", "product-data-issues"]; // tso-manual W1: the first two; reports-geo: the last four
 
 function listDefs(): Schemas["ReportDefinition"][] {
   return REPORT_KEYS.map((k) => ({ report_key: k as Schemas["ReportKey"], title_en: k, area: "sales", grain: "route-day", formats: ["json", "xlsx", "print"], columns: [], filters: ["period", "geo"], columns_known: true }));

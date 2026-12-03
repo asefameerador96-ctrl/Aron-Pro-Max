@@ -79,6 +79,8 @@ data class ReportQuery(
     val request_status: String = "all",
     /** Contract 1.50.0: all | market | warehouse (the QC Type of `qc-report` and `route-qc`; it filters the app and the web QC alike). */
     val qc_source: String = "all",
+    /** Contract 1.51.0: all | yes | no (the Gift Status filter of `astha-gift-choice`: an outlet with a chosen gift, or none yet). */
+    val gift_status: String = "all",
     val std_criteria: CriteriaDto? = null,
     val memo_criteria: CriteriaDto? = null,
     val outlet_code: String? = null,

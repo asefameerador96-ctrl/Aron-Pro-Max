@@ -16,10 +16,12 @@ data class PlannedRecord(val type: String, val clientUuid: String, val familyUui
 
 /**
  * The redemption basket of one outlet and programme (manual 53, 54). The balance is the server's, as of the bundle, minus what this phone
- * has redeemed since (see [LocalRedeemed.points]). The server decides whether an overdraw is allowed (today it accepts and flags it), so the
- * phone never blocks on the balance: it shows the remaining points, says plainly when the basket takes them below zero, and the SR still confirms.
+ * has redeemed since (see [LocalRedeemed.points]). The vendor's rule (D-MONEY-02, D-OWNER-FOLLOW-APSIS-01): a gift can be chosen only within the points
+ * available, so "+" is off when the gift's cost is more than what remains ([canPlus]) and Confirm is off while the remaining points are below zero ([canConfirm]).
+ * The SERVER still accepts and flags an overdraw (offline first: the phone's balance may be stale, and a redemption valid on the phone is never refused for it), so the rule is
+ * the phone's screen, not a stop in the data. [cashPoints] is the cash-back gift (manual 53: 2 Tk a point by stepper, at most 199 points, D-MONEY-03): points taken as cash.
  */
-data class Basket(val outletId: Long, val programmeId: Long, val balance: Long, val qty: Map<Long, Int> = emptyMap()) {
+data class Basket(val outletId: Long, val programmeId: Long, val balance: Long, val qty: Map<Long, Int> = emptyMap(), val cashPoints: Int = 0) {
     fun qtyOf(gift: LoyaltyGift): Int = qty[gift.id] ?: 0
 
     /** One more of [gift]: at most 50 of a gift and 20 different gifts (the contract's bounds); a gift with no cost is not redeemable. */
@@ -35,32 +37,59 @@ data class Basket(val outletId: Long, val programmeId: Long, val balance: Long, 
         return when { n <= 1 -> copy(qty = qty - gift.id); else -> copy(qty = qty + (gift.id to n - 1)) }
     }
 
+    /** True when one more of [gift] stays within the points available: the contract bounds and a cost no more than what remains of the balance after the basket (vendor rule, D-MONEY-02). */
+    fun canPlus(gift: LoyaltyGift, gifts: List<LoyaltyGift>): Boolean {
+        val cost = gift.pointsCost ?: return false
+        if (cost < 1) return false
+        val n = qtyOf(gift)
+        if (n >= MAX_QTY || (n == 0 && qty.size >= MAX_LINES)) return false
+        return cost <= remaining(gifts)
+    }
+
+    /** One more of [gift] when [canPlus], else the basket as it is. */
+    fun plusWithin(gift: LoyaltyGift, gifts: List<LoyaltyGift>): Basket = if (canPlus(gift, gifts)) plus(gift) else this
+
+    /** True when one more cash-back point stays under [cap] (the config's `cash_max_points`, 199) and within the points that remain. */
+    fun canPlusCash(gifts: List<LoyaltyGift>, cap: Int): Boolean = cashPoints < cap && remaining(gifts) >= 1L
+
+    fun plusCash(gifts: List<LoyaltyGift>, cap: Int): Basket = if (canPlusCash(gifts, cap)) copy(cashPoints = cashPoints + 1) else this
+
+    fun minusCash(): Basket = if (cashPoints > 0) copy(cashPoints = cashPoints - 1) else this
+
+    /** The cash-back in integer milli-taka at [rateMtkPerPoint] (2,000 = 2 Tk a point): exact integer maths, the shared rule. */
+    fun cashMtk(rateMtkPerPoint: Long): Long = com.aktcl.aron.rules.LoyaltyMath.cashMtk(cashPoints.toLong(), rateMtkPerPoint)
+
+    /** Confirm is on only for a basket that holds something and does not go below zero points (vendor rule, D-MONEY-02). */
+    fun canConfirm(gifts: List<LoyaltyGift>): Boolean = !isEmpty() && remaining(gifts) >= 0L
+
     fun lines(gifts: List<LoyaltyGift>): List<BasketLine> = gifts.filter { qtyOf(it) > 0 }.map { BasketLine(it, qtyOf(it)) }
 
-    fun totalPoints(gifts: List<LoyaltyGift>): Long = lines(gifts).sumOf { it.qty * (it.gift.pointsCost ?: 0L) }
+    /** Gift points plus the cash-back points (the contract's points_total = cash points + the lines). */
+    fun totalPoints(gifts: List<LoyaltyGift>): Long = lines(gifts).sumOf { it.qty * (it.gift.pointsCost ?: 0L) } + cashPoints
 
     /** What is left after the basket; negative means the basket goes beyond the balance (overdrawn). */
     fun remaining(gifts: List<LoyaltyGift>): Long = balance - totalPoints(gifts)
 
     fun overdraws(gifts: List<LoyaltyGift>): Boolean = remaining(gifts) < 0
 
-    fun isEmpty(): Boolean = qty.isEmpty()
+    fun isEmpty(): Boolean = qty.isEmpty() && cashPoints == 0
 
     /**
      * The records of the confirm step: the redemption and one line per gift. [redemptionUuid] is fixed when the basket opens, so a double tap
-     * or a replay after a kill and relaunch is one redemption. Cash-back is 0 until the owner names the cash-back gift.
+     * or a replay after a kill and relaunch is one redemption. Cash-back points ride on the redemption record (cash_points, cash_mtk = points x rate); a cash-only basket has no lines. The cash stays OFF the sale memo and no deposit is deducted (how it is paid out is not stated by the vendor: record only, D-MONEY-03).
      */
     fun plan(gifts: List<LoyaltyGift>, redemptionUuid: String, newUuid: () -> String, confirmedAt: String, cashRateMtkPerPoint: Long = 0L): List<PlannedRecord> {
         val ls = lines(gifts)
-        require(ls.isNotEmpty()) { "an empty basket is not a redemption" }
+        require(ls.isNotEmpty() || cashPoints > 0) { "an empty basket is not a redemption" }
+        require(cashPoints == 0 || cashRateMtkPerPoint > 0) { "cash-back needs the rate of the config" }
         val parent = PlannedRecord(
             "redemption", redemptionUuid, redemptionUuid, 0,
-            ProgrammePayloads.redemption(outletId, programmeId, null, balance, totalPoints(gifts), 0L, cashRateMtkPerPoint, ls.size, confirmedAt),
+            ProgrammePayloads.redemption(outletId, programmeId, null, balance, totalPoints(gifts), cashPoints.toLong(), cashRateMtkPerPoint, ls.size, confirmedAt),
         )
         return listOf(parent) + ls.map { PlannedRecord("redemption_line", newUuid(), redemptionUuid, 1, ProgrammePayloads.redemptionLine(redemptionUuid, it.gift.id, it.qty, it.gift.pointsCost ?: 0L)) }
     }
 
-    companion object { const val MAX_QTY = 50; const val MAX_LINES = 20 }
+    companion object { const val MAX_QTY = 50; const val MAX_LINES = 20; /** The vendor's cap and the registered default of `cfg.loyalty.cash_max_points`. */ const val DEFAULT_CASH_MAX_POINTS = 199 }
 }
 
 object LocalRedeemed {

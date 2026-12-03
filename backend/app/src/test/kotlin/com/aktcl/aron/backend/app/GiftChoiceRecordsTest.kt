@@ -322,6 +322,24 @@ class GiftChoiceRecordsTest {
         assertEquals(RecordOutcomeCode.SCOPE_OUT_OF_REACH, refusal(reachAndKind, RecordOutcomeCode.PROGRAMME_INACTIVE), "a programme accept leaves the reach check")
     }
 
+    /**
+     * D-MONEY-04 (revised after the T1 finding): an outlet that has not reached 100 percent memo and volume so far in the open quarter is NOT held; the choice is stored (the phone warns only).
+     * The target row is removed again so the other tests are unaffected.
+     */
+    @Test
+    fun anOutletNotYetEligibleInTheOpenQuarterIsStoredNotHeld() {
+        val gEl = programmeOf("astha", "EL1", enrol = true)
+        val pEl = world.one("SELECT programme_id FROM app.gift WHERE id = $gEl")
+        val first = today.withDayOfMonth(1)
+        val r = choice(outletGold, gEl)
+        world.exec("INSERT INTO app.astha_target (programme_id, month, route_id, outlet_id, brand_id, std_target, memo_target) VALUES ($pEl, DATE '$first', $route, $outletGold, NULL, 0, 5)")
+        try {
+            assertNull(refusal(r, null), "0 of 5 memos so far: warned on the phone, accepted by the server")
+        } finally {
+            world.exec("DELETE FROM app.astha_target WHERE programme_id = $pEl")
+        }
+    }
+
     /** C-R3: on the REAL accept path a second failing check comes back to the reviewer as a clear refusal (409 ERR_REQUEST_STATE naming the code), never as a server_error from afterStored. */
     @Test
     fun acceptingAHoldWhoseRecordFailsASecondCheckIsRefusedClearly() = world.withApi {
