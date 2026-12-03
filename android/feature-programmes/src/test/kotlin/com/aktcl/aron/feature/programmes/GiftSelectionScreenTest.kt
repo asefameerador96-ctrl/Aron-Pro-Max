@@ -39,12 +39,12 @@ class GiftSelectionScreenTest {
     )
     private val saves = mutableListOf<Pair<Long, Long>>()
 
-    private fun show(outlet: Long, local: List<LocalGiftChoice> = emptyList(), accept: Boolean = true, language: AppLanguage = AppLanguage.EN) {
+    private fun show(outlet: Long, local: List<LocalGiftChoice> = emptyList(), accept: Boolean = true, language: AppLanguage = AppLanguage.EN, eligible: com.aktcl.aron.rules.AsthaEligibility.Verdict = com.aktcl.aron.rules.AsthaEligibility.Verdict.UNKNOWN) {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), language)
         val loc = if (language == AppLanguage.BN) UiLocale.BN else UiLocale.EN
         compose.setContent {
             CompositionLocalProvider(LocalContext provides ctx) {
-                AronTheme(language) { GiftSelectionScreen(shops, GiftChoiceModel.parse(json), "2026-Q4", local, loc, { o, g -> saves += o to g; if (accept) SaveOutcome.SAVED else SaveOutcome.REFUSED }, initialOutlet = outlet) }
+                AronTheme(language) { GiftSelectionScreen(shops, GiftChoiceModel.parse(json), "2026-Q4", local, loc, { o, g -> saves += o to g; if (accept) SaveOutcome.SAVED else SaveOutcome.REFUSED }, initialOutlet = outlet, eligibleOf = { eligible }) }
             }
         }
         compose.waitForIdle()
@@ -57,6 +57,26 @@ class GiftSelectionScreenTest {
         compose.onNodeWithTag(GiftTags.card(1)).assertExists(); compose.onNodeWithTag(GiftTags.card(2)).assertExists()
         compose.onNodeWithTag(GiftTags.SUBMIT).assertIsNotEnabled() // nothing picked yet
     }
+
+    @Test fun anOutletNotYetEligibleSaysSoAndCannotChooseOrSubmit() {
+        show(10, eligible = com.aktcl.aron.rules.AsthaEligibility.Verdict.NOT_YET)
+        compose.onNodeWithTag(GiftTags.NOT_ELIGIBLE).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(GiftTags.card(1)).performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(GiftTags.SUBMIT).performScrollTo().assertIsNotEnabled()
+        assertEquals(emptyList<Pair<Long, Long>>(), saves)
+    }
+
+    private fun chooseWith(v: com.aktcl.aron.rules.AsthaEligibility.Verdict) {
+        show(10, eligible = v)
+        assertEquals(0, compose.onAllNodesWithTag(GiftTags.NOT_ELIGIBLE).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(GiftTags.card(1)).performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(GiftTags.SUBMIT).performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals("$v", listOf(10L to 1L), saves)
+    }
+
+    @Test fun anEligibleOutletChoosesAsBefore() = chooseWith(com.aktcl.aron.rules.AsthaEligibility.Verdict.ELIGIBLE)
+
+    @Test fun anOutletWithNoVerdictChoosesAsBeforeTheServerJudges() = chooseWith(com.aktcl.aron.rules.AsthaEligibility.Verdict.UNKNOWN)
 
     @Test fun anOutletOfAnotherTierDoesNotSeeTheRestrictedGift() {
         show(12)

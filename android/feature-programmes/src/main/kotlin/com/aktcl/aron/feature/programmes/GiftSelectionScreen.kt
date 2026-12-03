@@ -56,6 +56,7 @@ object GiftTags {
     const val REFUSED = "gift_refused"
     const val EMPTY = "gift_empty"
     const val NO_GIFTS = "gift_no_gifts"
+    const val NOT_ELIGIBLE = "gift_not_eligible"
     const val FAILED = "gift_failed"
     const val SAVED_OK = "gift_saved_ok"
     fun card(giftId: Long) = "gift_card_$giftId"
@@ -70,6 +71,8 @@ object GiftTags {
 fun GiftSelectionScreen(
     shops: List<ShopInfo>, data: GiftChoiceData?, quarter: String, local: List<LocalGiftChoice>, locale: UiLocale,
     onSubmit: suspend (outletId: Long, giftId: Long) -> SaveOutcome, modifier: Modifier = Modifier, initialOutlet: Long? = null, initialGift: Long? = null, ackedBeforeRequest: Set<String>? = null,
+    /** D-MONEY-04: the outlet's "eligible so far" on this phone ([GiftEligibility]); NOT_YET disables choosing, UNKNOWN (the default) leaves it open for the server to judge. */
+    eligibleOf: (outletId: Long) -> com.aktcl.aron.rules.AsthaEligibility.Verdict = { com.aktcl.aron.rules.AsthaEligibility.Verdict.UNKNOWN },
 ) {
     val look = LocalAronLook.current
     var outletId by rememberSaveable { mutableStateOf(initialOutlet) }
@@ -119,6 +122,8 @@ fun GiftSelectionScreen(
             GiftState.None -> Unit
         }
         if (state is GiftState.Locked) return@Column
+        val notYet = eligibleOf(chosen.outletId) == com.aktcl.aron.rules.AsthaEligibility.Verdict.NOT_YET
+        if (notYet) Text(stringResource(R.string.pg_gift_not_eligible), Modifier.testTag(GiftTags.NOT_ELIGIBLE), style = TextStyle(fontSize = 15.sp, color = look.red, fontWeight = FontWeight.Medium))
         if (offered.isEmpty()) { Text(stringResource(if (chosen.tierCode == null && data.gifts.any { it.tierCodes.isNotEmpty() }) R.string.pg_gift_tier_unknown else R.string.pg_gift_none_for_tier), Modifier.testTag(GiftTags.NO_GIFTS), style = TextStyle(fontSize = 16.sp, color = look.ink)); return@Column }
         Text(stringResource(R.string.pg_gift_pick), style = TextStyle(fontSize = 16.sp, color = look.ink, fontWeight = FontWeight.Bold))
         val cols = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 1 else 2
@@ -129,7 +134,7 @@ fun GiftSelectionScreen(
                     Box(
                         Modifier.weight(1f).testTag(GiftTags.card(g.id)).clip(RoundedCornerShape(12.dp)).background(look.card)
                             .then(if (on) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier)
-                            .semantics { role = Role.RadioButton; selected = on }.clickable { picked = g.id }.padding(14.dp),
+                            .semantics { role = Role.RadioButton; selected = on }.clickable(enabled = !notYet) { picked = g.id }.padding(14.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(g.name(locale), style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center)) }
                 }
@@ -147,7 +152,7 @@ fun GiftSelectionScreen(
                     } finally { busy = false }
                 }
             }
-        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null)
+        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null && !notYet)
         failed?.let { f ->
             Text(stringResource(when (f) { "CONFLICT" -> R.string.pg_gift_conflict; "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_gift_failed }), Modifier.testTag(GiftTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
         }

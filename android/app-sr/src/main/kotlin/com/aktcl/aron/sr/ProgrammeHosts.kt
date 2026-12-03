@@ -177,7 +177,7 @@ fun RedemptionHost(day: SrDay, locale: UiLocale, initialOutlet: Long? = null) {
                 }
                 out
             },
-            initialOutlet = initialOutlet, cashRateMtk = page.cashRateMtk, cashMaxPoints = page.cashMaxPoints,
+            initialOutlet = initialOutlet, cashMaxPoints = page.cashMaxPoints,
         )
     }
 }
@@ -186,7 +186,11 @@ internal data class RedemptionLoad(val data: LoyaltyData?, val outlets: List<Sho
     /** `cfg.loyalty.cash_max_points` of the bundle (199 registered): the most cash-back points one redemption takes. */
     val cashMaxPoints: Int = com.aktcl.aron.feature.programmes.Basket.DEFAULT_CASH_MAX_POINTS)
 
-internal data class GiftLoad(val data: GiftChoiceData?, val shops: List<ShopInfo>, val local: List<LocalGiftChoice>, val quarter: String, val ackedBefore: Set<String>? = null)
+internal data class GiftLoad(
+    val data: GiftChoiceData?, val shops: List<ShopInfo>, val local: List<LocalGiftChoice>, val quarter: String, val ackedBefore: Set<String>? = null,
+    /** D-MONEY-04: the Astha figures this phone holds (this phone's memos and the months kept from online reads included) and the quarter start month, for "eligible so far". */
+    val astha: AsthaData? = null, val startMonth: Int? = null,
+)
 
 /**
  * Astha gift selection (manual 52). The record uuid is fixed when the page opens and renewed only after a save, so a double tap or a replay is one
@@ -202,13 +206,13 @@ fun GiftSelectionHost(day: SrDay, locale: UiLocale) {
             val ids = (AsthaModel.parse(prog, null)?.outletIds.orEmpty() + data?.assignments?.map { it.outletId }.orEmpty()).toSet()
             val startMonth = astahStartMonth(day) // null when the bundle config has none: never assumed to be January (no quarter, saves refused)
             val today = day.programmes.metaFor(0L).businessDate // the trusted clock's Dhaka date, the one the record carries (never the bundle's date)
-            GiftLoad(data, ShopModel.buildFor(outlets, ids, ShopModel.tiers(prog), day.currentRouteId()), day.programmes.giftChoices(), startMonth?.let { GiftChoiceModel.quarterOf(today, it) }.orEmpty(), day.programmes.ackedBeforeRequest()) // an unreadable date gives no quarter: saves are refused, never guessed
+            GiftLoad(data, ShopModel.buildFor(outlets, ids, ShopModel.tiers(prog), day.currentRouteId()), day.programmes.giftChoices(), startMonth?.let { GiftChoiceModel.quarterOf(today, it) }.orEmpty(), day.programmes.ackedBeforeRequest(), runCatching { readAsthaPage(day, locale).data }.getOrNull(), startMonth) // an unreadable date gives no quarter: saves are refused, never guessed
         }
     }
     AronLoaded(load, stringResource(ProgR.string.pg_load_failed), stringResource(HomeR.string.fb_retry)) { page ->
         var local by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(page.local) }
         var uuid by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(day.programmes.newUuid()) }
-        GiftSelectionScreen(page.shops, page.data, page.quarter, local, locale, ackedBeforeRequest = page.ackedBefore, onSubmit = { outletId, giftId ->
+        GiftSelectionScreen(page.shops, page.data, page.quarter, local, locale, ackedBeforeRequest = page.ackedBefore, eligibleOf = { o -> com.aktcl.aron.feature.programmes.GiftEligibility.verdict(page.astha, o, page.quarter, page.startMonth) }, onSubmit = { outletId, giftId ->
             if (page.quarter.isEmpty()) return@GiftSelectionScreen SaveOutcome.REFUSED // no readable business date: no quarter to save under
             val shop = page.shops.firstOrNull { it.outletId == outletId }
             val out = day.programmes.saveProgramme(day.programmes.metaFor(shop?.routeId ?: 0L), listOf(GiftChoiceModel.plan(outletId, giftId, page.quarter, uuid)))
