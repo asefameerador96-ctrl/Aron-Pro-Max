@@ -6,6 +6,7 @@ import { loyEn } from "./messages-loyalty"; // portal-loyalty-web
 import { apprEn } from "./messages-approvals"; // approval-core
 import { tgtEn } from "./messages-targets"; // portal-target-kpi
 import { kpiEn } from "./messages-kpi"; // portal-target-kpi
+import { kregEn } from "./messages-kpireg"; // kpi-registry
 import { promoEn } from "./messages-promo"; // portal-promo-report
 import { callsEn } from "./messages-calls"; // call-detail-web
 import { dashEn } from "./messages-dash-en";
@@ -455,6 +456,7 @@ export const en = {
   ...apprEn, // approval-core
   ...tgtEn, // portal-target-kpi
   ...kpiEn, // portal-target-kpi
+  ...kregEn, // kpi-registry
   ...promoEn, // portal-promo-report
   ...callsEn, // call-detail-web
   "menu.admin.sr_lifecycle": "SR lifecycle",

@@ -107,6 +107,8 @@ export const OPS = {
   "ticket.event": { method: "POST", path: "/v1/support/tickets/{ticket_uuid}/events", roles: SUPPORT_UP, reason: null },
   // approval-core (D-APPROVAL-CORE-05, contract 1.46.0): a policy is saved by a Super Admin only, as a new version; If-Match is the latest version (0 = none stored yet)
   "approval.policy.put": { method: "PUT", path: "/v1/admin/approval-policies/{subject_type}", roles: SUPERS, reason: "change_reason", ifMatch: true, ifMatchFromZero: true },
+  // kpi-registry (D-OWNER-CONFIG-PORTALS-01, contract 1.54.0): the next version of a KPI definition, or the key itself (If-Match 0); the approval policy decides applied or pending
+  "kpi.def.put": { method: "PUT", path: "/v1/admin/kpi-defs/{key}", roles: ADMINS, reason: "change_reason", ifMatch: true, ifMatchFromZero: true },
 } as const satisfies Record<string, OpDef>;
 
 /** Web-role operations (the TSO's own pages live outside /admin): served by /api/bff/team-op, gated by the web roles. */

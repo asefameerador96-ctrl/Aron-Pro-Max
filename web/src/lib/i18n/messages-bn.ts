@@ -6,6 +6,7 @@ import { loyBn } from "./messages-loyalty"; // portal-loyalty-web
 import { apprBn } from "./messages-approvals"; // approval-core
 import { tgtBn } from "./messages-targets"; // portal-target-kpi
 import { kpiBn } from "./messages-kpi"; // portal-target-kpi
+import { kregBn } from "./messages-kpireg"; // kpi-registry
 import { promoBn } from "./messages-promo"; // portal-promo-report
 import { callsBn } from "./messages-calls"; // call-detail-web
 // Bangla catalogue (the default locale). Same keys as messages-en.ts; tests/i18n.test.ts enforces parity and that
@@ -458,6 +459,7 @@ export const bn: Record<MessageKey, string> = {
   ...apprBn, // approval-core
   ...tgtBn, // portal-target-kpi
   ...kpiBn, // portal-target-kpi
+  ...kregBn, // kpi-registry
   ...promoBn, // portal-promo-report
   ...callsBn, // call-detail-web
   "menu.admin.sr_lifecycle": "এসআর জীবনচক্র",

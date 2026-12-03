@@ -63,6 +63,7 @@ export const ROLE_KEYS: Record<ApprovalRole, MessageKey> = {
 /** Subject types the portal knows by name; a type another lane registers shows its key until its label is added here. */
 export const SUBJECT_KEYS: Record<string, MessageKey> = {
   route_target_commit: "appr.subject.route_target_commit",
+  kpi_def_commit: "appr.subject.kpi_def_commit",
 };
 
 export function roleKey(role: string): MessageKey {
