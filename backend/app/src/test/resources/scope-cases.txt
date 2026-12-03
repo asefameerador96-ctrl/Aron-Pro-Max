@@ -211,7 +211,7 @@ GET /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWho
 PUT /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
 GET /v1/web-entry/route-day -> case WebEntryTest#saveReplayResaveAndReadWithAuditAndTheRouteDayRules
 POST /v1/web-entry/route-day -> case WebEntryTest#saveReplayResaveAndReadWithAuditAndTheRouteDayRules
-POST /v1/web-entry/qc -> case WebEntryTest#qcEntriesAreIdempotentSeparateAndWarehouseNeedsAnAdminAndAReason
+POST /v1/web-entry/qc -> case WebEntryTest#qcEntriesAreIdempotentSeparateAndWarehouseIsOpenToTheTsoOfTheZone
 POST /v1/admin/data-entry -> case PaperBackfillTest#rolesValidationAndTheWindow
 POST /v1/admin/quarantine/{quarantine_id}/match-backfill -> case BackfillMatchTest#aHeldPhoneMemoIsMatchedToThePaperBackfillOnceAndItsEvidenceIsKept
 GET /v1/admin/mdm/activity -> exempt: national module (mdm grant), no geography rows; role gate proven by MdmApiTest#roleMatrixOnlyAdminAndSuperadminEnter

@@ -34,15 +34,21 @@ data class WebEntryLineDto(
     val class_qty_base: Map<String, Long> = emptyMap(), val sale_qty_base: Long? = null,
 )
 
+/** "Total [Category] Memo" of the route-day, typed by the TSO (vendor rule, D-WEBPORTAL-13): memos that hold at least one SKU of the category. */
+@Serializable
+data class WebEntryCategoryMemoDto(val category_code: String, val memo_count: Int)
+
 @Serializable
 data class WebEntryRouteDayIn(
     val client_uuid: String, val route_id: Long, val business_date: String, val lines: List<WebEntryLineDto>, val successful_calls: Int, val change_reason: String? = null,
+    val category_memos: List<WebEntryCategoryMemoDto> = emptyList(),
 )
 
 @Serializable
 data class WebEntryRouteDayOut(
     val route_id: Long, val business_date: String, val lines: List<WebEntryLineDto>, val successful_calls: Int, val target_outlets: Int, val app_overlap: Boolean, val source: String = "web_entry",
     val client_uuid: String? = null, val saved_at: String? = null, val saved_by_user_id: Long? = null,
+    val category_memos: List<WebEntryCategoryMemoDto> = emptyList(),
 )
 
 @Serializable
@@ -58,9 +64,11 @@ data class QcEntryOut(val client_uuid: String, val stored_rows: Int, val replaye
 
 class WebEntryDeps(val db: Database, val reach: ReachResolver, val config: ServerConfig, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM)
 
-/** docs/24 s8.5: TSO (own zones), ADMIN and SUPERADMIN write web entry; the warehouse QC needs an administrator. */
+/** docs/24 s8.5: TSO (own zones), ADMIN and SUPERADMIN write web entry. The warehouse QC too since D-WEBPORTAL-05 (vendor WEB-S-07: the TSO enters it per zone and date; supersedes BA-31). */
 private val ENTRY_ROLES = setOf(Role.TSO, Role.ADMIN, Role.SUPERADMIN)
-private val WAREHOUSE_ROLES = setOf(Role.ADMIN, Role.SUPERADMIN)
+/** Reason stored for a TSO warehouse QC entry typed without one (the table requires a reason on warehouse rows). */
+internal const val WAREHOUSE_TSO_REASON = "Warehouse QC entered by the TSO"
+private val WAREHOUSE_ROLES = setOf(Role.TSO, Role.ADMIN, Role.SUPERADMIN)
 
 /** `GET`/`POST /v1/web-entry/route-day` (F-API-050) and `POST /v1/web-entry/qc` (F-API-052). The Astha outlet-SKU entry is trimmed (docs/27). */
 fun Route.webEntryRoutes(d: WebEntryDeps) {
@@ -112,12 +120,16 @@ private fun linesOf(h: Handle, entry: UUID, includeVoided: Boolean = false): Lis
             WebEntryLineDto(rs.getLong("sku_id"), issue, ret, rs.getInt("memo_count"), cls, issue - ret)
         }.list()
 
+private fun categoryMemosOf(h: Handle, entry: UUID, includeVoided: Boolean = false): List<WebEntryCategoryMemoDto> =
+    h.createQuery("SELECT category_code, memo_count FROM app.web_entry_category_memo WHERE entry_client_uuid = :e ${if (includeVoided) "" else "AND voided_at IS NULL"} ORDER BY category_code").bind("e", entry)
+        .map { rs, _ -> WebEntryCategoryMemoDto(rs.getString(1), rs.getInt(2)) }.list()
+
 private fun liveEntry(h: Handle, routeId: Long, date: LocalDate): WebEntryRouteDayOut? =
     h.createQuery("SELECT client_uuid, successful_calls, target_outlets, app_overlap, entered_by, entered_at FROM app.web_entry_route_day WHERE route_id = :r AND business_date = :d AND replaced_at IS NULL AND voided_at IS NULL")
         .bind("r", routeId).bind("d", date).map { rs, _ ->
             val cu = rs.getObject("client_uuid", UUID::class.java)
             WebEntryRouteDayOut(routeId, date.toString(), linesOf(h, cu), rs.getInt("successful_calls"), rs.getInt("target_outlets"), rs.getBoolean("app_overlap"),
-                client_uuid = cu.toString(), saved_at = rs.getObject("entered_at", OffsetDateTime::class.java).toInstant().wire(), saved_by_user_id = rs.getLong("entered_by"))
+                client_uuid = cu.toString(), saved_at = rs.getObject("entered_at", OffsetDateTime::class.java).toInstant().wire(), saved_by_user_id = rs.getLong("entered_by"), category_memos = categoryMemosOf(h, cu))
         }.findOne().orElse(null)
 
 private fun getRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEntryRouteDayOut {
@@ -130,7 +142,7 @@ private fun getRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEntryRouteDa
     }
 }
 
-private fun validateLines(h: Handle, lines: List<WebEntryLineDto>) {
+private fun validateLines(h: Handle, lines: List<WebEntryLineDto>, categoryMemos: List<WebEntryCategoryMemoDto>) {
     if (lines.size > 500) bad("body.lines", "length")
     val skus = HashSet<Long>()
     lines.forEachIndexed { i, l ->
@@ -144,6 +156,24 @@ private fun validateLines(h: Handle, lines: List<WebEntryLineDto>) {
     if (skus.isNotEmpty()) {
         val known = h.createQuery("SELECT id FROM app.sku WHERE id IN (<ids>)").bindList("ids", skus.toList()).mapTo(Long::class.java).set()
         (skus - known).firstOrNull()?.let { bad("body.lines.sku_id", "unknown_sku") }
+    }
+    // Vendor rule (D-WEBPORTAL-13): a memo count is mandatory when a quantity is entered, and the TSO types the memos per category: one row per category with a
+    // sale, never below the largest per-SKU memo count of that category (a memo holding the category is on at least that SKU's memos).
+    lines.forEachIndexed { i, l -> if (l.issue_qty_base - l.return_qty_base > 0 && l.memo_count < 1) bad("body.lines[$i].memo_count", "required_with_quantity") }
+    val catOf = if (lines.isEmpty()) emptyMap() else h.createQuery("SELECT id, category_code FROM app.sku WHERE id IN (<ids>)").bindList("ids", lines.map { it.sku_id }).map { rs, _ -> rs.getLong(1) to rs.getString(2) }.list().toMap()
+    val typed = HashSet<String>()
+    categoryMemos.forEachIndexed { i, c ->
+        val at = "body.category_memos[$i]"
+        if (!typed.add(c.category_code)) bad("$at.category_code", "duplicate")
+        if (c.category_code !in catOf.values) bad("$at.category_code", "unknown_category")
+        if (c.memo_count !in 0..100_000) bad("$at.memo_count", "out_of_range")
+    }
+    for ((cat, ls) in lines.groupBy { catOf.getValue(it.sku_id) }) {
+        val sold = ls.any { it.issue_qty_base - it.return_qty_base > 0 }
+        val row = categoryMemos.indexOfFirst { it.category_code == cat }
+        if (row < 0) { if (sold) bad("body.category_memos", "required_for_category"); continue }
+        if (categoryMemos[row].memo_count < ls.maxOf { it.memo_count }) bad("body.category_memos[$row].memo_count", "below_line_memos")
+        if (sold && categoryMemos[row].memo_count < 1) bad("body.category_memos[$row].memo_count", "required_with_quantity")
     }
 }
 
@@ -166,10 +196,11 @@ private suspend fun saveRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEnt
             .map { rs, _ -> arrayOf<Any?>(rs.getLong(1), rs.getObject(2, LocalDate::class.java), rs.getInt(3), rs.getLong(4)) }.findOne().orElse(null)
         if (prior != null) {
             val same = prior[0] == req.route_id && prior[1] == date && prior[2] == req.successful_calls && prior[3] == p.userId &&
-                linesOf(h, cu, includeVoided = true).map { it.copy(sale_qty_base = null) } == req.lines.map { it.copy(sale_qty_base = null) }.sortedBy { it.sku_id }
+                linesOf(h, cu, includeVoided = true).map { it.copy(sale_qty_base = null) } == req.lines.map { it.copy(sale_qty_base = null) }.sortedBy { it.sku_id } &&
+                categoryMemosOf(h, cu, includeVoided = true) == req.category_memos.sortedBy { it.category_code }
             if (!same) throw ApiProblem(ProblemCode.ERR_CONFLICT, "client_uuid already stores a different entry")
             return@inTransaction WebEntryRouteDayOut(req.route_id, date.toString(), linesOf(h, cu), req.successful_calls, h.createQuery("SELECT target_outlets FROM app.web_entry_route_day WHERE client_uuid = :u").bind("u", cu).mapTo(Int::class.java).one(),
-                h.createQuery("SELECT app_overlap FROM app.web_entry_route_day WHERE client_uuid = :u").bind("u", cu).mapTo(Boolean::class.java).one(), client_uuid = cu.toString(), saved_at = null, saved_by_user_id = p.userId)
+                h.createQuery("SELECT app_overlap FROM app.web_entry_route_day WHERE client_uuid = :u").bind("u", cu).mapTo(Boolean::class.java).one(), client_uuid = cu.toString(), saved_at = null, saved_by_user_id = p.userId, category_memos = categoryMemosOf(h, cu))
         }
         val zone = requireRouteReach(d, call, h, req.route_id)
         h.createQuery("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))").bind("k", "webentry:${req.route_id}:$date").mapTo(String::class.java).findOne()
@@ -177,7 +208,7 @@ private suspend fun saveRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEnt
         h.createQuery("SELECT pg_advisory_xact_lock_shared(hashtextextended(:k, 3))").bind("k", "final:$zone:$date").mapTo(String::class.java).findOne()
         // Shared with the data void's exclusive lock: a void of this route-day waits for an entry in flight, and an entry after it sees the tombstones.
         h.createQuery("SELECT pg_advisory_xact_lock_shared(hashtextextended(:k, 0))").bind("k", "voidday:${req.route_id}:$date").mapTo(String::class.java).findOne()
-        validateLines(h, req.lines)
+        validateLines(h, req.lines, req.category_memos)
         if (finalSubmitted(h, zone, date)) throw ApiProblem(ProblemCode.ERR_DAY_ALREADY_FINAL_SUBMITTED, "the zone-day is Final Submitted")
         requireWindow(d, h, req.route_id, zone, date, now)
         val target = targetOutlets(h, req.route_id, date)
@@ -194,10 +225,12 @@ private suspend fun saveRouteDay(call: ApplicationCall, d: WebEntryDeps): WebEnt
                 .bind("e", cu).bind("r", req.route_id).bind("d", date).bind("s", l.sku_id).bind("i", l.issue_qty_base).bind("ret", l.return_qty_base).bind("m", l.memo_count)
                 .bind("c", kotlinx.serialization.json.JsonObject(l.class_qty_base.mapValues { kotlinx.serialization.json.JsonPrimitive(it.value) }).toString()).execute()
         }
+        for (c in req.category_memos) h.createUpdate("INSERT INTO app.web_entry_category_memo (entry_client_uuid, route_id, business_date, category_code, memo_count) VALUES (:e, :r, :d, :c, :m)")
+            .bind("e", cu).bind("r", req.route_id).bind("d", date).bind("c", c.category_code).bind("m", c.memo_count).execute()
         // The route-day's aggregates include the live entry (dw.v_route_day_sku_sales, V0218): queue its rebuild in this transaction (the restatement log names the reason web_entry).
         h.execute("SELECT app.mark_dirty('route_day_agg', ?, ?, 'web_entry')", req.route_id, date)
         AuditWriter.write(h, p, "web_entry_route_day", cu.toString(), if (live != null) "resave" else "create", null, buildJsonObject {
-            put("route_id", req.route_id); put("business_date", date.toString()); put("lines", req.lines.size); put("successful_calls", req.successful_calls); put("app_overlap", overlap)
+            put("route_id", req.route_id); put("business_date", date.toString()); put("lines", req.lines.size); put("category_memos", req.category_memos.size); put("successful_calls", req.successful_calls); put("app_overlap", overlap)
             if (live != null) put("supersedes", live.toString())
         }, reason, call.requestId)
         liveEntry(h, req.route_id, date)!!
@@ -210,14 +243,17 @@ private suspend fun saveQc(call: ApplicationCall, d: WebEntryDeps): QcEntryOut {
     val req = call.receiveStrict(QcEntryIn.serializer())
     val cu = AdminSupport.uuid(req.client_uuid, "body.client_uuid")
     if (req.source !in setOf("market", "warehouse")) bad("body.source")
-    if (req.source == "warehouse" && p.role !in WAREHOUSE_ROLES) throw AdminSupport.forbidden("the warehouse QC entry needs an administrator")
+    if (req.source == "warehouse" && p.role !in WAREHOUSE_ROLES) throw AdminSupport.forbidden("the warehouse QC entry is not available to this role")
     val date = AdminSupport.date(req.business_date, "body.business_date")
     if (req.zone_id < 1) bad("body.zone_id")
     if (req.rows.isEmpty() || req.rows.size > 5000) bad("body.rows", "length")
     AdminSupport.noNul("body.reason", req.reason)
     val reason = req.reason?.trim()
-    if (req.source == "warehouse") { if (reason == null || reason.length !in 10..500) bad("body.reason", "required") ; if (req.route_id != null) bad("body.route_id", "not_allowed") }
+    // The reason stays mandatory for an administrator and is optional for the TSO (vendor rule), but when given it keeps its 10 to 500 length.
+    if (req.source == "warehouse") { if (reason == null && p.role != Role.TSO) bad("body.reason", "required"); if (reason != null && reason.length !in 10..500) bad("body.reason", "required"); if (req.route_id != null) bad("body.route_id", "not_allowed") }
     else { if (req.route_id == null || req.route_id < 1) bad("body.route_id", "required"); if (reason != null && reason.length !in 10..500) bad("body.reason", "length") }
+    // app.qc_summary_entry requires a reason on a warehouse row (V0039 CHECK): the TSO's optional reason is stored as a fixed text when none is typed.
+    val storedReasonText = reason ?: if (req.source == "warehouse") WAREHOUSE_TSO_REASON else null
     val triples = HashSet<Triple<Long, String, Unit>>()
     req.rows.forEachIndexed { i, r ->
         val at = "body.rows[$i]"
@@ -236,7 +272,7 @@ private suspend fun saveQc(call: ApplicationCall, d: WebEntryDeps): QcEntryOut {
             val storedRows = h.createQuery("SELECT sku_id, fault_type_code, qty_base FROM app.qc_summary_entry_line WHERE entry_client_uuid = :u").bind("u", cu).map { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getLong(3)) }.set()
             val storedReason = h.createQuery("SELECT reason FROM app.qc_summary_entry WHERE client_uuid = :u").bind("u", cu).mapTo(String::class.java).findOne().orElse(null)
             if (prior[0] != req.source || prior[1] != req.zone_id || prior[2] != req.route_id || prior[3] != date || prior[4] != req.rows.size || prior[5] != p.userId ||
-                storedRows != req.rows.map { Triple(it.sku_id, it.fault_type_code, it.qty_base) }.toSet() || storedReason != reason) throw ApiProblem(ProblemCode.ERR_CONFLICT, "client_uuid already stores a different QC entry")
+                storedRows != req.rows.map { Triple(it.sku_id, it.fault_type_code, it.qty_base) }.toSet() || storedReason != storedReasonText) throw ApiProblem(ProblemCode.ERR_CONFLICT, "client_uuid already stores a different QC entry")
             return@inTransaction QcEntryOut(cu.toString(), req.rows.size, true)
         }
         val reach = AdminSupport.reach(d.reach, call, d.clock)
@@ -255,11 +291,11 @@ private suspend fun saveQc(call: ApplicationCall, d: WebEntryDeps): QcEntryOut {
         val knownFaults = h.createQuery("SELECT code FROM app.code_list_item WHERE list_key = 'qc_fault_type' AND code IN (<c>) AND valid_from <= :d AND (valid_to IS NULL OR valid_to > :d)").bindList("c", faults.toList()).bind("d", date).mapTo(String::class.java).set()
         (faults - knownFaults).firstOrNull()?.let { bad("body.rows.fault_type_code", "unknown_fault_type") }
         h.createUpdate("INSERT INTO app.qc_summary_entry (client_uuid, qc_source, zone_id, route_id, business_date, reason, entered_by, entered_at) VALUES (:u, :s, :z, :r, :d, :why, :by, :now)")
-            .bind("u", cu).bind("s", req.source).bind("z", req.zone_id).bindAny("r", req.route_id).bind("d", date).bindAny("why", reason).bind("by", p.userId).bind("now", now).execute()
+            .bind("u", cu).bind("s", req.source).bind("z", req.zone_id).bindAny("r", req.route_id).bind("d", date).bindAny("why", storedReasonText).bind("by", p.userId).bind("now", now).execute()
         for (r in req.rows) h.createUpdate("INSERT INTO app.qc_summary_entry_line (entry_client_uuid, sku_id, fault_type_code, qty_base) VALUES (:e, :s, :f, :q)").bind("e", cu).bind("s", r.sku_id).bind("f", r.fault_type_code).bind("q", r.qty_base).execute()
         AuditWriter.write(h, p, "qc_summary_entry", cu.toString(), "create", null, buildJsonObject {
             put("source", req.source); put("zone_id", req.zone_id); put("business_date", date.toString()); put("rows", req.rows.size)
-        }, reason, call.requestId)
+        }, storedReasonText, call.requestId)
         QcEntryOut(cu.toString(), req.rows.size, false)
     } }
 }

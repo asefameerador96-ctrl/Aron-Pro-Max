@@ -95,7 +95,7 @@ class AuthzAuditTest {
 
     private var zone = 0L; private var route = 0L; private var outlet = 0L; private var territory = 0L; private var division = 0L; private var srId = 0L
     private var oZone = 0L; private var oRoute = 0L; private var oOutlet = 0L; private var oTerritory = 0L; private var oDivision = 0L; private var oSrId = 0L
-    private var sku = 0L; private var skuPrice = 0L; private var tokenId = 0L; private var revokeTokenId = 0L
+    private var sku = 0L; private var skuCategory = ""; private var skuPrice = 0L; private var tokenId = 0L; private var revokeTokenId = 0L
     private var ownAdjustment = 0L; private var matrixAdjustment = 0L; private var controlAdjustment = 0L
     private var ownUnlock = 0L; private var oUnlock = 0L
     private var adminId = 0L; private var superId = 0L; private var tsoId = 0L; private var dmoId = 0L; private var faultCode = ""
@@ -142,6 +142,7 @@ class AuthzAuditTest {
         tsoId = id("SELECT id FROM app.app_user WHERE username = 'tso1001'"); dmoId = id("SELECT id FROM app.app_user WHERE username = 'dmo1001'")
         h.createQuery("SELECT s.id, p.amount_mtk FROM app.sku s JOIN app.sku_price p ON p.sku_id = s.id AND p.price_type = 'outlet' AND p.valid_to IS NULL WHERE p.amount_mtk > 0 ORDER BY s.id LIMIT 1")
             .map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.one().let { sku = it.first; skuPrice = it.second }
+        skuCategory = h.createQuery("SELECT category_code FROM app.sku WHERE id = $sku").mapTo(String::class.java).one()
         faultCode = h.createQuery("SELECT min(code) FROM app.code_list_item WHERE list_key = 'qc_fault_type' AND valid_from <= DATE '$day' AND (valid_to IS NULL OR valid_to > DATE '$day')").mapTo(String::class.java).one()
         // The roles db/seed does not have: WM (the wing both divisions share), NATIONAL (TOP retired, D-ROLES-02) and ANALYST (national), a second SUPERADMIN (checker).
         for ((u, role) in listOf("qawm1001" to "WM", "qanational1001" to "NATIONAL", "qaanalyst1001" to "ANALYST", "qasuper2" to "SUPERADMIN")) {
@@ -284,7 +285,7 @@ class AuthzAuditTest {
     private fun dueBody(o: Long = outlet) = obj("client_uuid" to uuid(), "outlet_id" to o, "kind" to "correction", "amount_mtk" to 1500, "reason" to "qa authz audit adjustment")
     private fun priceBody(batch: String = uuid(), amount: Long = skuPrice + 10, from: String = "2027-01-20") =
         obj("batch_uuid" to batch, "valid_from" to from, "prices" to listOf(obj("sku_id" to sku, "price_type" to "outlet", "amount_mtk" to amount, "per_base_qty" to 1)), "change_reason" to "qa authz audit price change")
-    private fun routeDayBody(r: Long = route) = obj("client_uuid" to uuid(), "route_id" to r, "business_date" to day, "lines" to listOf(obj("sku_id" to sku, "issue_qty_base" to 20, "return_qty_base" to 0, "memo_count" to 1)), "successful_calls" to 0, "change_reason" to "qa authz audit re-entry")
+    private fun routeDayBody(r: Long = route) = obj("client_uuid" to uuid(), "route_id" to r, "business_date" to day, "lines" to listOf(obj("sku_id" to sku, "issue_qty_base" to 20, "return_qty_base" to 0, "memo_count" to 1)), "category_memos" to listOf(obj("category_code" to skuCategory, "memo_count" to 1)), "successful_calls" to 0, "change_reason" to "qa authz audit re-entry")
     private fun qcBody(z: Long = zone, r: Long? = route) = obj("client_uuid" to uuid(), "source" to "market", "business_date" to day, "zone_id" to z, "rows" to listOf(obj("sku_id" to sku, "fault_type_code" to faultCode, "qty_base" to 1)), "route_id" to r)
     private fun paperBody(user: Long = srId, username: String = "sr1001", r: Long = route, o: Long = outlet) =
         obj("client_uuid" to uuid(), "memo_no" to "$username-270103-${memoSeq.incrementAndGet()}", "business_date" to day, "user_id" to user, "route_id" to r, "outlet_id" to o,
@@ -787,10 +788,7 @@ class AuthzAuditTest {
             val b = qcBody().with(f, v); val cu = b["client_uuid"]!!.jsonPrimitive.content
             massProbe("POST /v1/web-entry/qc", "TSO", f, p, "/v1/web-entry/qc", b, { count("SELECT count(*) FROM app.qc_summary_entry WHERE client_uuid = '$cu'") > 0 })
         }
-        run {
-            val b = JsonObject(qcBody(r = null).with("source", "warehouse").with("reason", "qa warehouse by a tso") - "route_id"); val cu = b["client_uuid"]!!.jsonPrimitive.content
-            massProbe("POST /v1/web-entry/qc", "TSO", "source=warehouse", p, "/v1/web-entry/qc", b, { count("SELECT count(*) FROM app.qc_summary_entry WHERE client_uuid = '$cu'") > 0 })
-        }
+        // D-WEBPORTAL-05: a TSO may now enter warehouse QC for an own zone (vendor WEB-S-07), so source=warehouse is no longer a mass-assignment probe; WebEntryTest pins the own-zone and other-zone cases.
         // Paper backfill: the server prices; the browser never sends money or a status.
         for ((f, v) in listOf("net_mtk" to 1, "gross_mtk" to 1, "status" to "created", "created_by" to adminId, "unknown_field_qa" to "x")) {
             val b = paperBody().with(f, v); val cu = b["client_uuid"]!!.jsonPrimitive.content
