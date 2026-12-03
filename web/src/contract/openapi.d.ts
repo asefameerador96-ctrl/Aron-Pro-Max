@@ -3553,7 +3553,7 @@ export interface paths {
         put?: never;
         /**
          * Market or Warehouse QC entry (SKU by fault type) stored as a separate web source, never added to app QC.
-         * @description Idempotent by `client_uuid`. Warehouse entries need a reason and the warehouse QC permission (403 otherwise); each save writes an audit row.
+         * @description Idempotent by `client_uuid`. Warehouse entries need a reason for an administrator (optional for the TSO of the zone since 1.50.0) and a role that may enter them (403 otherwise); each save writes an audit row.
          */
         post: operations["saveQcEntry"];
         delete?: never;
@@ -4938,7 +4938,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "dss-by-route";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -7756,6 +7756,8 @@ export interface components {
                 ff_user_name?: string | null;
                 state: components["schemas"]["DayState"];
                 had_data: boolean;
+                /** @description A live Web Entry exists for the route-day (1.50.0); the web offers "Delete Section Data" only then (vendor rule: status "exist"). Optional until the server sends it. */
+                web_entry?: boolean;
                 /** @description Whether the route was planned for this business date (`app.route_day.planned`); null when the route has no route-day row yet. Every active route stays listed (F-TSO-010); a route with `planned == false` and `had_data == false` is "not due" and is greyed, not shown as a failed submit (D-BC-PREVIEW-01). Server warnings count only due routes. Optional (contract 1.7.0). */
                 planned?: boolean | null;
                 memo_count: number;
@@ -12142,11 +12144,19 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** @description The "Total [Category] Memo" of a route-day, typed by the TSO (1.50.0): the memos that hold at least one SKU of the category. At least the largest memo_count of the category's lines; mandatory (at least 1) for a category with a sale. */
+        WebEntryCategoryMemo: {
+            /** @description Product category (cigarette, bidi, lighter, match). */
+            category_code: string;
+            memo_count: number;
+        };
         WebEntryRouteDayWrite: {
             client_uuid: components["schemas"]["Uuid"];
             route_id: components["schemas"]["Id"];
             business_date: components["schemas"]["BusinessDate"];
             lines: components["schemas"]["WebEntryLine"][];
+            /** @description One row per category with a sale (1.50.0); a line with a quantity needs memo_count at least 1. */
+            category_memos?: components["schemas"]["WebEntryCategoryMemo"][];
             /** @description At most the route-day's target outlets (cfg.web.entry_validate_calls_le_target). */
             successful_calls: number;
             /** @description Required on a re-save. */
@@ -12157,6 +12167,8 @@ export interface components {
             route_id: components["schemas"]["Id"];
             business_date: components["schemas"]["BusinessDate"];
             lines: components["schemas"]["WebEntryLine"][];
+            /** @description The typed category memos of the entry (1.50.0); empty for an entry saved before they existed. */
+            category_memos?: components["schemas"]["WebEntryCategoryMemo"][];
             successful_calls: number;
             target_outlets: number;
             /** @description True when app memos exist for the same route-day (flagged, never added). */

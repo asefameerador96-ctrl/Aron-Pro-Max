@@ -568,6 +568,8 @@ class DayApiTest {
             mapOf("B3-UP" to "uploaded", "B3-WEB" to "web_entry", "B3-AMO" to "not_uploaded", "B3-DBR" to "not_due", "B3-OFF" to "not_due"),
             byCode.mapValues { it.value["upload_state"]!!.jsonPrimitive.content },
         )
+        // Reconcile row 10 (contract 1.50.0): web_entry says whether a live Web Entry stands for the route-day (the web's "Delete Section Data" shows only then); the app-uploaded route has none.
+        assertEquals(setOf("B3-WEB"), byCode.filter { it.value["web_entry"]!!.jsonPrimitive.content == "true" }.keys)
         assertEquals(listOf(routeIdOf("B3-AMO")), p["warn_route_ids"]!!.jsonArray.map { it.jsonPrimitive.content.toLong() })
         assertEquals(listOf("routes_not_sales_submitted"), p["warnings"]!!.jsonArray.map { it.jsonPrimitive.content }, "the Web Entry and dummy routes do not warn: $p")
         assertEquals(0, p["submit_seq"]!!.jsonPrimitive.content.toInt())

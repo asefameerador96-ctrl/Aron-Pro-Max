@@ -79,6 +79,8 @@ data class FinalSubmitPreviewRouteDto(
     val ff_role: String? = null,
     /** uploaded, web_entry, not_uploaded or not_due ([DayService.uploadState]). */
     val upload_state: String = UPLOAD_NOT_DUE,
+    /** A live Web Entry exists for the route-day (contract 1.50.0, reconcile row 10): the web offers "Delete Section Data" only then. */
+    val web_entry: Boolean = false,
 )
 
 @Serializable
@@ -411,6 +413,7 @@ class DayService(
                 state, hadData, rs.getInt("memos"), rs.getLong("net"), pending, rs.getObject("planned") as Boolean?,
                 routeClass, rs.getString("visit_kind"), rs.getString("ff_role")?.takeIf { rs.getObject("ff_id") != null },
                 uploadState(uploaded = rs.getBoolean("uploaded"), webEntry = rs.getBoolean("web_entry"), due = due),
+                web_entry = rs.getBoolean("web_entry"),
             )
         }.list()
         // D-TSO-MAN-27: the due routes not uploaded are named in the app's warning; the warnings keep their 1.7.0 meaning

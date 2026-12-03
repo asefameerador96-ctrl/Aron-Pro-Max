@@ -1,0 +1,18 @@
+WebEntryCategoryMemo:
+  type: object
+  required:
+  - category_code
+  - memo_count
+  additionalProperties: false
+  description: 'The "Total [Category] Memo" of a route-day, typed by the TSO (1.50.0): the memos that hold at least
+    one SKU of the category. At least the largest memo_count of the category''s lines; mandatory (at least 1) for
+    a category with a sale.'
+  properties:
+    category_code:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{1,40}$
+      description: Product category (cigarette, bidi, lighter, match).
+    memo_count:
+      type: integer
+      minimum: 0
+      maximum: 100000

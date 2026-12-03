@@ -77,6 +77,10 @@ FinalSubmitPreview:
             $ref: '#/components/schemas/DayState'
           had_data:
             type: boolean
+          web_entry:
+            type: boolean
+            description: 'A live Web Entry exists for the route-day (1.50.0); the web offers "Delete Section Data"
+              only then (vendor rule: status "exist"). Optional until the server sends it.'
           planned:
             type:
             - boolean
