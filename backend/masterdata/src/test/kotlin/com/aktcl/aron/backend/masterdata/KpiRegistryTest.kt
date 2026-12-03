@@ -214,7 +214,7 @@ class KpiRegistryTest {
         assertEquals(HttpStatusCode.OK, pol.status, pol.bodyAsText())
         try {
             val u = uuid()
-            val json = body(labelEn = "Pending bidi", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", active = false, u = u, effective = month(4))
+            val json = body(labelEn = "Pending bidi", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", active = false, u = u, effective = month(4))
             val r = put("vk_appr", json)
             assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
             val o = r.objA3()
@@ -245,7 +245,7 @@ class KpiRegistryTest {
             assertEquals("committed", replay.strA3("status")); assertEquals("true", replay.strA3("replayed"))
             assertEquals(1, env.count("SELECT count(*) FROM app.kpi_def_version v JOIN app.kpi_def d ON d.id = v.kpi_def_id WHERE d.def_key = 'vk_appr'"))
             // A stale base is refused at the decision: request a revision, then let another version land first through a second request that is approved first.
-            val a = put("vk_appr", body(labelEn = "Rev A", filters = """{"category_codes":["cigarette"]}""", roles = """["SUPPORT"]""", active = false, effective = month(4), order = 1), ifMatch = 1).objA3().strA3("approval_request_id")
+            val a = put("vk_appr", body(labelEn = "Rev A", filters = """{"category_codes":["bidi"]}""", roles = """["SUPPORT"]""", active = false, effective = month(4), order = 1), ifMatch = 1).objA3().strA3("approval_request_id")
             val stale = sendA3(HttpMethod.Get, "/v1/admin/approvals/$a", sup).objA3()
             assertEquals("pending", stale.strA3("status"))
             env.exec("INSERT INTO app.kpi_def_version (kpi_def_id, version, effective_from, label_en, label_bn, measure_code, unit, filters, period, roles, display_order, active, change_reason, request_uuid, content_sha256) " +
