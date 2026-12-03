@@ -29,7 +29,7 @@ class StarThroughTodayTest {
         assertEquals(10, r.ewd)
         assertEquals(3_333L, r.stdMilli) // (34 + 6) base units / 12
         assertEquals(333L, r.padsMilli); assertEquals(8_667L, r.projectionMilli); assertEquals(4_333L, r.achievementBp); assertEquals(-2_925L, r.growthBp); assertEquals(471L, r.lmadsMilli)
-        assertEquals(12_250L, r.lmsMilli); assertEquals("Keep Pushing", r.statusEn, "no rules in the bundle: the pills stay as sent")
+        assertEquals(12_250L, r.lmsMilli); assertEquals("no rules in the bundle: the pills stay as sent", "Keep Pushing", r.statusEn)
     }
 
     @Test fun theSlabAndStatusPillsFollowTheRecomputedFiguresWhenTheBundleCarriesTheRules() {
@@ -51,10 +51,10 @@ class StarThroughTodayTest {
         assertNull(StarThroughToday.apply(star, cal, today(6, unknownSku = true), "2026-11-11", null))
         assertNull(StarThroughToday.apply(star, cal, today(6, failed = true), "2026-11-11", null))
         assertNull(StarThroughToday.apply(star, cal, null, "2026-11-11", null))
-        assertNull(StarThroughToday.apply(star, cal, today(6), null, null), "no business date")
-        assertNull(StarThroughToday.apply(star, cal, today(6), "2026-11-12", null), "the figures are two days old")
-        assertNull(StarThroughToday.apply(star, cal, today(6), "2026-12-01", null), "a new month")
-        assertNull(StarThroughToday.apply(star.copy(unitDivisor = 2_000), cal, today(6), "2026-11-11", null), "a divisor above 1000 cannot be turned back into base units exactly")
+        assertNull("no business date", StarThroughToday.apply(star, cal, today(6), null, null))
+        assertNull("the figures are two days old", StarThroughToday.apply(star, cal, today(6), "2026-11-12", null))
+        assertNull("a new month", StarThroughToday.apply(star, cal, today(6), "2026-12-01", null))
+        assertNull("a divisor above 1000 cannot be turned back into base units exactly", StarThroughToday.apply(star.copy(unitDivisor = 2_000), cal, today(6), "2026-11-11", null))
     }
 
     @Test fun rulesAreReadFromTheStoredProgrammesSection() {

@@ -22,7 +22,7 @@ class ServerSkuStatsTest {
     @Test fun aMalformedOrMissingSectionIsNothingNeverANumber() {
         assertEquals(emptyMap<Long, ServerSkuFigures>(), ServerSkuStats.parse(null, 7))
         assertEquals(emptyMap<Long, ServerSkuFigures>(), ServerSkuStats.parse("not json", 7))
-        assertEquals(emptyMap<Long, ServerSkuFigures>(), ServerSkuStats.parse("""[{"outlet_id":7,"previous_day":"2026-11-10","items":[[105,60,250]]}]""", 7), "a triple is not a quadruple")
+        assertEquals("a triple is not a quadruple", emptyMap<Long, ServerSkuFigures>(), ServerSkuStats.parse("""[{"outlet_id":7,"previous_day":"2026-11-10","items":[[105,60,250]]}]""", 7))
         assertEquals(emptyMap<Long, ServerSkuFigures>(), ServerSkuStats.parse("""[{"outlet_id":7,"previous_day":"2026-11-10","items":[[105,60,250,-1]]}]""", 7))
     }
 
@@ -30,7 +30,7 @@ class ServerSkuStatsTest {
         val m = ServerSkuStats.merge(emptyMap(), ServerSkuStats.parse(json, 7)) { if (it == 105L) cig else null }
         // 60 sticks / 20 = 3 packets; 40 / 20 = 2; ADS 2.50 sticks a day = 0.125 packet = 12.5 hundredths, half up 13
         assertEquals(SkuStats("pack", previousDay = 3, adsHundredths = 13, sdlw = 2), m[105])
-        assertNull(m[110], "a SKU the phone cannot resolve keeps no server figure")
+        assertNull("a SKU the phone cannot resolve keeps no server figure", m[110])
     }
 
     @Test fun aLocalFigureAlwaysWinsAndTheServerFillsTheRest() {

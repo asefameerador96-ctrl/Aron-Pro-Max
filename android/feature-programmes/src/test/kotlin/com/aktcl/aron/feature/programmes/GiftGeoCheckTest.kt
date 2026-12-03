@@ -25,9 +25,9 @@ class GiftGeoCheckTest {
     @Test fun noPreCheckFixMeansNoLine() = assertNull(GiftGeoModel.check(null, outlet, 100, 50))
 
     @Test fun whatCannotBeCheckedIsSaidAsUnknownNeverADistance() {
-        assertEquals(GiftGeoCheck.Unknown, GiftGeoModel.check(fix(0.0, 0.0, ok = false), outlet, 100, 50), "no fix")
-        assertEquals(GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4), OutletGeo(false, 0.0, 0.0), 100, 50), "the shop has no stored location")
-        assertEquals(GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4, acc = 500.0), outlet, 100, 50), "too imprecise")
-        assertEquals(GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4, mock = true), outlet, 100, 50), "a mocked fix is never reported as in range")
+        assertEquals("no fix", GiftGeoCheck.Unknown, GiftGeoModel.check(fix(0.0, 0.0, ok = false), outlet, 100, 50))
+        assertEquals("the shop has no stored location", GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4), OutletGeo(false, 0.0, 0.0), 100, 50))
+        assertEquals("too imprecise", GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4, acc = 500.0), outlet, 100, 50))
+        assertEquals("a mocked fix is never reported as in range", GiftGeoCheck.Unknown, GiftGeoModel.check(fix(23.79, 90.4, mock = true), outlet, 100, 50))
     }
 }

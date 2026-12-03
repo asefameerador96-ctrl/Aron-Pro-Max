@@ -120,10 +120,10 @@ class BundleDeltaTest {
         assertEquals(Json.parseToJsonElement(stats), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
         assertEquals("false", repo.section("outlet_sku_stats_truncated"))
         assertEquals(BundleDeltaResult.APPLIED, repo.applyBundleDelta(delta(base = "c2", cursor = "c3", version = "2026-10-05:5", extra = """{"outlet_sku_stats": null, "outlet_sku_stats_truncated": null}""")))
-        assertEquals(Json.parseToJsonElement(stats), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!), "null means unchanged")
+        assertEquals("null means unchanged", Json.parseToJsonElement(stats), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
         val newer = """[{"outlet_id":50000,"previous_day":"2026-10-05","items":[[100,10,160,20]]}]"""
         assertEquals(BundleDeltaResult.APPLIED, repo.applyBundleDelta(delta(base = "c3", cursor = "c4", version = "2026-10-05:6", extra = """{"outlet_sku_stats": $newer}""")))
-        assertEquals(Json.parseToJsonElement(newer), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!), "the section is replaced whole, never merged")
+        assertEquals("the section is replaced whole, never merged", Json.parseToJsonElement(newer), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
     }
 
     @Test
