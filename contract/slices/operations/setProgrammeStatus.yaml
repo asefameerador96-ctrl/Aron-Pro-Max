@@ -34,6 +34,15 @@ operation:
         application/json:
           schema:
             $ref: '#/components/schemas/Programme'
+    '202':
+      description: '1.55.0. Only for `to_status` `active` while the approval policy of `programme_activation` is
+        maker_checker: the activation waits as an approval request and the programme stays a draft until the last
+        level approves (then the same move is made). A repeat of the same `request_uuid` answers the same request
+        with `replayed` true.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPendingResult'
     '400':
       $ref: '#/components/responses/BadRequest'
     '401':

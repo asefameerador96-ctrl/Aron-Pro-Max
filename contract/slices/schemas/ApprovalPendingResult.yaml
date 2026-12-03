@@ -1,0 +1,22 @@
+ApprovalPendingResult:
+  type: object
+  description: 'The `202` body of a write that waits for approval (contract 1.55.0): the change is recorded as an
+    approval request and not yet made.'
+  required:
+  - status
+  - approval_request_id
+  - approval_request_uuid
+  - replayed
+  additionalProperties: false
+  properties:
+    status:
+      type: string
+      enum:
+      - pending_approval
+    approval_request_id:
+      $ref: '#/components/schemas/Id'
+    approval_request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    replayed:
+      type: boolean
+      description: True when the same `request_uuid` had already recorded this request.

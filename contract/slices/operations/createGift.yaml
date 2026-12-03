@@ -22,6 +22,14 @@ operation:
         application/json:
           schema:
             $ref: '#/components/schemas/Gift'
+    '202':
+      description: 1.55.0. While the approval policy of `gift_change` is maker_checker the new gift waits as an
+        approval request (it is created when the last level approves); then an ADMIN with the `w` grant on module
+        `loyalty` may ask, and the approvers of the policy decide.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPendingResult'
     '400':
       $ref: '#/components/responses/BadRequest'
     '401':
