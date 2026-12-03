@@ -93,7 +93,11 @@ describe("caps and budget (stored only, integers)", () => {
     expect(mtkToTakaText(1_250_500)).toBe("1250.5");
     expect(mtkToTakaText(1)).toBe("0.001");
     const f = formFromCampaign(stored({ limits: { cap_kind: "value_per_outlet", cap_value: 1_250_500, cap_reset: "daily", budget_mtk: 7_000, budget_qty_base: 9, enforced: false } }));
-    expect(f.limits).toEqual({ cap_kind: "value_per_outlet", cap_value: "1250500", cap_reset: "daily", budget_taka: "7", budget_qty_base: "9" });
+    expect(f.limits).toEqual({ cap_kind: "value_per_outlet", cap_value: "1250.5", cap_reset: "daily", budget_taka: "7", budget_qty_base: "9" });
+    // re-saving the untouched form gives back the stored milli-taka, not a thousand times more
+    expect(limitsBody(f.limits).value).toEqual({ cap_kind: "value_per_outlet", cap_value: 1_250_500, cap_reset: "daily", budget_mtk: 7_000, budget_qty_base: 9 });
+    const u = formFromCampaign(stored({ limits: { cap_kind: "uses_per_outlet", cap_value: 3, cap_reset: null, budget_mtk: null, budget_qty_base: null, enforced: false } }));
+    expect(u.limits.cap_value).toBe("3");
   });
 });
 

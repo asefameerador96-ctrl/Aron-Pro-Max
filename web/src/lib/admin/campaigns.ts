@@ -88,7 +88,7 @@ export function formFromCampaign(c: Campaign): CampaignForm {
     scope: c.scope.filter((s): s is CampaignForm["scope"][number] => (CAMPAIGN_NODE_TYPES as readonly string[]).includes(s.node_type)),
     products: c.products.map((p) => ({ product_level: p.product_level as CampaignForm["products"][number]["product_level"], product_id: p.product_id })),
     offer_ids: c.offers.map((o) => o.offer_id),
-    limits: { cap_kind: l.cap_kind ?? "", cap_value: l.cap_value == null ? "" : String(l.cap_value), cap_reset: l.cap_reset ?? "", budget_taka: l.budget_mtk == null ? "" : mtkToTakaText(l.budget_mtk), budget_qty_base: l.budget_qty_base == null ? "" : String(l.budget_qty_base) },
+    limits: { cap_kind: l.cap_kind ?? "", cap_value: l.cap_value == null ? "" : l.cap_kind === "value_per_outlet" ? mtkToTakaText(l.cap_value) : String(l.cap_value), cap_reset: l.cap_reset ?? "", budget_taka: l.budget_mtk == null ? "" : mtkToTakaText(l.budget_mtk), budget_qty_base: l.budget_qty_base == null ? "" : String(l.budget_qty_base) },
     reason: "",
   };
 }

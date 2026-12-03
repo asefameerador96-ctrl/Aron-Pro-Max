@@ -495,11 +495,20 @@ private fun skuSet(h: Handle, refs: Collection<Pair<String, Long>>): Set<Long> {
  * With [publish] also: the campaign and each offer must not be over (`campaign_period_past`, `offer_period_past`), there is at least one offer (`no_offers`) and the free goods
  * of a same-SKU offer are a qualifying SKU (the rule an offer is activated under).
  */
+/**
+ * Locks the member offers (ascending id, so two campaigns cannot deadlock) BEFORE anything judges them. An offer edit or status move in flight finishes first, so the campaign
+ * reads the committed state (its newest version, its status, its makers) and the offer side, which reads the campaign membership after taking its own lock, sees the committed membership.
+ */
+private fun lockMemberOffers(h: Handle, offerIds: List<Long>, pointer: String) {
+    offerIds.withIndex().sortedBy { it.value }.distinctBy { it.value }.forEach { (i, oid) -> loadOffer(h, oid, lock = true) ?: adminBad("$pointer[$i]", "offer_not_found") }
+}
+
 private fun checkMembers(h: Handle, campaignId: Long?, s: CampaignSpec, pointer: String, publish: Boolean, today: LocalDate) {
     if (publish) {
         if (s.offerIds.isEmpty()) adminBad(pointer, "no_offers")
         if (s.to.isBefore(today)) adminBad("body.valid_to", "campaign_period_past")
     }
+    lockMemberOffers(h, s.offerIds, pointer)
     val cGeo = geoTokens(h, s.scope)
     val cSub = s.scope.filter { it.first == "sub_channel" }.map { it.second }.toSet()
     val cSkus = skuSet(h, s.products)
@@ -746,8 +755,8 @@ private suspend fun transition(call: ApplicationCall, d: AdminCampaignsDeps, kin
                 else -> {
                     h.createUpdate("UPDATE app.campaign_pause SET resumed_on = :d WHERE campaign_id = :c AND resumed_on IS NULL").bind("c", id).bind("d", today).execute()
                     cur.offers.forEach { off ->
-                        if (off.status == "active") { moveOffer(h, off.offer_id, "active", "inactive", p, p.userId, reason, offerMoveUuid(id, off.offer_id, uuid.toString(), "end"), call.requestId, cur.code); moved += off.offer_id }
-                        else if (off.status == "draft") h.createUpdate("UPDATE app.campaign_offer SET released_at = now() WHERE campaign_id = :c AND offer_id = :o AND released_at IS NULL").bind("c", id).bind("o", off.offer_id).execute()
+                        if (off.status == "active" && from != "draft") { moveOffer(h, off.offer_id, "active", "inactive", p, p.userId, reason, offerMoveUuid(id, off.offer_id, uuid.toString(), "end"), call.requestId, cur.code); moved += off.offer_id }
+                        else if (off.status == "draft" || from == "draft") h.createUpdate("UPDATE app.campaign_offer SET released_at = now() WHERE campaign_id = :c AND offer_id = :o AND released_at IS NULL").bind("c", id).bind("o", off.offer_id).execute()
                     }
                 }
             }
@@ -852,6 +861,7 @@ class CampaignPublishSubject(private val clock: AronClock = AronClock.SYSTEM) : 
             ?: throw ApiProblem(ProblemCode.ERR_CONFLICT, "the campaign no longer exists")
         if (status != "pending") throw ApiProblem(ProblemCode.ERR_CONFLICT, "the campaign is $status, not pending")
         val spec = specOfCampaign(h, id)
+        lockMemberOffers(h, spec.offerIds, "offers")
         val asked = ((request.payload as? JsonObject)?.get("offers") as? JsonArray).orEmpty().map { e -> (e as JsonObject).let { (it["offer_id"] as JsonPrimitive).content.toLong() to (it["offer_version_id"] as JsonPrimitive).content.toLong() } }.sortedBy { it.first }
         val now = spec.offerIds.map { oid -> oid to h.createQuery("SELECT current_version_id FROM app.offer WHERE id = :o").bind("o", oid).mapTo(Long::class.java).one() }
         if (asked != now) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the offers of the campaign changed after it was submitted; withdraw the request and submit again")
