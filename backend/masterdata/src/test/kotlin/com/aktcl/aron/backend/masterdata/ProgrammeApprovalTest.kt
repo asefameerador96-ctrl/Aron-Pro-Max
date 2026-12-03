@@ -231,14 +231,12 @@ class ProgrammeApprovalTest {
         val reqA = asked.objA3().strA3("approval_request_id")
         assertEquals(HttpStatusCode.NotFound, decide("dmo1001", reqA).status, "a DMO does not see a national programme request")
         assertEquals("draft", programmeStatus(prog))
-        val gift = sendA3(HttpMethod.Post, "/v1/admin/gifts", admin, giftBody(prog))
-        assertEquals(HttpStatusCode.Accepted, gift.status, gift.bodyAsText())
-        val reqG = gift.objA3().strA3("approval_request_id")
-        assertEquals(HttpStatusCode.NotFound, decide("dmo1001", reqG).status, "a DMO does not see a gift request")
+        // the gift subject reports the same zones (no gift_change request is recorded here: requests are append-only and another test asserts a direct policy records none)
+        val zones = env.db.jdbi.withHandle<Set<Long>, Exception> { h -> GiftChangeSubject().scopeZones(h, "1", null) }
+        assertTrue(zones.isNotEmpty() && zones.size == env.count("SELECT count(*) FROM app.zone"), "a gift change concerns every zone, so only a national reach covers it")
+        assertEquals(zones, env.db.jdbi.withHandle<Set<Long>, Exception> { h -> ProgrammeActivationSubject().scopeZones(h, "1", null) })
         assertEquals(HttpStatusCode.OK, decide("superadmin1001", reqA).status)
         assertEquals("active", programmeStatus(prog))
-        // leave no gift_change request behind: another test of this class asserts that a direct policy records none (the request never had a decision)
-        env.exec("DELETE FROM app.approval_request WHERE id = $reqG")
         putPolicy("programme_activation", "direct"); putPolicy("gift_change", "direct")
     }
 }
