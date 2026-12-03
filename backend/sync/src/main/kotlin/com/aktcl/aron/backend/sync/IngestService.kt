@@ -19,6 +19,7 @@ import com.aktcl.aron.contract.ContractInfo
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.RecordOutcomeCode
 import com.aktcl.aron.contract.Role
+import com.aktcl.aron.rules.LoyaltyMath
 import com.aktcl.aron.rules.BusinessDate
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.serialization.json.JsonElement
@@ -1381,7 +1382,7 @@ class IngestService(
         }
 
         // 8. Money (F-SYS-062, s7.4): a memo family whose equations fail is quarantined whole, before anything is stored.
-        (ctx.arith[r.clientUuid] ?: MemoChecks.recordMismatch(r.type, payload, r.clientUuid))?.let { why ->
+        (ctx.arith[r.clientUuid] ?: MemoChecks.recordMismatch(r.type, payload, r.clientUuid, cashMaxPoints()))?.let { why ->
             return quarantine(h, ctx, r, bd, RecordOutcomeCode.ARITHMETIC_MISMATCH, why)
         }
 
@@ -1988,6 +1989,9 @@ class IngestService(
     }
 
     /** A retryable rejection: kept in sync_rejected with parked_until; the registry says parked so a resend is processed again. */
+    /** `cfg.loyalty.cash_max_points` (199 as registered): the most cash-back points one redemption may carry (D-MONEY-03); the registered default when the setting cannot be read. */
+    private fun cashMaxPoints(): Long = runCatching { config.int("cfg.loyalty.cash_max_points").toLong() }.getOrDefault(LoyaltyMath.DEFAULT_CASH_MAX_POINTS)
+
     private fun park(h: Handle, ctx: Ctx, r: Rec, code: RecordOutcomeCode, detail: String?): Outcome {
         if (!UUID_V4.matches(r.clientUuid)) return Outcome.of(code)
         rejectedRow(h, ctx, r, code, detail, retryable = true)

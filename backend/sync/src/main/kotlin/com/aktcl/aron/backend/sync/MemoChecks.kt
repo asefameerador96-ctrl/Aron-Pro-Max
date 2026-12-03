@@ -4,6 +4,7 @@ import com.aktcl.aron.rules.DiscountKind
 import com.aktcl.aron.rules.DiscountLine
 import com.aktcl.aron.rules.MemoLine
 import com.aktcl.aron.rules.MemoMath
+import com.aktcl.aron.rules.LoyaltyMath
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.QcLine
 import com.aktcl.aron.rules.StatedMemo
@@ -212,8 +213,19 @@ object MemoChecks {
     }
 
     /** Equations a single record shows on its own; null when they hold (or the record is not money). */
-    fun recordMismatch(type: String, p: JsonObject, clientUuid: String? = null): String? = runCatching {
+    fun recordMismatch(type: String, p: JsonObject, clientUuid: String? = null, cashMaxPoints: Long = LoyaltyMath.DEFAULT_CASH_MAX_POINTS): String? = runCatching {
         when (type) {
+            // The cash-back gift (D-MONEY-03, vendor: 2 Tk a point, at most 199 points): the stated cash is the points at the stated rate, within the cap and within the redemption's own points.
+            // A record that fails is held (arithmetic_mismatch, a reviewer can accept it), never dropped. The balance is NOT judged here: the phone's figure may be stale offline, the ledger flags an overdraw.
+            "redemption" -> runCatching {
+                val cp = p.long("cash_points")!!; val rate = p.long("cash_rate_mtk_per_point")!!; val mtk = p.long("cash_mtk")!!; val total = p.long("points_total")!!
+                when {
+                    mtk != LoyaltyMath.cashMtk(cp, rate) -> "cash_mtk $mtk, recomputed ${LoyaltyMath.cashMtk(cp, rate)} (cash_points $cp x rate $rate)"
+                    cp > cashMaxPoints -> "cash_points $cp is above the cap $cashMaxPoints"
+                    cp > total -> "cash_points $cp is more than points_total $total"
+                    else -> null
+                }?.let { (clientUuid?.let { u -> "redemption $u: " } ?: "") + it }
+            }.getOrElse { "unreadable cash member" }
             "memo" -> {
                 val kind = runCatching { kindLinesProblem(p) }.getOrNull()
                 // the money members are read in their OWN runCatching: a missing or unreadable one is a problem to JOIN with the kind problem, never a reason to lose it
