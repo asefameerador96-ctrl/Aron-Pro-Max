@@ -439,6 +439,8 @@ internal suspend fun readStars(day: SrDay): StarLoad = readStars(object : StarSo
     override suspend fun skuCategories() = day.reference.skuCategories()
     override suspend fun ackedBeforeRequest() = day.programmes.ackedBeforeRequest()
     override suspend fun memosOfMonth(month: String) = day.programmes.memosOfMonth(month)
+    override suspend fun businessDate(): String? = day.businessDate()
+    override suspend fun programmesJson(): String? = day.reference.section("programmes")
 })
 
 /** What the Star read needs from the phone (a seam so the read is tested with a fake: no rule means no read, a failed read means a dash line). */
@@ -447,6 +449,10 @@ internal interface StarSource {
     suspend fun skuCategories(): Map<Long, String>
     suspend fun ackedBeforeRequest(): Set<String>?
     suspend fun memosOfMonth(month: String): List<com.aktcl.aron.feature.programmes.LocalMemo>
+    /** The phone's Dhaka business date (D-SR-DAYFLOW-14: the Star counts today); null leaves every row at the server's last closed day. */
+    suspend fun businessDate(): String? = null
+    /** The stored `programmes` section (the slab and status rules of a Star); null keeps the server's pills. */
+    suspend fun programmesJson(): String? = null
 }
 
 internal suspend fun readStars(src: StarSource): StarLoad = withContext(Dispatchers.IO) {
@@ -464,13 +470,22 @@ internal suspend fun readStars(src: StarSource): StarLoad = withContext(Dispatch
     } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) {
         rows.map { if (model.hasRule(it)) model.failedOf(it) else null } // a dash line, never a vanished one
     }
-    StarLoad(rows, figures.any { it.starTruncated }, today)
+    // D-SR-DAYFLOW-14: THROUGH_TODAY. A row whose picture is complete is recomputed with today as an elapsed working day and this phone's memos of today in the STD; its "today" line is then
+    // redundant (the quantity is in the STD) and is dropped. Any row that cannot be folded stays as the server sent it, with its separate line.
+    val businessDate = try { src.businessDate() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null }
+    if (businessDate == null) return@withContext StarLoad(rows, figures.any { it.starTruncated }, today)
+    val programmes = try { src.programmesJson() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { null }
+    val folded = withStar.mapIndexed { i, f ->
+        val s = f.star!!
+        com.aktcl.aron.feature.programmes.StarThroughToday.apply(s, f.calendar, today[i], businessDate, com.aktcl.aron.feature.programmes.StarThroughToday.rulesOf(programmes, s.programmeId))
+    }
+    StarLoad(rows.mapIndexed { i, s -> folded[i] ?: s }, figures.any { it.starTruncated }, today.mapIndexed { i, t -> if (folded[i] != null) null else t })
 }
 
 /** The Star rows of the bundle, whether the bundle cut a list, and the phone's own "today" line of each row (null: the row names no SKUs). */
 internal class StarLoad(val stars: List<com.aktcl.aron.feature.programmes.RouteStar>, val truncated: Boolean, val today: List<com.aktcl.aron.feature.programmes.StarToday?>)
 
-/** Match Box Lifting Star of the SR (manual 62): the downloaded server snapshot, works offline from the stored bundle, with a separate "today on this phone" line under a row that names its SKUs (this phone's own memos, never added to the server STD). */
+/** Match Box Lifting Star of the SR (manual 62): the downloaded server snapshot, works offline from the stored bundle, counted through today when this phone's picture is complete (D-SR-DAYFLOW-14, EWD includes today and the STD holds this phone's memos of today), else the server's figures with a separate "today on this phone" line. */
 @Composable
 fun StarHost(day: SrDay, locale: UiLocale, offline: Boolean = false) {
     val load = rememberAsyncLoad(locale) { readStars(day) }
