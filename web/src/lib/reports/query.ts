@@ -92,7 +92,7 @@ export function geoFromParams(params: Params): Partial<Record<GeoLevel, number[]
 
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -145,6 +145,14 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   if (has("user_id")) {
     const u = first(params.amo);
     if (u && /^[1-9][0-9]{0,17}$/.test(u)) q.user_id = Number(u);
+  }
+  if (has("request_type")) {
+    const s = first(params.reqtype);
+    q.request_type = s === "new" || s === "close" || s === "info" ? s : "all";
+  }
+  if (has("request_status")) {
+    const s = first(params.rstatus);
+    q.request_status = s === "pending" || s === "verified" || s === "approved" || s === "rejected" || s === "lapsed" || s === "discarded" ? s : "all";
   }
   if (has("sub_channels")) {
     const s = ids(params.sub_channels, 20);

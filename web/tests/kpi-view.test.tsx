@@ -14,7 +14,7 @@ const kpi = (over: Partial<DashboardKpi> = {}): DashboardKpi => ({
   allocated_mtk: 5_700_000, achieved_mtk: null, achievement_bp: null,
   volume: { target: 26800, achieved: 4388, bp: 1637 }, memo: { target: 265, achieved: 161, bp: 6075 }, cpr_alloc_mtk: 600_000,
   brands: [{ brand_id: 7, name: "Black Diamond", name_bn: "ব্ল্যাক ডায়মন্ড", volume_target: 10800, volume_achieved: 2367, volume_bp: 2192, memo_target: 119, memo_achieved: 90, memo_bp: 7563, kpi_alloc_mtk: 2_000_000, kpi_today_mtk: null, by_pack: [] }],
-  categories: [{ category_code: "match", volume_target: 100, volume_achieved: 50, volume_bp: 5000, by_pack: [] }],
+  categories: [{ category_code: "bidi", volume_target: 500, volume_achieved: 100, volume_bp: 2000, by_pack: [] }, { category_code: "match", volume_target: 100, volume_achieved: 50, volume_bp: 5000, by_pack: [] }],
   children: [{ node: { type: "wing", id: 1, code: null, name: "Dhaka" }, routes: 2, allocated_mtk: 100_000, achieved_mtk: null, achievement_bp: null, volume: null, memo: { target: 10, achieved: 0, bp: 0 }, cpr_alloc_mtk: null }],
   children_truncated: false, ...over,
 } as DashboardKpi);
@@ -27,6 +27,13 @@ describe("KpiView", () => {
     expect(html).toContain("60.75%"); // memo total 161 of 265
     expect(html).toContain("Achievement through 2027-01-02");
     expect(html).toContain("Achieved KPI money is not defined yet.");
+  });
+  it("a bidi category row has a name in English and Bangla (F-KPI-WEB-BIDI), never an empty header", () => {
+    const en = renderToStaticMarkup(<KpiView locale="en" d={kpi()} month="2027-01" />);
+    expect(en).toContain('data-testid="kpi-cat-bidi"');
+    expect(en).toMatch(/data-testid="kpi-cat-bidi"[^>]*><th[^>]*>Bidi<\/th>/);
+    expect(en).toContain("Bidi, lighter and match");
+    expect(renderToStaticMarkup(<KpiView locale="bn" d={kpi()} month="2027-01" />)).toMatch(/data-testid="kpi-cat-bidi"[^>]*><th[^>]*>বিড়ি<\/th>/);
   });
   it("links a child node to its own page with only the level and id", () => {
     const html = renderToStaticMarkup(<KpiView locale="en" d={kpi()} month="2027-01" />);

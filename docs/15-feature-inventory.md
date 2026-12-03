@@ -609,7 +609,7 @@ Spec pages (docs/09) and where each is built:
 | Product Tree | Products | F-WEB-009 | yes |
 | Browse Routes | Route Planning | F-WEB-010 | yes |
 | Task Planner | Reports | F-WEB-011 | spec only |
-| By-Route Geo Capture | Reports | F-WEB-012 | spec only |
+| Outlet Location Coverage by Route (was By-Route Geo Capture) | Reports | F-WEB-012 | spec only |
 | STD Memo Report | Reports | F-WEB-013 | yes |
 | SR Efficiency | Reports | F-WEB-014 | yes |
 | Route-wise STD | Reports | F-WEB-015 | yes |
@@ -676,7 +676,7 @@ Standard behaviours on every data page are F-WEB-040 (export), F-WEB-041 (scope 
 | F-WEB-009 | Products: Product Tree | all web | Tree All Products to Category (Expand) and down to SKU. Evid: Web p17. | - | - | - | product tables | F-API-035c | - | - | 4b | T-4-42..46 | parity |
 | F-WEB-010 | Route Planning: Browse Routes | TSO+, admin | Get Data by geo filter; routes with the AMO and the SR assigned (AMO routes carry no SR: "SR Not Set" is normal); route kind sr or amo; name and visit-day label stored separately. The result table is not shown in the manual. Evid: Web p18. | - | - | - | route, route_assignment | F-API-011, F-API-020b | cfg.kpi.target_route_kinds | G-man-100, G-feat-07; D-29, D-242 | 4b | T-4-42..46 | parity |
 | F-WEB-011 | Report: Task Planner | TSO+ | Tasks assigned and resolved by scope and date. No manual evidence (spec only). | - | - | - | app.task | F-API-017 | cfg.report.lists.* | G-feat-53 | 4b | T-4-42..46 | parity |
-| F-WEB-012 | Report: By-Route Geo Capture | TSO+ | Outlets per route with and without coordinates, including location_confirmed false placeholders. Spec only. | view | - | - | app.outlet, outlet_photo | F-API-017 | cfg.report.lists.* | G-feat-53; D-253 | 4b | T-4-42..46 | parity |
+| F-WEB-012 | Report: Outlet Location Coverage by Route (was By-Route Geo Capture; the vendor By Route Geo Capture is the route view of Geo Fencing Progression, row GEO-01R) | TSO+ | Outlets per route with and without coordinates, including location_confirmed false placeholders. Spec only. | view | - | - | app.outlet, outlet_photo | F-API-017 | cfg.report.lists.* | G-feat-53; D-253 | 4b | T-4-42..46 | parity |
 | F-WEB-013 | Report: STD Memo Report | TSO+ | Date range, Location (Wing level), Date Grouping (Total), Category, Product Type, Active Status, Select Products; STD and Memo together or separately; Get Data and Get Excel. Evid: Web p22. | - | - | - | dw.agg_daily_route_sku | F-API-017 | cfg.report.std_criteria_divisor, cfg.report.lists.* | G-man-095, G-feat-53; D-49 | 4b | T-4-42..46 | parity |
 | F-WEB-014 | Report: SR Efficiency | TSO+ | Date range; per SR target outlets, visited, successful, CPR, STD, memos, geo %; user-level KPI on coalesce(acting_for_user_id, user_id); metrics undefined in the manual (Get Excel only). Evid: Web p23. | - | - | - | dw.agg_daily_user | F-API-017 | cfg.report.lists.* | G-feat-53; D-26 | 4b | T-4-42..46 | parity |
 | F-WEB-015 | Report: Route-wise STD | TSO+ | Wing_Code to Route columns then one column per SKU (Product Type SKU, 38 selected); in-app heading "Route Wise Live STD Report" is a name only, the sample is a past range. Evid: Web p26. | - | - | - | dw.agg_daily_route_sku | F-API-017 | cfg.report.lists.* | G-man-094; D-241 | 4b | T-4-42..46 | parity |

@@ -70,6 +70,8 @@ ReportDefinition:
         - user_id
         - report_type
         - report_by
+        - request_type
+        - request_status
     columns_known:
       type: boolean
       description: False until a real sample workbook fixed the column set.

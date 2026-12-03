@@ -97,6 +97,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
   // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
   { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES },
+  // The vendor's "By Route Geo Capture" is the route view of Geo Fencing Progression (outlets called inside the radius / outlets per route and day; D-OWNER-FOLLOW-APSIS-01 row 71).
+  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES },
   { row: "GEO-10", slug: "by-outlet-geo-capture", key: "by-outlet-geo-capture", titleKey: "report.by_outlet_geo_capture", area: "geo", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12A", slug: "zero-memo-reasoning", key: "by-outlet-zero-memo-reasoning", titleKey: "report.zero_memo_reasoning", area: "field_force", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12B", slug: "no-internet-memo", key: "by-outlet-no-internet-memo", titleKey: "report.no_internet_memo", area: "field_force", filters: RANGE, roles: GEO_ROLES },
@@ -119,6 +121,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
   // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
   { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", area: "sales", filters: [...RANGE, "category"], roles: REPORT_ROLES },
+  // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".
+  { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", area: "outlet", filters: RANGE, roles: NO_BRAND },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },

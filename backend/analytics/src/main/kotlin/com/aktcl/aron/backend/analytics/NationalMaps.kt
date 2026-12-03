@@ -107,8 +107,10 @@ fun NationalDashboardService.ffGeoRoutePopup(caller: NationalCaller, routeId: Lo
             .bind("r", routeId).bind("d", date).map { rs, _ -> rs.getInt(1) to rs.getInt(2) }.findOne().orElse(0 to 0)
         val geo = pctBp(ok.toLong(), done.toLong())
         val m = meta(h, date, listOf("route_last_position", "agg_daily_route"))
-        // contact: the SR's phone is PII; it is returned only through the step-up read path (docs/34 s5 D-AUTHZ-PII), so null here.
-        FfGeoRoutePopup(m.date, m.till, m.asOf, m.last, head.route, userName(h, head.userId), null, head.territory, head.zone, pos, geo?.let { 10_000 - it })
+        // contact: the SR's phone is PII (vendor pop-up shows it, D-OWNER-FOLLOW-APSIS-01 row 32): returned only with the pii claim the guard honoured (role holds pii.reveal,
+        // window open, the read audited by the guard's revealGate, D-AUTHZ-PII); without it null and the web card offers the step-up.
+        val contact = if (caller.pii) head.userId?.let { u -> h.createQuery("SELECT phone FROM app.app_user WHERE id = :u").bind("u", u).mapTo(String::class.java).findOne().orElse(null) } else null
+        FfGeoRoutePopup(m.date, m.till, m.asOf, m.last, head.route, userName(h, head.userId), contact, head.territory, head.zone, pos, geo?.let { 10_000 - it })
     }
 }
 
@@ -147,7 +149,7 @@ fun NationalDashboardService.routeMap(caller: NationalCaller, routeId: Long, dat
             .groupBy({ it.first }, { it.second })
         val outlets = h.createQuery(
             """
-            SELECT o.id, o.code, o.name, c.name AS cluster, coalesce(o.lat, o.provisional_lat) AS lat, coalesce(o.lng, o.provisional_lng) AS lng
+            SELECT o.id, o.code, o.name, c.name AS cluster, coalesce(o.lat, o.provisional_lat) AS lat, coalesce(o.lng, o.provisional_lng) AS lng, o.contact_number AS contact
               FROM app.outlet o LEFT JOIN app.cluster c ON c.id = o.cluster_id
              WHERE (o.route_id = :r AND o.status = 'active') OR o.id IN (SELECT outlet_id FROM dw.fact_visit WHERE route_id = :r AND business_date = :d AND completed)
              ORDER BY o.code
@@ -156,7 +158,7 @@ fun NationalDashboardService.routeMap(caller: NationalCaller, routeId: Long, dat
             val oid = rs.getLong("id"); val v = latest[oid]
             val lat = rs.getObject("lat") as Double?
             if (lat == null) null else RouteMapOutlet(
-                outlet_id = oid, code = rs.getString("code"), name = rs.getString("name"), contact = null, cluster_name = rs.getString("cluster"),
+                outlet_id = oid, code = rs.getString("code"), name = rs.getString("name"), contact = if (caller.pii) rs.getString("contact") else null, cluster_name = rs.getString("cluster"),
                 lat = lat, lng = rs.getDouble("lng"), state = when { v == null -> "not_called"; v.inRange -> "geo_validated"; else -> "photo_validation" },
                 call_time = v?.at?.toString(), sales = sales[oid] ?: emptyList(),
             )

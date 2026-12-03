@@ -85,11 +85,11 @@ object SrEfficiencyReport : ReportHandler {
         WITH hrs AS (SELECT route_id, business_date, extract(epoch FROM max(coalesce(ended_at, opened_at)) - min(opened_at)) / 3600.0 AS h
                        FROM dw.fact_visit WHERE ${ctx.dateClause("business_date")} AND NOT voided AND visit_kind = 'sr_call' GROUP BY 1, 2)
         SELECT u.username, u.full_name, g.route_code,
-               coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved), 0)::int AS target_outlets,
-               coalesce(sum(a.visited_outlets), 0)::int AS visited_outlets, coalesce(sum(a.successful_calls), 0)::int AS successful_calls,
-               round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved), 0), 2) AS strike_rate_pct,
+               coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0)::int AS target_outlets,
+               coalesce(sum(a.visited_outlets), 0)::int AS visited_outlets, coalesce(sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE), 0)::int AS successful_calls,
+               round(100.0 * sum(a.successful_calls) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) / nullif(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0), 2) AS strike_rate_pct,
                coalesce(sum(a.active_memo_count), 0)::int AS memos, coalesce(sum(a.net_mtk), 0)::bigint AS net_mtk, round(coalesce(sum(hrs.h), 0)::numeric, 2) AS hours_in_field
-          FROM dw.agg_daily_route a JOIN dw.dim_geo g ON g.route_id = a.route_id
+          FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
           JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date
           JOIN app.app_user u ON u.id = coalesce(rd.acting_user_id, rd.assigned_user_id)
           LEFT JOIN hrs ON hrs.route_id = a.route_id AND hrs.business_date = a.business_date
@@ -153,13 +153,16 @@ object RouteBsrCprReport : ReportHandler {
         }
         return SqlSpec(
             """
-            WITH rt AS (SELECT route_id, sum(target_outlets) FILTER (WHERE planned AND NOT exception_approved) AS t, sum(successful_calls) AS sc, sum(active_memo_count) AS memos
-                          FROM dw.agg_daily_route WHERE ${ctx.dateClause("business_date")} AND ${ctx.zoneClause("zone_id")} AND ${ctx.routeClause("route_id")} GROUP BY route_id),
+            -- Target outlets, successful calls, CPR and BSR count the normal SR routes only (vendor rule, row 41); the memo columns keep every route (web-entry routes included).
+            WITH rt AS (SELECT a.route_id, sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE) AS t,
+                               sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE) AS sc, sum(a.active_memo_count) AS memos, bool_or($VENDOR_CPR_ROUTE) AS cls
+                          FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
+                         WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")} GROUP BY a.route_id),
             br AS (SELECT b.route_id, b.brand_id, sum(b.memo_count) AS bm FROM dw.agg_daily_route_brand b
                     WHERE ${ctx.dateClause("b.business_date")} $brandFilter GROUP BY 1, 2)
             SELECT g.route_code, g.route_name, p.brand_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls,
                    round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct, rt.memos::int AS active_memos, br.bm::int AS brand_memos,
-                   round(100.0 * br.bm / nullif(rt.memos, 0), 2) AS bsr_pct
+                   CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.memos, 0), 2) END AS bsr_pct
               FROM rt JOIN br ON br.route_id = rt.route_id JOIN dw.dim_geo g ON g.route_id = rt.route_id
               JOIN LATERAL (SELECT coalesce((SELECT name FROM app.product_node WHERE id = br.brand_id), 'n' || br.brand_id) AS brand_name) p ON true
             """,
@@ -187,28 +190,28 @@ private fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
     val d = if (byDay) "business_date" else "NULL::date"
     return SqlSpec(
         """
-        WITH memo AS (SELECT m.outlet_id, $d AS d, count(*) AS n, sum(m.net_mtk) AS net, sum(m.due_mtk) AS due FROM dw.fact_memo m
+        WITH memo AS (SELECT m.outlet_id, m.route_id, $d AS d, count(*) AS n, sum(m.net_mtk) AS net, sum(m.due_mtk) AS due FROM dw.fact_memo m
                        WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
-                       GROUP BY 1, 2),
-        qty AS (SELECT m.outlet_id, ${if (byDay) "m.business_date" else "NULL::date"} AS d,
+                       GROUP BY 1, 2, 3),
+        qty AS (SELECT m.outlet_id, m.route_id, ${if (byDay) "m.business_date" else "NULL::date"} AS d,
                        sum(ml.qty_base) FILTER (WHERE s.category_code = 'cigarette') AS cig, sum(ml.qty_base) FILTER (WHERE s.category_code = 'bidi') AS bidi,
                        sum(ml.qty_base) FILTER (WHERE s.category_code = 'lighter') AS lighter, sum(ml.qty_base) FILTER (WHERE s.category_code = 'match') AS match
                   FROM app.memo_line ml JOIN app.sku s ON s.id = ml.sku_id   -- the category from the master, not from the 10-minute dimension copy
                   JOIN dw.fact_memo m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
                  WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
-                   AND ml.voided_at IS NULL AND ml.line_kind = 'sale' GROUP BY 1, 2),
-        dues AS (SELECT c.outlet_id, ${if (byDay) "c.business_date" else "NULL::date"} AS d, sum(c.amount_mtk) AS amt FROM app.due_collection c JOIN dw.dim_geo g ON g.route_id = c.route_id
-                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2),
-        vis AS (SELECT v.outlet_id, ${if (byDay) "v.business_date" else "NULL::date"} AS d FROM dw.fact_visit v
-                 WHERE ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("v.route_id")} AND NOT v.voided AND v.visit_kind = 'sr_call' GROUP BY 1, 2),
-        keys AS (SELECT outlet_id, d FROM memo UNION SELECT outlet_id, d FROM dues UNION SELECT outlet_id, d FROM vis)
+                   AND ml.voided_at IS NULL AND ml.line_kind = 'sale' GROUP BY 1, 2, 3),
+        dues AS (SELECT c.outlet_id, c.route_id, ${if (byDay) "c.business_date" else "NULL::date"} AS d, sum(c.amount_mtk) AS amt FROM app.due_collection c JOIN dw.dim_geo g ON g.route_id = c.route_id
+                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2, 3),
+        vis AS (SELECT v.outlet_id, v.route_id, ${if (byDay) "v.business_date" else "NULL::date"} AS d FROM dw.fact_visit v
+                 WHERE ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("v.route_id")} AND NOT v.voided AND v.visit_kind = 'sr_call' GROUP BY 1, 2, 3),
+        keys AS (SELECT outlet_id, route_id, d FROM memo UNION SELECT outlet_id, route_id, d FROM dues UNION SELECT outlet_id, route_id, d FROM vis)
         SELECT ${if (byDay) "k.d AS business_date, " else ""}o.outlet_code, o.outlet_name, g.route_code, o.channel, coalesce(m.n, 0)::int AS memos,
                coalesce(q.cig, 0)::bigint AS sold_cigarette_base, coalesce(q.bidi, 0)::bigint AS sold_bidi_base, coalesce(q.lighter, 0)::bigint AS sold_lighter_base,
                coalesce(q.match, 0)::bigint AS sold_match_base,
                coalesce(m.net, 0)::bigint AS net_mtk, coalesce(m.due, 0)::bigint AS due_mtk, coalesce(u.amt, 0)::bigint AS dues_collected_mtk
-          FROM keys k JOIN dw.dim_outlet o ON o.outlet_id = k.outlet_id LEFT JOIN dw.dim_geo g ON g.route_id = o.route_id
-          LEFT JOIN memo m ON m.outlet_id = k.outlet_id AND m.d IS NOT DISTINCT FROM k.d LEFT JOIN qty q ON q.outlet_id = k.outlet_id AND q.d IS NOT DISTINCT FROM k.d
-          LEFT JOIN dues u ON u.outlet_id = k.outlet_id AND u.d IS NOT DISTINCT FROM k.d
+          FROM keys k JOIN dw.dim_outlet o ON o.outlet_id = k.outlet_id LEFT JOIN dw.dim_geo g ON g.route_id = k.route_id
+          LEFT JOIN memo m ON m.outlet_id = k.outlet_id AND m.route_id = k.route_id AND m.d IS NOT DISTINCT FROM k.d LEFT JOIN qty q ON q.outlet_id = k.outlet_id AND q.route_id = k.route_id AND q.d IS NOT DISTINCT FROM k.d
+          LEFT JOIN dues u ON u.outlet_id = k.outlet_id AND u.route_id = k.route_id AND u.d IS NOT DISTINCT FROM k.d
          WHERE (CAST(:ocode AS text) IS NULL OR o.outlet_code = :ocode) $status $sub
         """,
         mapOf("ocode" to ctx.query.outlet_code?.takeIf { it.isNotBlank() }) + (if (sub.isEmpty()) emptyMap() else mapOf("subs" to ctx.query.sub_channels.toTypedArray())),
@@ -288,10 +291,10 @@ object TaskPlannerReport : ReportHandler {
     )
 }
 
-/** `by-route-geo-capture`: outlets per route with and without a captured location (placeholders and provisional pins counted apart). */
+/** `by-route-geo-capture` (retitled "Outlet Location Coverage by Route", D-OWNER-FOLLOW-APSIS-01 row 71: the vendor's By Route Geo Capture is the route view of `geo-fencing-progression`; key and slug stay): outlets per route with and without a captured location (placeholders and provisional pins counted apart). */
 object ByRouteGeoCaptureReport : ReportHandler {
     override val definition = definition(
-        "by-route-geo-capture", "By-Route Geo Capture", "outlet", "route",
+        "by-route-geo-capture", "Outlet Location Coverage by Route", "outlet", "route",
         listOf(
             col("route_code", "Route", "string"), col("route_name", "Route name", "string"), col("outlets", "Outlets", "integer"), col("master_location", "With master location", "integer"),
             col("provisional_location", "Provisional", "integer"), col("placeholder_location", "Placeholder", "integer"), col("no_location", "No location", "integer"),
@@ -328,5 +331,5 @@ object ReportHandlers {
         StdMemoByRouteReport, ByOutletProductReport, CprBsrByRouteReport, OnlineOfflineSalesReport, OnlineOfflineCallsReport, // lane reports-sales (docs/reports/02, 03, 07, 11)
         GeoFencingProgressionReport, ByOutletGeoCaptureReport, ByOutletZeroMemoReasoningReport, ByOutletNoInternetMemoReport, // reports-geo (docs/reports/01, 10, 12)
         PromotionSpecReport, AsthaOutletReport, // lane reports-master (docs/reports/09, 08)
-    ) + SrAirReports.all + LogReports.all + PRODUCT_MASTER_REPORTS // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
+    ) + SrAirReports.all + LogReports.all + OutletRequestsReport + PRODUCT_MASTER_REPORTS // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
 }

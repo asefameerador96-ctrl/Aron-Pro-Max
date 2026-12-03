@@ -331,10 +331,16 @@ private fun idColumns03(): List<ReportColumn> = listOf(
  * placement, schedule, SR and location. Memos are the latest version of each memo, distinct per outlet and product node (a memo with two SKUs of one brand counts
  * once at brand level). Without a STD or memo criterion every outlet of the master inside the caller's reach is listed (zero rows included); with one, only the
  * buying outlets whose totals pass it (applied to the outlet totals over the selected products, never to single memos; the STD criterion is in thousands as the
- * spec's label says). The sales are cut by the zone and route the memo was made on, so a moved outlet's past sales stay with the old route's reach. The outlet's
- * placement columns are today's, not as of the memo date.
+ * spec's label says). The sales are cut by the zone and route the memo was made on, so a moved outlet's past sales stay with the old route's reach. The sales
+ * are attributed to the channel and sub-channel the outlet had on the memo date (D-OWNER-FOLLOW-APSIS-01 row 34): an outlet that moved inside the period has one row per
+ * placement with its sales split between them (totals unchanged; the STD and memo criteria still apply to the outlet's total), and the zero-sale rows keep today's
+ * placement. A row is an outlet on the route of its memos (a moved outlet's past sales stay with the old route, whose geography chain, as on the memo date, and SR
+ * of that date the row shows); the cluster column is today's.
  */
 object ByOutletProductReport : ReportHandler {
+    /** The key of an output row: the outlet on the route of the memo, with the channel, geography chain and SR as on the memo date. */
+    private const val PK = "outlet_id, rid, ch, sc, gz, gt, gd, gw, gh, sr"
+
     override val roles = SALES_ROLES
     override val definition = definition(
         "by-outlet-product", "By Outlet by Product", "outlet", "outlet x product", idColumns03(),
@@ -358,13 +364,17 @@ object ByOutletProductReport : ReportHandler {
             memo?.let { "coalesce(tot.memos, 0) ${it.op} :memov" },
         )
         val status = when (ctx.query.active_status) { "active" -> "AND o.status = 'active'"; "inactive" -> "AND o.status <> 'active'"; else -> "" }
-        val zeroFill = if (criteria.isEmpty()) "UNION SELECT x.outlet_id FROM dw.dim_outlet x WHERE ${ctx.zoneClause("x.zone_id")} AND ${ctx.routeClause("x.route_id")}" else ""
-        val pv = (listOf("ln.outlet_id") + productPivot(ws, "ln", "k", "std", "memo")).joinToString(", ")
-        val reach = "(${ctx.zoneClause("cg.zone_id")} AND ${ctx.routeClause("o.route_id")})"
+        // A zero-sale outlet keeps today's placement; a sold row carries the placement the memo had (route, geography chain, channel, SR on the memo date).
+        val zeroFill = if (criteria.isEmpty()) "UNION ALL SELECT x.outlet_id, x.route_id, x.channel, x.sub_channel_id, xg.zone_id, xg.territory_id, xg.division_id, xg.wing_id, xg.house_id, CAST(NULL AS bigint) " +
+            "FROM dw.dim_outlet x LEFT JOIN dw.dim_geo xg ON xg.route_id = x.route_id WHERE ${ctx.zoneClause("x.zone_id")} AND ${ctx.routeClause("x.route_id")} AND NOT EXISTS (SELECT 1 FROM tot t0 WHERE t0.outlet_id = x.outlet_id)" else ""
+        val pkCols = PK.split(", ")
+        val pv = (pkCols.map { "ln.$it" } + productPivot(ws, "ln", "k", "std", "memo")).joinToString(", ")
+        val pvJoin = pkCols.joinToString(" AND ") { "pv.$it IS NOT DISTINCT FROM k.$it" }
+        val reach = "(${ctx.zoneClause("k.gz")} AND ${ctx.routeClause("k.rid")})"
         val sel = listOf(
-            "CASE WHEN $reach THEN wg.code END AS wing_code", "CASE WHEN $reach THEN cg.wing_name END AS wing", "CASE WHEN $reach THEN dv.code END AS division_code", "CASE WHEN $reach THEN cg.division_name END AS division", "CASE WHEN $reach THEN tr.code END AS territory_code",
-            "CASE WHEN $reach THEN cg.territory_name END AS territory", "CASE WHEN $reach THEN hs.code END AS house_code", "CASE WHEN $reach THEN cg.house_name END AS house", "CASE WHEN $reach THEN zn.code END AS zone_code", "CASE WHEN $reach THEN cg.zone_name END AS zone",
-            "CASE WHEN $reach THEN cg.route_code END AS route_code", "CASE WHEN $reach THEN cg.route_name END AS route",
+            "CASE WHEN $reach THEN wg.code END AS wing_code", "CASE WHEN $reach THEN wg.name END AS wing", "CASE WHEN $reach THEN dv.code END AS division_code", "CASE WHEN $reach THEN dv.name END AS division", "CASE WHEN $reach THEN tr.code END AS territory_code",
+            "CASE WHEN $reach THEN tr.name END AS territory", "CASE WHEN $reach THEN hs.code END AS house_code", "CASE WHEN $reach THEN hs.name END AS house", "CASE WHEN $reach THEN zn.code END AS zone_code", "CASE WHEN $reach THEN zn.name END AS zone",
+            "CASE WHEN $reach THEN r.code END AS route_code", "CASE WHEN $reach THEN r.name END AS route",
             "CASE WHEN $reach THEN CASE r.visit_kind WHEN 'daily' THEN 6 WHEN '3f' THEN 3 WHEN '2f' THEN 2 END END AS visit_frequency",
             "CASE WHEN $reach THEN array_to_string(ARRAY[CASE WHEN (r.visit_days_mask & 1) > 0 THEN 'Sat' END, CASE WHEN (r.visit_days_mask & 2) > 0 THEN 'Sun' END, " +
                 "CASE WHEN (r.visit_days_mask & 4) > 0 THEN 'Mon' END, CASE WHEN (r.visit_days_mask & 8) > 0 THEN 'Tue' END, " +
@@ -372,30 +382,37 @@ object ByOutletProductReport : ReportHandler {
                 "CASE WHEN (r.visit_days_mask & 64) > 0 THEN 'Fri' END], ', ') END AS visit_day",
             "CASE WHEN $reach THEN sr.username END AS sales_rep_id", "CASE WHEN $reach THEN coalesce(sr.full_name, 'Vacant') END AS sales_rep_name", "CASE WHEN $reach THEN sr.phone END AS phone_no",
             "o.status AS status", "o.lat AS latitude", "o.lng AS longitude", "o.code AS outlet_code", "o.name AS outlet_name", "cl.name AS cluster",
-            "cl.cluster_type AS cluster_type", "sc.name AS sub_channel", "o.channel AS channel",
+            "cl.cluster_type AS cluster_type", "sc.name AS sub_channel", "k.ch AS channel",
         ) + ws.products.flatMap { p -> listOf(pKey(p, "std"), pKey(p, "memo")) }.map { "coalesce(pv.$it, 0)::bigint AS $it" }
         val sql = """
-            WITH lm AS (SELECT m.outlet_id, l.memo_client_uuid, ${levelKey(ws.level, "p")} AS k, l.qty_base
+            WITH lm AS (SELECT m.outlet_id, m.route_id AS rid, oo.channel AS ch, oo.sub_channel_id AS sc, mg.zone_id AS gz, mg.territory_id AS gt, mg.division_id AS gd,
+                               mg.wing_id AS gw, mg.house_id AS gh,
+                               coalesce((SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = m.route_id AND rd.business_date = m.business_date),
+                                        (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = m.route_id AND ra.kind = 'primary' AND ra.valid_from <= m.business_date
+                                            AND (ra.valid_to IS NULL OR ra.valid_to > m.business_date) LIMIT 1)) AS sr,
+                               l.memo_client_uuid, ${levelKey(ws.level, "p")} AS k, l.qty_base
                           FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
+                          ${AsWasSql.outlet("oo", "m.outlet_id", "m.business_date", "JOIN", lo = ":from", hi = ":to")}
+                          ${AsWasSql.geo("mg", "m.route_id", "m.business_date", "LEFT JOIN", lo = ":from", hi = ":to")}
                           JOIN dw.dim_product p ON p.sku_id = l.sku_id
                          WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
                            AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
-            ln AS (SELECT outlet_id, k, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY outlet_id, k),
+            ln AS (SELECT $PK, k, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k),
             tot AS (SELECT outlet_id, count(DISTINCT memo_client_uuid) AS memos, sum(qty_base) AS std FROM lm GROUP BY outlet_id),
-            pv AS (SELECT $pv FROM ln GROUP BY ln.outlet_id),
-            keys AS (SELECT outlet_id FROM tot $zeroFill)
+            pv AS (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),
+            keys AS (SELECT $PK FROM (SELECT DISTINCT $PK FROM lm) q $zeroFill)
             SELECT ${sel.joinToString(", ")}
               FROM keys k JOIN app.outlet o ON o.id = k.outlet_id
-              LEFT JOIN app.route r ON r.id = o.route_id LEFT JOIN dw.dim_geo cg ON cg.route_id = o.route_id
-              LEFT JOIN app.wing wg ON wg.id = cg.wing_id LEFT JOIN app.division dv ON dv.id = cg.division_id LEFT JOIN app.territory tr ON tr.id = cg.territory_id
-              LEFT JOIN app.house hs ON hs.id = cg.house_id LEFT JOIN app.zone zn ON zn.id = cg.zone_id
-              LEFT JOIN app.cluster cl ON cl.id = o.cluster_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
-              LEFT JOIN LATERAL (SELECT u.username, u.full_name, u.phone FROM app.app_user u WHERE $reach AND u.id = coalesce(
-                   (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = o.route_id AND ra.kind = 'primary' AND ra.valid_from <= CAST(:to AS date)
+              LEFT JOIN app.route r ON r.id = k.rid
+              LEFT JOIN app.wing wg ON wg.id = k.gw LEFT JOIN app.division dv ON dv.id = k.gd LEFT JOIN app.territory tr ON tr.id = k.gt
+              LEFT JOIN app.house hs ON hs.id = k.gh LEFT JOIN app.zone zn ON zn.id = k.gz
+              LEFT JOIN app.cluster cl ON cl.id = o.cluster_id LEFT JOIN app.sub_channel sc ON sc.id = k.sc
+              LEFT JOIN LATERAL (SELECT u.username, u.full_name, u.phone FROM app.app_user u WHERE $reach AND u.id = coalesce(k.sr,
+                   (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = k.rid AND ra.kind = 'primary' AND ra.valid_from <= CAST(:to AS date)
                        AND (ra.valid_to IS NULL OR ra.valid_to > CAST(:to AS date)) LIMIT 1),
-                   (SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = o.route_id AND rd.business_date BETWEEN CAST(:from AS date) AND CAST(:to AS date)
+                   (SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = k.rid AND rd.business_date BETWEEN CAST(:from AS date) AND CAST(:to AS date)
                        AND rd.assigned_user_id IS NOT NULL ORDER BY rd.business_date DESC LIMIT 1))) sr ON true
-              LEFT JOIN pv ON pv.outlet_id = o.id LEFT JOIN tot ON tot.outlet_id = o.id
+              LEFT JOIN pv ON $pvJoin LEFT JOIN tot ON tot.outlet_id = o.id
              WHERE (CAST(:ocode AS text) IS NULL OR o.code = :ocode) $status ${criteria.joinToString("") { " AND $it" }}
         """.trimIndent()
         val binds = mutableMapOf<String, Any?>("ocode" to ctx.query.outlet_code?.takeIf { it.isNotBlank() })

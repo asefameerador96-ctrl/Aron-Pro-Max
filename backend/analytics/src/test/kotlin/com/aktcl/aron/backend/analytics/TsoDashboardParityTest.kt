@@ -166,8 +166,8 @@ class TsoDashboardParityTest : TsoDayFixture() {
     @Test
     fun theFixtureHoldsEveryTrapTheParityMustSurvive() {
         // Without the national route set, the free lines and the completed-call rule the two would differ on this day.
-        assertEquals(8L, long("SELECT sum(target_routes) FROM dw.agg_daily_zone WHERE business_date = '2026-10-25' AND zone_id IN (SELECT id FROM app.zone WHERE code IN ('Z1','Z2'))"),
-            "the zone rollup counts the AMO, manual and dummy routes as target routes (the excused one not)")
+        assertEquals(5L, long("SELECT sum(target_routes) FROM dw.agg_daily_zone WHERE business_date = '2026-10-25' AND zone_id IN (SELECT id FROM app.zone WHERE code IN ('Z1','Z2'))"),
+            "the zone rollup counts only the normal SR routes as target routes (the AMO, manual and dummy routes and the excused one not; D-OWNER-FOLLOW-APSIS-01 row 41)")
         assertEquals(30L, long("SELECT sum(free_qty_base) FROM dw.agg_daily_route_sku WHERE business_date = '2026-10-25'"), "a promo and a DRP line of 20 + 10 sticks")
         assertEquals(9L, long("SELECT sum(visits) FROM dw.agg_daily_route WHERE business_date = '2026-10-25' AND route_id IN (SELECT id FROM app.route WHERE code <> 'RX')"))
         assertEquals(4L, long("SELECT sum(geo_valid_visits) FROM dw.agg_daily_route WHERE business_date = '2026-10-25' AND route_id IN (SELECT id FROM app.route WHERE code <> 'RX')"))
@@ -184,7 +184,7 @@ class TsoDashboardParityTest : TsoDayFixture() {
         assertEquals(mapOf("cigarette" to 40L, "bidi" to 2991L), s.by_category.associate { it.category_code to it.qty_base })
         assertEquals(listOf(119, 3), listOf(s.kpis.target_outlets, s.kpis.successful_calls))
         assertEquals(listOf(5, 2, 1), listOf(s.kpis.target_routes, s.kpis.logged_in_routes, s.kpis.sales_submitted_routes))
-        assertEquals(100.0, s.kpis.geo_valid_pct)
+        assertEquals(50.0, s.kpis.geo_valid_pct, "geo counts every completed call in scope, not only the national route set (D-OWNER-FOLLOW-APSIS-01 rows 67, 70); the screenshot read 4 of 4 over the route set only")
         assertEquals("2.000", s.by_category.single { it.category_code == "cigarette" }.qty_entered, "40 sticks are 2 packets of 20: sold only, the 30 free sticks left out")
         assertParity(32)
     }

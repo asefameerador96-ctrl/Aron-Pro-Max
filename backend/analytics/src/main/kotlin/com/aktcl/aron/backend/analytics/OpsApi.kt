@@ -284,12 +284,13 @@ class OpsService(
                 .map { rs, _ -> ZoneFinalDto(rs.getLong(1), rs.getBoolean(2)) }.list()
         }
         // D-AMO-MAN-11: the AMO's Live Dashboard shows the zone's call counts (geo-validated, photo-validated, all) beside the category volumes.
+        // D-VENDOR-KPI-FOLLOW-08 (rows 67, 69, 70): completed calls only (an abandoned or not-reached visit is not a call), the rule of dw.agg_daily_route.completed_calls / completed_geo_valid_calls.
         val counts = if (!amoCounts) null else db.readJdbi.withHandle<List<Int>, Exception> { h ->
             val node = resolveScopedNode(h, reach, level, nodeId, from = date)
             node.bind(
                 h.createQuery(
                     """
-                    SELECT count(*)::int AS total, (count(*) FILTER (WHERE f.within_fence))::int AS geo, (count(*) FILTER (WHERE f.force_photo_uuid IS NOT NULL))::int AS photo
+                    SELECT (count(*) FILTER (WHERE f.completed))::int AS total, (count(*) FILTER (WHERE f.completed AND f.within_fence))::int AS geo, (count(*) FILTER (WHERE f.completed AND f.force_photo_uuid IS NOT NULL))::int AS photo
                       FROM dw.fact_visit f JOIN dw.dim_geo g ON g.route_id = f.route_id
                      WHERE f.business_date = :d AND NOT f.voided AND f.visit_kind = 'sr_call' AND ${node.clause("g.zone_id", "g.route_id")}
                     """,

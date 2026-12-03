@@ -102,6 +102,7 @@ export const nationalBn: Record<keyof typeof nationalEn, string> = {
   "nat.ff.count": "{n}টি রুট",
   "nat.pop.sr": "এসআর-এর নাম",
   "nat.pop.contact": "যোগাযোগ",
+  "nat.pop.contact_hidden": "লুকানো: উপরের \"ব্যক্তিগত তথ্য দেখান\" চালু করুন",
   "nat.pop.territory": "টেরিটরি",
   "nat.pop.zone": "জোন",
   "nat.pop.route": "রুট",

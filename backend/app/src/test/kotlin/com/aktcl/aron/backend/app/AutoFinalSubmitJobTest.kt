@@ -115,10 +115,12 @@ class AutoFinalSubmitJobTest {
             "INSERT INTO app.final_submit (client_uuid, zone_id, business_date, submitted_by, submitted_at, via, reopened_at, reopened_by, reopen_reason) " +
                 "SELECT gen_random_uuid(), $zReopened, DATE '$d01', $tso, TIMESTAMPTZ '2027-01-01T13:00:00Z', 'app', TIMESTAMPTZ '2027-01-02T05:00:00Z', u.id, 'late memos to accept' FROM app.app_user u WHERE u.username = 'admin1001'",
         )
-        // Not service zones on 01-02: an AMO route only, a dummy BR route only, an unplanned route-day, an excused route.
+        // D-OWNER-FOLLOW-APSIS-01 (rows 47, 52, 85): the vendor closes every zone with any route-day, whatever its kind or class, planned or not: an AMO route only,
+        // a dummy BR route only, an unplanned route-day and an excused route are all closed by SYSTEM at midnight; a zone with no route-day at all is left alone.
         notService["amo"] = zone("Z-AFS-AM", routeKind = "amo").also { planned("Z-AFS-AM-R", d02) }
         notService["dummy_br"] = zone("Z-AFS-BR", routeClass = "dummy_br").also { planned("Z-AFS-BR-R", d02) }
         notService["unplanned"] = zone("Z-AFS-UP").also { planned("Z-AFS-UP-R", d02, planned = false) }
+        notService["no_route_day"] = zone("Z-AFS-NR")
         notService["excused"] = zone("Z-AFS-EX").also {
             planned("Z-AFS-EX-R", d02)
             world.exec(
@@ -177,6 +179,7 @@ class AutoFinalSubmitJobTest {
     @AfterAll
     fun tearDown() { workerDb.close(); world.close() }
 
+    private fun routeDays(zone: Long, date: LocalDate) = world.rows("SELECT 1 FROM app.route_day rd JOIN app.route r ON r.id = rd.route_id WHERE r.zone_id = $zone AND rd.business_date = DATE '$date'").size
     private fun closes(zone: Long, date: LocalDate) = world.rows("SELECT client_uuid::text AS u, via, submitted_by, reopened_at FROM app.final_submit WHERE zone_id = $zone AND business_date = DATE '$date' ORDER BY id")
     private fun inbox(user: Long) = world.rows("SELECT kind, ref_type, ref_id, dedupe_key, title_en, title_bn, body_en, body_bn FROM app.user_notification WHERE user_id = $user ORDER BY id")
 
@@ -188,13 +191,18 @@ class AutoFinalSubmitJobTest {
         assertEquals(listOf(LocalDate.parse("2026-12-30"), d31, d01), job.window(), "the reopen window before today (cfg.day.reopen_window_days 3)")
         // A worker that starts at 23:59:30 on 01-02: the catch-up closes the window, never today.
         val first = job.runOnce()
-        assertEquals(setOf(zAfs to d31, zAfs to d01, zReopened to d01), first.map { it.zoneId to it.businessDate }.toSet(), "the catch-up pass (the reopened zone-day included)")
+        val firstSet = first.map { it.zoneId to it.businessDate }.toSet()
+        assertTrue(firstSet.containsAll(setOf(zAfs to d31, zAfs to d01, zReopened to d01)), "the catch-up pass (the reopened zone-day included)")
+        assertTrue(firstSet.all { (z, d) -> routeDays(z, d) > 0 }, "the job closes only zones that have a route-day of the date")
         assertTrue(closes(zAfs, d02).isEmpty(), "01-02 is still today at 23:59:30")
         assertTrue(job.closeDate(d02).isEmpty(), "a day that has not ended is never closed")
         // Midnight.
         world.now.set(afterMidnight)
         val second = job.runOnce()
-        assertEquals(listOf(zAfs to d02), second.map { it.zoneId to it.businessDate }, "the midnight pass closes the day that ended, and only it")
+        val secondSet = second.map { it.zoneId to it.businessDate }.toSet()
+        assertTrue(secondSet.containsAll(setOf(zAfs to d02) + notService.filterKeys { it != "no_route_day" }.values.map { it to d02 }.toSet()),
+            "the midnight pass closes the day that ended: every zone with a route-day of it (manual, AMO, dummy BR, unplanned and excused included)")
+        assertTrue(secondSet.all { (z, d) -> d == d02 && routeDays(z, d) > 0 }, "only the day that ended, and only zones with a route-day of it")
         assertTrue(closes(zAfs, d29).isEmpty(), "12-29 is outside the reopen window")
     }
 
@@ -214,7 +222,10 @@ class AutoFinalSubmitJobTest {
         assertEquals("final_submitted", rd["state"]); assertNotNull(rd["final_submitted_at"])
         assertEquals(0L, world.one("SELECT count(*) FROM app.audit_log WHERE entity = 'zone_day'"), "R-F-07: the job writes no audit row")
         // One inbox row per zone-day close for the TSO of the territory; none for the TSO of another territory.
-        val mine = inbox(tso)
+        val all = inbox(tso)
+        // Under the vendor rule the manual, AMO, dummy BR, unplanned and excused zones of the territory are closed too (their own notices): this block checks the two main zones.
+        val mine = all.filter { (it["ref_id"] as String).let { r -> r.startsWith("$zAfs:") || r.startsWith("$zReopened:") } }
+        assertTrue(all.size > mine.size, "the other closed zones of the territory told their TSO as well")
         assertEquals(listOf("$zAfs:$d31", "$zAfs:$d01", "$zReopened:$d01", "$zAfs:$d02"), mine.map { it["ref_id"] })
         for (n in mine) {
             val reclosed = n["ref_id"] == "$zReopened:$d01"
@@ -226,9 +237,9 @@ class AutoFinalSubmitJobTest {
             assertTrue((n["body_bn"] as String).contains("২০২"), "Bengali digits in the Bangla body: ${n["body_bn"]}")
         }
         assertTrue(inbox(otherTso).isEmpty() && inbox(homeTso).isEmpty(), "only TSOs whose reach covers the zone")
-        assertEquals(4, nudges.count { it == tso to "notification" }, "one inbox push per new row: $nudges")
+        assertEquals(all.size, nudges.count { it == tso to "notification" }, "one inbox push per new row: $nudges")
         assertEquals(3, nudges.count { it == sr to "day_final_submitted" }, "the zone's SR phone locks each closed day: $nudges")
-        assertEquals(3, nudges.count { it == houseAmo to "day_final_submitted" }, "the AMO whose house covers Z-AFS locks too, without a route-day there: $nudges")
+        assertTrue(nudges.count { it == houseAmo to "day_final_submitted" } >= 3, "the AMO whose house covers Z-AFS locks too, without a route-day there: $nudges")
         assertEquals(0, nudges.count { it.first == otherAmo }, "an AMO of another territory is not the zone's: $nudges")
     }
 
@@ -245,7 +256,10 @@ class AutoFinalSubmitJobTest {
         assertEquals(AutoFinalSubmitJob.jobUuid(zReopened, d01, 1), re[1]["u"])
         val ev = world.rows("SELECT payload::text AS p FROM app.domain_event WHERE event_type = 'zone_day.final_submitted' AND aggregate_id = '$zReopened:$d01'").single()
         assertEquals("1", json(ev["p"] as String)["submit_seq"]!!.jsonPrimitive.content)
-        for ((why, z) in notService) assertTrue(closes(z, d02).isEmpty(), "not a service zone ($why)")
+        for ((why, z) in notService) {
+            if (why == "no_route_day") assertTrue(closes(z, d02).isEmpty(), "a zone with no route-day is left alone")
+            else { val c = closes(z, d02); assertEquals(1, c.size, "closed once ($why)"); assertEquals("job", c.single()["via"]); assertNull(c.single()["submitted_by"], "SYSTEM") }
+        }
         assertTrue(closes(zOff, d02).isEmpty(), "the wing's switch is off")
         // The switch on again at the wing: the next pass closes it.
         world.exec("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '${ApiWorld.CFG_SWITCH}' WHERE key = 'cfg.day.auto_final_submit_enabled' AND scope_type = 'wing' AND scope_id = $wingOff AND effective_to IS NULL")

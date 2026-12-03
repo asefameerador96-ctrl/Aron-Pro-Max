@@ -108,6 +108,45 @@ class SrKpiByPackCategoryTest {
         assertEquals(listOf("match"), cats.map { it["category_code"]!!.jsonPrimitive.content }, "the match category row's entries say match")
     }
 
+    /** A service whose config is read AFTER `cfg.release.kpi_bidi_version_code` was set (the config cache is per instance). */
+    private fun kpiAs(version: String, bidiRelease: Int?): JsonObject {
+        if (bidiRelease != null) x("UPDATE app.cfg_key SET default_value = '$bidiRelease'::jsonb WHERE key = 'cfg.release.kpi_bidi_version_code'")
+        val config = DbServerConfig(fresh.db, RegistryDefaults(), clock); val geo = GeoRepository(fresh.db, clock)
+        val svc = BundleService(fresh.db, config, SqlRoutePlanner(fresh.db, geo, config), clock, reach = SqlReachResolver(fresh.db, geo, clock))
+        return assertNotNull(svc.bundle(principal, LocalDate.parse("2027-01-04"), version).full.routes.single { it.route_id == route }.kpi).jsonObject
+    }
+
+    private fun seedBidiRoute(): Pair<Long, Long> {
+        val cig = q("SELECT id FROM app.sku WHERE category_code = 'cigarette' ORDER BY id LIMIT 1")
+        val bidi = newSku("BLMBIDI", cig, "bidi", 25)
+        val match = newSku("BLMMATCH", cig, "match", 1)
+        for ((sku, qty) in listOf(bidi to 500, match to 30)) x("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) VALUES ($route, $sku, DATE '2027-01-01', $qty, $batch)")
+        fx.memo("00000000-0000-4000-8000-0000000d0002", route, outlet, "2027-01-02", listOf(SrMemoFixture.L(bidi, 200), SrMemoFixture.L(match, 12)))
+        return bidi to match
+    }
+
+    /** D-VENDOR-KPI-FOLLOW-19: an SR build older than `cfg.release.kpi_bidi_version_code` (or any build while it is 0, or an unparseable version) gets no bidi row; the build that has it does. */
+    @Test
+    fun aBuildThatDoesNotKnowTheBidiRowIsNeverSentOne() {
+        seedBidiRoute()
+        fun codes(k: JsonObject) = k["categories"]!!.jsonArray.map { it.jsonObject["category_code"]!!.jsonPrimitive.content }
+        assertEquals(listOf("match"), codes(kpiAs("1.0.0+99", null)), "default 0: no build gets the bidi row")
+        assertEquals(listOf("match"), codes(kpiAs("1.0.0+49", 50)), "a build below the release gets no bidi row (it would show as lighter pieces)")
+        assertEquals(listOf("match"), codes(kpiAs("garbage", 50)), "an unknown version gets none")
+        assertTrue("bidi" in codes(kpiAs("1.0.0+50", 50)), "the release itself gets the bidi row")
+        assertTrue("bidi" in codes(kpiAs("1.0.0+51", 50)))
+    }
+
+    /** D-OWNER-FOLLOW-APSIS-01 row 60: the BLM line is Bidi, Lighter and Match; a bidi SKU has its own category row with target and achieved. */
+    @Test
+    fun theBlmLineCountsBidiAsItsOwnRow() {
+        seedBidiRoute()
+        val cats = kpiAs("1.0.0+50", 50)["categories"]!!.jsonArray.map { it.jsonObject }.associateBy { it["category_code"]!!.jsonPrimitive.content }
+        assertEquals(500L to 200L, cats.getValue("bidi").l("volume_target") to cats.getValue("bidi").l("volume_achieved"), "bidi is a BLM row")
+        assertEquals(30L to 12L, cats.getValue("match").l("volume_target") to cats.getValue("match").l("volume_achieved"), "match is unchanged")
+        assertEquals(listOf("bidi"), cats.getValue("bidi")["by_pack"]!!.jsonArray.map { it.jsonObject["category_code"]!!.jsonPrimitive.content }.distinct())
+    }
+
     @Test
     fun anInactiveSkuAndAnInactiveVariantAreCountedAndLabelledLikeAnyOther() {
         val cig = q("SELECT id FROM app.sku WHERE category_code = 'cigarette' ORDER BY id LIMIT 1"); val brand = brandOf(cig)

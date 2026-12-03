@@ -588,7 +588,7 @@ class TsoManualV0130Test {
     fun theBuildsSettingsPermissionAndEventsAreRegistered() = db.connect().use { c ->
         assertEquals(
             listOf(
-                "cfg.day.auto_final_submit_enabled|bool|false|3|global,wing|cfg.edit.field",
+                "cfg.day.auto_final_submit_enabled|bool|true|3|global,wing|cfg.edit.field",
                 "cfg.feedback.max_images|int|1|1|global|cfg.edit.ops",
                 "cfg.kpi.bar_bands|list|[40, 80]|1|global|cfg.edit.field",
                 "cfg.kpi.brand_cpr_denominator.tso|enum|\"successful_calls\"|1|global|cfg.edit.field",
@@ -713,7 +713,7 @@ class TsoManualV0130Test {
     @Test
     fun theTsoViewsShowTheRowsWithoutFreeText() = db.connect().use { c ->
         val views = listOf("v_support_ticket", "v_leave_application", "v_feedback", "v_visit_plan_outlet", "v_call_assessment", "v_task")
-        assertEquals("1.14", c.scalar("SELECT dw.view_contract_version()"))   // 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); V0175, 1.9 at V0188 (1.7 at V0162, 1.6 at V0152, 1.5 at V0151)
+        assertEquals("1.15", c.scalar("SELECT dw.view_contract_version()"))   // 1.15 at V0274 (lane server-kpi-dashboard), 1.14 at V0240 (dw.v_route_sync_day, lane reports-sr), 1.13 at V0239 (dw.v_sr_efficiency_day), 1.12 at V0218 (Web Entry sales views), 1.11 at V0214 (promotion view), 1.10 at V0213 (provisional, T-KPI); V0175, 1.9 at V0188 (1.7 at V0162, 1.6 at V0152, 1.5 at V0151)
         for (v in views) {
             val cols = c.column("SELECT column_name FROM information_schema.columns WHERE table_schema = 'dw' AND table_name = '$v' ORDER BY ordinal_position").filterNotNull()
             assertEquals(listOf("data_origin", "is_effective"), cols.takeLast(2), v)

@@ -27,16 +27,29 @@ GeoValidationSummary:
     visits:
       type: integer
       minimum: 0
+      description: Completed SR calls (with or without a memo; abandoned and not-reached calls are not counted)
+        in the period and node, the denominator of geo_valid_pct (1.49.0).
     geo_valid_visits:
       type: integer
       minimum: 0
-      description: Visits counted as geo-valid in the period and node; the numerator of geo_valid_pct.
+      description: Completed calls inside the fence in the period and node; the numerator of geo_valid_pct.
     geo_valid_pct:
       type:
       - number
       - 'null'
       minimum: 0
       maximum: 100
+    outside_fence_calls:
+      type: integer
+      minimum: 0
+      description: Completed calls outside the fence (visits - geo_valid_visits; 1.49.0).
+    outside_fence_pct:
+      type:
+      - number
+      - 'null'
+      minimum: 0
+      maximum: 100
+      description: outside_fence_calls / visits x 100; null with no completed call (1.49.0).
     force_sale_pct:
       type:
       - number

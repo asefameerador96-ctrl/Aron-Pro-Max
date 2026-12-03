@@ -125,6 +125,27 @@ ReportQuery:
       - $ref: '#/components/schemas/Id'
       description: 'Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is
         403 ERR_FORBIDDEN (the same answer for an unknown id).'
+    request_type:
+      type: string
+      enum:
+      - all
+      - new
+      - close
+      - info
+      default: all
+      description: 'Contract 1.49.0: the category of outlet-requests (New, Close, Info Changes).'
+    request_status:
+      type: string
+      enum:
+      - all
+      - pending
+      - verified
+      - approved
+      - rejected
+      - lapsed
+      - discarded
+      default: all
+      description: 'Contract 1.49.0: the status filter of outlet-requests.'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

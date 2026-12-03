@@ -70,7 +70,7 @@ class LateAfterFinalDefaultPolicyTest {
             val policyRows = world.fresh.db.jdbi.withHandle<Int, Exception> { h -> h.createQuery("SELECT count(*) FROM app.cfg_value WHERE key = 'cfg.day.late_sync_after_final_policy'").mapTo(Int::class.java).one() }
             assertEquals(0, policyRows, "no override: this test runs on the shipped default")
             assertEquals("\"accept_and_flag\"", world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.day.late_sync_after_final_policy'").mapTo(String::class.java).one() })
-            assertEquals("false", world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.day.auto_final_submit_enabled'").mapTo(String::class.java).one() })
+            assertEquals("true", world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.day.auto_final_submit_enabled'").mapTo(String::class.java).one() })
 
             suspend fun sync(records: List<JsonObject>): List<JsonObject> {
                 phone.token = world.login(c, ApiWorld.Caller(phone.username, "app_sr", phone.deviceUuid)) ?: error("no token")

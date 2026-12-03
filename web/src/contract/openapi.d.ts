@@ -5067,7 +5067,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "outlet-requests";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -7312,8 +7312,11 @@ export interface components {
         };
         /** @description Volume of a category row (match and lighter). */
         KpiCategory: {
-            /** @enum {string} */
-            category_code: "match" | "lighter";
+            /**
+             * @description bidi was added in 1.49.0 (the BLM line counts bidi, match and lighter). The SR bundle sends it only to builds at or above the server setting named in D-VENDOR-KPI-FOLLOW-19 (none yet by default); the web KPI page always gets it.
+             * @enum {string}
+             */
+            category_code: "bidi" | "match" | "lighter";
             /** Format: int64 */
             volume_target: number;
             /** Format: int64 */
@@ -9465,10 +9468,15 @@ export interface components {
             from: components["schemas"]["BusinessDate"];
             to: components["schemas"]["BusinessDate"];
             node: components["schemas"]["NodeRef"];
+            /** @description Completed SR calls (with or without a memo; abandoned and not-reached calls are not counted) in the period and node, the denominator of geo_valid_pct (1.49.0). */
             visits: number;
-            /** @description Visits counted as geo-valid in the period and node; the numerator of geo_valid_pct. */
+            /** @description Completed calls inside the fence in the period and node; the numerator of geo_valid_pct. */
             geo_valid_visits: number;
             geo_valid_pct: number | null;
+            /** @description Completed calls outside the fence (visits - geo_valid_visits; 1.49.0). */
+            outside_fence_calls?: number;
+            /** @description outside_fence_calls / visits x 100; null with no completed call (1.49.0). */
+            outside_fence_pct?: number | null;
             force_sale_pct: number | null;
             mock_pct: number | null;
             geo_mismatch_pct: number | null;
@@ -9676,7 +9684,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -9744,6 +9752,18 @@ export interface components {
             report_by: "date" | "month";
             /** @description Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is 403 ERR_FORBIDDEN (the same answer for an unknown id). */
             user_id?: components["schemas"]["Id"];
+            /**
+             * @description Contract 1.49.0: the category of outlet-requests (New, Close, Info Changes).
+             * @default all
+             * @enum {string}
+             */
+            request_type: "all" | "new" | "close" | "info";
+            /**
+             * @description Contract 1.49.0: the status filter of outlet-requests.
+             * @default all
+             * @enum {string}
+             */
+            request_status: "all" | "pending" | "verified" | "approved" | "rejected" | "lapsed" | "discarded";
             std_criteria?: components["schemas"]["Criteria"];
             memo_criteria?: components["schemas"]["Criteria"];
             outlet_code?: string | null;

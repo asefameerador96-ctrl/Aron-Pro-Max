@@ -101,6 +101,7 @@ export const nationalEn = {
   "nat.ff.count": "{n} routes",
   "nat.pop.sr": "SR Name",
   "nat.pop.contact": "Contact",
+  "nat.pop.contact_hidden": "Hidden: use \"Show personal data\" above",
   "nat.pop.territory": "Territory",
   "nat.pop.zone": "Zone",
   "nat.pop.route": "Route",

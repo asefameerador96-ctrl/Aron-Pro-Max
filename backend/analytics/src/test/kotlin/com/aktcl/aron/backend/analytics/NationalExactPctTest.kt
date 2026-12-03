@@ -110,8 +110,8 @@ class NationalExactPctTest : TsoDayFixture() {
         assertEquals(119 to 3, cpr.target_outlets to cpr.successful_calls); assertEquals(252, cpr.cpr_pct_bp)
         assertEquals("2.5%", Percent.tenthsText(3, 119, en))
         val geo = national().geoFencing(caller(32), all)
-        assertEquals(4 to 4, geo.total_calls to geo.geo_validated, "the abandoned call and the calls of the AMO, manual, dummy and excused routes are left out")
-        assertEquals(10_000, geo.geo_pct_bp); assertEquals("100.0%", Percent.tenthsText(4, 4, en))
+        assertEquals(8 to 4, geo.total_calls to geo.geo_validated, "geo counts every completed call in scope, the AMO, manual, dummy and excused routes included, only the abandoned call is left out (D-OWNER-FOLLOW-APSIS-01 rows 67, 70); the screenshot read 4 of 4 over the route set only")
+        assertEquals(5000, geo.geo_pct_bp); assertEquals("50.0%", Percent.tenthsText(4, 8, en))
     }
 
     /** The pie label of the By Channel STD card: `<bp 2dp>% <Channel> Channel` (s4.2), printed from the server's integers. */

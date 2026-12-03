@@ -13,8 +13,8 @@ import java.util.UUID
  * D-TKPI-12; the phone rule is `docs/requests/sr-programmes-phone-rule-b.md`).
  *
  * Filters are exactly the aggregator's (`Aggregator.ACTIVE_MEMO` and its line filters): memo `status = 'active' AND line_count > 0 AND voided_at IS NULL`, line
- * `voided_at IS NULL`; a sold quantity counts sale lines only; a memo counts once per SKU when it has any non-voided line of it (like `agg_daily_route_sku.memo_count`,
- * free lines included) and once per brand or outlet when it has a SALE line of it (like `agg_daily_route_brand.memo_count`). A superseded memo has another status and
+ * `voided_at IS NULL`; a sold quantity counts sale lines only; a memo counts once per SKU when it has a SOLD line of it (like `agg_daily_route_sku.memo_count`; a free-only
+ * memo counts 0, vendor rule, D-VENDOR-KPI-FOLLOW-14) and once per brand or outlet when it has a SALE line of it (like `agg_daily_route_brand.memo_count`). A superseded memo has another status and
  * is out; an edit is the new memo only.
  *
  * ONE HIERARCHY for brand sums: the CURRENT product tree (sku -> variant -> brand), the same tree the targets (`route_monthly_target` joined to the brand) and the
@@ -30,11 +30,11 @@ object SrMemoFigures {
 
     /** The memos a route window holds. [asOf] = the newest `received_at` among the memos read (informational; the epoch when none): never used in arithmetic. */
     class Figures(val lines: List<Line>, val asOf: Instant) {
-        /** sku -> (sold base quantity, distinct memos with any line of the SKU). */
+        /** sku -> (sold base quantity, distinct memos with a SOLD line of the SKU). A SKU with only free lines keeps a row with 0 and 0. */
         fun bySku(): Map<Long, Pair<Long, Int>> {
             val qty = HashMap<Long, Long>(); val memos = HashMap<Long, Int>()
-            for (l in lines) { qty.merge(l.skuId, l.saleQty, Long::plus); memos.merge(l.skuId, 1, Int::plus) } // one line per (memo, sku)
-            return qty.keys.sorted().associateWith { qty.getValue(it) to memos.getValue(it) }
+            for (l in lines) { qty.merge(l.skuId, l.saleQty, Long::plus); if (l.saleLines > 0) memos.merge(l.skuId, 1, Int::plus) } // one row per (memo, sku); only a memo with a sale line of the SKU is a memo of it
+            return qty.keys.sorted().associateWith { qty.getValue(it) to (memos[it] ?: 0) }
         }
         /** Sold base quantity of the SKUs the filter accepts. */
         fun sold(accept: (Long) -> Boolean): Long = lines.filter { accept(it.skuId) }.sumOf { it.saleQty }

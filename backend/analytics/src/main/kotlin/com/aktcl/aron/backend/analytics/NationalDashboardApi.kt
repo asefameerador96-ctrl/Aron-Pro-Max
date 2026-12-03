@@ -31,7 +31,7 @@ private fun NationalDeps.caller(call: ApplicationCall): NationalCaller {
     val brandIds = brands.brandIds(p.userId, p.role)
     // A BRAND user without brands must see nothing, never everything (fail closed).
     if (p.role.wire == "BRAND" && brandIds == null) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "no brand scope")
-    return NationalCaller(reach.reach(p.userId, p.role, p.scopeVersion, today), brandIds)
+    return NationalCaller(reach.reach(p.userId, p.role, p.scopeVersion, today), brandIds, p.pii)
 }
 
 private fun pathId(call: ApplicationCall, name: String): Long =

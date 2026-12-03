@@ -73,14 +73,14 @@ class AmoFoundationF2Test {
 
     // ------------------------------------------------------------------------------------------------ data
 
-    private fun visit(uuid: String, userId: Long, route: Long, outlet: Long, kind: String, openedHhmmss: String, endedHhmmss: String?, day: String = date, voided: Boolean = false, geo: String = "sale_allowed", photo: Boolean = false, seq: Int = 1) =
+    private fun visit(uuid: String, userId: Long, route: Long, outlet: Long, kind: String, openedHhmmss: String, endedHhmmss: String?, day: String = date, voided: Boolean = false, geo: String = "sale_allowed", photo: Boolean = false, seq: Int = 1, outcome: String = "closed") =
         world.exec(
             """
             INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, visit_kind, outlet_id, opened_at, sequence_no, planned,
                                    verdict, radius_m_used, max_accuracy_m_used, location_basis, geo_action, force_photo_uuid, outcome_code, close_client_uuid, ended_at, voided_at)
             VALUES (CAST('$uuid' AS uuid), CAST('$uuid' AS uuid), DATE '$day', $userId, $route, TIMESTAMPTZ '$day $openedHhmmss+06', 0, '$kind', $outlet, TIMESTAMPTZ '$day $openedHhmmss+06', $seq, false,
                     '${if (geo == "force_sale") "out_of_range" else "in_range"}', 100, 50, 'master', '$geo', ${if (photo) "gen_random_uuid()" else "NULL"},
-                    ${if (endedHhmmss != null) "'closed'" else "NULL"}, ${if (endedHhmmss != null) "gen_random_uuid()" else "NULL"}, ${endedHhmmss?.let { "TIMESTAMPTZ '$day $it+06'" } ?: "NULL"},
+                    ${if (endedHhmmss != null) "'$outcome'" else "NULL"}, ${if (endedHhmmss != null) "gen_random_uuid()" else "NULL"}, ${endedHhmmss?.let { "TIMESTAMPTZ '$day $it+06'" } ?: "NULL"},
                     ${if (voided) "now()" else "NULL"})
             """.trimIndent(),
         )
@@ -125,6 +125,8 @@ class AmoFoundationF2Test {
         // left out: a voided call, a call on another route, another day, and the AMO's own control call
         visit("00000000-0000-4000-8000-0000000f2010", srId, routeD, outletA, "sr_call", "10:40:00", "10:41:00", voided = true, seq = 4)
         visit("00000000-0000-4000-8000-0000000f2011", srId, route3F, outletA, "sr_call", "10:50:00", "10:51:00", seq = 5)
+        // an abandoned call inside the fence on the 3F route: not a completed call, so it is in neither the AMO counts nor the geo percentage (D-VENDOR-KPI-FOLLOW-08, rows 67, 69, 70)
+        visit("00000000-0000-4000-8000-0000000f2014", srId, route3F, outletB, "sr_call", "10:55:00", "10:56:00", seq = 9, outcome = "abandoned")
         visit("00000000-0000-4000-8000-0000000f2012", srId, routeD, outletA, "sr_call", "10:00:00", "10:01:00", day = today().minusDays(1).toString(), seq = 6)
         visit("00000000-0000-4000-8000-0000000f2013", amo.userId, routeD, outletA, "amo_control_call", "11:00:00", "11:05:00", seq = 7)
         memo(m1, v1, srId, routeD, outletA, "sr1001-270103-001")
@@ -346,7 +348,7 @@ class AmoFoundationF2Test {
             assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
             val o = json(r.bodyAsText())
             // the day's SR calls on the Mirpur routes: v1, v2 (in range), v3 (force sale with a photo) on the daily route and the 3F call = 4 calls; one with a photo
-            assertEquals(4, o["visits_total"]!!.jsonPrimitive.content.toInt()); assertEquals(3, o["geo_valid_visits"]!!.jsonPrimitive.content.toInt()); assertEquals(1, o["photo_valid_visits"]!!.jsonPrimitive.content.toInt())
+            assertEquals(4, o["visits_total"]!!.jsonPrimitive.content.toInt(), "completed calls only: the abandoned call is left out"); assertEquals(3, o["geo_valid_visits"]!!.jsonPrimitive.content.toInt()); assertEquals(1, o["photo_valid_visits"]!!.jsonPrimitive.content.toInt())
             assertTrue(o["sales_by_category"] is JsonArray)
             for (m in o["sales_by_category"]!!.jsonArray.map { it.jsonObject }) assertTrue(m.s("category_code") != null && m.s("base_unit") != null && m.l("qty_base") != null)
             // another zone's AMO never sees the Mirpur calls

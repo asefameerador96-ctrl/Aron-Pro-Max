@@ -112,6 +112,8 @@ class ReportEngine(
         if (q.report_type !in setOf("detail", "summary")) bad("report_type")
         if (q.report_by !in setOf("date", "month")) bad("report_by")
         q.user_id?.let { if (it < 1) bad("user_id") }
+        if (q.request_type !in setOf("all", "new", "close", "info")) bad("request_type")
+        if (q.request_status !in setOf("all", "pending", "verified", "approved", "rejected", "lapsed", "discarded")) bad("request_status")
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
