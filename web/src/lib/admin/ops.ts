@@ -16,6 +16,8 @@ export interface OpDef {
   reason: string | null;
   /** The operation needs If-Match (the row `version`). */
   ifMatch?: boolean;
+  /** With `ifMatch`: the version 0 is valid too (a first save: nothing stored yet), approval policies only. */
+  ifMatchFromZero?: boolean;
   /** The operation takes no request body (sent empty). */
   noBody?: boolean;
   /** Body members whose listed values need a stronger role than `roles` (the proxy answers 403). */
@@ -103,6 +105,8 @@ export const OPS = {
   // reason and the resolution notes are members of the update itself.
   "ticket.update": { method: "PATCH", path: "/v1/support/tickets/{ticket_uuid}", roles: SUPPORT_UP, reason: null },
   "ticket.event": { method: "POST", path: "/v1/support/tickets/{ticket_uuid}/events", roles: SUPPORT_UP, reason: null },
+  // approval-core (D-APPROVAL-CORE-05, contract 1.46.0): a policy is saved by a Super Admin only, as a new version; If-Match is the latest version (0 = none stored yet)
+  "approval.policy.put": { method: "PUT", path: "/v1/admin/approval-policies/{subject_type}", roles: SUPERS, reason: "change_reason", ifMatch: true, ifMatchFromZero: true },
 } as const satisfies Record<string, OpDef>;
 
 /** Web-role operations (the TSO's own pages live outside /admin): served by /api/bff/team-op, gated by the web roles. */
@@ -116,6 +120,10 @@ export const TEAM_OPS = {
   // F-WEB-050 Web Entry (route-day aggregate): a re-save replaces the entry and needs a reason (change_reason)
   "web-entry.save": { method: "POST", path: "/v1/web-entry/route-day", roles: ["TSO", "ADMIN", "SUPERADMIN"], reason: "change_reason", reasonOptional: true },
   // F-WEB-052 / F-WEB-060 market and warehouse QC entry (warehouse needs a reason and the warehouse QC permission)
+  // approval-core: decide or withdraw an approval request. The approver levels (TSO, DMO, WM) work outside the admin portal group, so these two go through the team-op proxy; the API judges the level, scope and separation of duties.
+  // The comment (10 to 500 characters) is required to reject; the page enforces that, the API repeats it. If-Match is the request row_version.
+  "approval.decide": { method: "POST", path: "/v1/admin/approvals/{request_id}/decide", roles: ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"], reason: "comment", reasonOptional: true, ifMatch: true },
+  "approval.withdraw": { method: "POST", path: "/v1/admin/approvals/{request_id}/withdraw", roles: ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"], reason: "comment", reasonOptional: true },
   "qc-entry.save": { method: "POST", path: "/v1/web-entry/qc", roles: ["TSO", "ADMIN", "SUPERADMIN"], reason: "reason", reasonOptional: true },
 } as const satisfies Record<string, OpDef>;
 

@@ -13,3 +13,13 @@ RouteTargetCommitResult:
       minimum: 1
     replayed:
       type: boolean
+    status:
+      type: string
+      enum:
+      - pending_approval
+      description: 'Only when the approval policy of `route_target_commit` is maker_checker: the batch waits for
+        approval (contract 1.46.0).'
+    approval_request_id:
+      $ref: '#/components/schemas/Id'
+    approval_request_uuid:
+      $ref: '#/components/schemas/Uuid'

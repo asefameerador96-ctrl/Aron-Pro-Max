@@ -1,0 +1,14 @@
+ApprovalLevel:
+  type: object
+  required:
+  - roles
+  additionalProperties: false
+  properties:
+    roles:
+      type: array
+      minItems: 1
+      maxItems: 5
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/ApprovalRole'
+      description: Roles that may decide this level.

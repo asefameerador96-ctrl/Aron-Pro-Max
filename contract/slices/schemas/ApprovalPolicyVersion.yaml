@@ -1,0 +1,65 @@
+ApprovalPolicyVersion:
+  type: object
+  required:
+  - subject_type
+  - version
+  - mode
+  - levels
+  - value_bands
+  - scope_rule
+  - distinct_approvers
+  - fallback_user_id
+  - expire_after_days
+  - effective_from
+  - change_reason
+  - created_at
+  - created_by_user_id
+  - created_by_username
+  additionalProperties: false
+  properties:
+    subject_type:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    version:
+      type: integer
+      minimum: 1
+    mode:
+      type: string
+      enum:
+      - direct
+      - maker_checker
+    levels:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalLevel'
+    value_bands:
+      type: array
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/ApprovalValueBand'
+    scope_rule:
+      type: boolean
+    distinct_approvers:
+      type: boolean
+    fallback_user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    expire_after_days:
+      type:
+      - integer
+      - 'null'
+    effective_from:
+      type:
+      - string
+      - 'null'
+      format: date
+    change_reason:
+      type: string
+    created_at:
+      $ref: '#/components/schemas/Timestamp'
+    created_by_user_id:
+      $ref: '#/components/schemas/Id'
+    created_by_username:
+      type: string

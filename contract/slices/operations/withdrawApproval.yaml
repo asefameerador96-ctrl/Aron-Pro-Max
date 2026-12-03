@@ -1,0 +1,54 @@
+path: /v1/admin/approvals/{request_id}/withdraw
+method: post
+operation:
+  tags:
+  - admin-approvals
+  operationId: withdrawApproval
+  summary: The maker withdraws a pending request.
+  description: Only the maker (403 otherwise; 404 when the caller cannot see it). A repeat of a done withdrawal
+    answers the stored request. Not pending 409 `ERR_REQUEST_STATE`; optional `If-Match` stale 412.
+  parameters:
+  - name: request_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+    description: Request id.
+  - name: If-Match
+    in: header
+    required: false
+    schema:
+      type: string
+      pattern: ^"[0-9]{1,10}"$
+    description: The request's `row_version` as a quoted string; optional.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalWithdrawWrite'
+  responses:
+    '200':
+      description: The request, withdrawn.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The new row version
+          quoted.: null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalRequest'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

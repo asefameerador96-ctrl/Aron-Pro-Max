@@ -524,7 +524,7 @@ class TsoManualV0130Test {
         }
         assertTrue(
             c.scalar("SELECT col_description('app.user_module_grant'::regclass, (SELECT attnum FROM pg_attribute WHERE attrelid = 'app.user_module_grant'::regclass AND attname = 'module'))")!!
-                .contains("daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154) or loyalty"), // V0154 appended discounts, V0160 loyalty
+                .contains("daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154), loyalty (the loyalty-programme portal, V0160) or approvals"), // V0154 appended discounts, V0160 loyalty, V0250 approvals
         )
     }
 

@@ -1,7 +1,7 @@
 // Admin portal menu entries, contributed to the shared menu (src/lib/menu/menu.ts). Master-data tables are NOT listed one
 // by one: they live on the master-data hub (/admin/master-data), grouped by section, so the menu stays short as entities grow.
 import type { MenuItem } from "@/lib/menu/menu";
-import { ADMIN_PORTAL_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES } from "@/lib/auth/roles";
+import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES } from "@/lib/auth/roles";
 
 export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-home", labelKey: "menu.admin.home", href: "/admin", roles: ADMIN_PORTAL_ROLES, group: "admin" },
@@ -14,6 +14,7 @@ export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-mdm", labelKey: "menu.admin.mdm", href: "/admin/mdm", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-discounts", labelKey: "menu.admin.discounts", href: "/admin/discounts", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // portal-discount-web: listed for SUPERADMIN and an ADMIN with a `discounts` grant (module filter in menuFor)
   { id: "admin-loyalty", labelKey: "menu.admin.loyalty", href: "/admin/loyalty", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // portal-loyalty-web: SUPERADMIN and an ADMIN with a `loyalty` grant (module filter in menuFor)
+  { id: "admin-approvals", labelKey: "menu.admin.approvals", href: "/admin/approvals", roles: APPROVAL_PAGE_ROLES, group: "admin" }, // approval-core: approver levels, NATIONAL (read) and the portal admins; an ADMIN needs the `approvals` grant (module filter in menuFor)
   { id: "admin-audit", labelKey: "menu.admin.audit", href: "/admin/audit", roles: AUDIT_READ_ROLES, group: "admin" },
   // tso-manual W1: the support console (TK-16). Shown only with Me.support_desk: its module `support` is withheld from the menu
   // grants without the desk permission (lib/admin/modules.ts grantsOf, D-TSO-MAN-22), and an ADMIN also needs the module grant.

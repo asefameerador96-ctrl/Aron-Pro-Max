@@ -1,0 +1,45 @@
+ApprovalTimelineEvent:
+  type: object
+  required:
+  - kind
+  - at
+  additionalProperties: true
+  description: 'One event: `submitted` (comment = the maker''s reason), `approved_level` and `rejected` (level,
+    role, comment, business_date), `withdrawn`, `superseded` (superseded_by), `expired`, `applied`. Always `kind`,
+    `at`; the other members depend on the kind.'
+  properties:
+    kind:
+      type: string
+      enum:
+      - submitted
+      - approved_level
+      - rejected
+      - withdrawn
+      - superseded
+      - expired
+      - applied
+    at:
+      $ref: '#/components/schemas/Timestamp'
+    user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    username:
+      type:
+      - string
+      - 'null'
+    level:
+      type: integer
+      minimum: 1
+    role:
+      type: string
+    comment:
+      type:
+      - string
+      - 'null'
+    business_date:
+      type: string
+      format: date
+    superseded_by:
+      $ref: '#/components/schemas/Id'

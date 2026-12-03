@@ -4,11 +4,18 @@ import com.aktcl.aron.backend.config.AuditWriter
 import com.aktcl.aron.backend.masterdata.AdminSupport.bad
 import com.aktcl.aron.backend.platform.ApiProblem
 import com.aktcl.aron.backend.platform.AronClock
+import com.aktcl.aron.backend.platform.AronPrincipal
 import com.aktcl.aron.backend.platform.AuthGuardDeps
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.FieldError
 import com.aktcl.aron.backend.platform.authenticated
 import com.aktcl.aron.backend.platform.principal
+import com.aktcl.aron.backend.platform.approval.ApprovalEngine
+import com.aktcl.aron.backend.platform.approval.ApprovalRequestView
+import com.aktcl.aron.backend.platform.approval.ApprovalSubject
+import com.aktcl.aron.backend.platform.approval.PreparedSubmission
+import com.aktcl.aron.backend.platform.approval.SubmitInput
+import com.aktcl.aron.backend.platform.approval.SubmitOutcome
 import com.aktcl.aron.backend.platform.receiveStrict
 import com.aktcl.aron.backend.platform.requestId
 import com.aktcl.aron.contract.ProblemCode
@@ -31,7 +38,8 @@ import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.YearMonth
 
-class RouteTargetDeps(val db: Database, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM)
+/** [approvals]: the approval engine (D-APPROVAL-CORE-03). Null (tests, old wiring) or a direct policy = the commit is made at once, as it always was. */
+class RouteTargetDeps(val db: Database, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM, val approvals: ApprovalEngine? = null)
 
 private val WRITERS = setOf(Role.ADMIN, Role.SUPERADMIN)
 private val READERS = setOf(Role.ADMIN, Role.SUPERADMIN, Role.SUPPORT)
@@ -167,22 +175,115 @@ private suspend fun put(call: ApplicationCall, d: RouteTargetDeps): JsonElement 
             if (c.errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "${c.errors.size} row errors", errors = c.errors.take(MAX_ERRORS).map { e ->
                 FieldError("body.rows/${e.row - 1}/" + when (e.column) { "route" -> "route_code"; "sku" -> "sku_code"; "quantity" -> "qty_base"; else -> "month" }, e.code)
             })
-            val replaced = replaces(h, c)
-            val before = replacedTotal(h, c)
-            h.createUpdate("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) VALUES (:u, :h, :n, :by)")
-                .bind("u", uuid).bind("h", sha).bind("n", rows.size).bind("by", p.userId).execute()
-            val batch = h.prepareBatch(
-                "INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid, updated_by) VALUES (:r, :s, :m, :q, :b, :by) " +
-                    "ON CONFLICT (route_id, sku_id, month) DO UPDATE SET qty_base = EXCLUDED.qty_base, batch_uuid = EXCLUDED.batch_uuid, updated_by = EXCLUDED.updated_by, updated_at = now()",
-            )
-            c.ok.forEach { r -> batch.bind("r", c.routeIds.getValue(r.route!!)).bind("s", c.skuIds.getValue(r.sku!!)).bind("m", r.month).bind("q", r.qty!!).bind("b", uuid).bind("by", p.userId).add() }
-            batch.execute()
-            AuditWriter.write(h, p, "route_target", uuid.toString(), "upload", null, buildJsonObject {
-                put("rows", rows.size); put("replaced_rows", replaced); put("replaced_total_qty_base", before); put("total_qty_base", c.ok.sumOf { it.qty!! })
-                put("months", buildJsonArray { c.ok.mapNotNull { it.month }.distinct().sorted().forEach { m -> add(JsonPrimitive(YearMonth.from(m).toString())) } })
-            }, reason, call.requestId)
-            buildJsonObject { put("batch_uuid", uuid.toString()); put("rows", rows.size); put("replayed", false) }
+            val approvals = d.approvals
+            if (approvals != null && approvals.requiresApproval(h, ROUTE_TARGET_SUBJECT)) {
+                // D-APPROVAL-CORE-03: under a non-direct policy the commit waits as a request; its apply (RouteTargetCommitSubject) makes the very same commit.
+                val payload = payloadOf(c, reason)
+                val o = approvals.submit(h, p, SubmitInput(uuid, ROUTE_TARGET_SUBJECT, uuid.toString(), null, payload, reason, null), call.requestId)
+                val sub = o as? SubmitOutcome.Submitted ?: return@inTransaction commitBatch(h, p, p.userId, uuid, rows, c, sha, reason, call.requestId)
+                return@inTransaction buildJsonObject {
+                    put("batch_uuid", uuid.toString()); put("rows", rows.size); put("replayed", sub.replayed)
+                    put("status", "pending_approval"); put("approval_request_id", sub.request.id); put("approval_request_uuid", sub.request.requestUuid.toString())
+                }
+            }
+            commitBatch(h, p, p.userId, uuid, rows, c, sha, reason, call.requestId)
         }
+    }
+}
+
+/** The commit itself, shared by the direct path and the apply of an approved request: the batch record, the upserts, the audit row. */
+private fun commitBatch(h: Handle, actor: AronPrincipal, makerId: Long, uuid: java.util.UUID, rows: List<ParsedRow>, c: Checked, sha: ByteArray, reason: String, requestId: String?): JsonObject {
+    val replaced = replaces(h, c)
+    val before = replacedTotal(h, c)
+    h.createUpdate("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) VALUES (:u, :h, :n, :by)")
+        .bind("u", uuid).bind("h", sha).bind("n", rows.size).bind("by", makerId).execute()
+    val batch = h.prepareBatch(
+        "INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid, updated_by) VALUES (:r, :s, :m, :q, :b, :by) " +
+            "ON CONFLICT (route_id, sku_id, month) DO UPDATE SET qty_base = EXCLUDED.qty_base, batch_uuid = EXCLUDED.batch_uuid, updated_by = EXCLUDED.updated_by, updated_at = now()",
+    )
+    c.ok.forEach { r -> batch.bind("r", c.routeIds.getValue(r.route!!)).bind("s", c.skuIds.getValue(r.sku!!)).bind("m", r.month).bind("q", r.qty!!).bind("b", uuid).bind("by", makerId).add() }
+    batch.execute()
+    AuditWriter.write(h, actor, "route_target", uuid.toString(), "upload", null, buildJsonObject {
+        put("rows", rows.size); put("replaced_rows", replaced); put("replaced_total_qty_base", before); put("total_qty_base", c.ok.sumOf { it.qty!! })
+        put("months", buildJsonArray { c.ok.mapNotNull { it.month }.distinct().sorted().forEach { m -> add(JsonPrimitive(YearMonth.from(m).toString())) } })
+    }, reason, requestId)
+    return buildJsonObject { put("batch_uuid", uuid.toString()); put("rows", rows.size); put("replayed", false) }
+}
+
+/** Subject type key of the route x SKU target commit in the approval engine. */
+const val ROUTE_TARGET_SUBJECT = "route_target_commit"
+
+/** What the request stores: the validated rows, sorted so the same batch in any order is the same payload, and the reason the maker gave. */
+private fun payloadOf(c: Checked, reason: String): JsonObject = buildJsonObject {
+    put("change_reason", reason)
+    put("rows", buildJsonArray {
+        c.ok.sortedWith(compareBy({ it.route }, { it.sku }, { it.month })).forEach { r ->
+            add(buildJsonObject { put("route_code", r.route!!); put("sku_code", r.sku!!); put("month", YearMonth.from(r.month!!).toString()); put("qty_base", r.qty!!) })
+        }
+    })
+}
+
+/**
+ * The reference subject of the approval engine (D-APPROVAL-CORE-03): the route x SKU target batch commit. Under a non-direct policy
+ * `PUT /admin/route-targets` (dry_run false) validates the batch as before and then submits it; the final approval runs [apply], which
+ * makes the same commit the direct path makes (same tables, same audit entity, `committed_by` and `updated_by` are the maker), in the
+ * same transaction as the last decision. Under the direct policy (the default) the engine is not touched and nothing changes.
+ */
+class RouteTargetCommitSubject(private val clock: AronClock = AronClock.SYSTEM) : ApprovalSubject {
+    override val type: String = ROUTE_TARGET_SUBJECT
+
+    private fun rowsOf(payload: JsonElement?): List<ParsedRow> = parseRows((payload as JsonObject)["rows"] as JsonArray)
+    private fun reasonOf(payload: JsonElement?): String = ((payload as JsonObject)["change_reason"] as JsonPrimitive).content
+    private fun month(): LocalDate = AdminSupport.today(clock).withDayOfMonth(1)
+
+    override fun scopeZones(h: Handle, subjectId: String, payload: JsonElement?): Set<Long> {
+        val codes = rowsOf(payload).mapNotNull { it.route }.distinct()
+        if (codes.isEmpty()) return emptySet()
+        return h.createQuery("SELECT DISTINCT zone_id FROM app.route WHERE code = ANY(:c)").bindArray("c", String::class.java, codes).mapTo(Long::class.java).list().toSet()
+    }
+
+    override fun summarize(h: Handle, subjectId: String, payload: JsonElement?): JsonObject {
+        val rows = rowsOf(payload)
+        val c = check(h, rows, month())
+        return buildJsonObject {
+            put("rows", rows.size); put("routes", rows.mapNotNull { it.route }.distinct().size); put("skus", rows.mapNotNull { it.sku }.distinct().size)
+            put("months", buildJsonArray { rows.mapNotNull { it.month }.distinct().sorted().forEach { m -> add(JsonPrimitive(YearMonth.from(m).toString())) } })
+            put("total_qty_base", rows.sumOf { it.qty ?: 0L }); put("replaced_rows", replaces(h, c)); put("replaced_total_qty_base", replacedTotal(h, c))
+        }
+    }
+
+    /** The generic `POST /v1/admin/approvals` for this subject: `subject_id` is the batch uuid, the payload `{rows, change_reason}` is the upload body. */
+    override fun prepareSubmit(h: Handle, actor: AronPrincipal, subjectId: String, subjectVersion: Int?, body: JsonObject?): PreparedSubmission {
+        if (actor.role !in WRITERS) throw AdminSupport.forbidden("route targets are written by ADMIN and SUPERADMIN")
+        AdminSupport.uuid(subjectId, "body.subject_id")
+        val arr = body?.get("rows") as? JsonArray ?: bad("body.payload.rows", "required")
+        if (arr.size !in 1..MAX_ROWS) bad("body.payload.rows", "length")
+        val rows = parseRows(arr)
+        val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+        AdminSupport.noNul("body.payload.change_reason", reason)
+        if (!tableReady(h)) throw ApiProblem(ProblemCode.ERR_SERVICE_UNAVAILABLE, "route targets are not deployed in this environment")
+        val c = check(h, rows, month())
+        if (c.errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "${c.errors.size} row errors", errors = c.errors.take(MAX_ERRORS).map { e ->
+            FieldError("body.payload.rows/${e.row - 1}/" + when (e.column) { "route" -> "route_code"; "sku" -> "sku_code"; "quantity" -> "qty_base"; else -> "month" }, e.code)
+        })
+        return PreparedSubmission(payloadOf(c, reason))
+    }
+
+    override fun validateAtDecide(h: Handle, request: ApprovalRequestView) {
+        if (!tableReady(h)) throw ApiProblem(ProblemCode.ERR_SERVICE_UNAVAILABLE, "route targets are not deployed in this environment")
+        val uuid = AdminSupport.uuid(request.subjectId, "subject_id")
+        val done = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.route_target_batch WHERE batch_uuid = :u)").bind("u", uuid).mapTo(Boolean::class.java).one()
+        if (done) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the batch was already committed")
+        val c = check(h, rowsOf(request.payload), month())
+        if (c.errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_CONFLICT, "${c.errors.size} rows are no longer valid; submit the batch again")
+    }
+
+    override fun apply(h: Handle, request: ApprovalRequestView, actor: AronPrincipal) {
+        lock(h)
+        validateAtDecide(h, request)
+        val rows = rowsOf(request.payload)
+        val c = check(h, rows, month())
+        commitBatch(h, actor, request.makerUserId, AdminSupport.uuid(request.subjectId, "subject_id"), rows, c, digest(rows), reasonOf(request.payload), null)
     }
 }
 

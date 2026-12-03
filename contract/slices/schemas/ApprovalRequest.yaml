@@ -1,0 +1,30 @@
+ApprovalRequest:
+  description: 'The detail of a request (contract 1.46.0): the list members plus the policy it was submitted under,
+    the timeline, the zones it concerns and what the caller may do now.'
+  allOf:
+  - $ref: '#/components/schemas/ApprovalRequestSummary'
+  - type: object
+    required:
+    - policy
+    - timeline
+    - scope_zone_ids
+    - can_decide
+    - can_withdraw
+    properties:
+      policy:
+        $ref: '#/components/schemas/ApprovalPolicy'
+      timeline:
+        type: array
+        items:
+          $ref: '#/components/schemas/ApprovalTimelineEvent'
+      scope_zone_ids:
+        type: array
+        items:
+          $ref: '#/components/schemas/Id'
+        description: Zones the subject concerns; empty = national or no geography.
+      can_decide:
+        type: boolean
+        description: The caller may approve or reject now (level, not the maker, not already a signer, reach, not
+          expired).
+      can_withdraw:
+        type: boolean

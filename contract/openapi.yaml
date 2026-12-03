@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.44.0
+  version: 1.46.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.46.0 (lane approval-core, D-APPROVAL-CORE-01; additive; migrations V0250 and V0251): one maker-checker approval engine. New module `approvals` (`AdminModule`), tag `admin-approvals` and eight operations: `listApprovalPolicies`, `getApprovalPolicy`, `putApprovalPolicy` (SUPERADMIN only; versioned, effective-dated, optional value bands and scope rule, one-Super-Admin deadlock guard), `listApprovals` (inbox, mine, all), `submitApproval`, `getApproval` (with timeline), `decideApproval` and `withdrawApproval`. `RouteTargetCommitResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` for a commit that waits for approval; with the default direct policy nothing changes. (1.41.0 to 1.45.0 belong to other lanes.)
     - 1.44.0 (lane reports-master, D-REPORT-PROMO-01, D-REPORT-ASTHA-01, D-REPORT-PRODUCT-01; additive; no migration number used): `ReportKey` gains `promotion` (docs/reports/09: date x route x promotion x discount type, per category), `product-guide`, `product-master`, `product-categories`, `product-segments`, `product-brands`, `product-variants`, `product-tree`, `product-price-types` and `product-data-issues` (the nine sheets of docs/reports/00); the already listed key `astha` now has a handler (docs/reports/08). `getPromotionReport` gains the optional query member `category` (cigarette, bidi, lighter, match), the `group_by` value `discount_type` and the optional `PromotionRow.discount_type` (Absolute Cash, Gift, Product Discount; Card has no mechanic yet). Nothing existing changes. (1.38.0 to 1.43.0 belong to other lanes.)
     - 1.43.0 (lane reports-sr, D-REPORTS-SRAIR-01 and D-REPORTS-LOG-01; additive; migrations V0239 and V0240 add only the views `dw.v_sr_efficiency_day` and `dw.v_route_sync_day` (dw view contract 1.14); specs `docs/reports/04-sr-efficiency.md`, `05-download-and-upload-log.md`, `06-final-submit-log.md`): thirteen new report keys, one per sheet of the vendor SR Efficiency workbook (`sr-air-summary`, `sr-air-top-division`, `sr-air-top-territory`, `sr-air-top-zone`, `sr-air-top-sr`, `sr-air-raw`, `sr-air-first-call`, `sr-air-memo-one-sku`, `sr-air-memo-two-sku`, `sr-air-memo-no-blm`, `sr-air-memo-no-internet`, `sr-air-short-calls`, `sr-air-outside-geo`) and two for the vendor logs (`download-upload-log`: one row per route for a date, download and upload times, counts and sources; `final-submit-zone-log`: one row per active zone for a date with Done or Not Done, max and min time, count and submit type); the optional `ReportQuery.submit_status` (`all`, `done`, `not_done`, default `all`; honoured by `final-submit-zone-log`) and the matching `submit_status` member of the `ReportDefinition.filters` enum. The existing reports `sr-efficiency`, `data-entry-log` and `final-submit-log` keep their keys and shapes (a portal page and the SR app's day control read them) and are now titled "SR Productivity by Route", "Data Entry Log by User" and "Final Submit Log by Route". Nothing else changes. (1.38.0 to 1.40.0 belong to another round.)
     - 1.42.0 (lane reports-geo, D-GEOREP-01..05; additive; migration V0236 adds only the views `dw.v_outlet_route_period`, `dw.v_outlet_base_location` and `dw.v_sr_call`, dw view contract 1.13): four report keys in the report registry, `geo-fencing-progression` (docs/reports/01: per route, or per territory with `location` = `territory`, one block of Total, Scheduled, Geo-Fencing Covered Outlets and Cover % per non-Friday day plus the Total block), `by-outlet-geo-capture` (docs/reports/10: one row per outlet with Capture_Count and Is_Base_Update), `by-outlet-zero-memo-reasoning` and `by-outlet-no-internet-memo` (docs/reports/12: one row per outlet with a block of columns per non-Friday day). They are run with `POST /v1/reports/{report_key}/query` like every report; the three wide layouts (01, 12) return a `columns` list that depends on the period (one block per non-Friday day; the period is at most 62 days, longer is `ERR_REPORT_INVALID_QUERY`), and the definition lists only the fixed columns. `location` is honoured by `geo-fencing-progression` only (`route` or `territory`, any other value is `ERR_REPORT_INVALID_QUERY`). The BRAND level is refused (`403`): the reports carry outlet-level call facts that cannot be cut by brand. Nothing existing changes. (1.38.0 to 1.41.0 belong to other lanes.)
@@ -245,6 +246,8 @@ tags:
     description: Outlet master data.
   - name: admin-targets
     description: Monthly targets needed for the displayed target and achievement.
+  - name: admin-approvals
+    description: The maker-checker approval engine (contract 1.46.0).
   - name: admin-calendar
     description: Working-day calendar and code lists.
   - name: admin-config
@@ -5875,6 +5878,184 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /v1/admin/approval-policies:
+    get:
+      tags: [admin-approvals]
+      operationId: listApprovalPolicies
+      summary: Every approval subject type with the policy in force now (contract 1.46.0).
+      description: 'One item per subject type a module registered with the approval engine. A type without a stored policy shows the built-in default: `mode: direct`, `version: 0` (no approval). Roles: ADMIN with `approvals:r`, SUPERADMIN, NATIONAL, and the approver levels TSO, DMO and WM.'
+      responses:
+        '200':
+          description: The subject types.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPolicyList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/approval-policies/{subject_type}:
+    get:
+      tags: [admin-approvals]
+      operationId: getApprovalPolicy
+      summary: The policy of one subject type with its version history (newest first).
+      description: 'The `ETag` header and `latest_version` are the value `If-Match` carries on the next save (0 when no version is stored). Unknown subject type is 404.'
+      parameters:
+        - { name: subject_type, in: path, required: true, schema: { $ref: '#/components/schemas/ApprovalSubjectType' }, description: Subject type key. }
+      responses:
+        '200':
+          description: The policy.
+          headers:
+            ETag: { schema: { type: string }, description: The latest version, quoted. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPolicyDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [admin-approvals]
+      operationId: putApprovalPolicy
+      summary: Save a new version of the policy of one subject type (SUPERADMIN only).
+      description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.'
+      parameters:
+        - { name: subject_type, in: path, required: true, schema: { $ref: '#/components/schemas/ApprovalSubjectType' }, description: Subject type key. }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalPolicyWrite' }
+      responses:
+        '200':
+          description: 'Saved (or the stored version of an earlier identical call, `replayed: true`).'
+          headers:
+            ETag: { schema: { type: string }, description: The new latest version, quoted. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPolicyDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/approvals:
+    get:
+      tags: [admin-approvals]
+      operationId: listApprovals
+      summary: "Approval requests: the inbox (waiting for the caller), the caller's own, or everything the caller may see."
+      description: '`view=inbox` (default): pending requests whose current level the caller may decide now (role at that level, not the maker, not already a signer under `distinct_approvers`, reach over the subject under `scope_rule`). `view=mine`: requests the caller made. `view=all`: every request the caller may see. The scope is judged on the server from the caller''s role and reach, never from the client. Newest first.'
+      parameters:
+        - { name: view, in: query, required: false, schema: { type: string, enum: [inbox, mine, all], default: inbox }, description: Which list. }
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/ApprovalStatus' }, description: 'Only for `mine` and `all`.' }
+        - { name: subject_type, in: query, required: false, schema: { $ref: '#/components/schemas/ApprovalSubjectType' }, description: One subject type. }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 }, description: Page size. }
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of requests.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequestPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-approvals]
+      operationId: submitApproval
+      summary: Submit a subject for approval (generic route; subjects that are submitted through their own route refuse it).
+      description: 'The subject type builds the snapshot from its own data (the module judges the maker''s right to submit). Idempotent by `request_uuid`: the same content answers the stored request, other content is 409. With the direct policy no request is made: 409 `ERR_REQUEST_STATE`. A newer request of the same maker for the same subject supersedes the pending one; one of another maker is 409. A request is refused (409, code `no_eligible_approver`) when a required level has no eligible approver other than its maker.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalSubmitWrite' }
+      responses:
+        '201':
+          description: The request (a replay answers the stored one).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/approvals/{request_id}:
+    get:
+      tags: [admin-approvals]
+      operationId: getApproval
+      summary: One approval request with its summary, the policy it was submitted under and its timeline.
+      description: 'The caller must be the maker, or a role the request''s policy lists (or oversight: ADMIN, SUPERADMIN, NATIONAL) whose reach satisfies the policy''s scope rule; anything else is the same 404 as an unknown id. The `ETag` header is the `row_version` (the `If-Match` of a decision).'
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, description: Request id. }
+      responses:
+        '200':
+          description: The request.
+          headers:
+            ETag: { schema: { type: string }, description: The row version, quoted. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/admin/approvals/{request_id}/decide:
+    post:
+      tags: [admin-approvals]
+      operationId: decideApproval
+      summary: Approve or reject the level a request waits at (the maker never decides; the last approval applies the change atomically).
+      description: 'Idempotent by `decision_uuid` (the same call again answers the stored result; the uuid used for another decision is 409). Refusals: not visible to the caller 404; `If-Match` given and stale 412; not pending 409 `ERR_REQUEST_STATE`; the maker, or a second level by the same person under `distinct_approvers`, 409 `ERR_SEPARATION_OF_DUTIES`; a role that does not decide the current level 403; the subject refusing at decide time 409 `ERR_CONFLICT`. A rejection needs a `comment` of 10 to 500 characters. The final approval runs the subject''s apply in the same transaction: if it fails nothing is approved. Two simultaneous decisions: one wins, the other is 412 or 409.'
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, description: Request id. }
+        - { name: If-Match, in: header, required: false, schema: { type: string, pattern: '^"[0-9]{1,10}"$' }, description: 'The request''s `row_version` as a quoted string; optional, 412 on mismatch.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalDecisionWrite' }
+      responses:
+        '200':
+          description: The request after the decision.
+          headers:
+            ETag: { schema: { type: string }, description: The new row version, quoted. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/approvals/{request_id}/withdraw:
+    post:
+      tags: [admin-approvals]
+      operationId: withdrawApproval
+      summary: The maker withdraws a pending request.
+      description: 'Only the maker (403 otherwise; 404 when the caller cannot see it). A repeat of a done withdrawal answers the stored request. Not pending 409 `ERR_REQUEST_STATE`; optional `If-Match` stale 412.'
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, description: Request id. }
+        - { name: If-Match, in: header, required: false, schema: { type: string, pattern: '^"[0-9]{1,10}"$' }, description: 'The request''s `row_version` as a quoted string; optional.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalWithdrawWrite' }
+      responses:
+        '200':
+          description: The request, withdrawn.
+          headers:
+            ETag: { schema: { type: string }, description: The new row version, quoted. }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
   /v1/admin/route-targets:
     get:
       tags: [admin-targets]
@@ -18667,7 +18848,7 @@ components:
         reason: { $ref: '#/components/schemas/ChangeReason' }
     AdminModule:
       type: string
-      enum: [masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support, discounts, loyalty]
+      enum: [masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support, discounts, loyalty, approvals]
       description: 'The fixed module list of an ADMIN user''s grants (docs/34 s1). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).'
     UserAccess:
       type: object
@@ -18886,6 +19067,191 @@ components:
           maxItems: 1000
           items: { $ref: '#/components/schemas/RouteTargetRowError' }
         errors_truncated: { type: boolean, description: True when more than 1000 errors exist. }
+    ApprovalSubjectType:
+      type: string
+      pattern: '^[a-z][a-z0-9_]{1,40}$'
+      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`.'
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected, withdrawn, superseded, expired]
+    ApprovalRole:
+      type: string
+      enum: [TSO, DMO, WM, ADMIN, SUPERADMIN]
+      description: 'Portal levels that may be named as approvers (NATIONAL reads only; BRAND has no inbox). An ADMIN decides only with `approvals:w`.'
+    ApprovalLevel:
+      type: object
+      required: [roles]
+      additionalProperties: false
+      properties:
+        roles: { type: array, minItems: 1, maxItems: 5, uniqueItems: true, items: { $ref: '#/components/schemas/ApprovalRole' }, description: Roles that may decide this level. }
+    ApprovalValueBand:
+      type: object
+      required: [up_to_mtk, levels]
+      additionalProperties: false
+      properties:
+        up_to_mtk: { type: integer, format: int64, minimum: 1, description: 'Upper value limit of the band in integer milli-taka (or the subject''s own measure when it is not money).' }
+        levels: { type: integer, minimum: 1, maximum: 5, description: Levels a request in this band needs (the first ones). }
+    ApprovalPolicy:
+      type: object
+      required: [subject_type, version, mode, levels, value_bands, scope_rule, distinct_approvers, fallback_user_id, expire_after_days, effective_from]
+      additionalProperties: false
+      properties:
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        version: { type: integer, minimum: 0, description: 'Version number from 1; 0 is the built-in default (direct), never stored.' }
+        mode: { type: string, enum: [direct, maker_checker] }
+        levels: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalLevel' } }
+        value_bands: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalValueBand' } }
+        scope_rule: { type: boolean, description: 'True: an approver''s reach must cover the subject''s geography.' }
+        distinct_approvers: { type: boolean, description: 'True: one person cannot sign two levels of a request.' }
+        fallback_user_id: { type: [integer, 'null'], format: int64, description: A person who may decide any level besides the listed roles. }
+        expire_after_days: { type: [integer, 'null'], minimum: 1, maximum: 365, description: A pending request expires after this many days; null = never. }
+        effective_from: { type: [string, 'null'], format: date, description: 'First business date (Asia/Dhaka) the version applies to; null for the default.' }
+    ApprovalPolicyWrite:
+      type: object
+      required: [request_uuid, mode, change_reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        mode: { type: string, enum: [direct, maker_checker] }
+        levels: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalLevel' }, description: 'Required (1 to 5) for maker_checker, empty for direct.' }
+        value_bands: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalValueBand' }, description: Ascending by up_to_mtk with non-decreasing levels; none for direct. }
+        scope_rule: { type: boolean, default: false }
+        distinct_approvers: { type: boolean, default: true }
+        fallback_user_id: { type: [integer, 'null'], format: int64 }
+        expire_after_days: { type: [integer, 'null'], minimum: 1, maximum: 365 }
+        effective_from: { type: string, format: date, description: 'Default today (Dhaka); never in the past, at most 365 days ahead, never before the version it follows.' }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    ApprovalPolicyVersion:
+      type: object
+      required: [subject_type, version, mode, levels, value_bands, scope_rule, distinct_approvers, fallback_user_id, expire_after_days, effective_from, change_reason, created_at, created_by_user_id, created_by_username]
+      additionalProperties: false
+      properties:
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        version: { type: integer, minimum: 1 }
+        mode: { type: string, enum: [direct, maker_checker] }
+        levels: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalLevel' } }
+        value_bands: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalValueBand' } }
+        scope_rule: { type: boolean }
+        distinct_approvers: { type: boolean }
+        fallback_user_id: { type: [integer, 'null'], format: int64 }
+        expire_after_days: { type: [integer, 'null'] }
+        effective_from: { type: [string, 'null'], format: date }
+        change_reason: { type: string }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        created_by_user_id: { $ref: '#/components/schemas/Id' }
+        created_by_username: { type: string }
+    ApprovalPolicyDetail:
+      type: object
+      required: [subject_type, policy, latest_version, history]
+      additionalProperties: false
+      properties:
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        policy: { $ref: '#/components/schemas/ApprovalPolicy' }
+        latest_version: { type: integer, minimum: 0, description: The `If-Match` value of the next save. }
+        history: { type: array, items: { $ref: '#/components/schemas/ApprovalPolicyVersion' } }
+        replayed: { type: boolean, description: 'Only on a save: true when an earlier identical call answered.' }
+    ApprovalPolicyListItem:
+      type: object
+      required: [subject_type, policy, latest_version, pending_count]
+      additionalProperties: false
+      properties:
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        policy: { $ref: '#/components/schemas/ApprovalPolicy' }
+        latest_version: { type: integer, minimum: 0 }
+        pending_count: { type: integer, minimum: 0 }
+    ApprovalPolicyList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ApprovalPolicyListItem' } }
+    ApprovalSubmitWrite:
+      type: object
+      required: [request_uuid, subject_type, subject_id, reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        subject_id: { type: string, minLength: 1, maxLength: 64 }
+        subject_version: { type: [integer, 'null'], minimum: 0 }
+        reason: { $ref: '#/components/schemas/ChangeReason' }
+        payload: { type: [object, 'null'], additionalProperties: true, description: 'Subject-defined input for subjects that build the snapshot from it; most build it from their own data.' }
+    ApprovalDecisionWrite:
+      type: object
+      required: [decision_uuid, decision]
+      additionalProperties: false
+      properties:
+        decision_uuid: { $ref: '#/components/schemas/Uuid' }
+        decision: { type: string, enum: [approve, reject] }
+        comment: { type: [string, 'null'], maxLength: 500, description: Required (10 to 500 characters) for a rejection. }
+    ApprovalWithdrawWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        comment: { type: [string, 'null'], maxLength: 500 }
+    ApprovalTimelineEvent:
+      type: object
+      required: [kind, at]
+      additionalProperties: true
+      description: 'One event: `submitted` (comment = the maker''s reason), `approved_level` and `rejected` (level, role, comment, business_date), `withdrawn`, `superseded` (superseded_by), `expired`, `applied`. Always `kind`, `at`; the other members depend on the kind.'
+      properties:
+        kind: { type: string, enum: [submitted, approved_level, rejected, withdrawn, superseded, expired, applied] }
+        at: { $ref: '#/components/schemas/Timestamp' }
+        user_id: { type: [integer, 'null'], format: int64 }
+        username: { type: [string, 'null'] }
+        level: { type: integer, minimum: 1 }
+        role: { type: string }
+        comment: { type: [string, 'null'] }
+        business_date: { type: string, format: date }
+        superseded_by: { $ref: '#/components/schemas/Id' }
+    ApprovalRequestSummary:
+      type: object
+      required: [request_id, request_uuid, subject_type, subject_id, subject_version, status, maker_user_id, maker_username, maker_role, reason, summary, payload_hash, value_mtk, policy_version, levels_required, current_level, current_level_roles, row_version, created_at, business_date, expires_at, closed_at, applied]
+      additionalProperties: true
+      description: 'A request as the lists show it. `summary` is the small object the subject supplies (counts and totals, never personal text). The detail (`ApprovalRequest`) adds the policy, the timeline and what the caller may do.'
+      properties:
+        request_id: { $ref: '#/components/schemas/Id' }
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
+        subject_id: { type: string }
+        subject_version: { type: [integer, 'null'] }
+        status: { $ref: '#/components/schemas/ApprovalStatus' }
+        maker_user_id: { $ref: '#/components/schemas/Id' }
+        maker_username: { type: [string, 'null'] }
+        maker_role: { type: string }
+        reason: { type: string }
+        summary: { type: object, additionalProperties: true }
+        payload_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        value_mtk: { type: [integer, 'null'], format: int64 }
+        policy_version: { type: integer, minimum: 1 }
+        levels_required: { type: integer, minimum: 1, maximum: 5 }
+        current_level: { type: integer, minimum: 1, maximum: 5 }
+        current_level_roles: { type: array, items: { $ref: '#/components/schemas/ApprovalRole' } }
+        row_version: { type: integer, minimum: 1, description: Also the ETag and the `If-Match` of a decision. }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        business_date: { $ref: '#/components/schemas/BusinessDate' }
+        expires_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        closed_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        applied: { type: boolean, description: True once the subject's change was made by the final approval. }
+    ApprovalRequest:
+      description: 'The detail of a request (contract 1.46.0): the list members plus the policy it was submitted under, the timeline, the zones it concerns and what the caller may do now.'
+      allOf:
+        - $ref: '#/components/schemas/ApprovalRequestSummary'
+        - type: object
+          required: [policy, timeline, scope_zone_ids, can_decide, can_withdraw]
+          properties:
+            policy: { $ref: '#/components/schemas/ApprovalPolicy' }
+            timeline: { type: array, items: { $ref: '#/components/schemas/ApprovalTimelineEvent' } }
+            scope_zone_ids: { type: array, items: { $ref: '#/components/schemas/Id' }, description: 'Zones the subject concerns; empty = national or no geography.' }
+            can_decide: { type: boolean, description: 'The caller may approve or reject now (level, not the maker, not already a signer, reach, not expired).' }
+            can_withdraw: { type: boolean }
+    ApprovalRequestPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ApprovalRequestSummary' } }
+        next_cursor: { oneOf: [{ $ref: '#/components/schemas/PageCursor' }, { type: 'null' }] }
     RouteTargetCommitResult:
       type: object
       required: [batch_uuid, rows, replayed]
@@ -18894,6 +19260,9 @@ components:
         batch_uuid: { $ref: '#/components/schemas/Uuid' }
         rows: { type: integer, minimum: 1 }
         replayed: { type: boolean }
+        status: { type: string, enum: [pending_approval], description: 'Only when the approval policy of `route_target_commit` is maker_checker: the batch waits for approval (contract 1.46.0).' }
+        approval_request_id: { $ref: '#/components/schemas/Id' }
+        approval_request_uuid: { $ref: '#/components/schemas/Uuid' }
     RouteTargetItem:
       type: object
       required: [route_code, route_name, sku_code, month, qty_base]

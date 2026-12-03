@@ -548,4 +548,5 @@ enum class AdminModule(val wire: String) {
     @SerialName("support") SUPPORT("support"),
     @SerialName("discounts") DISCOUNTS("discounts"),
     @SerialName("loyalty") LOYALTY("loyalty"),
+    @SerialName("approvals") APPROVALS("approvals"),
 }

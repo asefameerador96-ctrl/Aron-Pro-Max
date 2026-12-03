@@ -1,0 +1,37 @@
+path: /v1/admin/approval-policies/{subject_type}
+method: get
+operation:
+  tags:
+  - admin-approvals
+  operationId: getApprovalPolicy
+  summary: The policy of one subject type with its version history (newest first).
+  description: The `ETag` header and `latest_version` are the value `If-Match` carries on the next save (0 when
+    no version is stored). Unknown subject type is 404.
+  parameters:
+  - name: subject_type
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    description: Subject type key.
+  responses:
+    '200':
+      description: The policy.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The latest version
+          quoted.: null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPolicyDetail'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

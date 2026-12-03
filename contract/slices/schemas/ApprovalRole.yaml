@@ -1,0 +1,10 @@
+ApprovalRole:
+  type: string
+  enum:
+  - TSO
+  - DMO
+  - WM
+  - ADMIN
+  - SUPERADMIN
+  description: Portal levels that may be named as approvers (NATIONAL reads only; BRAND has no inbox). An ADMIN
+    decides only with `approvals:w`.

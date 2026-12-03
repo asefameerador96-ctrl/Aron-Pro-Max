@@ -1,0 +1,99 @@
+ApprovalRequestSummary:
+  type: object
+  required:
+  - request_id
+  - request_uuid
+  - subject_type
+  - subject_id
+  - subject_version
+  - status
+  - maker_user_id
+  - maker_username
+  - maker_role
+  - reason
+  - summary
+  - payload_hash
+  - value_mtk
+  - policy_version
+  - levels_required
+  - current_level
+  - current_level_roles
+  - row_version
+  - created_at
+  - business_date
+  - expires_at
+  - closed_at
+  - applied
+  additionalProperties: true
+  description: A request as the lists show it. `summary` is the small object the subject supplies (counts and totals,
+    never personal text). The detail (`ApprovalRequest`) adds the policy, the timeline and what the caller may do.
+  properties:
+    request_id:
+      $ref: '#/components/schemas/Id'
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    subject_type:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    subject_id:
+      type: string
+    subject_version:
+      type:
+      - integer
+      - 'null'
+    status:
+      $ref: '#/components/schemas/ApprovalStatus'
+    maker_user_id:
+      $ref: '#/components/schemas/Id'
+    maker_username:
+      type:
+      - string
+      - 'null'
+    maker_role:
+      type: string
+    reason:
+      type: string
+    summary:
+      type: object
+      additionalProperties: true
+    payload_hash:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+    value_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    policy_version:
+      type: integer
+      minimum: 1
+    levels_required:
+      type: integer
+      minimum: 1
+      maximum: 5
+    current_level:
+      type: integer
+      minimum: 1
+      maximum: 5
+    current_level_roles:
+      type: array
+      items:
+        $ref: '#/components/schemas/ApprovalRole'
+    row_version:
+      type: integer
+      minimum: 1
+      description: Also the ETag and the `If-Match` of a decision.
+    created_at:
+      $ref: '#/components/schemas/Timestamp'
+    business_date:
+      $ref: '#/components/schemas/BusinessDate'
+    expires_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    closed_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    applied:
+      type: boolean
+      description: True once the subject's change was made by the final approval.

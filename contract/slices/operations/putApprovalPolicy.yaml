@@ -1,0 +1,55 @@
+path: /v1/admin/approval-policies/{subject_type}
+method: put
+operation:
+  tags:
+  - admin-approvals
+  operationId: putApprovalPolicy
+  summary: Save a new version of the policy of one subject type (SUPERADMIN only).
+  description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default);
+    `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, ADMIN, SUPERADMIN).
+    `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s
+    reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing
+    two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer
+    `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin
+    deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already
+    submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest
+    version (412 on mismatch). Audited as entity `approval_policy`.'
+  parameters:
+  - name: subject_type
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/ApprovalSubjectType'
+    description: Subject type key.
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ApprovalPolicyWrite'
+  responses:
+    '200':
+      description: 'Saved (or the stored version of an earlier identical call, `replayed: true`).'
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The new latest version
+          quoted.: null
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPolicyDetail'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

@@ -85,7 +85,8 @@ class LoyaltyPortalContractTest {
 
     @Test
     fun theAdminModuleGainsLoyaltyLast() {
-        assertEquals("loyalty", OpenApi.enumOf("AdminModule").last())
+        // `loyalty` was appended last by 1.13.0; 1.46.0 (approval-core) appended `approvals` after it.
+        assertEquals(listOf("loyalty", "approvals"), OpenApi.enumOf("AdminModule").takeLast(2))
     }
 
     @Test

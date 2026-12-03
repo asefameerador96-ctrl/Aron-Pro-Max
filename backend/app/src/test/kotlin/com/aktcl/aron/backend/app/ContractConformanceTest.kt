@@ -319,6 +319,29 @@ class ContractConformanceTest {
             }),
             "POST /v1/admin/calendar/holidays" to Fx(body = { n, _, _ -> n.put("date", FUTURE) }, capture = { _, b, x -> if (x["holiday_id"] == null) x["holiday_id"] = b.path("id").asText() }),
             "POST /v1/admin/calendar/holidays/{}/revoke" to Fx(after = listOf("POST /v1/admin/calendar/holidays"), path = { _, x -> mapOf("holiday_id" to x.need("holiday_id")) }),
+            // Approval engine (D-APPROVAL-CORE): the SUPERADMIN switches the reference subject (route_target_commit) to two levels (ADMIN or SUPERADMIN each,
+            // never the same person twice); the ADMIN submits a batch (the maker), the SUPERADMIN approves level 1, the maker withdraws the request still waiting at level 2.
+            "PUT /v1/admin/approval-policies/{}" to Fx(path = { _, _ -> mapOf("subject_type" to "route_target_commit") }, headers = { _, _ -> mapOf("If-Match" to "\"0\"") }, body = { n, _, _ ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("mode", "maker_checker"); n.put("change_reason", "conformance run: two levels")
+                val levels = n.putArray("levels")
+                repeat(2) { levels.addObject().putArray("roles").add("ADMIN").add("SUPERADMIN") }
+            }),
+            "GET /v1/admin/approval-policies/{}" to Fx(after = listOf("PUT /v1/admin/approval-policies/{}"), path = { _, _ -> mapOf("subject_type" to "route_target_commit") }),
+            "POST /v1/admin/approvals" to Fx(after = listOf("PUT /v1/admin/approval-policies/{}"), body = { n, _, _ ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("subject_type", "route_target_commit"); n.put("subject_id", java.util.UUID.randomUUID().toString())
+                n.put("reason", "conformance run: route targets")
+                val p = n.putObject("payload"); p.put("change_reason", "conformance run: route targets")
+                p.putArray("rows").addObject().put("route_code", "MIR-SR-D").put("sku_code", "MaxR-10S").put("month", FUTURE.substring(0, 7)).put("qty_base", 100)
+            }, capture = { _, b, x -> if (x["approval_id"] == null) x["approval_id"] = b.path("request_id").asText() }),
+            "GET /v1/admin/approvals/{}" to Fx(after = listOf("POST /v1/admin/approvals"), path = { _, x -> mapOf("request_id" to x.need("approval_id")) }),
+            "POST /v1/admin/approvals/{}/decide" to Fx(after = listOf("POST /v1/admin/approvals"), path = { _, x -> mapOf("request_id" to x.need("approval_id")) }, body = { n, _, _ ->
+                n.removeAll(); n.put("decision_uuid", java.util.UUID.randomUUID().toString()); n.put("decision", "approve")
+            }),
+            "POST /v1/admin/approvals/{}/withdraw" to Fx(after = listOf("POST /v1/admin/approvals/{}/decide"), path = { _, x -> mapOf("request_id" to x.need("approval_id")) }, body = { n, _, _ ->
+                n.removeAll()
+            }),
             "POST /v1/admin/geo/house/merge" to Fx(body = { n, _, x -> n.put("keep_id", x.id("dup_keep")); n.putArray("merge_ids").add(x.id("dup_merge")) }),
             "GET /v1/admin/users/{}/access" to Fx(path = { _, x -> mapOf("id" to x.id("access_user").toString()) }),
             "PUT /v1/admin/users/{}/access" to Fx(path = { _, x -> mapOf("id" to x.id("access_user").toString()) }, body = { n, _, _ -> n.remove("brand_ids"); n.putObject("modules").put("outlets", "r") }),

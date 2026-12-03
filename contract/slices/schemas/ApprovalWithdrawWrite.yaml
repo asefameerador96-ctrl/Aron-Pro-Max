@@ -1,0 +1,9 @@
+ApprovalWithdrawWrite:
+  type: object
+  additionalProperties: false
+  properties:
+    comment:
+      type:
+      - string
+      - 'null'
+      maxLength: 500

@@ -19,6 +19,7 @@ AdminModule:
   - support
   - discounts
   - loyalty
+  - approvals
   description: 'The fixed module list of an ADMIN user''s grants (docs/34 s1). `loyalty` from contract 1.13.0: the
     loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`).
     `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it,

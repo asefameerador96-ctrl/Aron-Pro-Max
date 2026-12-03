@@ -1,0 +1,4 @@
+ApprovalSubjectType:
+  type: string
+  pattern: ^[a-z][a-z0-9_]{1,40}$
+  description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`.'

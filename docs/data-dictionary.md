@@ -19,8 +19,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 189 | 3099 |
-| `dw` | 89 | 1420 |
+| `app` | 192 | 3153 |
+| `dw` | 84 | 1351 |
 
 ## Index
 
@@ -32,6 +32,9 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.app_package`](#appapp_package) | table | backend:config | ONLINE | master | none | Catalogue of Android packages the portal offers when editing the app block and allow lists, with a category and a suggested rule. |
 | [`app.app_release`](#appapp_release) | table | backend:config | ONLINE | master | none | One published or draft build of the field app (version, ABI, download URL, signing certificate, rollout percentage). |
 | [`app.app_user`](#appapp_user) | table | backend:masterdata | ONLINE | master | secret | One person who can log in, field or web, with role, status, locale and Argon2id password hash; never deleted. |
+| [`app.approval_decision`](#appapproval_decision) | table | backend:platform | ONLINE | audit | none | Append-only decisions of an approval request, at most one per level; the maker never appears as a decider (trigger). |
+| [`app.approval_policy_version`](#appapproval_policy_version) | table | backend:platform | ONLINE | audit | none | Append-only versions of the approval policy of one subject type (levels, approver roles, value bands, scope rule, fallback approver, expiry), effective-dated. No row for a type = the default policy direct (no approval). A new version is made by a SUPERADMIN in the portal; requests already submitted keep the policy they were submitted under (V0250). |
+| [`app.approval_request`](#appapproval_request) | table | backend:platform | ONLINE | audit | none | One maker-checker approval request: a snapshot of what the maker wants to commit (payload and its hash), the policy it was submitted under, the level it waits at and its status. At most one pending request per subject. Closed requests are final (V0250). |
 | [`app.archive_manifest`](#apparchive_manifest) | table | db | SERVER | audit | none | One row per exported month partition: planned, exported, verified, dropped, restored; a partition is dropped only after its row is verified. |
 | [`app.astha_target`](#appastha_target) | table | backend:masterdata | ONLINE | master | none | Astha monthly target of a route (outlet_id null), an outlet (brand_id null: the memo target "All Brand") or an outlet and brand; one row per (month, outlet, brand) for outlet rows (index astha_target_outlet_one), so a route change moves the row instead of doubling it. |
 | [`app.astha_target_batch`](#appastha_target_batch) | table | backend:masterdata | ONLINE | audit | none | Append-only ledger of Astha target upload batches (PUT /v1/programmes/astha/targets); the batch UUID makes a retried batch idempotent (the first counts are answered again). |
@@ -278,11 +281,9 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_memo_promotion`](#dwv_memo_promotion) | view | worker | SERVER | event_fact | none | Stable view: one row per promotion row of a memo (an offer discount of a line, or the free goods an offer gave), with the memo scope keys, the SKU brand and the offer version applied; voided and superseded rows stay with their status (an ordinary total counts is_effective rows). |
 | [`dw.v_offer`](#dwv_offer) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per discount programme (app.offer) with the rule of its current version. The portal exists; the field does not use it yet (memo offer line zero, bundle offers empty). is_effective = status active. |
 | [`dw.v_offer_version`](#dwv_offer_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable offer version with its rule, validity, reward and the product and scope rows as JSON arrays (empty scope = everywhere). is_effective = the current version of an active offer. |
-| [`dw.v_outlet_base_location`](#dwv_outlet_base_location) | view | backend:masterdata | SERVER | master | none | Stable view: one row per outlet saying whether its base (geo-fence) location was set or updated by a capture, a force-sale location change, a base update, a portal edit or a verification (a history row of basis master that did not come from the migration), and the first and last Asia/Dhaka date of one. No coordinates. An outlet that only carries its migrated location has base_updated false and no dates. |
 | [`dw.v_outlet_campaign_sku_target`](#dwv_outlet_campaign_sku_target) | view | worker | SERVER | master | none | Stable view: campaign SKU target per outlet and month in base units (N-3). |
 | [`dw.v_outlet_campaign_target`](#dwv_outlet_campaign_target) | view | worker | SERVER | master | none | Stable view: campaign STD and memo target per outlet and month; the row is the outlet's membership of the campaign (N-3). |
 | [`dw.v_outlet_masked`](#dwv_outlet_masked) | view | backend:masterdata | ONLINE | master | none | Stable view: outlets without owner name, address or national ids; the phone masked to 01*****NNN (D-107). |
-| [`dw.v_outlet_route_period`](#dwv_outlet_route_period) | view | backend:masterdata | SERVER | master | none | Stable view: the periods in which an outlet was assigned to a route AND active (its route placement history intersected with its active status periods), so a count of active outlets of a route on a date is historical, not the current outlet list. valid_to is exclusive; a null bound is open. Outlets that were closed, merged or archived have no period for those dates. is_effective is always true. |
 | [`dw.v_outlet_sku_daily`](#dwv_outlet_sku_daily) | view | worker | SERVER | event_fact | none | Stable view: quantity sold and memo count per outlet, SKU and business date (dw.agg_daily_outlet_sku). is_effective = true. |
 | [`dw.v_programme`](#dwv_programme) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per loyalty programme (app.programme: Diamond League, Astha, campaign, Superstar) with its definition and its tiers as a JSON array. The name, period and window are the columns of app.programme, which the portal copies from the current version in the same transaction while the programme is a draft (never edited afterwards); the tiers are those of the current version. The portal exists; the field does not use it (no points earned or redeemed, bundle programmes null, docs/27). is_effective = status active. |
 | [`dw.v_programme_version`](#dwv_programme_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable programme version with its window, rules, tiers, products and scope as JSON arrays (empty products or scope = everything). is_effective = the current version of an active programme. |
@@ -294,9 +295,6 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_route_kpi_month`](#dwv_route_kpi_month) | view | worker | SERVER | master | none | Stable view: month card of the SR KPI dashboard per route (allocated KPI, CPR target) (N-5). |
 | [`dw.v_route_monthly_target`](#dwv_route_monthly_target) | view | worker | SERVER | master | none | Stable view: route x SKU monthly targets in base units with the month's working days and the derived daily target (D-TARGET-MIN-01). |
 | [`dw.v_route_programme_target`](#dwv_route_programme_target) | view | worker | SERVER | master | none | Stable view: monthly target of a route for a programme (Match Box Lifting Star) in the programme unit (N-8). |
-| [`dw.v_route_sync_day`](#dwv_route_sync_day) | view | worker | SERVER | transaction | none | Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches. |
-| [`dw.v_sr_call`](#dwv_sr_call) | view | worker | OFFLINE | event_fact | none | Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data. |
-| [`dw.v_sr_efficiency_day`](#dwv_sr_efficiency_day) | view | worker | SERVER | event_fact | none | Stable view: one row per business date, route and SR with the day's call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos of SR users only (AMO and TSO memos are never in it); Web Entry is never in it. |
 | [`dw.v_stock_movement`](#dwv_stock_movement) | view | backend:sync | OFFLINE | transaction | none | Stable view: every stock movement (issue, return and the other kinds of app.stock_movement) in entered and base units. is_effective = not voided. |
 | [`dw.v_support_ticket`](#dwv_support_ticket) | view | backend:masterdata | OFFLINE | transaction | none | Stable view: one row per support ticket with its current status, priority and lifecycle times (app.support_ticket and app.support_ticket_state); no title, description or notes. is_effective = not data-voided. |
 | [`dw.v_survey_response`](#dwv_survey_response) | view | backend:sync | OFFLINE | transaction | personal | Stable view: one row per answered question of a survey taken on a visit (the POSM survey of the SR, the AMO survey, the TSO visit query), every survey kind: outlet, date, question, answer, photo flag. A text answer is free text and can hold personal data (a phone number): the view is personal and bi_reader reads it without answer_text. The photo itself (a media id) is never in a reuse view. is_effective = not voided. |
@@ -492,6 +490,99 @@ One person who can log in, field or web, with role, status, locale and Argon2id 
 Keys: `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (home_zone_id) REFERENCES app.zone(id)`; `FOREIGN KEY (role) REFERENCES app.role_def(role)`
+
+## app.approval_decision
+
+Append-only decisions of an approval request, at most one per level; the maker never appears as a decider (trigger).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `request_id` | bigint | not null |  | Approval request (app.approval_request.id). |
+| `level` | integer | not null |  | Level decided, from 1. |
+| `decision` | text | not null |  | approve or reject. |
+| `decision_uuid` | uuid | not null |  | Client-generated UUID of the decide call; a retry answers the stored decision (idempotent). |
+| `decided_by` | bigint | not null |  | User (app.app_user) who decided; never the maker. |
+| `decider_role` | text | not null |  | Role of the decider at the time. |
+| `comment` | text | null |  | Comment of the decider, 1 to 500 characters; null when none (required for a rejection). |
+| `decided_at` | timestamp with time zone | not null |  | UTC instant of the decision. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the decision. |
+
+Keys: `UNIQUE (decision_uuid)`; `UNIQUE (request_id, level)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (decided_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (request_id) REFERENCES app.approval_request(id)`
+
+## app.approval_policy_version
+
+Append-only versions of the approval policy of one subject type (levels, approver roles, value bands, scope rule, fallback approver, expiry), effective-dated. No row for a type = the default policy direct (no approval). A new version is made by a SUPERADMIN in the portal; requests already submitted keep the policy they were submitted under (V0250).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `subject_type` | text | not null |  | Subject type key a module registered with the approval engine (for example route_target_commit). |
+| `version` | integer | not null |  | Version number within the subject type, from 1; the If-Match value of the next change is the latest version (0 when none). |
+| `mode` | text | not null |  | direct (no approval, the subject commits as it does today) or maker_checker (a request waits for the levels). |
+| `levels` | jsonb | not null |  | Ordered approval levels, each {"roles":[portal levels that may decide it]}; 1 to 5; empty for direct. |
+| `value_bands` | jsonb | not null |  | Optional value limit bands [{"up_to_mtk":n,"levels":k}] ascending: a request whose value is up to n needs only the first k levels; above every band, all levels. Empty = all levels always. |
+| `scope_rule` | boolean | not null |  | True: an approver must have reach over the geography of the subject (national reach covers all); false: the role alone decides. |
+| `distinct_approvers` | boolean | not null |  | True (default): one person cannot sign two levels of the same request. |
+| `fallback_user_id` | bigint | null |  | Optional user who may decide any level besides the listed roles (the guard against the one-Super-Admin deadlock); null when none. |
+| `expire_after_days` | integer | null |  | A pending request expires this many days after it was submitted; null = never. |
+| `effective_from` | date | not null |  | First business date (Asia/Dhaka) the version applies to requests submitted on or after it. |
+| `change_reason` | text | not null |  | Why the policy changed, 10 to 500 characters, mandatory. |
+| `request_uuid` | uuid | not null |  | Client-generated UUID of the save call; a retry of the same call answers the stored version. |
+| `request_fingerprint` | text | not null |  | SHA-256 (hex) of the normalised save request; a reused request_uuid with other content is told apart (409). |
+| `created_by` | bigint | not null |  | SUPERADMIN (app.app_user) who saved the version. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the version was saved. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the save. |
+
+Keys: `UNIQUE (request_uuid)`; `UNIQUE (subject_type, version)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (fallback_user_id) REFERENCES app.app_user(id)`
+
+## app.approval_request
+
+One maker-checker approval request: a snapshot of what the maker wants to commit (payload and its hash), the policy it was submitted under, the level it waits at and its status. At most one pending request per subject. Closed requests are final (V0250).
+
+`owner: backend:platform | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `request_uuid` | uuid | not null |  | Client-generated UUID v4 of the submission; the same uuid with the same content answers the stored request (idempotent), other content is 409. |
+| `subject_type` | text | not null |  | Subject type key a module registered with the approval engine. |
+| `subject_id` | text | not null |  | Id of the subject the module understands (for example a batch uuid), at most 64 characters. |
+| `subject_version` | integer | null |  | Version of the subject the request was made against, when the subject has one; null when none. |
+| `payload` | jsonb | null |  | Snapshot of what the final approval applies (module-defined JSON, no personal text); null when the subject keeps its own draft. |
+| `payload_hash` | text | not null |  | SHA-256 (hex) of the canonical payload; the decision is refused when the subject no longer matches it. |
+| `summary` | jsonb | not null |  | Small JSON object the module supplies for the inbox and the detail page (counts, labels, totals); no personal text. |
+| `value_mtk` | bigint | null |  | Value of the subject in integer milli-taka for the policy value bands; null when it has none. |
+| `scope_zone_ids` | bigint[] | not null |  | Zones (app.zone ids) the subject concerns; empty = national or no geography. Used by the scope rule. |
+| `maker_user_id` | bigint | not null |  | User (app.app_user) who submitted the request; never allowed to decide it. |
+| `maker_role` | text | not null |  | Role of the maker at submission. |
+| `reason` | text | not null |  | Why the maker asks for the change, 10 to 500 characters, mandatory. |
+| `status` | text | not null |  | pending, approved, rejected, withdrawn (by the maker), superseded (by a newer request of the same maker for the same subject) or expired. |
+| `policy_version` | integer | not null |  | Version of the subject type's policy the request was submitted under (app.approval_policy_version.version). |
+| `policy` | jsonb | not null |  | The policy as it was when submitted (levels, roles, scope rule, fallback); later policy changes do not alter this request. |
+| `levels_required` | integer | not null |  | Number of levels this request needs (all levels, or fewer by a value band). |
+| `current_level` | integer | not null |  | Level the request waits at, from 1; stays at levels_required once the last level approved. |
+| `row_version` | integer | not null |  | Optimistic-concurrency version (If-Match); increases with every change of the request. |
+| `expires_at` | timestamp with time zone | null |  | UTC instant a pending request expires; null = never. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the submission. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant of the submission. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the request left pending; null while pending. |
+| `closed_by` | bigint | null |  | User who closed it (the last decider, the maker on withdraw or supersede); null for expiry. |
+| `close_comment` | text | null |  | Comment given when the request was closed; null when none. |
+| `superseded_by` | bigint | null |  | The request that replaced this one when its status is superseded. |
+| `applied_at` | timestamp with time zone | null |  | UTC instant the subject's apply ran in the same transaction as the final approval; null otherwise. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (closed_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (maker_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (superseded_by) REFERENCES app.approval_request(id)`
 
 ## app.archive_manifest
 
@@ -5405,7 +5496,7 @@ Per-module access of an ADMIN user (D-ROLES-02, docs/34 s1): r = read, w = read 
 | Column | Type | Null | PII | Description |
 |---|---|---|---|---|
 | `user_id` | bigint | not null |  | ADMIN user holding the grant (app.app_user). |
-| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154) or loyalty (the loyalty-programme portal, V0160). |
+| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154), loyalty (the loyalty-programme portal, V0160) or approvals (the approval inbox and policies, V0250). |
 | `access` | text | not null |  | r = read only, w = read and write. |
 | `granted_at` | timestamp with time zone | not null |  | UTC instant the grant was set or last changed. |
 | `granted_by` | bigint | null |  | SUPERADMIN who set the grant; null for the V0089 seed of existing admins. |
@@ -7453,21 +7544,6 @@ Stable view: one row per immutable offer version with its rule, validity, reward
 | `data_origin` | app.data_origin | null |  | Always production: offers carry no origin of their own. |
 | `is_effective` | boolean | null |  | True for the current version of an active offer. |
 
-## dw.v_outlet_base_location
-
-Stable view: one row per outlet saying whether its base (geo-fence) location was set or updated by a capture, a force-sale location change, a base update, a portal edit or a verification (a history row of basis master that did not come from the migration), and the first and last Asia/Dhaka date of one. No coordinates. An outlet that only carries its migrated location has base_updated false and no dates.
-
-`owner: backend:masterdata | capture: SERVER | retention: master | pii: none` · view
-
-| Column | Type | Null | PII | Description |
-|---|---|---|---|---|
-| `outlet_id` | bigint | null |  | Outlet (app.outlet). |
-| `base_updated` | boolean | null |  | True when an approved base location update exists (app.outlet_location_history row of basis master whose source is not migration). |
-| `first_update_on` | date | null |  | Asia/Dhaka date of the first such update; null when none. Calls count as captured only from this date on (report By Outlet Geo Capture). |
-| `last_update_on` | date | null |  | Asia/Dhaka date of the latest such update; null when none. |
-| `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
-| `is_effective` | boolean | null |  | Always true: one row per outlet. |
-
 ## dw.v_outlet_campaign_sku_target
 
 Stable view: campaign SKU target per outlet and month in base units (N-3).
@@ -7537,21 +7613,6 @@ Stable view: outlets without owner name, address or national ids; the phone mask
 | `updated_at` | timestamp with time zone | null |  | UTC instant of the last update. |
 | `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
 | `is_effective` | boolean | null |  | True when the outlet is active. |
-
-## dw.v_outlet_route_period
-
-Stable view: the periods in which an outlet was assigned to a route AND active (its route placement history intersected with its active status periods), so a count of active outlets of a route on a date is historical, not the current outlet list. valid_to is exclusive; a null bound is open. Outlets that were closed, merged or archived have no period for those dates. is_effective is always true.
-
-`owner: backend:masterdata | capture: SERVER | retention: master | pii: none` · view
-
-| Column | Type | Null | PII | Description |
-|---|---|---|---|---|
-| `outlet_id` | bigint | null |  | Outlet (app.outlet). |
-| `route_id` | bigint | null |  | Route (app.route) the outlet was assigned to during the period. |
-| `valid_from` | date | null |  | First Asia/Dhaka date of the period (inclusive); null when it reaches back past the first record. |
-| `valid_to` | date | null |  | First date the period no longer holds (exclusive); null while it is open. |
-| `data_origin` | app.data_origin | null |  | Origin of the outlet (app.outlet.data_origin). |
-| `is_effective` | boolean | null |  | Always true: every row is a period in which the outlet was active. |
 
 ## dw.v_outlet_sku_daily
 
@@ -7832,90 +7893,6 @@ Stable view: monthly target of a route for a programme (Match Box Lifting Star) 
 | `updated_at` | timestamp with time zone | null |  | UTC instant of the last write. |
 | `data_origin` | app.data_origin | null |  | Origin of the route (app.route.data_origin). |
 | `is_effective` | boolean | null |  | True: every row counts in an ordinary total. |
-
-## dw.v_route_sync_day
-
-Stable view: one row per route and business date with a download or upload event: the morning full bundle downloads (count, first, last) and the evening Sales Submit (Bikroy Joma) and Web Entry uploads (count, first, last, and the split by source). Only successful syncs; the count is Sales Submit presses and Web Entry saves, not sync batches.
-
-`owner: worker | capture: SERVER | retention: transaction | pii: none` · view
-
-| Column | Type | Null | PII | Description |
-|---|---|---|---|---|
-| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
-| `route_id` | bigint | null |  | Route (app.route) of the route-day. |
-| `download_count` | integer | null |  | Number of full bundle downloads that carried the route-day (app.route_day.bundle_count); 0 when none. |
-| `download_first_at` | timestamp with time zone | null |  | UTC time of the first full bundle download of the route-day (the start-of-day time); null when none. |
-| `download_last_at` | timestamp with time zone | null |  | UTC time of the last full bundle download of the route-day; null when none. |
-| `upload_count` | integer | null |  | Number of uploads of the route-day: Sales Submit (Bikroy Joma) events from the phone or the online Sales Submit plus Web Entry saves; more than 1 means sales were submitted again. |
-| `upload_first_at` | timestamp with time zone | null |  | UTC capture time of the first upload of the route-day; null when none. |
-| `upload_last_at` | timestamp with time zone | null |  | UTC capture time of the last upload of the route-day (the effective submit time); null when none. |
-| `upload_app_count` | integer | null |  | Uploads that were a Sales Submit (Bikroy Joma) event of the app. |
-| `upload_web_count` | integer | null |  | Uploads that were a Web Entry save of the portal (source webentry). |
-| `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin. |
-| `is_effective` | boolean | null |  | Always true: the row is an aggregate built from events that stand (not voided) only. |
-
-## dw.v_sr_call
-
-Stable view: one row per SR call entered on the phone (visit kind sr_call, entry source device, not voided) with its memo outcome and connection facts: sale status (new_sale, edited_sale, or repeat_sale when an earlier call of the day at the outlet sold; a consumer that has the repeat-sale rule off reads repeat_sale as new_sale), zero call (completed with no active sale memo), the zero-sale reason, the offline flag, the connection facts of the close, and the final-of-day flags (the last completed call of the outlet that day, and the last completed offline one). The final-of-day windows are partitioned by zone, outlet and day. No coordinates, no personal data.
-
-`owner: worker | capture: OFFLINE | retention: event_fact | pii: none` · view
-
-| Column | Type | Null | PII | Description |
-|---|---|---|---|---|
-| `business_date` | date | null |  | Asia/Dhaka business date of the call. |
-| `visit_client_uuid` | uuid | null |  | Client-generated UUID of the visit (idempotency key). |
-| `outlet_id` | bigint | null |  | Outlet called on (app.outlet). |
-| `route_id` | bigint | null |  | Route the SR worked at the call; null on a visit with none. |
-| `zone_id` | bigint | null |  | Zone of the call, frozen at capture. |
-| `user_id` | bigint | null |  | User who made the call (app.app_user); names are resolved by the API. |
-| `opened_at` | timestamp with time zone | null |  | Instant the call was opened. |
-| `ended_at` | timestamp with time zone | null |  | Instant the call was closed; null while open. |
-| `completed` | boolean | null |  | True for a call closed with an outcome other than abandoned or not_reached (dw.fact_visit.completed). |
-| `within_fence` | boolean | null |  | True when the server verdict, else the device verdict, is in_range (geo-valid call; dw.fact_visit.within_fence). |
-| `radius_m` | smallint | null |  | Geo-fence radius applied at the call, metres. |
-| `sale_status` | text | null |  | new_sale, edited_sale (a memo of the call was superseded by an edit) or repeat_sale (a sale after an earlier selling call of the same outlet that day); also used for a call with no memo. |
-| `has_sale` | boolean | null |  | True when the call has an active, non-voided sale memo with at least one line. |
-| `zero_call` | boolean | null |  | True for a completed call with no active sale memo (never made, or edited down to zero). |
-| `zero_sale_reason_code` | text | null |  | Code of the reason chosen for a zero-sale call (code list zero_sale_reason); null when none was chosen. |
-| `captured_offline` | boolean | null |  | True when the call was created while the phone had no internet; the flag stays after sync. |
-| `net_type` | text | null |  | Transport of the active network when the call closed (wifi, cellular, ethernet, other, none); null when the phone sent none. |
-| `online` | boolean | null |  | True when the active network had validated internet when the call closed; null when the phone sent none. |
-| `is_final_of_day` | boolean | null |  | True for the last completed call of the outlet that day (by close time). |
-| `is_final_offline_of_day` | boolean | null |  | True for the last completed offline call of the outlet that day. |
-| `data_origin` | app.data_origin | null |  | Origin of the visit (stamped at capture). |
-| `is_effective` | boolean | null |  | Always true: voided calls are not in the view. |
-
-## dw.v_sr_efficiency_day
-
-Stable view: one row per business date, route and SR with the day's call and memo behaviour measures of the SR Efficiency (AIR) report: first call, call durations (average capped at 10 minutes), one-SKU, two-SKU and no-BLM memos, offline memos, calls under a minute, memos per two-hour window, a gap above two hours and calls outside the geo-fence. Completed SR calls and active device memos of SR users only (AMO and TSO memos are never in it); Web Entry is never in it.
-
-`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
-
-| Column | Type | Null | PII | Description |
-|---|---|---|---|---|
-| `business_date` | date | null |  | Asia/Dhaka business date of the route-day. |
-| `route_id` | bigint | null |  | Route (app.route) the SR worked that day. |
-| `zone_id` | bigint | null |  | Zone of the calls or memos at capture; the report places the route as it was on the date. |
-| `user_id` | bigint | null |  | The SR (app.app_user) who made the calls or memos; names are resolved by the API, not in dw. |
-| `service_start_at` | timestamp with time zone | null |  | UTC time the SR started the day in the app: the day's check-in, else the route's first day_open; null when neither exists. |
-| `first_call_at` | timestamp with time zone | null |  | UTC time the first completed SR call of the day was opened; null when the SR has memos but no completed call row. |
-| `min_call_s` | integer | null |  | Shortest call of the day in seconds (opened to ended; a negative duration is left out). |
-| `max_call_s` | integer | null |  | Longest call of the day in seconds (actual, not capped). |
-| `avg_call_s` | numeric | null |  | Average call length in seconds with each call capped at 600 s before averaging; null when no call has a valid duration. |
-| `successful_calls` | integer | null |  | Active device memos of the route-day with a sale line of quantity above 0 (a call with a sale, any category). |
-| `memo_1_sku_cigarette` | integer | null |  | Memos with exactly one distinct cigarette SKU. |
-| `memo_2_sku_cigarette` | integer | null |  | Memos with exactly two distinct cigarette SKUs (information only, not in AIR). |
-| `memo_no_blm` | integer | null |  | Memos with no bidi, lighter or match SKU (cigarette-only memos). |
-| `memo_no_internet` | integer | null |  | Memos captured while the phone had no connection (information only, not in AIR). |
-| `calls_under_1_min` | integer | null |  | Completed calls shorter than one minute (information only, not in AIR). |
-| `memo_9_11` | integer | null |  | Memos committed from 09:00 to before 11:00 Dhaka time. |
-| `memo_11_13` | integer | null |  | Memos committed from 11:00 to before 13:00 Dhaka time. |
-| `memo_13_15` | integer | null |  | Memos committed from 13:00 to before 15:00 Dhaka time. |
-| `memo_15_17` | integer | null |  | Memos committed from 15:00 to before 17:00 Dhaka time; memos before 09:00 or from 17:00 are in no window. |
-| `inactive_over_2h` | boolean | null |  | True when a call started more than two hours after the latest end of the calls before it. |
-| `outside_geo_calls` | integer | null |  | Completed calls made outside the geo-fence radius (geo_action force_sale). |
-| `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin via dw.v_dim_geo. |
-| `is_effective` | boolean | null |  | Always true: the row is an aggregate built from effective calls and memos only. |
 
 ## dw.v_stock_movement
 

@@ -3814,6 +3814,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/approval-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every approval subject type with the policy in force now (contract 1.46.0).
+         * @description One item per subject type a module registered with the approval engine. A type without a stored policy shows the built-in default: `mode: direct`, `version: 0` (no approval). Roles: ADMIN with `approvals:r`, SUPERADMIN, NATIONAL, and the approver levels TSO, DMO and WM.
+         */
+        get: operations["listApprovalPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/approval-policies/{subject_type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The policy of one subject type with its version history (newest first).
+         * @description The `ETag` header and `latest_version` are the value `If-Match` carries on the next save (0 when no version is stored). Unknown subject type is 404.
+         */
+        get: operations["getApprovalPolicy"];
+        /**
+         * Save a new version of the policy of one subject type (SUPERADMIN only).
+         * @description Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver's reach over the subject's geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.
+         */
+        put: operations["putApprovalPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval requests: the inbox (waiting for the caller), the caller's own, or everything the caller may see.
+         * @description `view=inbox` (default): pending requests whose current level the caller may decide now (role at that level, not the maker, not already a signer under `distinct_approvers`, reach over the subject under `scope_rule`). `view=mine`: requests the caller made. `view=all`: every request the caller may see. The scope is judged on the server from the caller's role and reach, never from the client. Newest first.
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        /**
+         * Submit a subject for approval (generic route; subjects that are submitted through their own route refuse it).
+         * @description The subject type builds the snapshot from its own data (the module judges the maker's right to submit). Idempotent by `request_uuid`: the same content answers the stored request, other content is 409. With the direct policy no request is made: 409 `ERR_REQUEST_STATE`. A newer request of the same maker for the same subject supersedes the pending one; one of another maker is 409. A request is refused (409, code `no_eligible_approver`) when a required level has no eligible approver other than its maker.
+         */
+        post: operations["submitApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/approvals/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One approval request with its summary, the policy it was submitted under and its timeline.
+         * @description The caller must be the maker, or a role the request's policy lists (or oversight: ADMIN, SUPERADMIN, NATIONAL) whose reach satisfies the policy's scope rule; anything else is the same 404 as an unknown id. The `ETag` header is the `row_version` (the `If-Match` of a decision).
+         */
+        get: operations["getApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/approvals/{request_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject the level a request waits at (the maker never decides; the last approval applies the change atomically).
+         * @description Idempotent by `decision_uuid` (the same call again answers the stored result; the uuid used for another decision is 409). Refusals: not visible to the caller 404; `If-Match` given and stale 412; not pending 409 `ERR_REQUEST_STATE`; the maker, or a second level by the same person under `distinct_approvers`, 409 `ERR_SEPARATION_OF_DUTIES`; a role that does not decide the current level 403; the subject refusing at decide time 409 `ERR_CONFLICT`. A rejection needs a `comment` of 10 to 500 characters. The final approval runs the subject's apply in the same transaction: if it fails nothing is approved. Two simultaneous decisions: one wins, the other is 412 or 409.
+         */
+        post: operations["decideApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/approvals/{request_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The maker withdraws a pending request.
+         * @description Only the maker (403 otherwise; 404 when the caller cannot see it). A repeat of a done withdrawal answers the stored request. Not pending 409 `ERR_REQUEST_STATE`; optional `If-Match` stale 412.
+         */
+        post: operations["withdrawApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/route-targets": {
         parameters: {
             query?: never;
@@ -12356,7 +12484,7 @@ export interface components {
          * @description The fixed module list of an ADMIN user's grants (docs/34 s1). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).
          * @enum {string}
          */
-        AdminModule: "masterdata" | "routes" | "outlets" | "products" | "prices" | "users" | "targets" | "credentials" | "mdm" | "reports" | "config" | "data_entry" | "indent" | "leaderboard" | "daily_tracking" | "support" | "discounts" | "loyalty";
+        AdminModule: "masterdata" | "routes" | "outlets" | "products" | "prices" | "users" | "targets" | "credentials" | "mdm" | "reports" | "config" | "data_entry" | "indent" | "leaderboard" | "daily_tracking" | "support" | "discounts" | "loyalty" | "approvals";
         UserAccess: {
             user_id: components["schemas"]["Id"];
             role: components["schemas"]["Role"];
@@ -12570,10 +12698,208 @@ export interface components {
             /** @description True when more than 1000 errors exist. */
             errors_truncated: boolean;
         };
+        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`. */
+        ApprovalSubjectType: string;
+        /** @enum {string} */
+        ApprovalStatus: "pending" | "approved" | "rejected" | "withdrawn" | "superseded" | "expired";
+        /**
+         * @description Portal levels that may be named as approvers (NATIONAL reads only; BRAND has no inbox). An ADMIN decides only with `approvals:w`.
+         * @enum {string}
+         */
+        ApprovalRole: "TSO" | "DMO" | "WM" | "ADMIN" | "SUPERADMIN";
+        ApprovalLevel: {
+            /** @description Roles that may decide this level. */
+            roles: components["schemas"]["ApprovalRole"][];
+        };
+        ApprovalValueBand: {
+            /**
+             * Format: int64
+             * @description Upper value limit of the band in integer milli-taka (or the subject's own measure when it is not money).
+             */
+            up_to_mtk: number;
+            /** @description Levels a request in this band needs (the first ones). */
+            levels: number;
+        };
+        ApprovalPolicy: {
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            /** @description Version number from 1; 0 is the built-in default (direct), never stored. */
+            version: number;
+            /** @enum {string} */
+            mode: "direct" | "maker_checker";
+            levels: components["schemas"]["ApprovalLevel"][];
+            value_bands: components["schemas"]["ApprovalValueBand"][];
+            /** @description True: an approver's reach must cover the subject's geography. */
+            scope_rule: boolean;
+            /** @description True: one person cannot sign two levels of a request. */
+            distinct_approvers: boolean;
+            /**
+             * Format: int64
+             * @description A person who may decide any level besides the listed roles.
+             */
+            fallback_user_id: number | null;
+            /** @description A pending request expires after this many days; null = never. */
+            expire_after_days: number | null;
+            /**
+             * Format: date
+             * @description First business date (Asia/Dhaka) the version applies to; null for the default.
+             */
+            effective_from: string | null;
+        };
+        ApprovalPolicyWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            mode: "direct" | "maker_checker";
+            /** @description Required (1 to 5) for maker_checker, empty for direct. */
+            levels?: components["schemas"]["ApprovalLevel"][];
+            /** @description Ascending by up_to_mtk with non-decreasing levels; none for direct. */
+            value_bands?: components["schemas"]["ApprovalValueBand"][];
+            /** @default false */
+            scope_rule: boolean;
+            /** @default true */
+            distinct_approvers: boolean;
+            /** Format: int64 */
+            fallback_user_id?: number | null;
+            expire_after_days?: number | null;
+            /**
+             * Format: date
+             * @description Default today (Dhaka); never in the past, at most 365 days ahead, never before the version it follows.
+             */
+            effective_from?: string;
+            change_reason: components["schemas"]["ChangeReason"];
+        };
+        ApprovalPolicyVersion: {
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            version: number;
+            /** @enum {string} */
+            mode: "direct" | "maker_checker";
+            levels: components["schemas"]["ApprovalLevel"][];
+            value_bands: components["schemas"]["ApprovalValueBand"][];
+            scope_rule: boolean;
+            distinct_approvers: boolean;
+            /** Format: int64 */
+            fallback_user_id: number | null;
+            expire_after_days: number | null;
+            /** Format: date */
+            effective_from: string | null;
+            change_reason: string;
+            created_at: components["schemas"]["Timestamp"];
+            created_by_user_id: components["schemas"]["Id"];
+            created_by_username: string;
+        };
+        ApprovalPolicyDetail: {
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            policy: components["schemas"]["ApprovalPolicy"];
+            /** @description The `If-Match` value of the next save. */
+            latest_version: number;
+            history: components["schemas"]["ApprovalPolicyVersion"][];
+            /** @description Only on a save: true when an earlier identical call answered. */
+            replayed?: boolean;
+        };
+        ApprovalPolicyListItem: {
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            policy: components["schemas"]["ApprovalPolicy"];
+            latest_version: number;
+            pending_count: number;
+        };
+        ApprovalPolicyList: {
+            items: components["schemas"]["ApprovalPolicyListItem"][];
+        };
+        ApprovalSubmitWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            subject_id: string;
+            subject_version?: number | null;
+            reason: components["schemas"]["ChangeReason"];
+            /** @description Subject-defined input for subjects that build the snapshot from it; most build it from their own data. */
+            payload?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        ApprovalDecisionWrite: {
+            decision_uuid: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            decision: "approve" | "reject";
+            /** @description Required (10 to 500 characters) for a rejection. */
+            comment?: string | null;
+        };
+        ApprovalWithdrawWrite: {
+            comment?: string | null;
+        };
+        /** @description One event: `submitted` (comment = the maker's reason), `approved_level` and `rejected` (level, role, comment, business_date), `withdrawn`, `superseded` (superseded_by), `expired`, `applied`. Always `kind`, `at`; the other members depend on the kind. */
+        ApprovalTimelineEvent: {
+            /** @enum {string} */
+            kind: "submitted" | "approved_level" | "rejected" | "withdrawn" | "superseded" | "expired" | "applied";
+            at: components["schemas"]["Timestamp"];
+            /** Format: int64 */
+            user_id?: number | null;
+            username?: string | null;
+            level?: number;
+            role?: string;
+            comment?: string | null;
+            /** Format: date */
+            business_date?: string;
+            superseded_by?: components["schemas"]["Id"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description A request as the lists show it. `summary` is the small object the subject supplies (counts and totals, never personal text). The detail (`ApprovalRequest`) adds the policy, the timeline and what the caller may do. */
+        ApprovalRequestSummary: {
+            request_id: components["schemas"]["Id"];
+            request_uuid: components["schemas"]["Uuid"];
+            subject_type: components["schemas"]["ApprovalSubjectType"];
+            subject_id: string;
+            subject_version: number | null;
+            status: components["schemas"]["ApprovalStatus"];
+            maker_user_id: components["schemas"]["Id"];
+            maker_username: string | null;
+            maker_role: string;
+            reason: string;
+            summary: {
+                [key: string]: unknown;
+            };
+            payload_hash: string;
+            /** Format: int64 */
+            value_mtk: number | null;
+            policy_version: number;
+            levels_required: number;
+            current_level: number;
+            current_level_roles: components["schemas"]["ApprovalRole"][];
+            /** @description Also the ETag and the `If-Match` of a decision. */
+            row_version: number;
+            created_at: components["schemas"]["Timestamp"];
+            business_date: components["schemas"]["BusinessDate"];
+            expires_at: components["schemas"]["Timestamp"] | null;
+            closed_at: components["schemas"]["Timestamp"] | null;
+            /** @description True once the subject's change was made by the final approval. */
+            applied: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The detail of a request (contract 1.46.0): the list members plus the policy it was submitted under, the timeline, the zones it concerns and what the caller may do now. */
+        ApprovalRequest: components["schemas"]["ApprovalRequestSummary"] & {
+            policy: components["schemas"]["ApprovalPolicy"];
+            timeline: components["schemas"]["ApprovalTimelineEvent"][];
+            /** @description Zones the subject concerns; empty = national or no geography. */
+            scope_zone_ids: components["schemas"]["Id"][];
+            /** @description The caller may approve or reject now (level, not the maker, not already a signer, reach, not expired). */
+            can_decide: boolean;
+            can_withdraw: boolean;
+        };
+        ApprovalRequestPage: {
+            items: components["schemas"]["ApprovalRequestSummary"][];
+            next_cursor: components["schemas"]["PageCursor"] | null;
+        };
         RouteTargetCommitResult: {
             batch_uuid: components["schemas"]["Uuid"];
             rows: number;
             replayed: boolean;
+            /**
+             * @description Only when the approval policy of `route_target_commit` is maker_checker: the batch waits for approval (contract 1.46.0).
+             * @enum {string}
+             */
+            status?: "pending_approval";
+            approval_request_id?: components["schemas"]["Id"];
+            approval_request_uuid?: components["schemas"]["Uuid"];
         };
         RouteTargetItem: {
             route_code: string;
@@ -20014,6 +20340,262 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listApprovalPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subject types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getApprovalPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Subject type key. */
+                subject_type: components["schemas"]["ApprovalSubjectType"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    /** @description The latest version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putApprovalPolicy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag (the row `version` as a quoted string) of the representation being changed; mismatch is 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description Subject type key. */
+                subject_type: components["schemas"]["ApprovalSubjectType"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description Saved (or the stored version of an earlier identical call, `replayed: true`). */
+            200: {
+                headers: {
+                    /** @description The new latest version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPolicyDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: {
+                /** @description Which list. */
+                view?: "inbox" | "mine" | "all";
+                /** @description Only for `mine` and `all`. */
+                status?: components["schemas"]["ApprovalStatus"];
+                /** @description One subject type. */
+                subject_type?: components["schemas"]["ApprovalSubjectType"];
+                /** @description Page size. */
+                limit?: number;
+                /** @description Opaque cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequestPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    submitApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalSubmitWrite"];
+            };
+        };
+        responses: {
+            /** @description The request (a replay answers the stored one). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id. */
+                request_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    /** @description The row version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    decideApproval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The request's `row_version` as a quoted string; optional, 412 on mismatch. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Request id. */
+                request_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecisionWrite"];
+            };
+        };
+        responses: {
+            /** @description The request after the decision. */
+            200: {
+                headers: {
+                    /** @description The new row version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    withdrawApproval: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The request's `row_version` as a quoted string; optional. */
+                "If-Match"?: string;
+            };
+            path: {
+                /** @description Request id. */
+                request_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalWithdrawWrite"];
+            };
+        };
+        responses: {
+            /** @description The request, withdrawn. */
+            200: {
+                headers: {
+                    /** @description The new row version */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
         };
     };
     listRouteTargets: {
