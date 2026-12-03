@@ -135,6 +135,14 @@ internal suspend fun readShopOutlets(day: SrDay): List<ShopOutlet> = withContext
         .map { (it, routeName) -> ShopOutlet(it.outletId, com.aktcl.aron.feature.outlet.OutletPicker.label(it), it.code, it.ownerName, it.contactNumber, it.subChannelId, com.aktcl.aron.feature.outlet.OutletPicker.chipOf(it.name), it.routeId, routeName, it.clusterName) }
 }
 
+/** The fix as the shared verdict reads it. */
+internal fun geoFix(f: com.aktcl.aron.feature.outlet.FixReading) = com.aktcl.aron.rules.FixInput(f.isOk && f.lat != null && f.lng != null, f.lat ?: Double.NaN, f.lng ?: Double.NaN, f.accuracyM, f.isMock)
+
+/** The day's outlets with their stored coordinates, radius and accuracy limit, by outlet id (the gift photo's geofence check; offline). */
+internal suspend fun readOutletGeo(day: SrDay): Map<Long, com.aktcl.aron.feature.outlet.VisitOutlet> = withContext(Dispatchers.IO) {
+    day.reference.routesOfDay(day.reference.businessDate() ?: "").flatMap { r -> r.outlets }.distinctBy { it.outletId }.associate { it.outletId to day.visitOutlet(it) }
+}
+
 /** The outlet points page (manual 55): the bundle's balances minus this phone's own redemptions (the same function as the redemption screen), offline. */
 @Composable
 fun OutletPointsHost(day: SrDay, locale: UiLocale, initialOutlet: Long? = null, onRedeem: ((Long) -> Unit)? = null) {
@@ -224,7 +232,11 @@ fun GiftSelectionHost(day: SrDay, locale: UiLocale) {
 internal fun SrDay.currentRouteId(): Long? = metaProvider.meta(0L).routeId
 
 /** What the gift photo page reads in one pass. */
-internal data class GiftPhotoLoad(val data: GiftChoiceData?, val shops: List<ShopInfo>, val local: List<LocalGiftPhoto>, val quarter: String)
+internal data class GiftPhotoLoad(
+    val data: GiftChoiceData?, val shops: List<ShopInfo>, val local: List<LocalGiftPhoto>, val quarter: String,
+    /** The outlets' stored coordinates and radius for the geofence check before the camera (D-SR-DAYFLOW-15), by outlet id. */
+    val geo: Map<Long, com.aktcl.aron.feature.outlet.VisitOutlet> = emptyMap(),
+)
 
 /**
  * The Astha gift photo page (manual 57): the downloaded gifts and assignments, the shared GEO and photo capture (one fix at the shutter, one retake, the
@@ -240,20 +252,25 @@ fun GiftPhotoHost(day: SrDay, locale: UiLocale) {
             val outlets = readShopOutlets(day)
             val ids = (AsthaModel.parse(prog, null)?.outletIds.orEmpty() + data?.assignments?.map { it.outletId }.orEmpty()).toSet()
             val startMonth = astahStartMonth(day) // null when the bundle config has none: never assumed to be January (no quarter, saves refused)
-            GiftPhotoLoad(data, ShopModel.buildFor(outlets, ids, ShopModel.tiers(prog), day.currentRouteId()), day.programmes.giftPhotos(), startMonth?.let { GiftChoiceModel.quarterOf(day.programmes.metaFor(0L).businessDate, it) }.orEmpty())
+            GiftPhotoLoad(data, ShopModel.buildFor(outlets, ids, ShopModel.tiers(prog), day.currentRouteId()), day.programmes.giftPhotos(), startMonth?.let { GiftChoiceModel.quarterOf(day.programmes.metaFor(0L).businessDate, it) }.orEmpty(), readOutletGeo(day))
         }
     }
     AronLoaded(load, stringResource(ProgR.string.pg_load_failed), stringResource(HomeR.string.fb_retry)) { page ->
         var local by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(page.local) }
         var selected by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
         var round by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
-        val capture = androidx.compose.runtime.remember(selected, round) { day.newCapture("gift_photo") }
+        val capture = androidx.compose.runtime.remember(selected, round) { day.newCapture("gift_photo", preCheck = true) }
         val cs by capture.state.collectAsState()
         val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // D-SR-DAYFLOW-15: the geofence verdict of the fix read BEFORE the camera opened, against the outlet's stored coordinates (the call screen's own rule); a warning, never a block
+        val preFix = cs.preFix
+        val geoCheck = if (preFix == null) null else selected?.let { id -> page.geo[id] }?.let { o ->
+            com.aktcl.aron.feature.programmes.GiftGeoModel.check(geoFix(preFix), com.aktcl.aron.rules.OutletGeo(o.locationUsable, o.lat ?: Double.NaN, o.lng ?: Double.NaN), o.radiusM, o.maxAccuracyM)
+        } ?: if (preFix != null) com.aktcl.aron.feature.programmes.GiftGeoCheck.Unknown else null
         GiftPhotoScreen(
             page.shops, page.data, page.quarter, local, locale, selected, { selected = it },
             photoBlock = { com.aktcl.aron.feature.outlet.GeoPhotoBlock(cs, { scope.launch { capture.shutter() } }) },
-            canSubmit = cs.complete && !cs.geoMocked, checking = cs.busy,
+            canSubmit = cs.complete && !cs.geoMocked, checking = cs.busy, geoCheck = geoCheck,
             onSubmit = { outletId, giftId, assignmentId ->
                 val photo = cs.photo; val fix = cs.fix
                 if (photo == null || fix == null || !fix.isOk || page.quarter.isEmpty()) return@GiftPhotoScreen SaveOutcome.REFUSED

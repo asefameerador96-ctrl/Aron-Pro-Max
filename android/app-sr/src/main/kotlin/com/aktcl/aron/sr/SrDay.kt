@@ -1093,10 +1093,10 @@ class SrDay(
      * The shared GEO-and-photo capture. Gift photos (manual 58: "delete and retake freely before Submit", D-OWNER-FOLLOW-APSIS-01) allow [GIFT_PHOTO_RETAKES] retakes; outlet and call
      * captures keep their one retake (D-SR-MAN-S4-07). A retake discards the earlier compressed file and its queued media row, so only the last one is ever uploaded.
      */
-    fun newCapture(purpose: String) = GeoPhotoCapture(fixSource, object : PhotoPipeline {
+    fun newCapture(purpose: String, preCheck: Boolean = false) = GeoPhotoCapture(fixSource, object : PhotoPipeline {
         override suspend fun captureAndCompress(photoUuid: String) = photoPipeline.captureAndCompress(photoUuid)
         override suspend fun discard(photoUuid: String) = photoPipeline.discard(photoUuid)
-    }, purpose, maxRetakes = if (purpose == "gift_photo") GIFT_PHOTO_RETAKES else 1)
+    }, purpose, maxRetakes = if (purpose == "gift_photo") GIFT_PHOTO_RETAKES else 1, preCheck = preCheck)
 
     fun forceSaleController(capture: GeoPhotoCapture, locationGranted: () -> Boolean) =
         ForceSaleController(visitFlow, capture, outletRequests, locationGranted)

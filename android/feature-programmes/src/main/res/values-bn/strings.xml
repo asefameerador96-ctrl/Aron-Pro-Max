@@ -128,6 +128,9 @@
     <string name="pg_photo_on_phone">ছবি এই ফোনে সংরক্ষিত, পরের সিঙ্কে যাবে: %1$s</string>
     <string name="pg_photo_submit">জমা দিন</string>
     <string name="pg_photo_checking">জিওফেন্সিং পরীক্ষা করা হচ্ছে</string>
+    <string name="pg_photo_geo_in">দোকানের সীমার ভেতরে (%1$s মি.)</string>
+    <string name="pg_photo_geo_out">দোকানের সীমার বাইরে (%1$s মি.)। আপনি ছবি তুলতে পারবেন; ছবি সংরক্ষিত হবে এবং যাচাইয়ের জন্য চিহ্নিত থাকবে।</string>
+    <string name="pg_photo_geo_unknown">দোকানের সীমা যাচাই করা যায়নি। ছবি সংরক্ষিত হবে এবং পরে যাচাই হবে।</string>
     <string name="pg_photo_saved">ছবি এই ফোনে সংরক্ষিত হয়েছে। সংকুচিত হয়ে, আগে ওয়াই-ফাইয়ে আপলোড হবে।</string>
     <string name="pg_photo_failed">ছবি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।</string>
     <plurals name="pg_awaiting_memos">

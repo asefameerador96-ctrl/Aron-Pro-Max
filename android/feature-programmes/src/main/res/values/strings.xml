@@ -128,6 +128,9 @@
     <string name="pg_photo_on_phone">The photo is saved on this phone and goes out with the next sync: %1$s</string>
     <string name="pg_photo_submit">Submit</string>
     <string name="pg_photo_checking">Checking geofencing…</string>
+    <string name="pg_photo_geo_in">Inside the shop range (%1$s m)</string>
+    <string name="pg_photo_geo_out">Outside the shop range (%1$s m). You can still take the photo; it is saved and flagged for review.</string>
+    <string name="pg_photo_geo_unknown">The shop range could not be checked. The photo is still saved and checked later.</string>
     <string name="pg_photo_saved">Photo saved on this phone. It uploads compressed, on Wi-Fi first.</string>
     <string name="pg_photo_failed">The photo could not be saved. Try again.</string>
     <plurals name="pg_awaiting_memos">

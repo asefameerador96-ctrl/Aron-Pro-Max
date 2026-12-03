@@ -50,6 +50,7 @@ object PhotoTags {
     const val CAPTURED = "photo_captured"
     const val SUBMIT = "photo_submit"
     const val CHECKING = "photo_checking"
+    const val GEO_CHECK = "photo_geo_check"
     const val FAILED = "photo_failed"
     const val SAVED_OK = "photo_saved_ok"
     const val EMPTY = "photo_empty"
@@ -79,6 +80,8 @@ fun GiftPhotoScreen(
     shops: List<ShopInfo>, data: GiftChoiceData?, quarter: String, local: List<LocalGiftPhoto>, locale: UiLocale, selected: Long?, onSelect: (Long) -> Unit,
     photoBlock: @Composable (outletId: Long) -> Unit, canSubmit: Boolean, checking: Boolean, onSubmit: suspend (outletId: Long, giftId: Long, assignmentId: Long) -> SaveOutcome,
     modifier: Modifier = Modifier,
+    /** D-SR-DAYFLOW-15: the geofence verdict read BEFORE the camera opened (null: none yet, no line). Out of range is a warning, never a block. */
+    geoCheck: GiftGeoCheck? = null,
 ) {
     val look = LocalAronLook.current
     var letter by rememberSaveable { mutableStateOf("") }
@@ -116,6 +119,12 @@ fun GiftPhotoScreen(
                 Text(stringResource(R.string.pg_gift_chosen, giftName(st.giftId)), style = TextStyle(fontSize = 15.sp, color = look.purple, fontWeight = FontWeight.Medium))
                 photoBlock(chosen.outletId)
                 if (checking) Text(stringResource(R.string.pg_photo_checking), Modifier.testTag(PhotoTags.CHECKING), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+                when (geoCheck) {
+                    is GiftGeoCheck.InRange -> Text(stringResource(R.string.pg_photo_geo_in, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                    is GiftGeoCheck.OutOfRange -> Text(stringResource(R.string.pg_photo_geo_out, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.red, fontWeight = FontWeight.Medium))
+                    GiftGeoCheck.Unknown -> Text(stringResource(R.string.pg_photo_geo_unknown), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+                    null -> Unit
+                }
                 AronSolidButton(stringResource(R.string.pg_photo_submit), {
                     if (!busy) {
                         busy = true
