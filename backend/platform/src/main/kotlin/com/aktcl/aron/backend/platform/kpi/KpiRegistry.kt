@@ -64,6 +64,12 @@ object KpiMeasures {
 
     val ROLES: Set<String> = Role.entries.map { it.wire }.toSet()
 
+    /**
+     * Roles that must always see the memo total and the brand rows: the phone roles and every role the KPI dashboard serves (all but SUPPORT, which reads sync health only). The dashboard
+     * contract has no "hidden" memo, so hiding either measure from one of them would show a real-looking zero or an empty brand list.
+     */
+    val SHOWN_REQUIRED_ROLES: Set<String> = ROLES - Role.SUPPORT.wire
+
     fun toJson(): JsonObject = buildJsonObject {
         put("measures", buildJsonArray {
             CATALOGUE.forEach { m ->

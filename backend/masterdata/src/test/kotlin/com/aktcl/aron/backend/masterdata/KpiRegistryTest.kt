@@ -160,6 +160,7 @@ class KpiRegistryTest {
     fun aNewKeyAndARevisionAreWrittenIdempotentlyWithTheOneSlotRule() = env.app {
         val admin = "admin1001"
         val brandId = env.scalar("SELECT min(id) FROM app.product_node WHERE level = 'brand'")!!.toLong()
+        val allRolesJson = """["SR","AMO","TSO","DMO","WM","TOP","NATIONAL","BRAND","ANALYST","SUPPORT","ADMIN","SUPERADMIN"]"""
         val m = month(2)
         // The one-slot rule: a second ACTIVE definition of the same category row for an overlapping role is refused; for a disjoint role it is allowed.
         expect(HttpStatusCode.Conflict, "vk_dup_match", body(filters = """{"category_codes":["match"]}""", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
@@ -210,7 +211,15 @@ class KpiRegistryTest {
         assertTrue(env.db.jdbi.withHandle<com.aktcl.aron.backend.platform.kpi.KpiView, Exception> { h -> KpiRegistry.view(h, LocalDate.parse("${month(3)}-10").minusMonths(1), Role.SR) }.categoryRows().any { it.first == "match" }, "still shown before")
         // Brand rows take no brand cut; the one-slot rule also covers them for the same roles.
         expect(HttpStatusCode.BadRequest, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = """{"brand_ids":[$brandId]}""", roles = """["SR"]"""), field = "body.filters.brand_ids", code = "filter_not_of_measure")
-        expect(HttpStatusCode.Conflict, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = "{}", roles = """["SR"]"""), field = "body.measure", code = "measure_in_use")
+        expect(HttpStatusCode.Conflict, "vk_brands2", body(measure = "brand_rows", unit = "mixed", filters = "{}", roles = allRolesJson), field = "body.measure", code = "measure_in_use")
+        // Brand rows stay shown to every field and dashboard role; a key keeps its measure (the two-step bypass: retire cpr, then turn volume_total into a cpr row).
+        expect(HttpStatusCode.BadRequest, "brand_rows", body(measure = "brand_rows", unit = "mixed", filters = "{}", roles = allRolesJson, active = false), ifMatch = 1, field = "body.active", code = "measure_required_on_phone")
+        expect(HttpStatusCode.BadRequest, "brand_rows", body(measure = "brand_rows", unit = "mixed", filters = "{}", roles = """["SR","AMO","TSO"]"""), ifMatch = 1, field = "body.roles", code = "measure_required_on_phone")
+        expect(HttpStatusCode.BadRequest, "memo_total", body(measure = "memo_total", unit = "memos", filters = "{}", roles = """["SR","AMO","TSO","DMO"]"""), ifMatch = 1, field = "body.roles", code = "measure_required_on_phone")
+        val retireCpr = put("cpr", body(labelEn = "CPR", measure = "cpr_block", unit = "bp", filters = "{}", roles = allRolesJson, active = false, effective = month(4)), ifMatch = 1)
+        assertEquals(HttpStatusCode.OK, retireCpr.status, retireCpr.bodyAsText())
+        expect(HttpStatusCode.BadRequest, "volume_total", body(measure = "cpr_block", unit = "bp", filters = "{}", roles = allRolesJson, effective = month(4)), ifMatch = 1, field = "body.measure", code = "measure_immutable")
+        expect(HttpStatusCode.BadRequest, "memo_total", body(measure = "category_volume", unit = "base_qty", filters = """{"category_codes":["lighter"]}""", roles = allRolesJson, effective = month(4)), ifMatch = 1, field = "body.measure", code = "measure_immutable")
     }
 
     @Test

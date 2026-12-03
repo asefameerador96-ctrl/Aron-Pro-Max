@@ -205,9 +205,11 @@ private fun parseContent(key: String, body: JsonObject, pointerBase: String = "b
     val order = (body["display_order"] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content?.takeIf { Regex("^(0|[1-9][0-9]{0,3})$").matches(it) }?.toInt() ?: bad("$pointerBase.display_order", "invalid_value")
     val active = (body["active"] as? JsonPrimitive)?.takeIf { !it.isString }?.content.let { when (it) { "true" -> true; "false" -> false; else -> bad("$pointerBase.active", "required") } }
     // The phone's KPI screen cannot tell a hidden figure from a real zero (the bundle carries no definitions), so the two totals stay shown to every field role until the bundle says "not shown" and the phone honours it.
-    if (m.code == KpiMeasures.VOLUME_TOTAL || m.code == KpiMeasures.MEMO_TOTAL) {
+    // The brand rows feed the phone's packet total and the brand screens; the memo total and brand rows also feed the dashboard's memo figure, which has no "hidden" form.
+    if (m.code == KpiMeasures.VOLUME_TOTAL || m.code == KpiMeasures.MEMO_TOTAL || m.code == KpiMeasures.BRAND_ROWS) {
         if (!active) bad("$pointerBase.active", "measure_required_on_phone")
-        if (!roles.containsAll(KpiMeasures.PHONE_REQUIRED_ROLES)) bad("$pointerBase.roles", "measure_required_on_phone")
+        val required = if (m.code == KpiMeasures.VOLUME_TOTAL) KpiMeasures.PHONE_REQUIRED_ROLES else KpiMeasures.SHOWN_REQUIRED_ROLES
+        if (!roles.containsAll(required)) bad("$pointerBase.roles", "measure_required_on_phone")
     }
     val monthRaw = text(body, "effective_month", 7, "$pointerBase.effective_month")
     if (!MONTH_RE.matches(monthRaw)) bad("$pointerBase.effective_month", "invalid_month")
@@ -224,6 +226,8 @@ private fun checkAgainstData(h: Handle, c: Content, latest: Version?, today: Loc
     val firstAllowed = YearMonth.from(today).plusMonths(1).atDay(1)
     if (c.effectiveMonth.isBefore(firstAllowed)) bad("$pointerBase.effective_month", "must_be_a_later_month")
     if (latest != null && c.effectiveMonth.isBefore(latest.effectiveFrom)) bad("$pointerBase.effective_month", "before_latest_version")
+    // A key keeps its measure for good: otherwise a required measure (volume total, memo total, brand rows) could be turned into another one in two steps and vanish from the views.
+    if (latest != null && latest.measure != c.measure) bad("$pointerBase.measure", "measure_immutable")
     c.filters.brandIds?.let { ids ->
         val n = h.createQuery("SELECT count(*) FROM app.product_node WHERE level = 'brand' AND id = ANY(:i)").bindArray("i", Long::class.javaObjectType, ids.toList()).mapTo(Int::class.java).one()
         if (n != ids.size) bad("$pointerBase.filters.brand_ids", "unknown_brand")
