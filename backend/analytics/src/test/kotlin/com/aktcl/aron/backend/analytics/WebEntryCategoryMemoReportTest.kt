@@ -54,4 +54,36 @@ INSERT INTO app.web_entry_category_memo (entry_client_uuid, route_id, business_d
         val std = run(10, Role.ANALYST, "std-memo-by-route", """{"period":{"from":"2026-10-04","to":"2026-10-04"},"output":{"format":"json","page_size":500},"product_type":"category"}""").result().rows()
         assertEquals(std.byRoute("R4").num("p${cat}_memo").toLong(), aggMemos("R4"), "the category memo and the route memo agree")
     }
+
+    private fun exec(sql: String) = fresh.db.jdbi.useHandle<Exception> { it.execute(sql) }
+
+    /**
+     * D-WEBPORTAL-18: under app_wins the app memos of R1 (2) shadow the whole web entry, so a typed category memo of 3 on that entry must not raise the memo count:
+     * the view, the aggregate and the category level of std-memo-by-route all stay at the 2 app memos.
+     */
+    @Test
+    fun anAppWinsRouteDayKeepsTheAppMemoCountDespiteATypedCategoryMemo() = app {
+        val cat = one("SELECT id FROM app.product_node WHERE code = 'CAT'")
+        val v = one("INSERT INTO app.cfg_version (config_version, kind, committed_by, summary) SELECT (SELECT max(config_version) + 1 FROM app.cfg_version), 'change', id, 'overlap test' FROM app.app_user WHERE username = 'aron.system' RETURNING config_version")
+        exec("UPDATE app.cfg_value SET effective_to = now() - interval '1 second', superseded_in_version = $v WHERE key = 'cfg.web.entry_sales_overlap' AND scope_type = 'global' AND effective_to IS NULL")
+        exec("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, created_by, reason) SELECT 'cfg.web.entry_sales_overlap', 'global', 0, '\"app_wins\"'::jsonb, now() - interval '1 second', $v, id, 'overlap test' FROM app.app_user WHERE username = 'aron.system'")
+        exec("""
+INSERT INTO app.web_entry_route_day (client_uuid, route_id, business_date, successful_calls, target_outlets, entered_by)
+  SELECT '00000000-0000-4000-8000-00000000f021'::uuid, r.id, DATE '2026-10-04', 3, 6, u.id FROM app.route r, app.app_user u WHERE r.code = 'R1' AND u.username = 'sr001';
+INSERT INTO app.web_entry_line (entry_client_uuid, route_id, business_date, sku_id, issue_qty_base, return_qty_base, memo_count)
+  SELECT '00000000-0000-4000-8000-00000000f021'::uuid, r.id, DATE '2026-10-04', s.id, 50, 10, 3 FROM app.route r, app.sku s WHERE r.code = 'R1' AND s.code = 'SKU1';
+INSERT INTO app.web_entry_category_memo (entry_client_uuid, route_id, business_date, category_code, memo_count)
+  SELECT '00000000-0000-4000-8000-00000000f021'::uuid, r.id, DATE '2026-10-04', (SELECT category_code FROM app.sku WHERE code = 'SKU1'), 3 FROM app.route r WHERE r.code = 'R1';
+SELECT app.mark_dirty('route_day_agg', (SELECT id FROM app.route WHERE code = 'R1'), DATE '2026-10-04', 'web_entry');
+""")
+        AggregationWorker(fresh.db).also { it.runUntilIdle() }
+        fun viewCol(col: String) = one("SELECT v.$col FROM dw.v_route_day_sales v JOIN app.route r ON r.id = v.route_id WHERE r.code = 'R1' AND v.business_date = '2026-10-04'")
+        assertEquals(2, viewCol("app_memo_count"))
+        assertEquals(0, viewCol("web_sku_count"), "every web row is shadowed")
+        assertEquals(0, viewCol("web_memo_count"), "a shadowed entry contributes no memo")
+        assertEquals(2, viewCol("memo_count"))
+        assertEquals(2, one("SELECT a.active_memo_count FROM dw.agg_daily_route a JOIN app.route r ON r.id = a.route_id WHERE r.code = 'R1' AND a.business_date = '2026-10-04'"))
+        val std = run(10, Role.ANALYST, "std-memo-by-route", """{"period":{"from":"2026-10-04","to":"2026-10-04"},"output":{"format":"json","page_size":500},"product_type":"category"}""").result().rows()
+        assertEquals(2, std.byRoute("R1").num("p${cat}_memo").toLong(), "the category level agrees with the route")
+    }
 }
