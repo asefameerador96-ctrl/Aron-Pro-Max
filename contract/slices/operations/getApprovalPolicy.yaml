@@ -21,8 +21,7 @@ operation:
         ETag:
           schema:
             type: string
-          description: The latest version
-          quoted.: null
+          description: The latest version, quoted.
       content:
         application/json:
           schema:

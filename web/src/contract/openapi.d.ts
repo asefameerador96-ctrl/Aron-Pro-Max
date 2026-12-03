@@ -20438,7 +20438,7 @@ export interface operations {
             /** @description The policy. */
             200: {
                 headers: {
-                    /** @description The latest version */
+                    /** @description The latest version, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -20474,7 +20474,7 @@ export interface operations {
             /** @description Saved (or the stored version of an earlier identical call, `replayed: true`). */
             200: {
                 headers: {
-                    /** @description The new latest version */
+                    /** @description The new latest version, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -20567,7 +20567,7 @@ export interface operations {
             /** @description The request. */
             200: {
                 headers: {
-                    /** @description The row version */
+                    /** @description The row version, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -20603,7 +20603,7 @@ export interface operations {
             /** @description The request after the decision. */
             200: {
                 headers: {
-                    /** @description The new row version */
+                    /** @description The new row version, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
                 };
@@ -20641,7 +20641,7 @@ export interface operations {
             /** @description The request, withdrawn. */
             200: {
                 headers: {
-                    /** @description The new row version */
+                    /** @description The new row version, quoted. */
                     ETag?: string;
                     [name: string]: unknown;
                 };

@@ -5914,7 +5914,7 @@ paths:
         '200':
           description: The policy.
           headers:
-            ETag: { schema: { type: string }, description: The latest version, quoted. }
+            ETag: { schema: { type: string }, description: 'The latest version, quoted.' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalPolicyDetail' }
@@ -5939,7 +5939,7 @@ paths:
         '200':
           description: 'Saved (or the stored version of an earlier identical call, `replayed: true`).'
           headers:
-            ETag: { schema: { type: string }, description: The new latest version, quoted. }
+            ETag: { schema: { type: string }, description: 'The new latest version, quoted.' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalPolicyDetail' }
@@ -6002,7 +6002,7 @@ paths:
         '200':
           description: The request.
           headers:
-            ETag: { schema: { type: string }, description: The row version, quoted. }
+            ETag: { schema: { type: string }, description: 'The row version, quoted.' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalRequest' }
@@ -6028,7 +6028,7 @@ paths:
         '200':
           description: The request after the decision.
           headers:
-            ETag: { schema: { type: string }, description: The new row version, quoted. }
+            ETag: { schema: { type: string }, description: 'The new row version, quoted.' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalRequest' }
@@ -6056,7 +6056,7 @@ paths:
         '200':
           description: The request, withdrawn.
           headers:
-            ETag: { schema: { type: string }, description: The new row version, quoted. }
+            ETag: { schema: { type: string }, description: 'The new row version, quoted.' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalRequest' }

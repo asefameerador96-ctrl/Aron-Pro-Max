@@ -34,8 +34,7 @@ operation:
         ETag:
           schema:
             type: string
-          description: The new row version
-          quoted.: null
+          description: The new row version, quoted.
       content:
         application/json:
           schema:

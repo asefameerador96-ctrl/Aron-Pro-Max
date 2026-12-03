@@ -22,8 +22,7 @@ operation:
         ETag:
           schema:
             type: string
-          description: The row version
-          quoted.: null
+          description: The row version, quoted.
       content:
         application/json:
           schema:
