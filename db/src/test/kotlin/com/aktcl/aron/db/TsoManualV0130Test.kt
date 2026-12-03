@@ -625,7 +625,7 @@ class TsoManualV0130Test {
         val mine = "key IN (SELECT key FROM app.cfg_key WHERE key LIKE 'cfg.kpi.%' OR key LIKE 'cfg.support.ticket_%' OR key LIKE 'cfg.notify.ticket_%' " +
             "OR key = 'cfg.notify.inbox_retention_days' OR key = 'cfg.day.auto_final_submit_enabled' OR key IN ('cfg.tso.team_location_max_age_min', 'cfg.tso.plan_max_days_ahead') " +
             "OR key LIKE 'cfg.leave.%' OR key = 'cfg.feedback.max_images')"
-        assertEquals("15", c.scalar("SELECT count(*) FROM app.cfg_key WHERE $mine"))
+        assertEquals("16", c.scalar("SELECT count(*) FROM app.cfg_key WHERE $mine"))
         assertEquals("0", c.scalar("SELECT count(*) FROM app.cfg_key WHERE $mine AND value_type = 'enum' AND NOT ((bounds -> 'enum') @> jsonb_build_array(default_value))"))
         assertEquals("0", c.scalar("SELECT count(*) FROM app.cfg_key WHERE $mine AND value_type = 'int' AND ((default_value #>> '{}')::numeric < (bounds ->> 'min')::numeric OR (default_value #>> '{}')::numeric > (bounds ->> 'max')::numeric)"))
         assertEquals("0", c.scalar("SELECT count(*) FROM app.cfg_key WHERE $mine AND value_type = 'list' AND jsonb_array_length(default_value) > (bounds ->> 'max_items')::int"))
