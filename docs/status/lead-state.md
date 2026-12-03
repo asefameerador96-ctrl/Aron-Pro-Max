@@ -693,3 +693,12 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Aron's final environment is still a separate step (`tools/final-move.ps1` in the final subscription; it refuses a subscription that holds rg-aron-dev).
 - Budget: the old subscription's cost now lands on the new account's bill; alert to be set per subscription.
 - Train 155 on INT at 2d21044ce5 (CI 46979478374 green); deploy 46982061349 was still running at the time of writing.
+
+## 2026-12-03 23:40 — train 155 live, container replaced, train 156 on INT, stage 2 started
+
+- Train 155 live on the test account: deploy 46982061349 success, health build 2d21044ce5, APK `aron-release-signed-dev-2734`.
+- The cloud container was replaced by the hosting service mid-round: local worktrees, scratch scripts and running workflows were lost, pushed branches were intact. Lanes were continued from their pushed branches (no reset, no force-push).
+- Train 156 = INT 2d21044ce5 + lane/approval-core 154b7fc3 + sr-app-day-flow 03efc405 + amo-app 6ddb760e + server-kpi-dashboard 87d51ad7 + web-portal-pages 55705960 + money-offers-programmes 7cd17261. Train branch lane/lead-train156 056f791a, CI 47149989560 green, Opus T1 per lane and Opus check of the merge: 0 blocking. INT = a0dea69692 (with the train.md row). Contract 1.51.0, migrations up to V0290, 72 report handlers, 80 report keys.
+- Open owner question (non-blocking, default in force: warn only): D-MONEY-12, block or only warn an outlet below 100 percent when choosing an Astha gift; may the quarter just ended stay choosable.
+- Stage 2 of D-OWNER-CONFIG-PORTALS-01 running on base a0dea69692: lane/target-portal (1.52.0, V0297-V0304), lane/promo-portal (1.53.0, V0305-V0312), lane/kpi-registry (1.54.0, V0313-V0320), lane/programme-rules (1.55.0, V0321-V0328). Next free after these: contract 1.56.0, migration V0329.
+- Helper scripts are gone; the train process is in this file and in docs/status/train.md rows.
