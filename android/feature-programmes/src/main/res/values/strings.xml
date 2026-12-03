@@ -97,7 +97,7 @@
     <string name="pg_gift_unconfirmed">Sent, not confirmed yet: %1$s. If it stays so, open Sales submit, find it under refused items and tap Send again.</string>
     <string name="pg_gift_tier_unknown">The server has not sent this outlet\'s category yet, so its gifts cannot be shown.</string>
     <string name="pg_gift_chosen">Chosen gift: %1$s</string>
-    <string name="pg_gift_not_eligible">Not eligible yet: this outlet has not reached 100% of its quarter volume and memo target. This is a warning only: you can still choose a gift, and the quarter's final figures decide.</string>
+    <string name="pg_gift_not_eligible">Not eligible yet: this outlet has not reached 100% of its quarter volume and memo target. This is a warning only: you can still choose a gift, and the quarter\'s final figures decide.</string>
     <string name="pg_gift_none_for_tier">No gift is offered to this outlet\'s category.</string>
     <string name="pg_gift_saved">Gift choice saved on this phone. It goes out with the next sync.</string>
     <string name="pg_gift_failed">The gift choice could not be saved. Try again.</string>
