@@ -28,8 +28,10 @@ object AsthaEligibility {
         val perBrand = rows.filter { it.brandId != null }.groupBy { it.brandId }
             .mapValues { (_, r) -> r.fold(0L to 0L) { a, x -> checkedAdd(a.first, x.stdTargetMilli) to checkedAdd(a.second, x.stdAchievedMilli) } }
             .filterValues { it.first > 0L }
-        val memoTarget = rows.fold(0L) { a, r -> checkedAdd(a, r.memoTarget) }
-        val memoAchieved = rows.fold(0L) { a, r -> checkedAdd(a, r.memoAchieved) }
+        // Memo figures live on the All Brand (brand-null) row only: memo_achieved is joined to that row alone, and the Astha report and the phone's All Brand row read it alone.
+        val memoRows = rows.filter { it.brandId == null }
+        val memoTarget = memoRows.fold(0L) { a, r -> checkedAdd(a, r.memoTarget) }
+        val memoAchieved = memoRows.fold(0L) { a, r -> checkedAdd(a, r.memoAchieved) }
         if (perBrand.isEmpty() && memoTarget <= 0L) return Verdict.UNKNOWN
         val volumeOk = when {
             perBrand.isEmpty() -> true // no volume target: nothing to reach
