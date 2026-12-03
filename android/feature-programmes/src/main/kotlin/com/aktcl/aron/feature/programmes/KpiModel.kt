@@ -39,7 +39,10 @@ data class KpiCategoryVolume(val categoryCode: String, val target: FieldQty?, va
 /** The absence line of the KPI Dashboard: [days] absent working days against the [limit]; [over] when the SR is not considered for the month's KPI bonus. */
 data class Absence(val days: Int, val limit: Int, val over: Boolean)
 
-/** A BLM category row (match, lighter): target, achieved and percentage in the field unit (dozens of matches, boxes of 25 lighters). */
+/** The quantity of a category whose field unit is not confirmed yet (bidi): [KpiModel.qtyText] prints a dash for it, and no unit word follows. */
+val UNIT_PENDING = FieldQty(-1L, "bidi")
+
+/** A BLM category row (match, lighter, bidi): target, achieved and percentage in the field unit (dozens of matches, boxes of 25 lighters); bidi shows a dash for its quantity until the owner confirms its unit. */
 data class KpiCategoryRow(val categoryCode: String, val pair: KpiPair)
 
 /**
@@ -110,8 +113,13 @@ object KpiModel {
         val cats = ks.flatMap { it.categories }.groupBy { it.categoryCode }.map { (code, rows) ->
             val t = rows.sumOf { it.volumeTarget }; val a = rows.sumOf { it.volumeAchieved }
             val packs = rows.flatMap { it.byPack }.groupBy { it.packFactor }.map { (f, l) -> PackFigure(f, l.sumOf { p -> p.target }, l.sumOf { p -> p.achieved }) }
-            KpiCategoryRow(code, if (code == "match") pairFromPacks(packs, "dozen", t, a, bp(a, t, rows.first().volumeBp)) else lighterPair(packs, t, a, bp(a, t, rows.first().volumeBp)))
-        }.sortedBy { if (it.categoryCode == "match") 0 else 1 }
+            KpiCategoryRow(code, when (code) {
+                "match" -> pairFromPacks(packs, "dozen", t, a, bp(a, t, rows.first().volumeBp))
+                // bidi counts in the BLM line since the server follows the vendor rule (D-VENDOR-KPI-FOLLOW-10); its field unit (packets per SKU) is not confirmed (rule 5), so the quantity is a dash and only the server's percentage shows
+                "bidi" -> KpiPair(UNIT_PENDING, UNIT_PENDING, bp(a, t, rows.first().volumeBp))
+                else -> lighterPair(packs, t, a, bp(a, t, rows.first().volumeBp))
+            })
+        }.sortedBy { when (it.categoryCode) { "match" -> 0; "lighter" -> 1; else -> 2 } }
         val allocated = if (ks.all { it.allocatedMtk != null }) ks.sumOf { it.allocatedMtk!! } else null
         val achievedMtk = if (ks.all { it.achievedMtk != null }) ks.sumOf { it.achievedMtk!! } else null
         val achievementBp = if (single) k.achievementBp else if (!incomplete && achievedMtk != null && allocated != null) Percent.bp(achievedMtk, allocated) else null

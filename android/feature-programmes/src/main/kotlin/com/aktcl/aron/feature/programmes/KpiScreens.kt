@@ -135,7 +135,10 @@ fun KpiDashboardScreen(
     when (code) { "cigarette" -> R.string.pg_kpi_part_cigarette; "bidi" -> R.string.pg_kpi_part_bidi; "match" -> R.string.pg_kpi_cat_match; "lighter" -> R.string.pg_kpi_cat_lighter; else -> R.string.pg_kpi_part_other },
 )
 
-@Composable private fun categoryName(code: String) = stringResource(if (code == "match") R.string.pg_kpi_cat_match else R.string.pg_kpi_cat_lighter)
+@Composable private fun categoryName(code: String) = stringResource(when (code) { "match" -> R.string.pg_kpi_cat_match; "bidi" -> R.string.pg_kpi_part_bidi; else -> R.string.pg_kpi_cat_lighter })
+
+/** The unit word after a quantity; none for a quantity whose unit is pending (a dash needs no unit). */
+@Composable private fun unitSuffix(q: FieldQty): String = if (q == UNIT_PENDING) "" else " " + unitWord(q.unitKey)
 
 @Composable private fun Note(text: String, tag: String) {
     val look = LocalAronLook.current
@@ -260,10 +263,10 @@ private fun Section(
 /** The server sends no BLM total (matches in dozens and lighters in boxes are not added together): one line per category with its own target and achievement. */
 @Composable private fun CategoryTotals(c: KpiCategoryRow, locale: UiLocale) {
     val look = LocalAronLook.current
-    val unit = unitWord(c.pair.target.unitKey)
+    val unit = unitSuffix(c.pair.target)
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(categoryName(c.categoryCode), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.ink))
-        Text("${KpiModel.qtyText(c.pair.achieved, locale)} / ${KpiModel.qtyText(c.pair.target, locale)} $unit", style = TextStyle(fontSize = 15.sp, color = look.ink))
+        Text("${KpiModel.qtyText(c.pair.achieved, locale)} / ${KpiModel.qtyText(c.pair.target, locale)}$unit", style = TextStyle(fontSize = 15.sp, color = look.ink))
     }
 }
 
@@ -334,7 +337,7 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
         if (kind == KpiKind.VOLUME && data.volumeLeftOut) Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { Note(stringResource(R.string.pg_kpi_volume_left_out), KpiTags.LEFT_OUT) }
         Column(Modifier.fillMaxWidth().background(look.card)) {
             if (kind == KpiKind.BLM) data.categories.forEach { c ->
-                BrandRow(KpiTags.category(c.categoryCode), categoryName(c.categoryCode), stringResource(R.string.pg_tgt_target) + " " + KpiModel.qtyText(c.pair.target, locale) + " " + unitWord(c.pair.target.unitKey),
+                BrandRow(KpiTags.category(c.categoryCode), categoryName(c.categoryCode), stringResource(R.string.pg_tgt_target) + " " + KpiModel.qtyText(c.pair.target, locale) + unitSuffix(c.pair.target),
                     listOf(stringResource(R.string.pg_kpi_volume) to KpiModel.bpText(c.pair.bp, locale)))
             } else (if (kind == KpiKind.VOLUME) data.volumeBrands else data.brands).forEach { b ->
                 val cols = listOf(stringResource(R.string.pg_kpi_volume) to KpiModel.bpText(b.volumeBp, locale), stringResource(R.string.pg_kpi_memo) to KpiModel.bpText(b.memoBp, locale))
