@@ -217,7 +217,6 @@ class ApprovalEngine(
 
     private fun someoneEligible(h: Handle, policy: ApprovalPolicy, level: Int, makerId: Long, zones: Set<Long>, on: LocalDate): Boolean {
         for ((id, role, sv) in candidates(h, policy, level, makerId, 500)) {
-            if (!policy.scopeRule) return true
             if (policy.reachOk(zones, reach.reach(id, role, sv, on))) return true
         }
         return false
@@ -435,7 +434,7 @@ class ApprovalEngine(
     fun list(h: Handle, p: AronPrincipal, view: String, status: String?, subjectType: String?, limit: Int, cursor: Long?): ApprovalPage {
         val myReach = reachOf(p)
         val where = mutableListOf<String>()
-        val reachSql = "(NOT COALESCE((r.policy->>'scope_rule')::boolean, false) OR CAST(:national AS boolean) OR (cardinality(r.scope_zone_ids) > 0 AND r.scope_zone_ids <@ CAST(:zones AS bigint[])))"
+        val reachSql = "(CAST(:national AS boolean) OR (cardinality(r.scope_zone_ids) = 0 AND NOT COALESCE((r.policy->>'scope_rule')::boolean, false)) OR (cardinality(r.scope_zone_ids) > 0 AND r.scope_zone_ids <@ CAST(:zones AS bigint[])))"
         val listedAny = "(EXISTS (SELECT 1 FROM jsonb_array_elements(r.policy->'levels') l WHERE l->'roles' @> to_jsonb(CAST(:role AS text))) OR (r.policy->>'fallback_user_id') = CAST(:uid AS text))"
         when (view) {
             "mine" -> where += "r.maker_user_id = :uid"

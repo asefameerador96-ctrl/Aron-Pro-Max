@@ -97,7 +97,9 @@ class ApprovalRulesTest {
         assertFalse(policy.reachOk(emptyList(), reach(false, 1)), "a subject with no geography is for national reach only")
         assertTrue(policy.reachOk(listOf(9), reach(true))); assertTrue(policy.reachOk(emptyList(), reach(true)))
         val noRule = ApprovalPolicy("t", 1, "maker_checker", policy.levels, emptyList(), false, true, null, null, today)
-        assertTrue(noRule.reachOk(listOf(9), reach(false)), "without the scope rule reach is not a condition")
+        assertFalse(noRule.reachOk(listOf(9), reach(false, 1)), "reach is enforced for a non-national caller even without scope_rule")
+        assertTrue(noRule.reachOk(listOf(1), reach(false, 1))); assertTrue(noRule.reachOk(listOf(9), reach(true)))
+        assertTrue(noRule.reachOk(emptyList(), reach(false)), "a subject with no geography is open to its listed roles without the rule")
     }
 
     @Test fun thePolicyJsonRoundTrips() {

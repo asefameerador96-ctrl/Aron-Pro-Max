@@ -129,9 +129,13 @@ class ApprovalPolicy(
     fun lists(role: Role, userId: Long): Boolean =
         (fallbackUserId != null && fallbackUserId == userId) || levels.any { role.wire in it.roles }
 
-    /** The scope rule: with it, the approver's reach must cover every zone of the subject (national reach covers all). */
+    /**
+     * Server-side reach: a caller whose reach is not national must cover every zone of the subject, whatever the policy's scope_rule says
+     * (a TSO, DMO or WM never sees or decides outside their assignment). A subject with no geography is open to its listed roles only when
+     * scope_rule is off; with scope_rule on it is for national reach only.
+     */
     fun reachOk(zones: Collection<Long>, reach: Reach): Boolean =
-        !scopeRule || reach.national || (zones.isNotEmpty() && reach.zoneIds.containsAll(zones))
+        reach.national || (if (zones.isEmpty()) !scopeRule else reach.zoneIds.containsAll(zones))
 
     fun toJson(): JsonObject = buildJsonObject {
         put("subject_type", subjectType); put("version", version); put("mode", mode)

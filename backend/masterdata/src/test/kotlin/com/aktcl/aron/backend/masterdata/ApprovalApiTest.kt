@@ -324,6 +324,21 @@ class ApprovalApiTest {
         setDirect()
     }
 
+    @Test
+    fun reachIsEnforcedEvenWhenThePolicyLeavesScopeRuleOff() = env.app(approvals = true, extraSubjects = listOf(thing)) {
+        setPolicy(twoLevels)
+        val id = submit("admin1001", "scope-default-1", ""","zones":["Z-MIR"]""").objA3().strA3("request_id")
+        suspend fun ids(who: String, view: String) = sendA3(HttpMethod.Get, "/v1/admin/approvals?view=$view", env.tok(who)).objA3().itemsA3().map { it.strA3("request_id") }
+        assertTrue(id in ids("tso1001", "inbox"))
+        for (who in listOf("tso3001", "dmo3001")) {
+            assertFalse(id in ids(who, "inbox"), who); assertFalse(id in ids(who, "all"), who)
+            assertEquals(HttpStatusCode.NotFound, sendA3(HttpMethod.Get, "/v1/admin/approvals/$id", env.tok(who)).status, who)
+            assertEquals(HttpStatusCode.NotFound, decide(who, id).status, who)
+        }
+        assertEquals(0, env.count("SELECT count(*) FROM app.approval_decision WHERE request_id = $id"))
+        setDirect()
+    }
+
     private fun monthAhead() = YearMonth.now().plusMonths(3)
 
     @Test
