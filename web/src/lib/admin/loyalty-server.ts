@@ -49,6 +49,8 @@ const PROGRAMME_COMMON = {
   active_to: DAY,
   tiers: TIERS,
   change_reason: REASON,
+  // Programme rules (D-PROGRAMME-RULES-03): flat scalars as the contract has them (at most 160 members, a key up to 80 characters, a text up to 2000), sent only when the ladder editor changed them.
+  rules: z.record(z.string().min(1).max(80), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).refine((r) => Object.keys(r).length <= 160, { message: "length" }).optional(),
 };
 // createProgramme and updateProgramme are closed in the contract: a create names kind and code; a patch never does.
 const ProgrammeBody = z.object({ ...PROGRAMME_COMMON, kind: z.enum(PROGRAMME_KINDS), code: z.string().regex(PROGRAMME_CODE) }).strict();

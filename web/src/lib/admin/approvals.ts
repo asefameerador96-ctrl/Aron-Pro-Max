@@ -63,6 +63,8 @@ export const ROLE_KEYS: Record<ApprovalRole, MessageKey> = {
 /** Subject types the portal knows by name; a type another lane registers shows its key until its label is added here. */
 export const SUBJECT_KEYS: Record<string, MessageKey> = {
   route_target_commit: "appr.subject.route_target_commit",
+  programme_activation: "appr.subject.programme_activation",
+  gift_change: "appr.subject.gift_change",
 };
 
 export function roleKey(role: string): MessageKey {
@@ -126,6 +128,18 @@ const SUMMARY_LABELS: Record<string, MessageKey> = {
   total_qty_base: "appr.sum.total_qty_base",
   replaced_rows: "appr.sum.replaced_rows",
   replaced_total_qty_base: "appr.sum.replaced_total_qty_base",
+  code: "appr.sum.code",
+  name_en: "appr.sum.name_en",
+  kind: "appr.sum.kind",
+  gifts: "appr.sum.gifts",
+  op: "appr.sum.op",
+  points_cost: "appr.sum.points_cost",
+  points_cost_before: "appr.sum.points_cost_before",
+  status: "appr.sum.status",
+  active_from: "appr.sum.active_from",
+  active_to: "appr.sum.active_to",
+  programme_id: "appr.sum.programme_id",
+  gift_id: "appr.sum.gift_id",
 };
 
 /** The flat members of a summary as label rows, in the order the subject sent them; nested values are shown as compact JSON. */

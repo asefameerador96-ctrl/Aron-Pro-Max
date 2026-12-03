@@ -10,7 +10,8 @@ import { Banner } from "@/components/kit/banner";
 import { Button } from "@/components/kit/button";
 import type { Problem } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
-import { PROGRAMME_KINDS, emptyTier, failureKey, fieldErrorsOf, unplacedText, nextAttempt, programmeUnchanged, validateForm, type FieldError, type LoyaltyForm, type Programme, type ProgrammePatch } from "@/lib/admin/loyalty";
+import { PROGRAMME_KINDS, emptyTier, failureKey, starFor, fieldErrorsOf, unplacedText, nextAttempt, programmeUnchanged, validateForm, type FieldError, type LoyaltyForm, type Programme, type ProgrammePatch } from "@/lib/admin/loyalty";
+import { STAR_CATEGORIES, STAR_MAX_BANDS, STAR_MAX_SLABS, emptyBand, emptySlab, type BandRow, type SlabRow, type StarForm } from "@/lib/admin/loyalty-ladder";
 import { Field, inputClass } from "./kit/field";
 import { ReasonField } from "./kit/reason-field";
 
@@ -25,6 +26,10 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
   const set = <K extends keyof LoyaltyForm>(k: K, v: LoyaltyForm[K]) => setF((s) => ({ ...s, [k]: v }));
   const setTier = (i: number, patch: Partial<LoyaltyForm["tiers"][number]>) => setF((s) => ({ ...s, tiers: s.tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
   const err = (name: string): string | null => errors[name] ?? null;
+  const star: StarForm | null = f.star;
+  const setStar = (patch: Partial<StarForm>) => setF((s) => (s.star ? { ...s, star: { ...s.star, ...patch } } : s));
+  const setSlab = (i: number, patch: Partial<SlabRow>) => star && setStar({ slabs: star.slabs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const setBand = (i: number, patch: Partial<BandRow>) => star && setStar({ bands: star.bands.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,7 +78,7 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
       <section className="glass-card space-y-4 p-(--card-pad)">
         <div className="grid gap-4 md:grid-cols-2">
           <Field label={t("loy.form.kind")} htmlFor="lf-kind">
-            <select id="lf-kind" value={f.kind} onChange={(ev) => set("kind", ev.target.value as LoyaltyForm["kind"])} disabled={mode === "edit"} className={inputClass}>
+            <select id="lf-kind" value={f.kind} onChange={(ev) => { const kind = ev.target.value as LoyaltyForm["kind"]; setF((s) => ({ ...s, kind, star: starFor(kind, s.star) })); }} disabled={mode === "edit"} className={inputClass}>
               {PROGRAMME_KINDS.map((k) => <option key={k} value={k}>{t(`loy.kind.${k}` as MessageKey)}</option>)}
             </select>
           </Field>
@@ -133,6 +138,83 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
         )}
         <Button type="button" variant="secondary" onClick={() => set("tiers", [...f.tiers, emptyTier()])} testId="lf-add-tier">{t("loy.form.add_tier")}</Button>
       </section>
+
+      {star ? (
+        <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="lf-star-h" data-testid="lf-star">
+          <div>
+            <h2 id="lf-star-h" className="text-heading text-primary">{t("loy.star.heading")}</h2>
+            <p className="text-caption text-secondary">{t("loy.star.hint")}</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label={t("loy.star.divisor")} htmlFor="lf-star-divisor" error={err("star.unitDivisor")}>
+              <input id="lf-star-divisor" inputMode="numeric" value={star.unitDivisor} onChange={(ev) => setStar({ unitDivisor: ev.target.value })} className={inputClass} />
+            </Field>
+            <Field label={t("loy.star.category")} htmlFor="lf-star-category" error={err("star.category")}>
+              <select id="lf-star-category" value={star.category} onChange={(ev) => setStar({ category: ev.target.value })} className={inputClass}>
+                <option value="">{t("loy.star.category_any")}</option>
+                {STAR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label={t("loy.star.sku_ids")} htmlFor="lf-star-skus" error={err("star.skuIds")}>
+              <input id="lf-star-skus" value={star.skuIds} onChange={(ev) => setStar({ skuIds: ev.target.value })} className={inputClass} autoComplete="off" />
+            </Field>
+          </div>
+
+          <h3 className="text-body-strong text-primary">{t("loy.star.slabs")}</h3>
+          {err("star.slabs") ? <p role="alert" className="text-xs font-medium text-red-700">{err("star.slabs")}</p> : null}
+          {star.slabs.length === 0 ? <p className="text-body text-secondary" data-testid="lf-star-slabs-none">{t("loy.star.none")}</p> : (
+            <ol className="space-y-3" data-testid="lf-star-slabs">
+              {star.slabs.map((sl, i) => (
+                <li key={i} className="space-y-3 rounded-card border border-divider p-3" data-testid={`lf-slab-${i}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-body-strong text-primary">{t("loy.star.slab_n", { n: i + 1 })}</p>
+                    <Button type="button" variant="text" onClick={() => setStar({ slabs: star.slabs.filter((_, j) => j !== i) })} aria-label={t("loy.star.remove", { n: i + 1 })}>×</Button>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <Field label={t("loy.star.slab_label")} htmlFor={`lf-slab-${i}-label`} error={err(`star.slab.${i}.label`)}>
+                      <input id={`lf-slab-${i}-label`} value={sl.label} onChange={(ev) => setSlab(i, { label: ev.target.value })} maxLength={41} className={inputClass} />
+                    </Field>
+                    <Field label={t("loy.star.min_pct")} htmlFor={`lf-slab-${i}-pct`} error={err(`star.slab.${i}.minPct`)}>
+                      <input id={`lf-slab-${i}-pct`} inputMode="decimal" value={sl.minPct} onChange={(ev) => setSlab(i, { minPct: ev.target.value })} className={inputClass} />
+                    </Field>
+                    <Field label={t("loy.star.amount")} htmlFor={`lf-slab-${i}-amt`} error={err(`star.slab.${i}.amountTk`)}>
+                      <input id={`lf-slab-${i}-amt`} inputMode="decimal" value={sl.amountTk} onChange={(ev) => setSlab(i, { amountTk: ev.target.value })} className={inputClass} />
+                    </Field>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Button type="button" variant="secondary" aria-disabled={star.slabs.length >= STAR_MAX_SLABS || undefined} onClick={() => { if (star.slabs.length < STAR_MAX_SLABS) setStar({ slabs: [...star.slabs, emptySlab()] }); }} testId="lf-add-slab">{t("loy.star.add_slab")}</Button>
+
+          <h3 className="text-body-strong text-primary">{t("loy.star.bands")}</h3>
+          {err("star.bands") ? <p role="alert" className="text-xs font-medium text-red-700">{err("star.bands")}</p> : null}
+          {star.bands.length === 0 ? <p className="text-body text-secondary" data-testid="lf-star-bands-none">{t("loy.star.none")}</p> : (
+            <ol className="space-y-3" data-testid="lf-star-bands">
+              {star.bands.map((b, i) => (
+                <li key={i} className="space-y-3 rounded-card border border-divider p-3" data-testid={`lf-band-${i}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-body-strong text-primary">{t("loy.star.band_n", { n: i + 1 })}</p>
+                    <Button type="button" variant="text" onClick={() => setStar({ bands: star.bands.filter((_, j) => j !== i) })} aria-label={t("loy.star.remove", { n: i + 1 })}>×</Button>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <Field label={t("loy.star.min_pct")} htmlFor={`lf-band-${i}-pct`} error={err(`star.band.${i}.minPct`)}>
+                      <input id={`lf-band-${i}-pct`} inputMode="decimal" value={b.minPct} onChange={(ev) => setBand(i, { minPct: ev.target.value })} className={inputClass} />
+                    </Field>
+                    <Field label={t("loy.star.band_en")} htmlFor={`lf-band-${i}-en`} error={err(`star.band.${i}.en`)}>
+                      <input id={`lf-band-${i}-en`} value={b.en} onChange={(ev) => setBand(i, { en: ev.target.value })} maxLength={81} className={inputClass} />
+                    </Field>
+                    <Field label={t("loy.star.band_bn")} htmlFor={`lf-band-${i}-bn`} error={err(`star.band.${i}.bn`)}>
+                      <input id={`lf-band-${i}-bn`} value={b.bn} onChange={(ev) => setBand(i, { bn: ev.target.value })} maxLength={81} className={inputClass} lang="bn" />
+                    </Field>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+          <Button type="button" variant="secondary" aria-disabled={star.bands.length >= STAR_MAX_BANDS || undefined} onClick={() => { if (star.bands.length < STAR_MAX_BANDS) setStar({ bands: [...star.bands, emptyBand()] }); }} testId="lf-add-band">{t("loy.star.add_band")}</Button>
+        </section>
+      ) : null}
 
       <section className="glass-card space-y-4 p-(--card-pad)">
         <ReasonField id="lf-reason" value={f.reason} onChange={(v) => set("reason", v)} error={err("reason")} />

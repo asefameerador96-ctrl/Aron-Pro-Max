@@ -154,6 +154,15 @@ describe("update (a new version while draft; If-Match)", () => {
     const live = (await list(c)).find((p) => p.programme_id === d.programme_id)!;
     expect((await patch(c, d.programme_id, { ...progPatch({ request_uuid: U(9) }), version: live.version })).status).toBe(409);
   });
+  it("rules are flat scalars at the BFF: a nested value, a 161st key or a long text never reaches the API", async () => {
+    const c = await superadmin();
+    const many = Object.fromEntries(Array.from({ length: 161 }, (_, i) => [`k${i}`, i]));
+    for (const rules of [{ slab1_label: { nested: 1 } }, many, { sku_ids: "x".repeat(2001) }, { "": 1 }]) {
+      const res = await create(c, prog({ request_uuid: U(40), code: "RULES-BAD", rules }) as ReturnType<typeof prog>);
+      expect(res.status, JSON.stringify(rules).slice(0, 40)).toBe(400);
+    }
+    expect((await list(c)).map((p) => p.code)).not.toContain("RULES-BAD");
+  });
   it("a patch is closed: kind, code or channels never reach the API", async () => {
     const c = await superadmin();
     const d = await draft(c);

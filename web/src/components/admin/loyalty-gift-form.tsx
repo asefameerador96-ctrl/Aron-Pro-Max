@@ -2,6 +2,7 @@
 // Create or edit one gift of the catalogue (createGift / updateGift with If-Match). Super Admin only (Q3 default). points_cost is an
 // integer 1..100000 or empty (Astha gifts are chosen, not redeemed); the tiers offered are those of the chosen programme.
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useI18n } from "@/components/i18n-provider";
 import { Banner } from "@/components/kit/banner";
@@ -22,6 +23,7 @@ export function LoyaltyGiftForm({ mode, giftId, version, initial, original, prog
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingId, setPendingId] = useState<number | null>(null);
   const attempt = useRef<{ key: string; uuid: string } | null>(null);
   const set = <K extends keyof GiftForm>(k: K, v: GiftForm[K]) => setF((s) => ({ ...s, [k]: v }));
   const tiers = programmes.find((p) => String(p.id) === f.programme_id)?.tiers ?? [];
@@ -45,7 +47,14 @@ export function LoyaltyGiftForm({ mode, giftId, version, initial, original, prog
     setBusy(true);
     try {
       const res = await fetch(mode === "create" ? "/api/bff/admin/loyalty/gifts" : `/api/bff/admin/loyalty/gifts/${giftId}`, { method: mode === "create" ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(payload) });
-      const data = (await res.json().catch(() => ({}))) as Partial<Problem>;
+      const data = (await res.json().catch(() => ({}))) as Partial<Problem> & { status?: string; approval_request_id?: number };
+      if (res.status === 202 && data.status === "pending_approval") {
+        // Waiting for an approver: nothing was changed yet, so stay on the form and link the request.
+        attempt.current = null;
+        setPendingId(data.approval_request_id ?? null);
+        setBanner({ tone: "success", text: t("loy.pending.banner") });
+        return;
+      }
       if (res.ok) {
         attempt.current = null;
         router.push("/admin/loyalty/gifts?saved=1");
@@ -68,6 +77,7 @@ export function LoyaltyGiftForm({ mode, giftId, version, initial, original, prog
     <form onSubmit={submit} noValidate className="glass-card space-y-4 p-(--card-pad)" data-testid="loyalty-gift-form" aria-busy={busy}>
       <h2 className="text-heading text-primary">{mode === "create" ? t("loy.gifts.form_new") : t("loy.gifts.form_edit", { code: initial?.code ?? "" })}</h2>
       {banner ? <Banner tone={banner.tone} role="alert" testId="loyalty-gift-banner">{banner.text}</Banner> : null}
+      {pendingId !== null ? <Link href={`/admin/approvals/${pendingId}`} className="text-body-strong text-accent hover:underline" data-testid="lg-pending-link">{t("loy.pending.link")}</Link> : null}
       <div className="grid gap-4 md:grid-cols-2">
         <Field label={t("loy.gifts.programme")} htmlFor="lg-programme" required error={errors.programme_id}>
           <select id="lg-programme" value={f.programme_id} onChange={(ev) => setF((s) => ({ ...s, programme_id: ev.target.value, tier_codes: [] }))} disabled={mode === "edit"} className={inputClass}>

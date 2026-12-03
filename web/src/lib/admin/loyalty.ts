@@ -5,6 +5,7 @@ import type { Role, Schemas } from "@/contract/types";
 import { accessOf, type ModuleAccess, type ModuleGrants } from "./modules";
 import { displayUnit, type DisplayUnit } from "./offers";
 import { latinDigits } from "./taka";
+import { carriedRules, emptyStar, rulesFromStar, sameStar, starFromRules, type RulesMap, type StarForm } from "./loyalty-ladder";
 
 // ---------- wire types (generated from contract 1.13.0: a drift fails tsc) ----------
 
@@ -121,8 +122,14 @@ export interface LoyaltyForm {
   active_to: string;
   tiers: TierForm[];
   reason: string;
+  /** The Lifting Star ladder editor (superstar programmes only; null for the other kinds, whose rules are left as they are). */
+  star: StarForm | null;
+  /** The rules the programme has now (an empty map for a new one): the keys the ladder editor does not own are sent back unchanged. */
+  rules: RulesMap;
 }
-export const emptyForm = (): LoyaltyForm => ({ kind: "astha", code: "", name_en: "", name_bn: "", period_label: "", active_from: "", active_to: "", tiers: [], reason: "" });
+export const emptyForm = (): LoyaltyForm => ({ kind: "astha", code: "", name_en: "", name_bn: "", period_label: "", active_from: "", active_to: "", tiers: [], reason: "", star: null, rules: {} });
+/** The form for a kind: a superstar programme gets the ladder editor (empty until filled), any other kind none. */
+export const starFor = (kind: ProgrammeKind, star: StarForm | null): StarForm | null => (kind === "superstar" ? star ?? emptyStar() : null);
 export const emptyTier = (): TierForm => ({ tier_code: "", label_en: "", label_bn: "", threshold: "" });
 
 export function formFromProgramme(p: Programme): LoyaltyForm {
@@ -130,6 +137,8 @@ export function formFromProgramme(p: Programme): LoyaltyForm {
     kind: p.kind, code: p.code, name_en: p.name_en, name_bn: p.name_bn ?? "", period_label: p.period_label ?? "", active_from: p.active_from, active_to: p.active_to,
     tiers: [...(p.tiers ?? [])].sort((x, y) => x.sort_order - y.sort_order).map((t) => ({ tier_code: t.tier_code, label_en: t.label_en, label_bn: t.label_bn ?? "", threshold: t.threshold == null ? "" : decimal3Text(parseDecimal3(t.threshold) ?? 0n) })),
     reason: "",
+    star: p.kind === "superstar" ? starFromRules(p.rules as RulesMap | undefined) : null,
+    rules: (p.rules ?? {}) as RulesMap,
   };
 }
 
@@ -181,10 +190,17 @@ export function validateForm(f: LoyaltyForm, mode: "create" | "edit", requestUui
     }
     tiers.push({ tier_code: tc, sort_order: i + 1, label_en: t.label_en.trim(), label_bn: t.label_bn.trim() ? t.label_bn.trim() : null, threshold: value === null ? null : decimal3Wire(value), threshold_basis: "std" });
   });
+  // The Lifting Star ladder: checked here, sent as `rules` only when it differs from what the programme has (an untouched editor sends no rules at all).
+  let rules: RulesMap | undefined;
+  if (f.kind === "superstar" && f.star) {
+    const built = rulesFromStar(f.star, carriedRules(f.rules));
+    for (const e of built.errors) err(e.field, e.code);
+    if (built.errors.length === 0 && !sameStar(f.star, starFromRules(f.rules))) rules = built.rules;
+  }
   if (errors.length > 0) return { errors, body: null };
   const common = {
     request_uuid: requestUuid, name_en: f.name_en.trim(), name_bn: f.name_bn.trim() ? f.name_bn.trim() : null, period_label: f.period_label.trim() ? f.period_label.trim() : null,
-    active_from: f.active_from, active_to: f.active_to, tiers, change_reason: f.reason.trim(),
+    active_from: f.active_from, active_to: f.active_to, tiers, change_reason: f.reason.trim(), ...(rules ? { rules } : {}),
   };
   return { errors, body: mode === "create" ? { ...common, kind: f.kind, code } : common };
 }
@@ -294,6 +310,7 @@ export function pointerToField(pointer: string, form: "programme" | "gift" | "en
   const t = /^tiers\.(\d+)\.(tier_code|label_en|label_bn|threshold|sort_order)$/.exec(p);
   if (t) return `tier.${t[1]}.${t[2] === "sort_order" ? "tier_code" : t[2]}`;
   if (p === "tiers") return "tiers";
+  if (p === "rules" || p.startsWith("rules.")) return "rules";
   return ["kind", "code", "name_en", "name_bn", "period_label", "active_from", "active_to"].includes(p) ? p : null;
 }
 
@@ -349,11 +366,15 @@ export function failureKey(status: number, code: string | undefined, errors: rea
 const sortedTiers = (tiers: readonly Tier[]): Tier[] => [...tiers].sort((a, b) => a.sort_order - b.sort_order);
 const decNorm = (v: string | null | undefined): string | null => (v == null ? null : (() => { const d = parseDecimal3(v); return d === null ? v : decimal3Wire(d); })());
 /** The edit body against the programme as it is now: true when no member the form sends would change (name, period, dates, tiers). */
-export function programmeUnchanged(p: Programme, body: Pick<ProgrammePatch, "name_en" | "name_bn" | "period_label" | "active_from" | "active_to" | "tiers">): boolean {
+const sameRules = (a: RulesMap | undefined, b: RulesMap | undefined): boolean => {
+  const key = (r: RulesMap | undefined) => JSON.stringify(Object.entries(r ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  return key(a) === key(b);
+};
+export function programmeUnchanged(p: Programme, body: Pick<ProgrammePatch, "name_en" | "name_bn" | "period_label" | "active_from" | "active_to" | "tiers"> & { rules?: RulesMap }): boolean {
   const key = (t: Tier) => JSON.stringify([t.tier_code, t.sort_order, t.label_en, t.label_bn ?? null, decNorm(t.threshold), t.threshold_basis ?? "std"]);
   const a = sortedTiers(p.tiers ?? []).map(key);
   const b = sortedTiers(body.tiers ?? []).map(key);
-  return p.name_en === body.name_en && (p.name_bn || null) === (body.name_bn || null) && (p.period_label || null) === (body.period_label || null) && p.active_from === body.active_from && p.active_to === body.active_to && a.length === b.length && a.every((x, i) => x === b[i]);
+  return p.name_en === body.name_en && (p.name_bn || null) === (body.name_bn || null) && (p.period_label || null) === (body.period_label || null) && p.active_from === body.active_from && p.active_to === body.active_to && a.length === b.length && a.every((x, i) => x === b[i]) && (body.rules === undefined || sameRules(p.rules as RulesMap | undefined, body.rules));
 }
 /** The gift edit body against the gift as it is now. */
 export function giftUnchanged(g: Gift, body: Pick<GiftPatch, "name_en" | "name_bn" | "points_cost" | "tier_codes" | "status">): boolean {
