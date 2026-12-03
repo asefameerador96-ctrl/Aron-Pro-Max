@@ -1382,7 +1382,7 @@ class IngestService(
         }
 
         // 8. Money (F-SYS-062, s7.4): a memo family whose equations fail is quarantined whole, before anything is stored.
-        (ctx.arith[r.clientUuid] ?: MemoChecks.recordMismatch(r.type, payload, r.clientUuid, cashMaxPoints()))?.let { why ->
+        (ctx.arith[r.clientUuid] ?: cashRule(h, r.type, payload).let { (cap, rate) -> MemoChecks.recordMismatch(r.type, payload, r.clientUuid, cap, rate) })?.let { why ->
             return quarantine(h, ctx, r, bd, RecordOutcomeCode.ARITHMETIC_MISMATCH, why)
         }
 
@@ -1989,9 +1989,27 @@ class IngestService(
     }
 
     /** A retryable rejection: kept in sync_rejected with parked_until; the registry says parked so a resend is processed again. */
-    /** `cfg.loyalty.cash_max_points` (199 as registered): the most cash-back points one redemption may carry (D-MONEY-03); the registered default when the setting cannot be read. */
+    /**
+     * The cash-back rule in force for a redemption (D-MONEY-03, D-MONEY-09): `cfg.loyalty.cash_max_points` (199 as registered) and `cfg.loyalty.cash_rate_mtk_per_point` (2000), both wing-scopable, resolved for
+     * the OUTLET'S wing at the redemption's `confirmed_at`, the way the bundle resolved them for the phone. Only a redemption with cash is read; any other record gets the registered cap and no rate to judge.
+     * When the settings cannot be read: the global value, else the registered default (the rate is then not judged).
+     */
+    private fun cashRule(h: Handle, type: String, p: JsonObject): Pair<Long, Long?> {
+        val fallbackCap = cashMaxPoints()
+        if (type != "redemption" || (p.long("cash_points") ?: 0L) <= 0L) return fallbackCap to null
+        return runCatching {
+            val at = p.str("confirmed_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
+            val wing = p.long("outlet_id")?.let { o -> PromoOffers.outletNodes(h, o).firstOrNull { it.type == "wing" }?.id }
+            val cfg = ScopedConfig.load(h, at, at, setOf("cfg.loyalty.cash_max_points", "cfg.loyalty.cash_rate_mtk_per_point"))
+            val chain = ScopedConfig.Chain.of(com.aktcl.aron.contract.ConfigScopeType.WING to wing)
+            cfg.int("cfg.loyalty.cash_max_points", chain, fallbackCap.toInt()).toLong() to cfg.int("cfg.loyalty.cash_rate_mtk_per_point", chain, -1).toLong().takeIf { it >= 0L }
+        }.getOrElse { fallbackCap to null }
+    }
+
+    /** `cfg.loyalty.cash_max_points` (199 as registered), global; the registered default when the setting cannot be read. */
     private fun cashMaxPoints(): Long = runCatching { config.int("cfg.loyalty.cash_max_points").toLong() }.getOrDefault(LoyaltyMath.DEFAULT_CASH_MAX_POINTS)
 
+    /** A retryable rejection: kept in sync_rejected with parked_until; the registry says parked so a resend is processed again. */
     private fun park(h: Handle, ctx: Ctx, r: Rec, code: RecordOutcomeCode, detail: String?): Outcome {
         if (!UUID_V4.matches(r.clientUuid)) return Outcome.of(code)
         rejectedRow(h, ctx, r, code, detail, retryable = true)

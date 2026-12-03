@@ -12,7 +12,7 @@ class RedemptionCashChecksTest {
     private fun redemption(points: Long, cash: Long, mtk: Long, rate: Long = 2_000L): JsonObject = Json.parseToJsonElement(
         """{"outlet_id":10,"programme_id":3,"balance_before_points":500,"points_total":$points,"cash_points":$cash,"cash_mtk":$mtk,"cash_rate_mtk_per_point":$rate,"line_count":0,"confirmed_at":"2026-12-10T05:00:00.000Z"}""",
     ) as JsonObject
-    private fun check(p: JsonObject, cap: Long = 199L) = MemoChecks.recordMismatch("redemption", p, "r1", cap)
+    private fun check(p: JsonObject, cap: Long = 199L, rate: Long? = null) = MemoChecks.recordMismatch("redemption", p, "r1", cap, rate)
 
     @Test fun aRedemptionWithNoCashIsUntouched() {
         assertNull(check(redemption(200, 0, 0, rate = 0))) // what every build before cash-back sends
@@ -30,6 +30,15 @@ class RedemptionCashChecksTest {
         val why = check(redemption(200, 200, 400_000))
         assertNotNull(why); assertTrue(why!!.contains("above the cap 199"), why)
         assertNull(check(redemption(200, 200, 400_000), cap = 300)) // the cap is the config's, read at ingest
+    }
+
+    @Test fun aSelfConsistentCashAtAnotherRateThanTheConfiguredOneIsHeld() {
+        // D-MONEY-09: 199 points at a stated rate of 5000 is 995,000 and adds up, but the configured rate is 2000 (398,000): held
+        val why = check(redemption(199, 199, 995_000, rate = 5_000), rate = 2_000)
+        assertNotNull(why); assertTrue(why!!.contains("not the configured rate 2000"), why)
+        assertNull(check(redemption(199, 199, 398_000), rate = 2_000))
+        assertNull(check(redemption(200, 0, 0, rate = 0), rate = 2_000)) // no cash: the rate is not judged
+        assertNull(check(redemption(199, 199, 995_000, rate = 5_000), rate = 5_000)) // a wing's own rate is the one passed in
     }
 
     @Test fun cashCannotExceedThePointsOfTheRedemption() {

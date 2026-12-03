@@ -148,6 +148,21 @@ class PromoRecheckProblemTest {
         assertNull(run(listOf(stPct), listOf(80), listOf(line(45)), listOf(disc("offer", 45, p, 80))))
     }
 
+    @Test fun anOlderPhonesClaimUnderTheOldRuleOnTwoLinesIsStillAccepted() {
+        // D-MONEY-08: 5 percent (stackable) and 2 free per 20 (stackable), both on sku 1. Line A, 19 sticks: no free block, the percent wins. Line B, 40 sticks: 4 free (50,000) beat 5 percent (25,000).
+        // A phone before 1.51.0 uses the best single offer per line: rows [A:percent, B:free goods]. The new rule would add the percent to line B, so the claim must be judged under the old rule too.
+        val p5 = stPct.copy(discountBp = 500)
+        val a = Money.divHalfUp(19 * price * 500, 10_000)
+        val old = listOf(disc("offer", 19, a, 80), disc("free_goods", 4, 4 * price, 100))
+        val ls = listOf(line(19), line(40), line(4, "promo_free"))
+        assertNull(run(listOf(p5, stFree), listOf(80, 100), ls, old))
+        // the new rule's own rows (percent and free goods on line B) hold as well
+        val b = Money.divHalfUp(40 * price * 500, 10_000)
+        assertNull(run(listOf(p5, stFree), listOf(80, 100), ls, listOf(disc("offer", 19, a, 80), disc("offer", 40, b, 80), disc("free_goods", 4, 4 * price, 100))))
+        // a value that fits neither rule is still a mismatch
+        assertNotNull(run(listOf(p5, stFree), listOf(80, 100), ls, listOf(disc("offer", 19, a + 1, 80), disc("free_goods", 4, 4 * price, 100))))
+    }
+
     // ---- combo (D-PROMO-COMBO-01): sku 1 x 20 (12,500 a stick) and sku 2 x 10 (priced 4,000 a stick) bought together, 10 percent off the combo units
     private val combo = PromoOffer(31, 310, PromoType.PCT_DISCOUNT, LocalDate(2026, 12, 1), LocalDate(2027, 12, 31), discountBp = 1000, level = com.aktcl.aron.rules.PromoLevel.MEMO,
         combo = listOf(com.aktcl.aron.rules.ComboItem(1, 20), com.aktcl.aron.rules.ComboItem(2, 10)))

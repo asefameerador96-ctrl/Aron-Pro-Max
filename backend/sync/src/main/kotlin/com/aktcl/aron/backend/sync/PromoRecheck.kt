@@ -6,6 +6,7 @@ import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.PromoPrice
+import com.aktcl.aron.rules.PromoResult
 import com.aktcl.aron.rules.Promotions
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.DateTimeUnit
@@ -189,7 +190,13 @@ object PromoRecheck {
         businessDate: LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>, rewardPrices: Map<Long, PromoPrice> = emptyMap(),
     ): String? {
         val promoLines = lines.map { l -> PromoLine(l.sku, l.qty, l.gross, l.price, l.per, refs[l.sku] ?: setOf(ProductRef("sku", l.sku)), free = l.kind != "sale") }
-        val res = Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices)
+        // The memo carries no app version: a claim is accepted when it holds under the current rule (free goods beside cash, 1.51.0) OR under the rule of older phones (D-MONEY-08).
+        val first = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices), claimed, lines, discounts) ?: return null
+        val legacy = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices, freeGoodsBesideCash = false), claimed, lines, discounts)
+        return if (legacy == null) null else first
+    }
+
+    private fun judge(res: PromoResult, claimed: List<Long>, lines: List<PLine>, discounts: List<PDisc>): String? {
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
         // a memo-level row (Entire Memo) has no SKU: its stored `sku_id` is null
         val computed = res.applied.map { row(it.offerVersionId, it.skuId.takeIf { s -> s > 0L }, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()

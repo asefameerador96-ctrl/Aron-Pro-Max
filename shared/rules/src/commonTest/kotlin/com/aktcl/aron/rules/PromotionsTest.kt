@@ -305,6 +305,16 @@ class PromotionsTest {
         assertEquals(r, Promotions.apply(listOf(l), listOf(stPct, stFree, stAmt), d, emptySet()))
     }
 
+    @Test fun theLegacySwitchGivesTheRuleOfPhonesBefore151() {
+        // D-MONEY-08: 5 percent and 2 free per 20, both stackable, on two lines (19 and 40 sticks). Old rule: the best single offer per line. New rule: the free goods ride beside the percent on line 2.
+        val p5 = pct(1, 500).copy(stackable = true); val f = free(3, 20, 2, sku = 1).copy(stackable = true)
+        val ls = listOf(line(qty = 19), line(qty = 40))
+        val old = Promotions.apply(ls, listOf(p5, f), d, emptySet(), freeGoodsBesideCash = false)
+        assertEquals(listOf(0 to 1L, 1 to 3L), old.applied.map { it.lineIndex to it.offerId })
+        val new = Promotions.apply(ls, listOf(p5, f), d, emptySet())
+        assertEquals(listOf(0 to 1L, 1 to 1L, 1 to 3L), new.applied.map { it.lineIndex to it.offerId })
+    }
+
     @Test fun applyAgreesWithTheIndependentOracleAndHoldsItsInvariants() {
         var outside = 0; var inside = 0
         repeat(3_000) { seed ->

@@ -234,11 +234,11 @@ object Promotions {
      * Applies [offers] to the [lines] of one memo on [businessDate] (the Dhaka date of the commit) for an outlet in [outletNodes]. At most one applied row per line, except a stackable pair (percent then per-unit) and a stackable free-goods row beside the cash rows (D-MONEY-01); the
      * result is sorted by line index and does not depend on the order of [offers]. Ignored, deterministically: a version that is not [PromoOffer.wellFormed], every version of an
      * offer id that has TWO live versions on the date, and free goods of another SKU than the line when [rewardPrices] holds no price for that SKU (cross-SKU free goods, D-PROMO-MECH-01:
-     * the caller passes the list price of every reward SKU it can price; the phone and the server read the same price list day, so a missing price means "give nothing", never a guess).
+     * the caller passes the list price of every reward SKU it can price; [freeGoodsBesideCash] false is the rule of phones before 1.51.0 (no free goods beside cash rows), kept so the server can still accept their claims; the phone and the server read the same price list day, so a missing price means "give nothing", never a guess).
      */
     fun apply(
         lines: List<PromoLine>, offers: List<PromoOffer>, businessDate: LocalDate, outletNodes: Set<ScopeRef>,
-        rewardPrices: Map<Long, PromoPrice> = emptyMap()
+        rewardPrices: Map<Long, PromoPrice> = emptyMap(), freeGoodsBesideCash: Boolean = true
     ): PromoResult {
         val liveAll = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
         val live = liveAll.filter { it.level == PromoLevel.LINE }
@@ -271,7 +271,7 @@ object Promotions {
             // when it is worth strictly more than the best NON-stackable offer of the line (a non-stackable offer keeps largest-wins); otherwise the line falls back to the rule above, unchanged.
             val fg = cands.filter { (o, _) -> o.stackable && o.type == PromoType.FREE_QTY }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
             val cash: List<PromoApplied>? = pairRaw ?: cands.filter { (o, _) -> o.stackable && o.type != PromoType.FREE_QTY }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }?.let { listOf(it) }
-            if (fg != null && cash != null) {
+            if (freeGoodsBesideCash && fg != null && cash != null) {
                 val rival = cands.filter { (o, _) -> !o.stackable }.map { it.second }.fold(null as PromoApplied?) { a, c -> if (better(c, a)) c else a }
                 val total = cash.fold(fg.valueMtk) { a, r -> checkedAdd(a, r.valueMtk) }
                 if (total > (rival?.valueMtk ?: 0L)) { out += cash; out += fg; return@forEachIndexed }
