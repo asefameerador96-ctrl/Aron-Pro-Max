@@ -156,7 +156,7 @@ fun OutletPointsHost(day: SrDay, locale: UiLocale, initialOutlet: Long? = null, 
 fun RedemptionHost(day: SrDay, locale: UiLocale, initialOutlet: Long? = null) {
     val load = rememberAsyncLoad {
         val store = day.programmes
-        RedemptionLoad(withContext(Dispatchers.IO) { LoyaltyModel.parse(day.reference.section("programmes")) }, readShopOutlets(day), store.redemptions(), store.ackedBeforeRequest(), cashRateOf(day))
+        RedemptionLoad(withContext(Dispatchers.IO) { LoyaltyModel.parse(day.reference.section("programmes")) }, readShopOutlets(day), store.redemptions(), store.ackedBeforeRequest(), cashRateOf(day), cashMaxPointsOf(day))
     }
     AronLoaded(load, stringResource(ProgR.string.pg_load_failed), stringResource(HomeR.string.fb_retry)) { page ->
         var redeemed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(page.redemptions) }
@@ -177,12 +177,14 @@ fun RedemptionHost(day: SrDay, locale: UiLocale, initialOutlet: Long? = null) {
                 }
                 out
             },
-            initialOutlet = initialOutlet,
+            initialOutlet = initialOutlet, cashRateMtk = page.cashRateMtk, cashMaxPoints = page.cashMaxPoints,
         )
     }
 }
 
-internal data class RedemptionLoad(val data: LoyaltyData?, val outlets: List<ShopOutlet>, val redemptions: List<LocalRedemption>, val ackedBefore: Set<String>?, val cashRateMtk: Long? = null)
+internal data class RedemptionLoad(val data: LoyaltyData?, val outlets: List<ShopOutlet>, val redemptions: List<LocalRedemption>, val ackedBefore: Set<String>?, val cashRateMtk: Long? = null,
+    /** `cfg.loyalty.cash_max_points` of the bundle (199 registered): the most cash-back points one redemption takes. */
+    val cashMaxPoints: Int = com.aktcl.aron.feature.programmes.Basket.DEFAULT_CASH_MAX_POINTS)
 
 internal data class GiftLoad(val data: GiftChoiceData?, val shops: List<ShopInfo>, val local: List<LocalGiftChoice>, val quarter: String, val ackedBefore: Set<String>? = null)
 
@@ -337,6 +339,11 @@ internal suspend fun cashRateOf(day: SrDay): Long? = withContext(Dispatchers.IO)
     runCatching { day.reference.config("cfg.loyalty.cash_rate_mtk_per_point", com.aktcl.aron.core.sync.SyncEngine.iso(System.currentTimeMillis()))?.trim('"')?.toLongOrNull() }.getOrNull()
 }
 
+
+/** The cap of cash-back points per redemption (`cfg.loyalty.cash_max_points`, 199 as registered); the registered default when the phone holds none. */
+internal suspend fun cashMaxPointsOf(day: SrDay): Int = withContext(Dispatchers.IO) {
+    runCatching { day.reference.config("cfg.loyalty.cash_max_points", com.aktcl.aron.core.sync.SyncEngine.iso(System.currentTimeMillis()))?.trim('"')?.toIntOrNull() }.getOrNull()
+}?.coerceIn(0, 100_000) ?: com.aktcl.aron.feature.programmes.Basket.DEFAULT_CASH_MAX_POINTS
 
 /** What the SKU target page reads in one pass: the server's route figures of the bundle as sent, and the phone's own memos as separate lines (never added into a figure). */
 internal data class SkuTargetLoad(val data: com.aktcl.aron.feature.programmes.SkuTargetData?, val today: Map<Long, com.aktcl.aron.feature.programmes.LocalToday>, val unconfirmed: Int, val fork: Int)

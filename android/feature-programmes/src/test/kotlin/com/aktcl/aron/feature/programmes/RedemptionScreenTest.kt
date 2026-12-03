@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -37,16 +38,17 @@ class RedemptionScreenTest {
                {"gift_id":4,"programme_id":3,"name_en":"Retired","points_cost":50,"tier_codes":[],"status":"inactive"}]}"""
     private val outlets = listOf(ShopOutlet(10, "Bipu Store (6909084)", "6909084", "A", null, null, chip = "B", routeId = 7))
     private val confirmed = mutableListOf<Pair<Basket, Int>>()
+    private var lastCash = 0
     private var outcome = SaveOutcome.SAVED
 
-    private fun show(language: AppLanguage = AppLanguage.EN, localRedeemed: Long = 0L, accept: Boolean = true) {
+    private fun show(language: AppLanguage = AppLanguage.EN, localRedeemed: Long = 0L, accept: Boolean = true, cashRate: Long? = 2_000L, cashMax: Int = 199, initialQty: Map<Long, Int> = emptyMap()) {
         if (!accept) outcome = SaveOutcome.REFUSED
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), language)
         val loc = if (language == AppLanguage.BN) UiLocale.BN else UiLocale.EN
         compose.setContent {
             CompositionLocalProvider(LocalContext provides ctx) {
                 AronTheme(language) {
-                    RedemptionScreen(outlets, LoyaltyModel.parse(json), loc, { _, _, bundle -> bundle - localRedeemed }, { b, _ -> confirmed += b to b.qty.size; outcome }, initialOutlet = 10)
+                    RedemptionScreen(outlets, LoyaltyModel.parse(json), loc, { _, _, bundle -> bundle - localRedeemed }, { b, _ -> confirmed += b to b.qty.size; lastCash = b.cashPoints; outcome }, initialOutlet = 10, initialQty = initialQty, cashRateMtk = cashRate, cashMaxPoints = cashMax)
                 }
             }
         }
@@ -70,13 +72,23 @@ class RedemptionScreenTest {
         compose.onNodeWithText("220 Pts Remaining").assertExists()
     }
 
-    @Test fun anOverdrawIsShownPlainlyAndNotBlocked() {
+    // Vendor rule (D-MONEY-02): "+" is off for a gift that costs more than the points that remain; Confirm is off while the remaining points are below zero.
+    @Test fun aGiftCostingMoreThanTheRemainingPointsCannotBeAdded() {
         show()
-        compose.onNodeWithTag(RedemptionTags.plus(2)).performClick(); compose.waitForIdle() // 400 against 220
+        compose.onNodeWithTag(RedemptionTags.plus(2)).assertIsNotEnabled() // 400 against 220
+        compose.onNodeWithTag(RedemptionTags.plus(1)).assertIsEnabled()    // 200 against 220
+        compose.onNodeWithTag(RedemptionTags.plus(1)).performClick(); compose.waitForIdle()
+        compose.onNodeWithText("20 Pts Remaining").assertExists()
+        compose.onNodeWithTag(RedemptionTags.plus(1)).assertIsNotEnabled() // 200 against the 20 left
+        compose.onNodeWithTag(RedemptionTags.minus(1)).performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(RedemptionTags.plus(1)).assertIsEnabled()    // within the points again
+    }
+
+    @Test fun anOverdrawnBasketIsShownPlainlyAndConfirmIsOff() {
+        show(initialQty = mapOf(2L to 1)) // a basket restored from before the balance dropped: 400 against 220
         compose.onNodeWithTag(RedemptionTags.OVERDRAWN).assertIsDisplayed()
         compose.onNodeWithText("-180 Pts Remaining").assertExists()
-        compose.onNodeWithTag(RedemptionTags.CONFIRM).performScrollTo().performClick(); compose.waitForIdle() // still confirmable: the server decides
-        compose.onNodeWithTag(RedemptionTags.DIALOG_OK).assertIsDisplayed()
+        compose.onNodeWithTag(RedemptionTags.CONFIRM).performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun confirmSavesOnceAndTheSuccessSaysSavedOnThisPhone() {
@@ -119,11 +131,39 @@ class RedemptionScreenTest {
         compose.onNodeWithText("চেয়ার।").assertExists()
     }
 
-    @Test fun cashBackIsVisibleButCannotBeConfirmed() {
-        show()
+    // Cash-back gift (D-MONEY-03): a stepper at the config's rate, at most the cap, within the points that remain.
+    @Test fun cashBackIsAStepperThatSpendsPointsAndStopsAtTheCap() {
+        show(cashMax = 3)
         compose.onNodeWithTag(RedemptionTags.CASHBACK).assertExists()
-        compose.onNodeWithText("Cash-back: awaiting the owner's rule. It cannot be redeemed yet.").assertExists()
-        compose.onNodeWithTag(RedemptionTags.CONFIRM).assertIsNotEnabled() // nothing to confirm from the cash-back card: no stepper, no points
+        compose.onNodeWithTag(RedemptionTags.CASH_MINUS).assertIsNotEnabled()
+        repeat(3) { compose.onNodeWithTag(RedemptionTags.CASH_PLUS).performClick(); compose.waitForIdle() }
+        compose.onNodeWithText("217 Pts Remaining").assertExists()
+        compose.onNodeWithTag(RedemptionTags.CASH_PLUS).assertIsNotEnabled() // at the cap
+        compose.onNodeWithTag(RedemptionTags.CASH_MINUS).performClick(); compose.waitForIdle()
+        compose.onNodeWithText("218 Pts Remaining").assertExists()
+    }
+
+    @Test fun cashBackIsOnlyWithinThePointsThatRemain() {
+        show(localRedeemed = 218L) // 2 points left
+        repeat(2) { compose.onNodeWithTag(RedemptionTags.CASH_PLUS).performClick(); compose.waitForIdle() }
+        compose.onNodeWithText("0 Pts Remaining").assertExists()
+        compose.onNodeWithTag(RedemptionTags.CASH_PLUS).assertIsNotEnabled()
+    }
+
+    @Test fun aCashOnlyBasketCanBeConfirmedAndCarriesTheCashPoints() {
+        show()
+        compose.onNodeWithTag(RedemptionTags.CONFIRM).assertIsNotEnabled()
+        repeat(2) { compose.onNodeWithTag(RedemptionTags.CASH_PLUS).performClick(); compose.waitForIdle() }
+        compose.onNodeWithTag(RedemptionTags.CONFIRM).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(RedemptionTags.DIALOG_OK).performClick(); compose.waitForIdle()
+        assertEquals(1, confirmed.size); assertEquals(0, confirmed[0].second); assertEquals(2, lastCash)
+    }
+
+    @Test fun withoutACashRateTheCashBackSaysSoAndHasNoStepper() {
+        show(cashRate = null)
+        compose.onNodeWithTag(RedemptionTags.CASHBACK).assertExists()
+        assertEquals(0, compose.onAllNodesWithTag(RedemptionTags.CASH_PLUS).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(RedemptionTags.CONFIRM).assertIsNotEnabled()
     }
 
     @Test fun aDifferentBasketUnderAnOldUuidSaysSoAndSavesNothing() {

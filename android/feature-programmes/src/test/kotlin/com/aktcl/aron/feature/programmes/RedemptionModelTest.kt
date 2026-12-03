@@ -52,6 +52,54 @@ class RedemptionModelTest {
         p.drop(1).forEach { assertNull(com.aktcl.aron.core.database.record.ProgrammePayloads.problem("redemption_line", it.payload)) }
     }
 
+    // ---- D-MONEY-02: "+" only within the points available, Confirm off while the remaining points are below zero (the vendor rule)
+    @Test fun aGiftCostingMoreThanTheRemainingPointsCannotBeAddedAndConfirmIsOffWhileOverdrawn() {
+        assertTrue(b0.canPlus(chair, gifts)); assertFalse(b0.canPlus(fan, gifts)) // 200 of 220 fits, 400 does not
+        assertEquals(b0, b0.plusWithin(fan, gifts))
+        val one = b0.plusWithin(chair, gifts)
+        assertEquals(20L, one.remaining(gifts)); assertFalse(one.canPlus(chair, gifts)) // 200 against 20 left
+        assertTrue(one.canConfirm(gifts)); assertFalse(b0.canConfirm(gifts)) // an empty basket is not confirmable
+        assertTrue(Basket(10, 3, 200).canPlus(chair, gifts)) // exactly the cost: allowed, remaining 0
+        assertFalse(Basket(10, 3, 0).canPlus(chair, gifts)) // balances start at zero (D-OWNER-DUES-POINTS-01): nothing can be chosen until points are earned
+        assertFalse(b0.canPlus(astha, gifts)) // no cost: not redeemable
+        val over = b0.plus(fan) // a basket the phone holds from before the balance fell
+        assertFalse(over.canConfirm(gifts)); assertTrue(over.overdraws(gifts))
+    }
+
+    // ---- D-MONEY-03: the cash-back gift, 2 Tk (2,000 mtk) a point by stepper, at most 199 points, within the points that remain
+    @Test fun cashBackStepsInWholePointsUpToTheCapAndWithinTheRemainingPoints() {
+        var b = Basket(10, 3, 500)
+        repeat(250) { b = b.plusCash(gifts, 199) }
+        assertEquals(199, b.cashPoints); assertFalse(b.canPlusCash(gifts, 199)) // the cap
+        assertEquals(301L, b.remaining(gifts)); assertEquals(398_000L, b.cashMtk(2_000L)) // 199 x 2,000 mtk, integer
+        assertEquals(198, b.minusCash().cashPoints)
+        var small = Basket(10, 3, 5)
+        repeat(10) { small = small.plusCash(gifts, 199) }
+        assertEquals(5, small.cashPoints); assertEquals(0L, small.remaining(gifts)) // never beyond the points that remain
+        assertEquals(0, Basket(10, 3, 0).plusCash(gifts, 199).cashPoints)
+        assertEquals(0, b0.minusCash().cashPoints)
+        // the gifts and the cash share the same points
+        val mixed = b0.plusWithin(chair, gifts).plusCash(gifts, 199)
+        assertEquals(1, mixed.cashPoints); assertEquals(19L, mixed.remaining(gifts)); assertEquals(201L, mixed.totalPoints(gifts))
+    }
+
+    @Test fun aCashOnlyRedemptionPlansOneRecordWithTheCashPointsAndNoLines() {
+        val b = Basket(10, 3, 500, cashPoints = 50)
+        assertFalse(b.isEmpty()); assertTrue(b.canConfirm(gifts))
+        val p = b.plan(gifts, "11111111-1111-4111-8111-111111111111", ::uuid, "2026-11-18T05:00:00.000Z", cashRateMtkPerPoint = 2_000)
+        assertEquals(1, p.size); assertEquals("redemption", p[0].type)
+        assertEquals("50", p[0].payload["points_total"].toString()); assertEquals("50", p[0].payload["cash_points"].toString())
+        assertEquals("100000", p[0].payload["cash_mtk"].toString()) // 50 x 2,000 mtk = 100 Tk
+        assertEquals("2000", p[0].payload["cash_rate_mtk_per_point"].toString()); assertEquals("0", p[0].payload["line_count"].toString())
+        assertNull(com.aktcl.aron.core.database.record.ProgrammePayloads.problem("redemption", p[0].payload))
+        // the same uuid and the same basket plan the same record: a replay is one redemption
+        assertEquals(p[0].payload, b.plan(gifts, "11111111-1111-4111-8111-111111111111", ::uuid, "2026-11-18T05:00:00.000Z", cashRateMtkPerPoint = 2_000)[0].payload)
+        // cash with gifts: points_total = cash points + the lines
+        val m = Basket(10, 3, 500, mapOf(1L to 1), cashPoints = 3).plan(gifts, "22222222-2222-4222-8222-222222222222", ::uuid, "2026-11-18T05:00:00.000Z", cashRateMtkPerPoint = 2_000)
+        assertEquals(2, m.size); assertEquals("203", m[0].payload["points_total"].toString()); assertEquals("6000", m[0].payload["cash_mtk"].toString())
+        assertThrows(IllegalArgumentException::class.java) { b.plan(gifts, uuid(), ::uuid, "2026-11-18T05:00:00.000Z", cashRateMtkPerPoint = 0) } // cash needs the rate
+    }
+
     @Test fun anEmptyBasketIsNotARedemption() {
         assertThrows(IllegalArgumentException::class.java) { b0.plan(gifts, uuid(), ::uuid, "2026-11-18T05:00:00.000Z") }
     }

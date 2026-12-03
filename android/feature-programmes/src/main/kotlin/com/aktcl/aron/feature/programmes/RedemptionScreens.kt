@@ -57,12 +57,14 @@ object RedemptionTags {
     fun plus(giftId: Long) = "redeem_plus_$giftId"
     fun minus(giftId: Long) = "redeem_minus_$giftId"
     fun qty(giftId: Long) = "redeem_qty_$giftId"
+    const val CASH_PLUS = "redeem_cash_plus"
+    const val CASH_MINUS = "redeem_cash_minus"
+    const val CASH_QTY = "redeem_cash_qty"
 }
 
 /**
  * Gift redemption (manual 53 right, 54): pick the retailer (letter filter), see the programme banner and the points remaining, step gifts up and down,
- * confirm. The remaining points are the bundle balance minus what this phone redeemed since ([LocalRedeemed]) minus the basket. The phone never
- * blocks on the balance (the server accepts and flags an overdraw): it says so on the banner and in the confirm dialog. [onConfirm] writes the
+ * confirm. The remaining points are the bundle balance minus what this phone redeemed since ([LocalRedeemed]) minus the basket. '+' is off for a gift that costs more than the points that remain and Confirm is off while the remaining points are below zero (vendor rule, D-MONEY-02); the server still accepts and flags an overdraw. The cash-back gift is a stepper (D-MONEY-03). [onConfirm] writes the
  * records (idempotent by the redemption uuid fixed when the basket opens) and returns false when nothing could be saved; the success dialog says
  * "saved on this phone", never "posted".
  */
@@ -81,11 +83,14 @@ fun RedemptionScreen(
     unconfirmedPointsOf: (outletId: Long, programmeId: Long) -> Long = { _, _ -> 0L },
     /** The cash-back rate in milli-taka per point from the config bundle (`cfg.loyalty.cash_rate_mtk_per_point`), or null when the bundle has none: only for the card's text. */
     cashRateMtk: Long? = null,
+    /** The most cash-back points one redemption may take (`cfg.loyalty.cash_max_points`, 199 as registered): the stepper stops there (D-MONEY-03). */
+    cashMaxPoints: Int = Basket.DEFAULT_CASH_MAX_POINTS,
 ) {
     val look = LocalAronLook.current
     var outletId by rememberSaveable { mutableStateOf(initialOutlet) }
     var letter by rememberSaveable { mutableStateOf("") }
     var qtys by rememberSaveable(outletId) { mutableStateOf(initialQty) }
+    var cash by rememberSaveable(outletId) { mutableStateOf(0) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf<String?>(null) } // the name of a failing SaveOutcome
@@ -111,7 +116,7 @@ fun RedemptionScreen(
         if (chosen == null) return@Column
         val card = data.cardsOf(chosen.outletId).firstOrNull() ?: return@Column
         val gifts = data.gifts.filter { it.programmeId == card.programmeId && it.active && (it.pointsCost ?: 0L) >= 1L }
-        val basket = Basket(chosen.outletId, card.programmeId, balanceOf(chosen.outletId, card.programmeId, card.balancePoints), qtys)
+        val basket = Basket(chosen.outletId, card.programmeId, balanceOf(chosen.outletId, card.programmeId, card.balancePoints), qtys, cash)
         val remaining = basket.remaining(gifts)
         val unit = stringResource(R.string.pg_pts)
         Row(Modifier.fillMaxWidth().testTag(RedemptionTags.BANNER).clip(RoundedCornerShape(12.dp)).background(look.red).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,9 +126,22 @@ fun RedemptionScreen(
         heldPointsOf(chosen.outletId, card.programmeId).takeIf { it > 0 }?.let { held -> Text(stringResource(R.string.pg_held_points, LoyaltyModel.pointsText(held, locale, unit)), Modifier.testTag(RedemptionTags.HELD), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium)) }
         unconfirmedPointsOf(chosen.outletId, card.programmeId).takeIf { it > 0 }?.let { n -> Text(stringResource(R.string.pg_unconfirmed_points, LoyaltyModel.pointsText(n, locale, unit)), Modifier.testTag(RedemptionTags.UNCONFIRMED), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium)) }
         if (remaining < 0) Text(stringResource(R.string.pg_loyalty_overdrawn), Modifier.testTag(RedemptionTags.OVERDRAWN), style = TextStyle(fontSize = 14.sp, color = look.red, fontWeight = FontWeight.Medium))
-        // Cash-back stays visible but cannot be confirmed until the owner gives the rule (cash_points is 0; never a cash amount on a memo).
-        Row(Modifier.fillMaxWidth().testTag(RedemptionTags.CASHBACK).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (cashRateMtk != null && cashRateMtk > 0) stringResource(R.string.pg_cashback_waiting_rate, AsthaModel.valueText(cashRateMtk, locale)) else stringResource(R.string.pg_cashback_waiting), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+        // Cash-back gift (manual 53; D-MONEY-03): a stepper in whole points at the config's rate (2 Tk a point), at most the cap (199) and within the points that remain. The cash is recorded on the
+        // redemption, never on a sale memo, and no deposit is deducted here.
+        if (cashRateMtk != null && cashRateMtk > 0) {
+            Row(Modifier.fillMaxWidth().testTag(RedemptionTags.CASHBACK).clip(RoundedCornerShape(12.dp)).background(look.card).then(if (cash > 0) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.pg_cashback_rate, AsthaModel.valueText(cashRateMtk, locale), Formats.integer(cashMaxPoints.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.ink))
+                    if (cash > 0) Text(stringResource(R.string.pg_cashback_value, AsthaModel.valueText(basket.cashMtk(cashRateMtk), locale)), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Bold))
+                }
+                AronOutlinedButton("−", { cash = basket.minusCash().cashPoints }, Modifier.testTag(RedemptionTags.CASH_MINUS), enabled = cash > 0)
+                Text(Formats.integer(cash.toLong(), locale), Modifier.testTag(RedemptionTags.CASH_QTY), style = TextStyle(fontSize = 18.sp, color = look.ink, fontWeight = FontWeight.Bold))
+                AronOutlinedButton("+", { cash = basket.plusCash(gifts, cashMaxPoints).cashPoints }, Modifier.testTag(RedemptionTags.CASH_PLUS), enabled = basket.canPlusCash(gifts, cashMaxPoints))
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().testTag(RedemptionTags.CASHBACK).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp)) {
+                Text(stringResource(R.string.pg_cashback_no_rate), style = TextStyle(fontSize = 14.sp, color = look.ink))
+            }
         }
         if (gifts.isEmpty()) {
             Text(stringResource(R.string.pg_no_gifts), Modifier.testTag(RedemptionTags.EMPTY), style = TextStyle(fontSize = 16.sp, color = look.ink))
@@ -131,12 +149,12 @@ fun RedemptionScreen(
             val cols = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) 1 else 2
             gifts.chunked(cols).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { g -> GiftCard(g, basket.qtyOf(g), locale, { qtys = basket.plus(g).qty }, { qtys = basket.minus(g).qty }, Modifier.weight(1f)) }
+                    row.forEach { g -> GiftCard(g, basket.qtyOf(g), locale, { qtys = basket.plusWithin(g, gifts).qty }, { qtys = basket.minus(g).qty }, Modifier.weight(1f), canPlus = basket.canPlus(g, gifts)) }
                     if (row.size < cols) Box(Modifier.weight((cols - row.size).toFloat()))
                 }
             }
         }
-        AronSolidButton(stringResource(R.string.pg_confirm_redemption), { asking = true }, Modifier.fillMaxWidth().testTag(RedemptionTags.CONFIRM), enabled = !basket.isEmpty())
+        AronSolidButton(stringResource(R.string.pg_confirm_redemption), { asking = true }, Modifier.fillMaxWidth().testTag(RedemptionTags.CONFIRM), enabled = basket.canConfirm(gifts))
         failed?.let { f ->
             Text(
                 stringResource(when (f) { "CONFLICT" -> R.string.pg_redeem_conflict; "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_redeem_failed }),
@@ -161,7 +179,7 @@ fun RedemptionScreen(
                             scope.launch {
                                 try {
                                     val out = onConfirm(basket, gifts)
-                                    if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null; qtys = emptyMap() } else failed = out.name
+                                    if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null; qtys = emptyMap(); cash = 0 } else failed = out.name
                                 } finally { busy = false }
                             }
                         }
@@ -181,7 +199,7 @@ fun RedemptionScreen(
 }
 
 @Composable
-private fun GiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> Unit, onMinus: () -> Unit, modifier: Modifier) {
+private fun GiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> Unit, onMinus: () -> Unit, modifier: Modifier, canPlus: Boolean = qty < Basket.MAX_QTY) {
     val look = LocalAronLook.current
     val unit = stringResource(R.string.pg_pts)
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(look.card).then(if (qty > 0) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -190,7 +208,7 @@ private fun GiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> U
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AronOutlinedButton("−", onMinus, Modifier.testTag(RedemptionTags.minus(g.id)), enabled = qty > 0)
             Text(Formats.integer(qty.toLong(), locale), Modifier.testTag(RedemptionTags.qty(g.id)), style = TextStyle(fontSize = 18.sp, color = look.ink, fontWeight = FontWeight.Bold))
-            AronOutlinedButton("+", onPlus, Modifier.testTag(RedemptionTags.plus(g.id)), enabled = qty < Basket.MAX_QTY)
+            AronOutlinedButton("+", onPlus, Modifier.testTag(RedemptionTags.plus(g.id)), enabled = canPlus)
         }
     }
 }

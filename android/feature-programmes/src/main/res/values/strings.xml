@@ -79,7 +79,6 @@
     <string name="pg_confirm_no">Cancel</string>
     <string name="pg_redeem_saved">Redemption saved on this phone; points are deducted when it syncs.</string>
     <string name="pg_redeem_failed">The redemption could not be saved. Nothing was deducted. Try again.</string>
-    <string name="pg_cashback_waiting">Cash-back: awaiting the owner\'s rule. It cannot be redeemed yet.</string>
     <string name="pg_redeem_conflict">This basket changed after an earlier save. Nothing was deducted. Check the items and confirm again.</string>
     <string name="pg_gift_conflict">This choice changed after an earlier save. Choose again.</string>
     <string name="pg_day_submitted">This route-day has already been submitted. It cannot be changed.</string>
@@ -146,7 +145,6 @@
     <string name="pg_campaign_none">No redeemed campaign gift is waiting for a photo.</string>
     <string name="pg_campaign_progress">%1$s of %2$s photos taken</string>
     <string name="pg_campaign_unit">Unit %1$s</string>
-    <string name="pg_cashback_waiting_rate">Cash-back (%1$s per point): awaiting the owner\'s rule. It cannot be redeemed yet.</string>
     <string name="pg_shop_wing">Wing</string>
     <string name="pg_shop_division">Division</string>
     <string name="pg_shop_territory">Territory</string>
@@ -305,4 +303,7 @@
     <string name="pg_ot_std_mixed">STD adds base units of different SKUs (server figure).</string>
     <string name="pg_ot_today_phone_partial">Today on this phone: %1$s memo (may be incomplete; not in the figures above)</string>
     <string name="pg_ot_today_cat_partial">Today on this phone, %3$s: %1$s %2$s (may be incomplete; not in the figures above)</string>
+    <string name="pg_cashback_rate">Cash-back: %1$s a point, at most %2$s points</string>
+    <string name="pg_cashback_value">Cash %1$s</string>
+    <string name="pg_cashback_no_rate">Cash-back is not available: this phone holds no cash-back rate yet.</string>
 </resources>
