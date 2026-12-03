@@ -129,7 +129,7 @@ class BackendAdminEnv : AutoCloseable {
             installAronPlatform(PlatformContext(AronClock.SYSTEM, cfg, { "00000000-0000-0000-0000-000000000000" }))
             val guard = TestTokens.guard(cfg)
             val reach = SqlReachResolver(db, GeoRepository(db))
-            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
+            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM)); r.register(CampaignPublishSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
             approvalEngine = engine
             routing {
                 route("/v1") {
@@ -146,6 +146,8 @@ class BackendAdminEnv : AutoCloseable {
                     routeKpiTargetRoutes(RouteTargetDeps(db, guard))
                     webEntryRoutes(WebEntryDeps(db, reach, cfg, guard))
                     adminContentRoutes(AdminContentDeps(db, blob, cfg, guard))
+                    adminOffersRoutes(AdminOffersDeps(db, reach, guard))
+                    adminCampaignsRoutes(AdminCampaignsDeps(db, reach, guard, AronClock.SYSTEM, engine))
                 }
             }
         }

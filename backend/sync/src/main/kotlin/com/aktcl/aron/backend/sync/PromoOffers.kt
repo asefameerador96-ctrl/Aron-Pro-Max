@@ -46,7 +46,9 @@ object PromoOffers {
         if (ids.isEmpty()) Loaded(emptyList(), emptyMap())
         else build(h, h.createQuery("$SELECT WHERE v.id = ANY(:ids) ORDER BY v.id").bindArray("ids", Long::class.javaObjectType, ids.toList()))
 
-    private const val ACTIVE_WHERE = " WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level IN ('line', 'memo') AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty') AND v.valid_to >= :d AND v.valid_from <= :hz ORDER BY o.id"
+    // D-PROMO-PORTAL-04: an offer of a PAUSED campaign is left out of what the phone is served (the pause is reversible and leaves the offer row untouched); an offer in no campaign is not affected.
+    private const val ACTIVE_WHERE = " WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level IN ('line', 'memo') AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty') AND v.valid_to >= :d AND v.valid_from <= :hz " +
+        "AND NOT EXISTS (SELECT 1 FROM app.campaign_offer co JOIN app.campaign c ON c.id = co.campaign_id WHERE co.offer_id = o.id AND co.released_at IS NULL AND c.status = 'paused') ORDER BY o.id"
 
     /** The CURRENT version of every ACTIVE line-level offer of a v1 type that is live on some day in [date, horizon], with its TRUE scope. */
     fun currentActive(h: Handle, date: LocalDate, horizon: LocalDate): List<Row> {
@@ -225,6 +227,17 @@ object PromoOffers {
         ).bindArray("o", Long::class.javaObjectType, offerIds.toList()).map { rs, _ ->
             rs.getLong(1) to (rs.getTimestamp(2)?.toInstant() to rs.getTimestamp(3)?.toInstant())
         }.list().toMap()
+
+    /**
+     * The offers of [offerIds] whose campaign was paused on business date [day] (a pause interval covers it, both ends inclusive; an open pause covers every later day). The server re-check never holds a memo of such a
+     * day against its offer: the phone may have sold it with or without the offer, depending on when its bundle was downloaded (D-PROMO-PORTAL-04).
+     */
+    fun pausedOn(h: Handle, offerIds: Collection<Long>, day: java.time.LocalDate): Set<Long> =
+        if (offerIds.isEmpty()) emptySet()
+        else h.createQuery(
+            "SELECT DISTINCT co.offer_id FROM app.campaign_offer co JOIN app.campaign_pause p ON p.campaign_id = co.campaign_id " +
+                "WHERE co.offer_id = ANY(:o) AND co.released_at IS NULL AND p.paused_on <= :d AND (p.resumed_on IS NULL OR p.resumed_on >= :d)",
+        ).bindArray("o", Long::class.javaObjectType, offerIds.toList()).bind("d", day).mapTo(Long::class.java).set()
 
     /** The product refs (sku, variant, brand, category) of each SKU in [skuIds], for qualifying products. */
     fun productRefs(h: Handle, skuIds: Collection<Long>): Map<Long, Set<ProductRef>> =

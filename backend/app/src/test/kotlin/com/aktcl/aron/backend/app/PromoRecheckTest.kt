@@ -737,4 +737,51 @@ class PromoRecheckTest {
         assertTrue(codes.containsAll(listOf("PROMO-PCT", "PROMO-FREE")), codes.toString())
         assertTrue(codes.none { it in setOf("PROMO-ENDED", "PROMO-PAST", "PROMO-LATER", "PROMO-DRAFT") }, codes.toString())
     }
+
+    /**
+     * D-PROMO-PORTAL-04 (lane promo-portal): an offer of a campaign that is PAUSED is left out of what the phone is served (the offer row stays active); a memo sold on a business day the campaign
+     * was paused is never counted as under-discounted (the phone may or may not have had the offer); a memo of any other day is judged exactly as before; an offer of no campaign is not affected.
+     * Every active offer of the class is put into one campaign for the test, so nothing else of the class decides the flag; the campaign is removed again at the end.
+     */
+    @Test
+    fun aPausedCampaignLeavesTheBundleAndItsPauseDaysAreNotHeldAgainstTheOffer() {
+        val offerId = count("SELECT offer_id FROM app.offer_version WHERE id = $pctVersion")
+        val by = count("SELECT id FROM app.app_user WHERE username = 'aron.system'")
+        val d = java.time.LocalDate.parse(day)
+        fun served() = fresh.db.jdbi.withHandle<Boolean, Exception> { h -> PromoOffers.activeFor(h, d, d.plusDays(1), listOf(routeId)).any { it.offer.offerId == offerId } }
+        fun current() = fresh.db.jdbi.withHandle<Boolean, Exception> { h -> PromoOffers.currentActive(h, d, d).any { it.offer.offerId == offerId } }
+        fun sql(q: String) = fresh.db.jdbi.useHandle<Exception> { it.execute(q) }
+        fun flagged(f: List<JsonObject>) = count("SELECT count(*) FROM app.memo WHERE client_uuid = '${uuidOf(f[1])}' AND 'promo_not_applied' = ANY(COALESCE(server_flags, '{}'))")
+        assertTrue(served() && current(), "an offer of no campaign is served as before")
+        val campaign = count("INSERT INTO app.campaign (code, name_en, valid_from, valid_to, status, created_by, updated_by) VALUES ('PAUSE-T', 'Pause test', DATE '2026-12-01', DATE '2027-12-31', 'approved', $by, $by) RETURNING id")
+        try {
+            sql("INSERT INTO app.campaign_offer (campaign_id, offer_id, added_by) SELECT $campaign, id, $by FROM app.offer WHERE status = 'active'")
+            assertTrue(served(), "an approved campaign leaves its offers served")
+            // A: paused and resumed the same day: the pause covers the memo's business day (both ends inclusive), the offer is served again, the memo is not counted
+            sql("INSERT INTO app.campaign_pause (campaign_id, paused_on, resumed_on) VALUES ($campaign, DATE '$day', DATE '$day')")
+            assertTrue(served() && current())
+            val a = sale(40, emptyList(), emptyList()); val ra = send(a)
+            assertEquals(a.map { "accepted" }, a.map { ra.ack(it) }, ra.acks.toString())
+            assertEquals(0, flagged(a), "sold on a day the campaign was paused")
+            // B: a pause that ended the day before does not cover the memo's day: the memo is counted as before
+            sql("UPDATE app.campaign_pause SET paused_on = DATE '${d.minusDays(5)}', resumed_on = DATE '${d.minusDays(1)}' WHERE campaign_id = $campaign")
+            val b = sale(40, emptyList(), emptyList()); val rb = send(b)
+            assertEquals(b.map { "accepted" }, b.map { rb.ack(it) }, rb.acks.toString())
+            assertEquals(1, flagged(b), "a day outside the pause is judged as before")
+            // C: paused now (an open pause): the bundle and the live list leave the offer out, the offer row is untouched, and a memo of that day is not counted
+            sql("UPDATE app.campaign_pause SET paused_on = DATE '$day', resumed_on = NULL WHERE campaign_id = $campaign")
+            sql("UPDATE app.campaign SET status = 'paused' WHERE id = $campaign")
+            assertTrue(!served() && !current(), "a paused campaign's offer is not served")
+            assertEquals("active", fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT status FROM app.offer WHERE id = $offerId").mapTo(String::class.java).one() })
+            val c = sale(40, emptyList(), emptyList()); val rc = send(c)
+            assertEquals(c.map { "accepted" }, c.map { rc.ack(it) }, rc.acks.toString())
+            assertEquals(0, flagged(c), "sold while the campaign is paused")
+            // a memo that CLAIMS the paused offer is never refused for it: the claim is judged against its stored version, as always
+            val claim = sale(40, listOf(D("offer", 40, Money.divHalfUp(gross(40) * 1000, 10_000), pctVersion)), listOf(pctVersion)); val rClaim = send(claim)
+            assertEquals(claim.map { "accepted" }, claim.map { rClaim.ack(it) }, rClaim.acks.toString())
+        } finally {
+            sql("DELETE FROM app.campaign_pause WHERE campaign_id = $campaign"); sql("DELETE FROM app.campaign_offer WHERE campaign_id = $campaign"); sql("DELETE FROM app.campaign WHERE id = $campaign")
+        }
+        assertTrue(served() && current(), "removing the campaign serves the offer again")
+    }
 }

@@ -42,6 +42,7 @@ const API_ROUTES: readonly (readonly [string, GrantModule])[] = [
   ["/v1/admin/outlets/**", "outlets"], ["/v1/outlets/**", "outlets"], ["/v1/outlet-requests/**", "outlets"],
   ["/v1/admin/skus/**", "products"], ["/v1/admin/product-nodes/**", "products"], ["/v1/admin/assets/**", "products"], ["/v1/sku-images/**", "products"],
   ["/v1/admin/prices/**", "prices"],
+  ["/v1/admin/campaigns/**", "discounts"], // promo-portal: a campaign groups offers, so it follows their module
   ["/v1/admin/offers/**", "discounts"], // portal-discount-web: Lane A moves it off `targets` (brief Q4 default)
   ["/v1/admin/programmes/**", "loyalty"], ["/v1/admin/gifts/**", "loyalty"], // portal-loyalty-web: the contract 1.13.0 paths (programmes, versions, status, enrolments, gifts), moved off `targets`; /v1/programmes/** of the phone stays on targets
   ["/v1/admin/approvals/**", "approvals"], ["/v1/admin/approval-policies/**", "approvals"], // approval-core: contract 1.46.0

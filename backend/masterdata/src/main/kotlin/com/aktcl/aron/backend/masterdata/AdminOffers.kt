@@ -119,19 +119,19 @@ data class OfferVersionPageOut(val items: List<OfferVersionOut>, val next_cursor
 
 class AdminOffersDeps(val db: Database, val reach: ReachResolver, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM)
 
-private val OFFER_READERS = setOf(Role.SUPERADMIN, Role.ADMIN, Role.NATIONAL, Role.TOP, Role.BRAND, Role.WM, Role.DMO, Role.TSO)
-private val OFFER_WRITERS = setOf(Role.SUPERADMIN, Role.ADMIN)
+internal val OFFER_READERS = setOf(Role.SUPERADMIN, Role.ADMIN, Role.NATIONAL, Role.TOP, Role.BRAND, Role.WM, Role.DMO, Role.TSO)
+internal val OFFER_WRITERS = setOf(Role.SUPERADMIN, Role.ADMIN)
 private val NATIONAL_READERS = setOf(Role.SUPERADMIN, Role.ADMIN, Role.NATIONAL, Role.TOP)
 private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
-private const val MODULE = "discounts"
+internal const val MODULE = "discounts"
 
 /** v1 offers: price-off per unit (money or percent) and quantity-based free goods. `drp_slide` is not offered in v1 (brief s4); bundle has no type. */
 private val V1_TYPES = setOf("pct_discount", "amount_per_unit", "free_qty")
 private val ALL_TYPES = V1_TYPES + "drp_slide"
-private val PRODUCT_LEVELS = setOf("category", "brand", "variant", "sku")
+internal val PRODUCT_LEVELS = setOf("category", "brand", "variant", "sku")
 private val SCOPE_TYPES = setOf("wing", "division", "territory", "zone", "route", "channel", "sub_channel")
-private const val MAX_MTK_PER_UNIT = 1_000_000_000_000L   // overflow guard for a later engine (qty x mtk fits in a Long), not a business rule
-private const val MAX_QTY_BASE = 100_000_000L
+internal const val MAX_MTK_PER_UNIT = 1_000_000_000_000L   // overflow guard for a later engine (qty x mtk fits in a Long), not a business rule
+internal const val MAX_QTY_BASE = 100_000_000L
 
 /** `listOffers`, `getOffer`, `listOfferVersions`, `createOffer`, `updateOffer`, `setOfferStatus`. */
 fun Route.adminOffersRoutes(d: AdminOffersDeps) {
@@ -152,10 +152,10 @@ private suspend fun respondOffer(call: ApplicationCall, o: OfferOut, code: HttpS
 
 // ------------------------------------------------------------------------------------------------ who may do what
 
-private fun forbidden(what: String) = ApiProblem(ProblemCode.ERR_FORBIDDEN, what)
+internal fun forbidden(what: String) = ApiProblem(ProblemCode.ERR_FORBIDDEN, what)
 
 /** Portal only (a phone token of the TSO app never reaches the discount screens), role-gated, and the ADMIN module grant judged here too when the grants are live. */
-private fun ApplicationCall.offerPrincipal(write: Boolean): AronPrincipal {
+internal fun ApplicationCall.offerPrincipal(write: Boolean): AronPrincipal {
     val p = principal
     if (p.isPhone) throw forbidden("the discount programmes are a portal screen")
     val allowed = if (write) OFFER_WRITERS else OFFER_READERS
@@ -168,14 +168,14 @@ private fun ApplicationCall.offerPrincipal(write: Boolean): AronPrincipal {
 }
 
 /** What a reader may see (server-side, from rows: the token's `brands` and `geo` claims are informational and never read here). */
-private sealed interface Vis {
+internal sealed interface Vis {
     data object All : Vis
     data object Nobody : Vis
     data class Brands(val ids: List<Long>) : Vis
     data class Geo(val zones: List<Long>, val routes: List<Long>) : Vis
 }
 
-private fun visibility(h: Handle, p: AronPrincipal, d: AdminOffersDeps, today: LocalDate): Vis = when (p.role) {
+internal fun visibility(h: Handle, p: AronPrincipal, d: AdminOffersDeps, today: LocalDate): Vis = when (p.role) {
     in NATIONAL_READERS -> Vis.All
     Role.BRAND -> h.createQuery("SELECT brand_id FROM app.user_brand_scope WHERE user_id = :u ORDER BY brand_id").bind("u", p.userId).mapTo(Long::class.java).list()
         .let { if (it.isEmpty()) Vis.Nobody else Vis.Brands(it) }
@@ -185,14 +185,14 @@ private fun visibility(h: Handle, p: AronPrincipal, d: AdminOffersDeps, today: L
     else -> Vis.Nobody
 }
 
-private class VisSql(val sql: String, val lists: Map<String, List<Long>>)
+internal class VisSql(val sql: String, val lists: Map<String, List<Long>>)
 
 /**
  * SQL over a version row aliased [v]. Brand: the version names no product (all products) or one of its products is, or sits under, one of the
  * user's brands. Geography: the version names no wing/division/territory/zone/route (channel rows do not narrow geography) or one of them
  * contains a zone of the user's reach (or is a route of it). A version that mixes the user's places or brands with others is visible.
  */
-private fun visSql(vis: Vis, v: String): VisSql? = when (vis) {
+internal fun visSql(vis: Vis, v: String): VisSql? = when (vis) {
     Vis.All -> null
     Vis.Nobody -> VisSql("FALSE", emptyMap())
     is Vis.Brands -> VisSql(
@@ -217,9 +217,9 @@ private fun visSql(vis: Vis, v: String): VisSql? = when (vis) {
     )
 }
 
-private fun org.jdbi.v3.core.statement.Query.bindVis(s: VisSql?): org.jdbi.v3.core.statement.Query { s?.lists?.forEach { (k, v) -> bindList(k, v) }; return this }
+internal fun org.jdbi.v3.core.statement.Query.bindVis(s: VisSql?): org.jdbi.v3.core.statement.Query { s?.lists?.forEach { (k, v) -> bindList(k, v) }; return this }
 
-private fun today(d: AdminOffersDeps): LocalDate = BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate()
+internal fun today(d: AdminOffersDeps): LocalDate = BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate()
 
 // ------------------------------------------------------------------------------------------------ reading
 
@@ -331,7 +331,7 @@ private fun versionOut(r: Row, e: Extras) = OfferVersionOut(
 )
 
 /** One offer shown with [versionId] (null = its current version). */
-private fun loadOffer(h: Handle, offerId: Long, versionId: Long? = null, vis: VisSql? = null, lock: Boolean = false, me: Long? = null): OfferOut? {
+internal fun loadOffer(h: Handle, offerId: Long, versionId: Long? = null, vis: VisSql? = null, lock: Boolean = false, me: Long? = null): OfferOut? {
     val join = if (versionId == null) "v.id = o.current_version_id" else "v.id = :vid"
     val q = h.createQuery("$ROW_SELECT AND $join WHERE o.id = :o" + (vis?.let { " AND " + it.sql } ?: "") + if (lock) " FOR UPDATE OF o" else "").bind("o", offerId)
     if (versionId != null) q.bind("vid", versionId)
@@ -340,7 +340,7 @@ private fun loadOffer(h: Handle, offerId: Long, versionId: Long? = null, vis: Vi
 }
 
 /** The users who made an offer: its creator and the author of every version (a version is one edit). Maker is not checker: none of them may activate it. */
-private fun makersOf(h: Handle, offerId: Long): Set<Long> =
+internal fun makersOf(h: Handle, offerId: Long): Set<Long> =
     h.createQuery("SELECT created_by FROM app.offer WHERE id = :o AND created_by IS NOT NULL UNION SELECT created_by FROM app.offer_version WHERE offer_id = :o AND created_by IS NOT NULL")
         .bind("o", offerId).mapTo(Long::class.java).set()
 
@@ -411,14 +411,14 @@ private fun listVersions(call: ApplicationCall, d: AdminOffersDeps): OfferVersio
 // ------------------------------------------------------------------------------------------------ writing: parsing
 
 /** The rule of one version, normalised (the fingerprint and the audit image are made from it). */
-private data class Spec(
+internal data class Spec(
     val type: String, val level: String, val titleEn: String, val titleBn: String?, val from: LocalDate, val to: LocalDate, val threshold: Int?, val bp: Int?, val mtk: Long?,
     val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val qualifying: List<Pair<String, Long>>, val scope: List<Pair<String, Long>>,
     val tiers: List<OfferTierOut> = emptyList(), val crossSku: Boolean = false, val minMemoValue: Long? = null,
     val combo: List<OfferComboOut> = emptyList(), val perSet: Boolean = false, val maxSets: Int? = null,
 )
 
-private fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean): Long? {
+internal fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean): Long? {
     val v = this[k] ?: return null
     if (v is JsonNull) { if (nullable) return null; adminBad("body.$k", "null_not_allowed") }
     if (v !is JsonPrimitive || v.isString) adminBad("body.$k", "not_an_integer")
@@ -427,19 +427,19 @@ private fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean):
     return n
 }
 
-private fun JsonObject.bool(k: String): Boolean {
+internal fun JsonObject.bool(k: String): Boolean {
     val v = this[k]
     if (v !is JsonPrimitive || v is JsonNull || v.isString || (v.content != "true" && v.content != "false")) adminBad("body.$k", "not_a_boolean")
     return v.content == "true"
 }
 
-private fun JsonObject.date(k: String): LocalDate? {
+internal fun JsonObject.date(k: String): LocalDate? {
     val v = this[k] ?: return null
     if (v !is JsonPrimitive || !v.isString) adminBad("body.$k", "not_a_date")
     return runCatching { LocalDate.parse(v.content) }.getOrNull()?.takeIf { it.toString() == v.content } ?: adminBad("body.$k", "not_a_date")
 }
 
-private fun JsonObject.pairs(k: String, max: Int, idKey: String, kindKey: String, kinds: Set<String>): List<Pair<String, Long>>? {
+internal fun JsonObject.pairs(k: String, max: Int, idKey: String, kindKey: String, kinds: Set<String>): List<Pair<String, Long>>? {
     val v = this[k] ?: return null
     if (v !is JsonArray) adminBad("body.$k", "not_an_array")
     if (v.size > max) adminBad("body.$k", "out_of_range")
@@ -452,14 +452,14 @@ private fun JsonObject.pairs(k: String, max: Int, idKey: String, kindKey: String
     return out.sortedWith(compareBy({ it.first }, { it.second }))
 }
 
-private fun reasonOf(o: JsonObject): String {
+internal fun reasonOf(o: JsonObject): String {
     val raw = o.str("change_reason", 1, 2000, required = true)!!
     val t = raw.trim()
     if (t.length < 10 || t.length > 500) adminBad("body.change_reason", "length")
     return t
 }
 
-private fun requestUuid(o: JsonObject): UUID {
+internal fun requestUuid(o: JsonObject): UUID {
     val s = o.str("request_uuid", 1, 64, required = true)!!
     if (!UUID_V4.matches(s)) adminBad("body.request_uuid", "not_a_uuid")
     return UUID.fromString(s)
@@ -614,7 +614,7 @@ private fun checkRule(s: Spec) {
     if (s.scope.any { it.first == "channel" }) adminBad("body.scope", "channel_not_supported")
 }
 
-private fun refsExist(h: Handle, s: Spec) {
+internal fun refsExist(h: Handle, s: Spec) {
     s.rewardSku?.let { id -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", id)) adminBad("body.reward_sku_id", "not_found") }
     s.combo.forEachIndexed { i, c -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", c.sku_id)) adminBad("body.combo[$i].sku_id", "not_found") }
     s.qualifying.forEachIndexed { i, (level, id) ->
@@ -646,7 +646,7 @@ private fun refsExist(h: Handle, s: Spec) {
 internal const val REWARD_NOT_QUALIFYING = "reward_not_a_qualifying_sku"
 private const val REWARD_NOT_QUALIFYING_MSG = "The free goods must be the same product as the bought goods: pick a reward SKU that the offer qualifies on. / বিনামূল্যের পণ্য অবশ্যই ক্রয় করা পণ্যের একই হতে হবে: অফারের যোগ্য পণ্যের মধ্য থেকে পুরস্কারের SKU বাছুন।"
 
-private fun rewardQualifies(h: Handle, rewardSku: Long, qualifying: List<Pair<String, Long>>): Boolean {
+internal fun rewardQualifies(h: Handle, rewardSku: Long, qualifying: List<Pair<String, Long>>): Boolean {
     if (qualifying.isEmpty()) return true
     val refs = h.createQuery(
         "SELECT s.id, s.variant_id, b.id, c.id FROM app.sku s JOIN app.product_node v ON v.id = s.variant_id JOIN app.product_node b ON b.id = v.parent_id " +
@@ -657,12 +657,12 @@ private fun rewardQualifies(h: Handle, rewardSku: Long, qualifying: List<Pair<St
 
 /** The field code of the maker-is-checker refusal of an activation (403 ERR_FORBIDDEN, pointer `body.to_status`), with its Bangla plus English message. */
 internal const val MAKER_IS_CHECKER = "maker_is_checker"
-private const val MAKER_IS_CHECKER_MSG = "The person who created or edited this programme cannot activate it: ask a different Super Admin. / যিনি এই কর্মসূচি তৈরি বা সম্পাদনা করেছেন তিনি এটি সক্রিয় করতে পারবেন না: অন্য একজন সুপার অ্যাডমিনকে বলুন।"
+internal const val MAKER_IS_CHECKER_MSG = "The person who created or edited this programme cannot activate it: ask a different Super Admin. / যিনি এই কর্মসূচি তৈরি বা সম্পাদনা করেছেন তিনি এটি সক্রিয় করতে পারবেন না: অন্য একজন সুপার অ্যাডমিনকে বলুন।"
 
 private fun rewardNotQualifying(pointer: String): Nothing =
     throw ApiProblem(ProblemCode.ERR_VALIDATION, "invalid $pointer", errors = listOf(FieldError(pointer, REWARD_NOT_QUALIFYING, REWARD_NOT_QUALIFYING_MSG)))
 
-private fun Handle.exists(sql: String, id: Long): Boolean = createQuery(sql).bind("i", id).mapTo(Int::class.java).findOne().isPresent
+internal fun Handle.exists(sql: String, id: Long): Boolean = createQuery(sql).bind("i", id).mapTo(Int::class.java).findOne().isPresent
 
 /** Canonical text of the SUPPLIED members of a request (not the merged result): a replay is told from a reused UUID by it. */
 private fun fingerprint(kind: String, offerId: Long?, o: JsonObject): String {
@@ -686,7 +686,7 @@ private fun fingerprint(kind: String, offerId: Long?, o: JsonObject): String {
     return MessageDigest.getInstance("SHA-256").digest(canon.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
-private fun specJson(s: Spec): JsonObject = buildJsonObject {
+internal fun specJson(s: Spec): JsonObject = buildJsonObject {
     put("offer_type", s.type); put("level", s.level); put("title_en", s.titleEn); put("title_bn", s.titleBn)
     put("valid_from", s.from.toString()); put("valid_to", s.to.toString()); put("threshold_qty_base", s.threshold); put("discount_bp", s.bp)
     put("discount_mtk_per_unit", s.mtk); put("reward_sku_id", s.rewardSku); put("reward_qty_base", s.rewardQty); put("stacking", s.stacking)
@@ -700,13 +700,13 @@ private fun specJson(s: Spec): JsonObject = buildJsonObject {
     put("max_sets", s.maxSets)
 }
 
-private fun specOf(o: OfferOut) = Spec(
+internal fun specOf(o: OfferOut) = Spec(
     o.offer_type, o.level, o.title_en, o.title_bn, LocalDate.parse(o.valid_from), LocalDate.parse(o.valid_to), o.threshold_qty_base, o.discount_bp, o.discount_mtk_per_unit,
     o.reward_sku_id, o.reward_qty_base, o.stacking, o.qualifying.map { it.product_level to it.product_id }.sortedWith(compareBy({ it.first }, { it.second })),
     o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku, o.min_memo_value_mtk, o.combo, o.per_set, o.max_sets,
 )
 
-private fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: String, uuid: UUID, fp: String, actor: AronPrincipal, resultRow: Int): Long {
+internal fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: String, uuid: UUID, fp: String, actor: AronPrincipal, resultRow: Int): Long {
     val vid = h.createQuery(
         "INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, title_bn, valid_from, valid_to, threshold_qty_base, discount_bp, discount_mtk_per_unit, " +
             "reward_sku_id, reward_qty_base, stacking, change_reason, created_by, request_uuid, request_fingerprint, result_row_version, rule) VALUES (:o, :n, :t, :l, :te, :tb, :vf, :vt, :th, :bp, :mtk, :rs, :rq, :st, :why, :by, :u, :fp, :rr, CAST(:rule AS jsonb)) RETURNING id",
@@ -736,7 +736,7 @@ private fun uuidUsedByVersion(h: Handle, uuid: UUID): Boolean = priorRequest(h, 
 /** A replay answers the first result: the status and ETag the offer had right after the first call (null = a row from before V0157: the current ones). */
 private fun firstResult(o: OfferOut, status: String, rowVersion: Int?) = if (rowVersion == null) o else o.copy(status = status, version = rowVersion)
 
-private fun conflict(msg: String) = ApiProblem(ProblemCode.ERR_CONFLICT, msg, errors = listOf(FieldError("body.request_uuid", "reused")))
+internal fun conflict(msg: String) = ApiProblem(ProblemCode.ERR_CONFLICT, msg, errors = listOf(FieldError("body.request_uuid", "reused")))
 
 // ------------------------------------------------------------------------------------------------ writing: handlers
 
@@ -793,6 +793,8 @@ private suspend fun updateOffer(call: ApplicationCall, d: AdminOffersDeps): Offe
             if (uuidUsedByStatus(h, uuid)) throw conflict("request_uuid already used for a status change")
             val cur = loadOffer(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id")
             if (cur.status != "draft") throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "only a draft can change; an ${cur.status} programme is final (create a new one)")
+            // D-PROMO-PORTAL-05: the rule of an offer whose campaign waits for approval (or is published) is frozen, so what was approved is what goes live
+            campaignOfOffer(h, id)?.takeIf { it.second != "draft" }?.let { throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "this offer belongs to campaign ${it.first} (${it.second}); change it while the campaign is a draft", errors = listOf(FieldError("path.id", CAMPAIGN_MANAGED))) }
             if (cur.version != ifMatch) preconditionFailed(cur.version)
             val before = specOf(cur)
             val spec = readSpec(o, before)
@@ -836,6 +838,8 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
             val cur = loadOffer(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no discount programme with this id")
             // An If-Match is optional here (the move is judged by the status itself); when given it must be the offer's current row version.
             ifMatchGiven?.let { if (it != cur.version) preconditionFailed(cur.version) }
+            // D-PROMO-PORTAL-05: an offer of an open campaign moves with its campaign (published through the approval engine), never on its own
+            campaignOfOffer(h, id)?.let { throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "this offer belongs to campaign ${it.first} (${it.second}); publish, pause or end the campaign instead", errors = listOf(FieldError("path.id", CAMPAIGN_MANAGED))) }
             val allowed = (cur.status == "draft" && to == "active") || (cur.status == "active" && to == "inactive")
             if (!allowed) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "a ${cur.status} programme cannot move to $to (allowed: draft to active, active to inactive)")
             // Maker is not checker (S-PROMO-APPROVAL, D-PROMO-APPROVAL-01): the user who created the offer or authored any of its versions (an edit) may not activate it.
@@ -869,3 +873,11 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
     refused?.let { throw it }
     return out
 }
+
+/** Field code of the refusal of a direct change to an offer that a campaign manages (D-PROMO-PORTAL-05). */
+internal const val CAMPAIGN_MANAGED = "managed_by_campaign"
+
+/** The open campaign (code and status) an offer belongs to, or null: a campaign that has ended and released the offer does not count. */
+internal fun campaignOfOffer(h: Handle, offerId: Long): Pair<String, String>? =
+    h.createQuery("SELECT c.code, c.status FROM app.campaign_offer co JOIN app.campaign c ON c.id = co.campaign_id WHERE co.offer_id = :o AND co.released_at IS NULL")
+        .bind("o", offerId).map { rs, _ -> rs.getString(1) to rs.getString(2) }.findOne().orElse(null)

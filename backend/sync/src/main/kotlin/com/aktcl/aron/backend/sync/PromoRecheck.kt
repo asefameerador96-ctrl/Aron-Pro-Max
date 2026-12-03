@@ -226,7 +226,10 @@ object PromoRecheck {
         // only offers that were live on the memo's business day: activated before the day ended, not ended before it began (the same went-live rule as the claim)
         val day = m.second
         val dayStart = day.atStartOfDay(DHAKA).toInstant(); val dayEnd = day.plusDays(1).atStartOfDay(DHAKA).toInstant()
-        val actives = PromoOffers.currentActive(h, day, day)
+        // a campaign paused on that business day: the phone may or may not have had its offers, so "should have applied" is not judged for them (never a flag, never a hold; D-PROMO-PORTAL-04)
+        val allActives = PromoOffers.currentActive(h, day, day)
+        val pausedOffers = PromoOffers.pausedOn(h, allActives.map { it.offer.offerId }, day)
+        val actives = allActives.filter { it.offer.offerId !in pausedOffers }
         val activity = PromoOffers.activity(h, actives.map { it.offer.offerId })
         val offers = actives.filter { r -> activity[r.offer.offerId]?.let { (a, e) -> a != null && a.isBefore(dayEnd) && (e == null || !e.isBefore(dayStart)) } == true }.map { it.offer }
         if (offers.isEmpty()) return

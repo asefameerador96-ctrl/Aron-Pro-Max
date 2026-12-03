@@ -75,7 +75,10 @@ import com.aktcl.aron.backend.masterdata.BackfillMatchOut
 import com.aktcl.aron.backend.masterdata.BackfillMatcher
 import com.aktcl.aron.backend.masterdata.backfillMatchRoutes
 import com.aktcl.aron.backend.masterdata.DuesAdjustmentDeps
+import com.aktcl.aron.backend.masterdata.CampaignPublishSubject
 import com.aktcl.aron.backend.masterdata.RouteTargetCommitSubject
+import com.aktcl.aron.backend.masterdata.AdminCampaignsDeps
+import com.aktcl.aron.backend.masterdata.adminCampaignsRoutes
 import com.aktcl.aron.backend.masterdata.RouteTargetDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalEngine
@@ -399,7 +402,7 @@ class Wiring(
                 entryUnlockRoutes(EntryUnlockDeps(db, reach, config, guard, clock))
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
                 // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
-                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock)), reach, clock)
+                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock)).register(CampaignPublishSubject(clock)), reach, clock)
                 approvalRoutes(ApprovalDeps(approvals, guard))
                 routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals))
                 routeKpiTargetRoutes(RouteTargetDeps(db, guard, clock))
@@ -421,6 +424,7 @@ class Wiring(
                 adminProductsRoutes(AdminProductsDeps(db, guard, clock, blob))
                 adminPricesRoutes(AdminPricesDeps(db, config, guard, clock))
                 adminOffersRoutes(AdminOffersDeps(db, reach, guard, clock))
+                adminCampaignsRoutes(AdminCampaignsDeps(db, reach, guard, clock, approvals))   // promo-portal: campaigns, published through the approval engine (V0305, contract 1.53.0)
                 adminLoyaltyRoutes(AdminLoyaltyDeps(db, reach, guard, blob, clock))
                 asthaTargetUploadRoutes(AsthaTargetUploadDeps(db, reach, config, guard, clock))   // loyalty train 3: putAsthaTargets
                 programmeReadRoutes(ProgrammeReadDeps(db, config, reach, guard, clock))   // loyalty train 3: the three online reads
