@@ -44,9 +44,11 @@ export function pctToBp(text: string): number | null {
 }
 /** Integer milli-taka as taka text with only the digits needed ("2500", "2500.5", "0.001"). */
 export function mtkToTaka(mtk: number): string {
-  const whole = Math.floor(mtk / 1000);
-  const frac = String(mtk % 1000).padStart(3, "0").replace(/0+$/, "");
-  return frac ? `${whole}.${frac}` : String(whole);
+  // Digit-string arithmetic only: the money gate forbids division on a money path.
+  const digits = String(mtk).padStart(4, "0");
+  const whole = digits.slice(0, -3).replace(/^0+(?=\d)/, "");
+  const frac = digits.slice(-3).replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole;
 }
 
 const nonNegInt = (v: RuleScalar | undefined): number | null =>
