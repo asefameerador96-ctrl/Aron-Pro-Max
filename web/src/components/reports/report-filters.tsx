@@ -118,6 +118,28 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
+        {has("request_type") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.request_type")}</span>
+            <select name="rtype" defaultValue={val(params, "rtype")} className={input} data-testid="filter-request-type">
+              <option value="">{t(locale, "common.all")}</option>
+              <option value="new">{t(locale, "filter.request_type.new")}</option>
+              <option value="close">{t(locale, "filter.request_type.close")}</option>
+              <option value="info">{t(locale, "filter.request_type.info")}</option>
+            </select>
+          </label>
+        ) : null}
+        {has("request_status") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "filter.request_status")}</span>
+            <select name="rstatus" defaultValue={val(params, "rstatus")} className={input} data-testid="filter-request-status">
+              <option value="">{t(locale, "common.all")}</option>
+              {(["pending", "verified", "approved", "rejected", "lapsed", "discarded"] as const).map((s) => (
+                <option key={s} value={s}>{t(locale, `filter.request_status.${s}` as const)}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {has("sub_channels") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>

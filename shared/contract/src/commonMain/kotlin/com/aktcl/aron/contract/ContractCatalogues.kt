@@ -202,6 +202,8 @@ enum class ReportKey(val wire: String) {
     @SerialName("product-tree") PRODUCT_TREE("product-tree"),
     @SerialName("product-price-types") PRODUCT_PRICE_TYPES("product-price-types"),
     @SerialName("product-data-issues") PRODUCT_DATA_ISSUES("product-data-issues"),
+    // contract 1.49.0 (lane server-kpi-dashboard, vendor WEB-S-38 SR Outlets Reports)
+    @SerialName("outlet-requests") OUTLET_REQUESTS("outlet-requests"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

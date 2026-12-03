@@ -105,6 +105,27 @@ ReportQuery:
       - not_done
       default: all
       description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).'
+    request_type:
+      type: string
+      enum:
+      - all
+      - new
+      - close
+      - info
+      default: all
+      description: 'Contract 1.49.0: the category of outlet-requests (New, Close, Info Changes).'
+    request_status:
+      type: string
+      enum:
+      - all
+      - pending
+      - verified
+      - approved
+      - rejected
+      - lapsed
+      - discarded
+      default: all
+      description: 'Contract 1.49.0: the status filter of outlet-requests.'
     std_criteria:
       $ref: '#/components/schemas/Criteria'
     memo_criteria:

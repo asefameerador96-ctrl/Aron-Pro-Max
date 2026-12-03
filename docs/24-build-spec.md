@@ -1387,6 +1387,7 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `product-tree` | Product Master sheet Product Tree: every node and SKU with parent, children and path |
 | `product-price-types` | Product Master sheet Price Types: SKUs above zero, at zero and equal to the outlet price per price type |
 | `product-data-issues` | Product Master sheet Data Issues: the master-data problems found in the data (no outlet price, negative distributor gap, missing price types, duplicate short names, inactive levels, placeholder levels) |
+| `outlet-requests` | Outlet requests by category (vendor WEB-S-38 SR Outlets Reports, contract 1.49.0): one row per New, Close or Info request in the date range with request date, type, status, geography codes, route, cluster, outlet, owner and phone (personal data, pii claim only), position and decided-at time; filters `request_type` (all, new, close, info) and `request_status`; scope is the request's own zone; the Brand User level is refused |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 
