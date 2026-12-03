@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 193 | 3162 |
+| `app` | 195 | 3184 |
 | `dw` | 89 | 1422 |
 
 ## Index
@@ -99,6 +99,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.house_history`](#apphouse_history) | table | db | SERVER | master | none | One row is a period of the territory a distribution house belonged to and its status (V0119); written by the history trigger on app.house, seeded from app.audit_log. |
 | [`app.indent_movement`](#appindent_movement) | table | backend:masterdata | ONLINE | transaction | none | Phase 2 indent-portal stock ledger with the same shape as stock_movement; empty in Phase 1. |
 | [`app.ingest_registry`](#appingest_registry) | partitioned table | backend:sync | SERVER | ops | none | Global register of every device record's client_uuid and payload hash; the uniqueness point for idempotent sync. |
+| [`app.kpi_def`](#appkpi_def) | table | backend:admin | ONLINE | master | none | Identity of a KPI definition (the registry key). Versions are in app.kpi_def_version; a KPI is never deleted, it is retired by a version with active = false (D-KPI-REG-01). |
+| [`app.kpi_def_version`](#appkpi_def_version) | table | backend:admin | ONLINE | master | none | One version of a KPI definition: labels, whitelisted source measure, filters, role visibility, order and active flag, effective from the first day of a month. A reader takes the version with the greatest effective_from not after the business date (D-KPI-REG-01). |
 | [`app.late_row_fact`](#applate_row_fact) | table | backend:sync | ONLINE | ops | none | One row per memo or due collection that was stored while its route-day was Final Submitted (absence = stored while the day was open): written once, never changed (api_rw has no UPDATE or DELETE), so a replay or a recount cannot move a row from one late-row counter to the other. Rows stored before this table existed were reconstructed by the V0191 backfill (best available: received_at inside a [final_submit.submitted_at, reopened_at) window of the zone-day). |
 | [`app.leave_application`](#appleave_application) | table | backend:masterdata | OFFLINE | transaction | personal | A TSO leave application with dates and reason, decided on the web. |
 | [`app.loyalty_ledger`](#apployalty_ledger) | table | backend:analytics | SERVER | transaction | none | Append-only points ledger derived on the server, idempotent per source record. |
@@ -2455,6 +2457,54 @@ Global register of every device record's client_uuid and payload hash; the uniqu
 Keys: `PRIMARY KEY (client_uuid)`
 
 References: `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
+## app.kpi_def
+
+Identity of a KPI definition (the registry key). Versions are in app.kpi_def_version; a KPI is never deleted, it is retired by a version with active = false (D-KPI-REG-01).
+
+`owner: backend:admin | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `def_key` | text | not null |  | Stable key, lower case letters, digits and underscore, 2 to 40 characters. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the key was first created. |
+| `created_by` | bigint | null |  | User who created the key (the maker when the creation went through approval); null for the seeded definitions. |
+
+Keys: `UNIQUE (def_key)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`
+
+## app.kpi_def_version
+
+One version of a KPI definition: labels, whitelisted source measure, filters, role visibility, order and active flag, effective from the first day of a month. A reader takes the version with the greatest effective_from not after the business date (D-KPI-REG-01).
+
+`owner: backend:admin | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `kpi_def_id` | bigint | not null |  | The KPI (app.kpi_def). |
+| `version` | integer | not null |  | Version number, 1 upwards; the effective_from of a later version is the same or later (the API refuses an earlier one). |
+| `effective_from` | date | not null |  | First day of the Asia/Dhaka month the version takes effect (a month is never computed under two definitions). |
+| `label_en` | text | not null |  | English label shown on the KPI screens. |
+| `label_bn` | text | not null |  | Bangla label shown on the KPI screens. |
+| `measure_code` | text | not null |  | Source measure, one of the fixed catalogue of server measures (KpiMeasures); never an expression. |
+| `unit` | text | not null |  | Unit of the figure: base_qty (sticks, pieces or dozens), memos, mtk (integer milli-taka), bp (basis points) or mixed. |
+| `filters` | jsonb | not null |  | Whitelisted filters of the measure as a JSON object: brand_ids, category_codes, sku_ids (arrays); an absent key is no filter. |
+| `period` | text | not null |  | Period of the figure; month only (the targets are monthly). |
+| `roles` | text[] | not null |  | Roles (Role wire names) that see the KPI. |
+| `display_order` | integer | not null |  | Order on the screens, ascending. |
+| `active` | boolean | not null |  | False retires the KPI from the effective date; the figure is no longer shown or computed. |
+| `change_reason` | text | not null |  | Why the version was made (10 to 500 characters), as the maker gave it. |
+| `request_uuid` | uuid | not null |  | Idempotency key: the client request uuid, which is also the approval request subject id when the change went through approval. |
+| `content_sha256` | bytea | not null |  | SHA-256 of the canonical content of the request; the same uuid with other content is a conflict. |
+| `approval_request_id` | bigint | null |  | The approval request whose final approval wrote the version; null for a direct commit and for the seeded versions. |
+| `created_by` | bigint | null |  | The maker (the user who submitted the change); null for the seeded versions. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the version was written. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (kpi_def_id, version)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (kpi_def_id) REFERENCES app.kpi_def(id)`
 
 ## app.late_row_fact
 

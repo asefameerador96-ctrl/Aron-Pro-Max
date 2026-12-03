@@ -1,0 +1,87 @@
+KpiDefVersion:
+  type: object
+  description: One version of a KPI definition (1.54.0). `change_reason`, `created_by`, `created_at` and `approval_request_id`
+    are present on the admin reads and absent on the dashboard `defs`.
+  required:
+  - key
+  - version
+  - effective_from
+  - label_en
+  - label_bn
+  - measure
+  - unit
+  - filters
+  - period
+  - roles
+  - display_order
+  - active
+  additionalProperties: false
+  properties:
+    key:
+      $ref: '#/components/schemas/KpiDefKey'
+    version:
+      type: integer
+      minimum: 1
+    effective_from:
+      $ref: '#/components/schemas/BusinessDate'
+      description: First day of the Dhaka month the version takes effect.
+    label_en:
+      type: string
+      maxLength: 80
+    label_bn:
+      type: string
+      maxLength: 160
+    measure:
+      type: string
+      enum:
+      - brand_rows
+      - volume_total
+      - memo_total
+      - category_volume
+      - month_allocation
+      - cpr_block
+    unit:
+      type: string
+      enum:
+      - base_qty
+      - memos
+      - mtk
+      - bp
+      - mixed
+    filters:
+      $ref: '#/components/schemas/KpiDefFilters'
+    period:
+      type: string
+      enum:
+      - month
+    roles:
+      type: array
+      minItems: 1
+      maxItems: 12
+      items:
+        $ref: '#/components/schemas/Role'
+    display_order:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    active:
+      type: boolean
+    change_reason:
+      type: string
+      minLength: 10
+      maxLength: 500
+    created_by:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: The maker; null for the seeded versions.
+    created_at:
+      $ref: '#/components/schemas/Timestamp'
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: The approval request whose final approval wrote the version; null for a direct write and the
+        seed.

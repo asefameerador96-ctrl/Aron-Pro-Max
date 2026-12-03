@@ -1,0 +1,59 @@
+KpiMeasure:
+  type: object
+  description: One source measure of the fixed catalogue (1.54.0).
+  required:
+  - code
+  - unit
+  - singleton
+  - filters
+  - label_en
+  - label_bn
+  - categories
+  additionalProperties: false
+  properties:
+    code:
+      type: string
+      enum:
+      - brand_rows
+      - volume_total
+      - memo_total
+      - category_volume
+      - month_allocation
+      - cpr_block
+    unit:
+      type: string
+      enum:
+      - base_qty
+      - memos
+      - mtk
+      - bp
+      - mixed
+    singleton:
+      type: boolean
+      description: True when at most one active definition of the measure may be visible to a role (a category row
+        is one per category).
+    filters:
+      type: array
+      items:
+        type: string
+        enum:
+        - brand_ids
+        - category_codes
+        - sku_ids
+      description: The filters the measure supports.
+    label_en:
+      type: string
+      maxLength: 160
+    label_bn:
+      type: string
+      maxLength: 200
+    categories:
+      type: array
+      items:
+        type: string
+        enum:
+        - cigarette
+        - bidi
+        - lighter
+        - match
+      description: The category codes the measure accepts in `category_codes`; empty when it has no category filter.

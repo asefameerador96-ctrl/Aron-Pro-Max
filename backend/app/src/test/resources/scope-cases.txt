@@ -277,3 +277,7 @@ GET /v1/programmes/astha/gift-choices -> case LoyaltyFieldRoutesTest#theGiftChoi
 PUT /v1/programmes/astha/targets -> case LoyaltyFieldRoutesTest#onlyTheConfiguredRolesUploadAndATsoOnlyForItsOwnTerritory
 GET /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAndRolesAreChecked
 PUT /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAndRolesAreChecked
+GET /v1/admin/kpi-defs -> exempt: the KPI registry is company-wide configuration, identical for every reach, no geography rows; role gate (ADMIN, SUPERADMIN, SUPPORT, NATIONAL read) in KpiRegistryTest#theSeededDefinitionsAreTheBehaviourThatWasCodeAndTheReadsHoldTheRoleMatrix
+GET /v1/admin/kpi-defs/{key} -> exempt: company-wide KPI configuration, no geography rows; role gate in KpiRegistryTest#theSeededDefinitionsAreTheBehaviourThatWasCodeAndTheReadsHoldTheRoleMatrix
+PUT /v1/admin/kpi-defs/{key} -> exempt: ADMIN and SUPERADMIN write company-wide KPI configuration, no geography rows; refusal of every other role in KpiRegistryTest#onlyAdminAndSuperadminWriteAndEveryRuleOfTheWhitelistHolds
+GET /v1/admin/kpi-measures -> exempt: the fixed catalogue of KPI source measures, identical for every reach; role gate in KpiRegistryTest#theSeededDefinitionsAreTheBehaviourThatWasCodeAndTheReadsHoldTheRoleMatrix

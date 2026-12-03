@@ -1,0 +1,31 @@
+KpiDefWriteResult:
+  type: object
+  required:
+  - status
+  - replayed
+  - version
+  - approval_request_id
+  - approval_request_uuid
+  additionalProperties: false
+  properties:
+    status:
+      type: string
+      enum:
+      - committed
+      - pending_approval
+    replayed:
+      type: boolean
+    version:
+      oneOf:
+      - $ref: '#/components/schemas/KpiDefVersion'
+      - type: 'null'
+      description: The written version; null while waiting for approval.
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    approval_request_uuid:
+      oneOf:
+      - $ref: '#/components/schemas/Uuid'
+      - type: 'null'

@@ -1,0 +1,23 @@
+KpiMeasureCatalogue:
+  type: object
+  required:
+  - measures
+  - periods
+  - roles
+  additionalProperties: false
+  properties:
+    measures:
+      type: array
+      maxItems: 20
+      items:
+        $ref: '#/components/schemas/KpiMeasure'
+    periods:
+      type: array
+      items:
+        type: string
+        enum:
+        - month
+    roles:
+      type: array
+      items:
+        $ref: '#/components/schemas/Role'

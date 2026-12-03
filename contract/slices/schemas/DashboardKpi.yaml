@@ -92,3 +92,10 @@ DashboardKpi:
     children_truncated:
       type: boolean
       description: True when the node has more than 300 children (sorted by name; the first 300 are shown).
+    defs:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/KpiDefVersion'
+      description: The KPI definitions in force for the caller's role on the figures' date, in display order (1.54.0,
+        the KPI registry). Optional until the server sends it.

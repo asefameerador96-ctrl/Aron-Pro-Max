@@ -1,0 +1,53 @@
+path: /v1/admin/kpi-defs/{key}
+method: put
+operation:
+  tags:
+  - admin-targets
+  operationId: putKpiDef
+  summary: Write the next version of a KPI definition, or create the key (ADMIN and SUPERADMIN; approved through
+    the approval engine when its policy says so) (1.54.0).
+  description: 'Appends a version (never edits one). `If-Match` is the latest version the caller saw, `"0"` for
+    a new key; a stale value is 412. Idempotent by `request_uuid`: the same content from the same maker answers
+    the stored version (`replayed: true`), other content or another maker or key is 409. `effective_month` must
+    be a month later than the current Dhaka month and not earlier than the latest version''s, so a month is never
+    computed under two definitions and a past figure is never restated; a version written later for the same month
+    replaces the earlier one in the reader, and the history keeps both. `measure` is one of the catalogue, `unit`
+    is the measure''s unit, `period` is `month`, `filters` may carry only the members the measure supports (`category_volume`
+    needs exactly one category of bidi, lighter or match), every brand and SKU must exist, `roles` are the roles
+    that see the KPI. At most one ACTIVE definition of a measure (and of a category row''s category) may be visible
+    to a role: another that overlaps is 409 `measure_in_use`. Under a non-direct approval policy of subject `kpi_def_commit`
+    the version waits as a request (`status: pending_approval`) and its final approval writes it, only if the key
+    still stands at the version the maker saw (else the decision is 409 and the maker submits again); under the
+    direct policy (the default) it is written at once. Audited as entity `kpi_def`.'
+  parameters:
+  - name: key
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/KpiDefKey'
+    description: KPI key.
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/KpiDefWrite'
+  responses:
+    '200':
+      description: 'Written (or the stored version of an earlier identical call, `replayed: true`), or waiting for
+        approval.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiDefWriteResult'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

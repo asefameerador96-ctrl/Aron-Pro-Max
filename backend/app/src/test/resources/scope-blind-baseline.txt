@@ -52,3 +52,6 @@ GET /v1/supervisor/call-targets  # per-caller: AMO only, answers counts of the c
 GET /v1/supervisor/device-otps  # per-caller: TSO only, answers the live codes of the SRs in the TSO's own reach; the national control is refused (403), so no division can be shown to it (sr-server train 1; role and reach proven by SrManualSv1ApiTest)
 GET /v1/admin/approval-policies  # global by design: company-wide configuration, one policy per subject type, no geography rows (docs/24 s8.5)
 GET /v1/admin/approval-policies/{}  # global by design: company-wide configuration, one policy per subject type, no geography rows (docs/24 s8.5)
+GET /v1/admin/kpi-defs  # global by design: the KPI registry is company-wide configuration (versioned definitions), no geography rows; role gate in KpiRegistryTest (D-KPI-REG-01)
+GET /v1/admin/kpi-defs/{}  # global by design: the KPI registry is company-wide configuration (versioned definitions), no geography rows; role gate in KpiRegistryTest (D-KPI-REG-01)
+GET /v1/admin/kpi-measures  # global by design: the fixed catalogue of KPI source measures, identical for every reach (D-KPI-REG-01)

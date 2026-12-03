@@ -1,0 +1,4 @@
+KpiDefKey:
+  type: string
+  pattern: ^[a-z][a-z0-9_]{1,39}$
+  description: Stable key of a KPI definition (1.54.0).
