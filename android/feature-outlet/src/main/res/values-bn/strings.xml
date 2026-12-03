@@ -172,6 +172,7 @@
 
     <string name="out_sale_history_btn">Sale History</string>
     <string name="out_today_target_btn">আজকের টার্গেট</string>
+    <string name="out_points_btn">পয়েন্ট</string>
     <string name="out_call_question">আপনি কি কল শুরু করতে চান?</string>
     <string name="out_call_yes">হ্যাঁ</string>
     <string name="out_call_no">না</string>

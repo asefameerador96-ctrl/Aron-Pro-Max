@@ -117,6 +117,25 @@ data class VisitCloseEntity(
     @ColumnInfo(name = "is_zero_sale") val isZeroSale: Boolean,
     /** v12 (D-GEOCALL-03, contract 1.37.0): the connection facts at the close of the call as a JSON object (`CallConnection`); null when none were taken. */
     @ColumnInfo(name = "connection_json") val connectionJson: String? = null,
+    /** v13 (D-OWNER-FOLLOW-APSIS-01): the media_uuid of the outlet photo taken after Yes (media purpose `outlet_call`, ref type `visit`); null when none was taken. */
+    @ColumnInfo(name = "call_photo_uuid") val callPhotoUuid: String? = null,
+    /** v13: why no call photo was taken (`call_photo_skip`, first code `camera_unavailable`); only ever set when [callPhotoUuid] is null. */
+    @ColumnInfo(name = "call_photo_skip_reason_code") val callPhotoSkipReasonCode: String? = null,
+    /** v13: the zero-sale reason the SR picked (`zero_sale_reason`); sent only when [isZeroSale] (the server refuses it otherwise). */
+    @ColumnInfo(name = "zero_sale_reason_code") val zeroSaleReasonCode: String? = null,
+)
+
+/**
+ * v13 (D-OWNER-FOLLOW-APSIS-01): what an open call has decided so far and the visit's close must carry: the call photo (or its reasoned skip) taken at the call start and the
+ * zero-sale reason of a zero-sale memo. One row per visit, local only (never uploaded as its own record): it lives in Room so a kill and relaunch in the middle of a call
+ * loses neither, and `recordVisitClose` deletes it in the same transaction that writes the close.
+ */
+@Entity(tableName = "call_pending")
+data class CallPendingEntity(
+    @PrimaryKey @ColumnInfo(name = "visit_client_uuid") val visitClientUuid: String,
+    @ColumnInfo(name = "call_photo_uuid") val callPhotoUuid: String? = null,
+    @ColumnInfo(name = "call_photo_skip_reason_code") val callPhotoSkipReasonCode: String? = null,
+    @ColumnInfo(name = "zero_sale_reason_code") val zeroSaleReasonCode: String? = null,
 )
 
 /** Memo header (record `memo`, rank 1 of the visit family). Money in milli-taka (docs/24 s7). */

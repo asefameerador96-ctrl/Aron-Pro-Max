@@ -159,6 +159,9 @@ object RecordMapping {
         VisitClosePayload.serializer(),
         VisitClosePayload(
             e.visitClientUuid, e.outcomeCode, e.callStartedAt, e.callDeclined, e.endedAt, e.isZeroSale,
+            callPhotoUuid = e.callPhotoUuid,
+            callPhotoSkipReasonCode = e.callPhotoSkipReasonCode.takeIf { e.callPhotoUuid == null }, // the server refuses a skip reason beside a photo
+            zeroSaleReasonCode = e.zeroSaleReasonCode.takeIf { e.isZeroSale }, // the server refuses it on any other close (schema_invalid)
             connection = e.connectionJson?.let { j -> runCatching { Json.decodeFromString(com.aktcl.aron.contract.CallConnection.serializer(), j) }.getOrNull() },
         ),
     )

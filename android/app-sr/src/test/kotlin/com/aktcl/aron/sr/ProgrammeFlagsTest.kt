@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** SRM-B-61: the programme tiles follow the three config flags; absent keys fall back to the registry defaults (14 tiles). */
+/** SRM-B-61: the programme tiles follow the three config flags; absent keys fall back to the registry defaults (all three on; Match Program default ON since D-OWNER-FOLLOW-APSIS-01). */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36])
 class ProgrammeFlagsTest {
@@ -23,8 +23,8 @@ class ProgrammeFlagsTest {
     private val now = "2026-11-12T05:00:00.000Z"
     private fun cfg(key: String, json: String) = ConfigValueEntity(key = key, valueJson = json, scopeType = "global", scopeId = null, effectiveFrom = null, effectiveTo = null, configVersion = 1, requiresAck = false, scheduled = false)
 
-    @Test fun absentKeysUseTheRegistryDefaultsSoThereAreFourteenTiles() = runTest {
-        assertEquals(setOf("astha", "loyalty_point"), ProgrammeFlags.enabledTiles(ReferenceRepository(db), now)) // Match Program is off by default
+    @Test fun absentKeysUseTheRegistryDefaultsSoMatchProgramShows() = runTest {
+        assertEquals(setOf("astha", "loyalty_point", "match_program"), ProgrammeFlags.enabledTiles(ReferenceRepository(db), now)) // Match Program is on by default
     }
 
     @Test fun storedFlagsAreReadTrimmedUnquotedAndCaseInsensitive() = runTest {
@@ -33,8 +33,9 @@ class ProgrammeFlagsTest {
     }
 
     @Test fun junkFallsBackToTheDefaultAndNeverGuesses() {
-        assertEquals(setOf("astha", "loyalty_point"), ProgrammeFlags.tiles("maybe", "", "1"))
+        assertEquals(setOf("astha", "loyalty_point", "match_program"), ProgrammeFlags.tiles("maybe", "", "1"))
         assertEquals(emptySet<String>(), ProgrammeFlags.tiles("false", "false", "false"))
         assertEquals(setOf("astha", "loyalty_point", "match_program"), ProgrammeFlags.tiles("true", "TRUE", "true"))
+        assertEquals(setOf("astha", "loyalty_point"), ProgrammeFlags.tiles(null, null, "false")) // an explicit false still hides it
     }
 }

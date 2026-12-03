@@ -21,7 +21,7 @@ data class UpdateInfo(
     val latest: ReleaseInfo?,
     /** silent, prompt or force_after_date (default prompt). */
     val promptPolicy: String = "prompt",
-    val wifiOnly: Boolean = true,
+    val wifiOnly: Boolean = false,
 )
 
 /** What the app does with the answer. */
@@ -54,7 +54,7 @@ object UpdatePolicy {
         val release = info.latest?.takeIf { it.versionCode > installedCode && abiFits(it.abi, supportedAbis) }
         // A required update must itself reach the minimum, or installing it would leave the day blocked: then there is
         // nothing to install (the screen says to contact the supervisor).
-        if (installedCode < info.minVersionCode) return UpdateState.Required(release?.takeIf { it.versionCode >= info.minVersionCode }, info.wifiOnly)
+        if (installedCode < info.minVersionCode) return UpdateState.Required(release?.takeIf { it.versionCode >= info.minVersionCode }, wifiOnly = false) // a required update downloads on mobile data (D-OWNER-FOLLOW-APSIS-01); the day is blocked until it is installed
         if (!info.updateAvailable || release == null) return UpdateState.Current
         return UpdateState.Available(release, prompt = info.promptPolicy != "silent", wifiOnly = info.wifiOnly)
     }
@@ -75,7 +75,7 @@ object UpdatePolicy {
     /** The ABI to ask for: the phone's first supported one the release channel builds (docs/24 s5.7 splits). */
     fun preferredAbi(supportedAbis: List<String>): String = supportedAbis.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" } ?: "universal"
 
-    /** May the download start on this network? (`cfg.release.update_wifi_only`; never forced on mobile data.) */
+    /** May the download start on this network? (`cfg.release.update_wifi_only`, default off since D-OWNER-FOLLOW-APSIS-01; a Required state passes false.) The screen shows the APK size so the rep knows the data it uses (docs/04 data budget). */
     fun mayDownload(wifiOnly: Boolean, onWifi: Boolean): Boolean = onWifi || !wifiOnly
 
     /** At login always; on foreground at most once per [intervalMs] (12 h). */

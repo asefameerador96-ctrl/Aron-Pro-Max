@@ -4,7 +4,7 @@ package com.aktcl.aron.feature.memo.domain
 data class KpiStrip(
     val plannedOutlets: Int,
     val visitedOutlets: Int,
-    /** Percent with two decimals as an integer of hundredths (10.00 % = 1000); null when nothing is planned (s7.6). */
+    /** Successful calls / Target Outlets as hundredths of a percent, cut (10.00 % = 1000); the phone prints the whole percent; null when nothing is planned (s7.6). */
     val strikeRateHundredths: Int?,
     val nonVisitOutlets: Int,
     val noSaleOutlets: Int,
@@ -18,9 +18,13 @@ data class KpiStrip(
 data class KpiCategory(val categoryCode: String, val issueBase: Long, val currentStockBase: Long, val unit: String, val issueRemBase: Long = 0L, val currentRemBase: Long = 0L)
 
 object KpiStripBuilder {
-    /** `strike = visited / planned`, half-up to hundredths from integers; 6 of 60 gives 10.00 %. */
-    fun strikeRateHundredths(visited: Int, planned: Int): Int? =
-        if (planned <= 0) null else ((visited.toLong() * 10_000L * 2 + planned) / (planned.toLong() * 2)).toInt()
+    /**
+     * Vendor rule (D-OWNER-FOLLOW-APSIS-01, supersedes the visited/planned strike rate): `strike = successful calls / Target Outlets`, where a
+     * successful call is an outlet with a memo of quantity above zero; a zero sale is a call, not a strike. Cut (not rounded) to hundredths
+     * from integers, so 39 of 70 is 55.71 and the phone prints 55 %, and 99.99 never shows as 100 %.
+     */
+    fun strikeRateHundredths(soldOutlets: Int, planned: Int): Int? =
+        if (planned <= 0) null else ((soldOutlets.toLong() * 10_000L) / planned.toLong()).toInt()
 
     fun build(
         planned: Int,
@@ -39,7 +43,7 @@ object KpiStripBuilder {
             .toSortedMap(compareBy({ it.first }, { it.second })).map { (key, ids) ->
             KpiCategory(key.first, ids.sumOf { issueBySku[it] ?: 0L }, ids.sumOf { currentBySku[it] ?: 0L }, key.second, ids.sumOf { issueRemBySku[it] ?: 0L }, ids.sumOf { currentRemBySku[it] ?: 0L })
         }
-        return KpiStrip(planned, visited, strikeRateHundredths(visited, planned), (planned - visited).coerceAtLeast(0), (visited - soldOutlets).coerceAtLeast(0), cats)
+        return KpiStrip(planned, visited, strikeRateHundredths(soldOutlets, planned), (planned - visited).coerceAtLeast(0), (visited - soldOutlets).coerceAtLeast(0), cats)
     }
 }
 

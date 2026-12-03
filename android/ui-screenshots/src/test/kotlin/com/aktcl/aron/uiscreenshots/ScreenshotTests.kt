@@ -369,8 +369,8 @@ class ScreenshotTests {
     @Test @Config(qualifiers = "bn-w360dp-h1900dp") fun home_bn_tall_target() = shot("home_bn_tall_target", AppLanguage.BN) { Home(AppLanguage.BN, std = com.aktcl.aron.feature.home.HomeStd(32L, 100L)) }
     @Test @Config(qualifiers = "bn-w360dp-h1900dp") fun home_bn_tall() = shot("home_bn_tall", AppLanguage.BN) { Home(AppLanguage.BN) }
     @Test fun home_en_light() = shot("home_en_light", AppLanguage.EN) { Home(AppLanguage.EN) }
-    // the registry defaults (cfg.flag.astha_ui and loyalty_ui on, superstar_ui off): what an SR sees before any flag is set, 14 tiles
-    @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_default_flags() = shot("home_bn_default_flags", AppLanguage.BN) { Home(AppLanguage.BN, setOf("astha", "loyalty_point")) }
+    // the registry defaults (cfg.flag.astha_ui, loyalty_ui and superstar_ui all on since D-OWNER-FOLLOW-APSIS-01): what an SR sees before any flag is set, 15 tiles
+    @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_default_flags() = shot("home_bn_default_flags", AppLanguage.BN) { Home(AppLanguage.BN, setOf("astha", "loyalty_point", "match_program")) }
     @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_sunlight() = shot("home_bn_sunlight", AppLanguage.BN, sunlight = true) { Home(AppLanguage.BN) }
     @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_light_font13() = shot("home_bn_light_font13", AppLanguage.BN, fontScale = 1.3f) { Home(AppLanguage.BN) }
 

@@ -69,6 +69,9 @@ fun srRequestTitle(kind: OutletRequestKind): Int = when (kind) {
  * The form's own title is the top bar's (the host passes [srRequestTitle]); it is not repeated in the body. The save button is disabled
  * while a save runs ([saving]) so a double tap cannot file two requests, and a finished save shows a success dialog before [onDone].
  */
+/** The picker key prefix of a pending (phone-created) cluster; a server cluster's key is its numeric id. */
+private const val PENDING_KEY = "pending:"
+
 @Composable
 fun SrOutletRequestContent(
     form: OutletRequestForm,
@@ -86,6 +89,8 @@ fun SrOutletRequestContent(
     modifier: Modifier = Modifier,
     blockingReason: String? = null,
     onAddToRoute: (() -> Unit)? = null,
+    /** The clusters this SR created on the phone that the server has not confirmed: a new shop may join one (D-SR-DAYFLOW-18). */
+    pendingClusters: List<PendingCluster> = emptyList(),
 ) {
     val look = LocalAronLook.current
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -105,7 +110,13 @@ fun SrOutletRequestContent(
             if (kind == OutletRequestKind.CLOSE && form.openDueMtk > 0) FormNotice(stringResource(R.string.out_req_dues_warning), kind = BannerKind.Warning)
             when (kind) {
                 OutletRequestKind.NEW -> {
-                    SearchPickerField(clusterTitle, searchHint, clusterItems, clusterItems.firstOrNull { it.key == form.clusterId?.toString() }, { onChange(form.copy(clusterId = it.key.toLongOrNull())) }, SrRequestTags.CLUSTER, isError = RequestError.CLUSTER_REQUIRED in errors)
+                    val newShopItems = remember(clusterItems, pendingClusters) { clusterItems + pendingClusters.map { PickItem(PENDING_KEY + it.clientUuid, it.name) } }
+                    val chosenKey = form.clusterId?.toString() ?: form.clusterRequestUuid?.let { PENDING_KEY + it }
+                    SearchPickerField(
+                        clusterTitle, searchHint, newShopItems, newShopItems.firstOrNull { it.key == chosenKey },
+                        { onChange(if (it.key.startsWith(PENDING_KEY)) form.copy(clusterId = null, clusterRequestUuid = it.key.removePrefix(PENDING_KEY)) else form.copy(clusterId = it.key.toLongOrNull(), clusterRequestUuid = null)) },
+                        SrRequestTags.CLUSTER, isError = RequestError.CLUSTER_REQUIRED in errors,
+                    )
                     DetailFields(form, errors, onChange)
                 }
                 OutletRequestKind.CLOSE -> {

@@ -73,6 +73,11 @@ class SaleCommitter(
      * with it (`recordNumberedSale`); a failed save burns the number, which is never reused. When null, [numbers] is used.
      */
     private val numbering: MemoNumbering? = null,
+    /**
+     * D-OWNER-FOLLOW-APSIS-01: the SR's zero-sale reason travels with the call to its `visit_close` (`zero_sale_reason_code`). On for the SR only; the AMO sells for an outlet it
+     * visits without that question, so its close carries none.
+     */
+    private val keepZeroSaleReason: Boolean = false,
 ) {
     /**
      * The business date the memo of a sale of [draftDate] will carry, which is the date the saving transaction reads the stock for. The screen reads
@@ -155,7 +160,8 @@ class SaleCommitter(
             supersedesClientUuid = edit?.supersedesMemoUuid, editReasonCode = edit?.reasonCode,
             editFixClientUuid = editFix?.clientUuid,
         )
-        val capture = SaleCapture(memo, allLines, discounts, qcLines, editFix)
+        val zeroReason = draft.zeroReasonCode.takeIf { keepZeroSaleReason && draft.zeroSale && allLines.isEmpty() && qcLines.isEmpty() && edit == null }
+        val capture = SaleCapture(memo, allLines, discounts, qcLines, editFix, zeroSaleReasonCode = zeroReason)
         val finalNo = if (numbering != null) repo.recordNumberedSale(capture, numbering, enforceStock = true) else { repo.recordSale(capture, enforceStock = true); memoNo }
         return CommittedSale(draft.memoUuid, finalNo, t.netMtk, s.dueMtk)
     }

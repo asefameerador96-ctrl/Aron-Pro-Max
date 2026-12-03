@@ -102,6 +102,8 @@
 
     <string name="sale_data_title">Sale data</string>
     <string name="sale_data_none">No sale at this outlet on this date.</string>
+    <string name="sale_data_loading">Reading this date from the server...</string>
+    <string name="sale_data_older_failed">This date could not be read now. Connect to the internet and pick it again.</string>
     <string name="sale_data_ok">OK</string>
     <string name="sale_data_cancel">Cancel</string>
     <string name="memo_ok">OK</string>

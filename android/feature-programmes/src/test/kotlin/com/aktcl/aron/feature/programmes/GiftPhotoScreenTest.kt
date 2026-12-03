@@ -32,12 +32,12 @@ class GiftPhotoScreenTest {
     private val shops = listOf(ShopInfo(10, "Milon (1)", "1", "M", null, null, chip = "M"), ShopInfo(11, "Done (2)", "2", "D", null, null, chip = "D"))
     private val saves = mutableListOf<Triple<Long, Long, Long>>()
 
-    private fun show(outlet: Long, canSubmit: Boolean) {
+    private fun show(outlet: Long, canSubmit: Boolean, geoCheck: GiftGeoCheck? = null) {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent {
             CompositionLocalProvider(LocalContext provides ctx) {
                 AronTheme(AppLanguage.EN) {
-                    GiftPhotoScreen(shops, GiftChoiceModel.parse(json), "2026-Q4", emptyList(), UiLocale.EN, outlet, {}, photoBlock = {}, canSubmit = canSubmit, checking = false,
+                    GiftPhotoScreen(shops, GiftChoiceModel.parse(json), "2026-Q4", emptyList(), UiLocale.EN, outlet, {}, photoBlock = {}, canSubmit = canSubmit, checking = false, geoCheck = geoCheck,
                         onSubmit = { o, g, a -> saves += Triple(o, g, a); SaveOutcome.SAVED })
                 }
             }
@@ -53,6 +53,16 @@ class GiftPhotoScreenTest {
         compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
     }
+
+    /** D-SR-DAYFLOW-15: the geofence verdict read before the camera is on the page; out of range warns but Submit stays as the capture allows (flag, never block). */
+    @Test fun theGeofenceVerdictIsShownAndOutOfRangeDoesNotBlockSubmit() {
+        show(10, canSubmit = true, geoCheck = GiftGeoCheck.OutOfRange(420))
+        compose.onNodeWithTag(PhotoTags.GEO_CHECK).performScrollTo().assertExists()
+        compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
+    }
+
+    @Test fun noPreCheckFixShowsNoGeofenceLine() { show(10, canSubmit = false); assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.GEO_CHECK)) }
 
     @Test fun anAlreadyPhotographedOutletShowsNoCameraAndNoSubmit() {
         show(11, canSubmit = true)

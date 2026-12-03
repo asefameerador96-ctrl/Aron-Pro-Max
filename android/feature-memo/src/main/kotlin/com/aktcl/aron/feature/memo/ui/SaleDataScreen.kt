@@ -73,7 +73,7 @@ object SaleDataTags {
 }
 
 /** True when [iso] (`yyyy-MM-dd`) may be chosen on a day whose business date is [today]: today and the past, never the future. */
-fun saleDataSelectable(iso: String, today: String, oldest: String? = null): Boolean = iso <= today && (oldest == null || iso >= oldest)
+fun saleDataSelectable(iso: String, today: String, oldest: String? = null, olderOnline: Boolean = false): Boolean = iso <= today && (oldest == null || olderOnline || iso >= oldest)
 
 /**
  * "সেল ডাটা" (SR manual s8 / 23, D-SR-MAN-S4-04): the outlet's sales on one chosen date. A white date field with a purple outline and a
@@ -89,12 +89,25 @@ fun SaleDataScreen(
     skuName: (Long) -> String = { it.toString() }, skuUnit: (Long) -> String = { "" }, skuCategory: (Long) -> String? = { null },
     /** The oldest date the phone holds sales for (the local window); older dates are disabled in the picker instead of reading "no sale". Null = no lower limit. */
     oldest: String? = null,
+    /** D-SR-DAYFLOW-17 (vendor row 18): reads the outlet's sales of a date OLDER than [oldest] from the server when online; null = the screen is offline-only and older dates stay disabled. A null answer = it could not be read now. */
+    loadOlder: (suspend (String) -> SaleHistory?)? = null,
 ) {
     val look = LocalAronLook.current
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var open by rememberSaveable { mutableStateOf(false) }
     val iso = picked ?: h.days.firstOrNull()?.businessDate ?: today
-    val day = h.days.firstOrNull { it.businessDate == iso }
+    var fetched by remember { mutableStateOf<Map<String, com.aktcl.aron.feature.memo.domain.HistoryDay>>(emptyMap()) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val day = h.days.firstOrNull { it.businessDate == iso } ?: fetched[iso]
+    androidx.compose.runtime.LaunchedEffect(iso) {
+        if (loadOlder != null && oldest != null && iso < oldest && iso !in fetched) {
+            loading = true; failed = null
+            val r = try { loadOlder(iso) } finally { loading = false }
+            if (r == null) failed = iso
+            else fetched = fetched + (iso to (r.days.firstOrNull { it.businessDate == iso } ?: com.aktcl.aron.feature.memo.domain.HistoryDay(iso, emptyList(), 0L)))
+        }
+    }
     ScrollColumn(modifier.background(look.page), contentPadding = androidx.compose.foundation.layout.PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         if (offlineBanner || h.fromServer) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
         outletLabel?.let { Text(localizedDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -110,7 +123,7 @@ fun SaleDataScreen(
         Text(localizedDigits(iso), color = look.purple, fontSize = 15.sp, modifier = Modifier.testTag(SaleDataTags.ISO))
         if (day == null || day.skuRows.isEmpty()) {
             Text(
-                stringResource(R.string.sale_data_none), color = look.inkMuted, textAlign = TextAlign.Center,
+                stringResource(if (loading) R.string.sale_data_loading else if (failed == iso) R.string.sale_data_older_failed else R.string.sale_data_none), color = look.inkMuted, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(vertical = AronTokens.Space.Xl).testTag(SaleDataTags.EMPTY),
             )
         } else {
@@ -148,7 +161,7 @@ fun SaleDataScreen(
             initialSelectedDateMillis = LocalDate.parse(iso).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long) =
-                    saleDataSelectable(Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().toString(), today, oldest)
+                    saleDataSelectable(Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().toString(), today, oldest, loadOlder != null)
                 override fun isSelectableYear(year: Int) = year <= LocalDate.parse(today).year
             },
         )
@@ -158,7 +171,7 @@ fun SaleDataScreen(
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { ms ->
                         val d = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString()
-                        if (saleDataSelectable(d, today, oldest)) picked = d
+                        if (saleDataSelectable(d, today, oldest, loadOlder != null)) picked = d
                     }
                     open = false
                 }) { Text(stringResource(R.string.sale_data_ok)) }

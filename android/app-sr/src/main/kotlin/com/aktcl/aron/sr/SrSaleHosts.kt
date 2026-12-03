@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoSale: () -> Unit, onDone: () -> Unit, onSaleData: (Boolean) -> Unit = {}, onOpenStock: (() -> Unit)? = null, onSaleBarTitle: (SaleBarTitle) -> Unit = {},
     /** The language of the figures of the target pop-up and the opening of the outlet's SKU target page (manual 21). */
-    locale: com.aktcl.aron.rules.UiLocale = com.aktcl.aron.rules.UiLocale.BN, onOutletTarget: ((Long) -> Unit)? = null) {
+    locale: com.aktcl.aron.rules.UiLocale = com.aktcl.aron.rules.UiLocale.BN, onOutletTarget: ((Long) -> Unit)? = null, onOutletPoints: ((Long) -> Unit)? = null) {
     val open by day.visitSession.current.collectAsState()
     val v = open ?: return
     val kit = day.sale
@@ -114,6 +114,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             com.aktcl.aron.feature.memo.ui.SaleDataScreen(
                 h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = true,
                 skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
+                loadOlder = { d -> kit.saleHistoryOn(v.outletId, d) },
             )
             return
         }
@@ -122,6 +123,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onSaleHistory = { scope.launch { history = kit.saleHistory(v.outletId) } },
             onTodayTarget = { showTarget = true },
             onProceedBlocked = { startFirst = true },
+            onPoints = onOutletPoints?.let { open -> { open(v.outletId) } }, // the vendor's Points button on the Sales screen (D-OWNER-FOLLOW-APSIS-01)
         )
         if (g == null) {
             // restored after a relaunch: no fix on the phone to show, so no distance panel; the same question
@@ -157,11 +159,18 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         }
         return
     }
-    var photoDone by rememberSaveable(v.visitUuid) { mutableStateOf(!kit.callPhotoRequired) }
-    if (!photoDone) {
+    // D-OWNER-FOLLOW-APSIS-01: the outlet photo on every call when cfg.sale.call_photo_required (null = not read yet). A call that already holds its photo or its reasoned skip (Room) goes on.
+    var photoDone by rememberSaveable(v.visitUuid) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(v.visitUuid) { if (photoDone == null) photoDone = !kit.callPhotoRequired() || kit.callPhotoDecided(v.visitUuid) }
+    if (photoDone == null) return
+    if (photoDone == false) {
         val capture = remember(v.visitUuid) { day.newCapture("outlet_call") }
         val cs by capture.state.collectAsState()
-        com.aktcl.aron.feature.outlet.CallPhotoStep(cs, onShutter = { scope.launch { capture.shutter() } }, onContinue = { photoDone = true }, onSkip = { photoDone = true })
+        com.aktcl.aron.feature.outlet.CallPhotoStep(
+            cs, onShutter = { scope.launch { capture.shutter() } },
+            onContinue = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, cs.photo?.photoUuid, null); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { /* stays on the step: the rep taps Continue again or skips */ } } },
+            onSkip = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, null, com.aktcl.aron.feature.outlet.CALL_PHOTO_SKIP_CAMERA); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { photoDone = true } } }, // a skip that cannot be stored never blocks the sale
+        )
         return
     }
     // AV, then KV, then the POSM survey, then the sale (F-SR-020/021); every item reads local data and a missing one is skipped.
@@ -285,6 +294,7 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
             h != null -> com.aktcl.aron.feature.memo.ui.SaleDataScreen(
                 h, today = day.businessDate(), outletLabel = outletLabel(sel?.memo?.outletId ?: 0L), offlineBanner = true,
                 skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
+                loadOlder = { d -> kit.saleHistoryOn(sel?.memo?.outletId ?: 0L, d) },
             )
             sel == null -> MemoMenuScreen(st.rows.map { it.copy(dueMtk = st.remainingByMemo[it.memoUuid] ?: it.dueMtk) }, outletLabel, onOpen = { vm.open(it.memoUuid) }, banner = stringResource(com.aktcl.aron.feature.memo.R.string.memo_banner_manual))
             else -> {

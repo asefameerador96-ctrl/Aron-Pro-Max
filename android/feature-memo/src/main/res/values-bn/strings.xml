@@ -101,6 +101,8 @@
 
     <string name="sale_data_title">সেল ডাটা</string>
     <string name="sale_data_none">এই তারিখে এই আউটলেটে কোনো বিক্রয় নেই।</string>
+    <string name="sale_data_loading">সার্ভার থেকে এই তারিখের তথ্য পড়া হচ্ছে...</string>
+    <string name="sale_data_older_failed">এখন এই তারিখের তথ্য পড়া গেল না। ইন্টারনেটে যুক্ত হয়ে আবার তারিখটি বাছুন।</string>
     <string name="sale_data_ok">ওকে</string>
     <string name="sale_data_cancel">বাতিল</string>
     <string name="memo_ok">ওকে</string>

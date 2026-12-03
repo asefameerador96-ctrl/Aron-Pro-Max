@@ -77,12 +77,13 @@ class ForceSaleOuterLimitTest {
         assertTrue(wide.forceSaleAvailable)
     }
 
-    @Test fun beforeTheRefreshesAreSpentThePhoneOffersRefreshNotAForceSale() = runTest {
+    // D-OWNER-FOLLOW-APSIS-01: Force Sale is offered at once, so the outer limit is judged at once too: 1500 m is beyond the 1000 m limit, Refresh stays beside it
+    @Test fun outOfRangeJudgesTheOuterLimitAtOnceAndKeepsRefresh() = runTest {
         val (f, _) = flow(listOf(fix(1500.0)))
         val st = f.open(outlet()) as VisitUiState.NeedsDecision
         assertTrue(st.refreshLeft)
         assertFalse(st.forceSaleAvailable)
-        assertFalse("too far is judged only where a force sale would be offered", st.tooFarForForceSale)
+        assertTrue("beyond the outer limit: Force Sale is hidden", st.tooFarForForceSale)
     }
 
     @Test fun aVagueFixOnlyCountsThePartOfTheDistanceItsAccuracyCannotExplain() = runTest {

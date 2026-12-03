@@ -27,6 +27,28 @@ class GeoPhotoCaptureTest {
         assertEquals("/t/00000000-0000-4000-8000-000000000001.jpg", s.photo!!.thumbnailPath)
     }
 
+    /** D-SR-DAYFLOW-15: with preCheck the first shutter reads a fix BEFORE the camera opens (kept as preFix), the photo carries its own fix read after it, and a retake reads no second pre-check. */
+    @Test fun preCheckReadsAFixBeforeTheCameraOpensAndOnlyOnce() = runTest {
+        val order = mutableListOf<String>()
+        val c = GeoPhotoCapture(
+            object : LocationFixSource { override suspend fun readFix(purpose: String, refreshCount: Int): FixReading { order += "fix"; fixReads++; return next } },
+            object : PhotoPipeline {
+                override suspend fun captureAndCompress(photoUuid: String): CapturedPhoto { order += "camera"; return CapturedPhoto(photoUuid, "/t/$photoUuid.jpg", 1) }
+                override suspend fun discard(photoUuid: String) = Unit
+            },
+            "gift_photo", maxRetakes = 2, newUuid = { "00000000-0000-4000-8000-%012d".format(++n) }, preCheck = true,
+        )
+        val s = c.shutter()
+        assertEquals(listOf("fix", "camera", "fix"), order); assertEquals(next.lat, s.preFix!!.lat); assertTrue(s.complete)
+        val again = c.shutter() // a retake
+        assertEquals("a retake keeps the first pre-check and reads no new one", listOf("fix", "camera", "fix", "camera", "fix"), order); assertEquals(s.preFix, again.preFix)
+    }
+
+    @Test fun withoutPreCheckNoFixIsReadBeforeTheCamera() = runTest {
+        val s = cap().shutter()
+        assertNull(s.preFix); assertEquals(1, fixReads)
+    }
+
     @Test fun mockFlagIsCarried() = runTest {
         next = next.copy(isMock = true); assertTrue(cap().shutter().geoMocked)
     }

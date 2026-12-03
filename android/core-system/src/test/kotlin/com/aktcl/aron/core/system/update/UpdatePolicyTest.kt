@@ -17,6 +17,13 @@ class UpdatePolicyTest {
         assertEquals(false, (UpdatePolicy.evaluate(11, info(policy = "silent"), abis) as UpdateState.Available).prompt)
     }
 
+    @Test fun theDefaultDownloadsOnAnyInternetAndTheKeyTrueStillWaitsForWifi() {
+        assertFalse(UpdateInfo(true, false, 1, rel(12)).wifiOnly) // registry default off since D-OWNER-FOLLOW-APSIS-01
+        assertTrue(UpdatePolicy.mayDownload(wifiOnly = false, onWifi = false))
+        assertFalse(UpdatePolicy.mayDownload(wifiOnly = true, onWifi = false))
+        assertTrue(UpdatePolicy.mayDownload(wifiOnly = true, onWifi = true))
+    }
+
     @Test fun anOlderOrEqualOrForeignAbiReleaseIsNotOffered() {
         assertEquals(UpdateState.Current, UpdatePolicy.evaluate(12, info(), abis))
         assertEquals(UpdateState.Current, UpdatePolicy.evaluate(13, info(), abis))
@@ -25,7 +32,9 @@ class UpdatePolicyTest {
     }
 
     @Test fun belowTheMinimumIsRequired() {
-        assertEquals(UpdateState.Required(rel(12), true), UpdatePolicy.evaluate(10, info(min = 11), abis))
+        // a required update downloads on mobile data even when the key says Wi-Fi only (D-OWNER-FOLLOW-APSIS-01)
+        assertEquals(UpdateState.Required(rel(12), false), UpdatePolicy.evaluate(10, info(min = 11), abis))
+        assertTrue(UpdatePolicy.mayDownload((UpdatePolicy.evaluate(10, info(min = 11), abis) as UpdateState.Required).wifiOnly, onWifi = false))
     }
 
     @Test fun aForcedMinimumBlocksANewDayButNotAnOpenOfflineDay() {

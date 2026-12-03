@@ -14,37 +14,41 @@ class CampaignPhotoModelTest {
         assertEquals(emptyList<ServerPendingGift>(), CampaignPhotoModel.serverPending(null))
     }
 
-    @Test fun aServerGroupKeepsItsPhotosAndThisPhonesOwnPhotosAreExact() {
-        val server = CampaignPhotoModel.serverPending(prog)
-        assertEquals(listOf(2, 3), CampaignPhotoModel.groups(server, emptyList(), emptyList()).single().openUnits) // the server's one photo counts as the lowest unit
-        val here = LocalGiftPhoto("campaign", 10, null, "r1", 2, "pending", giftId = 4) // this phone photographed unit 2, not sent yet
-        assertEquals(listOf(3), CampaignPhotoModel.groups(server, emptyList(), listOf(here)).single().openUnits) // unit 1 (server) and unit 2 (here)
-        // once acked the server's count of 1 IS that photo (unit 2): not counted twice, units 1 and 3 stay open
-        val acked = here.copy(state = "acked")
-        assertEquals(listOf(1, 3), CampaignPhotoModel.groups(server, emptyList(), listOf(acked)).single().openUnits)
+    // D-OWNER-FOLLOW-APSIS-01 (supersedes one photo per redeemed unit): ONE Capture Photo per redeemed gift line, unit 1, whatever its quantity
+    @Test fun aGiftOfThreeNeedsOnePhotoAndAnyPhotoOfItMakesItDone() {
+        val server = CampaignPhotoModel.serverPending(prog.replace("\"photos_captured\":1", "\"photos_captured\":0"))
+        val open = CampaignPhotoModel.groups(server, emptyList(), emptyList()).single()
+        assertEquals(listOf(1), open.openUnits); assertEquals(1, open.slots); assertEquals(3, open.qty)
+        // the server already holds a photo of this gift (any unit, e.g. from an older phone): done, off the list
+        assertEquals(emptyList<CampaignGroup>(), CampaignPhotoModel.groups(CampaignPhotoModel.serverPending(prog), emptyList(), emptyList()))
+        // this phone took it (not sent yet), unit 1 or a unit an older build used: done
+        val here = LocalGiftPhoto("campaign", 10, null, "r1", 1, "pending", giftId = 4)
+        assertEquals(emptyList<CampaignGroup>(), CampaignPhotoModel.groups(server, emptyList(), listOf(here)))
+        assertEquals(emptyList<CampaignGroup>(), CampaignPhotoModel.groups(server, emptyList(), listOf(here.copy(unitNo = 2))))
+        // a photo the server refused leaves the slot open again
+        assertEquals(listOf(1), CampaignPhotoModel.groups(server, emptyList(), listOf(here.copy(state = "rejected"))).single().openUnits)
     }
 
-    @Test fun aRedemptionOnlyThisPhoneHoldsNeedsEveryUnitAndAFullyPhotographedOneLeavesTheList() {
+    @Test fun aRedemptionOnlyThisPhoneHoldsNeedsOnePhotoAndAPhotographedOneLeavesTheList() {
         val local = listOf(LocalCampaignGift("r9", 11, 4, 2, "pending"), LocalCampaignGift("r8", 11, 4, 1, "rejected"))
         val g = CampaignPhotoModel.groups(emptyList(), local, emptyList()).single() // the refused redemption needs nothing
-        assertEquals("r9", g.redemptionUuid); assertEquals(listOf(1, 2), g.openUnits)
-        val both = listOf(LocalGiftPhoto("campaign", 11, null, "r9", 1, "pending", 4), LocalGiftPhoto("campaign", 11, null, "r9", 2, "pending", 4))
-        assertEquals(emptyList<CampaignGroup>(), CampaignPhotoModel.groups(emptyList(), local, both))
-        // a photo the server refused leaves its unit open again
-        assertEquals(listOf(2), CampaignPhotoModel.groups(emptyList(), local, listOf(both[0], both[1].copy(state = "rejected"))).single().openUnits)
+        assertEquals("r9", g.redemptionUuid); assertEquals(listOf(1), g.openUnits)
+        val one = listOf(LocalGiftPhoto("campaign", 11, null, "r9", 1, "pending", 4))
+        assertEquals(emptyList<CampaignGroup>(), CampaignPhotoModel.groups(emptyList(), local, one))
+        assertEquals(listOf(1), CampaignPhotoModel.groups(emptyList(), local, listOf(one[0].copy(state = "rejected"))).single().openUnits)
     }
 
     @Test fun aServerListedRedemptionIsNotAlsoTakenFromThePhone() {
-        val groups = CampaignPhotoModel.groups(CampaignPhotoModel.serverPending(prog), listOf(LocalCampaignGift("r1", 10, 4, 3, "acked")), emptyList())
+        val groups = CampaignPhotoModel.groups(CampaignPhotoModel.serverPending(prog.replace("\"photos_captured\":1", "\"photos_captured\":0")), listOf(LocalCampaignGift("r1", 10, 4, 3, "acked")), emptyList())
         assertEquals(1, groups.size)
     }
 
     @Test fun theUnitRecordIsACampaignPhotoOfItsRedemptionAndUnit() {
         val g = CampaignGroup("r1", 10, 4, 3, emptySet())
         val fix = kotlinx.serialization.json.buildJsonObject { put("lat", kotlinx.serialization.json.JsonPrimitive(23.79)) }
-        val p = CampaignPhotoModel.planUnit(g, 2, "ph", fix, "u1")
+        val p = CampaignPhotoModel.planUnit(g, 1, "ph", fix, "u1")
         assertEquals("gift_photo", p.type); assertEquals("u1", p.clientUuid); assertEquals(0, p.rank)
         assertNull(com.aktcl.aron.core.database.record.ProgrammePayloads.problem("gift_photo", p.payload))
-        assertEquals("2", p.payload["unit_no"].toString()); assertEquals("\"r1\"", p.payload["redemption_client_uuid"].toString())
+        assertEquals("1", p.payload["unit_no"].toString()) // a gift of quantity 3 sends unit_no 1 (the server accepts 1..qty); assertEquals("\"r1\"", p.payload["redemption_client_uuid"].toString())
     }
 }

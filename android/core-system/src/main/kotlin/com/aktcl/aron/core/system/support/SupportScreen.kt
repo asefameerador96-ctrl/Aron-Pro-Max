@@ -77,7 +77,7 @@ class SupportController(
         return when (job.state) {
             SupportState.QUEUED ->
                 if (job.attempts >= SupportUploader.SHOW_FAILURE_AFTER && job.lastError != null) SupportStatus.RetryingAfterFailure
-                else SupportStatus.Queued(online, needsWifi = online && wifiOnly && !onWifi)
+                else SupportStatus.Queued(online, needsWifi = online && !SupportUploader.mayUpload(job.bytes, onWifi, wifiOnly))
             SupportState.SENT -> SupportStatus.Sent(formatTime(job.sentAtMs ?: job.createdAtMs))
             SupportState.FAILED -> SupportStatus.Failed(if (job.lastError in TOO_LARGE_CODES) SupportFailure.TOO_LARGE else SupportFailure.REFUSED)
         }

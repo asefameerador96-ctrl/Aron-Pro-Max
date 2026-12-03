@@ -15,7 +15,8 @@ class StarReadTest {
         """{"route_id":$routeId,"star":{"programme_id":3,"name_en":"Star","month":"$month","through_date":"2026-11-10","route_name":"R$routeId","lmwd":26,"wd":26,"ewd":10,"target":"20.000","std":"2.833","lms":"12.250","status_en":"a","status_bn":"b"${if (extra.isEmpty()) "" else ",$extra"}}}""",
     )!!
 
-    private class Fake(val figs: List<RouteFigures>, val failWith: Exception? = null, val memos: List<LocalMemo> = emptyList()) : StarSource {
+    private class Fake(val figs: List<RouteFigures>, val failWith: Exception? = null, val memos: List<LocalMemo> = emptyList(), val date: String? = null) : StarSource {
+        override suspend fun businessDate(): String? = date
         var categoryReads = 0; var ackedReads = 0; var memoReads = 0; val monthsRead = mutableListOf<String>()
         override suspend fun figures() = figs
         override suspend fun skuCategories(): Map<Long, String> { categoryReads++; failWith?.let { throw it }; return mapOf(1L to "match") }
@@ -56,5 +57,19 @@ class StarReadTest {
         readStars(fake)
         assertEquals(1, fake.categoryReads); assertEquals(1, fake.ackedReads)
         assertEquals(setOf("2026-11", "2026-10"), fake.monthsRead.toSet()); assertEquals(2, fake.memoReads) // distinct months, not rows
+    }
+
+    /** D-SR-DAYFLOW-14: with the phone's business date the Star is counted THROUGH TODAY (EWD 9 -> 10, STD holds today's memos) and its separate line is dropped; without a date the server's row and line stay. */
+    @Test fun withTheBusinessDateTheStarCountsTodayAndTheSeparateLineIsDropped() = runTest {
+        val calendar = """{"month":"2026-11","working_days":26,"elapsed_working_days_before_today":9,"remaining_working_days_after_today":16,"today_is_working":true,"last_month_working_days":26,"through_date":"2026-11-10"}"""
+        val star = """{"programme_id":3,"name_en":"Star","month":"2026-11","through_date":"2026-11-10","route_name":"R7","lmwd":26,"wd":26,"ewd":9,"target":"20.000","std":"2.833","lms":"12.250","status_en":"a","status_bn":"b","sku_category":"match","unit_divisor":12}"""
+        val memos = listOf(LocalMemo("a", 5, "2026-11-11", null, "pending", null, listOf(LocalMemoLine(1, "sale", 6, 1, 0)), routeId = 7))
+        val fig = RouteFigures.parse("""{"route_id":7,"star":$star,"calendar":$calendar}""")!!
+        val folded = readStars(Fake(listOf(fig), memos = memos, date = "2026-11-11"))
+        assertEquals(10, folded.stars.single().ewd); assertEquals(3_333L, folded.stars.single().stdMilli); assertNull(folded.today.single())
+        val plain = readStars(Fake(listOf(fig), memos = memos))
+        assertEquals(9, plain.stars.single().ewd); assertEquals(2_833L, plain.stars.single().stdMilli); assertEquals(6L, plain.today.single()!!.qtyBase)
+        val old = readStars(Fake(listOf(fig), memos = memos, date = "2026-11-13"))
+        assertEquals(9, old.stars.single().ewd); assertEquals(6L, old.today.single()!!.qtyBase) // the figures are older than yesterday: the server row stays
     }
 }

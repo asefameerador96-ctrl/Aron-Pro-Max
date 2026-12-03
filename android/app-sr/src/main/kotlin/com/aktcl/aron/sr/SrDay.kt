@@ -162,6 +162,10 @@ class SrDay(
         userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.SyncTotalsDigestApi(components.apiClient),
         nowMs = { components.clock.elapsedRealtimeMs() },
     )
+    /** D-SR-DAYFLOW-17: Sale History of a date older than the phone's window, read online on demand (`GET /v1/memos`). */
+    val memoHistory = com.aktcl.aron.core.sync.MemoHistorySource(
+        userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.ListMemosApi(components.apiClient),
+    )
     /** The sync sheet's "sync now" (screens-sr s19): a manual trigger, scheduled, never awaited. */
     fun requestSyncNow() = scheduler.requestSync(userId, SyncTrigger.MANUAL)
     fun businessDate(): String = BusinessDate.of(clock.nowMs()).toString()
@@ -664,6 +668,19 @@ class SrDay(
     @Volatile private var nextSequence = 1
     suspend fun nextSequenceFromStore() { nextSequence = db.captureDao().visitsOn(businessDate()).size + 1 }
 
+    /** The geofence policy from the downloaded config (D-OWNER-FOLLOW-APSIS-01); [GeoSettings.DEFAULT] until [loadGeoSettings] has read it. */
+    @Volatile var geoSettings: GeoSettings = GeoSettings.DEFAULT
+        private set
+
+    suspend fun loadGeoSettings() {
+        val now = com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs())
+        geoSettings = GeoSettings.fromConfig(
+            com.aktcl.aron.core.common.orNullKeepingCancellation { reference.config("cfg.geo.refresh_max", now) },
+            com.aktcl.aron.core.common.orNullKeepingCancellation { reference.config("cfg.geo.no_location_policy", now) },
+            com.aktcl.aron.core.common.orNullKeepingCancellation { reference.config("cfg.sale.force_requires_photo", now) },
+        )
+    }
+
     val visitFlow: VisitFlow = VisitFlow(
         fixes = fixSource, metaProvider = metaProvider,
         committer = { v, f ->
@@ -673,7 +690,7 @@ class SrDay(
             v.geoForcePhotoUuid?.let { claimPhoto(it, "force_sale", "visit", v.clientUuid, f) }
             capture.recordVisitOpen(v, f); runCatching { requestSync() }
         },
-        session = visitSession, settings = { GeoSettings.DEFAULT }, nowIso = { iso(clock.nowMs()) },
+        session = visitSession, settings = { geoSettings }, nowIso = { iso(clock.nowMs()) },
         nextSequenceNo = { nextSequence++ },
         configCheck = com.aktcl.aron.feature.outlet.ConfigCheck { launchConfigCheck() },
         background = background,
@@ -718,7 +735,7 @@ class SrDay(
 
     /**
      * The Home tiles of the programmes this user's config switches on (SRM-B-61): `cfg.flag.astha_ui` and `cfg.flag.loyalty_ui` (registry
-     * default on) show Astha and Loyalty Point, `cfg.flag.superstar_ui` (registry default off) shows Match Program. A key absent from the
+     * default on) show Astha and Loyalty Point, `cfg.flag.superstar_ui` (registry default on since D-OWNER-FOLLOW-APSIS-01) shows Match Program. A key absent from the
      * stored config falls back to the registry default; the tile keys are those of [com.aktcl.aron.feature.home.HomeTile].
      */
     suspend fun enabledProgrammeTiles(): Set<String> = ProgrammeFlags.enabledTiles(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
@@ -989,14 +1006,17 @@ class SrDay(
 
     /**
      * Stores a cluster the SR created, with the GEO fix of the moment, in one Room transaction and in the day's scope (idempotent by
-     * [clientUuid]). LOCAL ONLY: nothing is queued for the server until the contract has the cluster-creation record.
+     * [clientUuid]); the proposal is queued for the server in the same transaction (D-OWNER-FOLLOW-APSIS-01).
      */
     fun createCluster(name: String, clientUuid: String, routeId: Long, routeName: String): kotlinx.coroutines.Deferred<Boolean> = background.async {
         val fix = fixSource.readFix("outlet_capture")
         val fixUuid = com.aktcl.aron.core.common.ClientIds.newUuid()
         val entity = com.aktcl.aron.core.database.entity.ClusterCreateEntity(clientUuid, name, routeId, routeName, iso(clock.nowMs()), businessDate(), fixUuid)
-        capture.recordClusterCreate(entity, fix.toEntity(fixUuid, clientUuid, "outlet_capture", 0))
+        capture.recordClusterCreate(entity, fix.toEntity(fixUuid, clientUuid, "outlet_capture", 0), metaProvider.meta(routeId))
     }
+
+    /** Queues the clusters an older build kept on the phone only (once each; a replay or a restart queues nothing new). */
+    suspend fun enqueueOldClusters(): Int = capture.enqueueUnsentClusters { metaProvider.meta(it) }
 
     /** F-SR-040: the bundle's own requests (30 days, status, reason) merged with those still only on this phone. Local reads only. */
     suspend fun ownRequests(): List<com.aktcl.aron.feature.outlet.OwnRequestRow> {
@@ -1037,6 +1057,16 @@ class SrDay(
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { claimPhotoIo(m, photoUuid, purpose, refType, refUuid, fix) }
     }
 
+    /**
+     * The call-start outlet photo (media purpose `outlet_call`, ref type `visit`): already compressed and queued by the camera, it is stamped with the visit's own open fix and tied to the
+     * visit, so the server links it through `call_photo_uuid` on the close. A photo already tied to another record is left alone.
+     */
+    suspend fun claimCallPhoto(photoUuid: String, visitUuid: String) {
+        com.aktcl.aron.core.common.ActionGate.requireOpen() // Developer options gate first: a refused call must not leave a claimed photo behind (D-OWNER-MDM-02)
+        val fix = db.captureDao().visit(visitUuid)?.fixClientUuid?.let { db.captureDao().fix(it) }
+        claimPhoto(photoUuid, "outlet_call", "visit", visitUuid, fix)
+    }
+
     /** Claims a gift photo for its record; unlike the other captures a photo that is gone from the media queue, or already belongs to ANOTHER record, is an error (the record must never be saved without its photo). */
     private suspend fun claimGiftPhoto(photoUuid: String, recordUuid: String, fix: com.aktcl.aron.core.database.entity.GeoFixEntity?) {
         val m = media ?: return // no camera queue (previews, tests): nothing to claim
@@ -1063,14 +1093,21 @@ class SrDay(
         )
     }
 
-    fun newCapture(purpose: String) = GeoPhotoCapture(fixSource, object : PhotoPipeline {
+    /**
+     * The shared GEO-and-photo capture. Gift photos (manual 58: "delete and retake freely before Submit", D-OWNER-FOLLOW-APSIS-01) allow [GIFT_PHOTO_RETAKES] retakes; outlet and call
+     * captures keep their one retake (D-SR-MAN-S4-07). A retake discards the earlier compressed file and its queued media row, so only the last one is ever uploaded.
+     */
+    fun newCapture(purpose: String, preCheck: Boolean = false) = GeoPhotoCapture(fixSource, object : PhotoPipeline {
         override suspend fun captureAndCompress(photoUuid: String) = photoPipeline.captureAndCompress(photoUuid)
         override suspend fun discard(photoUuid: String) = photoPipeline.discard(photoUuid)
-    }, purpose)
+    }, purpose, maxRetakes = if (purpose == "gift_photo") GIFT_PHOTO_RETAKES else 1, preCheck = preCheck)
 
     fun forceSaleController(capture: GeoPhotoCapture, locationGranted: () -> Boolean) =
         ForceSaleController(visitFlow, capture, outletRequests, locationGranted)
 }
+
+/** Retakes a gift photo allows before Submit (vendor: delete and retake freely; D-OWNER-FOLLOW-APSIS-01). Outlet and call photos keep one. */
+const val GIFT_PHOTO_RETAKES = 5
 
 /** F-SYS-030 camera, compression and queue behind the outlet lane's [PhotoPipeline]; null when cancelled or no space. */
 class MediaPhotoPipeline(private val media: com.aktcl.aron.core.media.MediaComponents) : PhotoPipeline {

@@ -112,6 +112,20 @@ class BundleDeltaTest {
         assertEquals(0, Json.parseToJsonElement(repo.section("route.10231")!!).jsonObject["open_memos"]!!.jsonArray.size)
     }
 
+    /** D-SR-DAYFLOW-16: a delta carries the WHOLE `outlet_sku_stats` when it changed (contract 1.16.0): it is stored as the full bundle stores it; null leaves the stored one alone. */
+    @Test
+    fun aDeltaCarriesTheWholeOutletSkuStatsWhenTheyChangedAndNullLeavesThemAlone() = runBlocking {
+        val stats = """[{"outlet_id":50000,"previous_day":"2026-10-04","items":[[100,40,150,20]]}]"""
+        assertEquals(BundleDeltaResult.APPLIED, repo.applyBundleDelta(delta(extra = """{"outlet_sku_stats": $stats, "outlet_sku_stats_truncated": false}""")))
+        assertEquals(Json.parseToJsonElement(stats), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
+        assertEquals("false", repo.section("outlet_sku_stats_truncated"))
+        assertEquals(BundleDeltaResult.APPLIED, repo.applyBundleDelta(delta(base = "c2", cursor = "c3", version = "2026-10-05:5", extra = """{"outlet_sku_stats": null, "outlet_sku_stats_truncated": null}""")))
+        assertEquals("null means unchanged", Json.parseToJsonElement(stats), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
+        val newer = """[{"outlet_id":50000,"previous_day":"2026-10-05","items":[[100,10,160,20]]}]"""
+        assertEquals(BundleDeltaResult.APPLIED, repo.applyBundleDelta(delta(base = "c3", cursor = "c4", version = "2026-10-05:6", extra = """{"outlet_sku_stats": $newer}""")))
+        assertEquals("the section is replaced whole, never merged", Json.parseToJsonElement(newer), Json.parseToJsonElement(repo.section("outlet_sku_stats")!!))
+    }
+
     @Test
     fun aDeltaFromAnotherCursorIsAGapAndChangesNothing() = runBlocking {
         val d = delta(base = "zz", sections = """{"outlets": {"upsert": [], "delete": [50001]}}""")

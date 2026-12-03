@@ -118,11 +118,11 @@ class AsthaBundleSectionTest {
         """.trimIndent(),
     )
 
-    private fun line(memo: String, no: Int, packs: Int, gross: Long, voided: Boolean = false, kind: String = "sale") = world.exec(
+    private fun line(memo: String, no: Int, packs: Int, gross: Long, voided: Boolean = false, kind: String = "sale", sku: Long = cigaretteSku) = world.exec(
         """
         INSERT INTO app.memo_line (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, memo_client_uuid, line_no, sku_id, line_kind, qty_entered, unit_entered,
                                    pack_factor, qty_base, price_type, price_valid_from, base_price_mtk, price_per_qty, gross_mtk, voided_at)
-        VALUES (gen_random_uuid(), gen_random_uuid(), DATE '$today', $userId, $route, TIMESTAMPTZ '$today 10:05:00+06', 0, CAST('$memo' AS uuid), $no, $cigaretteSku, '$kind', $packs, 'pack', $pack, ${packs * pack},
+        VALUES (gen_random_uuid(), gen_random_uuid(), DATE '$today', $userId, $route, TIMESTAMPTZ '$today 10:05:00+06', 0, CAST('$memo' AS uuid), $no, $sku, '$kind', $packs, 'pack', $pack, ${packs * pack},
                 'outlet', DATE '$today', ${if (kind == "sale") gross / (packs * pack) else 0}, 1, ${if (kind == "sale") gross else 0}, ${if (voided) "now()" else "NULL"})
         """.trimIndent(),
     )
@@ -235,12 +235,25 @@ class AsthaBundleSectionTest {
             assertEquals("0", achieved(first))
             // committed on ANOTHER connection (another thread: Jdbi would reuse this thread's open handle) while the snapshot is open
             var failure: Throwable? = null
-            kotlin.concurrent.thread { try { memo(mE1, outletE, "sr1001-270103-006") } catch (t: Throwable) { failure = t } }.join()
+            kotlin.concurrent.thread { try { memo(mE1, outletE, "sr1001-270103-006"); line(mE1, 1, 1, pack * 100L) } catch (t: Throwable) { failure = t } }.join()
             failure?.let { throw it }
             val second = BundleProgrammes.section(h, srReach(), listOf(route), setOf(outletE), today, BundleProgrammes.Flags(true, true, true), 1)
             assertEquals(first, second, "one snapshot: every read of the section sees the same database")
         }
         assertEquals("1", achieved(section(setOf(outletE))), "a request that starts after the commit counts the memo exactly once")
+    }
+
+    /** D-SR-DAYFLOW-12 (vendor Till Date Memo): a memo counts only when it holds a cigarette SALE line; a memo of another category alone, or a cigarette line that is free or voided, does not. */
+    @Test
+    fun memoAchievedCountsOnlyMemosWithACigaretteSaleLine() {
+        val other = world.one("SELECT id FROM app.sku WHERE category_code <> 'cigarette' ORDER BY id LIMIT 1")
+        val mOnly = "00000000-0000-4000-8000-0000000a5201"; val mMixed = "00000000-0000-4000-8000-0000000a5202"; val mFree = "00000000-0000-4000-8000-0000000a5203"
+        memo(mOnly, outletD, "sr1001-270103-021"); line(mOnly, 1, 2, 2 * pack * 100L, sku = other)
+        memo(mMixed, outletD, "sr1001-270103-022"); line(mMixed, 1, 2, 2 * pack * 100L, sku = other); line(mMixed, 2, 1, pack * 100L)
+        memo(mFree, outletD, "sr1001-270103-023"); line(mFree, 1, 1, 0, kind = "promo_free"); line(mFree, 2, 1, pack * 100L, voided = true)
+        val q = AsthaQuarter.of(today, 1)
+        val rows = world.fresh.db.jdbi.withHandle<List<JsonObject>, Exception> { h -> BundleProgrammes.asthaTargets(h, listOf(route), listOf(outletD), q, java.time.Instant.EPOCH) }
+        assertEquals("1", rows.single { it.str("outlet_id") == outletD.toString() && it.str("brand_id") == null && it.str("month") == today.toString().substring(0, 7) }.str("memo_achieved"), "only the memo with a cigarette sale line counts")
     }
 
     private fun realBundleService(): com.aktcl.aron.backend.sync.BundleService {
@@ -271,7 +284,7 @@ class AsthaBundleSectionTest {
                 if (stage == "between" && !injected) {   // committed on ANOTHER connection while the snapshot is open (another thread: Jdbi reuses this thread's open handle)
                     injected = true
                     var failure: Throwable? = null
-                    kotlin.concurrent.thread { try { memo(injectUuid, outletF, no) } catch (t: Throwable) { failure = t } }.join()
+                    kotlin.concurrent.thread { try { memo(injectUuid, outletF, no); line(injectUuid, 1, 1, pack * 100L) } catch (t: Throwable) { failure = t } }.join()
                     failure?.let { throw it }
                 }
             }

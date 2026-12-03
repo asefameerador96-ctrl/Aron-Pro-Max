@@ -5,10 +5,12 @@ import com.aktcl.aron.core.database.record.AmoPayloads
 import kotlinx.serialization.json.JsonObject
 import com.aktcl.aron.core.common.ClientIds
 import com.aktcl.aron.core.database.AronDatabase
+import com.aktcl.aron.core.database.entity.CallPendingEntity
 import com.aktcl.aron.core.database.entity.CaptureMeta
 import com.aktcl.aron.core.database.entity.DaySubmitEntity
 import com.aktcl.aron.core.database.entity.DueCollectionEntity
 import com.aktcl.aron.core.database.entity.OutletChangeRequestEntity
+import com.aktcl.aron.core.database.entity.OutboxEntity
 import com.aktcl.aron.core.database.entity.TaskEventEntity
 import com.aktcl.aron.core.database.entity.VisitSkipEntity
 import com.aktcl.aron.core.database.entity.AttendanceEventEntity
@@ -39,6 +41,8 @@ data class SaleCapture(
     val discounts: List<MemoDiscountEntity> = emptyList(),
     val qcLines: List<QcLineEntity> = emptyList(),
     val editFix: GeoFixEntity? = null,
+    /** D-OWNER-FOLLOW-APSIS-01: the zero-sale reason of a zero sale (from the draft), kept with the visit until its close; null for a sale, a QC-only sale and every AMO sale. */
+    val zeroSaleReasonCode: String? = null,
 )
 
 /**
@@ -173,6 +177,10 @@ class CaptureRepository(
                 capture.insertFix(it)
             }
             capture.insertMemo(m)
+            sale.zeroSaleReasonCode?.let { code ->
+                require(m.lineCount == 0 && m.supersedesClientUuid == null) { "a zero-sale reason belongs to a zero sale" }
+                capture.ensureCallPending(CallPendingEntity(m.visitClientUuid)); capture.setCallZeroReason(m.visitClientUuid, code)
+            }
             capture.insertMemoLines(sale.lines)
             capture.insertMemoDiscounts(sale.discounts)
             capture.insertQcLines(sale.qcLines)
@@ -186,6 +194,23 @@ class CaptureRepository(
             )
         }
     }
+
+    /**
+     * D-OWNER-FOLLOW-APSIS-01: the call photo taken at the call start ([photoUuid], its media row already queued) or the reasoned skip ([skipCode]); exactly one. Stored with the visit in
+     * Room at once, so a kill and relaunch mid-call keeps it; the visit's close carries it. A second call with the same visit replaces the first (a retake after a skip, or the reverse).
+     */
+    suspend fun recordCallPhoto(visitUuid: String, photoUuid: String?, skipCode: String?) = db.withTransaction {
+        com.aktcl.aron.core.common.ActionGate.requireOpen() // Developer options gate (D-OWNER-MDM-02)
+        require((photoUuid == null) != (skipCode == null)) { "a call photo or a reasoned skip, exactly one" }
+        requireUuids(visitUuid); photoUuid?.let { requireUuids(it) }
+        require(skipCode == null || CODE_SHAPE.matches(skipCode)) { "skip code shape" }
+        checkNotNull(capture.visit(visitUuid)) { "call photo without its visit" }
+        check(capture.visitCloseCount(visitUuid) == 0) { "the call is already closed" }
+        capture.ensureCallPending(CallPendingEntity(visitUuid)); capture.setCallPhoto(visitUuid, photoUuid, skipCode)
+    }
+
+    /** What the open call has decided so far (call photo / skip, zero-sale reason); null when nothing yet. */
+    suspend fun callPending(visitUuid: String): CallPendingEntity? = capture.callPending(visitUuid)
 
     /** An edit replaces ONE memo: a target another edit already superseded is refused (the rep opens the latest version), never stacked on. */
     private suspend fun requireEditTargetLive(m: MemoEntity) {
@@ -213,8 +238,16 @@ class CaptureRepository(
         requireRoute(close.meta)
         requireOpenRouteDay(close.meta, "visit_close") // tso-manual X4a (R-W-11)
         checkNotNull(capture.visit(close.visitClientUuid)) { "visit_close without its visit" }
-        capture.insertVisitClose(close)
-        val rows = outbox.insert(listOf(RecordMapping.visitClose(close, nowIso())))
+        // D-OWNER-FOLLOW-APSIS-01: a close built without them takes the call photo / skip and zero-sale reason this call decided (the pending row is written by the call and the sale)
+        val pending = capture.callPending(close.visitClientUuid)
+        val withPending = if (pending == null) close else close.copy(
+            callPhotoUuid = close.callPhotoUuid ?: pending.callPhotoUuid,
+            callPhotoSkipReasonCode = if (close.callPhotoUuid != null || pending.callPhotoUuid != null) null else close.callPhotoSkipReasonCode ?: pending.callPhotoSkipReasonCode,
+            zeroSaleReasonCode = close.zeroSaleReasonCode ?: pending.zeroSaleReasonCode,
+        )
+        capture.insertVisitClose(withPending)
+        capture.deleteCallPending(close.visitClientUuid)
+        val rows = outbox.insert(listOf(RecordMapping.visitClose(withPending, nowIso())))
         // D-AGATE-18: "the phone ended it" is stored with the close it describes, in the same transaction (local only)
         phoneMarks.forEach { capture.insertPhoneMark(it) }
         rows
@@ -543,7 +576,7 @@ class CaptureRepository(
      * a replay of a cluster already stored writes nothing and returns TRUE (it IS saved); a purged uuid writes nothing and returns false.
      * LOCAL ONLY: no outbox row until the contract has the cluster-creation record. Returns true when the cluster is on the phone.
      */
-    suspend fun recordClusterCreate(c: com.aktcl.aron.core.database.entity.ClusterCreateEntity, fix: GeoFixEntity): Boolean = db.withTransaction {
+    suspend fun recordClusterCreate(c: com.aktcl.aron.core.database.entity.ClusterCreateEntity, fix: GeoFixEntity, meta: CaptureMeta? = null): Boolean = db.withTransaction {
         com.aktcl.aron.core.common.ActionGate.requireOpen() // Developer options gate: no NEW record while it is closed (D-OWNER-MDM-02)
         if (capture.clusterCreates().any { it.clientUuid == c.clientUuid }) return@withTransaction true
         if (purged(c.clientUuid)) return@withTransaction false
@@ -551,7 +584,34 @@ class CaptureRepository(
         requireCheckedIn(c.businessDate)
         requireFixOf(fix, c.clientUuid, c.fixClientUuid)
         capture.insertFix(fix)
-        capture.insertClusterCreate(c) > 0L
+        val stored = capture.insertClusterCreate(c) > 0L
+        // D-OWNER-FOLLOW-APSIS-01 (supersedes "local only"): the cluster proposal reaches the server as an `outlet_change_request` of type cluster_create, in this same transaction (contract 1.16.0)
+        if (stored && meta != null) outbox.insert(listOf(clusterRecord(c, fix, meta)))
+        stored
+    }
+
+    /**
+     * Clusters created before the proposal was sent (rows of an older build) that have no outbox row yet: queues each once, with its own stored fix. Idempotent: a cluster that has its row
+     * (any state) or was already acked and purged is skipped, so running it on every start is safe.
+     */
+    suspend fun enqueueUnsentClusters(metaFor: (routeId: Long) -> CaptureMeta): Int = db.withTransaction {
+        com.aktcl.aron.core.common.ActionGate.requireOpen() // Developer options gate: queueing is a new record (D-OWNER-MDM-02)
+        var n = 0
+        for (c in capture.clusterCreates()) {
+            if (outbox.byClientUuid(c.clientUuid) != null || purged(c.clientUuid)) continue
+            val fix = capture.fix(c.fixClientUuid) ?: continue
+            outbox.insert(listOf(clusterRecord(c, fix, metaFor(c.routeId)))); n++
+        }
+        n
+    }
+
+    private fun clusterRecord(c: com.aktcl.aron.core.database.entity.ClusterCreateEntity, fix: GeoFixEntity, meta: CaptureMeta): OutboxEntity {
+        val request = OutletChangeRequestEntity(
+            clientUuid = c.clientUuid, meta = meta.copy(routeId = c.routeId), requestType = OutletRequestType.CLUSTER_CREATE.wire, outletId = null,
+            proposedJson = Json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(c.name)) }),
+            fixClientUuid = c.fixClientUuid,
+        )
+        return RecordMapping.outletRequest(request, fix, nowIso())
     }
 
     /** A new-outlet, edit, relocation or closure request with the fix taken for it. */
@@ -672,6 +732,8 @@ class CaptureRepository(
     }
 
     companion object {
+        private val CODE_SHAPE = Regex("^[a-z][a-z0-9_]{1,40}$")
+
         /** Record types [recordAmo] accepts. */
         val AMO_RECORD_TYPES = setOf(
             "distribution_check", "distribution_check_line", "call_assessment", "call_assessment_answer", "price_compliance_check",

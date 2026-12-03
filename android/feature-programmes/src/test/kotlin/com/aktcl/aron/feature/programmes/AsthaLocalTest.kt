@@ -30,6 +30,19 @@ class AsthaLocalTest {
         assertEquals(listOf(AsthaPack(20, 140_000)), brandRoute(x).byPack)
     }
 
+    @Test fun aMemoWithNoCigaretteSaleLineAddsNoMemoCountButItsVolumeStillCounts() {
+        val prods = products.replace("""{"sku_id":900,""", """{"sku_id":901,"variant_id":21,"category_code":"match","base_per_pack":1},{"sku_id":900,""")
+        val data = AsthaModel.parse(programmes, prods)!!
+        val matchOnly = LocalMemo("mm", 501, "2026-11-18", null, "pending", null, listOf(LocalMemoLine(901, "sale", 3, 1, 30_000)), 7, "sale")
+        val mixed = LocalMemo("mx", 501, "2026-11-18", null, "pending", null, listOf(LocalMemoLine(901, "sale", 3, 1, 30_000), LocalMemoLine(900, "sale", 40, 20, 400_000)), 7, "sale")
+        assertEquals(10L, AsthaLocal.apply(data, listOf(matchOnly), emptySet(), "2026-11").rows.first { it.outletId == null && it.brandId == null }.memoAchieved)
+        assertEquals(11L, AsthaLocal.apply(data, listOf(mixed), emptySet(), "2026-11").rows.first { it.outletId == null && it.brandId == null }.memoAchieved)
+        // a cigarette memo the server holds, edited here into a match-only memo: the old one is taken out, the edit adds none (9, not 10)
+        val old = LocalMemo("old", 501, "2026-11-18", null, "acked", null, listOf(LocalMemoLine(900, "sale", 40, 20, 400_000)), 7, "sale")
+        val edit = LocalMemo("ed", 501, "2026-11-18", "old", "pending", null, listOf(LocalMemoLine(901, "sale", 3, 1, 30_000)), 7, "sale")
+        assertEquals(9L, AsthaLocal.apply(data, listOf(old, edit), setOf("old"), "2026-11").rows.first { it.outletId == null && it.brandId == null }.memoAchieved)
+    }
+
     @Test fun aMemoAcknowledgedBeforeTheRequestIsInsideTheServerFigureAndNotCountedTwice() {
         assertEquals(d.rows, apply(listOf(memo("m1", "acked")), setOf("m1")).rows)
     }

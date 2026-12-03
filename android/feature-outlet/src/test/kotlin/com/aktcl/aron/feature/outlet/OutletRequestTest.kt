@@ -29,6 +29,11 @@ class OutletRequestTest {
         assertTrue(e.containsAll(setOf(RequestError.NAME_INVALID, RequestError.OWNER_INVALID, RequestError.MOBILE_INVALID, RequestError.CLUSTER_REQUIRED, RequestError.GEO_REQUIRED, RequestError.PHOTO_REQUIRED)))
     }
 
+    @Test fun aNewShopNeedsAClusterButAPendingClusterOfThePhoneCounts() {
+        assertTrue(RequestError.CLUSTER_REQUIRED in errors(OutletRequestForm(OutletRequestKind.NEW)))
+        assertFalse(RequestError.CLUSTER_REQUIRED in errors(OutletRequestForm(OutletRequestKind.NEW, clusterRequestUuid = "00000000-0000-4000-8000-0000000000aa")))
+    }
+
     @Test fun failedFixDoesNotCountAsGeo() {
         val bad = FixReading("timeout", null, null, null, false)
         assertTrue(RequestError.GEO_REQUIRED in errors(OutletRequestForm(OutletRequestKind.NEW, name = "Rahim", ownerName = "Rahim", mobile = "01712345678", clusterId = 1, fix = bad, photoUuids = photo)))

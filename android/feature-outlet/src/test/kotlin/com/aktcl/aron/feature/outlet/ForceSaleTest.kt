@@ -66,11 +66,20 @@ class ForceSaleTest {
         assertTrue(ForceSaleMissing.LOCATION_PERMISSION in r.missing); assertTrue(visits.isEmpty())
     }
 
-    @Test fun forceSaleIsNotAvailableWhileRefreshesRemain() = runTest {
+    // D-OWNER-FOLLOW-APSIS-01: an out-of-range fix offers Force Sale at once (this test pinned "not while refreshes remain"); an unreadable fix stays refresh-first
+    @Test fun forceSaleIsNotAvailableForAnUnreadableFixWhileRefreshesRemain() = runTest {
         val meta = CaptureMetaProvider { r -> CaptureMeta("2026-10-07", "2026-10-07T04:00:00.000Z", 1, 3, 0, true, r, null, "2026-10-07:1", false, 5) }
         val flow = VisitFlow(fixes, meta, { v, f -> visits += v to f }, VisitSession(), { GeoSettings.DEFAULT }, { UUID.randomUUID().toString() }, { "x" }, { 1 })
+        fixes.next = FixReading("timeout", null, null, null, false)
         flow.open(outlet)
         val c = ForceSaleController(flow, GeoPhotoCapture(fixes, pipeline, "outlet_capture"), OutletRequests({}), { true })
         assertEquals(ForceSaleResult.NotAvailable, c.confirm(ForceReason.INTERNET_PROBLEM, outlet))
+    }
+
+    @Test fun forceSaleIsAvailableAtOnceWhenOutOfRange() = runTest {
+        val meta = CaptureMetaProvider { r -> CaptureMeta("2026-10-07", "2026-10-07T04:00:00.000Z", 1, 3, 0, true, r, null, "2026-10-07:1", false, 5) }
+        val flow = VisitFlow(fixes, meta, { v, f -> visits += v to f }, VisitSession(), { GeoSettings.DEFAULT }, { UUID.randomUUID().toString() }, { "x" }, { 1 })
+        val st = flow.open(outlet) as VisitUiState.NeedsDecision
+        assertTrue(st.forceSaleAvailable); assertTrue(st.refreshLeft) // both at once, zero refreshes done
     }
 }

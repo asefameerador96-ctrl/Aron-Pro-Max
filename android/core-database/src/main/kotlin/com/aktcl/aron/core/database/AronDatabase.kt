@@ -43,7 +43,7 @@ import com.aktcl.aron.core.database.entity.VisitEntity
  * a Migration with a test, and destructive migration is never enabled.
  */
 @Database(
-    version = 12,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // v2 (F-SYS-006): price, config_value, bundle_section
@@ -57,6 +57,7 @@ import com.aktcl.aron.core.database.entity.VisitEntity
         AutoMigration(from = 9, to = 10, spec = Migration9To10::class), // v10 (D-AGATE-04, -18): outbox.last_message_key, outbox.seen_at (a refused record names its reason and can be marked seen), outbox.parent_uuid (Send again's real parent, backfilled for AMO lines by the spec) and the local phone_mark table
         AutoMigration(from = 10, to = 11), // v11 (D-OWNER-MDM-02): geo_fix.signals_json, the anti-spoofing signal codes of the fix (contract 1.21.0)
         AutoMigration(from = 11, to = 12), // v12 (D-GEOCALL-01, -03; contract 1.37.0): outlet.force_sale_max_m (default 1000) and visit_close.connection_json (nullable)
+        AutoMigration(from = 12, to = 13), // v13 (D-OWNER-FOLLOW-APSIS-01): visit_close.call_photo_uuid / call_photo_skip_reason_code / zero_sale_reason_code (nullable) and the call_pending table
     ],
     entities = [
         RouteEntity::class, OutletEntity::class, SkuEntity::class,
@@ -71,6 +72,7 @@ import com.aktcl.aron.core.database.entity.VisitEntity
         com.aktcl.aron.core.database.entity.SurveyEntity::class, com.aktcl.aron.core.database.entity.SurveyQuestionEntity::class,
         com.aktcl.aron.core.database.entity.ContentViewEntity::class, com.aktcl.aron.core.database.entity.SurveyResponseEntity::class,
         com.aktcl.aron.core.database.entity.AmoRecordEntity::class, com.aktcl.aron.core.database.entity.PurgedUuidEntity::class, com.aktcl.aron.core.database.entity.ClusterCreateEntity::class,
+        com.aktcl.aron.core.database.entity.CallPendingEntity::class, // v13 (D-OWNER-FOLLOW-APSIS-01): the open call's call photo / skip and zero-sale reason until its close
         com.aktcl.aron.core.database.entity.PhoneMarkEntity::class, // v10 (D-AGATE-18): the local "ended by the phone" markers, never uploaded
     ],
 )

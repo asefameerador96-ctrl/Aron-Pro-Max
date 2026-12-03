@@ -46,5 +46,8 @@ class SaleDataScreenTest {
         // older than the local window: disabled in the picker instead of reading "no sale"
         assertTrue(saleDataSelectable("2026-11-05", "2026-11-11", oldest = "2026-11-05"))
         assertFalse(saleDataSelectable("2026-11-04", "2026-11-11", oldest = "2026-11-05"))
+        // D-SR-DAYFLOW-17: with the online read an older date is selectable, a future one still is not
+        assertTrue(saleDataSelectable("2026-11-04", "2026-11-11", oldest = "2026-11-05", olderOnline = true))
+        assertFalse(saleDataSelectable("2026-11-12", "2026-11-11", oldest = "2026-11-05", olderOnline = true))
     }
 }

@@ -20,7 +20,8 @@ fun OutletRequestDraft.toEntities(meta: CaptureMeta, fix: FixReading, fixUuid: S
         when (kind) {
             OutletRequestKind.NEW -> {
                 name?.let { put("name", it) }; ownerName?.let { put("owner_name", it) }; contactNumber?.let { put("contact_number", it) }
-                clusterId?.let { put("cluster_id", it) }
+                // a confirmed cluster by id; else the pending cluster this SR created, by the client uuid of its `cluster_create` request (contract 1.16.0 `OutletProposal.cluster_request_uuid`)
+                if (clusterId != null) put("cluster_id", clusterId) else clusterRequestUuid?.let { put("cluster_request_uuid", it) }
                 subChannelId?.let { put("sub_channel_id", it) }; geoClass?.let { put("geo_class", it) }
                 if (fix.isOk) { put("lat", fix.lat!!); put("lng", fix.lng!!) }
             }

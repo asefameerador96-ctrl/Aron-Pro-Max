@@ -68,13 +68,51 @@ class VisitFlowTest {
         assertTrue((st as VisitUiState.Open).visit.geoValidated)
     }
 
-    @Test fun outOfRangeCommitsNothingAndOffersRefresh() = runTest {
+    @Test fun outOfRangeCommitsNothingAndOffersForceSaleAndRefreshTogether() = runTest {
+        // D-OWNER-FOLLOW-APSIS-01 (supersedes force sale only after three refreshes): both at once, zero refreshes done
         val (f, rec, _) = flow(listOf(fix(lat = farLat())))
         val st = f.open(outlet) as VisitUiState.NeedsDecision
         assertEquals("out_of_range", st.result.verdict.wire)
         assertTrue(st.refreshLeft)
-        assertFalse(st.forceSaleAvailable)
+        assertTrue(st.forceSaleAvailable)
         assertTrue(rec.visits.isEmpty())
+    }
+
+    @Test fun withRefreshMaxZeroOutOfRangeStillOffersBothAndNoFixStaysRefreshFirst() = runTest {
+        val zero = GeoSettings.DEFAULT.copy(policyBase = GeoSettings.DEFAULT.policyBase.copy(refreshMax = 0))
+        val (f, _, _) = flow(listOf(fix(lat = farLat())), zero)
+        val st = f.open(outlet) as VisitUiState.NeedsDecision
+        assertTrue(st.refreshLeft); assertTrue(st.forceSaleAvailable)
+        val (g, _, _) = flow(listOf(fix(status = "timeout", acc = null)), zero)
+        val nf = g.open(outlet) as VisitUiState.NeedsDecision
+        assertEquals("no_fix", nf.result.verdict.wire)
+        assertTrue(nf.refreshLeft); assertFalse(nf.forceSaleAvailable) // refresh-first, floor of one
+    }
+
+    @Test fun unconfiguredPhoneKeepsNoFixAndLowAccuracyRefreshFirstUntilThreeRefreshes() = runTest {
+        val cfg = GeoSettings.fromConfig(null, null, null)
+        val (f, _, _) = flow(List(4) { fix(status = "timeout", acc = null) }, cfg)
+        var st = f.open(outlet) as VisitUiState.NeedsDecision
+        assertFalse(st.forceSaleAvailable)
+        st = f.refresh() as VisitUiState.NeedsDecision; assertFalse(st.forceSaleAvailable) // 1 refresh
+        st = f.refresh() as VisitUiState.NeedsDecision; assertFalse(st.forceSaleAvailable) // 2 refreshes
+        st = f.refresh() as VisitUiState.NeedsDecision; assertTrue(st.forceSaleAvailable) // 3 refreshes
+        val (g, _, _) = flow(List(4) { fix(acc = 500.0) }, cfg)
+        var lo = g.open(outlet) as VisitUiState.NeedsDecision
+        assertEquals("accuracy_too_low", lo.result.verdict.wire)
+        assertFalse(lo.forceSaleAvailable)
+        lo = g.refresh() as VisitUiState.NeedsDecision; assertFalse(lo.forceSaleAvailable)
+        lo = g.refresh() as VisitUiState.NeedsDecision; assertFalse(lo.forceSaleAvailable)
+    }
+
+    @Test fun theConfigReachesTheGateAndTheDefaultStaysThree() {
+        assertEquals(3, GeoSettings.DEFAULT.policyBase.refreshMax)
+        assertEquals(3, GeoSettings.fromConfig(null, null, null).policyBase.refreshMax) // absent key: unchanged
+        assertEquals(0, GeoSettings.fromConfig("0", null, null).policyBase.refreshMax)
+        assertEquals(5, GeoSettings.fromConfig(" 5 ", null, null).policyBase.refreshMax)
+        assertEquals(3, GeoSettings.fromConfig("9", "junk", "maybe").policyBase.refreshMax) // out of bounds or junk: ignored
+        assertEquals(com.aktcl.aron.rules.NoLocationPolicy.BLOCK, GeoSettings.fromConfig(null, "\"block\"", null).policyBase.noLocationPolicy)
+        assertEquals(false, GeoSettings.fromConfig(null, null, "false").forceRequiresPhoto)
     }
 
     @Test fun refreshReEvaluatesAndCanFlipToInRange() = runTest {
@@ -125,8 +163,9 @@ class VisitFlowTest {
         assertTrue(rec.visits.isEmpty())
     }
 
-    @Test fun forceSaleBeforeRefreshesAreUsedUpIsRefused() = runTest {
-        val (f, _, _) = flow(listOf(fix(lat = farLat())))
+    // D-OWNER-FOLLOW-APSIS-01: out of range no longer needs the refreshes first; an unreadable fix still does (this test pinned the old rule with an out-of-range fix)
+    @Test fun forceSaleBeforeRefreshesAreUsedUpIsRefusedForAnUnreadableFix() = runTest {
+        val (f, _, _) = flow(listOf(fix(status = "timeout", acc = null)))
         f.open(outlet)
         assertTrue(runCatching { f.forceSale("internet_problem", UUID.randomUUID().toString()) }.exceptionOrNull() is IllegalStateException)
     }

@@ -20,6 +20,7 @@ import com.aktcl.aron.contract.Sku
 import com.aktcl.aron.contract.SkuPrice
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -341,6 +342,9 @@ class ReferenceRepository(private val db: AronDatabase) {
             }
             editListSection("code_lists", raw["code_lists"] as? JsonArray, "list_key")
             editListSection("templates", raw["templates"] as? JsonArray, "kind")
+            // D-SR-DAYFLOW-16 (contract 1.16.0): a delta carries the WHOLE `outlet_sku_stats` (and its cut flag) when it differs from the snapshot; null/absent = unchanged. Stored as the full bundle stores it.
+            (raw["outlet_sku_stats"] as? JsonArray)?.let { putSection("outlet_sku_stats", it.toString()) }
+            (raw["outlet_sku_stats_truncated"] as? JsonPrimitive)?.takeIf { it.booleanOrNull != null }?.let { putSection("outlet_sku_stats_truncated", it.toString()) }
             // Offers, targets and achievements are deferred programmes (docs/27): the hooks keep the raw rows current.
             editKeyed("offers", null, "id", upserts("offers"), deletes("offers"))
             editKeyed("supervisor", "team", "user_id", upserts("team"), deletes("team"))
@@ -352,6 +356,20 @@ class ReferenceRepository(private val db: AronDatabase) {
             for (res in resolutions) dao.putMeta(SyncMetaEntity(KEY_RESOLUTION_PREFIX + res.first, res.second))
             BundleDeltaResult.APPLIED
         }
+    }
+
+    /**
+     * The SKUs the sales plan of the zone enables for the held routes (`route.<id>.sales_plan_sku_ids` of the bundle, D-OWNER-FOLLOW-APSIS-01: the vendor's
+     * enabled SKUs decide what the SR can sell): the union over the routes held on this phone. EMPTY means no plan is stored (an older bundle, a zone with
+     * none): the caller offers every SKU, never none.
+     */
+    suspend fun salesPlanSkuIds(): Set<Long> {
+        val out = HashSet<Long>()
+        for (name in dao.routeSectionNames()) {
+            val ids = section(name)?.let { runCatching { (Json.parseToJsonElement(it) as? JsonObject)?.get("sales_plan_sku_ids") as? JsonArray }.getOrNull() } ?: continue
+            ids.forEach { e -> (e as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?.let(out::add) }
+        }
+        return out
     }
 
     /** Every route section's open memos, by route id (read before a delta changes routes). */

@@ -107,7 +107,7 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
     private val committer = SaleCommitter(
         day.capture, numbers = { _, _ -> error("memo numbering is wired through SrDay.memoNumbering") },
         metaSource = CaptureMetaSource.dated { rid -> day.metaProvider.meta(rid ?: 0L) }, nowIso = { day.iso(day.currentMs()) },
-        findMemo = { dao.memo(it) }, numbering = day.memoNumbering,
+        findMemo = { dao.memo(it) }, numbering = day.memoNumbering, keepZeroSaleReason = true, // D-OWNER-FOLLOW-APSIS-01: the reason rides on the call's visit_close
     )
     val flow = SaleFlow(
         FileDraftStore(File(context.filesDir, "sale-drafts-" + day.userId)), catalog, committer,
@@ -129,11 +129,23 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
     val callStarted = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /**
-     * `cfg.sale.call_photo_required` (SR manual s8 / 20, owner Q8 default true): the outlet photo after হ্যাঁ. OFF in TRAIN 1 on purpose: a photo with no
-     * `call_photo_uuid` on the visit record and no media purpose for it cannot be linked on the server, so asking the rep for it would cost a
-     * minute per call for nothing. TRAIN 2 adds the contract members, reads the config and turns this on (D-SR-MAN-S4-07).
+     * `cfg.sale.call_photo_required` (SR manual s8 / 20): the outlet photo after হ্যাঁ on every call (vendor, D-OWNER-FOLLOW-APSIS-01; registry default true since V0257, which
+     * supersedes "shipped off", D-SR-MAN-S4-07). Read from the downloaded config; a key the bundle does not carry (an older server) is OFF: the phone never asks for a photo the
+     * server was not told to expect. The skip-with-reason path stays, so a broken camera never blocks a sale.
      */
-    val callPhotoRequired: Boolean = false
+    suspend fun callPhotoRequired(): Boolean = ProgrammeFlags.on(
+        com.aktcl.aron.core.common.orNullKeepingCancellation { day.reference.config(CALL_PHOTO_KEY, com.aktcl.aron.core.sync.SyncEngine.iso(day.currentMs())) }, default = false,
+    )
+
+    /** Whether this call already holds its photo or its reasoned skip (Room: it survives a kill and relaunch in the middle of the step). */
+    suspend fun callPhotoDecided(visitUuid: String): Boolean = day.capture.callPending(visitUuid)?.let { it.callPhotoUuid != null || it.callPhotoSkipReasonCode != null } == true
+
+    /** The rep kept the photo ([photoUuid]) or skipped it with [CALL_PHOTO_SKIP_CAMERA]: claim the queued media row for this visit, then store the choice with the visit. */
+    suspend fun saveCallPhoto(visitUuid: String, photoUuid: String?, skipCode: String?) {
+        if (photoUuid != null) day.claimCallPhoto(photoUuid, visitUuid)
+        day.capture.recordCallPhoto(visitUuid, photoUuid, skipCode)
+    }
+
 
     /** The fresh geofence fix of the edit in progress (F-SR-033): taken by [prepareEdit], consumed by the commit, never reused. */
     @Volatile private var editReading: FixReading? = null
@@ -406,6 +418,16 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
             SaleHistoryBuilder.build(history(), outletId)
         }
 
+    /**
+     * D-SR-DAYFLOW-17 (vendor row 18): one outlet's sales of ONE date older than the local window, read from the server (`GET /v1/memos`, scoped by the token). Null = could not be read now (offline, refused, slow);
+     * the screen then says so, never "no sale". Nothing is stored: the server's page is a view, the local window and the outbox are untouched.
+     */
+    suspend fun saleHistoryOn(outletId: Long, iso: String): com.aktcl.aron.feature.memo.domain.SaleHistory? {
+        if (!online()) return null
+        val body = day.memoHistory.fetch(outletId, iso, iso) ?: return null
+        return com.aktcl.aron.feature.memo.domain.SaleHistoryBuilder.build(com.aktcl.aron.feature.memo.domain.ServerMemoHistory.parse(body), outletId, fromServer = true)
+    }
+
     /** The oldest date the local window holds (today and the six days before it): older dates cannot be shown offline. */
     fun historyOldest(): String = java.time.LocalDate.parse(day.businessDate()).minusDays((LOCAL_HISTORY_DAYS - 1).toLong()).toString()
 
@@ -419,12 +441,22 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
                 d.skuRows.map { r -> com.aktcl.aron.feature.sale.domain.StatRow(d.businessDate, r.skuId, r.qtyEntered, r.unitEntered) }
             }
         }
-        return com.aktcl.aron.feature.sale.domain.SkuStatsBuilder.build(rows, day.businessDate())
+        val local = com.aktcl.aron.feature.sale.domain.SkuStatsBuilder.build(rows, day.businessDate())
+        // D-SR-DAYFLOW-16: the server's history of the outlet (bundle `outlet_sku_stats`, base units) fills what the phone's own memos cannot give (a new phone, an outlet not sold in the last 8 days, the ADS).
+        // Used only when the bundle is OF TODAY: its previous day and same weekday last week are counted from the bundle's own date.
+        return com.aktcl.aron.core.common.orDefaultKeepingCancellation(local) {
+            if (day.reference.businessDate() != day.businessDate()) return@orDefaultKeepingCancellation local
+            val server = com.aktcl.aron.feature.sale.domain.ServerSkuStats.parse(day.reference.section("outlet_sku_stats"), outletId)
+            if (server.isEmpty()) return@orDefaultKeepingCancellation local
+            val specs = day.reference.skus().associate { it.skuId to EntryUnits.resolve(it.baseUnit, it.basePerPack, it.entryUnitDefault) }
+            com.aktcl.aron.feature.sale.domain.ServerSkuStats.merge(local, server) { specs[it] }
+        }
     }
 
     companion object {
         const val LOCAL_HISTORY_DAYS = 7
         const val STATS_DAYS = 8
+        private const val CALL_PHOTO_KEY = "cfg.sale.call_photo_required"
     }
 
     suspend fun summary(): SummaryBundle { prepare(); return reads.summary(day.businessDate()) }

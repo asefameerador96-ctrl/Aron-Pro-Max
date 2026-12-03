@@ -595,11 +595,14 @@ class CallQuestion(
     /** Whether the SR already answered না: the question stays, nothing is abandoned. */
     val declined: Boolean = false,
     val onNo: () -> Unit = {},
+    /** The Points button of the vendor's Sales screen (D-OWNER-FOLLOW-APSIS-01): the selected outlet's points, expiring points, expiry date and Redemption. Null hides it (the loyalty flag is off). */
+    val onPoints: (() -> Unit)? = null,
 )
 
 object CallQuestionTags {
     const val HISTORY = "call_q_history"
     const val TARGET = "call_q_target"
+    const val POINTS = "call_q_points"
     const val QUESTION = "call_q_question"
     const val OUTLET = "call_q_outlet"
     const val FIRST_BOX = "call_q_first_box"
@@ -618,6 +621,11 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
             OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
+        }
+        q.onPoints?.let { points ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+                OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Wallet, c.accentContainer, c.accentOnContainer, points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
+            }
         }
         Column(Modifier.fillMaxWidth().padding(top = AronTokens.Space.S), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             Icon(AronIcons.Info, contentDescription = null, tint = c.accentOnContainer, modifier = Modifier.size(32.dp))

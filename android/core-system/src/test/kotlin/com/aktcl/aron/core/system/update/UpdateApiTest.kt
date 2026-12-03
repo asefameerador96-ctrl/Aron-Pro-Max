@@ -32,6 +32,13 @@ class UpdateApiTest {
         assertEquals(3, r.info.minVersionCode)
     }
 
+    @Test fun aMissingWifiOnlyAnswerMeansAnyInternetAndTheKeyTrueIsKept() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).addHeader("X-Aron-Api", "1").body(body("published").replace(",\"wifi_only\":true", "")).build())
+        assertEquals(false, (api().check("sr", 11, "arm64-v8a") as UpdateCheckResult.Ok).info.wifiOnly)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("X-Aron-Api", "1").body(body("published")).build())
+        assertEquals(true, (api().check("sr", 11, "arm64-v8a") as UpdateCheckResult.Ok).info.wifiOnly)
+    }
+
     @Test fun aReleaseThatIsNotPublishedIsNeverOffered() = runTest {
         server.enqueue(MockResponse.Builder().code(200).addHeader("X-Aron-Api", "1").body(body("blocked")).build())
         assertNull((api().check("sr", 11, "arm64-v8a") as UpdateCheckResult.Ok).info.latest)

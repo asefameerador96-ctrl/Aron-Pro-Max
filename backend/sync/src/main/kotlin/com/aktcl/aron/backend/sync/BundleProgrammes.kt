@@ -126,10 +126,11 @@ object BundleProgrammes {
     }
 
     /**
-     * Redeemed campaign gifts of [outlets] still short of their Gift Verify photos (SRM-B-77 to 80): per redemption and gift, `qty` units against the units that hold a stored photo (a flagged duplicate does not
-     * count, a voided photo does not count, a photo without a unit or above the CURRENT `qty` does not count). ONE filtered set per row, the distinct units 1..qty, decides everything: the row is listed when that set
-     * is smaller than `qty`, `units_captured` IS that set and `photos_captured` is its size (so a stale photo of a unit above a lowered `qty` can neither hide an open unit nor be offered). Redemptions of the last
-     * [PENDING_VERIFICATION_DAYS] business days; a partial submit is allowed, so a gift with some photos stays listed with `photos_captured` < `qty`.
+     * Redeemed campaign gifts of [outlets] still short of their Gift Verify photo (SRM-B-77 to 80). VENDOR RULE (D-SR-DAYFLOW-13, owner D-OWNER-FOLLOW-APSIS-01): ONE photo per redeemed gift LINE whatever its quantity,
+     * the same rule as the phone (D-SR-DAYFLOW-09). Per redemption and gift, the units that hold a stored photo (a flagged duplicate does not count, a voided photo does not count, a photo without a unit or above the
+     * CURRENT `qty` does not count) are one filtered set of the distinct units 1..qty; the row is listed only when that set is EMPTY (no photo yet), `units_captured` IS that set (so always empty on a listed row) and
+     * `photos_captured` is its size; `qty` stays the redeemed quantity for display. A phone of an older build that photographs every unit simply sees the gift leave the list after its first photo.
+     * Redemptions of the last [PENDING_VERIFICATION_DAYS] business days.
      */
     internal fun pendingGiftVerifications(h: Handle, outlets: List<Long>, date: LocalDate): Capped<JsonObject> = h.createQuery(
         """
@@ -144,7 +145,7 @@ object BundleProgrammes {
                     JOIN app.redemption_line l ON l.redemption_client_uuid = r.client_uuid AND l.voided_at IS NULL
                    WHERE r.voided_at IS NULL AND r.outlet_id = ANY(CAST(:o AS bigint[])) AND r.business_date > :from AND r.business_date <= :d
                    GROUP BY r.client_uuid, r.outlet_id, l.gift_id) g
-        ) x WHERE cardinality(units) < qty ORDER BY ru, gift_id LIMIT :lim
+        ) x WHERE cardinality(units) < 1 ORDER BY ru, gift_id LIMIT :lim
         """.trimIndent(),
     ).bindArray("o", Long::class.javaObjectType, outlets).bind("from", date.minusDays(PENDING_VERIFICATION_DAYS)).bind("d", date).bind("lim", MAX_PENDING_VERIFICATIONS + 1)
         .map { rs, _ ->
@@ -283,7 +284,7 @@ object BundleProgrammes {
      * Astha target rows of the quarter's months for the caller's routes, with server-side achievement up to `as_of` = [now]: value = sum of the
      * SALE lines' gross milli-taka per brand (memo-level deductions are not split by brand; the memo offer line is zero), qty in base units (STD basis) in total and per `pack_factor` (the SKU's base units per pack: `by_pack`, whose std_achieved sum to the row total),
      * memos `active` and not voided only (a superseded memo is replaced by its editing memo). The brand-NULL row is the memo target: achievement is the
-     * count of active sale memos of the outlet in the month.
+     * count of the outlet's active sale memos in the month that hold at least one cigarette SALE line (the vendor's Till Date Memo; a bidi, lighter or match-only memo does not count).
      */
     fun asthaTargets(h: Handle, routeIds: List<Long>, outlets: List<Long>, q: AsthaQuarter, asOf: Instant, limit: Int = 20000, offset: Int = 0): List<JsonObject> =
         asthaTargets(h, routeIds, outlets, q.months.first(), q.months.last().plusMonths(1), asOf, limit, offset, dropEmpty = false)
@@ -313,7 +314,9 @@ object BundleProgrammes {
             ), memos AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, count(*)::int AS n
               FROM app.memo m WHERE m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale' AND m.business_date >= :first AND m.business_date < :after
-                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL) GROUP BY 1, 2
+                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
+                AND EXISTS (SELECT 1 FROM app.memo_line cl JOIN app.sku cs ON cs.id = cl.sku_id WHERE cl.memo_client_uuid = m.client_uuid AND cl.business_date = m.business_date AND cl.voided_at IS NULL AND cl.line_kind = 'sale' AND cs.category_code = 'cigarette')
+              GROUP BY 1, 2
             )
             SELECT t.route_id, t.outlet_id, t.brand_id, pb.name AS brand_name, pb.name_bn AS brand_name_bn, pb.status AS brand_status, t.month, t.std_target::text AS std_target, t.memo_target, t.value_target_mtk,
                    COALESCE(s.std, 0)::text AS std_achieved, COALESCE(s.value_mtk, 0) AS value_achieved, COALESCE(s.packs, '[]') AS packs, COALESCE(mm.n, 0) AS memo_achieved
