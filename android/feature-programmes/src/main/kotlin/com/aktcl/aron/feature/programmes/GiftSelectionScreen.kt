@@ -134,7 +134,7 @@ fun GiftSelectionScreen(
                     Box(
                         Modifier.weight(1f).testTag(GiftTags.card(g.id)).clip(RoundedCornerShape(12.dp)).background(look.card)
                             .then(if (on) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier)
-                            .semantics { role = Role.RadioButton; selected = on }.clickable(enabled = !notYet) { picked = g.id }.padding(14.dp),
+                            .semantics { role = Role.RadioButton; selected = on }.clickable { picked = g.id }.padding(14.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(g.name(locale), style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center)) }
                 }
@@ -152,7 +152,7 @@ fun GiftSelectionScreen(
                     } finally { busy = false }
                 }
             }
-        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null && !notYet)
+        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null)
         failed?.let { f ->
             Text(stringResource(when (f) { "CONFLICT" -> R.string.pg_gift_conflict; "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_gift_failed }), Modifier.testTag(GiftTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
         }

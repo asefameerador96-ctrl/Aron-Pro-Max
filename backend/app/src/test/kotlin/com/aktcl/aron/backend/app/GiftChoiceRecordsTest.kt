@@ -323,22 +323,18 @@ class GiftChoiceRecordsTest {
     }
 
     /**
-     * D-MONEY-04 (row 39): an outlet that has not reached 100 percent memo (and volume) achievement for the quarter on the server's figures is HELD under programme_inactive, a reviewer's accept
-     * of that code releases it, an outlet with no target is not judged at all, and the held choice is never stored. The target row is removed again so the other tests are unaffected.
+     * D-MONEY-04 (revised after the T1 finding): an outlet that has not reached 100 percent memo and volume so far in the open quarter is NOT held; the choice is stored (the phone warns only).
+     * The target row is removed again so the other tests are unaffected.
      */
     @Test
-    fun anOutletNotYetEligibleIsHeldAndAReviewerAcceptReleasesIt() {
+    fun anOutletNotYetEligibleInTheOpenQuarterIsStoredNotHeld() {
         val gEl = programmeOf("astha", "EL1", enrol = true)
         val pEl = world.one("SELECT programme_id FROM app.gift WHERE id = $gEl")
         val first = today.withDayOfMonth(1)
         val r = choice(outletGold, gEl)
-        assertNull(refusal(r, null), "no target for the outlet: nothing is judged")
         world.exec("INSERT INTO app.astha_target (programme_id, month, route_id, outlet_id, brand_id, std_target, memo_target) VALUES ($pEl, DATE '$first', $route, $outletGold, NULL, 0, 5)")
         try {
-            assertEquals(RecordOutcomeCode.PROGRAMME_INACTIVE, refusal(r, null), "0 of 5 memos so far: held")
-            assertNull(refusal(r, RecordOutcomeCode.PROGRAMME_INACTIVE), "the reviewer's accept of programme_inactive releases the eligibility check")
-            assertEquals(RecordOutcomeCode.PROGRAMME_INACTIVE, refusal(r, RecordOutcomeCode.SCOPE_OUT_OF_REACH), "a reach accept does not release it")
-            for (code in RecordOutcomeCode.entries) if (code != RecordOutcomeCode.PROGRAMME_INACTIVE) assertEquals(RecordOutcomeCode.PROGRAMME_INACTIVE, refusal(r, code), "$code must not release the eligibility hold")
+            assertNull(refusal(r, null), "0 of 5 memos so far: warned on the phone, accepted by the server")
         } finally {
             world.exec("DELETE FROM app.astha_target WHERE programme_id = $pEl")
         }

@@ -58,12 +58,12 @@ class GiftSelectionScreenTest {
         compose.onNodeWithTag(GiftTags.SUBMIT).assertIsNotEnabled() // nothing picked yet
     }
 
-    @Test fun anOutletNotYetEligibleSaysSoAndCannotChooseOrSubmit() {
+    @Test fun anOutletNotYetEligibleIsWarnedButCanStillChooseAndSubmit() {
         show(10, eligible = com.aktcl.aron.rules.AsthaEligibility.Verdict.NOT_YET)
         compose.onNodeWithTag(GiftTags.NOT_ELIGIBLE).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag(GiftTags.card(1)).performScrollTo().performClick(); compose.waitForIdle()
-        compose.onNodeWithTag(GiftTags.SUBMIT).performScrollTo().assertIsNotEnabled()
-        assertEquals(emptyList<Pair<Long, Long>>(), saves)
+        compose.onNodeWithTag(GiftTags.SUBMIT).performScrollTo().performClick(); compose.waitForIdle()
+        assertEquals(listOf(10L to 1L), saves)
     }
 
     private fun chooseWith(v: com.aktcl.aron.rules.AsthaEligibility.Verdict) {

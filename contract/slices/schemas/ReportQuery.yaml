@@ -109,8 +109,8 @@ ReportQuery:
       type: string
       enum:
       - all
-      - true
-      - false
+      - 'yes'
+      - 'no'
       default: all
       description: 'Contract 1.51.0: Gift Status filter of astha-gift-choice (yes = an outlet with a chosen gift,
         no = an enrolled outlet with none yet).'

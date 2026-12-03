@@ -22,8 +22,7 @@ import java.time.ZoneOffset
  *  - who: the roles of `cfg.astha.gift_choice_roles` (default SR and TSO), for an outlet in the uploader's reach (the rule ingest applies to an outlet) - else `scope_out_of_reach`;
  *  - what: an active gift of an active Astha programme (else `unknown_gift` / `programme_inactive`), for an outlet with an active enrolment on the business date, and a gift that is
  *    for the outlet's tier (`gift.tier_codes`, empty = every tier) - else `gift_not_for_tier`;
- *  - eligibility (D-MONEY-04, the vendor's rule): an outlet below 100 percent volume (each brand from 2026-Q4) or memo achievement for the quarter on the SERVER's figures is HELD
- *    (`programme_inactive`, detail `not_eligible`), a reviewer can accept; no target to judge, no judgement;
+ *  - eligibility (D-MONEY-04, revised): NOT a gate. The phone warns when the quarter's figures say NOT_YET; the server stores the choice (owner question open: block or warn);
  *  - the lock: once the hand-over photo locked the assignment (`locked_at`), a choice is refused `gift_locked` (a reason the phone shows, never a silent drop);
  *  - last writer wins by `captured_at` until then: an older choice that arrives after a newer one changes nothing (out-of-order safe), and a replay is a duplicate before this runs.
  */
@@ -69,15 +68,14 @@ class GiftChoiceRecords(private val reach: ReachResolver, private val config: Se
         val tier = h.createQuery(
             "SELECT tier_code FROM app.programme_enrolment WHERE programme_id = :p AND outlet_id = :o AND valid_from <= :d AND (valid_to IS NULL OR valid_to > :d) ORDER BY valid_from DESC LIMIT 1",
         ).bind("p", programmeId).bind("o", outletId).bind("d", rec.businessDate).map { rs, _ -> rs.getString(1) ?: "" }.findOne().orElse(null)
-        // D-MONEY-04 (vendor rule): the outlet's quarter figures decide "eligible so far". NOT_YET is a HOLD for a reviewer (the phone's figures may be stale offline), never a silent drop and never a final
-        // refusal; no target to judge (UNKNOWN) lets the choice through as before. Judged last of the hold checks and waived by the same accept as the programme checks (GiftHolds).
-        val notEligible = tier != null && !programmeFails && AsthaEligibilityRead.verdict(h, routeId, outletId, quarter, startMonth) == AsthaEligibility.Verdict.NOT_YET
+        // D-MONEY-04 (revised after the T1 finding): the eligibility verdict WARNS on the phone only; the server stores the choice of an enrolled outlet in the open quarter whatever its figures so far
+        // (the vendor judges eligibility on the whole quarter once its figures are known, and its gift-choice screens have no gate). Block-or-warn is an open owner question (D-MONEY-04).
+        val notEligible = false
         val waivedProgramme = GiftHolds.firstProgrammeCheck(waived, programmeFails, tier == null, notEligible)
         if (programmeFails && waivedProgramme != GiftHolds.Check.PROGRAMME) return RecordRefusal(RecordOutcomeCode.PROGRAMME_INACTIVE, "gift $giftId is not of an active Astha programme") to null
         if (tier == null && waivedProgramme != GiftHolds.Check.ENROLMENT) return RecordRefusal(RecordOutcomeCode.PROGRAMME_INACTIVE, "outlet $outletId is not enrolled in the programme") to null
         // A reviewer who accepted an outlet without an enrolment has no tier to judge the gift against (tier null).
         if (tier != null && tiers.isNotEmpty() && tier !in tiers) return RecordRefusal(RecordOutcomeCode.GIFT_NOT_FOR_TIER, "gift $giftId is not for tier '$tier'") to null
-        if (notEligible && waivedProgramme != GiftHolds.Check.ELIGIBILITY) return RecordRefusal(RecordOutcomeCode.PROGRAMME_INACTIVE, "not_eligible: outlet $outletId has not reached 100 percent volume and memo for $quarter (held for review)") to null
         // FOR UPDATE: the hand-over photo's lock UPDATE of this row waits for this transaction, so the lock cannot close between check() and afterStored() (both run in the record's transaction).
         val locked = h.createQuery("SELECT locked_at IS NOT NULL FROM app.gift_assignment WHERE programme_id = :p AND quarter = :q AND outlet_id = :o FOR UPDATE")
             .bind("p", programmeId).bind("q", quarter).bind("o", outletId).mapTo(Boolean::class.java).findOne().orElse(false)
