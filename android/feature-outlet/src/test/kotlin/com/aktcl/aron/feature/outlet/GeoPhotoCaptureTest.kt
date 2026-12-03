@@ -41,7 +41,7 @@ class GeoPhotoCaptureTest {
         val s = c.shutter()
         assertEquals(listOf("fix", "camera", "fix"), order); assertEquals(next.lat, s.preFix!!.lat); assertTrue(s.complete)
         val again = c.shutter() // a retake
-        assertEquals(listOf("fix", "camera", "fix", "camera", "fix"), order, "a retake keeps the first pre-check and reads no new one"); assertEquals(s.preFix, again.preFix)
+        assertEquals("a retake keeps the first pre-check and reads no new one", listOf("fix", "camera", "fix", "camera", "fix"), order); assertEquals(s.preFix, again.preFix)
     }
 
     @Test fun withoutPreCheckNoFixIsReadBeforeTheCamera() = runTest {
