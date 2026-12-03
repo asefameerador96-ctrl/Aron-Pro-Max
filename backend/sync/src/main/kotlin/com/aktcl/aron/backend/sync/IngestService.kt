@@ -1382,7 +1382,7 @@ class IngestService(
         }
 
         // 8. Money (F-SYS-062, s7.4): a memo family whose equations fail is quarantined whole, before anything is stored.
-        (ctx.arith[r.clientUuid] ?: cashRule(h, r.type, payload).let { (cap, rate) -> MemoChecks.recordMismatch(r.type, payload, r.clientUuid, cap, rate) })?.let { why ->
+        (ctx.arith[r.clientUuid] ?: cashRule(h, r.type, payload).let { c -> MemoChecks.recordMismatch(r.type, payload, r.clientUuid, c.cap, c.rate, c.otherRates, c.otherCaps) })?.let { why ->
             return quarantine(h, ctx, r, bd, RecordOutcomeCode.ARITHMETIC_MISMATCH, why)
         }
 
@@ -1994,16 +1994,26 @@ class IngestService(
      * the OUTLET'S wing at the redemption's `confirmed_at`, the way the bundle resolved them for the phone. Only a redemption with cash is read; any other record gets the registered cap and no rate to judge.
      * When the settings cannot be read: the global value, else the registered default (the rate is then not judged).
      */
-    private fun cashRule(h: Handle, type: String, p: JsonObject): Pair<Long, Long?> {
+    private class CashRule(val cap: Long, val rate: Long?, val otherRates: Set<Long> = emptySet(), val otherCaps: Set<Long> = emptySet())
+
+    private fun cashRule(h: Handle, type: String, p: JsonObject): CashRule {
         val fallbackCap = cashMaxPoints()
-        if (type != "redemption" || (p.long("cash_points") ?: 0L) <= 0L) return fallbackCap to null
+        if (type != "redemption" || (p.long("cash_points") ?: 0L) <= 0L) return CashRule(fallbackCap, null)
         return runCatching {
             val at = p.str("confirmed_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.now()
+            // D-MONEY-13: a phone may still show a value an admin changed after its bundle: every value in force over the bundle-staleness window before confirmed_at is accepted.
+            val windowH = runCatching { config.int("cfg.bundle.delta_max_age_h") }.getOrDefault(72).coerceIn(24, 168).toLong()
+            val from = at.minus(java.time.Duration.ofHours(windowH))
             val wing = p.long("outlet_id")?.let { o -> PromoOffers.outletNodes(h, o).firstOrNull { it.type == "wing" }?.id }
-            val cfg = ScopedConfig.load(h, at, at, setOf("cfg.loyalty.cash_max_points", "cfg.loyalty.cash_rate_mtk_per_point"))
+            val cfg = ScopedConfig.load(h, from, at, setOf("cfg.loyalty.cash_max_points", "cfg.loyalty.cash_rate_mtk_per_point"))
             val chain = ScopedConfig.Chain.of(com.aktcl.aron.contract.ConfigScopeType.WING to wing)
-            cfg.int("cfg.loyalty.cash_max_points", chain, fallbackCap.toInt()).toLong() to cfg.int("cfg.loyalty.cash_rate_mtk_per_point", chain, -1).toLong().takeIf { it >= 0L }
-        }.getOrElse { fallbackCap to null }
+            CashRule(
+                cfg.int("cfg.loyalty.cash_max_points", chain, fallbackCap.toInt(), at).toLong(),
+                cfg.int("cfg.loyalty.cash_rate_mtk_per_point", chain, -1, at).toLong().takeIf { it >= 0L },
+                cfg.intValuesBetween("cfg.loyalty.cash_rate_mtk_per_point", chain, from, at),
+                cfg.intValuesBetween("cfg.loyalty.cash_max_points", chain, from, at),
+            )
+        }.getOrElse { CashRule(fallbackCap, null) }
     }
 
     /** `cfg.loyalty.cash_max_points` (199 as registered), global; the registered default when the setting cannot be read. */

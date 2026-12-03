@@ -41,6 +41,19 @@ class RedemptionCashChecksTest {
         assertNull(check(redemption(199, 199, 995_000, rate = 5_000), rate = 5_000)) // a wing's own rate is the one passed in
     }
 
+    @Test fun aRateOrCapChangedAfterThePhonesBundleIsStillAccepted() {
+        // D-MONEY-13: the configured rate went 2000 -> 2500 after the bundle; the phone paid 50 x 2000 = 100,000, which adds up
+        assertNotNull(check(redemption(50, 50, 100_000), rate = 2_500)) // judged against 2500 alone: held
+        assertNull(MemoChecks.recordMismatch("redemption", redemption(50, 50, 100_000), "r1", 199L, 2_500L, otherRates = setOf(2_000L, 2_500L)))
+        // a rate never in force in the window is still held, and the arithmetic is never relaxed
+        assertNotNull(MemoChecks.recordMismatch("redemption", redemption(199, 199, 995_000, rate = 5_000), "r1", 199L, 2_500L, otherRates = setOf(2_000L, 2_500L)))
+        assertNotNull(MemoChecks.recordMismatch("redemption", redemption(50, 50, 100_001), "r1", 199L, 2_500L, otherRates = setOf(2_000L, 2_500L)))
+        // the cap was lowered 199 -> 100 after the bundle; 150 points paid under the old cap
+        assertNotNull(check(redemption(150, 150, 300_000), cap = 100))
+        assertNull(MemoChecks.recordMismatch("redemption", redemption(150, 150, 300_000), "r1", 100L, null, otherCaps = setOf(199L, 100L)))
+        assertNotNull(MemoChecks.recordMismatch("redemption", redemption(10, 20, 40_000), "r1", 100L, null, otherCaps = setOf(199L))) // cp > points_total stays held
+    }
+
     @Test fun cashCannotExceedThePointsOfTheRedemption() {
         assertTrue(check(redemption(10, 20, 40_000))!!.contains("more than points_total"))
     }

@@ -53,9 +53,18 @@ class ScopedConfig private constructor(
         rows[key].orEmpty().filter { it.validAt(at) && chain.matches(it) }.maxByOrNull { it.scope.precedence }
 
     /** The resolved value now (row or registry default), or null when the key has no value. */
-    fun value(key: String, chain: Chain): JsonElement? = (winner(key, chain)?.value ?: keys[key]?.default)?.takeUnless { it is JsonNull }
+    fun value(key: String, chain: Chain, at: Instant = now): JsonElement? = (winner(key, chain, at)?.value ?: keys[key]?.default)?.takeUnless { it is JsonNull }
 
-    fun int(key: String, chain: Chain, fallback: Int): Int = value(key, chain)?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() } ?: fallback
+    fun int(key: String, chain: Chain, fallback: Int, at: Instant = now): Int = value(key, chain, at)?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() } ?: fallback
+
+    /**
+     * Every int value [key] resolved to for [chain] at any instant of [from]..[to] (the value in force at [from], plus each one that started after it): what a phone that loaded its bundle
+     * at [from] could still be showing at [to]. The rows must have been loaded for that window.
+     */
+    fun intValuesBetween(key: String, chain: Chain, from: Instant, to: Instant): Set<Long> {
+        val instants = listOf(from) + rows[key].orEmpty().filter { chain.matches(it) && it.from.isAfter(from) && !it.from.isAfter(to) }.map { it.from }
+        return instants.mapNotNull { t -> value(key, chain, t)?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }?.toLong() }.toSet()
+    }
 
     /** Every key delivered to phones (`delivery` device or both) resolved for [chain]; keys without a value are left out. */
     fun deviceValues(chain: Chain): List<ResolvedConfigValue> = keys.values.filter { it.delivery != "server" }.sortedBy { it.key }.mapNotNull { k ->
