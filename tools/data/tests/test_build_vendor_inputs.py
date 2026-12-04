@@ -71,7 +71,7 @@ TABLES = {
         "(1,1001,27,38,1)", "(2,1001,26,64,1)", "(3,1002,27,33,1)", "(4,1003,27,32,1)", "(5,1007,27,38,1)", "(6,1008,27,38,1)",
     ]),
     "master_outlets": (["id", "name", "owner_name", "contact_number", "address", "nid", "tin", "trade_license", "outlet_code", "cluster_type", "cluster_id", "status", "created_at", "updated_at"], [
-        "(1001,'Shop \\'One\\'','Owner One','01700000011','','zzNIDmarker','zzTINmarker','zzTLmarker','" + "﻿" + "OUT1001',160,1,1,'2026-01-05 10:00:00',NULL)",
+        "(1001,'Shop \\'One\\'','Owner One','01700000011','','zzNIDmarker','zzTINmarker','zzTLmarker','" + "\ufeff" + "OUT1001',160,1,1,'2026-01-05 10:00:00',NULL)",
         "(1002,'Shop Two','Owner Two','01700000012','','zzNIDmarker','zzTINmarker','zzTLmarker','OUT1002',160,1,1,'2026-01-05 10:00:00',NULL)",
         "(1003,'Shop Three','Owner Three','01700000013','','zzNIDmarker','zzTINmarker','zzTLmarker','OUT1003',160,1,1,'2026-01-05 10:00:00',NULL)",
         "(1004,'Shop On Gone Route','Owner','01700000014','','zzNIDmarker','zzTINmarker','zzTLmarker','OUT1004',160,1,1,'2026-01-05 10:00:00',NULL)",
