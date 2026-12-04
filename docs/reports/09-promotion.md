@@ -110,3 +110,18 @@ The source document carries totals of cashback and free items by category and ty
 **Built:** report key `promotion` (`ReportHandlersE.kt`, shared rules in `PromotionSpecSql.kt`): one row per date, route, promotion and discount type in the spec's column order (Date, Wing_Code to Route, Brand = the promotion name, Discount_Type, Volume, Value) plus a trailing `Category` (so an all-category view never merges two categories; the per-category download is the `category` filter); `getPromotionReport` gains `category` and `group_by=discount_type` and its page a category select and a link to the export. Discount type: an offer row is Absolute Cash; free goods of a cross-SKU offer (`cross_sku`) are Product Discount; any other free goods are Gift. Category: the category of the BOUGHT line (a lighter bought with a free match box is a Lighter promotion, the box is its Volume); an entire-memo row takes the category with the larger gross on the memo. A stacked pair is two rows (both real cost); only active (latest-version, not voided, not data-voided) rows count. BRAND reads its own brands, read live from `app.user_brand_scope`.
 
 **Still missing:** the Card (Magic Box) discount type (no mechanic in the code); non-product gift items (T-shirt, fan, plate: no gift item master); Volume in the spec is "items" (free pieces for matches) while we hold base units of the reward SKU (dozens for matches); one file is bounded by `cfg.ops.report_export_max_rows` (200,000 by default) and the cigarette workbook of the spec has 560,989 rows a month, so a month is exported per category and per zone range or the limit is raised by the owner.
+
+## Ladder promotions and the vendor layout (lane promo-engine-2, contract 1.59.0, D-PROMO2-07)
+
+- **Discount type.** A row a prize draw gave is `Card`; a gift row (a gift item, no SKU) is `Gift`; a free SKU of a ladder tier is `Product Discount`; ladder cash is
+  `Absolute Cash`. The older rules above are unchanged. The ladder members are read through the stable view `dw.v_memo_promotion_tier`.
+- **Brand.** The display name of the offer's group (`app.offer_group`, named on the Promotion Portal with `putOfferGroup`) when the group has one; else the offer title.
+- **Promotion filter.** `promotion` keeps one offer (single select).
+- **Vendor layout.** With `location` = wing, division, territory, house or route (Location Type) the report is grouped like the vendor's Promotion Report:
+  `Date | <Location>_Code | <Location> | Brand | Discount_Type | Volume | Value | Sales_Volume`, one row per day with `date_grouping` `day` (By Date), no Date
+  column with `total`. Sales_Volume is the bought quantity the offers were measured on, taken once per memo, offer and line (a row group of two discount types of
+  one offer shows it on both rows). Without `location` the report keeps its route-level columns.
+- **Export.** The xlsx of the vendor layout has the sheet "Promotion report", the title "Promotion Report ( <from> to <to> )" merged over B2:F3, the header on row 6
+  from column B, and the file name `Promotion-report-by-<Category>-by-<location type>-by-date-(<from>-to-<to>).xlsx` (`All` when not exactly one category is chosen,
+  `by-total` instead of `by-date` for the Total grouping; dates are ISO). A queued export job (above the sync row limit) has the same sheet but keeps the job's
+  stored file name.

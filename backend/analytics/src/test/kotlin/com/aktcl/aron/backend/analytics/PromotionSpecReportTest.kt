@@ -4,6 +4,7 @@ import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.contract.Role
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.JsonElement
@@ -129,5 +130,52 @@ class PromotionSpecReportTest : ReportFixture() {
                 .map { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap()
         }
         assertEquals(mapOf("Absolute Cash" to 7_600L, "Gift" to 2L, "Product Discount" to 1L), byType)
+    }
+
+    private fun zipText(bytes: ByteArray, entry: String): String {
+        val f = java.io.File.createTempFile("promo", ".xlsx").also { it.writeBytes(bytes) }
+        try { java.util.zip.ZipFile(f).use { z -> return z.getInputStream(z.getEntry(entry)).readBytes().decodeToString() } } finally { f.delete() }
+    }
+
+    @Test
+    fun theVendorLayoutGroupsByTheLocationTypeNamesTheBrandByItsOfferGroupAndExportsTheVendorsSheet() = app {
+        // lane promo-engine-2 (contract 1.59.0): the offers of the fixture share the group T; once the group is named the Brand column is that name
+        fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.offer_group (group_code, name_en) VALUES ('T', 'Trade brand')") }
+        val byDay = run(10, Role.ANALYST, "promotion", body(""","location":"wing","date_grouping":"day"""")).result()
+        assertEquals(
+            listOf("business_date", "location_code", "location", "brand", "discount_type", "volume", "value_mtk", "sales_volume"),
+            (byDay["columns"] as kotlinx.serialization.json.JsonArray).map { it.jsonObject.str("key")!! },
+        )
+        assertEquals(listOf("Date", "Wing_Code", "Wing", "Brand", "Discount_Type", "Volume", "Value", "Sales_Volume"), (byDay["columns"] as kotlinx.serialization.json.JsonArray).map { it.jsonObject.str("label_en")!! })
+        val rows = byDay.rows()
+        assertEquals(setOf("Trade brand"), rows.map { it.str("brand") }.toSet())
+        assertEquals(setOf("2026-10-04"), rows.map { it.str("business_date") }.toSet())
+        assertEquals(setOf("Absolute Cash", "Gift", "Product Discount"), rows.map { it.str("discount_type") }.toSet())
+        assertEquals(7_600L, rows.filter { it.str("discount_type") == "Absolute Cash" }.sumOf { it.value() }, "the same money as the route layout, each row once")
+        assertEquals(2L, rows.filter { it.str("discount_type") == "Gift" }.sumOf { it.vol() })
+        assertEquals(1L, rows.filter { it.str("discount_type") == "Product Discount" }.sumOf { it.vol() })
+        assertEquals(7_600L, byDay.total("value_mtk"))
+        // Total: no Date column, the same figures
+        val total = run(10, Role.ANALYST, "promotion", body(""","location":"route"""")).result()
+        assertEquals("location_code", (total["columns"] as kotlinx.serialization.json.JsonArray).first().jsonObject.str("key"))
+        assertEquals(setOf("R1", "R3"), total.rows().map { it.str("location_code") }.toSet()); assertEquals(7_600L, total.total("value_mtk"))
+        // the route layout keeps its columns and takes the group name too
+        assertTrue(run(10, Role.ANALYST, "promotion").result().rows().all { it.str("brand") == "Trade brand" })
+        // one promotion (the vendor's single select): the cash offer alone
+        val cashId = fresh.db.jdbi.withHandle<Long, Exception> { it.createQuery("SELECT id FROM app.offer WHERE code = 'P-CASH'").mapTo(Long::class.java).one() }
+        assertEquals(6_400L, run(10, Role.ANALYST, "promotion", body(""","location":"wing","promotion":$cashId""")).result().total("value_mtk"))
+        // a location or a grouping the vendor's report does not have is refused
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "promotion", body(""","location":"outlet"""")).status)
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "promotion", body(""","location":"wing","date_grouping":"week"""")).status)
+        // the xlsx of the vendor layout is the vendor's sheet (one wing: at most three rows, so it is answered at once)
+        val x = run(10, Role.ANALYST, "promotion", body(""","location":"wing","date_grouping":"day","promotion":$cashId""", format = "xlsx"))
+        assertEquals(HttpStatusCode.OK, x.status)
+        assertTrue(x.headers["Content-Disposition"]!!.contains("Promotion-report-by-All-by-wing-by-date-(2026-10-04-to-2026-10-04).xlsx"), x.headers["Content-Disposition"])
+        val bytes = x.bodyAsBytes()
+        assertTrue(zipText(bytes, "xl/workbook.xml").contains("name=\"Promotion report\""))
+        val sheet = zipText(bytes, "xl/worksheets/sheet1.xml")
+        assertTrue(sheet.contains("<mergeCell ref=\"B2:F3\"/>"), "the title is merged over B2:F3")
+        assertTrue(sheet.contains("r=\"B6\"") && sheet.contains("r=\"I6\"") && !sheet.contains("r=\"A6\"") && !sheet.contains("r=\"J6\""), "the header is on row 6 from column B, eight columns")
+        assertTrue(sheet.contains("r=\"B7\""), "the rows follow the header")
     }
 }

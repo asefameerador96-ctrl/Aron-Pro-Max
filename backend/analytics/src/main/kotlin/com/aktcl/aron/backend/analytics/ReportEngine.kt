@@ -55,6 +55,9 @@ interface ReportHandler {
     /** Resolves what the run needs beyond the query (for a wide report the product list) once, before count, rows and export. Default: nothing. */
     fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx
 
+    /** The fixed sheet layout and download name of an xlsx of this run, when the report has one (the vendor's Promotion Report); null = the plain sheet. */
+    fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? = null
+
     /** Order used when the request names no sort (column key, asc|desc); the engine still appends every column by position, so the order stays total. Default: none. */
     val defaultSort: List<Pair<String, String>> get() = emptyList()
 }
@@ -117,7 +120,9 @@ class ReportEngine(
         if (q.request_status !in setOf("all", "pending", "verified", "approved", "rejected", "lapsed", "discarded")) bad("request_status")
         if (q.qc_source !in setOf("all", "market", "warehouse")) bad("qc_source")
         if (q.gift_status !in setOf("all", "yes", "no")) bad("gift_status")
-        q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user")) bad("location") }
+        // `house` (contract 1.59.0) is a location of the Promotion Report only (the vendor's Location Type list)
+        q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user") && !(key == "promotion" && it == "house")) bad("location") }
+        q.promotion?.let { if (it < 1) bad("promotion") }
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
         q.outlet_code?.let { if (it.length > 32) bad("outlet_code") }

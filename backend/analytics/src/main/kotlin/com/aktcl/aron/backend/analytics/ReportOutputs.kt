@@ -21,14 +21,27 @@ object ReportOutputs {
     }
 
     /** Row-at-a-time xlsx writer: the header and the Info sheet are written with the first row and on [close]; rows are never held. */
-    class XlsxWriter(out: OutputStream, private val def: ReportDefinition, private val columns: List<ReportColumn>, private val watermark: String) : AutoCloseable {
+    /**
+     * A fixed sheet layout a report asks for instead of the plain one (lane promo-engine-2: the vendor's Promotion Report). All positions are 0-based: the sheet is named
+     * [sheet], [title] sits in B2 merged over B2:F3, the header is on [headerRow] starting at [firstCol] and the rows follow it. [fileName] is the download name.
+     */
+    class XlsxLayout(val sheet: String, val title: String, val headerRow: Int, val firstCol: Int, val fileName: String)
+
+    class XlsxWriter(
+        out: OutputStream, private val def: ReportDefinition, private val columns: List<ReportColumn>, private val watermark: String, layout: XlsxLayout? = null,
+    ) : AutoCloseable {
         private val wb = Workbook(out, "Aron", "1.0")
-        private val ws = wb.newWorksheet("Report")
+        private val ws = wb.newWorksheet(layout?.sheet ?: "Report")
+        private val r0 = layout?.headerRow ?: 0
+        private val c0 = layout?.firstCol ?: 0
         private var n = 0
 
-        init { columns.forEachIndexed { c, col -> ws.value(0, c, sanitize(col.label_en)) } }
+        init {
+            if (layout != null) { ws.value(1, 1, sanitize(layout.title)); ws.range(1, 1, 2, 5).merge() }
+            columns.forEachIndexed { c, col -> ws.value(r0, c0 + c, sanitize(col.label_en)) }
+        }
 
-        fun row(row: Map<String, JsonElement>) { n++; columns.forEachIndexed { c, col -> cell(ws, n, c, row[col.key], col.type) } }
+        fun row(row: Map<String, JsonElement>) { n++; columns.forEachIndexed { c, col -> cell(ws, r0 + n, c0 + c, row[col.key], col.type) } }
 
         override fun close() {
             val info = wb.newWorksheet("Info")
@@ -37,9 +50,9 @@ object ReportOutputs {
         }
     }
 
-    fun xlsx(out: OutputStream, def: ReportDefinition, columns: List<ReportColumn>, rows: Iterator<Map<String, JsonElement>>, watermark: String): Int {
+    fun xlsx(out: OutputStream, def: ReportDefinition, columns: List<ReportColumn>, rows: Iterator<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null): Int {
         var n = 0
-        XlsxWriter(out, def, columns, watermark).use { w -> while (rows.hasNext()) { w.row(rows.next()); n++ } }
+        XlsxWriter(out, def, columns, watermark, layout).use { w -> while (rows.hasNext()) { w.row(rows.next()); n++ } }
         return n
     }
 
@@ -58,8 +71,8 @@ object ReportOutputs {
         }
     }
 
-    fun xlsxBytes(def: ReportDefinition, columns: List<ReportColumn>, rows: List<Map<String, JsonElement>>, watermark: String): ByteArray =
-        ByteArrayOutputStream().also { xlsx(it, def, columns, rows.iterator(), watermark) }.toByteArray()
+    fun xlsxBytes(def: ReportDefinition, columns: List<ReportColumn>, rows: List<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null): ByteArray =
+        ByteArrayOutputStream().also { xlsx(it, def, columns, rows.iterator(), watermark, layout) }.toByteArray()
 
     private fun esc(s: String) = buildString { for (ch in s) when (ch) { '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;"); '"' -> append("&quot;"); '\'' -> append("&#39;"); else -> append(ch) } }
 

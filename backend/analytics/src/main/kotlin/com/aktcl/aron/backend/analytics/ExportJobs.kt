@@ -128,7 +128,7 @@ class ExportJobService(
             // Rows go straight from the cursor into the workbook (compressed on the fly): no list of rows is held, so 200,000 rows cost the file, not the heap.
             val out = ByteArrayOutputStream()
             var n = 0
-            ReportOutputs.XlsxWriter(out, def, cols, watermark).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it) } }
+            ReportOutputs.XlsxWriter(out, def, cols, watermark, engine.handler(job.key).xlsxLayout(h, ctx)).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it) } }
             Produced(out.toByteArray(), "exports/$today/${job.id}.xlsx", n)
         }
     }

@@ -64,6 +64,8 @@ data class ReportQuery(
     val output: OutputDto,
     val date_grouping: String = "total",
     val location: String? = null,
+    /** Contract 1.59.0 (`promotion` report): one offer id, the vendor's single-select Promotion filter. */
+    val promotion: Long? = null,
     val geo: GeoDto? = null,
     val category: List<Long> = emptyList(),
     val product_type: String? = null,

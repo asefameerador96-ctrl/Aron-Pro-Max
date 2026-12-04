@@ -89,7 +89,8 @@ fun Route.reportRoutes(d: ReportDeps) {
                         try { d.engine.stream(h, key, ctx) { all += it } } catch (e: Exception) { d.engine.failExport(exportId, "export failed (${e.javaClass.simpleName})"); throw e }
                         d.engine.finishExport(exportId, all.size)
                         d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, exportId, key, format, ctx, all.size, call.requestId) }
-                        XlsxBody(ReportOutputs.xlsxBytes(def, cols, all, watermark), "$key-${ctx.from}_${ctx.to}.xlsx")
+                        val layout = d.engine.handler(key).xlsxLayout(h, ctx)
+                        XlsxBody(ReportOutputs.xlsxBytes(def, cols, all, watermark, layout), layout?.fileName ?: "$key-${ctx.from}_${ctx.to}.xlsx")
                     }
                     else -> {   // print: a screen-sized view; bigger sets are xlsx
                         if (rows > d.engine.syncMaxRows()) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the print view is limited to ${d.engine.syncMaxRows()} rows; narrow the filters or export xlsx")
