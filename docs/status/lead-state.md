@@ -579,3 +579,135 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Loyalty 6d87be9ac9 T1 PASS (review file); lead's confirming read owed before the server train.
 - Owner asked for a completion and go-live date: answered with dated milestones and what they depend on.
 - 23:45 UTC: train 141 LANDED: INT 2bb9085fbb, integration CI 46533193341 success, deploy run 46535146305 success (Android only; live build stays 85abe78170, lead's own read). Integrator's written report not yet received. Train 142 (server: loyalty 6d87be9ac9) being built; needs a FRESH integrator (old one at 576 k context).
+- 23:55 UTC: LEAD'S MISS: merging the integration branch into the docs branch left conflict markers in DECISIONS.md and `git add -A` committed them (cfa824251b); the first train 142 push carried them. Repaired in 5db0b0a36d and train branch 0d66e2d172 (0 markers repo-wide, 784 D-lines, 0 duplicates, 0 lost). RULE: after every `git merge` in the docs worktree check the exit status and `git diff --name-only --diff-filter=U` BEFORE any `git add -A`.
+- Train 142 = lane/lead-train142 0d66e2d172 (INT 2bb9085fbb + docs + loyalty 6d87be9ac9); lane CI check scheduled; fresh integrator at GO.
+
+## 2026-11-30 23:40 UTC (D-OWNER-UAT-01: UAT and pilot by 2026-12-07; cut token use)
+- New lanes (Sonnet, proposal first): W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi), S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions). Running: F-INFRA2. Train 142 check at 00:00 UTC (fresh integrator needed at GO).
+- Two-hourly check is OFF (owner: token burn). Lanes report by message; the lead acts on reports only.
+- Review rule from now: Workflow reviews only for T1 diffs (money, sync, security, infra, migrations), one lens plus refuters; other diffs get the lead's own read.
+- Plan by day: 1 Dec Azure script + proposals ruled; 2 Dec owner sign-in, final account up; 2-5 Dec target/KPI pages and promotions slices land daily; 6 Dec regression + UAT pack; 7 Dec UAT and pilot start. After: Apsis history, fleet sizing.
+- Local lead cards queued (task_5706f89a, task_98a0c416); owner reported not seeing a card. Cloud lead continues until "LOCAL LEAD ACTIVE" appears.
+## 2026-11-30 23:35 UTC — LOCAL LEAD ACTIVE (owner's order, given twice; session_014mnioMikPf7WCKUntxSrAA)
+- The new lead has taken over. From this line on the cloud lead (session_01MbUQSxrP7AB9tbyANjUTPS) gives no new GO; cloud lanes finish their round, push, write their handover and stop.
+- HONEST NOTE ON WHERE THIS RUNS: the owner started this session as the local lead, but it runs in a cloud container (Linux, no `D:` drive), not on LAPTOP-NFHF8PRK. list_computer_folders still reports all four laptop folders as not_available to cloud sessions. The owner was told before this line was written and repeated the order.
+- Therefore BLOCKED until a session runs on the laptop itself or the folder can be attached: the Apsis dump structure and gap list, the documents and screenshots in "D:\Aron Docs and Screens", running the final-Azure script after the owner's sign-in. Nothing of these was done or seen.
+- Not blocked, done from here: lead duties in the repository (train 142 lane CI read and landing by the integrator procedure, review of `lane/infra-final`, decisions 1 to 21 by the recommended options, the target/KPI/promotion portal lanes). Lanes run as sub-agents of this session, not as new cloud sessions.
+- State found: docs branch 8beefc0189; integration branch 2bb9085fbb (train 141); live build 85abe78170 (train 140); train 142 = lane/lead-train142 0d66e2d172, not landed.
+
+## 2026-11-30 23:45 UTC (cloud lead's last entry: hand-off complete)
+- The cloud lead saw "LOCAL LEAD ACTIVE" (session_014mnioMikPf7WCKUntxSrAA) and stops: no further GO, its train 142 check is cancelled, the two-hourly check is off.
+- Started by the cloud lead minutes before it saw the takeover, now YOURS: W-TGT1 session_014mnioMho63GbBsB8WXoq1G (lane/portal-target-kpi) and S-PROMO1 session_014mnioM2DLX3zpeKiQtNtYy (lane/promotions), both cloud lanes on Sonnet, each sends a PROPOSAL first; F-INFRA2 session_014mnioM9k21xoL4JjDUXJ9z (lane/infra-final) is building. All three were told to report to the new lead. Keep them or replace them with your own sub-agents, but do not run both.
+- Owner, after your takeover line (D-OWNER-UAT-01): UAT and the pilot must start within seven days (2026-12-07), and token use must drop. The section above gives the day plan the cloud lead proposed.
+
+## 2026-12-01 00:00 UTC (new lead, session_014mnioMikPf7WCKUntxSrAA)
+- Cloud lead's hand-off message received and checked against this file and D-OWNER-UAT-01 (UAT and pilot by 2026-12-07; token use down).
+- **Train 142 pushed**: integration branch 2c8e094655 = fast-forward of lane/lead-train142 0d66e2d172 + the train row; landed by the lead itself (no integrator session). Lane CI 46535471679 green 18/18 but on the previous head 2ee26c8f05 (0d66e2d172 differs by 3 deleted DECISIONS.md lines only; docs-only, no run of its own). Lead's own read of the production diff: PASS. Integration CI and the deploy: being watched, NOT yet verified.
+- Lanes KEPT (not replaced, to save tokens): W-TGT1 (lane/portal-target-kpi) and S-PROMO1 (lane/promotions), both proposal first, no branch pushed yet; F-INFRA2 (lane/infra-final 0fabae7bbf, handover written).
+- T1 review of lane/infra-final 0fabae7bbf started (one Opus reader, read only). The final-Azure script is not run before it passes, and it has never been parsed by PowerShell.
+- Still blocked from this container: everything on the laptop (dump structure, documents, running the Azure script).
+
+## 2026-12-01 01:05 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 142 LANDED and DEPLOYED**: INT 2c8e094655, integration CI 46538683488, deploy 46541037548, health build read by the lead, smoke slice PASS 1..10. Not verified: consoles, a live points adjustment.
+- **Train 143 LANDED and DEPLOYED** (web: /targets page, one-row target edit; lane/portal-target-kpi 4637f2c47): INT dcad788ed8, CI 46545222167, deploy 46546852316, health build read. Not verified: scope per level against the real server, Bangla visual.
+- **Train 144 PUSHED** (infra-final 4353aab8ec via lane/lead-train144 1cfca2cd8c): INT 49f3b586a5; lane CI 46545984810 19/19; reviews: 0fabae7bbf FAIL (3), 6ca54d7ce4 FAIL (1), 4353aab8ec PASS + lead's read of tools/final-move.ps1. Integration CI and dev deploy being watched. Nothing has run against the final account; the script has never been executed.
+- **Promotions** (S-PROMO1, lane/promotions): v1 accepted (percent, per-unit, same-SKU free goods, exclusive; slabs after UAT; maker != checker NOT enforced in v1, owner told). Reviews: S1 0d57992ed9 FAIL (scope OR); f5b9031c17 shared PASS, Android PASS, server FAIL (4 blocking: claimed version not checked as gone-live, client date unbounded, split family skips the recheck, free line price not tied). Round S-R2 in work (server blockers done locally + Android M1-M3); re-review at its "checked" sha. Reserved: V0214-V0216, contract 1.28.0 (not used yet).
+- **Target/KPI** (W-TGT1): slice A landed (143); B1 (GET /v1/dashboards/kpi, contract 1.29.0, /kpi page) in work; needs an independent review (server + contract).
+- F-INFRA2: told to write its handover after train 144 lands, then stop. Lows left: path filter for tools/checks/*.ps1, PSVersion assert, exit code between the two checks, quota snapshot should warn.
+- Known flaky: SrManualSv1ApiTest.theTsoSeesTodaysPendingCodes... (the random code can occur by chance in the audit rows text; one re-run on run 46540100756, passed). Needs a real fix (compare fields, not the joined text).
+- Review cost so far this session: 7 Opus read-only reviews. No PowerShell could be installed in this container (permission check refused the download; not worked around).
+- OWNER STILL NEEDED FOR: a session ON the laptop (dump structure, documents, running tools/final-move.ps1 after az login + gh auth login), the alert e-mail address (typed into the script), the phone walk.
+
+## 2026-12-01 02:40 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 144 LANDED and DEPLOYED** (final-Azure pipeline + tools/final-move.ps1): INT 49f3b586a5, CI 46549782701, deploy 46551647075, health build read. Dev deploy path still works. Nothing ran against the final account. F-INFRA2 stopped; handover on lane/infra-final d93dd8a056.
+- **Train 145 LANDED and DEPLOYED** (GET /v1/dashboards/kpi, contract 1.29.0, /kpi page; lane/portal-target-kpi 7db680377a via lane/lead-train145 78ef783184, lane CI 46555441181 19/19): INT 353128a5ac, CI 46557176526, deploy 46558975240, health build read. Review PASS; the lead did not re-read the full diff. Not verified: live KPI figures, cost of a national read.
+- Waiting for the next train (bundle them): lane/portal-target-kpi-b2 d5a340789 (scope tests, description, sizing note; no CI run yet) and lane/portal-promo-web c50069179f (promotion page gaps; lands WITH the promotions server). W-TGT1 stopped with a handover; resumes for the promotion report page once S-PROMO1 has the endpoint (contract 1.28.0).
+- **Promotions** 05dfa8341f: Android re-review PASS; server re-review FAIL: B5 went-live judged against the client's committed_at (backdating), B6 scope chain from the client's route_id (the LEAD's own wrong ruling, corrected: outlet's own chain), B7 a never-completed family is never judged. Round S-R3 sent. Accepted v1 limits: mid-day outlet move and a stale bundle after an overnight end are HELD for review; device clock > 10 min slow right after activation is held.
+- GitHub: one CI job failed once with "HTTP 503: Egress is over the account limit" (artifact download, run 46548305845, passed on re-run). Owner told to check Actions usage/billing.
+- Container restarted once at about 01:50 UTC; worktrees under the scratchpad survived; watchers must be re-created after a restart.
+- Reviews this session: 9 Opus read-only reviews (infra 3, promotions 5, KPI 1).
+
+## 2026-12-01 04:40 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 146 LANDED and DEPLOYED: promotions change the memo** (lane/promotions 90fce35ee4, lane CI 46567630361 19/19 on the exact sha): INT 19f737765e, CI 46571983833, deploy 46573853540, health build read, smoke sale still accepted (92,000 mtk, no offer). APK **aron-release-signed-dev-2649** (42,072,163 B): the first with promotions, the one for the owner's walk. Reviews: 0d57992ed9 FAIL; f5b9031c17 server FAIL / Android PASS; 05dfa8341f server FAIL / Android PASS; 6580ca7c03 PASS; last round a26d323e0 and Promotions.kt read by the lead only. The lead did not read the whole diff. Not verified: device, real bundle endpoint, a promo memo live.
+- v1 limits recorded by the lane (D-PROMO-V1-01..07): same-SKU free goods only, exclusive, no slabs (refused at publish), no channel scope (sub_channel only), maker != checker not enforced, honest mid-day outlet move held, stale bundle after an overnight end held, device clock > 10 min slow right after activation held, an edit two or more days late held, no sweep if day_submit never arrives.
+- **Train 147 PUSHED** (lane/portal-promo-web a8df004172, lane CI 46572614641): INT c90e8a02c5; watching. Merge checks: markers 0, 814 D-lines, 0 duplicate lines, 0 lost, no migration, contract 1.29.0.
+- A combined build (lane/lead-train146 b2d5f713c7) FAILED CI first: a test bug in TargetKpiLevelsScopeTest (wing id compared with division ids: NOT a scope leak, checked by the lead in the test source) and a real label clash on flagged-memos. Lesson: never put a branch with no CI run of its own into a train with T1 work; land the proven sha alone.
+- In work: S-PROMO1: 524458de4 (test hook moved out of production code; CI pending) and the promotion report endpoint (GO: GET /v1/dashboards/promotions, contract 1.30.0, V0214 view dw.v_memo_promotion; T1 review before landing). W-TGT1: idle; builds the report page after that.
+- Reviews this session: 10 Opus read-only reviews (infra 3, promotions 6, KPI 1).
+
+## 2026-12-01 05:55 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 147 LANDED and DEPLOYED** (portal promotion page gaps, KPI scope tests; lane/portal-promo-web a8df004172): INT c90e8a02c5, CI 46576584009, deploy 46578273546, health build read.
+- **Train 148 LANDED and DEPLOYED** (GET /v1/dashboards/promotions, contract 1.30.0, V0214 view dw.v_memo_promotion, dw contract 1.11; lane/promotions 52c56dede3 via lane/lead-train148 5897d74372): INT 287f28f4f1, CI 46580964422, deploy 46582914394, health build read; migrate job execution completed with exit code 0 (system log); the Flyway console was not in the log, so V0214 as applied is NOT verified directly. Review PASS + lead's read of the migration. Lane CI needed one re-run: Install-Module could not find PSGallery on the runner (follow-up: make the PowerShell lint step robust: retry or a cached module).
+- **Train 149 PUSHED** (web: /promotions report page; lane/portal-promo-report c1a9c92728, lane CI 46581642303): INT fbd07c8a3b; watching.
+- Lanes: S-PROMO1 STOPPED with handover (lane/promotions 542c05b9cd, docs/status/promotions.md); waiting there: flag_counts narrowing by offer_id, negative tests (ADMIN without reports, SR/AMO/SUPPORT) on the report route. F-INFRA2 STOPPED (handover d93dd8a056). W-TGT1: idle after train 149.
+- State of the owner's five requests of 30 Nov: 1 dump structure and gap list NOT STARTED (needs a session on the laptop); 2 final Azure: pipeline and tools/final-move.ps1 on the integration branch, reviewed, never executed, waits for the owner's sign-in on the laptop; 3 target, KPI and promotion portal + promotion on the memo: on the integration branch and live on the test account (v1 limits in D-PROMO-V1-01..07), nothing walked on a device; 4 ECC: not looked at; 5 MySQL to PostgreSQL: design only (lane/apsis-migration), waits for 1.
+- Reviews this session: 11 Opus read-only reviews (infra 3, promotions 6, KPI 1, promotion report 1).
+
+## 2026-12-01 06:25 UTC (lead, session_014mnioMikPf7WCKUntxSrAA, cloud container)
+- **Train 149 LANDED and DEPLOYED** (web: /promotions report page): INT fbd07c8a3b, CI 46585653815, deploy 46587371354, health build read by the lead. Not verified: the page against the real endpoint, Bangla visual.
+- All lanes idle or stopped. Nothing is in flight. The lead waits for the owner (laptop session, sign-ins, phone walk) or a lane message.
+
+## 2026-12-01 20:40 UTC (cloud lead session_01MbUQSxrP7AB9tbyANjUTPS, at the owner's word "do everything in this session")
+- **Train 150 LANDED and DEPLOYED** (web runtime image drops npm, npx, corepack; the image scan gate failed on npm's bundled cross-spawn 7.0.6, CVE-2026-137199): INT ca35a42754, lane CI 46715074354, health build read.
+- **Train 151 LANDED and DEPLOYED** (lane/promo-approval cefc4df3b6, lane/sr-target-gaps 74e23fc6ed, lane/ui-parity-fix 782f4389b9 via lane/lead-train151 e49515ea18, train CI 46728176546 all green): INT adfb16ad3f, CI 46731050638, deploy 46734407031, health build read. Contract 1.31.0, no migration. APK aron-release-signed-dev-2674 (42,084,570 B). One Opus read-only review per lane, 0 blocking. Not verified: any device walk, the refusal banner in a browser, absence figures (server does not send them yet).
+- Consequence for the owner (D-PROMO-APPROVAL-01): a promotion cannot be activated by the person who created or edited it; with one SUPERADMIN a second account is needed.
+- Round 2 in work as workflow lanes from e49515ea18: lane/promo-slabs (contract 1.32.0), lane/kpi-absence (1.33.0), lane/amo-parity-2, lane/tso-parity.
+- The other lead session (session_014mnioMikPf7WCKUntxSrAA) should not build a train while this entry is the latest; coordinate here first.
+
+## 2026-12-01 22:05 UTC (cloud lead session_01MbUQSxrP7AB9tbyANjUTPS)
+- **Train 152 LANDED and DEPLOYED** (lane/promo-slabs 913d1f9c1e, lane/kpi-absence 0cc2c3a4c1, lane/amo-parity-2 3a7a323fb5, lane/tso-parity ea90017c93 via lane/lead-train152 fce80885a9, train CI 46743785988 all green): INT 5a56f8ae71, CI 46747335478, deploy 46750649901 (job "Deploy to dev" success), health build read. Contract 1.33.0; migrations V0215, V0216 (offer tiers) and V0217 (absence limit setting; renumbered from the lane's V0215 at merge, never shipped under that number). APK aron-release-signed-dev-2685 (42,107,726 B).
+- Not verified: the Flyway output on the test account (only the deploy job result and the health build were read), any device walk, the tier form and the absence setting in a browser, an old APK against a tiered offer.
+- Open owner questions: does approved leave or a half day count as absent (D-KPI-ABSENCE-01); AMO/TSO button colours kept deeper than the screenshots for contrast (D-TSO-MAN-50); TSO drawer settings gear; applied tier on the printed memo.
+- No lane is in flight.
+
+## 2026-12-02 (cloud lead session_01MbUQSxrP7AB9tbyANjUTPS): report received from the laptop session "Apsis data dump structure analysis"
+- A peer report, not an owner instruction. Nothing in it was verified by the lead; the files are NOT in GitHub (local commit 00f6b9f56 on lane/apsis-structure on the laptop; push refused 403, the laptop's GitHub sign-in is a different account).
+- Dump, structure only: 26 files, 26 tables, 52.49 GB, 260,983,706 rows, counts equal the vendor sheet; no foreign keys; relations by vendor integer ids; the sales table grain is outlet x SKU x date with no memo number, discount, free quantity, payment or due; no dues, loyalty points, memo headers, stock, returns or web users in the dump; one master table carries password columns (drop at staging).
+- Consequence: the blind mapping on lane/apsis-migration (expects code columns) must switch to id lookups.
+- Gap count reported: have 37, partly 58, gap 30, deferred by decision 11, unclear 2 (138 items). Top: no master data or history loaded and no loader; dues and point balances need another vendor source; cutover tooling on paper only; Web Entry rows read by no dashboard or report; about a quarter of outlets without a base coordinate; calendar-based visit frequency; promotion mechanics (combo, entire memo, cross-SKU free goods, caps, stacking, gifts); BSR and achieved-value definitions differ; 4 of 14 reports not built, 9 partly; no outer limit on a force sale; call photo off by default; per-call connection facts not captured.
+- Waiting for the owner: laptop GitHub sign-in so the branch can be pushed; which gaps to build.
+
+## 2026-12-02 22:30 — train 153 landed (cloud lead, session 01MbUQ)
+
+- INT = 24a233fb17 (train 153: web-entry-read 4478ff77, cutover-tools 39ea9d2d, promo-mechanics 1fe7bc8f, geo-call-gaps 586037ff). Contract 1.37.0, migrations V0218 to V0228 (V0221 unused). CI 46889534584 green, deploy 46892828817 green, health build read = 24a233fb17. APK artifact `aron-release-signed-dev-2700`.
+- Not verified: Flyway output, device walk, browser checks, fleet-size load. Caps and combo were not in train 153.
+- Round 4 running (workflow wf_7db7c63a-ef6, base 24a233fb17): lane/promo-combo (1.38.0, V0229-V0231), lane/parallel-phone (1.39.0, V0232), lane/call-detail-web (1.40.0, no migration). Next free: contract 1.41.0, migration V0233.
+- Blocked: reports and dump loader wait for lane/apsis-structure (laptop, not pushed). Caps wait for the owner's definition.
+- Open owner questions: caps basis and week boundary; stacking on now; pilot parallel mode; web entry cash/credit and channel cards; how the first-password batch reaches the private final database.
+
+## 2026-12-03 01:50 — train 154 landed; round 5 running
+
+- Train 154 on INT at 266dd14828 (combo offers V0229-V0231 + contract 1.38.0, phone parallel-run mode, portal call detail contract 1.40.0, apsis-structure docs 00f6b9f5). Train CI 46935372474, integration CI 46946629123, deploy 46951745066, health build read 266dd14828 (TEST account). APK `aron-release-signed-dev-2715` (42,141,288 B). Not verified: Flyway output, any device or printer walk, browser checks.
+- Round 5 (run wf_eec17e2e-783) holds contract 1.41.0-1.45.0 and V0233-V0249: reports-sales, reports-geo, reports-sr, reports-master, apsis-loader. Next free after it: contract 1.46.0, migration V0250.
+- Not yet merged: `lane/apsis-structure` 1c06eece9 (calculation logic and system rules decode); goes into train 155.
+- Vendor-logic check done (read-only): `docs/status/vendor-logic-reconcile-2026-12-03.md`. 37 fix now, 57 owner rulings, 50 in round 5, 6 fixed, 80 keep, 113 vendor unknown, 4 decode wrong. Fix round starts after round 5 lands (token budget).
+
+## 2026-12-03 — owner asks tied to the final Azure move
+
+- Owner wants the move run overnight and nothing lost. This session has no Azure sign-in and no laptop attached; the owner must sign in (MFA) on the laptop once, then `tools/final-move.ps1` runs unattended. Old account: nothing deleted, nothing changed.
+- REMIND THE OWNER when the move is done: the rules Apsis documents do not state (Magic Box / Multi Buy / Qps / Pack Redemption thresholds; KPI payout and loyalty point earning formulas; wing/division target split formula; net-of-discount value figures switch). See `docs/status/config-portals-audit-2026-12-03.md`, Deferred.
+
+## 2026-12-03 04:30 — old subscription's billing moved to the new account (owner)
+
+- The owner transferred billing ownership of the old (test) subscription to the new account's billing (MCA to MCA, portal showed "Transfer completed successfully"). Resources and directory unchanged; the dev environment keeps running there. No directory change done (would break role assignments and the deploy identity).
+- Aron's final environment is still a separate step (`tools/final-move.ps1` in the final subscription; it refuses a subscription that holds rg-aron-dev).
+- Budget: the old subscription's cost now lands on the new account's bill; alert to be set per subscription.
+- Train 155 on INT at 2d21044ce5 (CI 46979478374 green); deploy 46982061349 was still running at the time of writing.
+
+## 2026-12-03 23:40 — train 155 live, container replaced, train 156 on INT, stage 2 started
+
+- Train 155 live on the test account: deploy 46982061349 success, health build 2d21044ce5, APK `aron-release-signed-dev-2734`.
+- The cloud container was replaced by the hosting service mid-round: local worktrees, scratch scripts and running workflows were lost, pushed branches were intact. Lanes were continued from their pushed branches (no reset, no force-push).
+- Train 156 = INT 2d21044ce5 + lane/approval-core 154b7fc3 + sr-app-day-flow 03efc405 + amo-app 6ddb760e + server-kpi-dashboard 87d51ad7 + web-portal-pages 55705960 + money-offers-programmes 7cd17261. Train branch lane/lead-train156 056f791a, CI 47149989560 green, Opus T1 per lane and Opus check of the merge: 0 blocking. INT = a0dea69692 (with the train.md row). Contract 1.51.0, migrations up to V0290, 72 report handlers, 80 report keys.
+- Open owner question (non-blocking, default in force: warn only): D-MONEY-12, block or only warn an outlet below 100 percent when choosing an Astha gift; may the quarter just ended stay choosable.
+- Stage 2 of D-OWNER-CONFIG-PORTALS-01 running on base a0dea69692: lane/target-portal (1.52.0, V0297-V0304), lane/promo-portal (1.53.0, V0305-V0312), lane/kpi-registry (1.54.0, V0313-V0320), lane/programme-rules (1.55.0, V0321-V0328). Next free after these: contract 1.56.0, migration V0329.
+- Helper scripts are gone; the train process is in this file and in docs/status/train.md rows.
+
+## 2026-12-04 — train 156 live, stage 2 lanes reviewed clean, train 157 integrating
+
+- Train 156 is live on the test account: INT a0dea69692, CI 47162430398 green, deploy 47166188233 green, health build equals the sha, APK `aron-release-signed-dev-2771`. Not verified: Flyway output, any phone, printer or browser walk.
+- The container restarted twice during stage 2; the workflow was resumed from its journal, nothing pushed was lost.
+- Stage 2 (D-OWNER-CONFIG-PORTALS-01) lanes, all with no blocking finding left after Opus review: `lane/target-portal` 4bb441a06 (contract 1.52.0, V0297-V0304), `lane/promo-portal` 09dd2b1a0 (1.53.0, V0305-V0312), `lane/kpi-registry` 2b71f249d (1.54.0, V0313-V0320), `lane/programme-rules` 0a1c456c7 (1.55.0, V0321-V0328).
+- Known gaps in target-portal (reviewer notes, not blocking): no handlers for putTargets / listTargetRevisions / decideTargetRevision, no file upload with per-row preview beyond the existing dry-runs, no copy-from-previous-period, no Astha target page, web pages limited to a notice on the supervisor editor. These need a stage 3 lane before the owner can call target setting "GUI only".
+- Train 157 = INT + the four lanes on `lane/lead-train157`, integrating. Next free: contract 1.56.0, migration V0329.
+- Still owed to the owner after the final Azure move: the reminder of the Apsis rules that could not be copied.

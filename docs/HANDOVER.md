@@ -13,6 +13,8 @@ Words used for honesty in this file:
 
 ---
 
+> **Update, 2026-12-04, after this document was checked:** the lead's notes branch `lane/lead-docs-1022` has been merged into the integration branch. Wherever this document says something is "not on INT" and points to `lane/lead-docs-1022`, read it on INT instead: `docs/status/lead-state.md`, `docs/status/config-portals-audit-2026-12-03.md`, `docs/status/vendor-logic-reconcile-2026-12-03.md`, and the five owner decision entries in `DECISIONS.md`. Housekeeping step 3 in section 9 no longer needs the copy of those entries. The lane `lane/target-portal-2` was being built in the lead's session when this was written; if the branch is not on `origin`, start it again as section 7 describes.
+
 ## 1. Read this first
 
 ### 1.1 What the project is
