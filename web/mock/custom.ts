@@ -8,7 +8,9 @@ export interface CustomState {
   scopes: Record<number, { version: number; nodes: { node_type: string; node_id: number; valid_from: string; valid_to: string | null }[] }>;
   salesPlans: Record<number, { valid_from: string; sku_ids: number[] }>;
   /** Wave 4 grants of a user: module levels (ADMIN) and brand ids (BRAND), with the If-Match version. */
-  access: Record<number, { version: number; modules: Record<string, string>; brand_ids: number[] }>;
+  access: Record<number, { version: number; modules: Record<string, string>; brand_ids: number[]; preset_code?: string | null; customised?: boolean }>;
+  /** web-admin-2 (contract 1.63.0): the role presets by code. */
+  presets: Record<string, MockPreset>;
   /** Wave 4 route monthly targets by route code, SKU code and month; batches seen (idempotent by batch_uuid). */
   routeTargets: { route_code: string; sku_code: string; month: string; qty_base: number }[];
   routeTargetBatches: Map<string, { hash: string; rows: number }>;
@@ -23,8 +25,25 @@ export interface CustomState {
   prices: { id: number; sku_id: number; price_type: string; amount_mtk: number; per_base_qty: number; valid_from: string; valid_to: string | null }[];
 }
 
-export function seedCustom(): Pick<CustomState, "scopes" | "salesPlans" | "priceBatches" | "prices" | "access" | "routeTargets" | "routeTargetBatches" | "levelTargets" | "levelBatches" | "outletImportBatches" | "kpi" | "kpiBatches"> {
+export interface MockLimits { creatable_roles: string[]; assignable_preset_codes: string[]; scope_ceiling: string; daily_create_limit: number | null }
+export interface MockPreset { code: string; name_en: string; name_bn: string | null; description: string | null; modules: Record<string, string>; limits: MockLimits; is_system: boolean; status: string; version: number; updated_at: string }
+const NO_LIMITS: MockLimits = { creatable_roles: [], assignable_preset_codes: [], scope_ceiling: "wing", daily_create_limit: null };
+const LEGACY_LIMITS: MockLimits = { creatable_roles: ["SR", "AMO", "TSO", "DMO", "WM", "BRAND", "NATIONAL"], assignable_preset_codes: [], scope_ceiling: "wing", daily_create_limit: null };
+const preset = (code: string, name_en: string, name_bn: string, modules: Record<string, string>, limits: Partial<MockLimits> = {}): MockPreset => ({ code, name_en, name_bn, description: null, modules, limits: { ...NO_LIMITS, ...limits }, is_system: true, status: "active", version: 1, updated_at: "2026-12-01T04:00:00Z" });
+function seedPresets(): Record<string, MockPreset> {
+  const list = [
+    preset("kpi_portal_owner", "KPI Portal Owner", "কেপিআই পোর্টাল ওনার", { kpi: "w", targets: "r", products: "r", approvals: "r", reports: "r" }),
+    preset("promotion_portal_owner", "Promotion Portal Owner", "প্রমোশন পোর্টাল ওনার", { discounts: "w", approvals: "r", products: "r", masterdata: "r", reports: "r" }),
+    preset("report_viewer", "Report Viewer", "রিপোর্ট ভিউয়ার", { reports: "r", leaderboard: "r", daily_tracking: "r" }),
+    preset("target_portal_owner", "Target Portal Owner", "টার্গেট পোর্টাল ওনার", { targets: "w", approvals: "w", routes: "r", products: "r", masterdata: "r", reports: "r" }),
+    preset("user_manager", "User Manager", "ইউজার ম্যানেজার", { users: "w", credentials: "w" }, { creatable_roles: ["SR", "AMO", "TSO", "DMO", "WM"], daily_create_limit: 50 }),
+  ];
+  return Object.fromEntries(list.map((p) => [p.code, p]));
+}
+
+export function seedCustom(): Pick<CustomState, "presets" | "scopes" | "salesPlans" | "priceBatches" | "prices" | "access" | "routeTargets" | "routeTargetBatches" | "levelTargets" | "levelBatches" | "outletImportBatches" | "kpi" | "kpiBatches"> {
   return {
+    presets: seedPresets(),
     outletImportBatches: new Map(),
     kpi: { brand: [], month: [], programme: [], campaign: [], campaignSku: [] },
     kpiBatches: new Map(),
@@ -47,9 +66,71 @@ export function seedCustom(): Pick<CustomState, "scopes" | "salesPlans" | "price
 const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean, method: string, url: URL, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean, method: string, url: URL, req: IncomingMessage, res: ServerResponse, role = ""): Promise<boolean> {
   const path = url.pathname;
   const reasonOk = (r: unknown) => typeof r === "string" && Array.from(r).length >= 10 && Array.from(r).length <= 500;
+
+  // web-admin-2 (contract 1.63.0): the role presets. Read by ADMIN and SUPERADMIN, written by SUPERADMIN only; a change reaches the holders
+  // that were not adjusted by hand (propagate, default true).
+  const holders = (code: string) => Object.entries(st.access).filter(([, a]) => a.preset_code === code);
+  const presetOut = (p: MockPreset) => ({ ...p, user_count: holders(p.code).length, customised_count: holders(p.code).filter(([, a]) => a.customised).length });
+  const modulesOk = (m: unknown) => typeof m === "object" && m !== null && !Array.isArray(m) && Object.values(m).every((v) => v === "r" || v === "w");
+  const limitsOf = (l: Partial<MockLimits> | undefined, base: MockLimits): MockLimits => ({ ...base, ...(l ?? {}) });
+  const limitsBad = (l: MockLimits) => l.creatable_roles.includes("ADMIN") !== l.assignable_preset_codes.length > 0 || l.assignable_preset_codes.some((c) => !st.presets[c]);
+  if (path === "/v1/admin/role-presets") {
+    if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+    if (method === "GET") return ctx.send(res, 200, { items: Object.values(st.presets).sort((a, b) => a.code.localeCompare(b.code)).map(presetOut), next_cursor: null }), true;
+    if (method === "POST") {
+      if (role !== "SUPERADMIN") return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+      const b = (await ctx.readJson(req)) as (Partial<MockPreset> & { change_reason?: string }) | undefined;
+      if (!b || typeof b.code !== "string" || !/^[a-z][a-z0-9_]{2,39}$/.test(b.code) || typeof b.name_en !== "string" || !b.name_en.trim() || !modulesOk(b.modules) || !reasonOk(b.change_reason)) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION")), true;
+      if (st.presets[b.code]) return ctx.send(res, 409, ctx.problem(409, "ERR_MASTER_DUPLICATE_CODE")), true;
+      const limits = limitsOf(b.limits, NO_LIMITS);
+      if (limitsBad(limits)) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/limits/assignable_preset_codes", code: "invalid" }] })), true;
+      const p: MockPreset = { code: b.code, name_en: b.name_en.trim(), name_bn: b.name_bn ?? null, description: b.description ?? null, modules: { ...b.modules }, limits, is_system: false, status: b.status ?? "active", version: 1, updated_at: new Date().toISOString() };
+      st.presets[p.code] = p;
+      ctx.audit("role_preset", 0, "role_preset.create", {}, { code: p.code, modules: JSON.stringify(p.modules) }, b.change_reason!);
+      return ctx.send(res, 201, presetOut(p), { ETag: `"1"` }), true;
+    }
+  }
+  const pre = /^\/v1\/admin\/role-presets\/([a-z][a-z0-9_]{2,39})(\/users)?$/.exec(path);
+  if (pre) {
+    if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+    const cur = st.presets[pre[1]!];
+    if (!cur) return ctx.send(res, 404, ctx.problem(404, "ERR_NOT_FOUND")), true;
+    if (pre[2] && method === "GET") {
+      const items = holders(cur.code).map(([id, a]) => {
+        const u = st.tables.users!.find((x) => x.id === Number(id));
+        return { user_id: Number(id), username: String(u?.username ?? `user${id}`), full_name: String(u?.full_name ?? ""), status: "active", customised: Boolean(a.customised) };
+      });
+      return ctx.send(res, 200, { items, next_cursor: null }), true;
+    }
+    if (!pre[2] && method === "GET") return ctx.send(res, 200, presetOut(cur), { ETag: `"${cur.version}"` }), true;
+    if (!pre[2] && method === "PUT") {
+      if (role !== "SUPERADMIN") return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+      if (req.headers["if-match"] !== `"${cur.version}"`) return ctx.send(res, 412, ctx.problem(412, "ERR_PRECONDITION_FAILED")), true;
+      const b = (await ctx.readJson(req)) as (Partial<MockPreset> & { change_reason?: string; propagate?: boolean }) | undefined;
+      if (!b || !reasonOk(b.change_reason) || (b.modules !== undefined && !modulesOk(b.modules)) || (b.name_en !== undefined && !String(b.name_en).trim())) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION")), true;
+      const limits = limitsOf(b.limits, cur.limits);
+      if (limitsBad(limits) || limits.assignable_preset_codes.includes(cur.code)) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/limits/assignable_preset_codes", code: "invalid" }] })), true;
+      const next: MockPreset = { ...cur, name_en: b.name_en ?? cur.name_en, name_bn: b.name_bn === undefined ? cur.name_bn : b.name_bn, description: b.description === undefined ? cur.description : b.description, modules: b.modules ? { ...b.modules } : cur.modules, limits, status: b.status ?? cur.status, version: cur.version + 1, updated_at: new Date().toISOString() };
+      st.presets[cur.code] = next;
+      const done: number[] = [];
+      const skipped: number[] = [];
+      if (b.propagate !== false) {
+        for (const [id, a] of holders(cur.code)) {
+          if (a.customised) skipped.push(Number(id));
+          else {
+            a.modules = { ...next.modules };
+            a.version++;
+            done.push(Number(id));
+          }
+        }
+      }
+      ctx.audit("role_preset", 0, "role_preset.update", { code: cur.code, modules: JSON.stringify(cur.modules) }, { code: cur.code, modules: JSON.stringify(next.modules), propagated: done.length }, b.change_reason!);
+      return ctx.send(res, 200, { preset: presetOut(next), propagated_user_ids: done, skipped_customised_user_ids: skipped }, { ETag: `"${next.version}"` }), true;
+    }
+  }
 
   const scope = /^\/v1\/admin\/users\/(\d+)\/scope$/.exec(path);
   if (scope) {
@@ -76,22 +157,33 @@ export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean,
     if (!user) return ctx.send(res, 404, ctx.problem(404, "ERR_NOT_FOUND")), true;
     const cur = st.access[id] ?? { version: 1, modules: {}, brand_ids: [] };
     const role = String(user.role);
-    if (method === "GET") return ctx.send(res, 200, { user_id: id, role, version: cur.version, modules: cur.modules, brand_ids: cur.brand_ids }, { ETag: `"${cur.version}"` }), true;
+    const profileOf = (a: typeof cur) => (role !== "ADMIN" ? null : { preset_code: a.preset_code ?? null, customised: Boolean(a.customised), limits: a.preset_code && st.presets[a.preset_code] ? st.presets[a.preset_code]!.limits : LEGACY_LIMITS, legacy: !a.preset_code });
+    if (method === "GET") return ctx.send(res, 200, { user_id: id, role, version: cur.version, modules: cur.modules, brand_ids: cur.brand_ids, profile: profileOf(cur) }, { ETag: `"${cur.version}"` }), true;
     if (method === "PUT") {
       if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
       if (req.headers["if-match"] !== `"${cur.version}"`) return ctx.send(res, 412, ctx.problem(412, "ERR_PRECONDITION_FAILED")), true;
-      const b = (await ctx.readJson(req)) as { modules?: Record<string, string>; brand_ids?: number[]; change_reason?: string } | undefined;
+      const b = (await ctx.readJson(req)) as { modules?: Record<string, string>; brand_ids?: number[]; preset_code?: string; change_reason?: string } | undefined;
       if (!b || !reasonOk(b.change_reason)) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION")), true;
+      if (b.preset_code !== undefined) {
+        // web-admin-2: a preset replaces the modules in one step. The mock keeps the Super Admin path only (the delegated path of an ADMIN is proven on the server, RolePresetsTest).
+        const p = st.presets[b.preset_code];
+        if (role !== "ADMIN" || b.modules !== undefined || b.brand_ids !== undefined) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/preset_code", code: "role_mismatch" }] })), true;
+        if (!p || p.status !== "active") return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/preset_code", code: "unknown" }] })), true;
+        const nextP = { version: cur.version + 1, modules: { ...p.modules }, brand_ids: cur.brand_ids, preset_code: p.code, customised: false };
+        st.access[id] = nextP;
+        ctx.audit("user_access", id, "user_access.apply_preset", { preset_code: cur.preset_code ?? "", modules: JSON.stringify(cur.modules) }, { preset_code: p.code, modules: JSON.stringify(nextP.modules) }, b.change_reason!);
+        return ctx.send(res, 200, { user_id: id, role, version: nextP.version, modules: nextP.modules, brand_ids: nextP.brand_ids, profile: profileOf(nextP) }, { ETag: `"${nextP.version}"` }), true;
+      }
       // The server decides what a role may hold: modules for ADMIN, brands for BRAND, nothing else (and no write for SR and AMO).
       const wantsModules = b.modules !== undefined;
       const wantsBrands = b.brand_ids !== undefined;
       if ((wantsModules && role !== "ADMIN") || (wantsBrands && role !== "BRAND") || wantsModules === wantsBrands) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: wantsModules ? "/modules" : "/brand_ids", code: "role_mismatch" }] })), true;
       const brands = new Set(st.tables.product!.filter((n) => n.level === "brand").map((n) => Number(n.id)));
       if (wantsBrands && (b.brand_ids!.length === 0 || b.brand_ids!.some((x) => !brands.has(x)))) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/brand_ids", code: b.brand_ids!.length === 0 ? "required" : "unknown" }] })), true;
-      const next = { version: cur.version + 1, modules: wantsModules ? { ...b.modules } : cur.modules, brand_ids: wantsBrands ? [...b.brand_ids!] : cur.brand_ids };
+      const next = { version: cur.version + 1, modules: wantsModules ? { ...b.modules } : cur.modules, brand_ids: wantsBrands ? [...b.brand_ids!] : cur.brand_ids, preset_code: cur.preset_code ?? null, customised: wantsModules && Boolean(cur.preset_code) ? true : Boolean(cur.customised) };
       st.access[id] = next;
       ctx.audit("user_access", id, "user_access.put", { modules: JSON.stringify(cur.modules), brand_ids: JSON.stringify(cur.brand_ids) }, { modules: JSON.stringify(next.modules), brand_ids: JSON.stringify(next.brand_ids) }, b.change_reason!);
-      return ctx.send(res, 200, { user_id: id, role, version: next.version, modules: next.modules, brand_ids: next.brand_ids }, { ETag: `"${next.version}"` }), true;
+      return ctx.send(res, 200, { user_id: id, role, version: next.version, modules: next.modules, brand_ids: next.brand_ids, profile: profileOf(next) }, { ETag: `"${next.version}"` }), true;
     }
   }
 

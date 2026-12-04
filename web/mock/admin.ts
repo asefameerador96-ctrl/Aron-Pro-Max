@@ -126,7 +126,7 @@ export async function handleAdmin(h: AdminHost, method: string, path: string, ur
   if (path.startsWith("/v1/admin/") && user.master) {
     const cctx: Ctx = { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) };
     const canW = ADMIN_WRITE.includes(user.summary.role);
-    if (await handleCustom(state.custom, cctx, canW, method, url, req, res)) return true;
+    if (await handleCustom(state.custom, cctx, canW, method, url, req, res, user.summary.role)) return true;
   }
 
   const tut = /^\/v1\/admin\/(?:tutorials(?:\/(\d+))?|assets)$/.exec(path);

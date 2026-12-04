@@ -48,10 +48,10 @@ export const bn: Record<MessageKey, string> = {
   "common.language.bn": "বাংলা",
   "common.language.en": "English",
 
-  "auth.title": "সাইন ইন",
+  "auth.title": "স্বাগতম", // web-admin-2: the wording of the existing Aron login (owner directive 14a)
   "auth.username": "ইউজার আইডি",
   "auth.password": "পাসওয়ার্ড",
-  "auth.submit": "সাইন ইন",
+  "auth.submit": "লগইন", // web-admin-2
   "auth.logout": "সাইন আউট",
   "auth.mfa.title": "দ্বিতীয় ধাপ",
   "auth.mfa.hint": "অথেনটিকেটর অ্যাপের ৬ অঙ্কের কোড অথবা রিকভারি কোড লিখুন।",

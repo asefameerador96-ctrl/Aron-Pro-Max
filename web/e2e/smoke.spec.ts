@@ -14,11 +14,11 @@ const px = async (l: Locator) => {
 test("login page is Bangla first and switches to English", async ({ page }) => {
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByRole("heading", { name: "সাইন ইন" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "স্বাগতম" })).toBeVisible();
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
 });
 
 // D-BRAND-01. The sign-in gate must not swallow the logo or the icons: a redirect to the login HTML would show a broken logo and
@@ -39,7 +39,7 @@ test("the Aron logo: public to a signed-out visitor, drawn on the login card, in
   const textH = (await page.locator("#login-title").locator("xpath=..").boundingBox())!.height;
   expect(rowH).toBeCloseTo(textH, 0);
   // The login card keeps its 420 px width.
-  expect((await page.getByRole("heading", { name: "সাইন ইন" }).locator("xpath=ancestor::section[1]").boundingBox())!.width).toBeLessThanOrEqual(420);
+  expect((await page.getByRole("heading", { name: "স্বাগতম" }).locator("xpath=ancestor::section[1]").boundingBox())!.width).toBeLessThanOrEqual(420);
 
   // The icons exactly as Next linked them (the icon routes carry a hash query), plus the logo files and /favicon.ico.
   const linked = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => l.getAttribute("href") ?? ""));

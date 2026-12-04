@@ -16,10 +16,10 @@ export default async function KpiRegistryPage() {
   const [session, locale] = await Promise.all([requireSession(), getLocale()]);
   if (!hasRole(session.user.role, ADMIN_PORTAL_ROLES)) return <Forbidden locale={locale} />;
   const grants = await loadGrants(session.at, session.user.role);
-  if (!canSee(grants, "targets")) return <Forbidden locale={locale} />;
+  if (!canSee(grants, "kpi")) return <Forbidden locale={locale} />;
   const [list, catalogue] = await Promise.all([apiGet<KpiDefList>("/v1/admin/kpi-defs", session.at), apiGet<KpiMeasureCatalogue>("/v1/admin/kpi-measures", session.at)]);
   if (!list.ok) return onApiFailure(list.status, list.problem, locale);
   if (!catalogue.ok) return onApiFailure(catalogue.status, catalogue.problem, locale);
-  const canEdit = canOp("kpi.def.put", session.user.role) && canWriteModule(grants, "targets");
+  const canEdit = canOp("kpi.def.put", session.user.role) && canWriteModule(grants, "kpi");
   return <KpiRegistryView locale={locale} list={list.data} catalogue={catalogue.data} canEdit={canEdit} today={businessDate()} />;
 }

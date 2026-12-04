@@ -1,7 +1,8 @@
 // Per-operation consistency rules the proxy applies before calling the API (the API validates again).
 import { isRealDate } from "@/components/admin/crud/validation";
 import { businessDate } from "@/lib/i18n";
-import { accessShapeRules } from "./access-grants";
+import { accessShapeRules, PRESET_CODE_RE } from "./access-grants";
+import { rolePresetRules } from "./role-presets";
 import { outletImportRules } from "./outlet-import";
 import { kpiTargetRules } from "./kpi-targets";
 import { routeTargetRules } from "./route-targets";
@@ -28,6 +29,14 @@ export function opRules(op: string, body: Record<string, unknown>): FieldProblem
     return out;
   }
   if (op === "user-access.put") return accessShapeRules(body);
+  if (op === "user-access.preset") {
+    // web-admin-2: this operation carries a preset and nothing else, so an ADMIN can never send modules, limits or brands through it.
+    const out: FieldProblem[] = [];
+    for (const k of Object.keys(body)) if (!["preset_code", "change_reason"].includes(k)) out.push({ pointer: `/${k}`, code: "unknown_member" });
+    if (typeof body.preset_code !== "string" || !PRESET_CODE_RE.test(body.preset_code)) out.push({ pointer: "/preset_code", code: body.preset_code === undefined ? "required" : "invalid" });
+    return out;
+  }
+  if (op === "role-preset.create" || op === "role-preset.update") return rolePresetRules(op === "role-preset.create" ? "create" : "update", body);
   if (op === "outlet-import.validate" || op === "outlet-import.commit") return outletImportRules(op === "outlet-import.validate" ? "validate" : "commit", body);
   if (op === "route-targets.validate" || op === "route-targets.commit") return routeTargetRules(op === "route-targets.validate" ? "validate" : "commit", body);
   if (op === "level-targets.validate" || op === "level-targets.commit") return levelTargetRules(op === "level-targets.validate" ? "validate" : "commit", body);

@@ -45,10 +45,10 @@ export const en = {
   "common.language.bn": "বাংলা",
   "common.language.en": "English",
 
-  "auth.title": "Sign in",
+  "auth.title": "Welcome back", // web-admin-2: the wording of the existing Aron login (owner directive 14a)
   "auth.username": "User ID",
   "auth.password": "Password",
-  "auth.submit": "Sign in",
+  "auth.submit": "Login", // web-admin-2
   "auth.logout": "Logout",
   "auth.mfa.title": "Second step",
   "auth.mfa.hint": "Enter the 6-digit code from your authenticator app, or a recovery code.",

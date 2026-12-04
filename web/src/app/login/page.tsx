@@ -28,7 +28,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <p className="text-caption text-secondary">{t(locale, "app.tagline")}</p>
           </div>
         </div>
-        <h2 className="text-heading text-primary">{t(locale, "auth.title")}</h2>
+        <div>
+          <h2 className="text-heading text-primary">{t(locale, "auth.title")}</h2>
+          <p className="text-caption text-secondary" data-testid="login-subtitle">{t(locale, "auth.subtitle")}</p>
+        </div>
         <LoginForm next={safeNext(next)} />
       </section>
       <p className="text-center text-caption text-secondary">{t(locale, "app.copyright")}</p>

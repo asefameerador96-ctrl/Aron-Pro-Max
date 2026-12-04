@@ -86,6 +86,12 @@ export const OPS = {
   // Fold duplicate houses into one (contract mergeHouses): zones move to the kept house, merged ones become inactive; If-Match is the kept house version.
   "house.merge": { method: "POST", path: "/v1/admin/geo/house/merge", roles: ADMINS, reason: "change_reason", ifMatch: true },
   "user-access.put": { method: "PUT", path: "/v1/admin/users/{id}/access", roles: SUPERS, reason: "change_reason", ifMatch: true },
+  // web-admin-2 (contract 1.63.0, D-WEBADMIN-04): give a role preset to an ADMIN. The same contract operation with `preset_code` only; an ADMIN may
+  // call it and the API decides whether its own profile delegates that preset (the body is held to `preset_code` in op-rules).
+  "user-access.preset": { method: "PUT", path: "/v1/admin/users/{id}/access", roles: ADMINS, reason: "change_reason", ifMatch: true },
+  // web-admin-2: the role presets (createRolePreset, updateRolePreset); Super Admin only.
+  "role-preset.create": { method: "POST", path: "/v1/admin/role-presets", roles: SUPERS, reason: "change_reason" },
+  "role-preset.update": { method: "PUT", path: "/v1/admin/role-presets/{code}", roles: SUPERS, reason: "change_reason", ifMatch: true },
   // Wave 4 route monthly targets (D-TARGET-MIN-01): preview (dry run, no reason, writes nothing) then commit; idempotent by batch_uuid. REQUEST: docs/requests/backend-admin-route-targets.md
   "route-targets.validate": { method: "PUT", path: "/v1/admin/route-targets", roles: ADMINS, reason: null },
   "route-targets.commit": { method: "PUT", path: "/v1/admin/route-targets", roles: ADMINS, reason: "change_reason" },
