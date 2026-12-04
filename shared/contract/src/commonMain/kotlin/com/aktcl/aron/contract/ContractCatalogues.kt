@@ -549,6 +549,7 @@ enum class AdminModule(val wire: String) {
     @SerialName("indent") INDENT("indent"),
     @SerialName("leaderboard") LEADERBOARD("leaderboard"),
     @SerialName("daily_tracking") DAILY_TRACKING("daily_tracking"),
+    @SerialName("kpi") KPI("kpi"), // contract 1.63.0 (lane web-admin-2, V0393): the KPI portal, moved off `targets`
     @SerialName("support") SUPPORT("support"),
     @SerialName("discounts") DISCOUNTS("discounts"),
     @SerialName("loyalty") LOYALTY("loyalty"),

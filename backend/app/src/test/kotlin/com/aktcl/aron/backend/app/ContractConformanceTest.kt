@@ -413,7 +413,16 @@ class ContractConformanceTest {
             }),
             "POST /v1/admin/geo/house/merge" to Fx(body = { n, _, x -> n.put("keep_id", x.id("dup_keep")); n.putArray("merge_ids").add(x.id("dup_merge")) }),
             "GET /v1/admin/users/{}/access" to Fx(path = { _, x -> mapOf("id" to x.id("access_user").toString()) }),
-            "PUT /v1/admin/users/{}/access" to Fx(path = { _, x -> mapOf("id" to x.id("access_user").toString()) }, body = { n, _, _ -> n.remove("brand_ids"); n.putObject("modules").put("outlets", "r") }),
+            "PUT /v1/admin/users/{}/access" to Fx(path = { _, x -> mapOf("id" to x.id("access_user").toString()) }, body = { n, _, _ -> n.remove("brand_ids"); n.remove("preset_code"); n.remove("limits"); n.putObject("modules").put("outlets", "r") }),
+            // Lane web-admin-2 (contract 1.63.0): the role presets. The Super Admin creates one, reads and changes a seeded one (version 1) and lists its holders.
+            "POST /v1/admin/role-presets" to Fx(body = { n, _, _ ->
+                n.removeAll(); n.put("code", "conformance_preset"); n.put("name_en", "Conformance"); n.putObject("modules").put("reports", "r"); n.put("change_reason", "Conformance run of the contract suite")
+            }),
+            "GET /v1/admin/role-presets/{}" to Fx(path = { _, _ -> mapOf("code" to "user_manager") }),
+            "PUT /v1/admin/role-presets/{}" to Fx(path = { _, _ -> mapOf("code" to "report_viewer") }, headers = { _, _ -> mapOf("If-Match" to "\"1\"") }, body = { n, _, _ ->
+                n.removeAll(); n.put("description", "Reads reports, the leaderboard and daily tracking."); n.put("change_reason", "Conformance run of the contract suite")
+            }),
+            "GET /v1/admin/role-presets/{}/users" to Fx(path = { _, _ -> mapOf("code" to "user_manager") }),
             // Discount portal (D-DISC-API-04): a draft is created, read, changed (with its row version as If-Match), then activated by the SUPERADMIN.
             // Every part of the body is explicit: a generated one names drp_slide or a reward the offer type does not use.
             "POST /v1/admin/offers" to Fx(body = { n, c, _ ->

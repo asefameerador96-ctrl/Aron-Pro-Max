@@ -78,12 +78,13 @@ internal val USER = MasterEntity(
     validate = { h, ctx, merged, cur, changes ->
         val newRole = roleOf(merged["role"])!!
         val curRole = cur?.let { roleOf(it["role"]) }
-        if (ctx.p.role == Role.ADMIN && (newRole in SENIOR || curRole in SENIOR))
-            throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN manages ADMIN and SUPERADMIN users")
-        // D-AUTHZ-ADMIN-CREDS-01: the internal service roles are the Super Admin's (an ADMIN would otherwise mint itself
-        // a SUPPORT login with reach outside its module grants).
-        if (ctx.p.role == Role.ADMIN && (newRole in SUPERADMIN_MANAGED || curRole in SUPERADMIN_MANAGED))
-            throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN manages ANALYST and SUPPORT users")
+        // D-AUTHZ-ADMIN-CREDS-01 and D-WEBADMIN-03 (V0393): an ADMIN manages the roles its admin profile names (no profile = every portal level below
+        // ADMIN, as before); SUPERADMIN and the internal service roles are the Super Admin's (an ADMIN would otherwise mint itself a SUPPORT login
+        // with reach outside its module grants). The role the user has and the role it is given are both judged.
+        val curId = (cur?.get("id") as Number?)?.toLong()
+        if (curRole != null) AdminProfiles.requireMayManage(h, ctx.p, curRole, curId)
+        if (curRole != newRole) AdminProfiles.requireMayManage(h, ctx.p, newRole, curId)
+        if (cur == null) AdminProfiles.requireUnderDailyLimit(h, ctx.p)
         if (cur != null && cur["id"] == ctx.p.userId && ("role" in changes && changes["role"] != cur["role"] || changes["status"] == "disabled"))
             throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "you cannot change your own role or disable yourself")
         if (cur == null || "role" in changes && changes["role"] != cur["role"]) {
@@ -119,7 +120,7 @@ internal val USER = MasterEntity(
         // them (the user row's audit image records the change), so a later change back starts from nothing (fail closed).
         if (cur != null && "role" in changes && changes["role"] != cur["role"]) {
             // Each dropped set has its own audit row (round 2, N-c: every grant change is audited, docs/34 s1).
-            for ((t, col) in listOf("user_module_grant" to "module || ':' || access", "user_brand_scope" to "brand_id::text")) {
+            for ((t, col) in listOf("user_module_grant" to "module || ':' || access", "user_brand_scope" to "brand_id::text", "user_admin_profile" to "coalesce(preset_id::text, 'none')")) {
                 if (h.count("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'app' AND c.relname = :t", "t" to t) == 0L) continue
                 val dropped = h.createQuery("DELETE FROM app.$t WHERE user_id = :u RETURNING $col").bind("u", row["id"]).mapTo(String::class.java).list().sorted()
                 if (dropped.isNotEmpty()) ctx.audit(h, t, row["id"].toString(), "drop_on_role_change", JsonArray(dropped.map { JsonPrimitive(it) }), null,
@@ -182,7 +183,9 @@ private suspend fun credentials(call: ApplicationCall, d: AdminMasterDeps) {
             val u = ctx.visibleRow(h, USER, id, true) ?: admNotFound()
             val role = roleOf(u["role"])!!
             if (p.role == Role.TSO && role !in setOf(Role.SR, Role.AMO)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a TSO acts on SR and AMO users only")
-            if (role in SENIOR && p.role != Role.SUPERADMIN) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN acts on ADMIN and SUPERADMIN users")
+            if (role in SENIOR && p.role !in SENIOR) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN acts on ADMIN and SUPERADMIN users")
+            // D-WEBADMIN-03 (V0393): an ADMIN resets only logins of the roles its admin profile names.
+            AdminProfiles.requireMayManage(h, p, role, id, "acts on")
             // D-AUTHZ-ADMIN-CREDS-01: a reset hands over the account; the internal service roles are the Super Admin's.
             if (role in SUPERADMIN_MANAGED && p.role != Role.SUPERADMIN) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN acts on ANALYST and SUPPORT users")
             when (action) {
@@ -287,9 +290,9 @@ private suspend fun putScope(call: ApplicationCall, d: AdminMasterDeps) {
         d.db.jdbi.inTransaction<JsonObject, Exception> { h ->
             val u = ctx.visibleRow(h, USER, id, true) ?: admNotFound()
             val role = roleOf(u["role"])!!
-            if (p.role == Role.ADMIN && role in SENIOR) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN manages ADMIN and SUPERADMIN users")
-            // Contract 1.7.0 PUT /v1/admin/users/{id}/scope: the internal service roles are the Super Admin's here too.
-            if (p.role == Role.ADMIN && role in SUPERADMIN_MANAGED) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN manages ANALYST and SUPPORT users")
+            // Contract 1.7.0 PUT /v1/admin/users/{id}/scope: ADMIN, SUPERADMIN and the internal service roles are the Super Admin's here too; since V0393 an
+            // ADMIN re-scopes only the roles its admin profile names, and gives no node above its scope ceiling (D-WEBADMIN-03/04).
+            AdminProfiles.requireMayManage(h, p, role, id)
             if (role == Role.SR) admBad("body.nodes", "scope_not_applicable", "an SR's reach comes from route assignments, not scope nodes")
             val geo = d.geo.geoCovering()
             for ((i, n) in wanted.withIndex()) {
@@ -300,6 +303,7 @@ private suspend fun putScope(call: ApplicationCall, d: AdminMasterDeps) {
                     if (p.role != Role.SUPERADMIN) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "only a SUPERADMIN gives national scope")
                     continue
                 }
+                AdminProfiles.requireScopeLevel(h, p, type)
                 // An inactive (merged or closed) house is not offered by the scope tree (D-SCOPE-TREE-01) and is not given either.
                 val exists = h.count("SELECT count(*) FROM ${SCOPE_TABLES.getValue(type)} WHERE id = :i" + if (type == "house") " AND status = 'active'" else "", "i" to nid) > 0
                 if (!exists || (!ctx.reach.national && geo.zonesUnder(type, nid).none { it in ctx.reach.zoneIds })) admBad("body.nodes/$i/node_id", "unknown_node", "the node does not exist or is outside your reach")

@@ -43,6 +43,7 @@ object AdminModules {
     val ALL: List<String> = listOf(
         "masterdata", "routes", "outlets", "products", "prices", "users", "targets", "credentials", "mdm", "reports",
         "config", "data_entry", "indent", "leaderboard", "daily_tracking",
+        "kpi", // lane web-admin-2 (V0393, contract 1.63.0, D-WEBADMIN-02): the KPI portal (KPI definitions and measures), moved off `targets` so the KPI Portal Owner does not also write every target
         "support", // tso-manual B1 (R-F-11): the support desk's ticket routes
         "discounts", // portal-discount-api (D-DISC-API-03, brief s8 Q4): the discount-programme portal, moved off `targets`
         "loyalty", // portal-loyalty-api (D-LOY-API-01/04, brief s6): the loyalty-programme portal, moved off `targets` (programmes, gifts)
@@ -68,6 +69,7 @@ object AdminModules {
         p("/v1/admin/users/{id}/mfa/**") to "credentials",
         p("/v1/admin/device-otps/**") to "credentials",
         p("/v1/admin/users/**") to "users",
+        p("/v1/admin/role-presets/**") to "users", // lane web-admin-2 (contract 1.63.0): the role presets; reading follows the users module, writing is SUPERADMIN only (judged by the handler)
         p("/v1/leave/**") to "users",
         p("/v1/admin/permissions/**") to "config",
         p("/v1/admin/config/**") to "config",
@@ -98,8 +100,8 @@ object AdminModules {
         p("/v1/admin/route-targets/**") to "targets",
         p("/v1/admin/territory-target-sets/**") to "targets", // lane targets-parity (contract 1.61.0): the territory target set, its workbook and the Target Allocation Report
         p("/v1/admin/route-kpi-targets/**") to "targets",
-        p("/v1/admin/kpi-defs/**") to "targets", // lane kpi-registry (contract 1.54.0, D-KPI-REG-01): the versioned KPI definitions, in the module of the KPI targets
-        p("/v1/admin/kpi-measures") to "targets", // lane kpi-registry (contract 1.54.0): the fixed catalogue of source measures the definition form offers
+        p("/v1/admin/kpi-defs/**") to "kpi", // lane kpi-registry (contract 1.54.0, D-KPI-REG-01): the versioned KPI definitions; was `targets` until V0393 (today's ADMIN access was carried over by the migration)
+        p("/v1/admin/kpi-measures") to "kpi", // was `targets` until V0393; lane kpi-registry (contract 1.54.0): the fixed catalogue of source measures the definition form offers
         p("/v1/admin/target-revisions/**") to "targets",
         p("/v1/admin/supervisor-targets/**") to "targets",
         p("/v1/admin/sales-plans/**") to "targets",

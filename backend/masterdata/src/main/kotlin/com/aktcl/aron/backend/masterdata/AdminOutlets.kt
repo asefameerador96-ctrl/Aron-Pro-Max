@@ -231,6 +231,6 @@ fun Route.adminOutletsRoutes(d: AdminMasterDeps) {
 
 /** Everything under `/v1/admin` that this file set serves, registered in one call. */
 fun Route.adminMasterRoutes(d: AdminMasterDeps) {
-    adminGeographyRoutes(d); adminCalendarRoutes(d); adminUsersRoutes(d); userAccessRoutes(d); adminRoutesRoutes(d); adminOutletsRoutes(d); salesPlanRoutes(d)
+    adminGeographyRoutes(d); adminCalendarRoutes(d); adminUsersRoutes(d); userAccessRoutes(d); rolePresetRoutes(d); adminRoutesRoutes(d); adminOutletsRoutes(d); salesPlanRoutes(d)
     outletRequestRoutes(d)
 }

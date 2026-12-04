@@ -38,6 +38,7 @@ class AdminModulesTest {
         "loyalty" to ("GET /v1/admin/programmes" to "POST /v1/admin/programmes/12/status"),
         "support" to ("GET /v1/support/tickets" to "PATCH /v1/support/tickets/6f1c2b0e-8d1a-4c5e-9f3a-2b7d4e6a8c10"), // tso-manual B1
         "approvals" to ("GET /v1/admin/approvals" to "POST /v1/admin/approvals/12/decide"), // approval-core (contract 1.46.0)
+        "kpi" to ("GET /v1/admin/kpi-defs" to "PUT /v1/admin/kpi-defs/volume_total"), // lane web-admin-2 (contract 1.63.0, V0393)
     )
 
     private fun split(s: String) = s.substringBefore(' ') to s.substringAfter(' ')
@@ -200,5 +201,44 @@ class AdminModulesTest {
         assertEquals("support", AdminModules.moduleOf("GET", "/v1/support/tickets"))
         assertEquals("support", AdminModules.moduleOf("GET", "/v1/support/tickets/summary"))
         assertEquals("support", AdminModules.moduleOf("POST", "/v1/support/tickets/6f1c2b0e-8d1a-4c5e-9f3a-2b7d4e6a8c10/events"))
+    }
+
+    /**
+     * Lane web-admin-2 (owner ruling 3 of 2026-12-04, D-WEBADMIN-01/02): the grants of the seeded portal-owner presets (V0393) as the gate judges them.
+     * A Promotion Portal Owner configures promotions, campaigns and audiences and cannot reach targets, the KPI portal, users, role presets or
+     * credentials; a KPI Portal Owner writes KPI definitions and only reads targets; a Target Portal Owner writes targets and not KPI definitions.
+     */
+    @Test
+    fun aPortalOwnerIsHeldToItsOwnPortal() {
+        val promotion = p(Role.ADMIN, mapOf("discounts" to "w", "approvals" to "r", "products" to "r", "masterdata" to "r", "reports" to "r"))
+        for (ok in listOf("GET /v1/admin/offers", "POST /v1/admin/offers", "PUT /v1/admin/campaigns/7", "PUT /v1/admin/audiences/gold", "PUT /v1/admin/offer-groups/g1", "GET /v1/admin/approvals", "GET /v1/admin/skus"))
+            assertEquals(null, outcome(promotion, ok.substringBefore(' '), ok.substringAfter(' ')), ok)
+        for (no in listOf(
+            "GET /v1/admin/targets", "PUT /v1/admin/route-targets", "GET /v1/admin/territory-target-sets", "PUT /v1/admin/route-kpi-targets",
+            "GET /v1/admin/kpi-defs", "PUT /v1/admin/kpi-defs/volume_total", "GET /v1/admin/kpi-measures",
+            "GET /v1/admin/users", "POST /v1/admin/users", "PUT /v1/admin/users/9/access", "PUT /v1/admin/users/9/scope", "POST /v1/admin/users/9/credentials",
+            "GET /v1/admin/role-presets", "POST /v1/admin/role-presets", "PUT /v1/admin/role-presets/user_manager", "GET /v1/admin/role-presets/user_manager/users",
+            "GET /v1/admin/programmes", "GET /v1/admin/prices", "GET /v1/admin/config/values", "POST /v1/admin/approvals/12/decide", "PATCH /v1/admin/skus/3",
+        )) assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(promotion, no.substringBefore(' '), no.substringAfter(' ')), no)
+
+        val kpi = p(Role.ADMIN, mapOf("kpi" to "w", "targets" to "r", "products" to "r", "approvals" to "r", "reports" to "r"))
+        assertEquals(null, outcome(kpi, "PUT", "/v1/admin/kpi-defs/volume_total"))
+        assertEquals(null, outcome(kpi, "GET", "/v1/admin/route-targets"))
+        for (no in listOf("PUT /v1/admin/route-targets", "PUT /v1/admin/territory-target-sets", "GET /v1/admin/offers", "GET /v1/admin/users", "GET /v1/admin/role-presets"))
+            assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(kpi, no.substringBefore(' '), no.substringAfter(' ')), no)
+
+        val target = p(Role.ADMIN, mapOf("targets" to "w", "approvals" to "w", "routes" to "r", "products" to "r", "masterdata" to "r", "reports" to "r"))
+        assertEquals(null, outcome(target, "PUT", "/v1/admin/route-targets"))
+        assertEquals(null, outcome(target, "POST", "/v1/admin/approvals/12/decide"))
+        for (no in listOf("GET /v1/admin/kpi-defs", "PUT /v1/admin/kpi-defs/volume_total", "GET /v1/admin/offers", "GET /v1/admin/users", "POST /v1/admin/users"))
+            assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(target, no.substringBefore(' '), no.substringAfter(' ')), no)
+
+        // A token minted before V0393 carries no `kpi`: the KPI routes are refused (fail closed) until the refresh; a holder of `targets` was given
+        // `kpi` by the migration and its scope version was bumped, so its old token answers 401 ERR_SCOPE_CHANGED first (ModuleGrantsTest).
+        val old = p(Role.ADMIN, mapOf("targets" to "w"))
+        assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(old, "GET", "/v1/admin/kpi-defs"))
+        // A role preset is read with users:r and written by nobody but the Super Admin's handler; users:w passes the gate only.
+        assertEquals(null, outcome(p(Role.ADMIN, mapOf("users" to "r")), "GET", "/v1/admin/role-presets"))
+        assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(p(Role.ADMIN, mapOf("users" to "r")), "POST", "/v1/admin/role-presets"))
     }
 }

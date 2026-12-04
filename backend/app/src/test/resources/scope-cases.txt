@@ -157,6 +157,11 @@ POST /v1/admin/outlets/outlet-kind -> case AdminOutletsTest#bulkOutletKindValida
 POST /v1/admin/outlets/import -> case OutletImportTest#commitNeedsAReasonAndRoleAndCreatesWithHistoryAndAudit
 GET /v1/admin/users/{id}/access -> case UserAccessTest#roleMatrix
 PUT /v1/admin/users/{id}/access -> case UserAccessTest#roleMatrix
+GET /v1/admin/role-presets -> exempt: a role preset is company-wide configuration, identical for every reach, no geography rows; role gate in RolePresetsTest#theSeededPresetsAreListedUnderTheOwnersNames
+POST /v1/admin/role-presets -> exempt: company-wide preset configuration, no geography rows; write gate (SUPERADMIN only) in RolePresetsTest#onlyTheSuperAdminWritesPresetsValidatedVersionedAndAudited
+GET /v1/admin/role-presets/{code} -> exempt: company-wide preset configuration, no geography rows; role gate in RolePresetsTest#theSeededPresetsAreListedUnderTheOwnersNames
+PUT /v1/admin/role-presets/{code} -> exempt: company-wide preset configuration, no geography rows; write gate (SUPERADMIN only) in RolePresetsTest#onlyTheSuperAdminWritesPresetsValidatedVersionedAndAudited
+GET /v1/admin/role-presets/{code}/users -> exempt: the ADMIN users bound to a preset are head-office accounts with no geography; role gate in RolePresetsTest#theSeededPresetsAreListedUnderTheOwnersNames
 POST /v1/admin/prices -> gap: backend-admin
 POST /v1/admin/prices/batches/{batch_uuid}/decision -> gap: backend-admin
 POST /v1/admin/prices/preview -> gap: backend-admin
