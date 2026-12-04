@@ -1,0 +1,32 @@
+path: /v1/admin/kpi-plans/{month}
+method: get
+operation:
+  tags:
+  - admin-kpi-plans
+  operationId: getKpiPlan
+  summary: The KPI plan of one month with its components and amount rows; the ETag is its version (1.65.0).
+  parameters:
+  - name: month
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: The KPI month as YYYY-MM.
+  responses:
+    '200':
+      description: The plan.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPlan'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

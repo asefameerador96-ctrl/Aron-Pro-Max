@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.63.0
+  version: 1.65.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -126,6 +126,7 @@ info:
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
     - 1.59.0 (lane promo-engine-2, D-PROMO2-01..08; migrations V0365 to V0371; additive except TWO response-enum widenings, see the request file; 1.58.0 belongs to another lane): LADDER promotions, the vendor's "highest slab reached" schemes. The inline `offer_type` enum of `Offer`, `OfferVersion`, `OfferWrite`, `OfferPatch` and `CampaignOfferRef` gains `ladder`, and the inline `stacking` enum of the first four gains `additive` ("always adds": given on top of whatever else applies, never below what the memo costs; on an older type only at `level` `line`). A ladder is `level` `memo`, `stacking` `exclusive` or `additive`, uses none of the typed rate members and carries its whole rule in the new member `rule` (`LadderRule` with `LadderTier`, `LadderBenefit`, `LadderPrize`): 1 to 20 ascending tiers that may leave holes (`gap_rule`) and may end closed, each paid once (`flat`) or per whole block (`rate`), each with 1 to 3 benefits (`cash`, free units of a `sku`, pieces of a `gift`, or a `prize` drawn from 2 to 6 weighted entries); the quantity is measured per line, over the memo (`group`) or over the outlet's business day (`day`); optional `min_qty_base`, `max_qty_base`, `must_include` (products that must all be on the memo) and `cap` (the most cash one outlet gets from the offer group in a day; absent = no cap, the default). `Offer.rule` is sent only for a ladder in the SR bundle (with `name_en` / `name_bn` added to gift benefits) and always (null for other types) by the admin API; `Offer.reissued_from_offer_id` and `OfferWrite.reissued_from_offer_id` record a re-issue. `MemoDiscountPayload` gains the optional `tier_no`, `prize_no`, `gift_id` (a gift row is `free_goods` with no SKU, value 0 and no memo line), `prior_qty_base` and `prior_value_mtk` (the earlier quantity and cash of the day the phone computed the row with; the server recomputes the row from them and from the memo's family UUID, the seed of the prize draw). New operations `listOfferGroups` and `putOfferGroup` (`OfferGroup`, `OfferGroupList`, `OfferGroupWrite`; module `discounts`): the display name of an offer group, the Brand column of the Promotion Report. `simulateCampaign` accepts `offer_ids` (offers named one by one, a draft included; `offers_considered[].source` gains `named`), `memo_uuid` (the seed), `day_prior` and `cap_prior`, answers `tier_no`, `prize_no`, `gift_id` on each applied row and the warning `prize_needs_memo_uuid`. `ReportQuery.promotion` and `location` values for the Promotion Report are described there. Setting `cfg.promo.offer_activation` (`superadmin`, the default, or `checker`) decides who may call `setOfferStatus` with `active`; `cfg.promo.engine2_enabled` (default on) is the kill switch: off, no ladder is served. A phone build older than this release skips an offer that carries `rule` (it has done so since 1.32.0) and reads `additive` as exclusive, so it gives less, never more; such a memo is accepted and counted `promo_not_applied`. Request file for the breaking-change gate: `docs/requests/contract-1.59-promo-engine-2.md`.
+    - 1.65.0 (lane kpi-payout, owner rulings 4 and 4a of 2026-12-04, D-KPI-PAY-01..10; migration V0400; additive; 1.64.0 belongs to another lane; request file `docs/requests/contract-1.65-kpi-payout.md`): the SR KPI PAYOUT. New tag `admin-kpi-plans` with `listKpiPlans`, `getKpiPlan`, `putKpiPlan` and `copyKpiPlan` (admin module `kpi`; ADMIN and SUPERADMIN): the plan of a KPI month, saved as a whole (rule settings, components, KPI amounts by scope), and the copy of a month into another with a multiplier in basis points. New dashboard reads `listKpiPayoutMonths`, `getKpiPayoutReport` and `exportKpiPayoutReport`: the KPI Report of a published month, one row per SR of a node of the caller's reach, as JSON and as the workbook of the current portal. Money is integer milli-taka and percentages integer basis points. No phone-facing schema changes.
     - 1.63.0 (lane web-admin-2, owner ruling 3 of 2026-12-04, D-WEBADMIN-01..08; migrations V0393 and V0394; additive except ONE response-enum widening, see the request file `docs/requests/contract-1.63-web-admin.md`; 1.62.0 belongs to another lane): ROLE PRESETS and the admin module `kpi`. `AdminModule` gains `kpi` (after `daily_tracking`): the KPI portal (`/v1/admin/kpi-defs`, `/v1/admin/kpi-measures`), moved off `targets` so the KPI Portal Owner does not also write every target; the migration gives every holder of `targets` the same access on `kpi` and bumps its scope version, so a token minted before it answers 401 `ERR_SCOPE_CHANGED` once and the refreshed token carries `kpi`. New tag `admin-role-presets` with `listRolePresets`, `createRolePreset`, `getRolePreset`, `updateRolePreset` and `listRolePresetUsers` (module `users`; writes SUPERADMIN only): a preset is a named bundle of module grants and account limits (`AdminLimits`: creatable roles, assignable presets, scope ceiling, accounts per day), seeded under the owner's names (Target, KPI, Promotion and Loyalty Portal Owner, Master Data Owner, User Manager, Report Viewer and five more). `UserAccess` gains the optional `profile` (`AdminProfile`); `UserAccessWrite` gains the optional `preset_code` and `limits`, and `putUserAccess` is open to an ADMIN for `preset_code` only, within the presets its own profile names. The limits are enforced by `createUser`, `updateUser`, `putUserScope` and `manageUserCredentials` (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT`, 403 `ERR_OUT_OF_SCOPE` above the scope ceiling, 403 `ERR_FORBIDDEN` with field code `daily_create_limit`); an ADMIN without a profile keeps the reach it had. No phone-facing schema changes.
     - 1.61.0 (lane targets-parity, owner ruling 2 of 2026-12-04, D-TARGET-SET-01..08; additive; migrations V0380 to V0382; 1.60.0 belongs to another lane): the TERRITORY TARGET SET. Four new operations under the module `targets`: `listTerritoryTargetSets` (one row per territory in the caller's reach for a month: the approval panel and the rows of the Target Allocation Report, with the status cells `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending` or `-`), `getTerritoryTargetTemplate` (the semi-filled workbook of one territory and month: routes, SRs and variants with last month's target and sale, the new month target to type and a real Excel formula for growth %), `putTerritoryTargetSet` (`dry_run` preview or the submission of the rows read from the filled workbook; one submission is one territory-month named `Territory - <name>  - Route Wise Target of -  <Month>-<Year>`) and `getTargetAllocationReport` (the report as a workbook: Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status). A submission is a request of the approval engine under the new subject type `territory_target_set` (`ApprovalSubjectType` is an open string): by default the DMO of the division, then the Wing Manager of the wing, then the Target Portal Owner (an ADMIN with the approvals and targets write, or the SUPERADMIN) decide it through `decideApproval`; the SUPERADMIN can store another chain with `updateApprovalPolicy`. `ApprovalPolicy.version` and the request's `policy_version` may now be 0 (the built-in default policy of a subject type). Request file: `docs/requests/contract-1.61-territory-targets.md`.
     - 1.57.0 (lane audience-rules, D-AUDIENCE-01..06; migrations V0337 to V0340; additive except ONE response-enum widening, see the request file): outlet audiences, so an offer can be limited to the outlets whose own sales history qualifies (for example: at least X base units of brand Y in every one of the last N months). New operations `listAudienceMeasures`, `listAudiences`, `getAudience`, `previewAudience`, `putAudience` and `listAudienceMembers` (tag `admin-products`, module `discounts`; SUPERADMIN, or ADMIN with the `discounts` grant, `r` reads and `w` writes; every other role is `403`, the geography-scoped portal levels included, because members and their volumes are not reach-filtered) and the schemas `AudienceKey`, `AudienceMeasure`, `AudienceMeasureCatalogue`, `AudienceLeaf`, `AudienceTree`, `AudienceEvidence`, `AudienceRun`, `AudienceOfferRef`, `AudienceVersion`, `AudienceListItem`, `AudiencePage`, `AudienceDetail`, `AudiencePreviewRequest`, `AudiencePreview`, `AudienceMember`, `AudienceMemberPage`, `AudienceWrite`, `AudienceWriteResult` and `BundleAudience`. A definition is versioned and every stored version is published (new approval subject type `audience_publish`, default policy direct); its rule is a flat list of 1 to 4 whitelisted measure leaves (`brand_qty`, `sku_qty`), all of which must hold, over 1 to 6 complete Dhaka months, never an expression. The membership of a version is computed ONCE by a server job and frozen (`AudienceRun`, `complete` or `refused`); refreshing means a new version and a new offer. An offer names an audience as the scope node `{node_type: audience, node_id: <audience_version_id>}`: the inline `scope[].node_type` enum of `Offer`, `OfferVersion`, `OfferWrite` and `OfferPatch` gains `audience` (at most one per offer, `400` `one_audience_only`; the version must have a `complete` run at write and at activation, `400` `audience_not_ready`); `LoyaltyScopeNode` and `CampaignScopeNode` are unchanged. The SR bundle gains the optional `Bundle.audiences` (`BundleAudience`: the member outlets of each audience a served offer names, cut to the bundle's routes; the key is absent when no served offer names one, so `bundle_version` is unchanged for everyone else; a change of the section makes the delta answer a full fetch). The phone and the server re-check read the same frozen list; a phone build older than this release never holds an `audience` node and so never applies such an offer (fails closed). `simulateCampaign` adds the warning string `audience_offer_needs_outlet` when an audience offer is judged by route only. Request file for the breaking-change gate: `docs/requests/contract-1.57-audience-rules.md`.
@@ -260,6 +261,8 @@ tags:
     description: Product tree, SKUs, prices with effective dates, sales plan and offers.
   - name: admin-users
     description: Users, roles, scope and credentials administration.
+  - name: admin-kpi-plans
+    description: The SR KPI payout plan of a month, set by the KPI Portal Owner (admin module `kpi`), contract 1.65.0.
   - name: admin-role-presets
     description: Role presets, the named bundles of admin-module grants and account limits the Super Admin gives to ADMIN users (1.63.0).
   - name: admin-outlets
@@ -2883,6 +2886,170 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/kpi-plans:
+    get:
+      tags: [admin-kpi-plans]
+      operationId: listKpiPlans
+      summary: The SR KPI payout plans, newest month first (1.65.0).
+      description: Admin module `kpi` (read); ADMIN and SUPERADMIN. A plan is company-wide configuration, the same for every reach.
+      responses:
+        '200':
+          description: The plans, without their component and amount rows.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPlanList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/admin/kpi-plans/{month}:
+    get:
+      tags: [admin-kpi-plans]
+      operationId: getKpiPlan
+      summary: The KPI plan of one month with its components and amount rows; the ETag is its version (1.65.0).
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      responses:
+        '200':
+          description: The plan.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPlan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [admin-kpi-plans]
+      operationId: putKpiPlan
+      summary: Save the KPI plan of a month as a whole (1.65.0).
+      description: >-
+        Admin module `kpi` (write); ADMIN and SUPERADMIN. `If-Match` is the version read, `"0"` creates the month; a stale version is 412. The body replaces the
+        rule settings, the components and every amount row of the month. Refused with 400 `ERR_VALIDATION` and a field code: `above_cap` (threshold above the cap),
+        `wrong_section`, `duplicate_key`, `duplicate_measure`, `unknown_component`, `unknown_brand`, `unknown_scope`, `more_than_two_decimals` (an amount that is
+        not a whole number of paisa), `empty_row`, `duplicate_row`, `nothing_to_pay` (published with no active component), `too_many`. The report reads only a
+        `published` plan. Every write is in the audit log.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KpiPlanWrite' }
+      responses:
+        '200':
+          description: The plan.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPlan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/kpi-plans/{month}/copy:
+    post:
+      tags: [admin-kpi-plans]
+      operationId: copyKpiPlan
+      summary: Create the plan of a month as a draft copy of another month, every amount multiplied (1.65.0).
+      description: >-
+        Admin module `kpi` (write); ADMIN and SUPERADMIN. Copies the rule settings, the components, the typed targets and the amount rows of `from_month`; every
+        amount is multiplied by `multiplier_bp` (10000 keeps it, 20000 doubles it) and rounded half up to a whole paisa. 409 `ERR_CONFLICT` when the month
+        already has a plan, 404 when `from_month` has none.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KpiPlanCopy' }
+      responses:
+        '200':
+          description: The plan.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPlan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/dashboards/kpi-payout/months:
+    get:
+      tags: [dashboards]
+      operationId: listKpiPayoutMonths
+      summary: The KPI months that have a published plan, newest first (the KPI Month List of the KPI Report), 1.65.0.
+      description: The dashboard readers (not SR, AMO or SUPPORT). A BRAND user lists only the months whose plan is open to brand users.
+      responses:
+        '200':
+          description: The months.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPayoutMonthList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/dashboards/kpi-payout:
+    get:
+      tags: [dashboards]
+      operationId: getKpiPayoutReport
+      summary: The KPI Report of a published month, one row per SR of a node of the caller's reach (1.65.0).
+      description: >-
+        Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over
+        the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero
+        below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the
+        report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the
+        last counted day, listed under the zone of most of its routes. Without `level` and `node_id` the node is the caller's top reach node; a node outside
+        the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users,
+        and then reads only the components of its own brands. Computed on read from the daily aggregates.
+      parameters:
+        - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
+        - $ref: '#/components/parameters/GeoLevelQuery'
+        - $ref: '#/components/parameters/NodeIdQuery'
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }, description: 'Rows returned; `truncated` says more exist (the workbook carries every row).' }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPayoutReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/dashboards/kpi-payout/xlsx:
+    get:
+      tags: [dashboards]
+      operationId: exportKpiPayoutReport
+      summary: The KPI Report as the workbook the current portal exports, `KPI Report List(<plan name>).xlsx` (1.65.0).
+      description: >-
+        Sheet `KPI Report`: Wing, Division, Territory_Code, Territory, Zone_Code, Zone, Username, Fullname; per section (Cigarette Sales, Cigarette Memo, BLM)
+        and component Target, Sales or Memo, Monthly_Projection, Achievement, Kpi_Amount, Earned_Kpi and the section totals; CPR Target, Achievement, Kpi_Amount,
+        Earned_Kpi; then Total KPI Amount and Total Earned KPI. Same rows, reach and refusals as `getKpiPayoutReport`, every SR of the node.
+      parameters:
+        - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
+        - $ref: '#/components/parameters/GeoLevelQuery'
+        - $ref: '#/components/parameters/NodeIdQuery'
+      responses:
+        '200':
+          description: The workbook.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/risk-signals:
     get:
@@ -20558,6 +20725,200 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/PageCursor' }
             - type: 'null'
+    KpiPlanComponent:
+      type: object
+      description: One paying component of a KPI plan (1.65.0).
+      required: [key, section, label_en, label_bn, measure, brand_id, category_code, target_source, threshold_bp, cap_bp, display, display_order, active]
+      additionalProperties: false
+      properties:
+        key: { type: string, pattern: '^[a-z][a-z0-9_]{1,39}$' }
+        section: { type: string, enum: [cig_sales, cig_memo, blm, cpr], description: 'The block of the KPI Report: Cigarette Sales, Cigarette Memo, BLM (bidi, lighter, match) or CPR.' }
+        label_en: { type: string, minLength: 1, maxLength: 80 }
+        label_bn: { type: [string, 'null'], maxLength: 160 }
+        measure: { type: string, enum: [sales_volume_brand, memo_count_brand, sales_volume_category, cpr], description: 'Fixed by the section, in that order.' }
+        brand_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'The brand of a cig_sales or cig_memo component, else null.' }
+        category_code: { type: [string, 'null'], maxLength: 20, description: 'The product category of a blm component (bidi, lighter, match), else null.' }
+        target_source: { type: string, enum: [route_targets, route_kpi_upload, plan_upload], description: 'Where the target comes from: the route targets, the route KPI upload, or the `target_value` typed in the plan''s amount rows.' }
+        threshold_bp: { type: [integer, 'null'], minimum: 0, maximum: 20000, description: 'Overrides the plan''s threshold for this component; null uses the plan''s.' }
+        cap_bp: { type: [integer, 'null'], minimum: 10000, maximum: 100000, description: 'Overrides the plan''s cap; null uses the plan''s.' }
+        display: { type: string, enum: [effective, raw], description: '`effective` prints 0 below the threshold and the cap above it; `raw` prints the real percentage.' }
+        display_order: { type: integer, minimum: 0, maximum: 9999 }
+        active: { type: boolean }
+    KpiPlanAmount:
+      type: object
+      description: The KPI amount (and the typed target) of a component at one scope; the most specific row wins (sr, zone, territory, division, wing, default) (1.65.0).
+      required: [component_key, scope_type, scope_id, amount_mtk, target_value]
+      additionalProperties: false
+      properties:
+        component_key: { type: string, minLength: 2, maxLength: 40 }
+        scope_type: { type: string, enum: [default, wing, division, territory, zone, sr] }
+        scope_id: { type: integer, format: int64, minimum: 0, description: '0 for `default`; else the id of the wing, division, territory, zone or SR user.' }
+        amount_mtk: { type: [integer, 'null'], format: int64, minimum: 0, maximum: 100000000, description: 'Milli-taka, a whole number of paisa (multiple of 10).' }
+        target_value: { type: [integer, 'null'], format: int64, minimum: 0, maximum: 1000000000, description: 'The target of a `plan_upload` component, in base units (basis points for the CPR).' }
+    KpiPlanWrite:
+      type: object
+      description: The whole plan of a KPI month (1.65.0).
+      required: [name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, change_reason, components, amounts]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: 'As the KPI Month List shows it, for example `SR KPI November 2026`.' }
+        status: { type: string, enum: [draft, published] }
+        projection_basis: { type: string, enum: [calendar_days, working_days], description: 'The day count of Monthly_Projection: calendar days (the owner''s ruling), or the working days of the SR''s zone.' }
+        include_today: { type: boolean, description: 'False (the owner''s ruling): the last counted day is yesterday.' }
+        threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+        cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
+        brand_visible: { type: boolean, description: 'True opens the month''s report to BRAND users, cut to their own brands.' }
+        change_reason: { type: string, minLength: 10, maxLength: 500 }
+        components: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
+        amounts: { type: array, maxItems: 20000, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+    KpiPlan:
+      type: object
+      description: The plan of a KPI month as stored (1.65.0).
+      required: [month, name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, copied_from, multiplier_bp, change_reason, version, updated_at, components, amounts]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        name: { type: string }
+        status: { type: string, enum: [draft, published] }
+        projection_basis: { type: string, enum: [calendar_days, working_days] }
+        include_today: { type: boolean }
+        threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+        cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
+        brand_visible: { type: boolean }
+        copied_from: { type: [string, 'null'], description: 'The month this plan was copied from (YYYY-MM).' }
+        multiplier_bp: { type: [integer, 'null'], description: 'The multiplier of that copy.' }
+        change_reason: { type: string }
+        version: { type: integer, minimum: 1 }
+        updated_at: { type: [string, 'null'] }
+        components: { type: array, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
+        amounts: { type: array, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+    KpiPlanSummary:
+      type: object
+      required: [month, name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, copied_from, multiplier_bp, change_reason, version, updated_at, components, amount_rows, default_total_mtk]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        name: { type: string }
+        status: { type: string, enum: [draft, published] }
+        projection_basis: { type: string, enum: [calendar_days, working_days] }
+        include_today: { type: boolean }
+        threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+        cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
+        brand_visible: { type: boolean }
+        copied_from: { type: [string, 'null'] }
+        multiplier_bp: { type: [integer, 'null'] }
+        change_reason: { type: string }
+        version: { type: integer, minimum: 1 }
+        updated_at: { type: [string, 'null'] }
+        components: { type: integer, minimum: 0, description: 'Active components.' }
+        amount_rows: { type: integer, minimum: 0 }
+        default_total_mtk: { type: integer, format: int64, minimum: 0, description: 'Sum of the default amounts of the active components: the standard total per SR, milli-taka.' }
+    KpiPlanList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/KpiPlanSummary' } }
+    KpiPlanCopy:
+      type: object
+      required: [from_month, multiplier_bp, change_reason]
+      additionalProperties: false
+      properties:
+        from_month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        multiplier_bp: { type: integer, minimum: 1, maximum: 1000000, description: '10000 keeps every amount, 20000 doubles it.' }
+        name: { type: string, minLength: 1, maxLength: 80, description: 'Default `SR KPI <Month> <Year>`.' }
+        change_reason: { type: string, minLength: 10, maxLength: 500 }
+    KpiPayoutMonthList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [month, name]
+            additionalProperties: false
+            properties:
+              month: { $ref: '#/components/schemas/RouteTargetMonth' }
+              name: { type: string }
+    KpiPayoutCell:
+      type: object
+      description: One component of one SR in the KPI Report (1.65.0).
+      required: [key, target, actual, projection_milli, raw_bp, printed_bp, amount_mtk, earned_mtk, status]
+      additionalProperties: false
+      properties:
+        key: { type: string }
+        target: { type: integer, format: int64, minimum: 0, description: 'Base units or memos; basis points for the CPR.' }
+        actual: { type: integer, format: int64, minimum: 0 }
+        projection_milli: { type: [integer, 'null'], format: int64, description: 'Monthly_Projection in thousandths of the unit; null for the CPR.' }
+        raw_bp: { type: integer, format: int64, minimum: 0, description: 'Achievement before threshold and cap, basis points.' }
+        printed_bp: { type: integer, format: int64, minimum: 0, description: 'Achievement as the report prints it.' }
+        amount_mtk: { type: integer, format: int64, minimum: 0 }
+        earned_mtk: { type: integer, format: int64, minimum: 0 }
+        status: { type: string, enum: [no_target, not_started, no_amount, below_threshold, earning, capped] }
+    KpiPayoutRow:
+      type: object
+      required: [sr_user_id, wing, division, territory_code, territory, zone_code, zone, username, fullname, days_total, days_elapsed, total_amount_mtk, total_earned_mtk, achievement_bp, components]
+      additionalProperties: false
+      properties:
+        sr_user_id: { type: integer, format: int64 }
+        wing: { type: string }
+        division: { type: string }
+        territory_code: { type: string }
+        territory: { type: string }
+        zone_code: { type: string }
+        zone: { type: string }
+        username: { type: string }
+        fullname: { type: string }
+        days_total: { type: integer, minimum: 0 }
+        days_elapsed: { type: integer, minimum: 0 }
+        total_amount_mtk: { type: integer, format: int64, minimum: 0 }
+        total_earned_mtk: { type: integer, format: int64, minimum: 0 }
+        achievement_bp: { type: [integer, 'null'], format: int64, description: 'Total earned over total amount; null when the amount is 0.' }
+        components: { type: array, items: { $ref: '#/components/schemas/KpiPayoutCell' } }
+    KpiPayoutReport:
+      type: object
+      description: The KPI Report of a published month for a node (1.65.0).
+      required: [month, name, file_name, node, projection_basis, include_today, threshold_bp, cap_bp, through_date, days_total, days_elapsed, final, sections, row_count, truncated, total_amount_mtk, total_earned_mtk, rows]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        name: { type: string }
+        file_name: { type: string }
+        node: { $ref: '#/components/schemas/NodeRef' }
+        projection_basis: { type: string, enum: [calendar_days, working_days] }
+        include_today: { type: boolean }
+        threshold_bp: { type: integer }
+        cap_bp: { type: integer }
+        through_date: { type: [string, 'null'], description: 'The last counted Dhaka day; null before the first counted day.' }
+        days_total: { type: integer, minimum: 0 }
+        days_elapsed: { type: integer, minimum: 0 }
+        final: { type: boolean, description: 'True once the month is over: the projection is the actual.' }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [key, label, components]
+            additionalProperties: false
+            properties:
+              key: { type: string, enum: [cig_sales, cig_memo, blm, cpr] }
+              label: { type: string }
+              components:
+                type: array
+                items:
+                  type: object
+                  required: [key, label_en, label_bn]
+                  additionalProperties: false
+                  properties:
+                    key: { type: string }
+                    label_en: { type: string }
+                    label_bn: { type: [string, 'null'] }
+        row_count: { type: integer, minimum: 0, description: 'Every SR of the node, also beyond `limit`.' }
+        truncated: { type: boolean }
+        total_amount_mtk: { type: integer, format: int64, minimum: 0, description: 'Over every SR of the node.' }
+        total_earned_mtk: { type: integer, format: int64, minimum: 0 }
+        rows: { type: array, items: { $ref: '#/components/schemas/KpiPayoutRow' } }
     RouteTargetMonth:
       type: string
       pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'

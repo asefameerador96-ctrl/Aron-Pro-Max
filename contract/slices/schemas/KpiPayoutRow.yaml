@@ -1,0 +1,63 @@
+KpiPayoutRow:
+  type: object
+  required:
+  - sr_user_id
+  - wing
+  - division
+  - territory_code
+  - territory
+  - zone_code
+  - zone
+  - username
+  - fullname
+  - days_total
+  - days_elapsed
+  - total_amount_mtk
+  - total_earned_mtk
+  - achievement_bp
+  - components
+  additionalProperties: false
+  properties:
+    sr_user_id:
+      type: integer
+      format: int64
+    wing:
+      type: string
+    division:
+      type: string
+    territory_code:
+      type: string
+    territory:
+      type: string
+    zone_code:
+      type: string
+    zone:
+      type: string
+    username:
+      type: string
+    fullname:
+      type: string
+    days_total:
+      type: integer
+      minimum: 0
+    days_elapsed:
+      type: integer
+      minimum: 0
+    total_amount_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    total_earned_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    achievement_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: Total earned over total amount; null when the amount is 0.
+    components:
+      type: array
+      items:
+        $ref: '#/components/schemas/KpiPayoutCell'

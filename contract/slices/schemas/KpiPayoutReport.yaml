@@ -1,0 +1,113 @@
+KpiPayoutReport:
+  type: object
+  description: The KPI Report of a published month for a node (1.65.0).
+  required:
+  - month
+  - name
+  - file_name
+  - node
+  - projection_basis
+  - include_today
+  - threshold_bp
+  - cap_bp
+  - through_date
+  - days_total
+  - days_elapsed
+  - final
+  - sections
+  - row_count
+  - truncated
+  - total_amount_mtk
+  - total_earned_mtk
+  - rows
+  additionalProperties: false
+  properties:
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    name:
+      type: string
+    file_name:
+      type: string
+    node:
+      $ref: '#/components/schemas/NodeRef'
+    projection_basis:
+      type: string
+      enum:
+      - calendar_days
+      - working_days
+    include_today:
+      type: boolean
+    threshold_bp:
+      type: integer
+    cap_bp:
+      type: integer
+    through_date:
+      type:
+      - string
+      - 'null'
+      description: The last counted Dhaka day; null before the first counted day.
+    days_total:
+      type: integer
+      minimum: 0
+    days_elapsed:
+      type: integer
+      minimum: 0
+    final:
+      type: boolean
+      description: 'True once the month is over: the projection is the actual.'
+    sections:
+      type: array
+      items:
+        type: object
+        required:
+        - key
+        - label
+        - components
+        additionalProperties: false
+        properties:
+          key:
+            type: string
+            enum:
+            - cig_sales
+            - cig_memo
+            - blm
+            - cpr
+          label:
+            type: string
+          components:
+            type: array
+            items:
+              type: object
+              required:
+              - key
+              - label_en
+              - label_bn
+              additionalProperties: false
+              properties:
+                key:
+                  type: string
+                label_en:
+                  type: string
+                label_bn:
+                  type:
+                  - string
+                  - 'null'
+    row_count:
+      type: integer
+      minimum: 0
+      description: Every SR of the node, also beyond `limit`.
+    truncated:
+      type: boolean
+    total_amount_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Over every SR of the node.
+    total_earned_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    rows:
+      type: array
+      items:
+        $ref: '#/components/schemas/KpiPayoutRow'

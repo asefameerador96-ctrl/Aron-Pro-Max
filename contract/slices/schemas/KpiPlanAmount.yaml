@@ -1,0 +1,46 @@
+KpiPlanAmount:
+  type: object
+  description: The KPI amount (and the typed target) of a component at one scope; the most specific row wins (sr,
+    zone, territory, division, wing, default) (1.65.0).
+  required:
+  - component_key
+  - scope_type
+  - scope_id
+  - amount_mtk
+  - target_value
+  additionalProperties: false
+  properties:
+    component_key:
+      type: string
+      minLength: 2
+      maxLength: 40
+    scope_type:
+      type: string
+      enum:
+      - default
+      - wing
+      - division
+      - territory
+      - zone
+      - sr
+    scope_id:
+      type: integer
+      format: int64
+      minimum: 0
+      description: 0 for `default`; else the id of the wing, division, territory, zone or SR user.
+    amount_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      maximum: 100000000
+      description: Milli-taka, a whole number of paisa (multiple of 10).
+    target_value:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      maximum: 1000000000
+      description: The target of a `plan_upload` component, in base units (basis points for the CPR).

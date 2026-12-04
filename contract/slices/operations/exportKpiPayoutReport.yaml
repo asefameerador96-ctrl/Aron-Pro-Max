@@ -1,0 +1,37 @@
+path: /v1/dashboards/kpi-payout/xlsx
+method: get
+operation:
+  tags:
+  - dashboards
+  operationId: exportKpiPayoutReport
+  summary: The KPI Report as the workbook the current portal exports, `KPI Report List(<plan name>).xlsx` (1.65.0).
+  description: 'Sheet `KPI Report`: Wing, Division, Territory_Code, Territory, Zone_Code, Zone, Username, Fullname;
+    per section (Cigarette Sales, Cigarette Memo, BLM) and component Target, Sales or Memo, Monthly_Projection,
+    Achievement, Kpi_Amount, Earned_Kpi and the section totals; CPR Target, Achievement, Kpi_Amount, Earned_Kpi;
+    then Total KPI Amount and Total Earned KPI. Same rows, reach and refusals as `getKpiPayoutReport`, every SR
+    of the node.'
+  parameters:
+  - name: month
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: A published KPI month as YYYY-MM.
+  - $ref: '#/components/parameters/GeoLevelQuery'
+  - $ref: '#/components/parameters/NodeIdQuery'
+  responses:
+    '200':
+      description: The workbook.
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

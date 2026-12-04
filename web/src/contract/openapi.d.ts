@@ -1888,6 +1888,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/kpi-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The SR KPI payout plans, newest month first (1.65.0).
+         * @description Admin module `kpi` (read); ADMIN and SUPERADMIN. A plan is company-wide configuration, the same for every reach.
+         */
+        get: operations["listKpiPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kpi-plans/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The KPI plan of one month with its components and amount rows; the ETag is its version (1.65.0). */
+        get: operations["getKpiPlan"];
+        /**
+         * Save the KPI plan of a month as a whole (1.65.0).
+         * @description Admin module `kpi` (write); ADMIN and SUPERADMIN. `If-Match` is the version read, `"0"` creates the month; a stale version is 412. The body replaces the rule settings, the components and every amount row of the month. Refused with 400 `ERR_VALIDATION` and a field code: `above_cap` (threshold above the cap), `wrong_section`, `duplicate_key`, `duplicate_measure`, `unknown_component`, `unknown_brand`, `unknown_scope`, `more_than_two_decimals` (an amount that is not a whole number of paisa), `empty_row`, `duplicate_row`, `nothing_to_pay` (published with no active component), `too_many`. The report reads only a `published` plan. Every write is in the audit log.
+         */
+        put: operations["putKpiPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kpi-plans/{month}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the plan of a month as a draft copy of another month, every amount multiplied (1.65.0).
+         * @description Admin module `kpi` (write); ADMIN and SUPERADMIN. Copies the rule settings, the components, the typed targets and the amount rows of `from_month`; every amount is multiplied by `multiplier_bp` (10000 keeps it, 20000 doubles it) and rounded half up to a whole paisa. 409 `ERR_CONFLICT` when the month already has a plan, 404 when `from_month` has none.
+         */
+        post: operations["copyKpiPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/kpi-payout/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The KPI months that have a published plan, newest first (the KPI Month List of the KPI Report), 1.65.0.
+         * @description The dashboard readers (not SR, AMO or SUPPORT). A BRAND user lists only the months whose plan is open to brand users.
+         */
+        get: operations["listKpiPayoutMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/kpi-payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The KPI Report of a published month, one row per SR of a node of the caller's reach (1.65.0).
+         * @description Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of most of its routes. Without `level` and `node_id` the node is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read from the daily aggregates.
+         */
+        get: operations["getKpiPayoutReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/kpi-payout/xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The KPI Report as the workbook the current portal exports, `KPI Report List(<plan name>).xlsx` (1.65.0).
+         * @description Sheet `KPI Report`: Wing, Division, Territory_Code, Territory, Zone_Code, Zone, Username, Fullname; per section (Cigarette Sales, Cigarette Memo, BLM) and component Target, Sales or Memo, Monthly_Projection, Achievement, Kpi_Amount, Earned_Kpi and the section totals; CPR Target, Achievement, Kpi_Amount, Earned_Kpi; then Total KPI Amount and Total Earned KPI. Same rows, reach and refusals as `getKpiPayoutReport`, every SR of the node.
+         */
+        get: operations["exportKpiPayoutReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/risk-signals": {
         parameters: {
             query?: never;
@@ -13887,6 +14008,246 @@ export interface components {
             items: components["schemas"]["DuesAdjustment"][];
             next_cursor: components["schemas"]["PageCursor"] | null;
         };
+        /** @description One paying component of a KPI plan (1.65.0). */
+        KpiPlanComponent: {
+            key: string;
+            /**
+             * @description The block of the KPI Report: Cigarette Sales, Cigarette Memo, BLM (bidi, lighter, match) or CPR.
+             * @enum {string}
+             */
+            section: "cig_sales" | "cig_memo" | "blm" | "cpr";
+            label_en: string;
+            label_bn: string | null;
+            /**
+             * @description Fixed by the section, in that order.
+             * @enum {string}
+             */
+            measure: "sales_volume_brand" | "memo_count_brand" | "sales_volume_category" | "cpr";
+            /**
+             * Format: int64
+             * @description The brand of a cig_sales or cig_memo component, else null.
+             */
+            brand_id: number | null;
+            /** @description The product category of a blm component (bidi, lighter, match), else null. */
+            category_code: string | null;
+            /**
+             * @description Where the target comes from: the route targets, the route KPI upload, or the `target_value` typed in the plan's amount rows.
+             * @enum {string}
+             */
+            target_source: "route_targets" | "route_kpi_upload" | "plan_upload";
+            /** @description Overrides the plan's threshold for this component; null uses the plan's. */
+            threshold_bp: number | null;
+            /** @description Overrides the plan's cap; null uses the plan's. */
+            cap_bp: number | null;
+            /**
+             * @description `effective` prints 0 below the threshold and the cap above it; `raw` prints the real percentage.
+             * @enum {string}
+             */
+            display: "effective" | "raw";
+            display_order: number;
+            active: boolean;
+        };
+        /** @description The KPI amount (and the typed target) of a component at one scope; the most specific row wins (sr, zone, territory, division, wing, default) (1.65.0). */
+        KpiPlanAmount: {
+            component_key: string;
+            /** @enum {string} */
+            scope_type: "default" | "wing" | "division" | "territory" | "zone" | "sr";
+            /**
+             * Format: int64
+             * @description 0 for `default`; else the id of the wing, division, territory, zone or SR user.
+             */
+            scope_id: number;
+            /**
+             * Format: int64
+             * @description Milli-taka, a whole number of paisa (multiple of 10).
+             */
+            amount_mtk: number | null;
+            /**
+             * Format: int64
+             * @description The target of a `plan_upload` component, in base units (basis points for the CPR).
+             */
+            target_value: number | null;
+        };
+        /** @description The whole plan of a KPI month (1.65.0). */
+        KpiPlanWrite: {
+            /** @description As the KPI Month List shows it, for example `SR KPI November 2026`. */
+            name: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            /**
+             * @description The day count of Monthly_Projection: calendar days (the owner's ruling), or the working days of the SR's zone.
+             * @enum {string}
+             */
+            projection_basis: "calendar_days" | "working_days";
+            /** @description False (the owner's ruling): the last counted day is yesterday. */
+            include_today: boolean;
+            threshold_bp: number;
+            cap_bp: number;
+            /** @description True opens the month's report to BRAND users, cut to their own brands. */
+            brand_visible: boolean;
+            change_reason: string;
+            components: components["schemas"]["KpiPlanComponent"][];
+            amounts: components["schemas"]["KpiPlanAmount"][];
+        };
+        /** @description The plan of a KPI month as stored (1.65.0). */
+        KpiPlan: {
+            month: components["schemas"]["RouteTargetMonth"];
+            name: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            /** @enum {string} */
+            projection_basis: "calendar_days" | "working_days";
+            include_today: boolean;
+            threshold_bp: number;
+            cap_bp: number;
+            brand_visible: boolean;
+            /** @description The month this plan was copied from (YYYY-MM). */
+            copied_from: string | null;
+            /** @description The multiplier of that copy. */
+            multiplier_bp: number | null;
+            change_reason: string;
+            version: number;
+            updated_at: string | null;
+            components: components["schemas"]["KpiPlanComponent"][];
+            amounts: components["schemas"]["KpiPlanAmount"][];
+        };
+        KpiPlanSummary: {
+            month: components["schemas"]["RouteTargetMonth"];
+            name: string;
+            /** @enum {string} */
+            status: "draft" | "published";
+            /** @enum {string} */
+            projection_basis: "calendar_days" | "working_days";
+            include_today: boolean;
+            threshold_bp: number;
+            cap_bp: number;
+            brand_visible: boolean;
+            copied_from: string | null;
+            multiplier_bp: number | null;
+            change_reason: string;
+            version: number;
+            updated_at: string | null;
+            /** @description Active components. */
+            components: number;
+            amount_rows: number;
+            /**
+             * Format: int64
+             * @description Sum of the default amounts of the active components: the standard total per SR, milli-taka.
+             */
+            default_total_mtk: number;
+        };
+        KpiPlanList: {
+            items: components["schemas"]["KpiPlanSummary"][];
+        };
+        KpiPlanCopy: {
+            from_month: components["schemas"]["RouteTargetMonth"];
+            /** @description 10000 keeps every amount, 20000 doubles it. */
+            multiplier_bp: number;
+            /** @description Default `SR KPI <Month> <Year>`. */
+            name?: string;
+            change_reason: string;
+        };
+        KpiPayoutMonthList: {
+            items: {
+                month: components["schemas"]["RouteTargetMonth"];
+                name: string;
+            }[];
+        };
+        /** @description One component of one SR in the KPI Report (1.65.0). */
+        KpiPayoutCell: {
+            key: string;
+            /**
+             * Format: int64
+             * @description Base units or memos; basis points for the CPR.
+             */
+            target: number;
+            /** Format: int64 */
+            actual: number;
+            /**
+             * Format: int64
+             * @description Monthly_Projection in thousandths of the unit; null for the CPR.
+             */
+            projection_milli: number | null;
+            /**
+             * Format: int64
+             * @description Achievement before threshold and cap, basis points.
+             */
+            raw_bp: number;
+            /**
+             * Format: int64
+             * @description Achievement as the report prints it.
+             */
+            printed_bp: number;
+            /** Format: int64 */
+            amount_mtk: number;
+            /** Format: int64 */
+            earned_mtk: number;
+            /** @enum {string} */
+            status: "no_target" | "not_started" | "no_amount" | "below_threshold" | "earning" | "capped";
+        };
+        KpiPayoutRow: {
+            /** Format: int64 */
+            sr_user_id: number;
+            wing: string;
+            division: string;
+            territory_code: string;
+            territory: string;
+            zone_code: string;
+            zone: string;
+            username: string;
+            fullname: string;
+            days_total: number;
+            days_elapsed: number;
+            /** Format: int64 */
+            total_amount_mtk: number;
+            /** Format: int64 */
+            total_earned_mtk: number;
+            /**
+             * Format: int64
+             * @description Total earned over total amount; null when the amount is 0.
+             */
+            achievement_bp: number | null;
+            components: components["schemas"]["KpiPayoutCell"][];
+        };
+        /** @description The KPI Report of a published month for a node (1.65.0). */
+        KpiPayoutReport: {
+            month: components["schemas"]["RouteTargetMonth"];
+            name: string;
+            file_name: string;
+            node: components["schemas"]["NodeRef"];
+            /** @enum {string} */
+            projection_basis: "calendar_days" | "working_days";
+            include_today: boolean;
+            threshold_bp: number;
+            cap_bp: number;
+            /** @description The last counted Dhaka day; null before the first counted day. */
+            through_date: string | null;
+            days_total: number;
+            days_elapsed: number;
+            /** @description True once the month is over: the projection is the actual. */
+            final: boolean;
+            sections: {
+                /** @enum {string} */
+                key: "cig_sales" | "cig_memo" | "blm" | "cpr";
+                label: string;
+                components: {
+                    key: string;
+                    label_en: string;
+                    label_bn: string | null;
+                }[];
+            }[];
+            /** @description Every SR of the node, also beyond `limit`. */
+            row_count: number;
+            truncated: boolean;
+            /**
+             * Format: int64
+             * @description Over every SR of the node.
+             */
+            total_amount_mtk: number;
+            /** Format: int64 */
+            total_earned_mtk: number;
+            rows: components["schemas"]["KpiPayoutRow"][];
+        };
         /** @example 2026-11 */
         RouteTargetMonth: string;
         RouteTargetRow: {
@@ -18041,6 +18402,212 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    listKpiPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plans, without their component and amount rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPlanList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getKpiPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPlan"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putKpiPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag (the row `version` as a quoted string) of the representation being changed; mismatch is 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPlanWrite"];
+            };
+        };
+        responses: {
+            /** @description The plan. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPlan"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    copyKpiPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPlanCopy"];
+            };
+        };
+        responses: {
+            /** @description The plan. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPlan"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listKpiPayoutMonths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPayoutMonthList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getKpiPayoutReport: {
+        parameters: {
+            query: {
+                /** @description A published KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
+                level?: components["parameters"]["GeoLevelQuery"];
+                /** @description Id of the node at `level` (omit for national). */
+                node_id?: components["parameters"]["NodeIdQuery"];
+                /** @description Rows returned; `truncated` says more exist (the workbook carries every row). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPayoutReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportKpiPayoutReport: {
+        parameters: {
+            query: {
+                /** @description A published KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
+                level?: components["parameters"]["GeoLevelQuery"];
+                /** @description Id of the node at `level` (omit for national). */
+                node_id?: components["parameters"]["NodeIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listRiskSignals: {

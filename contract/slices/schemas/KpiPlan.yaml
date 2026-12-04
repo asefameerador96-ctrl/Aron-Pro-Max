@@ -1,0 +1,74 @@
+KpiPlan:
+  type: object
+  description: The plan of a KPI month as stored (1.65.0).
+  required:
+  - month
+  - name
+  - status
+  - projection_basis
+  - include_today
+  - threshold_bp
+  - cap_bp
+  - brand_visible
+  - copied_from
+  - multiplier_bp
+  - change_reason
+  - version
+  - updated_at
+  - components
+  - amounts
+  additionalProperties: false
+  properties:
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    name:
+      type: string
+    status:
+      type: string
+      enum:
+      - draft
+      - published
+    projection_basis:
+      type: string
+      enum:
+      - calendar_days
+      - working_days
+    include_today:
+      type: boolean
+    threshold_bp:
+      type: integer
+      minimum: 0
+      maximum: 20000
+    cap_bp:
+      type: integer
+      minimum: 10000
+      maximum: 100000
+    brand_visible:
+      type: boolean
+    copied_from:
+      type:
+      - string
+      - 'null'
+      description: The month this plan was copied from (YYYY-MM).
+    multiplier_bp:
+      type:
+      - integer
+      - 'null'
+      description: The multiplier of that copy.
+    change_reason:
+      type: string
+    version:
+      type: integer
+      minimum: 1
+    updated_at:
+      type:
+      - string
+      - 'null'
+    components:
+      type: array
+      items:
+        $ref: '#/components/schemas/KpiPlanComponent'
+    amounts:
+      type: array
+      items:
+        $ref: '#/components/schemas/KpiPlanAmount'

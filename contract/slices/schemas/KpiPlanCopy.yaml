@@ -1,0 +1,24 @@
+KpiPlanCopy:
+  type: object
+  required:
+  - from_month
+  - multiplier_bp
+  - change_reason
+  additionalProperties: false
+  properties:
+    from_month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    multiplier_bp:
+      type: integer
+      minimum: 1
+      maximum: 1000000
+      description: 10000 keeps every amount, 20000 doubles it.
+    name:
+      type: string
+      minLength: 1
+      maxLength: 80
+      description: Default `SR KPI <Month> <Year>`.
+    change_reason:
+      type: string
+      minLength: 10
+      maxLength: 500

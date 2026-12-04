@@ -1,0 +1,95 @@
+KpiPlanComponent:
+  type: object
+  description: One paying component of a KPI plan (1.65.0).
+  required:
+  - key
+  - section
+  - label_en
+  - label_bn
+  - measure
+  - brand_id
+  - category_code
+  - target_source
+  - threshold_bp
+  - cap_bp
+  - display
+  - display_order
+  - active
+  additionalProperties: false
+  properties:
+    key:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{1,39}$
+    section:
+      type: string
+      enum:
+      - cig_sales
+      - cig_memo
+      - blm
+      - cpr
+      description: 'The block of the KPI Report: Cigarette Sales, Cigarette Memo, BLM (bidi, lighter, match) or
+        CPR.'
+    label_en:
+      type: string
+      minLength: 1
+      maxLength: 80
+    label_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 160
+    measure:
+      type: string
+      enum:
+      - sales_volume_brand
+      - memo_count_brand
+      - sales_volume_category
+      - cpr
+      description: Fixed by the section, in that order.
+    brand_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: The brand of a cig_sales or cig_memo component, else null.
+    category_code:
+      type:
+      - string
+      - 'null'
+      maxLength: 20
+      description: The product category of a blm component (bidi, lighter, match), else null.
+    target_source:
+      type: string
+      enum:
+      - route_targets
+      - route_kpi_upload
+      - plan_upload
+      description: 'Where the target comes from: the route targets, the route KPI upload, or the `target_value`
+        typed in the plan''s amount rows.'
+    threshold_bp:
+      type:
+      - integer
+      - 'null'
+      minimum: 0
+      maximum: 20000
+      description: Overrides the plan's threshold for this component; null uses the plan's.
+    cap_bp:
+      type:
+      - integer
+      - 'null'
+      minimum: 10000
+      maximum: 100000
+      description: Overrides the plan's cap; null uses the plan's.
+    display:
+      type: string
+      enum:
+      - effective
+      - raw
+      description: '`effective` prints 0 below the threshold and the cap above it; `raw` prints the real percentage.'
+    display_order:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    active:
+      type: boolean

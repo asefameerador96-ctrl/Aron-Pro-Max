@@ -423,6 +423,25 @@ class ContractConformanceTest {
                 n.removeAll(); n.put("description", "Reads reports, the leaderboard and daily tracking."); n.put("change_reason", "Conformance run of the contract suite")
             }),
             "GET /v1/admin/role-presets/{}/users" to Fx(path = { _, _ -> mapOf("code" to "user_manager") }),
+            // Lane kpi-payout (contract 1.65.0): the plan of the world's month is created and published (version 0 creates), read, copied into the next
+            // month, and the KPI Report of the published month is read as JSON and as the workbook.
+            "PUT /v1/admin/kpi-plans/{}" to Fx(path = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }, headers = { _, _ -> mapOf("If-Match" to "\"0\"") }, body = { n, _, _ ->
+                n.removeAll()
+                n.put("name", "SR KPI conformance"); n.put("status", "published"); n.put("projection_basis", "calendar_days"); n.put("include_today", false)
+                n.put("threshold_bp", 8000); n.put("cap_bp", 12000); n.put("brand_visible", true); n.put("change_reason", "Conformance run of the contract suite")
+                val c = n.putArray("components").addObject()
+                c.put("key", "cpr"); c.put("section", "cpr"); c.put("label_en", "CPR"); c.putNull("label_bn"); c.put("measure", "cpr"); c.putNull("brand_id"); c.putNull("category_code")
+                c.put("target_source", "route_kpi_upload"); c.putNull("threshold_bp"); c.putNull("cap_bp"); c.put("display", "raw"); c.put("display_order", 1); c.put("active", true)
+                val a = n.putArray("amounts").addObject()
+                a.put("component_key", "cpr"); a.put("scope_type", "default"); a.put("scope_id", 0); a.put("amount_mtk", 600_000); a.putNull("target_value")
+            }),
+            "GET /v1/admin/kpi-plans/{}" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), path = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }),
+            "POST /v1/admin/kpi-plans/{}/copy" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), path = { _, _ -> mapOf("month" to java.time.YearMonth.parse(ApiWorld.BUSINESS_DATE.substring(0, 7)).plusMonths(1).toString()) }, body = { n, _, _ ->
+                n.removeAll(); n.put("from_month", ApiWorld.BUSINESS_DATE.substring(0, 7)); n.put("multiplier_bp", 20000); n.put("change_reason", "Conformance run of the contract suite")
+            }),
+            "GET /v1/dashboards/kpi-payout/months" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}")),
+            "GET /v1/dashboards/kpi-payout" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), query = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }),
+            "GET /v1/dashboards/kpi-payout/xlsx" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), query = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }),
             // Discount portal (D-DISC-API-04): a draft is created, read, changed (with its row version as If-Match), then activated by the SUPERADMIN.
             // Every part of the body is explicit: a generated one names drp_slide or a reward the offer type does not use.
             "POST /v1/admin/offers" to Fx(body = { n, c, _ ->

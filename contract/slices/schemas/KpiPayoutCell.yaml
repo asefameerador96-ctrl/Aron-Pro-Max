@@ -1,0 +1,59 @@
+KpiPayoutCell:
+  type: object
+  description: One component of one SR in the KPI Report (1.65.0).
+  required:
+  - key
+  - target
+  - actual
+  - projection_milli
+  - raw_bp
+  - printed_bp
+  - amount_mtk
+  - earned_mtk
+  - status
+  additionalProperties: false
+  properties:
+    key:
+      type: string
+    target:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Base units or memos; basis points for the CPR.
+    actual:
+      type: integer
+      format: int64
+      minimum: 0
+    projection_milli:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: Monthly_Projection in thousandths of the unit; null for the CPR.
+    raw_bp:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Achievement before threshold and cap, basis points.
+    printed_bp:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Achievement as the report prints it.
+    amount_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    earned_mtk:
+      type: integer
+      format: int64
+      minimum: 0
+    status:
+      type: string
+      enum:
+      - no_target
+      - not_started
+      - no_amount
+      - below_threshold
+      - earning
+      - capped

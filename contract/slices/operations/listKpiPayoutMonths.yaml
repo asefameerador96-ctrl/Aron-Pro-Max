@@ -1,0 +1,22 @@
+path: /v1/dashboards/kpi-payout/months
+method: get
+operation:
+  tags:
+  - dashboards
+  operationId: listKpiPayoutMonths
+  summary: The KPI months that have a published plan, newest first (the KPI Month List of the KPI Report), 1.65.0.
+  description: The dashboard readers (not SR, AMO or SUPPORT). A BRAND user lists only the months whose plan is
+    open to brand users.
+  responses:
+    '200':
+      description: The months.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPayoutMonthList'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

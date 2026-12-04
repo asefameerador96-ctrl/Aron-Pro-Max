@@ -1,0 +1,50 @@
+path: /v1/dashboards/kpi-payout
+method: get
+operation:
+  tags:
+  - dashboards
+  operationId: getKpiPayoutReport
+  summary: The KPI Report of a published month, one row per SR of a node of the caller's reach (1.65.0).
+  description: 'Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not
+    counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement
+    = projection / target; earned = amount x achievement, capped at the plan''s cap and zero below its threshold,
+    from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected.
+    `printed_bp` is what the report prints (0 or the capped value where the component''s display is `effective`).
+    An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of
+    most of its routes. Without `level` and `node_id` the node is the caller''s top reach node; a node outside the
+    reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless
+    the plan is open to brand users, and then reads only the components of its own brands. Computed on read from
+    the daily aggregates.'
+  parameters:
+  - name: month
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: A published KPI month as YYYY-MM.
+  - $ref: '#/components/parameters/GeoLevelQuery'
+  - $ref: '#/components/parameters/NodeIdQuery'
+  - name: limit
+    in: query
+    required: false
+    schema:
+      type: integer
+      minimum: 1
+      maximum: 2000
+      default: 200
+    description: Rows returned; `truncated` says more exist (the workbook carries every row).
+  responses:
+    '200':
+      description: The report.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPayoutReport'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

@@ -1,0 +1,22 @@
+path: /v1/admin/kpi-plans
+method: get
+operation:
+  tags:
+  - admin-kpi-plans
+  operationId: listKpiPlans
+  summary: The SR KPI payout plans, newest month first (1.65.0).
+  description: Admin module `kpi` (read); ADMIN and SUPERADMIN. A plan is company-wide configuration, the same for
+    every reach.
+  responses:
+    '200':
+      description: The plans, without their component and amount rows.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPlanList'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

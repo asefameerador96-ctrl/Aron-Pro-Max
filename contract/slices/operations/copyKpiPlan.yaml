@@ -1,0 +1,44 @@
+path: /v1/admin/kpi-plans/{month}/copy
+method: post
+operation:
+  tags:
+  - admin-kpi-plans
+  operationId: copyKpiPlan
+  summary: Create the plan of a month as a draft copy of another month, every amount multiplied (1.65.0).
+  description: Admin module `kpi` (write); ADMIN and SUPERADMIN. Copies the rule settings, the components, the typed
+    targets and the amount rows of `from_month`; every amount is multiplied by `multiplier_bp` (10000 keeps it,
+    20000 doubles it) and rounded half up to a whole paisa. 409 `ERR_CONFLICT` when the month already has a plan,
+    404 when `from_month` has none.
+  parameters:
+  - name: month
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: The KPI month as YYYY-MM.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/KpiPlanCopy'
+  responses:
+    '200':
+      description: The plan.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPlan'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'

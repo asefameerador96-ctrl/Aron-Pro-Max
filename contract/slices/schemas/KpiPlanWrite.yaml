@@ -1,0 +1,61 @@
+KpiPlanWrite:
+  type: object
+  description: The whole plan of a KPI month (1.65.0).
+  required:
+  - name
+  - status
+  - projection_basis
+  - include_today
+  - threshold_bp
+  - cap_bp
+  - brand_visible
+  - change_reason
+  - components
+  - amounts
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 80
+      description: As the KPI Month List shows it, for example `SR KPI November 2026`.
+    status:
+      type: string
+      enum:
+      - draft
+      - published
+    projection_basis:
+      type: string
+      enum:
+      - calendar_days
+      - working_days
+      description: 'The day count of Monthly_Projection: calendar days (the owner''s ruling), or the working days
+        of the SR''s zone.'
+    include_today:
+      type: boolean
+      description: 'False (the owner''s ruling): the last counted day is yesterday.'
+    threshold_bp:
+      type: integer
+      minimum: 0
+      maximum: 20000
+    cap_bp:
+      type: integer
+      minimum: 10000
+      maximum: 100000
+    brand_visible:
+      type: boolean
+      description: True opens the month's report to BRAND users, cut to their own brands.
+    change_reason:
+      type: string
+      minLength: 10
+      maxLength: 500
+    components:
+      type: array
+      maxItems: 60
+      items:
+        $ref: '#/components/schemas/KpiPlanComponent'
+    amounts:
+      type: array
+      maxItems: 20000
+      items:
+        $ref: '#/components/schemas/KpiPlanAmount'

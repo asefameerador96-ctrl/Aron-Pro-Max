@@ -1,0 +1,45 @@
+path: /v1/admin/kpi-plans/{month}
+method: put
+operation:
+  tags:
+  - admin-kpi-plans
+  operationId: putKpiPlan
+  summary: Save the KPI plan of a month as a whole (1.65.0).
+  description: 'Admin module `kpi` (write); ADMIN and SUPERADMIN. `If-Match` is the version read, `"0"` creates
+    the month; a stale version is 412. The body replaces the rule settings, the components and every amount row
+    of the month. Refused with 400 `ERR_VALIDATION` and a field code: `above_cap` (threshold above the cap), `wrong_section`,
+    `duplicate_key`, `duplicate_measure`, `unknown_component`, `unknown_brand`, `unknown_scope`, `more_than_two_decimals`
+    (an amount that is not a whole number of paisa), `empty_row`, `duplicate_row`, `nothing_to_pay` (published with
+    no active component), `too_many`. The report reads only a `published` plan. Every write is in the audit log.'
+  parameters:
+  - name: month
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: The KPI month as YYYY-MM.
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/KpiPlanWrite'
+  responses:
+    '200':
+      description: The plan.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPlan'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

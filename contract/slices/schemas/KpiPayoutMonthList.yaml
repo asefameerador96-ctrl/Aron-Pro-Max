@@ -1,0 +1,19 @@
+KpiPayoutMonthList:
+  type: object
+  required:
+  - items
+  additionalProperties: false
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        required:
+        - month
+        - name
+        additionalProperties: false
+        properties:
+          month:
+            $ref: '#/components/schemas/RouteTargetMonth'
+          name:
+            type: string
