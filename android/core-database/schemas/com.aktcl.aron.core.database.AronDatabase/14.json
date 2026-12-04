@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 14,
-    "identityHash": "234cc368f03a086d75cba80eefd76d46",
+    "identityHash": "d708af2eb0c73c890472559e58bedbce",
     "entities": [
       {
         "tableName": "route",
@@ -4197,7 +4197,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '234cc368f03a086d75cba80eefd76d46')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd708af2eb0c73c890472559e58bedbce')"
     ]
   }
 }
