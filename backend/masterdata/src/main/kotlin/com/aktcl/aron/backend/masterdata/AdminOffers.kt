@@ -967,10 +967,21 @@ private const val GROUP_SELECT = "SELECT c.group_code, g.name_en, g.name_bn, (SE
 
 private fun java.sql.ResultSet.group() = OfferGroupOut(getString(1), getString(2), getString(3), getInt(4), getInt(5))
 
-/** Every offer group in use or named, by code: the name the Promotion Report prints in its Brand column (a group with no name is shown by its code). */
+/**
+ * The offer groups by code: the name the Promotion Report prints in its Brand column (a group with no name is shown by its code). A national reader gets every group in
+ * use or named; a scoped reader (brand, wing, division, territory) only the groups of the offers in its reach, counted over those offers: a group code is offer data.
+ */
 private fun listOfferGroups(call: ApplicationCall, d: AdminOffersDeps): OfferGroupListOut {
-    call.offerPrincipal(write = false)
-    return mapDb { d.db.jdbi.withHandle<OfferGroupListOut, Exception> { h -> OfferGroupListOut(h.createQuery("$GROUP_SELECT ORDER BY c.group_code LIMIT 2000").map { rs, _ -> rs.group() }.list()) } }
+    val p = call.offerPrincipal(write = false)
+    return mapDb {
+        d.db.jdbi.withHandle<OfferGroupListOut, Exception> { h ->
+            val vis = visSql(visibility(h, p, d, today(d)), "v")
+            val sql = if (vis == null) "$GROUP_SELECT ORDER BY c.group_code LIMIT 2000" else
+                "SELECT c.group_code, g.name_en, g.name_bn, c.n, COALESCE(g.version, 0) AS version FROM (SELECT o.group_code, count(*)::int AS n FROM app.offer o " +
+                    "JOIN app.offer_version v ON v.id = o.current_version_id WHERE ${vis.sql} GROUP BY o.group_code) c LEFT JOIN app.offer_group g ON g.group_code = c.group_code ORDER BY c.group_code LIMIT 2000"
+            OfferGroupListOut(h.createQuery(sql).bindVis(vis).map { rs, _ -> rs.group() }.list())
+        }
+    }
 }
 
 /** Names an offer group (create or replace; idempotent: the same names twice change nothing the second time). Audited. */

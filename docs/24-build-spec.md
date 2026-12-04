@@ -1125,6 +1125,8 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.geo.calibration_min_visits` | int | 500 | 100..5000 | G | F | B | srv | C1 |
 | `cfg.sys.break_glass_mode` | enum(restore_or_restrict_only, restore_only, off) | restore_or_restrict_only | — | G | S | B | srv | C3 |
 | `cfg.sys.break_glass_max_h` | int | 4 | 1..8 | G | S | B | srv | C3 |
+| `cfg.promo.engine2_enabled` | bool | true | — | G | S | B | srv | C3 |
+| `cfg.promo.offer_activation` | enum(superadmin, checker) | superadmin | — | G | S | B | srv | C3 |
 
 Keys of `docs/19` not listed here keep their `docs/19` definition and are seeded too, but no Phase 1 code may depend on them without adding them to this table first (a PR to this page).
 

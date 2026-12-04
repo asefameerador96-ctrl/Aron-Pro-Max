@@ -2378,7 +2378,7 @@ export interface paths {
         };
         /**
          * The offer groups and their display names (1.59.0).
-         * @description Every group code in use on an offer, or named, in code order, with the number of offers that carry it. The name is what the Promotion Report prints in its Brand column; a group with no name is shown by its code. Not reach-filtered (a group name is a brand, product or promotion name). Permission module `discounts`: the same readers as `listOffers`.
+         * @description The group codes of the offers in the caller's reach (the same reach as `listOffers`), in code order, with the number of those offers. A national reader also gets a group that is named but carries no offer. The name is what the Promotion Report prints in its Brand column; a group with no name is shown by its code. Permission module `discounts`: the same readers as `listOffers`.
          */
         get: operations["listOfferGroups"];
         put?: never;
@@ -10231,7 +10231,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status" | "promotion")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };

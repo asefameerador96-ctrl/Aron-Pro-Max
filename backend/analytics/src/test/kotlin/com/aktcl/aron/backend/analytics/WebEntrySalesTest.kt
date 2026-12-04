@@ -364,6 +364,6 @@ class WebEntrySalesTest {
             assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sku_sales', 'SELECT')::text"), role)
             assertEquals("true", text("SELECT has_table_privilege('$role', 'dw.v_route_day_sales', 'SELECT')::text"), role)
         }
-        assertEquals("1.15", text("SELECT dw.view_contract_version()"))
+        assertEquals("1.16", text("SELECT dw.view_contract_version()"))
     }
 }

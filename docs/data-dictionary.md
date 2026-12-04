@@ -19,8 +19,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 208 | 3297 |
-| `dw` | 89 | 1422 |
+| `app` | 209 | 3311 |
+| `dw` | 90 | 1431 |
 
 ## Index
 
@@ -125,6 +125,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.memo_void`](#appmemo_void) | table | backend:sync | OFFLINE | transaction | personal | Void of a memo, recorded with its reason and location fix; the memo turns voided and is never deleted. |
 | [`app.mfa_secret`](#appmfa_secret) | table | backend:auth | ONLINE | master | secret | A user's TOTP secret (encrypted) and recovery code hashes. |
 | [`app.offer`](#appoffer) | table | backend:masterdata | ONLINE | master | none | Stable identity of an offer; each rule change is a new offer_version. |
+| [`app.offer_group`](#appoffer_group) | table | backend:masterdata | ONLINE | master | none | Display name of an offer group (app.offer.group_code): the Brand column of the Promotion Report and the group name on the memo; a group with no row is shown by its code. |
 | [`app.offer_status_change`](#appoffer_status_change) | table | backend:masterdata | ONLINE | audit | none | Append-only trail of offer status moves (draft, active, inactive) with the reason and the person; the request UUID makes a retried move idempotent. |
 | [`app.offer_version`](#appoffer_version) | table | backend:masterdata | ONLINE | master | none | One immutable version of an offer's rule, validity and reward: a rule change is a new row, never an UPDATE (trigger and grant). The discount portal creates them (V0152); memos will record the versions they used once the discount engine exists, and the field offer line stays zero until then (docs/27). |
 | [`app.offer_version_product`](#appoffer_version_product) | table | backend:masterdata | ONLINE | master | none | Product the offer version applies to, at category, brand, variant or SKU level. |
@@ -295,6 +296,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.v_memo_flags`](#dwv_memo_flags) | view | worker | SERVER | event_fact | personal | Stable view: one row per memo the server flagged (app.memo.server_flags non-empty: zero price line, price, arithmetic or pack-factor mismatch and the like), with its scope keys; voided and superseded memos included with their status (counts use status = 'active' AND voided_at IS NULL). |
 | [`dw.v_memo_line`](#dwv_memo_line) | view | worker | SERVER | event_fact | none | Stable view: one row per memo line (dw.fact_memo_line) in entered and base units with its price at capture. is_effective = memo active and line not voided. |
 | [`dw.v_memo_promotion`](#dwv_memo_promotion) | view | worker | SERVER | event_fact | none | Stable view: one row per promotion row of a memo (an offer discount of a line, or the free goods an offer gave), with the memo scope keys, the SKU brand and the offer version applied; voided and superseded rows stay with their status (an ordinary total counts is_effective rows). |
+| [`dw.v_memo_promotion_tier`](#dwv_memo_promotion_tier) | view | worker | SERVER | event_fact | none | Stable view: the ladder members of each promotion row of a memo (join dw.v_memo_promotion on discount_id): tier, prize entry, gift, measured quantity and the stated priors; all null on a row of an older offer type. |
 | [`dw.v_offer`](#dwv_offer) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per discount programme (app.offer) with the rule of its current version. The portal exists; the field does not use it yet (memo offer line zero, bundle offers empty). is_effective = status active. |
 | [`dw.v_offer_version`](#dwv_offer_version) | view | backend:masterdata | ONLINE | master | none | Stable view: one row per immutable offer version with its rule, validity, reward and the product and scope rows as JSON arrays (empty scope = everywhere). is_effective = the current version of an active offer. |
 | [`dw.v_outlet_base_location`](#dwv_outlet_base_location) | view | backend:masterdata | SERVER | master | none | Stable view: one row per outlet saying whether its base (geo-fence) location was set or updated by a capture, a force-sale location change, a base update, a portal edit or a verification (a history row of basis master that did not come from the migration), and the first and last Asia/Dhaka date of one. No coordinates. An outlet that only carries its migrated location has base_updated false and no dates. |
@@ -3057,10 +3059,15 @@ One discount component of a memo: offer, DRP or free goods, with SKU, quantity a
 | `basis_qty_base` | integer | null |  | For DRP discounts, empties collected in base units. |
 | `line_no` | smallint | null |  | Memo line the discount applies to; null for a memo-level discount. |
 | `data_origin` | app.data_origin | null |  | Origin of the row (production, pilot, test, seed): the most synthetic of its users, outlet, route and parent row (app.memo), stamped at insert; changes only through app.restamp_data_origin. |
+| `tier_no` | smallint | null |  | Ladder offer: the 1-based tier that paid this row (V0368); null on a row of any other offer type. |
+| `prize_no` | smallint | null |  | Ladder offer: the 1-based entry of the tier's prize list the draw picked (V0368); null when the row is not a prize. |
+| `gift_id` | bigint | null |  | Ladder offer: the gift (app.gift) a gift row gave; the row is then free_goods with no SKU, value 0 and qty_base in pieces (V0368). |
+| `prior_qty_base` | bigint | null |  | Ladder on the day total: the outlet's earlier qualifying quantity of the business day, in base units, as the phone computed the row with (V0368). |
+| `prior_value_mtk` | bigint | null |  | Capped ladder: the cash in milli-taka the outlet already got that business day from the offer group, as the phone computed the row with (V0368). |
 
 Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (offer_id) REFERENCES app.offer(id)`; `FOREIGN KEY (offer_version_id) REFERENCES app.offer_version(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (sku_id) REFERENCES app.sku(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (gift_id) REFERENCES app.gift(id)`; `FOREIGN KEY (offer_id) REFERENCES app.offer(id)`; `FOREIGN KEY (offer_version_id) REFERENCES app.offer_version(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (sku_id) REFERENCES app.sku(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
 
 ## app.memo_line
 
@@ -3199,10 +3206,30 @@ Stable identity of an offer; each rule change is a new offer_version.
 | `version` | integer | not null |  | Optimistic-concurrency version; increases by one on every update. |
 | `created_by` | bigint | null |  | User who created the row (null for migrations and jobs). |
 | `updated_by` | bigint | null |  | User who last updated the row. |
+| `reissued_from_offer_id` | bigint | null |  | The offer this one was re-issued from (the same rule for a new period, V0367); null for an offer made from scratch. |
 
 Keys: `UNIQUE (code)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (current_version_id) REFERENCES app.offer_version(id)`
+References: `FOREIGN KEY (current_version_id) REFERENCES app.offer_version(id)`; `FOREIGN KEY (reissued_from_offer_id) REFERENCES app.offer(id)`
+
+## app.offer_group
+
+Display name of an offer group (app.offer.group_code): the Brand column of the Promotion Report and the group name on the memo; a group with no row is shown by its code.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `group_code` | text | not null |  | The group code, as written on app.offer.group_code. |
+| `name_en` | text | not null |  | English name of the group (a brand, product or promotion name). |
+| `name_bn` | text | null |  | Bangla name of the group; null when none was entered. |
+| `version` | integer | not null |  | Optimistic-lock row version; rises by one on every change. |
+| `created_at` | timestamp with time zone | not null |  | When the row was created (UTC). |
+| `updated_at` | timestamp with time zone | not null |  | When the row was last changed (UTC). |
+| `created_by` | bigint | null |  | User who created the row (app.app_user id). |
+| `updated_by` | bigint | null |  | User who last changed the row (app.app_user id). |
+
+Keys: `PRIMARY KEY (group_code)`
 
 ## app.offer_status_change
 
@@ -3237,7 +3264,7 @@ One immutable version of an offer's rule, validity and reward: a rule change is 
 | `id` | bigint | not null |  | Server surrogate key. |
 | `offer_id` | bigint | not null |  | Offer (app.offer) the version belongs to; the discount portal is in build and the field does not read it (memo offer line zero, docs/27). |
 | `version_no` | integer | not null |  | Sequence number of the version within its offer. |
-| `offer_type` | text | not null |  | Rule type: pct_discount, amount_per_unit, free_qty or drp_slide. |
+| `offer_type` | text | not null |  | Type of the offer: pct_discount, amount_per_unit, free_qty, drp_slide, or ladder (V0365: a ladder of quantity tiers held in rule -> scheme). |
 | `level` | text | not null |  | Whether the offer applies per line or to the whole memo. |
 | `title_en` | text | not null |  | English title shown to the rep. |
 | `title_bn` | text | null |  | Bangla title shown to the rep. |
@@ -3248,7 +3275,7 @@ One immutable version of an offer's rule, validity and reward: a rule change is 
 | `discount_mtk_per_unit` | bigint | null |  | Discount in milli-taka per base unit for amount_per_unit. |
 | `reward_sku_id` | bigint | null |  | Id of the SKU given free for free_qty and drp_slide offers. |
 | `reward_qty_base` | integer | null |  | Quantity of the reward SKU in base units. |
-| `stacking` | text | not null |  | Whether the offer is exclusive or can stack with others. |
+| `stacking` | text | not null |  | How the offer combines with others: exclusive (the best one applies), stackable (memo-level, beside line offers) or additive (V0365: always added, never below what the memo costs). |
 | `rule` | jsonb | not null |  | JSON of extra typed rule parameters such as slab steps; Phase 2 rule tables replace it. |
 | `change_reason` | text | null |  | Reason recorded for creating the version. |
 | `created_at` | timestamp with time zone | not null |  | UTC instant the row was inserted on the server. |
@@ -7852,6 +7879,24 @@ Stable view: one row per promotion row of a memo (an offer discount of a line, o
 | `qty_base` | integer | null |  | Quantity in base units: the line quantity for an offer row, the free units for a free_goods row. |
 | `value_mtk` | bigint | null |  | Value in milli-taka: the discount for an offer row, the list value of the free units for a free_goods row. |
 | `line_no` | smallint | null |  | Memo line the row belongs to, when the phone stated it. |
+| `data_origin` | app.data_origin | null |  | Origin of the memo (app.memo.data_origin, stamped at capture). |
+| `is_effective` | boolean | null |  | True when the row counts: the memo is active and not data-voided and the row itself is not voided. |
+
+## dw.v_memo_promotion_tier
+
+Stable view: the ladder members of each promotion row of a memo (join dw.v_memo_promotion on discount_id): tier, prize entry, gift, measured quantity and the stated priors; all null on a row of an older offer type.
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · view
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `discount_id` | bigint | null |  | Row (app.memo_discount id); the key of dw.v_memo_promotion. |
+| `tier_no` | smallint | null |  | 1-based tier of the ladder offer that paid the row; null for another offer type. |
+| `prize_no` | smallint | null |  | 1-based entry of the tier's prize list the draw picked; null when the row is not a prize. |
+| `gift_id` | bigint | null |  | Gift (app.gift) a gift row gave; null otherwise. |
+| `basis_qty_base` | integer | null |  | Bought quantity in base units the offer was measured on for this row. |
+| `prior_qty_base` | bigint | null |  | Day-total ladder: the outlet's earlier qualifying quantity of the day, as stated by the phone; null otherwise. |
+| `prior_value_mtk` | bigint | null |  | Capped ladder: the cash in milli-taka the outlet already got that day from the offer group, as stated by the phone; null otherwise. |
 | `data_origin` | app.data_origin | null |  | Origin of the memo (app.memo.data_origin, stamped at capture). |
 | `is_effective` | boolean | null |  | True when the row counts: the memo is active and not data-voided and the row itself is not voided. |
 

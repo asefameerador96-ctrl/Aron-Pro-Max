@@ -74,6 +74,7 @@ ReportDefinition:
         - request_status
         - qc_source
         - gift_status
+        - promotion
     columns_known:
       type: boolean
       description: False until a real sample workbook fixed the column set.
