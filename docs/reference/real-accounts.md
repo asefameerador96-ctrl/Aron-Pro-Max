@@ -133,7 +133,7 @@ It reads only the process environment. For the infra lane:
 | `ARON_OPS_EXPECT_ENV`, `ARON_OPS_EXPECT_DB_HOST` | the target as the infrastructure states it (plain values from Bicep). They are compared with `ARON_ENV` and the host of `ARON_DB_URL` (from Key Vault), so the check does not confirm itself |
 | `ARON_OPS_ALLOW_PROD`, `ARON_OPS_SYNTHETIC_REHEARSAL` | `true` or `false` |
 | `ARON_OPS_INPUT_URL`, `ARON_OPS_OUTPUT_URL` | the two blob containers (https URLs), reached with the job's managed identity (`AZURE_CLIENT_ID`) |
-| `ARON_OPS_WORK_DIR` | optional; default `/work`. The runner creates `<work>/tmp` itself |
+| `ARON_OPS_WORK_DIR` | optional; default `/work`. The runner creates `<work>/tmp` itself. The job of the final account sets `/tmp/aron-ops` (D-REAL-ACCOUNTS-17) |
 | `ARON_DB_URL`, `ARON_DB_USER`, `ARON_DB_PASSWORD`, `ARON_ENV` | the database of the run |
 | `CONTAINER_APP_JOB_EXECUTION_NAME` | set by Container Apps; the prefix of every output blob |
 
@@ -195,7 +195,8 @@ Tests: `python -I tools/data/tests/test_build_account_inputs.py` and `test_make_
 * No real run yet. The CI tests use a fresh PostgreSQL and invented rows; the blob side of `OpsRunner` is tested against a fake
   store, never against Azure Storage.
 * The infrastructure (the job, its identity, the two containers, the workflow with the owner's approval, log retention, no
-  Application Insights agent on the job) is the infra part of this lane.
-* The database login the job uses is an owner decision (D-REAL-ACCOUNTS-10).
+  Application Insights agent on the job) is built (D-REAL-ACCOUNTS-13 to 19; `docs/runbooks/real-accounts-final.md`) and proved
+  offline only: nothing of it has run in Azure.
+* The database login the job uses is an owner decision (D-REAL-ACCOUNTS-10 and 14).
 * The Python tools were tried against the owner's real files on his laptop for counts only; their output stayed outside the
   repository.

@@ -25,6 +25,9 @@ func names(prefix string, env string, suffix string) object => {
   dbLoginsJob: 'caj-${prefix}-${env}-dblogins'
   apsisLoaderJob: 'caj-${prefix}-${env}-apsis-loader'
   idApsisLoader: 'id-${prefix}-${env}-apsis-loader'
+  // Real-account ops runner (D-REAL-ACCOUNTS-13): the in-VNet job that creates the real accounts, and its own identity.
+  opsRunnerJob: 'caj-${prefix}-${env}-ops-runner'
+  idOpsRunner: 'id-${prefix}-${env}-ops-runner'
   idApi: 'id-${prefix}-${env}-api'
   idWorker: 'id-${prefix}-${env}-worker'
   idWeb: 'id-${prefix}-${env}-web'

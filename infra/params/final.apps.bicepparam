@@ -35,6 +35,12 @@ param apsisLoaderImage = envApsisImage
 param apsisLoaderDbSecretName = envApsisDbSecret
 param apsisDumpContainerUrl = envApsisDump
 param apsisReportsContainerUrl = envApsisReports
+// Real-account ops runner (D-REAL-ACCOUNTS-13): off until the repository variable ARON_OPS_RUNNER is exactly `true`. The container URLs are the
+// outputs of the owner-deployed landing account (infra/scripts/ops-landing.sh); empty until then.
+param opsRunnerEnabled = readEnvironmentVariable('ARON_OPS_RUNNER', '') == 'true'
+param opsRunnerDbSecretName = readEnvironmentVariable('ARON_OPS_DB_SECRET', '')
+param opsInputContainerUrl = readEnvironmentVariable('ARON_OPS_INPUT_URL', '')
+param opsOutputContainerUrl = readEnvironmentVariable('ARON_OPS_OUTPUT_URL', '')
 param deployServices = empty(envServices) ? true : bool(envServices)
 param frontDoorPrivateLink = false
 param frontDoorEnabled = true

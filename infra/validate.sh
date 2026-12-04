@@ -58,13 +58,14 @@ check() { # runs a command, records failure, prints its output; warnings are fai
 }
 
 step "bicep build + lint"
-for f in infra/main.bicep infra/apps.bicep infra/apsis-landing.bicep infra/lib/*.bicep infra/modules/*.bicep; do
+for f in infra/main.bicep infra/apps.bicep infra/apsis-landing.bicep infra/ops-landing.bicep infra/lib/*.bicep infra/modules/*.bicep; do
   check "$BICEP" build "$f" --stdout >/dev/null
   check "$BICEP" lint "$f"
 done
 "$BICEP" build infra/main.bicep --outfile "$OUT/main.json"
 "$BICEP" build infra/apps.bicep --outfile "$OUT/apps.json"
 "$BICEP" build infra/apsis-landing.bicep --outfile "$OUT/apsis-landing.json"
+"$BICEP" build infra/ops-landing.bicep --outfile "$OUT/ops-landing.json"
 
 step "bicep build-params"
 # A throwaway value satisfies the password's minLength at compile time; the deploy supplies the real one.
@@ -77,7 +78,7 @@ done
 for p in infra/params/*.bicepparam; do
   check env AZURE_LOCATION= ARON_NAME_SUFFIX= ARON_ALERT_EMAILS= ARON_BUDGET_AMOUNT= ARON_BUDGET_START_DATE= \
     ARON_PG_READ_REPLICA= ARON_PG_PRIMARY_ZONE= ARON_PG_STANDBY_ZONE= ARON_BACKEND_IMAGE= ARON_BUILD_ID= ARON_MIGRATE_IMAGE= ARON_PSQL_IMAGE= ARON_WEB_IMAGE= ARON_DEPLOY_SERVICES= ARON_API_READINESS_PATH= \
-    ARON_WORKER_MIN_REPLICAS= "$BICEP" build-params "$p" --stdout >/dev/null
+    ARON_WORKER_MIN_REPLICAS= ARON_OPS_RUNNER= ARON_OPS_DB_SECRET= ARON_OPS_INPUT_URL= ARON_OPS_OUTPUT_URL= "$BICEP" build-params "$p" --stdout >/dev/null
 done
 unset ARON_DB_ADMIN_PASSWORD
 

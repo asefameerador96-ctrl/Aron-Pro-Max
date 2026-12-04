@@ -154,4 +154,4 @@ The final account gets no demo accounts. The order, the commands, the confirm to
 (`roster-load`), first-time credentials (`first-passwords`), then the six workbooks on the owner's laptop. In the final account each
 of them is an in-VNet job run that the owner approves in GitHub and that prints counts only. A first-time password now expires
 (default 30 days; the bootstrap password 24 hours) and must be changed at first login. The single-file `--out` form in row A5 keeps
-working for a pilot; the real run uses `--out-dir` with the confirm token. None of this has run against a real database yet.
+working for a pilot; the real run uses `--out-dir` with the confirm token. None of this has run against a real database yet. The steps for the final account, with who does what, are in `docs/runbooks/real-accounts-final.md`.

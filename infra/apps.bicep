@@ -78,6 +78,18 @@ param apsisDumpContainerUrl string = ''
 @description('Blob URL of the apsis-reports container (reportsContainerUrl output of the landing template).')
 param apsisReportsContainerUrl string = ''
 
+// Real-account ops runner (D-REAL-ACCOUNTS-13, docs/runbooks/real-accounts-final.md): the in-VNet job that creates the first
+// SUPERADMIN, loads the master data and the roster and issues first-time passwords. Off everywhere by default; it can exist
+// only in the environment named `final`. The two containers live in the owner-deployed landing account (infra/ops-landing.bicep).
+@description('Creates the ops-runner job and its identity. Only honoured when environmentName is final.')
+param opsRunnerEnabled bool = false
+@description('Key Vault secret holding the database URL of the ops runner. Empty = the migration login (aron-db-direct-url): accepted for the one-time run by D-REAL-ACCOUNTS-14 until a dedicated login exists; name its secret here then.')
+param opsRunnerDbSecretName string = ''
+@description('Blob URL of the ops-input container (inputContainerUrl output of infra/ops-landing.bicep); a locator, not a secret. Empty until the landing account exists: a run then fails before it touches anything.')
+param opsInputContainerUrl string = ''
+@description('Blob URL of the ops-output container (outputContainerUrl output of infra/ops-landing.bicep).')
+param opsOutputContainerUrl string = ''
+
 // worker sizing
 param workerCpu string = '1.0'
 param workerMemory string = '2Gi'
@@ -352,6 +364,110 @@ resource apsisLoader 'Microsoft.App/jobs@2025-07-01' = if (apsisLoaderEnabled) {
             { name: 'ARON_APSIS_REPORTS_URL', value: apsisReportsContainerUrl }
             // Which identity AzureCredential / AzCopy MSI must use (the job has exactly one, but the client id is explicit).
             { name: 'AZURE_CLIENT_ID', value: idApsis!.properties.clientId }
+          ]
+        }
+      ]
+    }
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------ ops runner
+// The real-account commands (backend OpsRunner; docs/reference/real-accounts.md s5) as a run-to-completion job in the VNet: the
+// only place that reaches the private database. Started by .github/workflows/ops-run.yml (infra/scripts/ops-run.sh), which
+// overrides ONLY the ARON_OPS_* run values of one execution. As deployed the job is inert: ARON_OPS_COMMAND=none exits 2.
+//   - its OWN identity: AcrPull, Key Vault Secrets User on ONE secret (the database URL), and, granted by the owner on the
+//     landing account, Reader on ops-input and Contributor on ops-output. Nothing else;
+//   - no Application Insights: JAVA_TOOL_OPTIONS is restated WITHOUT the agent the image attaches by default, and there is no
+//     connection string, so nothing of a run is sent to telemetry;
+//   - the target is stated here in plain values (ARON_OPS_EXPECT_ENV, ARON_OPS_EXPECT_DB_HOST from the server resource) and
+//     compared by the runner with ARON_ENV and the host inside the Key Vault URL: two different sources, not a self-check.
+var opsRunnerOn = environmentName == 'final' && opsRunnerEnabled
+var opsSecretName = empty(opsRunnerDbSecretName) ? secretNames.dbDirectUrl : opsRunnerDbSecretName
+// The start command of the job. infra/scripts/image-smoke.sh runs exactly this (plus --self-check) and ops-run.sh refuses a
+// job whose command differs (infra/tests/check_infra.py compares the three).
+var opsRunnerCommand = ['java', '-Djava.io.tmpdir=/tmp/aron-ops/tmp', '-cp', '/opt/aron/app/lib/*', 'com.aktcl.aron.backend.app.OpsRunnerKt']
+
+resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = if (opsRunnerOn) { name: n.postgres }
+
+resource idOps 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = if (opsRunnerOn) {
+  name: n.idOpsRunner
+  location: location
+  tags: allTags
+}
+
+resource opsAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (opsRunnerOn) {
+  name: guid(acr.id, n.idOpsRunner, roles.acrPull)
+  scope: acr
+  properties: {
+    principalId: idOps!.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.acrPull)
+  }
+}
+
+// Key Vault access scoped to the ONE secret, not the vault.
+resource opsSecret 'Microsoft.KeyVault/vaults/secrets@2024-11-01' existing = if (opsRunnerOn) {
+  parent: kv
+  name: opsSecretName
+}
+
+resource opsKvRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (opsRunnerOn) {
+  name: guid(kv.id, n.idOpsRunner, opsSecretName, roles.keyVaultSecretsUser)
+  scope: opsSecret
+  properties: {
+    principalId: idOps!.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser)
+  }
+}
+
+resource opsRunner 'Microsoft.App/jobs@2025-07-01' = if (opsRunnerOn) {
+  name: n.opsRunnerJob
+  location: location
+  tags: allTags
+  dependsOn: [opsAcrPull, opsKvRead]
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${idOps!.id}': {} } }
+  properties: {
+    environmentId: env.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      // The master load of about 740,000 rows is the long one; a stuck run must still end.
+      replicaTimeout: 7200
+      // Never retried: an apply runs once (a second start is a new, separately approved run).
+      replicaRetryLimit: 0
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      registries: [{ server: acr.properties.loginServer, identity: idOps!.id }]
+      secrets: [kvSecret('db-direct-url', opsSecretName, kvSecretUrl, idOps!.id)]
+    }
+    template: {
+      containers: [
+        {
+          name: 'ops-runner'
+          image: backendImage
+          command: opsRunnerCommand
+          resources: { cpu: json('2.0'), memory: '4Gi' }
+          env: [
+            // Replaces the image's value, which attaches the Application Insights agent.
+            { name: 'JAVA_TOOL_OPTIONS', value: '-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError' }
+            // Never the api role (it would demand the token signing key); the runner loads its settings as migrate.
+            { name: 'ARON_ROLE', value: 'migrate' }
+            { name: 'ARON_ENV', value: serverEnv }
+            { name: 'ARON_ENV_NAME', value: environmentName }
+            { name: 'ARON_BUILD', value: build }
+            { name: 'ARON_DB_URL', secretRef: 'db-direct-url' }
+            { name: 'ARON_OPS_EXPECT_ENV', value: serverEnv }
+            { name: 'ARON_OPS_EXPECT_DB_HOST', value: pg!.properties.fullyQualifiedDomainName }
+            { name: 'ARON_OPS_INPUT_URL', value: opsInputContainerUrl }
+            { name: 'ARON_OPS_OUTPUT_URL', value: opsOutputContainerUrl }
+            // Scratch space of one execution (the downloaded input, the files before upload): the container's own ephemeral disk,
+            // gone with the replica. Not a mounted volume: an execution started with a container override keeps only what the
+            // override restates, and /tmp is writable by the image's user 10001 (the image smoke proves it; D-REAL-ACCOUNTS-17).
+            { name: 'ARON_OPS_WORK_DIR', value: '/tmp/aron-ops' }
+            // Inert as deployed: the runner refuses `none` with exit code 2. A run sets these per execution.
+            { name: 'ARON_OPS_COMMAND', value: 'none' }
+            { name: 'ARON_OPS_MODE', value: 'dry-run' }
+            { name: 'AZURE_CLIENT_ID', value: idOps!.properties.clientId }
           ]
         }
       ]
@@ -745,6 +861,9 @@ resource appMetricAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a i
 output migrateJobName string = migrate.name
 output apsisLoaderPrincipalId string = !apsisLoaderEnabled ? '' : idApsis!.properties.principalId
 output apsisLoaderJobName string = !apsisLoaderEnabled ? '' : apsisLoader.name
+@description('Object id of the ops runner identity: runnerPrincipalIds of infra/ops-landing.bicep (the owner grants it the two containers).')
+output opsRunnerPrincipalId string = !opsRunnerOn ? '' : idOps!.properties.principalId
+output opsRunnerJobName string = !opsRunnerOn ? '' : opsRunner.name
 output dbLoginsJobName string = empty(psqlImage) ? '' : dblogins.name
 output dbPerAppLogins bool = perApp
 output apiFqdn string = deployServices ? api!.properties.configuration.ingress.fqdn : ''
