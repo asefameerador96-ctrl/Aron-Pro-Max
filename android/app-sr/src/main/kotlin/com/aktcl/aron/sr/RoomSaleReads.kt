@@ -65,12 +65,29 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val offers = PromoBundle.offers(json).filter { date >= it.validFrom.toString() && date <= it.validTo.toString() }
         if (offers.isEmpty()) return null
         val titles = PromoBundle.titles(json)
+        val ladders = PromoBundle.ladderTexts(json) // lane promo-engine-2: the memo label and the gift names of the served ladders
         // an outlet that is on no route of this bundle (found by search) cannot be priced offline: no offer is applied and the review says so (the server accepts and counts it, `promo_not_applied`)
-        val outlet = db.referenceDao().outlet(outletId) ?: return PromoContext(offers, emptySet(), titles, outletKnown = false)
+        val outlet = db.referenceDao().outlet(outletId) ?: return PromoContext(offers, emptySet(), titles, outletKnown = false, ladders = ladders)
         // the server resolved each offer's geography into the routes of this bundle, so the outlet's route and sub-channel are all the scope the phone needs (any zone)
         // plus the audience versions the outlet is a frozen member of (the bundle's optional `audiences` section, contract 1.57.0): absent on an older server, so no audience offer applies
         val audienceIds = PromoBundle.audienceIds(reference.section("audiences"), outletId)
-        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId, audienceIds), titles)
+        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId, audienceIds), titles, ladders = ladders)
+    }
+
+    /**
+     * Lane promo-engine-2 (D-PROMO2-06): what [outletId] already got earlier on [date] from the memos this phone holds, for the day-total and capped ladders among [offers];
+     * [editing] is the memo an edit will replace. Nothing is read when no offer needs it. Local rows only.
+     */
+    suspend fun promoDay(outletId: Long, date: String, offers: List<com.aktcl.aron.rules.PromoOffer>, editing: String?): com.aktcl.aron.rules.PromoDayContext {
+        if (!com.aktcl.aron.feature.sale.domain.PromoDay.needed(offers)) return com.aktcl.aron.rules.PromoDayContext()
+        val memos = dao.memosOn(date).filter { it.outletId == outletId }.map { m ->
+            com.aktcl.aron.feature.sale.domain.DayMemo(
+                m.clientUuid, m.supersedesClientUuid, dao.linesOf(m.clientUuid).filter { it.lineKind == "sale" }.map { it.skuId to it.qtyBase },
+                dao.discountsOf(m.clientUuid).filter { it.kind == "offer" }.map { it.offerId to it.valueMtk },
+            )
+        }
+        val refs = PromoBundle.skuRefs(reference.section("products"), reference.skus().associate { it.skuId to it.variantId })
+        return com.aktcl.aron.feature.sale.domain.PromoDay.context(offers, PromoBundle.groups(reference.section("offers")), refs, memos, editing)
     }
 
     /** The memo an edit will replace, as stored ([PromoOriginals]); null when it is not on this phone. */

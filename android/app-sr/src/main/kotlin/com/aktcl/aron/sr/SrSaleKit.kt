@@ -122,6 +122,7 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
         promoSource = object : com.aktcl.aron.feature.sale.domain.PromoSource { // D-OWNER-PROMO-01
             override suspend fun context(outletId: Long, businessDate: String) = reads.promo(outletId, businessDate)
             override suspend fun original(memoUuid: String) = reads.promoOriginal(memoUuid)
+            override suspend fun dayContext(outletId: Long, businessDate: String, offers: List<com.aktcl.aron.rules.PromoOffer>, editing: String?) = reads.promoDay(outletId, businessDate, offers, editing)
         },
     )
 

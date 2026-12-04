@@ -192,7 +192,8 @@ object RecordMapping {
     fun memoDiscount(e: MemoDiscountEntity, familyUuid: String, createdAt: String) = outbox(
         RecordType.MEMO_DISCOUNT, e.clientUuid, familyUuid, 2, e.meta, createdAt,
         MemoDiscountPayload.serializer(),
-        MemoDiscountPayload(e.memoClientUuid, e.kind, e.skuId, e.qtyBase?.let(::int), e.valueMtk, e.offerId, e.offerVersionId, e.basisQtyBase?.let(::int), e.lineNo),
+        MemoDiscountPayload(e.memoClientUuid, e.kind, e.skuId, e.qtyBase?.let(::int), e.valueMtk, e.offerId, e.offerVersionId, e.basisQtyBase?.let(::int), e.lineNo,
+            e.tierNo, e.prizeNo, e.giftId, e.priorQtyBase, e.priorValueMtk),
     )
 
     fun qcLine(e: QcLineEntity, createdAt: String) = outbox(

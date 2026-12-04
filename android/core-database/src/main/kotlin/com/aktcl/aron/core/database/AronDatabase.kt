@@ -43,7 +43,7 @@ import com.aktcl.aron.core.database.entity.VisitEntity
  * a Migration with a test, and destructive migration is never enabled.
  */
 @Database(
-    version = 13,
+    version = 14,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // v2 (F-SYS-006): price, config_value, bundle_section
@@ -58,6 +58,7 @@ import com.aktcl.aron.core.database.entity.VisitEntity
         AutoMigration(from = 10, to = 11), // v11 (D-OWNER-MDM-02): geo_fix.signals_json, the anti-spoofing signal codes of the fix (contract 1.21.0)
         AutoMigration(from = 11, to = 12), // v12 (D-GEOCALL-01, -03; contract 1.37.0): outlet.force_sale_max_m (default 1000) and visit_close.connection_json (nullable)
         AutoMigration(from = 12, to = 13), // v13 (D-OWNER-FOLLOW-APSIS-01): visit_close.call_photo_uuid / call_photo_skip_reason_code / zero_sale_reason_code (nullable) and the call_pending table
+        AutoMigration(from = 13, to = 14), // v14 (contract 1.59.0, lane promo-engine-2): memo_discount.tier_no / prize_no / gift_id / prior_qty_base / prior_value_mtk (all nullable: a row written before the upgrade carries none)
     ],
     entities = [
         RouteEntity::class, OutletEntity::class, SkuEntity::class,

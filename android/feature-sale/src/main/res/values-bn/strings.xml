@@ -54,6 +54,10 @@
     <string name="review_free_suffix">(বিনামূল্যে)</string>
     <string name="review_offer_tier">স্তর: %1$s বা তার বেশি</string>
     <string name="review_offer_discount">ডিসকাউন্ট</string>
+    <string name="review_offer_step">ধাপ %1$s</string>
+    <string name="review_offer_prize">পুরস্কার %1$s</string>
+    <string name="review_offer_gift">উপহার</string>
+    <string name="review_gift_pieces">× %1$s</string>
     <string name="review_drp_discount">স্লাইড</string>
     <string name="review_qc">মোট QC</string>
     <string name="review_credit_note">এটি একটি ক্রেডিট হিসেবে সংরক্ষিত হবে</string>

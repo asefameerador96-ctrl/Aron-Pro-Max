@@ -55,6 +55,10 @@
     <string name="review_free_suffix">(free)</string>
     <string name="review_offer_tier">tier: %1$s or more</string>
     <string name="review_offer_discount">Discount</string>
+    <string name="review_offer_step">step %1$s</string>
+    <string name="review_offer_prize">prize %1$s</string>
+    <string name="review_offer_gift">Gift</string>
+    <string name="review_gift_pieces">× %1$s</string>
     <string name="review_drp_discount">Slide</string>
     <string name="review_qc">Total QC</string>
     <string name="review_credit_note">This will be saved as a credit.</string>
