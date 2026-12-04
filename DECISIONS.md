@@ -2574,3 +2574,16 @@ Owner: target configuration and approval, campaign and promotion configuration, 
 ### D-LEAD-TRAIN-158-E2E-01 (2026-12-04, lead)
 
 Train 158 makes the shared sheet import accept CSV as well as XLSX (D-OWNER-CONFIG-PORTALS-01, file upload for targets). Two e2e tests used a `.csv` file as their example of a wrong file type and failed on the train. Their wrong-type example is now a `.txt` file; they still assert that a wrong type and an unreadable workbook are refused with a message. This follows the changed behaviour; no assertion was removed.
+
+### D-AUDIENCE-01..06 (2026-12-04, lane/audience-rules)
+
+Outlet-eligibility ("audience") rule engine, contract 1.57.0, V0337 to V0340 (D-OWNER-CONFIG-PORTALS-01: an offer for the outlets that sold at least X of brand Y in each of the last N months, set from the portal).
+
+- **D-AUDIENCE-01 (attachment).** An audience is a scope node `("audience", audience_def_version.id)` on an offer version. It narrows like every other scope kind; no new offer field.
+- **D-AUDIENCE-02 (versions).** Every stored audience version is published (the KPI registry pattern); a change is a new version. Publishing goes through the approval subject `audience_publish` in the `discounts` module, admin only.
+- **D-AUDIENCE-03 (frozen membership).** One materialisation run per version. The member list of a version never changes; a monthly re-roll is a new version (follow-up lane audience-refresh).
+- **D-AUDIENCE-04 (ready only).** An offer may name only a version whose run is `complete`.
+- **D-AUDIENCE-05 (devices).** Membership reaches devices as the optional raw bundle section `audiences`. No Room change. A change in it forces a full bundle (it is in the rest hash), never a wrong delta.
+- **D-AUDIENCE-06 (preview).** The preview is stateless: it counts the outlets a draft rule would select and stores nothing.
+
+Measures in v1: `brand_qty` and `sku_qty` in base units from `dw.agg_daily_outlet_sku`, modes `every_month` and `total`, look-back 1 to 6 complete Dhaka months. Later lanes: value and memo-count measures, k-of-n months, win-back, include and exclude lists, campaign-level audience.
