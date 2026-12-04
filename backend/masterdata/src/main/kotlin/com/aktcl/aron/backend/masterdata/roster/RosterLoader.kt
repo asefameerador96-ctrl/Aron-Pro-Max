@@ -188,7 +188,7 @@ class RosterLoader(private val db: Database, private val clock: AronClock = Aron
             if (role != Role.BRAND && brandCodes.isNotEmpty()) { err("brands_not_applicable"); continue }
             val brandIds = brandCodes.map { brands[it] }
             if (role == Role.BRAND && (brandIds.isEmpty() || brandIds.any { it == null } || brandIds.toSet().size != brandIds.size)) { err("brand_unknown"); continue }
-            if (ex != null && ex.status != status) notes.merge("status_differs_left_alone", 1, Int::plus)
+            if (ex != null && ex.status != status) notes["status_differs_left_alone"] = (notes["status_differs_left_alone"] ?: 0) + 1
             plans += Plan(role, username, name, employeeCode, phone, email, locale, status, wantKind.takeIf { it != "national" }, scopeIds.filterNotNull(), brandIds.filterNotNull().sorted(), ex)
         }
 

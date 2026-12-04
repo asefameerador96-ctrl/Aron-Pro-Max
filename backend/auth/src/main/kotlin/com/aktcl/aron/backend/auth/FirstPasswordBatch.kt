@@ -191,15 +191,15 @@ class FirstPasswordBatch(
                 )
                 if (legacyFile != null) {
                     PasswordFile.write(legacyFile, applied.map { it.candidate.username to it.plaintext })
-                    created += legacyFile
+                    created.add(legacyFile)
                 } else {
                     val dir = req.outDir!!.toAbsolutePath().normalize()
                     for ((rel, group) in applied.groupBy { relativeFile(req.split, it.candidate) }.toSortedMap()) {
                         val target = dir.resolve(rel).normalize()
                         if (!target.startsWith(dir)) throw IllegalStateException("an output file left the output directory")
                         val parent = target.parent
-                        if (parent != dir && !Files.isDirectory(parent)) { Files.createDirectory(parent); createdDirs += parent }
-                        created += target // listed before the write so a half-made file is removed too
+                        if (parent != dir && !Files.isDirectory(parent)) { Files.createDirectory(parent); createdDirs.add(parent) }
+                        created.add(target) // listed before the write so a half-made file is removed too
                         PasswordFile.writeRows(target, COLUMNS, group.map { listOf(it.candidate.username, it.plaintext, it.candidate.role.wire, it.candidate.zoneCode, it.candidate.territoryCode) })
                     }
                     req.afterFilesWritten?.invoke(created.toList())

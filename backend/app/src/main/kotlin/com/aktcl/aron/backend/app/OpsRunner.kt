@@ -437,15 +437,15 @@ fun main(args: Array<String>) {
     val nothing = PrintStream(OutputStream.nullOutputStream())
     System.setOut(nothing)
     System.setErr(nothing)
-    val print: (String) -> Unit = { s -> synchronized(out) { out.println(s); out.flush() } }
-    Thread.setDefaultUncaughtExceptionHandler { _, e -> print(OpsRunner.line("failed", "class" to e.javaClass.simpleName)) }
+    val emitOut: (String) -> Unit = { s -> synchronized(out) { out.println(s); out.flush() } }
+    Thread.setDefaultUncaughtExceptionHandler { _, e -> emitOut(OpsRunner.line("failed", "class" to e.javaClass.simpleName)) }
     OpsRunner.silenceLogging()
     val env = System.getenv()
     val work = Path.of(env["ARON_OPS_WORK_DIR"]?.takeIf { it.isNotBlank() } ?: "/work")
     val code = try {
-        if (args.contains("--self-check")) OpsRunner.selfCheck(work, print) else OpsRunner(env, { AzureOpsBlobs.fromEnvironment(env) }, print, work).run()
+        if (args.contains("--self-check")) OpsRunner.selfCheck(work, emitOut) else OpsRunner(env, { AzureOpsBlobs.fromEnvironment(env) }, emitOut, work).run()
     } catch (e: Throwable) {
-        print(OpsRunner.line("failed", "class" to e.javaClass.simpleName))
+        emitOut(OpsRunner.line("failed", "class" to e.javaClass.simpleName))
         1
     }
     out.flush()

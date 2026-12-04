@@ -54,7 +54,7 @@ class BootstrapAdmin(
         val fullName = a.fullName.trim()
         if (fullName.isEmpty() || fullName.length > 120 || fullName.any { it.isISOControl() }) refuse("the full name must be 1 to 120 characters")
         val email = a.email?.trim()?.takeIf { it.isNotEmpty() }
-        if (email != null && (email.length > 254 || !EMAIL.matches(email))) refuse("the e-mail address is not valid")
+        if (email != null && (email.length > 120 || !EMAIL.matches(email))) refuse("the e-mail address is not valid")
         if (a.ttlHours !in 1..720) refuse("the lifetime of the temporary password must be between 1 and 720 hours")
         val outFile: Path? = if (a.dryRun) null else (a.out ?: refuse("--out <file> is required unless this is a dry run"))
         if (outFile != null) OutputFileGuard.check(outFile)

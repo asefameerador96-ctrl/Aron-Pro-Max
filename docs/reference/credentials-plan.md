@@ -1,7 +1,9 @@
 # Login credentials: plan (owner directives D-OWNER-CREDENTIALS-01 and -02)
 
-Status: PLAN. Nothing is generated or created until the final Azure account exists. No password, no person's name and no phone
-number is ever in this repository.
+Status: BUILT, not yet run (2026-12-04, lane real-accounts). The tools exist and are tested on synthetic data; nothing is generated
+until the final Azure account exists. No password, no person's name and no phone number is ever in this repository. How it runs:
+`docs/reference/real-accounts.md`. Where this plan and that page differ, that page is what was built; the differences are listed at
+the end of this page.
 
 ## What is delivered
 Six Excel workbooks, placed in the owner's Drive folder (id 1blHIC8Z1taJnFNdD-WXpmVqPxc6tb61L) after the accounts are created in the
@@ -72,3 +74,19 @@ every generated password). It is not run against the real master data in the tes
 2. The names list (or confirmation that `master_field_forces` of the dump is the source).
 3. Whether DMO, Wing Manager and National User log in with an authenticator code as well as the password.
 4. National Users: 20 named people, or 20 numbered accounts.
+
+## What was built, and where it differs from the plan above (2026-12-04, D-REAL-ACCOUNTS-01 to 12)
+
+* **Usernames (owner's wording in the lane brief):** SR = the rep id in lower case; AMO = the username the AMO already has in the
+  field-force table (type 42); `tso<territory code>`, `dmo<division code>`, `wm<wing code>` without a hyphen; `national01` to
+  `national20`. Open question 1 and 4 above are answered by that; 2 is answered for AMO (the field-force table is the source), and
+  TSO, DMO and Wing Manager are created as positions until the owner gives names.
+* **Not one script.** Accounts are created by the master load (SR) and the roster load (all other roles); passwords by the
+  first-password batch; the workbooks by `tools/data/make_credential_workbooks.py` on the owner's laptop from the downloaded
+  credential files. Passwords therefore exist in two places for a short time: the output container of the final account and the
+  owner's laptop directory. Both are owner-only, and the operator deletes them after the workbooks are in the Drive folder.
+* **Password length:** 10 characters for SR, AMO and TSO, 14 for the portal roles.
+* **Expiry:** a first-time password stops working after its lifetime (default 30 days, V0353) instead of the account being
+  disabled. A reissue is the explicit `--reissue-expired` mode.
+* **A second run** issues nothing to an account that has a password. The confirm token of a dry run is needed for every apply.
+* **Authenticator (open question 3):** not changed by this lane. The portal's existing rule applies.
