@@ -37,6 +37,14 @@ ReportQuery:
       - route
       - outlet
       - user
+      - house
+      description: '`house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing,
+        division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code,
+        <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.'
+    promotion:
+      allOf:
+      - $ref: '#/components/schemas/Id'
+      description: 'Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter).'
     geo:
       type: object
       additionalProperties: false

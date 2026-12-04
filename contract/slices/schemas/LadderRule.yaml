@@ -1,0 +1,94 @@
+LadderRule:
+  type: object
+  description: 'Contract 1.59.0: the rule of a `ladder` offer. The measured quantity is the base units of the qualifying
+    sale lines: of each line alone (`line`), of the whole memo (`group`), or of the memo plus the outlet''s earlier
+    memos of the business day (`day`, which pays the difference to what the earlier quantity earned). Below `min_qty_base`
+    nothing is given; the quantity counts up to `max_qty_base`. The tier is the highest one whose `from_qty_base`
+    is reached; a quantity above that tier''s `to_qty_base` earns nothing when it is the last tier, otherwise it
+    is in a hole between two tiers and `gap_rule` decides (`lower_tier`, the default, pays the tier below; `nothing`
+    pays nothing). Cash is never more than what the lines, and the memo, still cost. A `prize` is not allowed with
+    `basis` `day`; a `cap` needs a cash benefit.'
+  required:
+  - basis
+  - tiers
+  additionalProperties: false
+  properties:
+    basis:
+      type: string
+      enum:
+      - line
+      - group
+      - day
+    min_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 100000000
+    max_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 100000000
+    gap_rule:
+      type: string
+      enum:
+      - lower_tier
+      - nothing
+    must_include:
+      type: array
+      maxItems: 100
+      description: Products that must ALL be on a qualifying line of the memo ("A and B together reach N"); each
+        must be one of the offer's qualifying products.
+      items:
+        type: object
+        required:
+        - product_level
+        - product_id
+        additionalProperties: false
+        properties:
+          product_level:
+            type: string
+            enum:
+            - category
+            - brand
+            - variant
+            - sku
+          product_id:
+            $ref: '#/components/schemas/Id'
+    cap:
+      description: 'The daily cap (owner ruling G-25; off unless set): the most cash in milli-taka one outlet gets
+        from the offers of this offer''s group in one business day.'
+      oneOf:
+      - type: object
+        required:
+        - limit_mtk
+        additionalProperties: false
+        properties:
+          limit_mtk:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 1000000000000
+      - type: 'null'
+    memo_label_en:
+      type:
+      - string
+      - 'null'
+      minLength: 1
+      maxLength: 60
+      description: What the memo prints for this offer; null = the offer title.
+    memo_label_bn:
+      type:
+      - string
+      - 'null'
+      minLength: 1
+      maxLength: 60
+    tiers:
+      type: array
+      maxItems: 20
+      items:
+        $ref: '#/components/schemas/LadderTier'

@@ -1,0 +1,58 @@
+LadderBenefit:
+  type: object
+  description: 'Contract 1.59.0: one benefit of a ladder tier. `cash`: `amount_mtk`. `sku`: `qty` free base units
+    of `sku_id` (a free line on the memo, valued at list price). `gift`: `qty` pieces of `gift_id` (no memo line,
+    value 0). `prize`: one entry of `prizes`, drawn from the memo (the same memo always draws the same entry). On
+    a `rate` tier every amount and quantity is per block.'
+  required:
+  - kind
+  additionalProperties: false
+  properties:
+    kind:
+      type: string
+      enum:
+      - cash
+      - sku
+      - gift
+      - prize
+    amount_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 1000000000000
+    sku_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    gift_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    qty:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 10000000
+    prizes:
+      type: array
+      maxItems: 6
+      items:
+        $ref: '#/components/schemas/LadderPrize'
+    name_en:
+      type:
+      - string
+      - 'null'
+      description: 'Gift benefits, added by the server in the SR bundle: the English name of the gift.'
+    name_bn:
+      type:
+      - string
+      - 'null'
+      description: 'Gift benefits, added by the server in the SR bundle: the Bangla name of the gift.'

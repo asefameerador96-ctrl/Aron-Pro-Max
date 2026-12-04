@@ -39,6 +39,7 @@ CampaignOffer:
       - amount_per_unit
       - free_qty
       - drp_slide
+      - ladder
     level:
       type: string
       enum:

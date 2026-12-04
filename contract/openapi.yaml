@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.57.0
+  version: 1.59.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.59.0 (lane promo-engine-2, D-PROMO2-01..08; migrations V0365 to V0371; additive except TWO response-enum widenings, see the request file; 1.58.0 belongs to another lane): LADDER promotions, the vendor's "highest slab reached" schemes. The inline `offer_type` enum of `Offer`, `OfferVersion`, `OfferWrite`, `OfferPatch` and `CampaignOfferRef` gains `ladder`, and the inline `stacking` enum of the first four gains `additive` ("always adds": given on top of whatever else applies, never below what the memo costs; on an older type only at `level` `line`). A ladder is `level` `memo`, `stacking` `exclusive` or `additive`, uses none of the typed rate members and carries its whole rule in the new member `rule` (`LadderRule` with `LadderTier`, `LadderBenefit`, `LadderPrize`): 1 to 20 ascending tiers that may leave holes (`gap_rule`) and may end closed, each paid once (`flat`) or per whole block (`rate`), each with 1 to 3 benefits (`cash`, free units of a `sku`, pieces of a `gift`, or a `prize` drawn from 2 to 6 weighted entries); the quantity is measured per line, over the memo (`group`) or over the outlet's business day (`day`); optional `min_qty_base`, `max_qty_base`, `must_include` (products that must all be on the memo) and `cap` (the most cash one outlet gets from the offer group in a day; absent = no cap, the default). `Offer.rule` is sent only for a ladder in the SR bundle (with `name_en` / `name_bn` added to gift benefits) and always (null for other types) by the admin API; `Offer.reissued_from_offer_id` and `OfferWrite.reissued_from_offer_id` record a re-issue. `MemoDiscountPayload` gains the optional `tier_no`, `prize_no`, `gift_id` (a gift row is `free_goods` with no SKU, value 0 and no memo line), `prior_qty_base` and `prior_value_mtk` (the earlier quantity and cash of the day the phone computed the row with; the server recomputes the row from them and from the memo's family UUID, the seed of the prize draw). New operations `listOfferGroups` and `putOfferGroup` (`OfferGroup`, `OfferGroupList`, `OfferGroupWrite`; module `discounts`): the display name of an offer group, the Brand column of the Promotion Report. `simulateCampaign` accepts `offer_ids` (offers named one by one, a draft included; `offers_considered[].source` gains `named`), `memo_uuid` (the seed), `day_prior` and `cap_prior`, answers `tier_no`, `prize_no`, `gift_id` on each applied row and the warning `prize_needs_memo_uuid`. `ReportQuery.promotion` and `location` values for the Promotion Report are described there. Setting `cfg.promo.offer_activation` (`superadmin`, the default, or `checker`) decides who may call `setOfferStatus` with `active`; `cfg.promo.engine2_enabled` (default on) is the kill switch: off, no ladder is served. A phone build older than this release skips an offer that carries `rule` (it has done so since 1.32.0) and reads `additive` as exclusive, so it gives less, never more; such a memo is accepted and counted `promo_not_applied`. Request file for the breaking-change gate: `docs/requests/contract-1.59-promo-engine-2.md`.
     - 1.57.0 (lane audience-rules, D-AUDIENCE-01..06; migrations V0337 to V0340; additive except ONE response-enum widening, see the request file): outlet audiences, so an offer can be limited to the outlets whose own sales history qualifies (for example: at least X base units of brand Y in every one of the last N months). New operations `listAudienceMeasures`, `listAudiences`, `getAudience`, `previewAudience`, `putAudience` and `listAudienceMembers` (tag `admin-products`, module `discounts`; SUPERADMIN, or ADMIN with the `discounts` grant, `r` reads and `w` writes; every other role is `403`, the geography-scoped portal levels included, because members and their volumes are not reach-filtered) and the schemas `AudienceKey`, `AudienceMeasure`, `AudienceMeasureCatalogue`, `AudienceLeaf`, `AudienceTree`, `AudienceEvidence`, `AudienceRun`, `AudienceOfferRef`, `AudienceVersion`, `AudienceListItem`, `AudiencePage`, `AudienceDetail`, `AudiencePreviewRequest`, `AudiencePreview`, `AudienceMember`, `AudienceMemberPage`, `AudienceWrite`, `AudienceWriteResult` and `BundleAudience`. A definition is versioned and every stored version is published (new approval subject type `audience_publish`, default policy direct); its rule is a flat list of 1 to 4 whitelisted measure leaves (`brand_qty`, `sku_qty`), all of which must hold, over 1 to 6 complete Dhaka months, never an expression. The membership of a version is computed ONCE by a server job and frozen (`AudienceRun`, `complete` or `refused`); refreshing means a new version and a new offer. An offer names an audience as the scope node `{node_type: audience, node_id: <audience_version_id>}`: the inline `scope[].node_type` enum of `Offer`, `OfferVersion`, `OfferWrite` and `OfferPatch` gains `audience` (at most one per offer, `400` `one_audience_only`; the version must have a `complete` run at write and at activation, `400` `audience_not_ready`); `LoyaltyScopeNode` and `CampaignScopeNode` are unchanged. The SR bundle gains the optional `Bundle.audiences` (`BundleAudience`: the member outlets of each audience a served offer names, cut to the bundle's routes; the key is absent when no served offer names one, so `bundle_version` is unchanged for everyone else; a change of the section makes the delta answer a full fetch). The phone and the server re-check read the same frozen list; a phone build older than this release never holds an `audience` node and so never applies such an offer (fails closed). `simulateCampaign` adds the warning string `audience_offer_needs_outlet` when an audience offer is judged by route only. Request file for the breaking-change gate: `docs/requests/contract-1.57-audience-rules.md`.
     - 1.56.0 (lane target-portal-2, D-TARGET-PORTAL-10..14, D-OWNER-CONFIG-PORTALS-01; additive; migrations V0329 and V0330; the first half is 1.52.0): the level targets are served. The new enum `TargetLevelScopeType` (route, zone, territory, division, wing; `TargetScopeType` stays as it is for the phone bundle) is used by `putTargets` and `listTargets` (a target at each level is entered or uploaded, never derived from another level; the vendor split rule is unknown). `putTargets` (`PUT /v1/admin/targets`) stores the lines as a target revision and submits it to the approval engine as the new subject type `target_revision` (direct policy: applied in the same transaction); `dry_run: true` writes nothing and answers the per-row preview (`TargetBatchResult` gains `dry_run`, `rows`, `errors`, `warnings`, `content_sha256`); `change_reason` is needed only for a commit. `listTargets`, `listTargetRevisions` (history and pending state, `TargetRevision` gains `approval_request_id` and `change_reason`) and `decideTargetRevision` are served. Every target write that has a preview (`putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets`, `putAsthaTargets`) accepts the optional `preview_sha256`: a commit that names it must carry exactly the previewed content (`409` `ERR_CONFLICT`, pointer `body.preview_sha256`, otherwise); every preview answers `content_sha256`. `putSupervisorTargets` gains `dry_run`. A replay of a committed supervisor batch answers the counts of the first result. `uploadTargets` is not served: the portal reads CSV and XLSX in the browser and sends rows to the writes above. Request file for the compatible-change gate: `docs/requests/contract-1.56-level-targets.md`.
     - 1.55.0 (lane programme-rules, D-PROGRAMME-RULES-01 to 04, D-OWNER-CONFIG-PORTALS-01; additive; migration V0321; neighbouring versions 1.52.0 to 1.54.0 belong to other lanes): new schema `ApprovalPendingResult` and a `202` answer on `setProgrammeStatus` (activation), `createGift` and `updateGift` when the approval policy of the new subject types `programme_activation` and `gift_change` is maker_checker (the programme stays a draft and the gift unchanged until the request is approved; with the default direct policy nothing changes: `200`/`201` as before); `Programme.rules` may carry up to 160 scalar members (was 50) so a Lifting Star ladder longer than the registered 6 slabs and 4 status lines fits; config keys `cfg.programme.star_max_slabs` (6) and `cfg.programme.star_max_status_bands` (4) set how many slabs and status lines the server reads.
@@ -3736,6 +3737,49 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/offer-groups:
+    get:
+      tags: [admin-products]
+      operationId: listOfferGroups
+      summary: The offer groups and their display names (1.59.0).
+      description: >-
+        Every group code in use on an offer, or named, in code order, with the number of offers that carry it. The name is what the Promotion Report prints in its Brand column; a group
+        with no name is shown by its code. Not reach-filtered (a group name is a brand, product or promotion name). Permission module `discounts`: the same readers as `listOffers`.
+      responses:
+        '200':
+          description: The groups.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfferGroupList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/offer-groups/{code}:
+    put:
+      tags: [admin-products]
+      operationId: putOfferGroup
+      summary: Name an offer group (1.59.0).
+      description: >-
+        Creates or replaces the display name of the group `code` (1 to 40 characters, the `group_code` of its offers). Idempotent: the same names again change nothing; a change raises
+        `version` by one and is audited. Permission module `discounts`: SUPERADMIN, or ADMIN with the `w` grant (the Promotion Portal Owner); every other role is `403`.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 40 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfferGroupWrite' }
+      responses:
+        '200':
+          description: The group as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfferGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/admin/offers/{id}:
     get:
       tags: [admin-products]
@@ -10271,6 +10315,11 @@ components:
         offer_version_id: { type: [integer, 'null'], format: int64, minimum: 1 }
         basis_qty_base: { type: [integer, 'null'], minimum: 0, description: 'For drp, the empties collected in base units.' }
         line_no: { type: [integer, 'null'], minimum: 1, maximum: 60, description: 'The memo line this component belongs to, if any.' }
+        tier_no: { type: [integer, 'null'], minimum: 1, maximum: 20, description: 'Contract 1.59.0, ladder offers: the 1-based tier that paid this row.' }
+        prize_no: { type: [integer, 'null'], minimum: 1, maximum: 6, description: 'Contract 1.59.0: the 1-based entry of the tier''s prize list the draw picked; only on a prize row.' }
+        gift_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'Contract 1.59.0: the gift a gift row gave. The row is then `free_goods` with no `sku_id`, `value_mtk` 0 and `qty_base` in pieces, and has no memo line.' }
+        prior_qty_base: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Contract 1.59.0, ladder on the day total: the outlet''s earlier qualifying quantity of the business day the phone computed the row with.' }
+        prior_value_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Contract 1.59.0, capped ladder: the cash the outlet already got that business day from the offer group, as the phone computed the row with.' }
     QcLinePayload:
       type: object
       required: [visit_client_uuid, applied_to_memo, sku_id, fault_type_code, fault_group, qty_base, unit_price_mtk, settlement_mtk]
@@ -15852,7 +15901,8 @@ components:
             date: { $ref: '#/components/schemas/BusinessDate' }
             month: { $ref: '#/components/schemas/Month' }
         date_grouping: { type: string, enum: [total, day, week, month], default: total }
-        location: { type: string, enum: [wing, division, territory, zone, route, outlet, user] }
+        location: { type: string, enum: [wing, division, territory, zone, route, outlet, user, house], description: '`house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.' }
+        promotion: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter).' }
         geo:
           type: object
           additionalProperties: false
@@ -16536,7 +16586,7 @@ components:
         id: { $ref: '#/components/schemas/Id' }
         code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
         group_code: { type: string, maxLength: 40 }
-        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide, ladder] }
         level: { type: string, enum: [line, memo] }
         title_en: { type: string, maxLength: 200 }
         title_bn: { type: [string, 'null'], maxLength: 200 }
@@ -16578,7 +16628,13 @@ components:
             properties:
               node_type: { type: string, enum: [wing, division, territory, zone, route, channel, sub_channel, audience], description: '`audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.' }
               node_id: { $ref: '#/components/schemas/Id' }
-        stacking: { type: string, enum: [exclusive, stackable] }
+        stacking: { type: string, enum: [exclusive, stackable, additive], description: '`additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.' }
+        rule:
+          description: 'Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type.'
+          oneOf:
+            - { $ref: '#/components/schemas/LadderRule' }
+            - type: 'null'
+        reissued_from_offer_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'Contract 1.59.0: the offer this one was re-issued from (the same rule for a new period); null for an offer made from scratch.' }
         status: { $ref: '#/components/schemas/OfferStatus' }
         version: { type: integer, minimum: 1, description: Row version of the offer (ETag / If-Match). }
         offer_version_id: { $ref: '#/components/schemas/Id' }
@@ -16592,6 +16648,120 @@ components:
           maxItems: 101
           description: Pack size of every SKU the rule names (the reward SKU and `sku`-level qualifying products), so a client can show base-unit fields in field units (packets, boxes, dozens) without a second call (1.12.0).
           items: { $ref: '#/components/schemas/OfferSkuUnit' }
+    LadderPrize:
+      type: object
+      description: 'Contract 1.59.0: one entry of a prize list: its weight and exactly one of `amount_mtk`, `sku_id` with `qty` (base units) or `gift_id` with `qty` (pieces).'
+      required: [weight]
+      additionalProperties: false
+      properties:
+        weight: { type: integer, minimum: 1, maximum: 10000, description: 'The chance of this entry is its weight over the sum of the weights.' }
+        amount_mtk: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 1000000000000 }
+        sku_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        gift_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        qty: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 10000000 }
+        name_en: { type: [string, 'null'], description: 'Gift entries, added by the server in the SR bundle: the English name of the gift.' }
+        name_bn: { type: [string, 'null'], description: 'Gift entries, added by the server in the SR bundle: the Bangla name of the gift.' }
+    LadderBenefit:
+      type: object
+      description: 'Contract 1.59.0: one benefit of a ladder tier. `cash`: `amount_mtk`. `sku`: `qty` free base units of `sku_id` (a free line on the memo, valued at list price). `gift`: `qty` pieces of `gift_id` (no memo line, value 0). `prize`: one entry of `prizes`, drawn from the memo (the same memo always draws the same entry). On a `rate` tier every amount and quantity is per block.'
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [cash, sku, gift, prize] }
+        amount_mtk: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 1000000000000 }
+        sku_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        gift_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        qty: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 10000000 }
+        prizes:
+          type: array
+          maxItems: 6
+          items: { $ref: '#/components/schemas/LadderPrize' }
+        name_en: { type: [string, 'null'], description: 'Gift benefits, added by the server in the SR bundle: the English name of the gift.' }
+        name_bn: { type: [string, 'null'], description: 'Gift benefits, added by the server in the SR bundle: the Bangla name of the gift.' }
+    LadderTier:
+      type: object
+      description: 'Contract 1.59.0: one tier of a ladder: quantities `from_qty_base` to `to_qty_base` (inclusive; null = open, only on the last tier). `flat` pays the benefits once; `rate` pays them once per whole `block_qty_base` of the measured quantity.'
+      required: [from_qty_base, kind, benefits]
+      additionalProperties: false
+      properties:
+        from_qty_base: { type: integer, format: int64, minimum: 1, maximum: 100000000 }
+        to_qty_base: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 100000000 }
+        kind: { type: string, enum: [flat, rate] }
+        block_qty_base: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 100000000, description: 'Required for `rate`, absent or null for `flat`.' }
+        benefits:
+          type: array
+          minItems: 1
+          maxItems: 3
+          description: 'At most one `cash` and one `prize` benefit.'
+          items: { $ref: '#/components/schemas/LadderBenefit' }
+    LadderRule:
+      type: object
+      description: >-
+        Contract 1.59.0: the rule of a `ladder` offer. The measured quantity is the base units of the qualifying sale lines: of each line alone (`line`), of the whole memo (`group`), or of the
+        memo plus the outlet's earlier memos of the business day (`day`, which pays the difference to what the earlier quantity earned). Below `min_qty_base` nothing is given; the quantity counts
+        up to `max_qty_base`. The tier is the highest one whose `from_qty_base` is reached; a quantity above that tier's `to_qty_base` earns nothing when it is the last tier, otherwise it is in a
+        hole between two tiers and `gap_rule` decides (`lower_tier`, the default, pays the tier below; `nothing` pays nothing). Cash is never more than what the lines, and the memo, still cost.
+        A `prize` is not allowed with `basis` `day`; a `cap` needs a cash benefit.
+      required: [basis, tiers]
+      additionalProperties: false
+      properties:
+        basis: { type: string, enum: [line, group, day] }
+        min_qty_base: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 100000000 }
+        max_qty_base: { type: [integer, 'null'], format: int64, minimum: 1, maximum: 100000000 }
+        gap_rule: { type: string, enum: [lower_tier, nothing] }
+        must_include:
+          type: array
+          maxItems: 100
+          description: 'Products that must ALL be on a qualifying line of the memo ("A and B together reach N"); each must be one of the offer''s qualifying products.'
+          items:
+            type: object
+            required: [product_level, product_id]
+            additionalProperties: false
+            properties:
+              product_level: { type: string, enum: [category, brand, variant, sku] }
+              product_id: { $ref: '#/components/schemas/Id' }
+        cap:
+          description: 'The daily cap (owner ruling G-25; off unless set): the most cash in milli-taka one outlet gets from the offers of this offer''s group in one business day.'
+          oneOf:
+            - type: object
+              required: [limit_mtk]
+              additionalProperties: false
+              properties:
+                limit_mtk: { type: integer, format: int64, minimum: 1, maximum: 1000000000000 }
+            - type: 'null'
+        memo_label_en: { type: [string, 'null'], minLength: 1, maxLength: 60, description: 'What the memo prints for this offer; null = the offer title.' }
+        memo_label_bn: { type: [string, 'null'], minLength: 1, maxLength: 60 }
+        tiers:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/LadderTier' }
+    OfferGroup:
+      type: object
+      description: 'Contract 1.59.0: an offer group (`Offer.group_code`) and its display name, the Brand column of the Promotion Report. `version` 0 and null names = the group has no name yet and is shown by its code.'
+      required: [group_code, name_en, name_bn, offer_count, version]
+      additionalProperties: false
+      properties:
+        group_code: { type: string, maxLength: 40 }
+        name_en: { type: [string, 'null'], maxLength: 120 }
+        name_bn: { type: [string, 'null'], maxLength: 120 }
+        offer_count: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 0 }
+    OfferGroupList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 2000
+          items: { $ref: '#/components/schemas/OfferGroup' }
+    OfferGroupWrite:
+      type: object
+      required: [name_en]
+      additionalProperties: false
+      properties:
+        name_en: { type: string, minLength: 1, maxLength: 120 }
+        name_bn: { type: [string, 'null'], minLength: 1, maxLength: 120 }
     OfferComboItem:
       type: object
       description: 'Contract 1.38.0, D-PROMO-COMBO-01: one item of a combo offer, qty_base base units of the SKU that must be bought together with the other items in one memo.'
@@ -16642,7 +16812,7 @@ components:
         offer_id: { $ref: '#/components/schemas/Id' }
         version_no: { type: integer, minimum: 1 }
         is_current: { type: boolean }
-        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide, ladder] }
         level: { type: string, enum: [line, memo] }
         title_en: { type: string, maxLength: 200 }
         title_bn: { type: [string, 'null'], maxLength: 200 }
@@ -16683,7 +16853,12 @@ components:
             properties:
               node_type: { type: string, enum: [wing, division, territory, zone, route, channel, sub_channel, audience], description: '`audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.' }
               node_id: { $ref: '#/components/schemas/Id' }
-        stacking: { type: string, enum: [exclusive, stackable] }
+        stacking: { type: string, enum: [exclusive, stackable, additive], description: '`additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.' }
+        rule:
+          description: 'Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type.'
+          oneOf:
+            - { $ref: '#/components/schemas/LadderRule' }
+            - type: 'null'
         change_reason: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
         sku_units:
@@ -16718,7 +16893,7 @@ components:
         request_uuid: { $ref: '#/components/schemas/Uuid' }
         code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
         group_code: { type: string, maxLength: 40 }
-        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide, ladder] }
         level: { type: string, enum: [line, memo] }
         title_en: { type: string, maxLength: 200 }
         title_bn: { type: [string, 'null'], maxLength: 200 }
@@ -16759,7 +16934,13 @@ components:
             properties:
               node_type: { type: string, enum: [wing, division, territory, zone, route, channel, sub_channel, audience], description: '`audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.' }
               node_id: { $ref: '#/components/schemas/Id' }
-        stacking: { type: string, enum: [exclusive, stackable] }
+        stacking: { type: string, enum: [exclusive, stackable, additive], description: '`additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.' }
+        rule:
+          description: 'Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type.'
+          oneOf:
+            - { $ref: '#/components/schemas/LadderRule' }
+            - type: 'null'
+        reissued_from_offer_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'Contract 1.59.0: the offer this one was re-issued from (the same rule for a new period); null for an offer made from scratch.' }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
     OfferPatch:
       type: object
@@ -16776,9 +16957,14 @@ components:
           $ref: '#/components/schemas/ActiveStatus'
           deprecated: true
           description: Refused with 400 since 1.12.0; use POST /v1/admin/offers/{id}/status.
-        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide, ladder] }
         level: { type: string, enum: [line, memo] }
-        stacking: { type: string, enum: [exclusive, stackable] }
+        stacking: { type: string, enum: [exclusive, stackable, additive], description: '`additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.' }
+        rule:
+          description: 'Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type.'
+          oneOf:
+            - { $ref: '#/components/schemas/LadderRule' }
+            - type: 'null'
         discount_bp: { type: [integer, 'null'], minimum: 1, maximum: 10000, description: 'pct_discount in basis points of the line gross (100 = 1 percent).' }
         discount_mtk_per_unit: { type: [integer, 'null'], format: int64, minimum: 1, description: 'amount_per_unit in integer milli-taka per base unit (not per packet).' }
         threshold_qty_base: { type: [integer, 'null'], minimum: 1, description: 'Quantity in base units (sticks, pieces, dozens) that triggers the offer.' }
@@ -20113,7 +20299,7 @@ components:
         title_bn: { type: [string, 'null'], maxLength: 200 }
         status: { $ref: '#/components/schemas/OfferStatus' }
         offer_version_id: { $ref: '#/components/schemas/Id' }
-        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide, ladder] }
         level: { type: string, enum: [line, memo] }
         valid_from: { $ref: '#/components/schemas/BusinessDate' }
         valid_to: { $ref: '#/components/schemas/BusinessDate' }
@@ -20271,6 +20457,38 @@ components:
               qty_base: { type: integer, format: int64, minimum: 1, maximum: 100000000, description: 'Quantity in base units (sticks, pieces, dozens).' }
         campaign_id: { $ref: '#/components/schemas/Id' }
         include_active: { type: boolean }
+        offer_ids:
+          type: array
+          maxItems: 50
+          description: 'Contract 1.59.0: offers judged one by one whatever their status (a draft ladder can be tried before it is published); each must be in the caller''s reach (`404` otherwise). One of `campaign_id`, `include_active` or a non-empty `offer_ids` is required.'
+          items: { $ref: '#/components/schemas/Id' }
+        memo_uuid:
+          description: 'Contract 1.59.0: the memo family UUID a prize draw is seeded with; without it a prize gives nothing (warning `prize_needs_memo_uuid`).'
+          oneOf:
+            - { $ref: '#/components/schemas/Uuid' }
+            - type: 'null'
+        day_prior:
+          type: array
+          maxItems: 50
+          description: 'Contract 1.59.0: what the outlet already bought earlier the same day, per offer, for ladders measured on the day total.'
+          items:
+            type: object
+            required: [offer_id, qty_base]
+            additionalProperties: false
+            properties:
+              offer_id: { $ref: '#/components/schemas/Id' }
+              qty_base: { type: integer, format: int64, minimum: 0, maximum: 100000000 }
+        cap_prior:
+          type: array
+          maxItems: 50
+          description: 'Contract 1.59.0: the cash the outlet already got earlier the same day, per offer group, for capped ladders.'
+          items:
+            type: object
+            required: [group_code, value_mtk]
+            additionalProperties: false
+            properties:
+              group_code: { type: string, maxLength: 40 }
+              value_mtk: { type: integer, format: int64, minimum: 0, maximum: 1000000000000 }
     CampaignSimulation:
       type: object
       required: [date, price_type, lines, applied, totals, offers_considered, warnings]
@@ -20308,6 +20526,9 @@ components:
               qty_base: { type: integer, format: int64, minimum: 0 }
               value_mtk: { type: integer, format: int64, minimum: 0 }
               basis_qty_base: { type: integer, format: int64, minimum: 0 }
+              tier_no: { type: [integer, 'null'], minimum: 1, maximum: 20, description: 'Contract 1.59.0: the tier of a ladder offer that paid the row; null for another offer type. Always sent.' }
+              prize_no: { type: [integer, 'null'], minimum: 1, maximum: 6, description: 'Contract 1.59.0: the prize entry drawn; null when the row is not a prize. Always sent.' }
+              gift_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'Contract 1.59.0: the gift a gift row gave (`sku_id` is then 0 and there is no free line); null otherwise. Always sent.' }
         totals:
           type: object
           required: [sale_gross_mtk, free_goods_value_mtk, cash_discount_mtk, offer_discount_mtk, gross_mtk, raw_mtk, net_mtk, round_adj_mtk]
@@ -20332,7 +20553,7 @@ components:
               code: { type: string }
               status: { $ref: '#/components/schemas/OfferStatus' }
               offer_version_id: { $ref: '#/components/schemas/Id' }
-              source: { type: string, enum: [campaign, active] }
+              source: { type: string, enum: [campaign, active, named], description: '`named` from contract 1.59.0: the offer was named in `offer_ids`.' }
               eligible: { type: boolean, description: 'True when the offer is live on the date and its scope matches the outlet or route (the other conditions are judged per line).' }
         warnings: { type: array, items: { type: string }, description: 'Stable warning codes. From contract 1.57.0 `audience_offer_needs_outlet`: an offer limited to an audience was judged by `route_id` only, so it cannot apply; name an `outlet_id`.' }
     ApprovalPendingResult:

@@ -51,3 +51,42 @@ MemoDiscountPayload:
       minimum: 1
       maximum: 60
       description: The memo line this component belongs to, if any.
+    tier_no:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 20
+      description: 'Contract 1.59.0, ladder offers: the 1-based tier that paid this row.'
+    prize_no:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 6
+      description: 'Contract 1.59.0: the 1-based entry of the tier''s prize list the draw picked; only on a prize
+        row.'
+    gift_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: 'Contract 1.59.0: the gift a gift row gave. The row is then `free_goods` with no `sku_id`, `value_mtk`
+        0 and `qty_base` in pieces, and has no memo line.'
+    prior_qty_base:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: 'Contract 1.59.0, ladder on the day total: the outlet''s earlier qualifying quantity of the business
+        day the phone computed the row with.'
+    prior_value_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+      description: 'Contract 1.59.0, capped ladder: the cash the outlet already got that business day from the offer
+        group, as the phone computed the row with.'

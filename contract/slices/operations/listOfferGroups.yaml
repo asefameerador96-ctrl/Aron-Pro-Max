@@ -1,0 +1,22 @@
+path: /v1/admin/offer-groups
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listOfferGroups
+  summary: The offer groups and their display names (1.59.0).
+  description: 'Every group code in use on an offer, or named, in code order, with the number of offers that carry
+    it. The name is what the Promotion Report prints in its Brand column; a group with no name is shown by its code.
+    Not reach-filtered (a group name is a brand, product or promotion name). Permission module `discounts`: the
+    same readers as `listOffers`.'
+  responses:
+    '200':
+      description: The groups.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OfferGroupList'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

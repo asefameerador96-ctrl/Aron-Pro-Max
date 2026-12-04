@@ -1,0 +1,38 @@
+path: /v1/admin/offer-groups/{code}
+method: put
+operation:
+  tags:
+  - admin-products
+  operationId: putOfferGroup
+  summary: Name an offer group (1.59.0).
+  description: 'Creates or replaces the display name of the group `code` (1 to 40 characters, the `group_code` of
+    its offers). Idempotent: the same names again change nothing; a change raises `version` by one and is audited.
+    Permission module `discounts`: SUPERADMIN, or ADMIN with the `w` grant (the Promotion Portal Owner); every other
+    role is `403`.'
+  parameters:
+  - name: code
+    in: path
+    required: true
+    schema:
+      type: string
+      minLength: 1
+      maxLength: 40
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/OfferGroupWrite'
+  responses:
+    '200':
+      description: The group as it is now.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OfferGroup'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
