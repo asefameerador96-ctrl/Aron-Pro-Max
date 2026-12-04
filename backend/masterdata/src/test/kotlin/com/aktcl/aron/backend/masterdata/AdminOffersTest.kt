@@ -1011,6 +1011,14 @@ class AdminOffersTest {
         val row = list.obj().getValue("items").jsonArray.map { it.jsonObject }.single { it.getValue("group_code").jsonPrimitive.content == "LAD-1" }
         assertEquals("BDA", row.getValue("name_en").jsonPrimitive.content)
         assertTrue(row.getValue("offer_count").jsonPrimitive.content.toInt() >= 1)
+        // a scoped reader of GET /v1/admin/offer-groups sees only the groups of the offers in its reach (a group code is offer data)
+        createId(createBody(scope = "[${s("zone", fx["zoneA"]!!)}]").replace("\"group_code\":\"CAMP-1\"", "\"group_code\":\"GRP-ZA\""))
+        createId(createBody(scope = "[${s("zone", fx["zoneB"]!!)}]").replace("\"group_code\":\"CAMP-1\"", "\"group_code\":\"GRP-ZB\""))
+        suspend fun groups(token: String): Set<String> = call(HttpMethod.Get, "/v1/admin/offer-groups", token).also { it.expect(HttpStatusCode.OK) }.obj().getValue("items").jsonArray
+            .map { it.jsonObject.getValue("group_code").jsonPrimitive.content }.toSet()
+        assertTrue(groups(adminR).containsAll(setOf("GRP-ZA", "GRP-ZB", "LAD-1")))
+        groups(tok("dmo3001", Role.DMO)).let { g -> assertTrue("GRP-ZB" in g && "GRP-ZA" !in g, "the DMO of zone B: $g") }
+        groups(tok("wm3001", Role.WM)).let { g -> assertTrue("GRP-ZA" in g && "GRP-ZB" !in g, "the wing manager of zone A: $g") }
         // a reader cannot name a group; a user without the module reads nothing; a bad body is refused
         call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", adminR, """{"name_en":"X"}""").expect(HttpStatusCode.Forbidden)
         call(HttpMethod.Get, "/v1/admin/offer-groups", adminNone).expect(HttpStatusCode.Forbidden)

@@ -32,5 +32,6 @@ See the last section of this file, updated with each push.
 - The simulation of a ladder (`simulateCampaign` with `offer_ids`, `memo_uuid`, priors) has no test of its own; the engine under it is covered by the vectors.
 - The vendor xlsx layout is asserted on the workbook XML (sheet name, merged title, header position), not opened in a spreadsheet program. The vendor's date format inside the file name is not known; ISO dates are used.
 - The numeric examples behind the vectors were decoded from the spec text; the cap rule rests on one month of vendor rows.
+- Known limit: a memo that gets nothing because the daily cap is used up carries no row and so no stated prior; the server counts it `promo_not_applied` (D-PROMO2-06). The cap is off by default.
 - No phone has computed a ladder: the Android side is PART 2. Until then a ladder that is activated reaches no memo (older builds skip it).
 - Report figures for ladder rows (`Card`, gift rows, Sales_Volume of a ladder) are covered only through the older offer types of the report fixture; no ladder memo is in that fixture.

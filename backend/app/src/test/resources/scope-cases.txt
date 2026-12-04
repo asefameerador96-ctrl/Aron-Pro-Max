@@ -304,5 +304,5 @@ GET /v1/admin/audiences/{key}/versions/{version}/members -> exempt: the member l
 POST /v1/admin/audiences/preview -> exempt: a national evaluation run by ADMIN and SUPERADMIN only, every geography-scoped role is refused; role gate in AdminAudiencesTest#onlyAdminAndSuperadminReachTheAudienceScreens
 PUT /v1/admin/audiences/{key} -> exempt: ADMIN and SUPERADMIN write national audience definitions, no geography rows; refusal of every other role in AdminAudiencesTest#onlyAdminAndSuperadminReachTheAudienceScreens
 GET /v1/admin/kpi-measures -> exempt: the fixed catalogue of KPI source measures, identical for every reach; role gate in KpiRegistryTest#theSeededDefinitionsAreTheBehaviourThatWasCodeAndTheReadsHoldTheRoleMatrix
-GET /v1/admin/offer-groups -> case ScopeLeakAcrossEndpointsTest#noScopedCallerReachesTheOtherDivisionThroughAnyEndpoint
+GET /v1/admin/offer-groups -> case AdminOffersTest#anOfferGroupIsNamedByAWriterAndListedForEveryReader
 PUT /v1/admin/offer-groups/{code} -> exempt: a group name is not reach data; write gate (SUPERADMIN or ADMIN with discounts:w) in AdminOffersTest#anOfferGroupIsNamedByAWriterAndListedForEveryReader
