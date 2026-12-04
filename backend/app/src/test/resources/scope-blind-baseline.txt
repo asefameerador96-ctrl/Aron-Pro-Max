@@ -64,3 +64,6 @@ GET /v1/admin/audiences/{}  # global by design: a national audience definition r
 GET /v1/admin/audiences/{}/versions/{}/members  # global by design: the frozen member list is national data read by ADMIN and SUPERADMIN only, every geography-scoped role is refused; role gate in AdminAudiencesTest (lane audience-rules)
 GET /v1/admin/territory-target-sets/template  # binary workbook: the answer is an xlsx the harness cannot read; reach proven by TerritoryTargetSetsTest (a TSO gets 403 for another territory) (lane targets-parity)
 GET /v1/admin/territory-target-sets/allocation-report  # binary workbook: the xlsx of the rows of GET /v1/admin/territory-target-sets, which the harness judges; same reach filter (lane targets-parity)
+GET /v1/admin/role-presets  # global by design: a role preset is company-wide configuration, identical for every reach, no geography rows (D-WEBADMIN-01)
+GET /v1/admin/role-presets/{}  # global by design: company-wide preset configuration, no geography rows (D-WEBADMIN-01)
+GET /v1/admin/role-presets/{}/users  # global by design: the holders of a preset are head-office ADMIN accounts with no geography (D-WEBADMIN-01)

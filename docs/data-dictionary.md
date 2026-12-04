@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 210 | 3333 |
+| `app` | 212 | 3359 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -172,6 +172,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.risk_signal_review`](#apprisk_signal_review) | table | backend:analytics | OFFLINE | audit | personal | Review action on a risk signal by an AMO or web user; append-only. |
 | [`app.role_def`](#approle_def) | table | db | REFERENCE | master | none | Lookup giving each role an integer ordinal for config scoping. |
 | [`app.role_grant_map`](#approle_grant_map) | table | backend:auth | REFERENCE | master | none | Admin permission granted to each role, carried as the web permission claim. |
+| [`app.role_preset`](#approle_preset) | table | backend:masterdata | ONLINE | master | none | A named set of admin-portal module grants and account-management limits for ADMIN users (the portal owners: Target, KPI, Promotion and Loyalty Portal Owner, Master Data Owner, User Manager, Report Viewer and others). Created and edited by the Super Admin in the portal; never deleted (status inactive stops new use). Applying a preset copies its modules and limits to the user (V0393). |
 | [`app.route`](#approute) | table | backend:masterdata | ONLINE | master | none | A sales route in a zone with its code, kind, visit days and label. |
 | [`app.route_assignment`](#approute_assignment) | table | backend:masterdata | ONLINE | master | none | Assignment of a user to a route as primary or cover for a date range. |
 | [`app.route_brand_kpi_target`](#approute_brand_kpi_target) | table | backend:admin | ONLINE | master | none | Memo target and allocated KPI of a route for a brand (product_node level brand) and month; the volume target is the sum of app.route_monthly_target over the brand's SKUs (D-TKPI-05). |
@@ -219,6 +220,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.territory_history`](#appterritory_history) | table | db | SERVER | master | none | One row is a period of the division a territory belonged to and its status (V0119); written by the history trigger on app.territory, seeded from app.audit_log. |
 | [`app.territory_target_set`](#appterritory_target_set) | table | backend:masterdata | ONLINE | master | none | One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval. |
 | [`app.tutorial`](#apptutorial) | table | backend:masterdata | ONLINE | master | none | One row is a tutorial video or manual shown to the listed roles in the apps and on the web. |
+| [`app.user_admin_profile`](#appuser_admin_profile) | table | backend:masterdata | ONLINE | master | none | The role preset an ADMIN user is bound to and the account-management limits that hold for that user. No row = the limits ADMIN users had before V0393 (every role below ADMIN, no ADMIN users, up to wing scope, no daily limit). Dropped when the user leaves the ADMIN role (V0393). |
 | [`app.user_brand_scope`](#appuser_brand_scope) | table | backend:authz | ONLINE | master | none | Brands a BRAND user may see (D-ROLES-02, docs/34 s1); carried in the web token as the brands claim; product-based reports and dashboard cards are filtered to them on the server. |
 | [`app.user_consent`](#appuser_consent) | table | backend:auth | OFFLINE | audit | none | Acceptance of a notice such as the location notice by a user on a phone. |
 | [`app.user_history`](#appuser_history) | table | db | SERVER | master | none | One row is a period of a user's role, designation, home zone and status (V0119); written by the history trigger on app.app_user, seeded from app.audit_log. |
@@ -4479,6 +4481,36 @@ Keys: `PRIMARY KEY (role, permission)`
 
 References: `FOREIGN KEY (role) REFERENCES app.role_def(role)`
 
+## app.role_preset
+
+A named set of admin-portal module grants and account-management limits for ADMIN users (the portal owners: Target, KPI, Promotion and Loyalty Portal Owner, Master Data Owner, User Manager, Report Viewer and others). Created and edited by the Super Admin in the portal; never deleted (status inactive stops new use). Applying a preset copies its modules and limits to the user (V0393).
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `code` | text | not null |  | Stable key of the preset, lower case letters, digits and underscore; never changes. |
+| `name_en` | text | not null |  | English name shown in the portal, 1 to 80 characters. |
+| `name_bn` | text | null |  | Bangla name shown in the portal; null when none. |
+| `description` | text | null |  | What the preset is for, at most 500 characters; null when none. |
+| `modules` | jsonb | not null |  | Module grants of the preset as a JSON object {module: "r" or "w"} over the contract AdminModule list. |
+| `creatable_roles` | text[] | not null |  | Roles a holder may create, edit, re-scope and reset the password of (SR, AMO, TSO, DMO, WM, BRAND, NATIONAL, ADMIN); empty = none. |
+| `assignable_preset_codes` | text[] | not null |  | Presets (app.role_preset.code) a holder may give to an ADMIN user it creates or manages; needs ADMIN in creatable_roles. A preset listed here may not itself create ADMIN users. |
+| `scope_ceiling` | text | not null |  | Highest geography level a holder may give as scope: wing, division, territory, house or zone (national is the Super Admin's to give). |
+| `daily_create_limit` | integer | null |  | Accounts a holder may create per Asia/Dhaka day; null = no limit. |
+| `is_system` | boolean | not null |  | True for the presets seeded by a migration; they are edited like any other and cannot be removed. |
+| `status` | text | not null |  | active or inactive; an inactive preset is not given to anyone new, its holders keep what they have. |
+| `version` | integer | not null |  | Optimistic-concurrency version (If-Match); the touch trigger increases it with every change. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the preset was created. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last change. |
+| `created_by` | bigint | null |  | Super Admin (app.app_user) who created the preset; null for a seeded preset. |
+| `updated_by` | bigint | null |  | Super Admin (app.app_user) who last changed the preset; null for an unchanged seeded preset. |
+
+Keys: `UNIQUE (code)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`
+
 ## app.route
 
 A sales route in a zone with its code, kind, visit days and label.
@@ -5821,6 +5853,28 @@ Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (asset_id) REFERENCES app.admin_asset(asset_id)`
 
+## app.user_admin_profile
+
+The role preset an ADMIN user is bound to and the account-management limits that hold for that user. No row = the limits ADMIN users had before V0393 (every role below ADMIN, no ADMIN users, up to wing scope, no daily limit). Dropped when the user leaves the ADMIN role (V0393).
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `user_id` | bigint | not null |  | ADMIN user (app.app_user) the profile belongs to. |
+| `preset_id` | bigint | null |  | Preset (app.role_preset) the user is bound to; null when the limits were set by hand without a preset. |
+| `customised` | boolean | not null |  | True when the user's modules or limits were changed by hand and no longer equal the preset; such a user is skipped when the preset is propagated. |
+| `creatable_roles` | text[] | not null |  | Roles this user may create, edit, re-scope and reset the password of; empty = none. |
+| `assignable_preset_codes` | text[] | not null |  | Presets (app.role_preset.code) this user may give to an ADMIN user it creates or manages. |
+| `scope_ceiling` | text | not null |  | Highest geography level this user may give as scope: wing, division, territory, house or zone. |
+| `daily_create_limit` | integer | null |  | Accounts this user may create per Asia/Dhaka day; null = no limit. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant the profile was last written. |
+| `updated_by` | bigint | null |  | User (app.app_user) who last wrote the profile. |
+
+Keys: `PRIMARY KEY (user_id)`
+
+References: `FOREIGN KEY (preset_id) REFERENCES app.role_preset(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
 ## app.user_brand_scope
 
 Brands a BRAND user may see (D-ROLES-02, docs/34 s1); carried in the web token as the brands claim; product-based reports and dashboard cards are filtered to them on the server.
@@ -5910,7 +5964,7 @@ Per-module access of an ADMIN user (D-ROLES-02, docs/34 s1): r = read, w = read 
 | Column | Type | Null | PII | Description |
 |---|---|---|---|---|
 | `user_id` | bigint | not null |  | ADMIN user holding the grant (app.app_user). |
-| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154), loyalty (the loyalty-programme portal, V0160) or approvals (the approval inbox and policies, V0250). |
+| `module` | text | not null |  | Admin-portal module (contract AdminModule): masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support (the support desk, V0135), discounts (the discount-programme portal, V0154), loyalty (the loyalty-programme portal, V0160) or approvals (the approval inbox and policies, V0250); since V0393 also kpi (the KPI portal: KPI definitions and measures, moved off targets). |
 | `access` | text | not null |  | r = read only, w = read and write. |
 | `granted_at` | timestamp with time zone | not null |  | UTC instant the grant was set or last changed. |
 | `granted_by` | bigint | null |  | SUPERADMIN who set the grant; null for the V0089 seed of existing admins. |
