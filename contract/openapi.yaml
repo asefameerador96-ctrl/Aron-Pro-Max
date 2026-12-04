@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.55.0
+  version: 1.56.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.56.0 (lane target-portal-2, D-TARGET-PORTAL-10..14, D-OWNER-CONFIG-PORTALS-01; additive; migrations V0329 and V0330; the first half is 1.52.0): the level targets are served. The new enum `TargetLevelScopeType` (route, zone, territory, division, wing; `TargetScopeType` stays as it is for the phone bundle) is used by `putTargets` and `listTargets` (a target at each level is entered or uploaded, never derived from another level; the vendor split rule is unknown). `putTargets` (`PUT /v1/admin/targets`) stores the lines as a target revision and submits it to the approval engine as the new subject type `target_revision` (direct policy: applied in the same transaction); `dry_run: true` writes nothing and answers the per-row preview (`TargetBatchResult` gains `dry_run`, `rows`, `errors`, `warnings`, `content_sha256`); `change_reason` is needed only for a commit. `listTargets`, `listTargetRevisions` (history and pending state, `TargetRevision` gains `approval_request_id` and `change_reason`) and `decideTargetRevision` are served. Every target write that has a preview (`putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets`, `putAsthaTargets`) accepts the optional `preview_sha256`: a commit that names it must carry exactly the previewed content (`409` `ERR_CONFLICT`, pointer `body.preview_sha256`, otherwise); every preview answers `content_sha256`. `putSupervisorTargets` gains `dry_run`. A replay of a committed supervisor batch answers the counts of the first result. `uploadTargets` is not served: the portal reads CSV and XLSX in the browser and sends rows to the writes above. Request file for the compatible-change gate: `docs/requests/contract-1.56-level-targets.md`.
     - 1.55.0 (lane programme-rules, D-PROGRAMME-RULES-01 to 04, D-OWNER-CONFIG-PORTALS-01; additive; migration V0321; neighbouring versions 1.52.0 to 1.54.0 belong to other lanes): new schema `ApprovalPendingResult` and a `202` answer on `setProgrammeStatus` (activation), `createGift` and `updateGift` when the approval policy of the new subject types `programme_activation` and `gift_change` is maker_checker (the programme stays a draft and the gift unchanged until the request is approved; with the default direct policy nothing changes: `200`/`201` as before); `Programme.rules` may carry up to 160 scalar members (was 50) so a Lifting Star ladder longer than the registered 6 slabs and 4 status lines fits; config keys `cfg.programme.star_max_slabs` (6) and `cfg.programme.star_max_status_bands` (4) set how many slabs and status lines the server reads.
     - 1.54.0 (lane kpi-registry, D-KPI-REG-01, owner decision D-OWNER-CONFIG-PORTALS-01; additive; migrations V0313 and V0314; the neighbouring versions 1.52.0 and 1.53.0 belong to other lanes): the KPI registry, so a KPI is data and not code. New operations `listKpiMeasures`, `listKpiDefs`, `getKpiDef` and `putKpiDef` (tag `admin-targets`, module `targets`; ADMIN and SUPERADMIN write, those and SUPPORT and NATIONAL read) and schemas `KpiMeasureCatalogue`, `KpiDefVersion`, `KpiDefListItem`, `KpiDefList`, `KpiDefDetail`, `KpiDefWrite`, `KpiDefWriteResult`. A definition is versioned and effective from the first day of a later month; its source measure comes from a fixed whitelisted catalogue (never an expression), its filters are brand, category and SKU lists, and its versions go through the approval engine (subject `kpi_def_commit`, default policy direct). `DashboardKpi` gains the optional `defs` (the definitions in force for the caller's role). The SR bundle's `kpi`, the KPI dashboard and its reports read the registry; the seeded definitions reproduce the earlier figures exactly, so nothing changes until a definition is changed.
     - 1.53.0 (lane promo-portal, D-PROMO-PORTAL-01..; additive; migrations V0305 and V0306; neighbouring versions 1.52.0 belongs to another lane): the campaign and promotion configuration portal. New operations `listCampaigns`, `getCampaign`, `listCampaignEvents`, `createCampaign`, `updateCampaign`, `submitCampaign`, `pauseCampaign`, `resumeCampaign`, `endCampaign`, `cloneCampaign` and `simulateCampaign` under `/v1/admin/campaigns` (module `discounts`; the seven portal levels read within their server-side scope, SUPERADMIN and ADMIN with `w` write; idempotent by `request_uuid`, `If-Match` on edits) and the schemas `Campaign*`. A campaign groups draft offers under a name, period, geography/channel scope and product set and is published through the approval engine (new subject type `campaign_publish`; under the default direct policy a SUPERADMIN who is not a maker publishes it, as an offer is activated today). Behaviour without a new member: an offer that belongs to a campaign is managed by it (a direct status change, and an edit once the campaign is not a draft, are `409` `managed_by_campaign`); offers that belong to no campaign behave exactly as before; a PAUSED campaign's offers are left out of the phone bundle and of the server re-check's `promo_not_applied` count for the pause days, while a memo that carries the offer is judged as always. Caps and budgets are stored and shown as not active (`CampaignLimit.enforced` is always false); the preview runs the shared rules module on integer milli-taka and base units.
@@ -4469,23 +4470,23 @@ paths:
         - name: scope_type
           in: query
           required: false
-          schema: { $ref: '#/components/schemas/TargetScopeType' }
+          schema: { $ref: '#/components/schemas/TargetLevelScopeType' }
         - $ref: '#/components/parameters/ZoneIdQuery'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Page of targets.
+          description: Page of the live targets (wing, division, territory, zone; a TSO, DMO or WM sees only the lines whose scope lies wholly inside their reach).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TargetPage' }
+              schema: { $ref: '#/components/schemas/LevelTargetPage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     put:
       tags: [admin-targets]
       operationId: putTargets
       summary: Upsert a month's targets for a set of scopes (all-or-nothing; targets are never negative).
-      description: 'Creates a target revision `pending_approval` that goes live after the approvals of cfg.target.approval_levels (docs/24 s12.6); idempotent by `batch_uuid`. After the month starts (cfg.target.lock_after_month_start) every change is a revision.'
+      description: 'Wing, division, territory and zone targets (from 1.56.0): the lines are validated against the caller''s reach (a TSO, DMO or WM only inside their own territory), stored as a target revision and submitted to the approval engine as the subject `target_revision`; under the direct policy (the default) the revision is applied in the same transaction. Idempotent by `batch_uuid` (the same content replays the first result with the revision status it has now; other content or another user is 409). `dry_run: true` writes nothing and answers the per-row preview. A month before the current Dhaka month is never rewritten; targets of a level are entered or uploaded, never computed from another level.'
       requestBody:
         required: true
         content:
@@ -6004,6 +6005,7 @@ paths:
       tags: [admin-targets]
       operationId: uploadTargets
       summary: Upload a target workbook (all-or-nothing); a bad row rejects the whole file with a downloadable error sheet.
+      description: 'Not served (contract 1.56.0 note): the portal reads CSV and XLSX files in the browser and sends their rows to `putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets` and `putAsthaTargets`, first with `dry_run` for the per-row preview, then as a commit that names `preview_sha256`.'
       requestBody:
         required: true
         content:
@@ -8555,6 +8557,10 @@ components:
     TargetScopeType:
       type: string
       enum: [route, zone]
+    TargetLevelScopeType:
+      type: string
+      enum: [route, zone, territory, division, wing]
+      description: 'Level of a portal target (contract 1.56.0): the portal enters the targets of every level and none is derived from another (the vendor split rule is unknown). `putTargets` writes `wing`, `division`, `territory` and `zone` lines (`route` is refused there: route x SKU targets are `putRouteTargets`). It is a separate enum from `TargetScopeType` on purpose: the phone bundle reads `TargetScopeType` and must never meet a new value.'
     QuarantineStatus:
       type: string
       enum: [open, accepted, accepted_with_fix, discarded]
@@ -11287,6 +11293,7 @@ components:
       properties:
         batch_uuid: { $ref: '#/components/schemas/Uuid' }
         dry_run: { type: boolean }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         change_reason: { type: string, minLength: 1, maxLength: 500 }
         brand_rows:
           type: array
@@ -11346,6 +11353,7 @@ components:
               column: { type: string, maxLength: 40 }
               code: { type: string, maxLength: 40 }
         warnings_truncated: { type: boolean }
+        content_sha256: { $ref: '#/components/schemas/ContentHash' }
     RouteKpiTargetList:
       type: object
       required: [route_code, month, brand_rows, month_row, programme_rows]
@@ -16357,6 +16365,7 @@ components:
         unchanged: { type: integer, minimum: 0 }
         programme_binding: { type: string, enum: [single, none, ambiguous], description: 'single = the rows bind to the one active Astha programme; none or ambiguous = programme-less (the bundle reads by route and month).' }
         value_target_mtk: { type: string, pattern: '^[0-9]+$', description: Total value target in integer milli-taka (decimal string). }
+        content_sha256: { $ref: '#/components/schemas/ContentHash' }
     SalesPlanWrite:
       type: object
       required: [valid_from, sku_ids, change_reason]
@@ -16945,35 +16954,44 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/PageCursor' }
             - type: 'null'
-    Target:
-      allOf:
-        - { $ref: '#/components/schemas/TargetRow' }
-        - type: object
-          required: [id, updated_at]
-          properties:
-            id: { $ref: '#/components/schemas/Id' }
-            updated_at: { $ref: '#/components/schemas/Timestamp' }
-            source: { type: string, enum: [admin, excel, migration] }
-      unevaluatedProperties: false
-    TargetPage:
+    LevelTarget:
+      type: object
+      description: 'One live target of a portal level (contract 1.56.0). `std_target` is in `std_unit`; for a `sku` line the unit is the SKU''s base unit.'
+      required: [id, scope_type, scope_id, month, product_level, product_id, std_target, std_unit, memo_target, updated_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        scope_type: { $ref: '#/components/schemas/TargetLevelScopeType' }
+        scope_id: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/Month' }
+        product_level: { $ref: '#/components/schemas/ProductLevel' }
+        product_id: { $ref: '#/components/schemas/Id' }
+        std_target: { $ref: '#/components/schemas/Decimal3' }
+        std_unit: { type: string, enum: [stick, piece, dozen] }
+        memo_target: { type: integer, minimum: 0 }
+        source: { type: string, enum: [admin, excel, migration] }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+    LevelTargetPage:
       type: object
       required: [items, next_cursor]
       additionalProperties: false
       properties:
         items:
           type: array
-          items: { $ref: '#/components/schemas/Target' }
+          items: { $ref: '#/components/schemas/LevelTarget' }
         next_cursor:
           oneOf:
             - { $ref: '#/components/schemas/PageCursor' }
             - type: 'null'
     TargetBatchWrite:
       type: object
-      required: [batch_uuid, month, rows, change_reason]
+      required: [batch_uuid, month, rows]
       additionalProperties: false
       properties:
         batch_uuid: { $ref: '#/components/schemas/Uuid' }
         month: { $ref: '#/components/schemas/Month' }
+        dry_run: { type: boolean, default: false, description: 'Contract 1.56.0: true validates and writes nothing (no reason needed) and answers the per-row preview.' }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         rows:
           type: array
           minItems: 1
@@ -16983,7 +17001,7 @@ components:
             required: [scope_type, scope_id, product_level, product_id, std_target, std_unit, memo_target]
             additionalProperties: false
             properties:
-              scope_type: { $ref: '#/components/schemas/TargetScopeType' }
+              scope_type: { $ref: '#/components/schemas/TargetLevelScopeType' }
               scope_id: { $ref: '#/components/schemas/Id' }
               product_level: { $ref: '#/components/schemas/ProductLevel' }
               product_id: { $ref: '#/components/schemas/Id' }
@@ -16991,6 +17009,19 @@ components:
               std_unit: { type: string, enum: [stick, piece, dozen] }
               memo_target: { type: integer, minimum: 0 }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    ContentHash:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: 'Contract 1.56.0: SHA-256 (hex) of the content a preview judged. The content is the rows as sent (an array counts as a set, so the order does not matter) with the month or quarter; the batch uuid and the reason are not part of it. A commit that sends it as `preview_sha256` must carry exactly that content (409 `ERR_CONFLICT`, pointer `body.preview_sha256`, otherwise).'
+    TargetRowIssue:
+      type: object
+      description: 'One error or warning of a target preview: the 1-based position of the row in `rows`, the column it concerns and a stable code the portal maps to a message.'
+      required: [row, column, code]
+      additionalProperties: false
+      properties:
+        row: { type: integer, minimum: 1 }
+        column: { type: string, maxLength: 40 }
+        code: { type: string, maxLength: 40 }
     TargetBatchResult:
       type: object
       required: [batch_uuid, inserted, updated, unchanged]
@@ -17008,6 +17039,21 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/TargetRevisionStatus' }
             - type: 'null'
+        dry_run: { type: boolean, enum: [true], description: 'Contract 1.56.0: present on the preview of a dry run; nothing was written.' }
+        rows: { type: integer, minimum: 0, description: 'Contract 1.56.0: lines of the batch (preview).' }
+        errors:
+          type: array
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/TargetRowIssue' }
+          description: 'Contract 1.56.0 (preview): rows that would refuse the batch. Codes: invalid_scope_type, use_route_targets, invalid_scope, unknown_scope, inactive_scope, out_of_scope, invalid_product_level, invalid_product, unknown_product, inactive_product, unit_not_base, invalid_quantity, invalid_unit, invalid_memo, duplicate_row, past_month, and for supervisor batches unknown_user, not_an_amo, invalid_month, sum_exceeds_total.'
+        errors_truncated: { type: boolean }
+        warnings:
+          type: array
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/TargetRowIssue' }
+          description: 'Contract 1.56.0 (preview): notes that do not refuse the batch: `unchanged` (the row equals the live value), `replaces_live` (it overwrites a live value), `zero_target`.'
+        warnings_truncated: { type: boolean }
+        content_sha256: { $ref: '#/components/schemas/ContentHash' }
     Holiday:
       type: object
       required: [id, date, scope_type, scope_id, kind, selling_day, name_en]
@@ -18359,6 +18405,7 @@ components:
       additionalProperties: false
       properties:
         batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         quarter: { type: string, pattern: '^\d{4}-Q[1-4]$' }
         rows:
           type: array
@@ -19336,6 +19383,12 @@ components:
         scope_summary: { type: [string, 'null'], maxLength: 200 }
         created_by_user_id: { $ref: '#/components/schemas/Id' }
         created_at: { $ref: '#/components/schemas/Timestamp' }
+        approval_request_id:
+          oneOf:
+            - { $ref: '#/components/schemas/Id' }
+            - type: 'null'
+          description: 'Contract 1.56.0: the approval request of the revision (link to `GET /v1/admin/approvals/{request_id}`); null when it was applied under the direct policy.'
+        change_reason: { type: [string, 'null'], maxLength: 500, description: 'Contract 1.56.0: the reason the maker gave.' }
         decisions:
           type: array
           maxItems: 5
@@ -19412,10 +19465,12 @@ components:
           items: { $ref: '#/components/schemas/SupervisorTarget' }
     SupervisorTargetWrite:
       type: object
-      required: [batch_uuid, rows, change_reason]
+      required: [batch_uuid, rows]
       additionalProperties: false
       properties:
         batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        dry_run: { type: boolean, default: false, description: 'Contract 1.56.0: true validates and writes nothing (no reason needed) and answers the per-row preview (`TargetBatchResult` with `dry_run`).' }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         rows:
           type: array
           minItems: 1
@@ -19645,6 +19700,7 @@ components:
           maxItems: 20000
           items: { $ref: '#/components/schemas/RouteTargetRow' }
         dry_run: { type: boolean }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
     RouteTargetRowError:
       type: object
@@ -19675,6 +19731,7 @@ components:
           maxItems: 1000
           items: { $ref: '#/components/schemas/RouteTargetRowError' }
         errors_truncated: { type: boolean, description: True when more than 1000 errors exist. }
+        content_sha256: { $ref: '#/components/schemas/ContentHash' }
     CampaignStatus:
       type: string
       enum: [draft, pending, approved, paused, ended]
@@ -19944,7 +20001,7 @@ components:
     ApprovalSubjectType:
       type: string
       pattern: '^[a-z][a-z0-9_]{1,40}$'
-      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, and from 1.55.0 `programme_activation` and `gift_change`.'
+      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, from 1.55.0 `programme_activation` and `gift_change`, and from 1.56.0 `target_revision`. The target subject types of the portal are `route_target_commit` (route x SKU volume), `route_kpi_target_commit` (route KPI targets), `supervisor_target_commit` (AMO call targets), `sales_plan_change` (the SKU list of a zone), `astha_target_upload` (Astha quarter targets by outlet) and `target_revision` (wing, division, territory and zone targets, subject id = the batch uuid).'
     ApprovalStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn, superseded, expired]

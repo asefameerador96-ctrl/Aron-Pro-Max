@@ -4,13 +4,19 @@ TargetBatchWrite:
   - batch_uuid
   - month
   - rows
-  - change_reason
   additionalProperties: false
   properties:
     batch_uuid:
       $ref: '#/components/schemas/Uuid'
     month:
       $ref: '#/components/schemas/Month'
+    dry_run:
+      type: boolean
+      default: false
+      description: 'Contract 1.56.0: true validates and writes nothing (no reason needed) and answers the per-row
+        preview.'
+    preview_sha256:
+      $ref: '#/components/schemas/ContentHash'
     rows:
       type: array
       minItems: 1
@@ -28,7 +34,7 @@ TargetBatchWrite:
         additionalProperties: false
         properties:
           scope_type:
-            $ref: '#/components/schemas/TargetScopeType'
+            $ref: '#/components/schemas/TargetLevelScopeType'
           scope_id:
             $ref: '#/components/schemas/Id'
           product_level:

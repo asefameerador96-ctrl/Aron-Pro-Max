@@ -6,6 +6,7 @@ import com.aktcl.aron.backend.platform.FieldError
 import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.ServerConfig
+import com.aktcl.aron.backend.platform.approval.ApprovalRules
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
 import kotlinx.serialization.json.JsonArray
@@ -99,6 +100,26 @@ internal object TargetPortal {
     })
 
     fun arr(items: List<JsonElement>) = JsonArray(items)
+
+    /**
+     * D-TARGET-PORTAL-11: the hash of the content a preview (dry run) judged, so a commit can prove it carries exactly that content. The parts are named JSON values
+     * (the rows as sent, the month, the quarter); an array counts as a set (the same rows in another order are the same content), objects are canonical at every depth.
+     * It covers the content only: the batch uuid, the reason and the flags are not part of it.
+     */
+    fun contentHash(vararg parts: Pair<String, JsonElement?>): String =
+        ApprovalRules.sha256Hex(parts.sortedBy { it.first }.joinToString("\u0001") { (n, e) -> n + "=" + (if (e is JsonArray) e.map { ApprovalRules.canonical(it) }.sorted().joinToString("\u0002", "[", "]") else ApprovalRules.canonical(e)) })
+
+    private val SHA_RE = Regex("^[0-9a-f]{64}$")
+
+    /** `preview_sha256` of a commit body, null when absent; a malformed value is a 400. */
+    fun previewHashOf(body: JsonObject): String? = body["preview_sha256"]?.let { e ->
+        (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { SHA_RE.matches(it) } ?: AdminSupport.bad("body.preview_sha256")
+    }
+
+    /** A commit that names the preview it was checked by must carry exactly the previewed content (409 ERR_CONFLICT otherwise, nothing written). */
+    fun requireSamePreview(expected: String?, actual: String) {
+        if (expected != null && expected != actual) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the content differs from the previewed content", errors = listOf(FieldError("body.preview_sha256", "content_changed")))
+    }
 }
 
 /** What a commit needs to write its history: the approval request row (null under the direct policy), the lock flag and the Dhaka business date. */

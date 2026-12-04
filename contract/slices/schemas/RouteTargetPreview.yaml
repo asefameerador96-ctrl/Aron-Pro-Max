@@ -46,3 +46,5 @@ RouteTargetPreview:
     errors_truncated:
       type: boolean
       description: True when more than 1000 errors exist.
+    content_sha256:
+      $ref: '#/components/schemas/ContentHash'

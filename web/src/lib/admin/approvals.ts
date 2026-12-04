@@ -67,6 +67,11 @@ export const SUBJECT_KEYS: Record<string, MessageKey> = {
   kpi_def_commit: "appr.subject.kpi_def_commit",
   programme_activation: "appr.subject.programme_activation",
   gift_change: "appr.subject.gift_change",
+  route_kpi_target_commit: "appr.subject.route_kpi_target_commit",
+  supervisor_target_commit: "appr.subject.supervisor_target_commit",
+  sales_plan_change: "appr.subject.sales_plan_change",
+  astha_target_upload: "appr.subject.astha_target_upload",
+  target_revision: "appr.subject.target_revision",
 };
 
 export function roleKey(role: string): MessageKey {

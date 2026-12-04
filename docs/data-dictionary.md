@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 204 | 3264 |
+| `app` | 204 | 3265 |
 | `dw` | 89 | 1422 |
 
 ## Index
@@ -4684,6 +4684,7 @@ One committed route-target upload: the idempotency record (same uuid and content
 | `row_count` | integer | not null |  | Number of target rows in the upload. |
 | `committed_by` | bigint | not null |  | User who committed the upload, from the token. |
 | `committed_at` | timestamp with time zone | not null |  | UTC instant the upload was committed. |
+| `result` | jsonb | null |  | Counts of the first answer of the batch as JSON {inserted, updated, unchanged} (supervisor batches); a replay answers them. Null for batches written before V0329 and for route and KPI batches. |
 
 Keys: `PRIMARY KEY (batch_uuid)`
 
@@ -5417,7 +5418,7 @@ Live target of a route or zone for a product and month; revisions close and repl
 | `target_set_id` | bigint | not null |  | Id of the target set the row belongs to. |
 | `revision_id` | bigint | not null |  | Id of the revision that wrote the row. |
 | `month` | date | not null |  | First day of the calendar month. |
-| `scope_type` | text | not null |  | Level of the scope: global, role, wing, division, territory, geo_class, zone, route, outlet, user or device. |
+| `scope_type` | text | not null |  | Level of the scope: wing, division, territory, zone or route (the levels the target portal enters; the other levels of the original design are not used). |
 | `scope_id` | bigint | not null |  | Id of the scope node; 0 for global; role and geo_class use the app.role_def and app.geo_class_def ordinals. |
 | `product_level` | text | not null |  | Level of the product: category, brand, variant or sku. |
 | `product_id` | bigint | not null |  | Id of the product node at that level. |
@@ -5442,7 +5443,7 @@ Append-only history of target changes: one line per target cell, with the value 
 | Column | Type | Null | PII | Description |
 |---|---|---|---|---|
 | `id` | bigint | not null |  | Server surrogate key; the order of changes. |
-| `kind` | text | not null |  | Kind of target the line is about: route_volume, route_kpi_brand, route_kpi_month, route_programme, campaign_outlet, campaign_outlet_sku, supervisor_call, sales_plan, astha or zone_product. |
+| `kind` | text | not null |  | Kind of target the line is about: route_volume, route_kpi_brand, route_kpi_month, route_programme, campaign_outlet, campaign_outlet_sku, supervisor_call, sales_plan, astha, zone_product or level_target (wing, division, territory or zone target of the portal). |
 | `key` | text | not null |  | Natural key of the cell as text, for example route code, SKU code and month; the portal history filters by it. |
 | `old_value` | jsonb | null |  | The cell before the change (JSON); null for an insert. |
 | `new_value` | jsonb | null |  | The cell after the change (JSON). |

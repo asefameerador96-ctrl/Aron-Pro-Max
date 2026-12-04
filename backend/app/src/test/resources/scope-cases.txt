@@ -279,6 +279,10 @@ GET /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAnd
 PUT /v1/admin/sales-plans/{zone_id} -> case SalesPlanTest#scopeIsFromTheTokenAndRolesAreChecked
 GET /v1/admin/supervisor-targets -> case SupervisorTargetsTest#roleMatrixAndTsoScopeFromTheToken
 PUT /v1/admin/supervisor-targets -> case SupervisorTargetsTest#roleMatrixAndTsoScopeFromTheToken
+GET /v1/admin/targets -> case LevelTargetsTest#scopeComesFromTheTokenAndRolesAreJudgedOnTheServer
+PUT /v1/admin/targets -> case LevelTargetsTest#scopeComesFromTheTokenAndRolesAreJudgedOnTheServer
+GET /v1/admin/target-revisions -> case LevelTargetsTest#underMakerCheckerTheRevisionWaitsAndIsDecidedThroughTheEngine
+POST /v1/admin/target-revisions/{revision_id}/decision -> case LevelTargetsTest#underMakerCheckerTheRevisionWaitsAndIsDecidedThroughTheEngine
 GET /v1/admin/campaigns -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
 GET /v1/admin/campaigns/{id} -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite
 GET /v1/admin/campaigns/{id}/events -> case AdminCampaignsTest#theSevenPortalLevelsSeeOnlyWhatTheirServerSideScopeAllowsAndOnlyAdminsWrite

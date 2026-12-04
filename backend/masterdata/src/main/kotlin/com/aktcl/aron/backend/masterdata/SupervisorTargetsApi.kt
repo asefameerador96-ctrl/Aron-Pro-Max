@@ -23,6 +23,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -139,8 +140,15 @@ private fun supCommit(h: Handle, actor: AronPrincipal, makerId: Long, uuid: UUID
     val old = supStored(h, rows)
     val names = h.createQuery("SELECT id, username FROM app.app_user WHERE id = ANY(:ids)").bindArray("ids", Long::class.javaObjectType, rows.map { it.user!! }.distinct())
         .map { rs, _ -> rs.getLong(1) to rs.getString(2) }.list().toMap()
-    h.createUpdate("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) VALUES (:u, :h, :n, :by)")
-        .bind("u", uuid).bind("h", sha).bind("n", rows.size).bind("by", makerId).execute()
+    // D-TARGET-PORTAL-13: the counts of this first commit are kept with the batch, so a replay answers them (a batch approved later keeps the counts of the moment it was applied).
+    var ins = 0; var upd = 0; var same = 0
+    for (r in rows) {
+        val o = old[r.user!! to r.month!!]
+        if (o == null) ins++ else if (o == supCell(r.total!!, r.control!!, r.joint!!, r.daily)) same++ else upd++
+    }
+    h.createUpdate("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by, result) VALUES (:u, :h, :n, :by, CAST(:res AS jsonb))")
+        .bind("u", uuid).bind("h", sha).bind("n", rows.size).bind("by", makerId)
+        .bind("res", buildJsonObject { put("inserted", ins); put("updated", upd); put("unchanged", same) }.toString()).execute()
     val b = h.prepareBatch(
         "INSERT INTO app.supervisor_target (user_id, month, total_call_target, control_call_target, joint_call_target, daily_call_target, batch_uuid, updated_by) VALUES (:u, :m, :t, :c, :j, :d, :b, :by) " +
             "ON CONFLICT (user_id, month) DO UPDATE SET total_call_target = EXCLUDED.total_call_target, control_call_target = EXCLUDED.control_call_target, joint_call_target = EXCLUDED.joint_call_target, " +
@@ -168,29 +176,53 @@ private suspend fun supPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
     val p = call.principal
     if (p.role !in TargetPortal.entryRoles(d.config)) throw AdminSupport.forbidden("supervisor targets are written by the roles of cfg.target.entry_roles")
     val body = call.receiveStrict(JsonObject.serializer(), SUP_MAX_BODY)
-    body.keys.firstOrNull { it !in setOf("batch_uuid", "rows", "change_reason") }?.let { bad("body.$it", "unknown_member") }
+    body.keys.firstOrNull { it !in setOf("batch_uuid", "rows", "change_reason", "dry_run", "preview_sha256") }?.let { bad("body.$it", "unknown_member") }
     val uuid = AdminSupport.uuid((body["batch_uuid"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("body.batch_uuid", "required"), "body.batch_uuid")
     val arr = body["rows"] as? JsonArray ?: bad("body.rows", "required")
     if (arr.size !in 1..minOf(SUP_MAX_ROWS, TargetPortal.maxRows(d.config))) bad("body.rows", "length")
-    val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
-    AdminSupport.noNul("body.change_reason", reason)
+    val dry = (body["dry_run"] as? JsonPrimitive)?.takeIf { !it.isString && it !is JsonNull }?.content.let { when (it) { null, "false" -> false; "true" -> true; else -> bad("body.dry_run") } }
+    val preview = TargetPortal.previewHashOf(body)
+    val hash = TargetPortal.contentHash("rows" to arr)
     val rows = supParse(arr, "body.rows")
     val today = AdminSupport.today(d.clock)
     val callerReach = TargetPortal.callerReach(d.reach, p, today)
     val zoneOk: ((Long?) -> Boolean)? = callerReach?.let { r -> { z -> z != null && r.coversZone(z) } }
+    // D-TARGET-PORTAL-11: a dry run writes nothing and answers the per-row preview (errors, counts, the hash of the content a commit may name in `preview_sha256`).
+    if (dry) return d.db.jdbi.withHandle<JsonElement, Exception> { h ->
+        val (errors, _) = supCheck(h, rows, today.withDayOfMonth(1), today, zoneOk)
+        val bad = errors.map { it.row }.toSet()
+        val good = rows.filter { it.i + 1 !in bad }
+        val c = supCounts(h, good)
+        buildJsonObject {
+            put("batch_uuid", uuid.toString()); put("dry_run", true); put("rows", rows.size); put("inserted", c.inserted); put("updated", c.updated); put("unchanged", c.unchanged)
+            put("errors", buildJsonArray { errors.take(1000).forEach { e -> add(buildJsonObject { put("row", e.row); put("column", e.member); put("code", e.code) }) } }); put("errors_truncated", errors.size > 1000)
+            put("warnings", buildJsonArray {}); put("warnings_truncated", false)
+            put("content_sha256", hash)
+        }
+    }
+    val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+    AdminSupport.noNul("body.change_reason", reason)
     return admWrite {
         d.db.jdbi.inTransaction<JsonElement, Exception> { h ->
             supLock(h)
             val sha = supDigest(rows)
             // Replay first: the stored batch answers before the month window is judged again.
-            h.createQuery("SELECT content_sha256, row_count, committed_by FROM app.route_target_batch WHERE batch_uuid = :u").bind("u", uuid)
-                .map { rs, _ -> Triple(rs.getBytes(1), rs.getInt(2), rs.getLong(3)) }.findOne().orElse(null)?.let { (stored, _, by) ->
+            h.createQuery("SELECT content_sha256, committed_by, result::text FROM app.route_target_batch WHERE batch_uuid = :u").bind("u", uuid)
+                .map { rs, _ -> Triple(rs.getBytes(1), rs.getLong(2), rs.getString(3)) }.findOne().orElse(null)?.let { (stored, by, result) ->
                     if (!stored.contentEquals(sha) || by != p.userId) throw ApiProblem(ProblemCode.ERR_CONFLICT, "batch_uuid was already used for a different batch")
-                    return@inTransaction buildJsonObject { put("batch_uuid", uuid.toString()); put("inserted", 0); put("updated", 0); put("unchanged", rows.size) }
+                    // The first result's counts (D-TARGET-PORTAL-13); a batch committed before V0329 has none and answers as it always did.
+                    val first = result?.let { Json.parseToJsonElement(it) as? JsonObject }
+                    return@inTransaction buildJsonObject {
+                        put("batch_uuid", uuid.toString())
+                        put("inserted", (first?.get("inserted") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
+                        put("updated", (first?.get("updated") as? JsonPrimitive)?.content?.toIntOrNull() ?: 0)
+                        put("unchanged", (first?.get("unchanged") as? JsonPrimitive)?.content?.toIntOrNull() ?: rows.size)
+                    }
                 }
             val (errors, _) = supCheck(h, rows, today.withDayOfMonth(1), today, zoneOk)
             errors.firstOrNull { it.code == "out_of_scope" }?.let { throw TargetPortal.outOfScope("body.rows/${it.row - 1}/user_id") }
             if (errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "${errors.size} row errors", errors = errors.take(1000).map { e -> FieldError("body.rows/${e.row - 1}/${e.member}", e.code) })
+            TargetPortal.requireSamePreview(preview, hash)
             val counts = supCounts(h, rows)
             val approvals = d.approvals
             if (approvals != null && approvals.requiresApproval(h, SUPERVISOR_TARGET_SUBJECT)) {

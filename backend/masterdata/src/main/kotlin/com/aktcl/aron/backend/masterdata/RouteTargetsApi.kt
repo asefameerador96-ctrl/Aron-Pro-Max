@@ -150,12 +150,14 @@ private suspend fun put(call: ApplicationCall, d: RouteTargetDeps): JsonElement 
     val p = call.principal
     if (p.role !in TargetPortal.entryRoles(d.config)) throw AdminSupport.forbidden("route targets are written by the roles of cfg.target.entry_roles")
     val body = call.receiveStrict(JsonObject.serializer(), MAX_BODY_BYTES)
-    body.keys.firstOrNull { it !in setOf("batch_uuid", "rows", "dry_run", "change_reason") }?.let { bad("body.$it", "unknown_member") }
+    body.keys.firstOrNull { it !in setOf("batch_uuid", "rows", "dry_run", "change_reason", "preview_sha256") }?.let { bad("body.$it", "unknown_member") }
     val uuid = AdminSupport.uuid((body["batch_uuid"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("body.batch_uuid", "required"), "body.batch_uuid")
     val dry = (body["dry_run"] as? JsonPrimitive)?.takeIf { !it.isString }?.content.let { when (it) { "true" -> true; "false" -> false; else -> bad("body.dry_run", "required") } }
     val arr = body["rows"] as? JsonArray ?: bad("body.rows", "required")
     if (arr.size !in 1..TargetPortal.maxRows(d.config)) bad("body.rows", "length")
     val rows = parseRows(arr)
+    val preview = TargetPortal.previewHashOf(body)
+    val hash = TargetPortal.contentHash("rows" to arr)
     val month = currentMonth(d)
     val today = AdminSupport.today(d.clock)
     val callerReach = TargetPortal.callerReach(d.reach, p, today)
@@ -171,6 +173,7 @@ private suspend fun put(call: ApplicationCall, d: RouteTargetDeps): JsonElement 
             put("total_qty_base", c.ok.sumOf { it.qty!! }); put("replaces", replaces(h, c))
             put("errors", buildJsonArray { c.errors.take(MAX_ERRORS).forEach { e -> add(buildJsonObject { put("row", e.row); put("column", e.column); put("code", e.code) }) } })
             put("errors_truncated", c.errors.size > MAX_ERRORS)
+            put("content_sha256", hash)
         }
     }
     val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
@@ -191,6 +194,7 @@ private suspend fun put(call: ApplicationCall, d: RouteTargetDeps): JsonElement 
             if (c.errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "${c.errors.size} row errors", errors = c.errors.take(MAX_ERRORS).map { e ->
                 FieldError("body.rows/${e.row - 1}/" + when (e.column) { "route" -> "route_code"; "sku" -> "sku_code"; "quantity" -> "qty_base"; else -> "month" }, e.code)
             })
+            TargetPortal.requireSamePreview(preview, hash)
             val approvals = d.approvals
             if (approvals != null && approvals.requiresApproval(h, ROUTE_TARGET_SUBJECT)) {
                 // D-APPROVAL-CORE-03: under a non-direct policy the commit waits as a request; its apply (RouteTargetCommitSubject) makes the very same commit.

@@ -1,0 +1,48 @@
+LevelTarget:
+  type: object
+  description: One live target of a portal level (contract 1.56.0). `std_target` is in `std_unit`; for a `sku` line
+    the unit is the SKU's base unit.
+  required:
+  - id
+  - scope_type
+  - scope_id
+  - month
+  - product_level
+  - product_id
+  - std_target
+  - std_unit
+  - memo_target
+  - updated_at
+  additionalProperties: false
+  properties:
+    id:
+      $ref: '#/components/schemas/Id'
+    scope_type:
+      $ref: '#/components/schemas/TargetLevelScopeType'
+    scope_id:
+      $ref: '#/components/schemas/Id'
+    month:
+      $ref: '#/components/schemas/Month'
+    product_level:
+      $ref: '#/components/schemas/ProductLevel'
+    product_id:
+      $ref: '#/components/schemas/Id'
+    std_target:
+      $ref: '#/components/schemas/Decimal3'
+    std_unit:
+      type: string
+      enum:
+      - stick
+      - piece
+      - dozen
+    memo_target:
+      type: integer
+      minimum: 0
+    source:
+      type: string
+      enum:
+      - admin
+      - excel
+      - migration
+    updated_at:
+      $ref: '#/components/schemas/Timestamp'

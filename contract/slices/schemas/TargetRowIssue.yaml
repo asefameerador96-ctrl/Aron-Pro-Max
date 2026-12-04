@@ -1,0 +1,19 @@
+TargetRowIssue:
+  type: object
+  description: 'One error or warning of a target preview: the 1-based position of the row in `rows`, the column
+    it concerns and a stable code the portal maps to a message.'
+  required:
+  - row
+  - column
+  - code
+  additionalProperties: false
+  properties:
+    row:
+      type: integer
+      minimum: 1
+    column:
+      type: string
+      maxLength: 40
+    code:
+      type: string
+      maxLength: 40

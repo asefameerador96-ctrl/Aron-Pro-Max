@@ -62,7 +62,7 @@ const pairs = {
   "rt.step.commit": ["3. Commit", "৩. সংরক্ষণ"],
   "rt.read_failed": ["The file could not be read as an .xlsx workbook.", "ফাইলটি .xlsx ওয়ার্কবুক হিসেবে পড়া যায়নি।"],
   "rt.too_big": ["The file is larger than 5 MB.", "ফাইলটি ৫ মেগাবাইটের বেশি বড়।"],
-  "rt.bad_type": ["Choose an .xlsx file.", "একটি .xlsx ফাইল বাছাই করুন।"],
+  "rt.bad_type": ["Choose an .xlsx or .csv file.", "একটি .xlsx বা .csv ফাইল বাছাই করুন।"],
   "rt.read_ok": ["{rows} valid rows read.", "{rows}টি সঠিক সারি পড়া হয়েছে।"],
   "rt.issues_title": ["Validation report: {n} problems", "যাচাই প্রতিবেদন: {n}টি সমস্যা"],
   "rt.issues_note": ["Fix the sheet and choose the file again. Nothing is sent while the report has problems.", "শিট ঠিক করে আবার ফাইল বাছাই করুন। প্রতিবেদনে সমস্যা থাকলে কিছুই পাঠানো হয় না।"],

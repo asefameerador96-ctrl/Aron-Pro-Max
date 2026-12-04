@@ -9,6 +9,8 @@ AsthaTargetWrite:
   properties:
     batch_uuid:
       $ref: '#/components/schemas/Uuid'
+    preview_sha256:
+      $ref: '#/components/schemas/ContentHash'
     quarter:
       type: string
       pattern: ^\d{4}-Q[1-4]$

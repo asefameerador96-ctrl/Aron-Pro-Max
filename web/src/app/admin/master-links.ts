@@ -17,6 +17,7 @@ export const MASTER_LINKS: readonly MasterLink[] = [
   { id: "prices", href: "/admin/prices", labelKey: "menu.admin.prices", group: "products", roles: ADMIN_PORTAL_ROLES },
   // Route monthly targets (D-TARGET-MIN-01): the Excel upload behind the rings of the national dashboard and the route map.
   { id: "route-targets", href: "/admin/route-targets", labelKey: "menu.admin.route_targets", group: "routes", roles: ADMIN_PORTAL_ROLES },
+  { id: "level-targets", href: "/admin/level-targets", labelKey: "menu.admin.level_targets", group: "routes", roles: ADMIN_PORTAL_ROLES },
   // KPI targets (brand memo target and KPI, month KPI and CPR, Star programme target, outlet campaign targets): the SR app's programme screens.
   { id: "kpi-targets", href: "/admin/kpi-targets", labelKey: "menu.admin.kpi_targets", group: "routes", roles: ADMIN_PORTAL_ROLES },
   // KPI registry (D-OWNER-CONFIG-PORTALS-01): which KPIs the SR KPI screen, dashboards and reports show, by role, effective-dated.

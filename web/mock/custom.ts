@@ -1,5 +1,6 @@
 // Mock of the master-data operations that are not plain table CRUD: user scope, sales plans, prices (preview + publish).
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { createHash } from "node:crypto";
 import type { Ctx, Row } from "./tables";
 
 export interface CustomState {
@@ -11,6 +12,9 @@ export interface CustomState {
   /** Wave 4 route monthly targets by route code, SKU code and month; batches seen (idempotent by batch_uuid). */
   routeTargets: { route_code: string; sku_code: string; month: string; qty_base: number }[];
   routeTargetBatches: Map<string, { hash: string; rows: number }>;
+  /** Level targets (contract 1.56.0 putTargets): the live rows and the batches seen (idempotent by batch_uuid, with the revision they made). */
+  levelTargets: { id: number; scope_type: string; scope_id: number; month: string; product_level: string; product_id: number; std_target: string; std_unit: string; memo_target: number }[];
+  levelBatches: Map<string, { hash: string; rows: number; revision_id: number }>;
   outletImportBatches: Map<string, { hash: string; rows: number }>;
   /** KPI targets (contract 1.22.0): stored rows by section, and the batches seen (idempotent by batch_uuid). */
   kpi: { brand: Record<string, unknown>[]; month: Record<string, unknown>[]; programme: Record<string, unknown>[]; campaign: Record<string, unknown>[]; campaignSku: Record<string, unknown>[] };
@@ -19,13 +23,15 @@ export interface CustomState {
   prices: { id: number; sku_id: number; price_type: string; amount_mtk: number; per_base_qty: number; valid_from: string; valid_to: string | null }[];
 }
 
-export function seedCustom(): Pick<CustomState, "scopes" | "salesPlans" | "priceBatches" | "prices" | "access" | "routeTargets" | "routeTargetBatches" | "outletImportBatches" | "kpi" | "kpiBatches"> {
+export function seedCustom(): Pick<CustomState, "scopes" | "salesPlans" | "priceBatches" | "prices" | "access" | "routeTargets" | "routeTargetBatches" | "levelTargets" | "levelBatches" | "outletImportBatches" | "kpi" | "kpiBatches"> {
   return {
     outletImportBatches: new Map(),
     kpi: { brand: [], month: [], programme: [], campaign: [], campaignSku: [] },
     kpiBatches: new Map(),
     routeTargets: [{ route_code: "R-334-01", sku_code: "MaxR-20S", month: thisMonth(), qty_base: 2400 }],
     routeTargetBatches: new Map(),
+    levelTargets: [],
+    levelBatches: new Map(),
     access: { 3001: { version: 2, modules: { outlets: "w", reports: "r" }, brand_ids: [] }, 5002: { version: 1, modules: {}, brand_ids: [5] } },
     scopes: { 2001: { version: 7, nodes: [{ node_type: "territory", node_id: 6, valid_from: "2026-09-01", valid_to: null }] }, 1001: { version: 1, nodes: [] } },
     salesPlans: { 14: { valid_from: "2026-09-01", sku_ids: [1] } },
@@ -86,6 +92,47 @@ export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean,
       st.access[id] = next;
       ctx.audit("user_access", id, "user_access.put", { modules: JSON.stringify(cur.modules), brand_ids: JSON.stringify(cur.brand_ids) }, { modules: JSON.stringify(next.modules), brand_ids: JSON.stringify(next.brand_ids) }, b.change_reason!);
       return ctx.send(res, 200, { user_id: id, role, version: next.version, modules: next.modules, brand_ids: next.brand_ids }, { ETag: `"${next.version}"` }), true;
+    }
+  }
+
+  // Level targets (contract 1.56.0 putTargets / listTargets): preview with a content hash, commit exactly the previewed content, replay by batch_uuid.
+  if (path === "/v1/admin/targets") {
+    if (method === "GET") {
+      const month = url.searchParams.get("month") ?? thisMonth();
+      return ctx.send(res, 200, { items: st.levelTargets.filter((r) => r.month === month).map((r) => ({ ...r, source: "admin", updated_at: "2026-10-24T09:00:00Z" })), next_cursor: null }), true;
+    }
+    if (method === "PUT") {
+      if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+      const b = (await ctx.readJson(req)) as { batch_uuid?: string; month?: string; rows?: { scope_type: string; scope_id: number; product_level: string; product_id: number; std_target: string; std_unit: string; memo_target: number }[]; dry_run?: boolean; preview_sha256?: string; change_reason?: string } | undefined;
+      if (!b || typeof b.batch_uuid !== "string" || typeof b.month !== "string" || !Array.isArray(b.rows) || b.rows.length < 1) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION")), true;
+      const rows = b.rows;
+      const key = (r: (typeof rows)[number]) => `${r.scope_type}|${r.scope_id}|${r.product_level}|${r.product_id}`;
+      const hash = createHash("sha256").update(JSON.stringify([b.month, ...[...rows].sort((x, y) => (key(x) < key(y) ? -1 : 1))])).digest("hex");
+      const errors: { row: number; column: string; code: string }[] = [];
+      rows.forEach((r, i) => {
+        if (r.product_level === "sku" && !st.tables.skus!.some((x) => Number(x.id) === r.product_id)) errors.push({ row: i + 1, column: "product", code: "unknown_product" });
+        if (b.month! < thisMonth()) errors.push({ row: i + 1, column: "month", code: "past_month" });
+      });
+      const live = st.levelTargets.filter((t) => t.month === b.month);
+      const same = (t: (typeof live)[number], r: (typeof rows)[number]) => t.scope_type === r.scope_type && t.scope_id === r.scope_id && t.product_level === r.product_level && t.product_id === r.product_id;
+      const unchanged = rows.filter((r) => live.some((t) => same(t, r) && t.std_target === r.std_target && t.memo_target === r.memo_target)).length;
+      const updated = rows.filter((r) => live.some((t) => same(t, r) && (t.std_target !== r.std_target || t.memo_target !== r.memo_target))).length;
+      const warnings = rows.flatMap((r, i) => (live.some((t) => same(t, r)) ? [{ row: i + 1, column: "quantity", code: "replaces_live" }] : []));
+      if (b.dry_run) return ctx.send(res, 200, { batch_uuid: b.batch_uuid, dry_run: true, rows: rows.length, inserted: rows.length - unchanged - updated, updated, unchanged, errors, errors_truncated: false, warnings, warnings_truncated: false, content_sha256: hash }), true;
+      if (!reasonOk(b.change_reason)) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/change_reason", code: "too_short" }] })), true;
+      const seen = st.levelBatches.get(b.batch_uuid);
+      if (seen) return seen.hash === hash ? (ctx.send(res, 200, { batch_uuid: b.batch_uuid, inserted: seen.rows, updated: 0, unchanged: 0, revision_id: seen.revision_id, revision_status: "approved" }), true) : (ctx.send(res, 409, ctx.problem(409, "ERR_CONFLICT")), true);
+      if (b.preview_sha256 !== undefined && b.preview_sha256 !== hash) return ctx.send(res, 409, ctx.problem(409, "ERR_CONFLICT", { errors: [{ pointer: "body.preview_sha256", code: "preview_mismatch" }] })), true;
+      if (errors.length) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors: errors.map((e) => ({ pointer: `body.rows/${e.row - 1}/product_id`, code: e.code })) })), true;
+      const revisionId = st.levelBatches.size + 1;
+      st.levelBatches.set(b.batch_uuid, { hash, rows: rows.length, revision_id: revisionId });
+      for (const r of rows) {
+        const cur = live.find((t) => same(t, r));
+        if (cur) Object.assign(cur, { std_target: r.std_target, std_unit: r.std_unit, memo_target: r.memo_target });
+        else st.levelTargets.push({ id: st.levelTargets.length + 1, month: b.month, ...r });
+      }
+      ctx.audit("target_revision", String(revisionId), "target_revision.apply", {}, { rows: rows.length, batch_uuid: b.batch_uuid }, b.change_reason!);
+      return ctx.send(res, 200, { batch_uuid: b.batch_uuid, inserted: rows.length - updated - unchanged, updated, unchanged, revision_id: revisionId, revision_status: "approved" }), true;
     }
   }
 
