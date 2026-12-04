@@ -232,7 +232,10 @@ jobs:
             # The commit that will be live after this run: the rollback commit, or the head.
             target="${sha}"
             if [ -n "${ROLLBACK_SHA}" ]; then
-              [[ "${ROLLBACK_SHA}" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "${ROLLBACK_SHA}" "${sha}" 2>/dev/null                 || { echo "::error::rollback_sha must be the full 40-character id of an earlier commit of ${GITHUB_REF}; nothing was deployed"; exit 1; }
+              if ! [[ "${ROLLBACK_SHA}" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "${ROLLBACK_SHA}" "${sha}" 2>/dev/null; then
+                echo "::error::rollback_sha must be the full 40-character id of an earlier commit of ${GITHUB_REF}; nothing was deployed"
+                exit 1
+              fi
               target="${ROLLBACK_SHA}"
               verb="Rolling back to"
             fi
