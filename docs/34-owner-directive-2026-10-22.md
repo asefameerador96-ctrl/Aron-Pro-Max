@@ -30,6 +30,13 @@ Rules:
   dimension (CPR, Login/Submit, Final Submit, Geo Fencing, FF Geo) are hidden for them (default; the owner can
   change it).
 - `ANALYST` and `SUPPORT` stay as internal service roles (docs/21); they are not portal levels.
+- **Role presets (owner ruling 3 of 2026-12-04, D-WEBADMIN-01..08, V0393, contract 1.63.0).** A portal owner is an ADMIN with a named
+  preset: Target Portal Owner, KPI Portal Owner, Promotion Portal Owner, Loyalty Portal Owner, Master Data Owner, User Manager, Report
+  Viewer (and Price Manager, Data Entry Operator, Device Manager, Settings Manager, Approver). A preset is a bundle of module grants plus
+  account limits (creatable roles, assignable presets, scope ceiling, accounts per day); the Super Admin edits presets at
+  `/admin/role-presets` and gives one on the user's access page. The server enforces the limits: an ADMIN acts only on the roles its
+  profile names, gives no scope above its ceiling and no preset the Super Admin did not delegate. The module list gains `kpi` (the KPI
+  registry, moved off `targets`).
 - Admin pages: Super Admin manages users, roles, module grants and brand scopes in the admin portal
   (lane web-admin); every change is audited (existing audit chain).
 
