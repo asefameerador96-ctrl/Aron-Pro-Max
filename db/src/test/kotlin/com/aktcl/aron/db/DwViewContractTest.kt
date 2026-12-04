@@ -53,6 +53,7 @@ class DwViewContractTest {
         "1.13" to "dbd43f9e7a2aafb4a7abce2b3b0715cf54f4474698cddbd92faa41b5512ca1d2",          // V0236 dw.v_outlet_route_period, dw.v_outlet_base_location, dw.v_sr_call (lane reports-geo, D-GEOREP-01); V0239 (dw.v_sr_efficiency_day, lane reports-sr) also announced 1.13 in its lane, so only the end of the merged chain is checked
         "1.14" to "79453e5edfb984fb43b91b8ef9aed48a95f7f7497392b054bf52d5a0c45b27aa",          // V0240 dw.v_route_sync_day (lane reports-sr, contract 1.43.0); end of the merged chain V0236 (geo and call views), V0239 (dw.v_sr_efficiency_day), V0240: all additive views
         "1.15" to "79453e5edfb984fb43b91b8ef9aed48a95f7f7497392b054bf52d5a0c45b27aa",          // V0273 to V0275 (lane server-kpi-dashboard, contract 1.49.0): same columns and types; only view expressions changed (is_target_route, geo_valid_* over completed calls)
+        "1.16" to "764d4860185dfe8f6ed38285ca7be235ac266f6992bae56a237231436e296884",          // V0370 dw.v_memo_promotion_tier (the ladder members of a memo promotion row; lane promo-engine-2, contract 1.59.0; additive view)
     )
 
     private fun views(c: Connection): Map<String, List<String>> =

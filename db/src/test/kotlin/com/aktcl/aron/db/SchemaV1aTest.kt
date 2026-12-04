@@ -318,7 +318,9 @@ class SchemaV1aTest {
             // AMO daily Manual Override limit (V0265, D-AMO-OVERRIDE-CAP-01).
             "cfg.amo.manual_override_max_per_day",
             // Value net of the offer discount in programme and KPI figures (V0290, D-MONEY-05, rows 45 and 58): off by default.
-            "cfg.kpi.value_net_of_discount")
+            "cfg.kpi.value_net_of_discount",
+            // Ladder promotions (V0371, lane promo-engine-2, D-PROMO2-08): the kill switch and who may activate an offer.
+            "cfg.promo.engine2_enabled", "cfg.promo.offer_activation")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))
