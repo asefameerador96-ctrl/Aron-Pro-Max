@@ -5,7 +5,7 @@
 # (a PostgreSQL server replaced or reconfigured, a second server). The output goes to the job log of a public repository:
 # resource types, names and changed property paths only.
 #
-# Manual only. dev, dev-lite and final (the ONE pilot environment of the final account, which also needs ARON_FINAL_ACCOUNT=true) from the integration branch; stage and stage-lite only in the final account
+# Manual only. final (the ONE pilot environment of the final account and the only live one; needs ARON_FINAL_ACCOUNT=true) from the integration branch; the test account and its profiles dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01); stage and stage-lite only in the final account
 # (ARON_FINAL_ACCOUNT=true), from main, and only when the GitHub environment exists with a required reviewer
 # (infra/scripts/final-account-guard.sh). prod is NOT offered: azure-prod admits server-v* tags only and its identity is the deployer;
 # the prod what-if runs from the laptop (`AZURE_RESOURCE_GROUP=rg-aron-prod ARON_ENV=prod infra/validate.sh` with the owner's az sign-in).
@@ -22,7 +22,7 @@ on:
       environment:
         description: Profile (infra/params/<profile>.bicepparam)
         type: choice
-        options: [dev, dev-lite, final, stage, stage-lite]
+        options: [final, stage, stage-lite]
         default: final
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
     concurrency:
       group: whatif-${{ inputs.environment }}
       cancel-in-progress: false
-    environment: ${{ inputs.environment == 'final' && 'azure-final' || (startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-dev') }}
+    environment: ${{ startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-final' }}
     env:
       PROFILE: ${{ inputs.environment }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}

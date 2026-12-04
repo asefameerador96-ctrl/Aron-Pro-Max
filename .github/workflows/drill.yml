@@ -1,11 +1,16 @@
-# Database drills on the dev rehearsal server (AUD-REL-05, docs/setup/move-to-final-account.md s5a): a forced HA
-# failover with the time until the api is ready again, or a point-in-time restore into a new server with a row-count
-# comparison, deleted in the same run (infra/scripts/drill.sh). Owner: infra lane.
-#
-# Manual only, integration branch only, environment azure-dev. Each mode needs its exact phrase in "confirm":
-#   failover  "lead approved failover drill"   (dev is unavailable for a minute or two; the lead picks the time)
-#   pitr      "owner approved restore drill"   (a temporary server costs money; the owner decides)
-# The lane never types these phrases on its own. Actions are pinned by commit SHA (release tag in the comment).
+# Database drill on the FINAL environment (AUD-REL-05, docs/setup/move-to-final-account.md; moved from the retired test
+# account by D-OWNER-FINAL-ONLY-01). The final environment may hold real users, so only the drill that leaves the live
+# server alone is offered:
+#   pitr      a point-in-time restore of the server as it was 10 minutes ago into a NEW temporary server, a row-count
+#             comparison of every app table on both, and the temporary server is deleted in the same run, also on
+#             failure (infra/scripts/drill.sh). The live server is only read: it is the restore source and the count
+#             query. Phrase: "owner approved restore drill" (a temporary server costs money; the owner decides).
+#   failover  REFUSED. A forced failover is an outage for the users, and the final profile has no standby to fail over
+#             to (infra/params/final.bicepparam: postgresHaMode Disabled). It returns with a new decision when the
+#             environment is sized with zone-redundant HA.
+# Manual only, integration branch only, environment azure-final (and its reviewer when ARON_FINAL_REQUIRE_REVIEWER is
+# true). The lane never types the phrase on its own. Owner: infra lane.
+# Actions are pinned by commit SHA (release tag in the comment).
 
 name: drill
 
@@ -13,9 +18,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: failover (forced HA failover) or pitr (point-in-time restore into a temporary server)
+        description: pitr (point-in-time restore into a temporary server, deleted in the same run). failover is refused on final (no standby, and it is an outage).
         type: choice
-        options: [failover, pitr]
+        options: [pitr, failover]
+        default: pitr
       confirm:
         description: The approval phrase for the mode (see the top of drill.yml); anything else stops before Azure is touched
         type: string
@@ -24,6 +30,8 @@ on:
 permissions:
   contents: read
   id-token: write
+  # final-account-guard.sh reads the protection rules of azure-final when the reviewer switch is on.
+  actions: read
 
 concurrency:
   group: drill
@@ -34,7 +42,7 @@ jobs:
     name: Database drill (${{ inputs.mode }})
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: azure-dev
+    environment: azure-final
     env:
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       MODE: ${{ inputs.mode }}
@@ -44,19 +52,25 @@ jobs:
         run: |
           [ "${GITHUB_REF}" = "refs/heads/claude/wonderful-thompson-k6ejnf" ] || { echo "::error::integration branch only"; exit 1; }
           case "${MODE}" in
-            failover) want="lead approved failover drill" ;;
+            failover) echo "::error::the failover drill is refused on the final environment: a forced failover is an outage for its users and the final profile has no standby (postgresHaMode Disabled). Only pitr (restore into a temporary copy) runs here (D-OWNER-FINAL-ONLY-01)"; exit 1 ;;
             pitr) want="owner approved restore drill" ;;
             *) echo "::error::unknown mode"; exit 1 ;;
           esac
           [ "${CONFIRM_TEXT}" = "${want}" ] || { echo "::error::confirm must be exactly \"${want}\" for ${MODE}"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Where this may run (final account, integration branch, reviewer when the switch is on)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+          ARON_FINAL_REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
+        run: infra/scripts/final-account-guard.sh final
       - name: Sign in to Azure (OIDC, no client secret)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Drill (infra/scripts/drill.sh)
+      - name: Drill (infra/scripts/drill.sh, restore into a temporary copy only)
         run: |
           az config set extension.use_dynamic_install=yes_without_prompt core.only_show_errors=true
-          infra/scripts/drill.sh "${AZURE_RESOURCE_GROUP}" "${MODE}"
+          infra/scripts/drill.sh "${AZURE_RESOURCE_GROUP}" pitr

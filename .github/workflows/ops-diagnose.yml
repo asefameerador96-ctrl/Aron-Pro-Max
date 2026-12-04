@@ -1,9 +1,9 @@
-# Read-only diagnostics of one environment (dev by default; D-OPS-DIAGNOSE-01, environment-aware by D-FINAL-INFRA-09): infra/scripts/diagnose.sh prints the
+# Read-only diagnostics of one environment (final by default; D-OPS-DIAGNOSE-01, environment-aware by D-FINAL-INFRA-09; the test account is retired, D-OWNER-FINAL-ONLY-01): infra/scripts/diagnose.sh prints the
 # PostgreSQL server state, metrics, parameters and server-log excerpts, the migrate job's and worker's console and
 # system logs and the API container app's console and system log from Log Analytics (ERROR/WARN and start-up lines, capped,
 # newest first), the migrate job's pre-flight lines, and the worker app's state for a UTC window. It changes nothing in Azure.
 #
-# Manual only. dev from the integration branch (the GitHub environment azure-dev deploys from that branch only); stage only in the final account, from main, with the protected GitHub environment of that profile
+# Manual only. final from the integration branch (the GitHub environment azure-final deploys from that branch only; a required reviewer when ARON_FINAL_REQUIRE_REVIEWER is true); stage only from main, with the protected GitHub environment of that profile
 # (infra/scripts/final-account-guard.sh). Signs in with that environment's deploy identity (OIDC). The output goes to the job log of a public repository: the script prints
 # metadata, metrics and log excerpts only, never a secret, connection string or Key Vault value, and drops DETAIL and
 # parameter lines from server logs. DEFAULT-DENY FOR FREE TEXT, ALWAYS: every log query projects only named structured columns
@@ -21,8 +21,8 @@ on:
       environment:
         description: Profile to diagnose
         type: choice
-        options: [dev, final, stage]
-        default: dev
+        options: [final, stage]
+        default: final
       since:
         description: Window start, UTC (e.g. 2026-11-05T09:40:00Z); empty = 3 hours ago
         type: string
@@ -58,7 +58,7 @@ jobs:
     name: Diagnose ${{ inputs.environment }} (read-only)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: ${{ inputs.environment == 'final' && 'azure-final' || (inputs.environment == 'stage' && 'azure-stage' || 'azure-dev') }}
+    environment: ${{ inputs.environment == 'stage' && 'azure-stage' || 'azure-final' }}
     env:
       PROFILE: ${{ inputs.environment }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -69,7 +69,7 @@ jobs:
       API_APP: ${{ inputs.api_app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Where this profile may run (integration branch for dev; final account, main and a protected environment otherwise)
+      - name: Where this profile may run (final account; integration branch for final, main and a protected environment for stage)
         env:
           GH_TOKEN: ${{ github.token }}
           ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}

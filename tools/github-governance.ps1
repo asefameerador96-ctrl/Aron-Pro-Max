@@ -3,6 +3,10 @@
 .SYNOPSIS
   One-time GitHub governance for Aron (docs/30 s3): creates `main`, protects it, tags the first green deploy, creates the
   `azure-stage` and `azure-prod` environments, and turns on secret scanning where the plan allows it.
+  With -FinalReviewer it also makes the owner the required reviewer of `azure-final` (the one live environment) and sets
+  the repository variable ARON_FINAL_REQUIRE_REVIEWER=true, the switch deploy.yml and the ops workflows check
+  (D-FINAL-INFRA-15: before the Apsis load or the first real user). `-FinalReviewer -AppReleaseOnly` does only that and
+  the app-release environment (no main, no azure-stage, no azure-prod).
   Run by the laptop operator, with the owner's approval, after `gh auth login`. Idempotent; it never deletes anything,
   never force-pushes, and never changes the default branch; on the integration branch it only blocks force-push and deletion.
 
@@ -18,7 +22,11 @@ param(
   [switch]$MakePrivate,                         # also change the repository visibility from public to private
   # Only the app-release GitHub environment (owner approves; tags app-v* only) and nothing else: tools/final-move.ps1 uses it, so the pilot
   # move does not create main, protect it or create the dormant azure-stage / azure-prod environments (D-FINAL-INFRA-15).
-  [switch]$AppReleaseOnly
+  [switch]$AppReleaseOnly,
+  # The owner becomes the required reviewer of azure-final and ARON_FINAL_REQUIRE_REVIEWER is set to true. The environment must already exist
+  # (infra/bootstrap-azure.ps1 creates it with its Azure identity; this script never creates it, so it can never make an unbound copy).
+  # Nothing is removed: the branch policy list is read first and the integration branch is added only when it is missing.
+  [switch]$FinalReviewer
 )
 $ErrorActionPreference = 'Stop'
 function Step([string]$m) { Write-Host "`n== $m" -ForegroundColor Cyan }
@@ -38,6 +46,29 @@ function Api([string]$method, [string]$url, [string]$bodyJson) {
     Write-Warning "gh api $method $url failed (exit $LASTEXITCODE): $($out -join ' ')"
   }
   $out
+}
+
+if ($FinalReviewer) {
+  Step 'azure-final: the owner as required reviewer, then ARON_FINAL_REQUIRE_REVIEWER=true (D-FINAL-INFRA-15, D-OWNER-FINAL-ONLY-01)'
+  gh api "repos/$Repo/environments/azure-final" 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'the GitHub environment azure-final does not exist (or cannot be read): run infra/bootstrap-azure.ps1 -Environment azure-final first. Nothing was changed.' }
+  # The reviewer first, the switch second: with the switch on and no reviewer every final workflow refuses (fail closed), never the other way round.
+  $finalBody = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true } } | ConvertTo-Json -Depth 5
+  $before = $script:ApiFailures
+  Api PUT "repos/$Repo/environments/azure-final" $finalBody | Out-Null
+  # azure-final admits the integration branch only. The policy is added only when it is missing (a re-run changes nothing; nothing is deleted).
+  $policies = @((gh api "repos/$Repo/environments/azure-final/deployment-branch-policies?per_page=100" | ConvertFrom-Json).branch_policies | ForEach-Object { $_.name })
+  if ($LASTEXITCODE -ne 0) { $script:ApiFailures++; Write-Warning 'could not read the branch policies of azure-final' }
+  elseif ($policies -notcontains $Int) { Api POST "repos/$Repo/environments/azure-final/deployment-branch-policies" (@{ name = $Int; type = 'branch' } | ConvertTo-Json) | Out-Null }
+  if ($script:ApiFailures -gt $before) { throw 'azure-final could not be given its reviewer (see the warnings above); ARON_FINAL_REQUIRE_REVIEWER was NOT changed.' }
+  Write-Host 'environment azure-final: the owner is the required reviewer (integration branch only)'
+  # The repository variable: created when missing, updated when present (never deleted).
+  $varBody = @{ name = 'ARON_FINAL_REQUIRE_REVIEWER'; value = 'true' } | ConvertTo-Json
+  gh api "repos/$Repo/actions/variables/ARON_FINAL_REQUIRE_REVIEWER" 2>$null | Out-Null
+  if ($LASTEXITCODE -eq 0) { Api PATCH "repos/$Repo/actions/variables/ARON_FINAL_REQUIRE_REVIEWER" $varBody | Out-Null }
+  else { Api POST "repos/$Repo/actions/variables" $varBody | Out-Null }
+  if ($script:ApiFailures -gt $before) { throw 'ARON_FINAL_REQUIRE_REVIEWER could not be set (see the warnings above). The reviewer is in place; set the variable to true by hand or re-run.' }
+  Write-Host 'repository variable ARON_FINAL_REQUIRE_REVIEWER = true: every final deploy now waits for the owner; the scheduled cost report and registry purge stop and are run by hand (docs/30 s2a)'
 }
 
 if ($AppReleaseOnly) {
@@ -76,7 +107,15 @@ Step 'Protect main (PR + required CI checks, no force push, no deletion, zero re
 $protection = @{
   required_status_checks = @{
     strict = $true
+    # The job names of .github/workflows/ci.yml exactly as GitHub reports them (re-read 2026-12-04; pinned against ci.yml
+    # by infra/tests/check_infra.py, so a renamed job fails CI instead of leaving a check that never reports).
+    # NOT required, on purpose: the matrix jobs, which GitHub reports as "Backend analytics tests (a)", "Backend analytics
+    # tests (b)" and "Web e2e (shard 1 of 5)" to "Web e2e (shard 5 of 5)", and the build job "Web (lint, types, tests, build)".
+    # A matrix job that is skipped reports only under its unexpanded name, so a required shard would block every pull
+    # request that does not touch its area. Their always-running aggregators are required instead: the checks named
+    # Backend analytics tests and Web (lint, types, tests, build, e2e) fail when a shard or the build job fails.
     contexts = @(
+      'Detect changed areas',
       'Repository gates (secrets, migrations, contract)',
       'Shared, db and backend (build and tests)',
       'Backend app tests',
@@ -97,8 +136,8 @@ $protection = @{
   allow_deletions = $false
   required_conversation_resolution = $true
 } | ConvertTo-Json -Depth 6
-# A re-run must never replace the LIVE required checks (the live list has more checks than the list above: e2e and analytics
-# shards) with this script's older list. Protection that exists is left exactly as it is; change it by hand after re-reading it.
+# A re-run must never replace the LIVE required checks with this script's list. Protection that exists is left exactly
+# as it is; change it by hand after re-reading it against the list above.
 gh api "repos/$Repo/branches/main/protection" 2>$null | Out-Null
 if ($LASTEXITCODE -eq 0) {
   Write-Host 'main protection already exists: NOT touched (re-read its required checks in Settings > Branches before the first gate pull request)'
@@ -119,7 +158,7 @@ $intProtection = @{
 Api PUT "repos/$Repo/branches/$Int/protection" $intProtection | Out-Null
 Write-Host "${Int}: force-push and deletion blocked"
 
-Step 'Environments for the final account: azure-stage (from main, owner approves) and azure-prod (owner approves; tags server-v*) and app-release (owner approves; tags app-v*). azure-dev is left alone.'
+Step 'Environments for the final account: azure-stage (from main, owner approves) and azure-prod (owner approves; tags server-v*) and app-release (owner approves; tags app-v*). azure-final is touched only by -FinalReviewer; the retired azure-dev is not touched (deleting it is the owner''s step in docs/runbooks/retire-dev-account.md).'
 # Names match deploy.yml, promote-prod.yml, release-app.yml and the OIDC federated subjects (infra lane). deploy.yml refuses
 # a stage or prod run whose environment has no required reviewer (D-FINAL-INFRA-03), so BOTH carry the owner as reviewer.
 # Run this BEFORE the first workflow run that names them: GitHub creates a missing environment unprotected.
@@ -136,7 +175,7 @@ $appBody = @{ wait_timer = 0; reviewers = @(@{ type = 'User'; id = $OwnerId }); 
 Api PUT "repos/$Repo/environments/app-release" $appBody | Out-Null
 Api POST "repos/$Repo/environments/app-release/deployment-branch-policies" (@{ name = 'app-v*'; type = 'tag' } | ConvertTo-Json) | Out-Null
 Write-Host 'environment app-release ready (owner is the required reviewer; tags app-v* only)'
-# AUD-DG-08: one set of names (azure-dev, azure-stage, azure-prod, app-release). This script only creates and updates; it never
+# AUD-DG-08: one set of names (azure-final, azure-stage, azure-prod, app-release). This script only creates and updates; it never
 # deletes. An unexpected environment is reported to the lead, not removed here.
 
 Step 'Secret scanning and push protection (only where the plan supports it)'

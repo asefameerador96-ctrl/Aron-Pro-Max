@@ -2,7 +2,7 @@
 # ONE command that deploys the whole Aron stack into one resource group (N-012 acceptance). The GitHub deploy
 # workflow runs exactly this after the OIDC sign-in and the scope check; a person can run it after `az login`.
 #
-#   AZURE_RESOURCE_GROUP=rg-aron-dev ARON_ALERT_EMAILS=ops@example.com infra/deploy.sh dev
+#   AZURE_RESOURCE_GROUP=rg-aron-final ARON_ALERT_EMAILS=ops@example.com ARON_FINAL_ACCOUNT=true AZURE_SUBSCRIPTION_ID=<id> infra/deploy.sh final
 #
 # Order (infra/README.md explains why):
 #   lock -> ordering guard -> infra (main.bicep; skipped when infra is unchanged since the deployed commit) ->
@@ -29,8 +29,13 @@ cd "$(dirname "$0")/.." || exit 1
 
 # PROFILE picks the parameter files (infra/params/<profile>*.bicepparam); ENV_NAME is the environment in resource
 # names. dev-lite is the cheap TEST profile of the same dev environment (docs/28), so both deploy the dev names.
-PROFILE="${1:-dev}"
+PROFILE="${1:-final}"
 case "$PROFILE" in dev|dev-lite|final|stage|stage-lite|prod) ;; *) die "profile must be dev, dev-lite, final, stage, stage-lite or prod, was $PROFILE" ;; esac
+# The test account is retired (owner, 2026-12-04, D-OWNER-FINAL-ONLY-01): dev and dev-lite are still names the script
+# knows (their parameter files compile in the template tests), but nothing deploys them any more, from CI or a laptop.
+case "$PROFILE" in
+  dev|dev-lite) die "profile $PROFILE is retired: the test account (rg-aron-dev) is gone and the only cloud target is the final account (profile final; D-OWNER-FINAL-ONLY-01)" ;;
+esac
 ENV_NAME="${PROFILE%-lite}"
 # stage and prod exist only in the FINAL account (docs/28, docs/30 s1): nothing deploys them while the owner has not
 # switched the final account on (repository variable ARON_FINAL_ACCOUNT=true; deploy.yml passes it, a person exports it).

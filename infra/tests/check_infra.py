@@ -493,6 +493,57 @@ class SizingParameters(unittest.TestCase):
         self.assertNotRegex(r, r"(?m)^\s*(push|pull_request|schedule|workflow_call):", "manual dispatch only")
         script = (ROOT / "infra" / "scripts" / "reset-to-profile.sh").read_text(encoding="utf-8")
         self.assertIn('[ "${OWNER_APPROVED:-}" != yes ] || [ "${env_name%-lite}" = "$env_name" ]', script)
+        # D-OWNER-FINAL-ONLY-01: the test account is retired, so a reset can only ever touch a THROWAWAY. The job is hard-wired to an
+        # environment no Azure identity trusts, behind a guard job that needs an owner-set switch, and the group is a throwaway by name.
+        self.assertEqual(re.findall(r"(?m)^    environment: (.+)$", r), ["azure-throwaway"], "a literal: no input can point the reset at a final environment")
+        for name in ("azure-final", "azure-stage", "azure-prod", "azure-dev"):
+            self.assertNotIn(f"environment: {name}", r)
+        self.assertIn("options: [dev-lite]", r, "only the throwaway profile is offered")
+        guard, reset = r[r.index("\n  guard:"):r.index("\n  reset:")], r[r.index("\n  reset:"):]
+        self.assertNotRegex(guard, r"(?m)^    environment:", "the guard enters no GitHub environment")
+        self.assertNotIn("azure/login@", guard)
+        self.assertIn('if [ "${THROWAWAY}" != "true" ]; then', guard)
+        self.assertIn("THROWAWAY: ${{ vars.ARON_THROWAWAY_ENVIRONMENT }}", guard)
+        self.assertIn("    needs: guard\n", reset, "a refused guard skips the reset job, so its environment is never even created")
+        self.assertNotRegex(reset, r"(?m)^    if:", "nothing may let the reset job run after a failed guard")
+        self.assertIn('if ! [[ "${AZURE_RESOURCE_GROUP}" =~ ^rg-aron-throwaway(-[a-z0-9]+)?$ ]]; then', reset)
+        self.assertLess(reset.index("rg-aron-throwaway(-[a-z0-9]+)?$"), reset.index("azure/login@"), "the name is checked before any Azure sign-in")
+        self.assertNotIn("id-token: write", r[:r.index("\njobs:")], "only the reset job may ask for an Azure token")
+        self.assertIn('if [ "${CONFIRM:-}" = "$rg" ] && ! [[ "$rg" =~ ^rg-aron-throwaway(-[a-z0-9]+)?$ ]]; then', script)
+        self.assertLess(script.index("^rg-aron-throwaway(-[a-z0-9]+)?$ ]]; then"), script.index("note \"deleting ${#doomed[@]} resource(s)"),
+                        "the script itself refuses to delete outside a throwaway group, before the first delete")
+
+    def test_reset_guard_and_group_name_refuse_everything_that_is_not_a_throwaway(self):
+        import subprocess
+        r = (WORKFLOWS / "reset.yml").read_text(encoding="utf-8")
+
+        def block(step_name):
+            step = r[r.index(f"- name: {step_name}"):]
+            body = step[step.index("run: |\n") + len("run: |\n"):]
+            lines = []
+            for ln in body.splitlines():
+                if ln.strip() and not ln.startswith("          "):
+                    break
+                lines.append(ln[10:])
+            return "\n".join(lines)
+        guard, name = block("Refuse everything that is not a throwaway"), block("The resource group is a throwaway by name")
+        base = {k: v for k, v in os.environ.items() if k not in ("REF", "PROFILE", "THROWAWAY", "AZURE_RESOURCE_GROUP")}
+        integ = f"refs/heads/{INTEGRATION_BRANCH}"
+
+        def run(script, **env):
+            return subprocess.run(["bash", "-e", "-c", script], env={**base, "INTEGRATION_BRANCH": INTEGRATION_BRANCH, **env},
+                                  capture_output=True, text=True, timeout=30).returncode
+        self.assertEqual(run(guard, REF=integ, PROFILE="dev-lite", THROWAWAY="true"), 0)
+        self.assertNotEqual(run(guard, REF=integ, PROFILE="dev-lite", THROWAWAY=""), 0, "today: no throwaway exists, every run stops here")
+        self.assertNotEqual(run(guard, REF=integ, PROFILE="dev-lite", THROWAWAY="false"), 0)
+        self.assertNotEqual(run(guard, REF="refs/heads/main", PROFILE="dev-lite", THROWAWAY="true"), 0)
+        for prof in ("final", "stage", "stage-lite", "prod", "dev", ""):
+            self.assertNotEqual(run(guard, REF=integ, PROFILE=prof, THROWAWAY="true"), 0, prof)
+        for rg in ("rg-aron-throwaway", "rg-aron-throwaway-a1"):
+            self.assertEqual(run(name, AZURE_RESOURCE_GROUP=rg), 0, rg)
+        for rg in ("rg-aron-final", "rg-aron-stage", "rg-aron-prod", "rg-aron-dev", "", "rg-aron-throwaway-", "xrg-aron-throwaway", "rg-aron-throwaway-a b",
+                   "rg-aron-final-throwaway", "rg-aron-throwaway-A"):
+            self.assertNotEqual(run(name, AZURE_RESOURCE_GROUP=rg), 0, repr(rg))
 
     def test_deploy_runs_the_what_if_guard_before_main(self):
         d = (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8")
@@ -544,7 +595,7 @@ class SizingParameters(unittest.TestCase):
         d = (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8")
         self.assertIn('case "$PROFILE" in dev|dev-lite|final|stage|stage-lite|prod) ;;', d)
         options = self.wf("deploy.yml").split("options:")[1].split("\n")[0]
-        self.assertEqual(options.strip(), "[dev, dev-lite, final, stage, stage-lite]")
+        self.assertEqual(options.strip(), "[final, stage, stage-lite]", "dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01)")
         self.assertNotIn("prod", options, "AUD-DG-08: no manual prod deploy (promote-prod only)")
 
     def test_promotion_workflows_are_inert_until_the_final_account(self):
@@ -655,33 +706,34 @@ class Workflows(unittest.TestCase):
         self.assertNotRegex(d, r"client-secret|creds:", "OIDC only, no client secret")
         for sname in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
             self.assertIn(f"secrets.{sname}", d)
-        self.assertIn("environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || ((inputs.environment || 'dev') == 'final' && 'azure-final' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev')) }}", d,
-                      "dev and dev-lite keep azure-dev; stage and prod have their own environments")
+        self.assertIn("    environment: ${{ (inputs.environment || 'final') == 'prod' && 'azure-prod' || (startsWith(inputs.environment || 'final', 'stage') && 'azure-stage' || 'azure-final') }}\n", d,
+                      "no profile maps to the retired azure-dev; stage and prod have their own environments, the rest is azure-final")
         self.assertIn(f"INTEGRATION_BRANCH: {INTEGRATION_BRANCH}", d)
-        # The exact guard (an inverted comparison would let every other branch deploy).
-        self.assertIn('elif [ "${REF}" != "refs/heads/${INTEGRATION_BRANCH}" ]; then\n'
-                      '            echo "::error::Deploys run only from', d)
+        # The exact guards (an inverted comparison would let every other branch deploy): only the four live profiles pass, each
+        # with its own ref rule, and a profile without a rule fails closed.
+        self.assertIn('          case "${ENV_NAME}" in\n            final|stage|stage-lite|prod) ;;\n            *) echo "::error::profile ${ENV_NAME} is not deployable', d)
+        self.assertIn('[ "${REF}" = "refs/heads/${INTEGRATION_BRANCH}" ] || { echo "::error::final deploys only from ${INTEGRATION_BRANCH}, not ${REF}"; exit 1; }', d)
+        self.assertIn('          else\n            # Unreachable after the case above; kept so that a profile added there without its own rule fails closed.\n'
+                      '            echo "::error::no deploy rule for profile ${ENV_NAME}; nothing was deployed"\n            exit 1\n          fi\n', d)
         # prod: only a server-v* tag (promote-prod.yml); any other ref fails.
         self.assertIn('if [ "${ENV_NAME}" = prod ]; then\n', d)
         self.assertIn('            case "${REF}" in\n              refs/tags/server-v[0-9]*) echo', d)
         self.assertIn("title=Azure is not set up for this repository", d, "clear failure when secrets are absent")
         self.assertNotRegex(d, r"(?m)^\s*(push|pull_request|pull_request_target):", "deploy is called or dispatched only")
         # A GitHub concurrency group would cancel pending CI runs; deploy.sh serialises instead.
-        self.assertIn("    concurrency:\n      group: deploy-${{ inputs.environment || 'dev' }}${{ (github.event_name == 'workflow_dispatch' && inputs.rollback_sha != '') && '-rollback' || '' }}\n      cancel-in-progress: false", d,
-                      "a deploy is never cancelled; a rollback has its own group, so a push never cancels a pending rollback")
-        # CI audit s5 item 5: the group is on the job, after its `if`, so a skipped run (red ci) never takes the slot of
-        # a waiting green deploy. A workflow-level group would be entered by every run, skipped or not.
+        self.assertIn("    concurrency:\n      group: deploy-${{ inputs.environment || 'final' }}${{ (github.event_name == 'workflow_dispatch' && inputs.rollback_sha != '') && '-rollback' || '' }}\n      cancel-in-progress: false", d,
+                      "a deploy is never cancelled; a rollback has its own group, so a deploy never cancels a pending rollback")
+        # CI audit s5 item 5: the group is on the job. A workflow-level group would be entered by every run.
         self.assertNotRegex(d, r"(?m)^concurrency:", "no workflow-level concurrency in deploy.yml")
         job = d[d.index("\n  deploy:"):]
-        self.assertLess(job.index("    if: github.event_name != 'workflow_run'"), job.index("    concurrency:"))
+        self.assertNotRegex(job, r"(?m)^    if:", "the deploy job is unconditional: there is no ci-triggered path left to filter (D-OWNER-FINAL-ONLY-01)")
         self.assertIn("RUN_MIGRATIONS: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_migrations == false) && 'false' || 'true' }}", d)
         call = d[d.index("workflow_call:"):d.index("workflow_dispatch:")]
         self.assertIn("run_migrations:", call, "a called deploy (promote-prod) must see run_migrations = true, not null")
         self.assertIn('[ "${GITHUB_WORKFLOW}" = promote-prod ]', d, "prod only through promote-prod")
         self.assertIn('[ "${FINAL}" = "true" ]', d, "prod only in the final account")
         conditions = re.findall(r"(?m)^\s*if:\s*(.*)$", d)
-        self.assertEqual(conditions, ["github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')",
-                                      "failure() && steps.login.outcome == 'failure'"],
+        self.assertEqual(conditions, ["failure() && steps.login.outcome == 'failure'"],
                          "only the sign-in explanation may be conditional; no deploy step may be switched off")
         steps = ["Deploy only from the integration branch", "Check the Azure secrets", "azure/login@",
                  "scope-check.sh", "infra/deploy.sh"]
@@ -751,13 +803,14 @@ class Workflows(unittest.TestCase):
         w = (WORKFLOWS / "ops-diagnose.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", w)
         self.assertNotIn("push:", w)
-        # D-FINAL-INFRA-09: environment-aware; dev still means azure-dev from the integration branch, the rest goes through the guard script.
-        self.assertIn("environment: ${{ inputs.environment == 'final' && 'azure-final' || (inputs.environment == 'stage' && 'azure-stage' || 'azure-dev') }}", w)
+        # D-FINAL-INFRA-09: environment-aware, every profile through the guard script. D-OWNER-FINAL-ONLY-01: no azure-dev any more.
+        self.assertIn("    environment: ${{ inputs.environment == 'stage' && 'azure-stage' || 'azure-final' }}\n", w)
+        self.assertNotIn("azure-dev", w)
         # Superseded by the integration branch's default-deny (D-OPS-DIAGNOSE-API-06): no profile prints free text; names default from the profile.
         self.assertIn('JOB_PREFIX="${JOB_PREFIX:-caj-aron-${PROFILE}-migrate}"', w)
         self.assertIn('run: infra/scripts/final-account-guard.sh "${PROFILE}"', w)
         self.assertLess(w.index("final-account-guard.sh"), w.index("azure/login@"), "the guard runs before any Azure sign-in")
-        self.assertIn("options: [dev, final, stage]", w)
+        self.assertIn("options: [final, stage]\n        default: final\n", w)
         guard = (ROOT / "infra" / "scripts" / "final-account-guard.sh").read_text(encoding="utf-8")
         self.assertIn('[ "$ref" = "refs/heads/claude/wonderful-thompson-k6ejnf" ]', guard)
         self.assertIn('[ "${ARON_FINAL_ACCOUNT:-}" = true ]', guard)
@@ -1590,15 +1643,21 @@ exit 0
         self.assertIn('RUN_MIGRATIONS="${RUN_MIGRATIONS:-true}"', full)
         self.assertNotIn("grep -qs", full, "no source sniffing to decide what to deploy")
 
-    def test_deploy_follows_only_green_ci_of_integration_pushes(self):
+    def test_no_ci_run_and_no_push_starts_a_deploy(self):
+        # D-OWNER-FINAL-ONLY-01 with D-FINAL-INFRA-15: the only cloud target holds (or will hold) real users, so a deploy is always
+        # a person's act. The ci-triggered deploy of the retired test account is gone and must not come back in any workflow.
         c, d = self.text("ci.yml"), self.text("deploy.yml")
         self.assertNotIn("\n  deploy:", c, "the deploy is its own workflow, so a cancelled ci run never stops it")
-        trig = d[d.index("  workflow_run:"):d.index("  workflow_call:")]
-        self.assertIn("workflows: [ci]", trig)
-        self.assertIn(f"branches: [{INTEGRATION_BRANCH}]", trig)
-        self.assertIn("github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'", d)
-        self.assertIn("ref: ${{ github.event.workflow_run.head_sha || github.sha }}", d, "deploy the commit ci tested")
-        self.assertIn("GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}", d)
+        triggers = re.findall(r"(?m)^  ([a-z_]+):$", d[d.index("\non:\n"):d.index("\npermissions:")])
+        self.assertEqual(triggers, ["workflow_call", "workflow_dispatch"], "deploy.yml is dispatched or called, nothing else")
+        for wf in WORKFLOWS.glob("*.yml"):
+            body = "\n".join(ln for ln in self.text(wf.name).splitlines() if not ln.lstrip().startswith("#"))
+            self.assertNotIn("workflow_run", body.replace("workflow_runs", ""), f"{wf.name}: no workflow may follow another workflow's result")
+            if wf.name not in ("promote-prod.yml", "deploy.yml"):
+                self.assertNotIn("deploy.yml", body, f"{wf.name} must not call or dispatch the deploy")
+        self.assertIn("          ref: ${{ github.sha }}\n", d, "the commit of the ref the guard step admitted")
+        self.assertIn("GIT_SHA: ${{ steps.release.outputs.sha }}", d)
+        self.assertNotIn("nosemgrep", d, "no suppressed finding is left in the deploy workflow")
         s = (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8")
         self.assertIn("Skipped: nothing deployable changed", s)
 
@@ -1649,7 +1708,12 @@ exit 0
             self.assertIn(f":android:app-{app}:assembleRelease", block)
         self.assertIn("--ks-pass env:KSP", block, "signing passwords by environment only")
         self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/claude/wonderful-thompson-k6ejnf'", block)
-        # AUD-DG-03: every CI APK talks to dev and upgrades over the previous run's.
+        # AUD-DG-03: every CI APK upgrades over the previous run's. D-OWNER-FINAL-ONLY-01: it talks to the final API origin when
+        # the repository variable is set and to a name that never resolves otherwise; the dev Front Door host is gone.
+        self.assertIn("  ARON_API_BASE_URL: ${{ vars.ARON_PROD_API_BASE_URL || 'https://api.aron-dev.invalid' }}\n", c)
+        for app in ("sr", "amo", "tso"):
+            gradle = (ROOT / "android" / f"app-{app}" / "build.gradle.kts").read_text(encoding="utf-8")
+            self.assertIn('?: "https://api.aron-dev.invalid")', gradle, "the CI fallback is the Gradle default: an https origin the release build accepts")
         for flag in ('-Paron.apiBaseUrl="${ARON_API_BASE_URL}"', '-Paron.versionCode="${ARON_VERSION_CODE}"'):
             self.assertIn(flag, block)
             self.assertIn(flag, c[c.index("\n  android:"):c.index("\n  android-release:")])
@@ -1687,8 +1751,6 @@ exit 0
         gov = (ROOT / "tools" / "github-governance.ps1").read_text(encoding="utf-8")
         for name in re.findall(r"(?m)^    name: (.+)$", c):
             name = name.strip()
-            if name == "Detect changed areas":
-                continue
             if "${{ matrix." in name:
                 # A matrix job is never required directly (skipped, it reports under the unexpanded name only); its
                 # aggregator job is: JvmSplit pins the one for jvm-analytics. D-LEAD-CI-ANALYTICS-SHARD-01.
@@ -1989,7 +2051,7 @@ else: sys.exit('unexpected az ' + a)
     def test_purge_workflow(self):
         w = (WORKFLOWS / "acr-purge.yml").read_text(encoding="utf-8")
         self.assertIn("DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run != false) && 'true' || 'false' }}", w)
-        self.assertIn("environment: azure-dev", w)
+        self.assertEqual(re.findall(r"(?m)^    environment: (.+)$", w), ["azure-final"], "the registry of the one live environment (D-OWNER-FINAL-ONLY-01)")
         self.assertNotRegex(w, r"(?m)^\s*(push|pull_request|pull_request_target):")
 
 
@@ -2141,11 +2203,23 @@ class Drills(unittest.TestCase):
     def test_drill_workflow_and_script(self):
         w = (WORKFLOWS / "drill.yml").read_text(encoding="utf-8")
         self.assertNotRegex(w, r"(?m)^\s*(push|pull_request|schedule|workflow_call):", "manual dispatch only")
-        self.assertIn('failover) want="lead approved failover drill" ;;', w)
+        # D-OWNER-FINAL-ONLY-01: the drill now runs against the final environment, so only the restore into a temporary COPY is
+        # left; a forced failover (an outage, and final has no standby) is refused by the workflow and by the script.
+        self.assertNotIn('want="lead approved failover drill"', w, "no phrase can start a failover on final")
+        self.assertIn('failover) echo "::error::the failover drill is refused on the final environment', w)
         self.assertIn('pitr) want="owner approved restore drill" ;;', w)
         self.assertLess(w.index("Approval phrase"), w.index("azure/login@"), "nothing touches Azure before the phrase")
+        self.assertEqual(re.findall(r"(?m)^    environment: (.+)$", w), ["azure-final"])
+        self.assertIn('infra/scripts/drill.sh "${AZURE_RESOURCE_GROUP}" pitr\n', w, "the mode is a literal: no input reaches the script")
+        self.assertNotIn('drill.sh "${AZURE_RESOURCE_GROUP}" "${MODE}"', w)
+        self.assertLess(w.index("final-account-guard.sh final"), w.index("azure/login@"))
+        self.assertIn("param postgresHaMode = 'Disabled'", (ROOT / "infra" / "params" / "final.bicepparam").read_text(encoding="utf-8"),
+                      "the reason in the refusal: final has no standby; revisit the refusal when this changes")
         d = (ROOT / "infra" / "scripts" / "drill.sh").read_text(encoding="utf-8")
         self.assertIn("trap cleanup EXIT", d, "the restored server is deleted on every exit")
+        refusal = 'if [ "$RG" = rg-aron-final ] && [ "$MODE" != pitr ]; then'
+        self.assertIn(refusal, d)
+        self.assertLess(d.index(refusal), d.index('lock="$(az group show'), "refused before the first Azure call")
         self.assertLess(d.index("trap cleanup EXIT"), d.index("az postgres flexible-server restore"))
         self.assertIn("--failover Forced", d)
         self.assertIn('die "a deploy holds the lock', d, "never during a deploy")
@@ -2434,6 +2508,37 @@ class Observability(unittest.TestCase):
         self.assertEqual(json.loads(body["Properties"])["Commit"], "c992c9cf8f6f1c1ce3983606e54b091593896bd0")
         _, args = self._marker(0, "rollback")
         self.assertEqual(json.loads(args[args.index("--body") + 1])["AnnotationName"], "rollback c992c9c")
+
+    def test_release_marker_records_the_server_tag_or_the_commit(self):
+        # docs/30 s2a: a deploy is traceable to a tag. The marker stores Release = the server-vX.Y.Z tag, or the commit when there is none.
+        import subprocess
+        import tempfile
+        sha = "c992c9cf8f6f1c1ce3983606e54b091593896bd0"
+
+        def body(release):
+            with tempfile.TemporaryDirectory() as d:
+                log = Path(d) / "az.log"
+                (Path(d) / "az").write_text(f'#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "{log}"\n')
+                (Path(d) / "az").chmod(0o755)
+                env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"])
+                env.pop("ARON_RELEASE", None)
+                if release is not None:
+                    env["ARON_RELEASE"] = release
+                r = subprocess.run(["bash", "infra/scripts/release-marker.sh", "/subscriptions/s/resourceGroups/rg-aron-final", "final", sha, "https://x/runs/1"],
+                                   env=env, capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                args = log.read_text().splitlines()
+                return json.loads(args[args.index("--body") + 1])
+        tagged = body("server-v1.2.3")
+        self.assertEqual(tagged["AnnotationName"], "deploy server-v1.2.3 (c992c9c)")
+        self.assertEqual(json.loads(tagged["Properties"])["Release"], "server-v1.2.3")
+        self.assertEqual(json.loads(tagged["Properties"])["Commit"], sha)
+        for untagged in (None, "", sha, "app-v1.0.0", "server-v1.2", "server-v1.2.3; rm -rf /"):
+            b = body(untagged)
+            self.assertEqual(b["AnnotationName"], "deploy c992c9c", repr(untagged))
+            self.assertEqual(json.loads(b["Properties"])["Release"], sha, "no tag: the commit is the release identity")
+        d = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("ARON_RELEASE: ${{ steps.release.outputs.release }}", d)
 
     def test_release_marker_never_fails_the_deploy(self):
         r, _ = self._marker(1)
@@ -3256,7 +3361,7 @@ class FinalAccountStage(unittest.TestCase):
         step = d[d.index("- name: Deploy only from the integration branch"):d.index("- name: Check the Azure secrets")]
         self.assertIn('if [[ "${ENV_NAME}" == stage* ]] || [ "${ENV_NAME}" = prod ]; then', step, "stage-lite is guarded like stage, never azure-dev")
         self.assertIn('elif [[ "${ENV_NAME}" == stage* ]]; then', step)
-        self.assertIn("Deploy to ${{ inputs.environment == 'stage-lite' && 'stage' || inputs.environment || 'dev' }}", d, "promote-prod finds the soak job")
+        self.assertIn("Deploy to ${{ inputs.environment == 'stage-lite' && 'stage' || inputs.environment || 'final' }}", d, "promote-prod finds the soak job")
         self.assertIn('[ "${FINAL}" = "true" ] ||', step.split('if [ "${ENV_NAME}" = prod ]; then')[0], "final account first")
         self.assertIn('gh_env="azure-${ENV_NAME%-lite}"', step)
         self.assertIn('select(.type == "required_reviewers")', step, "an environment without a required reviewer is refused")
@@ -3267,10 +3372,8 @@ class FinalAccountStage(unittest.TestCase):
         pp = self.wf("promote-prod.yml")
         self.assertIn("      actions: read\n", pp[pp.index("  deploy:"):], "a called workflow cannot exceed the caller's permissions")
         self.assertIn("ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}", d, "deploy.sh refuses stage and prod itself")
-        # the integration-branch trigger of dev is untouched: no workflow_run on main, so nothing deploys stage on a push
-        trig = d[d.index("  workflow_run:"):d.index("  workflow_call:")]
-        self.assertIn(f"branches: [{INTEGRATION_BRANCH}]", trig)
-        self.assertNotIn("main", trig)
+        # nothing deploys stage on a push: deploy.yml has no push, schedule or workflow_run trigger at all (D-OWNER-FINAL-ONLY-01)
+        self.assertNotRegex(d, r"(?m)^  (push|pull_request|pull_request_target|schedule|workflow_run):")
 
     def test_stage_lite_is_the_same_environment_with_a_smaller_size(self):
         lite, st = params("stage-lite.parameters.json"), params("stage.parameters.json")
@@ -3286,11 +3389,43 @@ class FinalAccountStage(unittest.TestCase):
         self.assertEqual(params("stage-lite.apps.parameters.json")["apiMaxReplicas"], 3)
         self.assertNotIn("param devSeed = true", (ROOT / "infra" / "params" / "stage-lite.apps.bicepparam").read_text(encoding="utf-8"))
 
-    def test_ops_workflows_stay_dev_only(self):
-        # The write-capable ones (drill, reset, purge, cost report) stay hard-wired to the test account; ops-diagnose and whatif
-        # are read-only and environment-aware behind infra/scripts/final-account-guard.sh (D-FINAL-INFRA-09).
-        for name in ("drill.yml", "reset.yml", "acr-purge.yml", "cost-report.yml"):
-            self.assertIn("environment: azure-dev", self.wf(name), f"{name} must never reach the final account")
+    def test_no_workflow_reaches_the_retired_test_account(self):
+        # D-OWNER-FINAL-ONLY-01 (owner, 2026-12-04): the final account is the only cloud target. No workflow may name the retired
+        # GitHub environment, the retired group, the dev Front Door host or its override variable, in code or in an expression.
+        for wf in WORKFLOWS.glob("*.yml"):
+            w = self.wf(wf.name)
+            code = "\n".join(ln for ln in w.splitlines() if not ln.lstrip().startswith("#"))
+            for needle in ("azure-dev", "rg-aron-dev", "azurefd.net", "ARON_DEV_API_BASE_URL", "fde-aron-dev"):
+                self.assertNotIn(needle, code, f"{wf.name} still depends on the retired test account: {needle}")
+            for env_name in re.findall(r"(?m)^\s+environment: (.+)$", code):
+                if "${{" in env_name:
+                    self.assertNotIn("dev", env_name, f"{wf.name}: {env_name}")
+                    self.assertIn("'azure-final'", env_name, f"{wf.name}: the fall-through of an environment expression is azure-final")
+                else:
+                    self.assertIn(env_name.strip(), ("azure-final", "azure-throwaway", "app-release", "prod"), f"{wf.name}: {env_name}")
+        # Every Azure sign-in sits in a job that names a GitHub environment, so it reads the ENVIRONMENT's AZURE_* values and never a
+        # repository-level secret of the same name (those belonged to the test account and are deleted by the retirement runbook).
+        for wf in WORKFLOWS.glob("*.yml"):
+            w = self.wf(wf.name)
+            jobs = w[w.index("\njobs:\n") + 1:]
+            starts = [m.start() for m in re.finditer(r"(?m)^  [A-Za-z0-9_-]+:$", jobs)] + [len(jobs)]
+            for a, b in zip(starts, starts[1:]):
+                job = jobs[a:b]
+                if "secrets.AZURE_" in job or "azure/login@" in job:
+                    self.assertRegex(job, r"(?m)^    environment: \S", f"{wf.name} job {job.splitlines()[0].strip()} reads AZURE_* secrets without a GitHub environment")
+
+    def test_scheduled_ops_run_against_final_behind_the_guard_and_never_wait_for_an_approval(self):
+        # The cost report (read-only) and the registry purge moved to azure-final. Both pass the same guard as every final workflow
+        # before the sign-in, and neither queues behind a required reviewer on a schedule (D-OWNER-FINAL-ONLY-02).
+        for name in ("acr-purge.yml", "cost-report.yml"):
+            w = self.wf(name)
+            self.assertEqual(re.findall(r"(?m)^    environment: (.+)$", w), ["azure-final"], name)
+            self.assertIn("    if: github.event_name != 'schedule' || (vars.ARON_FINAL_ACCOUNT == 'true' && vars.ARON_FINAL_REQUIRE_REVIEWER != 'true')\n", w, name)
+            self.assertIn("        run: infra/scripts/final-account-guard.sh final\n", w, name)
+            self.assertLess(w.index("final-account-guard.sh final"), w.index("azure/login@"), f"{name}: the guard runs before any Azure sign-in")
+            self.assertIn("  actions: read\n", w.split("\njobs:")[0], f"{name}: the guard may read the environment's protection rules")
+            for var in ("ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}", "ARON_FINAL_REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}"):
+                self.assertIn(var, w, name)
 
     def test_whatif_workflow_changes_nothing_and_is_guarded(self):
         w = self.wf("whatif.yml")
@@ -3304,14 +3439,18 @@ class FinalAccountStage(unittest.TestCase):
         self.assertIn("infra/scripts/whatif-guard.py", w)
         self.assertIn("Omits what deploy.sh prepares from live state", w)
         self.assertIn("  actions: read\n", w)
-        self.assertIn("options: [dev, dev-lite, final, stage, stage-lite]", w, "prod is not offered: azure-prod admits server-v* tags only")
-        self.assertIn("environment: ${{ inputs.environment == 'final' && 'azure-final' || (startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-dev') }}", w)
+        self.assertIn("options: [final, stage, stage-lite]\n        default: final\n", w, "prod is not offered: azure-prod admits server-v* tags only; dev and dev-lite are retired")
+        self.assertIn("    environment: ${{ startsWith(inputs.environment, 'stage') && 'azure-stage' || 'azure-final' }}\n", w)
 
     def test_guard_script_refuses_outside_the_final_account(self):
         import subprocess
         g = str(ROOT / "infra" / "scripts" / "final-account-guard.sh")
         base = {k: v for k, v in os.environ.items() if k not in ("ARON_FINAL_ACCOUNT", "GH_TOKEN", "GITHUB_TOKEN")}
-        cases = [("dev", "refs/heads/claude/wonderful-thompson-k6ejnf", "", 0), ("dev", "refs/heads/lane/x", "", 1),
+        # dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01): refused from every ref, with or without the switch.
+        cases = [("dev", "refs/heads/claude/wonderful-thompson-k6ejnf", "", 1), ("dev", "refs/heads/lane/x", "", 1),
+                 ("dev", "refs/heads/claude/wonderful-thompson-k6ejnf", "true", 1), ("dev-lite", "refs/heads/claude/wonderful-thompson-k6ejnf", "true", 1),
+                 ("final", "refs/heads/claude/wonderful-thompson-k6ejnf", "", 1), ("final", "refs/heads/claude/wonderful-thompson-k6ejnf", "true", 0),
+                 ("final", "refs/heads/main", "true", 1),
                  ("stage", "refs/heads/main", "", 1), ("stage-lite", "refs/heads/main", "false", 1),
                  ("prod", "refs/heads/main", "true", 1), ("app-release", "refs/tags/app-v1.0.0", "true", 1), ("bogus", "refs/heads/main", "true", 1),
                  ("stage", "refs/heads/main", "true", 1)]  # reaches the environment read, which cannot succeed here (no token): fail closed
@@ -3340,7 +3479,8 @@ class FinalAccountStage(unittest.TestCase):
         for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"):
             self.assertIn(f"gh secret set {name}", b)
         self.assertEqual(len(re.findall(r"gh (?:secret|variable) set \w+\s+--env \$Environment", b)), 6)
-        self.assertIn("[ValidateSet('azure-dev', 'azure-final', 'azure-stage', 'azure-prod')]", b)
+        self.assertIn("[ValidateSet('azure-final', 'azure-stage', 'azure-prod')]", b, "the retired test environment cannot be bootstrapped again")
+        self.assertIn("[string]$Environment    = 'azure-final',", b)
         self.assertRegex(b, r"\[Parameter\(Mandatory = \$true\)\]\s*\n\s*\[ValidatePattern\([^\n]*\n\s*\[string\]\$SubscriptionId,")
         # Only the built-in Azure role definition ids (the commented list of the conditional RBAC grant) may appear.
         roles = {"7f951dda-4ed3-4680-a7ca-43fe172d538d", "8311e382-0749-4cb8-b61a-304f252e45ec", "4633458b-17de-408a-b874-0445c86b69e6",
@@ -3915,8 +4055,8 @@ class FinalPilotEnvironment(unittest.TestCase):
 
     def test_deploy_workflow_final_is_manual_integration_branch_and_environment_scoped(self):
         w = self.text(".github/workflows/deploy.yml")
-        self.assertIn("options: [dev, dev-lite, final, stage, stage-lite]", w)
-        self.assertIn("(inputs.environment || 'dev') == 'final' && 'azure-final'", w)
+        self.assertIn("options: [final, stage, stage-lite]\n        default: final\n", w)
+        self.assertIn("(startsWith(inputs.environment || 'final', 'stage') && 'azure-stage' || 'azure-final')", w)
         first = w[w.index("- name: Deploy only from the integration branch"):w.index("- name: Check the Azure secrets and variables exist")]
         self.assertIn('if [ "${ENV_NAME}" = final ]; then', first)
         self.assertIn('[ "${FINAL}" = "true" ]', first)
@@ -3924,8 +4064,9 @@ class FinalPilotEnvironment(unittest.TestCase):
         self.assertIn('[ "${REF}" = "refs/heads/${INTEGRATION_BRANCH}" ]', first)
         self.assertIn("REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}", first)
         self.assertLess(w.index('if [ "${ENV_NAME}" = final ]'), w.index("azure/login@"), "guard before any Azure sign-in")
-        # final never rides the automatic ci-triggered deploy: that path always deploys `dev` (inputs are null)
-        self.assertIn("ENV_NAME: ${{ inputs.environment || 'dev' }}", w)
+        # there is no automatic deploy at all: the only triggers are a dispatch and promote-prod's call (which passes prod)
+        self.assertIn("ENV_NAME: ${{ inputs.environment || 'final' }}", w)
+        self.assertNotRegex(w, r"(?m)^  (push|pull_request|pull_request_target|schedule|workflow_run):")
         # the test account's repository-wide values are not touched: no workflow step writes secrets or variables
         for name in ("deploy.yml", "whatif.yml", "ops-diagnose.yml"):
             self.assertNotIn("gh secret set", self.text(f".github/workflows/{name}"))
@@ -4114,6 +4255,279 @@ class FinalPilotEnvironment(unittest.TestCase):
         self.assertIn("no device owner, no provisioning QR, no factory reset", r)
         self.assertIn("USD 5,000", r)
         self.assertIn("ARON_FINAL_REQUIRE_REVIEWER", r)
+
+
+class RetiredTestAccountAndVersionControl(unittest.TestCase):
+    """D-OWNER-FINAL-ONLY-01..04 (owner, 2026-12-04): the final account is the only cloud target, and every server deploy and
+    every APK is traceable to a tag (docs/30 s1a, s2a)."""
+
+    def text(self, rel):
+        return (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
+
+    def step(self, workflow, name):
+        """The shell of one `run: |` step, unindented."""
+        w = self.text(f".github/workflows/{workflow}")
+        step = w[w.index(f"- name: {name}"):]
+        body = step[step.index("run: |\n") + len("run: |\n"):]
+        lines = []
+        for ln in body.splitlines():
+            if ln.strip() and not ln.startswith("          "):
+                break
+            lines.append(ln[10:])
+        return "\n".join(lines)
+
+    def test_deploy_scripts_refuse_the_retired_profiles(self):
+        import subprocess
+        base = {k: v for k, v in os.environ.items() if k not in ("AZURE_RESOURCE_GROUP", "AZURE_SUBSCRIPTION_ID", "ARON_FINAL_ACCOUNT")}
+        for prof in ("dev", "dev-lite"):
+            r = subprocess.run(["bash", str(ROOT / "infra" / "deploy.sh"), prof],
+                               env=dict(base, AZURE_RESOURCE_GROUP="rg-aron-dev", ARON_ALERT_EMAILS="x@example.com", ARON_FINAL_ACCOUNT="true"),
+                               capture_output=True, text=True, cwd=ROOT, timeout=60)
+            self.assertEqual(r.returncode, 1, prof)
+            self.assertIn(f"profile {prof} is retired", r.stdout + r.stderr, "refused before any Azure call")
+        d = self.text("infra/deploy.sh")
+        self.assertIn('PROFILE="${1:-final}"', d, "no argument no longer means the test account")
+        self.assertLess(d.index("is retired: the test account"), d.index("need AZURE_RESOURCE_GROUP"))
+        for name in ("dev.bicepparam", "dev-lite.bicepparam", "dev.apps.bicepparam", "dev-lite.apps.bicepparam"):
+            self.assertTrue(self.text(f"infra/params/{name}").startswith("// RETIRED 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01)"), name)
+
+    def test_deploy_first_step_refuses_retired_and_unknown_profiles_and_bad_release_tags(self):
+        import subprocess
+        import tempfile
+        import stat
+        script = self.step("deploy.yml", "Deploy only from the integration branch")
+        integ = f"refs/heads/{INTEGRATION_BRANCH}"
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            gh.write_text("#!/usr/bin/env bash\necho \"${FAKE_REVIEWERS:-0}\"\n")
+            gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+
+            def run(env_name, ref=integ, event="workflow_dispatch", final="true", tag="", rollback="", req="", reviewers="0", workflow="deploy"):
+                env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "ENV_NAME": env_name, "REF": ref, "FINAL": final,
+                       "GITHUB_EVENT_NAME": event, "GITHUB_REPOSITORY": "o/r", "GITHUB_WORKFLOW": workflow, "INTEGRATION_BRANCH": INTEGRATION_BRANCH,
+                       "RELEASE_TAG": tag, "ROLLBACK_SHA": rollback, "REQUIRE_REVIEWER": req, "FAKE_REVIEWERS": reviewers}
+                return subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(run("final").returncode, 0)
+            for prof in ("dev", "dev-lite", "", "bogus", "final2"):
+                r = run(prof)
+                self.assertNotEqual(r.returncode, 0, repr(prof))
+                self.assertIn("is not deployable", r.stdout, repr(prof))
+            self.assertNotEqual(run("final", ref="refs/heads/main").returncode, 0)
+            self.assertNotEqual(run("final", ref="refs/heads/lane/x").returncode, 0)
+            self.assertNotEqual(run("final", ref="refs/tags/server-v1.0.0").returncode, 0, "final is dispatched from the integration branch; the tag is an input")
+            self.assertNotEqual(run("final", final="").returncode, 0, "switch off")
+            self.assertNotEqual(run("final", event="workflow_call").returncode, 0)
+            self.assertNotEqual(run("final", event="schedule").returncode, 0)
+            self.assertNotEqual(run("final", req="true", reviewers="0").returncode, 0, "reviewer switch on, no reviewer")
+            self.assertEqual(run("final", req="true", reviewers="1").returncode, 0)
+            self.assertEqual(run("final", tag="server-v1.2.3").returncode, 0)
+            for bad in ("v1.2.3", "server-v1.2", "app-v1.2.3", "server-v1.2.3-rc1", "main", "server-v1.2.3 x", "refs/tags/server-v1.2.3"):
+                self.assertNotEqual(run("final", tag=bad).returncode, 0, bad)
+            self.assertNotEqual(run("final", tag="server-v1.2.3", rollback="c992c9cf8f6f1c1ce3983606e54b091593896bd0").returncode, 0)
+            self.assertNotEqual(run("stage", ref="refs/heads/main", reviewers="1", tag="server-v1.2.3").returncode, 0, "release_tag is for final only")
+            self.assertEqual(run("stage", ref="refs/heads/main", reviewers="1").returncode, 0)
+            self.assertNotEqual(run("stage", ref="refs/heads/main", reviewers="0").returncode, 0)
+            self.assertNotEqual(run("stage", ref=integ, reviewers="1").returncode, 0)
+            self.assertNotEqual(run("prod", ref="refs/tags/server-v1.0.0", reviewers="1").returncode, 0, "prod only through promote-prod")
+            self.assertEqual(run("prod", ref="refs/tags/server-v1.0.0", reviewers="1", workflow="promote-prod", event="workflow_call").returncode, 0)
+
+    def test_release_identity_is_the_tag_on_main_or_the_commit(self):
+        """The step runs in a real repository: an integration branch, a main that holds the first commits, tags."""
+        import subprocess
+        import tempfile
+        d = self.text(".github/workflows/deploy.yml")
+        self.assertLess(d.index("- name: Release identity"), d.index("azure/login@"), "decided before any Azure sign-in")
+        self.assertLess(d.index("fetch-depth: 0"), d.index("- name: Release identity"), "full history and tags are there")
+        self.assertIn("RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}", d)
+        script = self.step("deploy.yml", "Release identity")
+        with tempfile.TemporaryDirectory() as t:
+            origin, work = Path(t) / "origin.git", Path(t) / "work"
+            genv = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+            def git(*args, cwd=work):
+                return subprocess.run(["git", *args], cwd=cwd, env=genv, capture_output=True, text=True, check=True).stdout.strip()
+            subprocess.run(["git", "init", "-q", "--bare", str(origin)], env=genv, check=True)
+            work.mkdir()
+            git("init", "-q", "-b", "int")
+            git("remote", "add", "origin", str(origin))
+            shas = []
+            for i in range(4):
+                (work / "f").write_text(str(i))
+                git("add", "f")
+                git("commit", "-q", "-m", f"c{i}")
+                shas.append(git("rev-parse", "HEAD"))
+            git("tag", "server-v1.0.0", shas[1])       # on main and on int: a release
+            git("tag", "server-v1.1.0", shas[3])       # on int only: not merged by the gate yet
+            git("tag", "app-v1.0.0", shas[2])          # an app tag is never a server release
+            git("push", "-q", "origin", "int", "--tags")
+
+            def run(head, tag="", with_main=True):
+                if with_main:
+                    git("push", "-q", "-f", "origin", f"{shas[2]}:refs/heads/main")
+                else:
+                    subprocess.run(["git", "push", "-q", "origin", ":refs/heads/main"], cwd=work, env=genv, capture_output=True)
+                git("checkout", "-q", "--detach", head)
+                out, summ = Path(t) / "out", Path(t) / "summary"
+                out.write_text("")
+                summ.write_text("")
+                env = {**genv, "GITHUB_SHA": head, "GITHUB_REF": "refs/heads/int", "RELEASE_TAG": tag, "ENV_NAME": "final",
+                       "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summ)}
+                r = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                return r, dict(ln.split("=", 1) for ln in out.read_text().splitlines()), git("rev-parse", "HEAD")
+            # no tag asked for: the head is deployed; its tag is recorded only when the commit is on main
+            r, o, head = run(shas[1])
+            self.assertEqual((r.returncode, o), (0, {"sha": shas[1], "release": "server-v1.0.0"}), r.stdout + r.stderr)
+            r, o, head = run(shas[3])
+            self.assertEqual((r.returncode, o, head), (0, {"sha": shas[3], "release": shas[3]}, shas[3]), r.stdout + r.stderr)
+            self.assertIn("not on main", r.stdout)
+            r, o, head = run(shas[2])
+            self.assertEqual((r.returncode, o), (0, {"sha": shas[2], "release": shas[2]}), "an app tag is not a server release")
+            # a release deploy: the tagged commit is checked out and deployed
+            r, o, head = run(shas[3], tag="server-v1.0.0")
+            self.assertEqual((r.returncode, o, head), (0, {"sha": shas[1], "release": "server-v1.0.0"}, shas[1]), r.stdout + r.stderr)
+            # refused: a tag that is not on main, a tag that does not exist, a tag ahead of the run's branch, and no main at all
+            for head_i, tag in ((3, "server-v1.1.0"), (3, "server-v9.9.9"), (0, "server-v1.0.0")):
+                r, o, head = run(shas[head_i], tag=tag)
+                self.assertNotEqual(r.returncode, 0, tag)
+                self.assertEqual((o, head), ({}, shas[head_i]), "nothing is emitted and nothing is checked out on a refusal")
+            r, o, head = run(shas[3], tag="server-v1.0.0", with_main=False)
+            self.assertNotEqual(r.returncode, 0, "no main: a release cannot be proven, so it is refused")
+            r, o, head = run(shas[1], with_main=False)
+            self.assertEqual((r.returncode, o), (0, {"sha": shas[1], "release": shas[1]}), "no main: a plain deploy still works and records the commit")
+
+    def test_app_release_version_code_is_above_every_ci_build_and_every_release(self):
+        import subprocess
+        import tempfile
+        import stat
+        ra = self.text(".github/workflows/release-app.yml")
+        self.assertIn("The FIRST release\n# tag is therefore app-v1.0.0", ra)
+        script = self.step("release-app.yml", "Version from the tag")
+        with tempfile.TemporaryDirectory() as d:
+            gh = Path(d) / "gh"
+            # a stand-in for `gh api ... --jq ...`: the run number for the workflow-runs call, the tag list for the releases call
+            gh.write_text("#!/usr/bin/env bash\ncase \"$*\" in\n  *workflows/ci.yml/runs*) [ \"$FAKE_CI\" = fail ] && exit 1; echo \"$FAKE_CI\";;\n"
+                          "  *releases*) [ \"$FAKE_TAGS\" = fail ] && exit 1; printf '%s\\n' $FAKE_TAGS;;\n  *) exit 2;;\nesac\n")
+            gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+
+            def run(tag, ci="2802", tags=""):
+                envf = Path(d) / "env"
+                envf.write_text("")
+                env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "GITHUB_REF_NAME": tag, "GITHUB_REPOSITORY": "o/r",
+                       "GITHUB_ENV": str(envf), "FAKE_CI": ci, "FAKE_TAGS": tags}
+                r = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+                return r.returncode, dict(ln.split("=", 1) for ln in envf.read_text().splitlines()), r.stdout + r.stderr
+            self.assertEqual(run("app-v1.0.0")[:2], (0, {"VERSION_NAME": "1.0.0", "VERSION_CODE": "10000"}), "the first release")
+            self.assertEqual(run("app-v2.13.7")[1], {"VERSION_NAME": "2.13.7", "VERSION_CODE": "21307"})
+            self.assertEqual(run("app-v1.08.09")[1], {"VERSION_NAME": "1.8.9", "VERSION_CODE": "10809"}, "a leading zero is decimal, not octal")
+            for tag in ("app-v0.1.0", "app-v0.28.2", "app-v0.99.99"):
+                rc, env, out = run(tag)
+                self.assertNotEqual(rc, 0, f"{tag}: 0.x.y is the name range of the CI builds, and most of it is below CI build 2802")
+                self.assertEqual(env, {})
+                self.assertIn("major version 0", out)
+            rc, env, out = run("app-v1.0.0", ci="10000")
+            self.assertNotEqual(rc, 0, "equal is refused too")
+            self.assertEqual(env, {})
+            self.assertIn("not above the newest CI build", out)
+            self.assertEqual(run("app-v1.0.1", ci="10000")[0], 0)
+            self.assertNotEqual(run("app-v1.0.0", ci="fail")[0], 0, "an unreadable run number is a refusal")
+            self.assertNotEqual(run("app-v1.0.0", ci="")[0], 0)
+            self.assertNotEqual(run("app-v1.0.0", tags="fail")[0], 0, "an unreadable release list is a refusal")
+            self.assertNotEqual(run("app-v1.100.0")[0], 0, "minor above 99 would collide with the next major")
+            self.assertNotEqual(run("app-v1.0.100")[0], 0)
+            self.assertEqual(run("app-v1.1.0", tags="app-v1.0.0 app-v1.0.9 server-v9.9.9 baseline-2026-10-06")[0], 0, "only app releases count")
+            self.assertNotEqual(run("app-v1.0.9", tags="app-v1.0.0 app-v1.0.9")[0], 0, "never the same code twice")
+            self.assertNotEqual(run("app-v1.0.5", tags="app-v1.1.0")[0], 0, "never below a published release")
+        # the scheme the three apps are built with, and the CI scheme it must stay above
+        self.assertIn('-Paron.versionName="${VERSION_NAME}" -Paron.versionCode="${VERSION_CODE}"', ra)
+        self.assertIn("ARON_VERSION_CODE: ${{ github.run_number }}", self.text(".github/workflows/ci.yml"))
+
+    def test_release_notes_and_changelog_exist_in_the_shape_the_release_needs(self):
+        ra = self.text(".github/workflows/release-app.yml")
+        self.assertIn('notes="docs/releases/${GITHUB_REF_NAME}.md"', ra)
+        first = self.text("docs/releases/app-v1.0.0.md")
+        template = self.text("docs/releases/TEMPLATE.md")
+        for body, name in ((first, "app-v1.0.0.md"), (template, "TEMPLATE.md")):
+            self.assertIn("## English", body, name)
+            self.assertIn("## বাংলা", body, f"{name}: the notes are in Bangla and English (docs/30 s3)")
+        self.assertNotIn("<", first.replace("<=", ""), "the first entry has no unfilled placeholder")
+        self.assertIn("versionCode 10000", first)
+        log = self.text("CHANGELOG.md")
+        self.assertIn("https://keepachangelog.com/en/1.1.0/", log)
+        self.assertRegex(log, r"(?m)^## \[Unreleased\]$")
+        for section in ("### Added", "### Changed", "### Removed"):
+            self.assertIn(section, log)
+        for needle in ("audience", "D-OWNER-FINAL-ONLY-01", "server-vX.Y.Z", "app-vX.Y.Z"):
+            self.assertIn(needle, log)
+        self.assertNotRegex(log + first + template, "\u2014", "no em dash (repository writing style)")
+
+    def test_governance_required_checks_are_the_real_job_names_and_final_reviewer_is_idempotent(self):
+        g = self.text("tools/github-governance.ps1")
+        ci = self.text(".github/workflows/ci.yml")
+        block = g[g.index("    contexts = @("):g.index("  enforce_admins")]
+        contexts = re.findall(r"(?m)^      '([^']+)',?$", block)
+        names = {n.strip() for n in re.findall(r"(?m)^    name: (.+)$", ci)}
+        self.assertEqual(len(names), len(re.findall(r"(?m)^  [a-z0-9-]+:$", ci[ci.index("\njobs:\n"):])), "every ci job has its own name")
+        self.assertEqual(len(contexts), len(set(contexts)))
+        for c in contexts:
+            self.assertIn(c, names, f"required check '{c}' is not the name of a ci.yml job: it would never report")
+        # required = every job GitHub always reports under one fixed name; a matrix job and the web build job are covered by aggregators
+        fixed = {n for n in names if "${{" not in n} - {"Web (lint, types, tests, build)"}
+        self.assertEqual(set(contexts), fixed)
+        self.assertIn("Detect changed areas", contexts, "a failed changes job skips every other job, and a skipped required check passes")
+        for agg, nxt, needs, name in (("jvm-analytics-check", "android", "needs: [changes, jvm-analytics]", "Backend analytics tests"),
+                                      ("web-check", "images", "needs: [changes, web, web-e2e]", "Web (lint, types, tests, build, e2e)")):
+            job = ci[ci.index(f"\n  {agg}:"):ci.index(f"\n  {nxt}:")]
+            self.assertIn(f"    {needs}\n", job)
+            self.assertIn("    if: always()\n", job, "the aggregator reports whether its parts ran, failed or were skipped")
+            self.assertIn(f"    name: {name}\n", job)
+            self.assertIn(name, contexts)
+        for shard in ('"Backend analytics tests (a)"', '"Backend analytics tests (b)"', '"Web e2e (shard 1 of 5)"', '"Web e2e (shard 5 of 5)"'):
+            self.assertIn(shard, g.replace("\n    # ", " "), "the shard names are written down as GitHub reports them, as NOT required")
+            self.assertNotIn(shard.strip('"'), block, "a shard is never a required check")
+        # -FinalReviewer
+        self.assertIn("[switch]$FinalReviewer", g)
+        fr = g[g.index("if ($FinalReviewer) {"):g.index("if ($AppReleaseOnly) {")]
+        self.assertLess(g.index("if ($FinalReviewer) {"), g.index("if ($AppReleaseOnly) {"), "-FinalReviewer -AppReleaseOnly does both and nothing else")
+        self.assertIn("reviewers = @(@{ type = 'User'; id = $OwnerId })", fr)
+        self.assertIn('Api PUT "repos/$Repo/environments/azure-final" $finalBody', fr)
+        self.assertLess(fr.index('gh api "repos/$Repo/environments/azure-final" 2>$null'), fr.index("Api PUT"), "never creates the environment: it must exist with its Azure identity")
+        self.assertIn("$policies -notcontains $Int", fr, "the branch policy is added only when missing")
+        self.assertLess(fr.index("Api PUT"), fr.index("ARON_FINAL_REQUIRE_REVIEWER'; value = 'true'"), "the reviewer first, the switch second (fail closed in between)")
+        self.assertIn("ARON_FINAL_REQUIRE_REVIEWER was NOT changed", fr)
+        self.assertIn('Api PATCH "repos/$Repo/actions/variables/ARON_FINAL_REQUIRE_REVIEWER"', fr)
+        self.assertIn('Api POST "repos/$Repo/actions/variables"', fr)
+        self.assertNotRegex(g, r"(?i)--method\s+DELETE|Api DELETE|gh (secret|variable|api -X) (delete|remove)", "the governance script never deletes")
+        self.assertNotIn("azure-dev/", g, "the retired environment is not touched")
+
+    def test_retirement_runbook_is_scoped_to_the_two_groups_and_changes_nothing_by_itself(self):
+        r = self.text("docs/runbooks/retire-dev-account.md")
+        sub = "fdd05880-48dd-46bd-be4c-36f7039e71d7"
+        commands = [ln.strip() for ln in r.splitlines() if re.match(r"\s*(az|gh) ", ln)]
+        self.assertGreaterEqual(len(commands), 12)
+        for c in commands:
+            if c.startswith("az ") and not c.startswith(("az account show", "az ad ", "az login")):
+                self.assertTrue(f"--subscription {sub}" in c or f"/subscriptions/{sub}" in c, f"an az command without the pinned subscription: {c}")
+        deleted_groups = re.findall(r"az group delete --name (\S+)", r)
+        self.assertEqual(sorted(set(deleted_groups)), ["rg-aron-dev", "rg-aron-scope-probe"], "only these two groups; every other group in that subscription is unrelated")
+        self.assertNotRegex(r, r"az group delete[^\n]*(final|stage|prod)")
+        for needle in ("az keyvault purge", "sp-aron-github-dev", "az ad app delete",
+                       "gh secret delete AZURE_CLIENT_ID", "gh secret delete AZURE_TENANT_ID", "gh secret delete AZURE_SUBSCRIPTION_ID",
+                       "gh variable delete AZURE_RESOURCE_GROUP", "environments/azure-dev", "Do not run any of this without the owner"):
+            self.assertIn(needle, r)
+        for c in commands:
+            if c.startswith("gh secret delete") or c.startswith("gh variable delete"):
+                self.assertNotIn("--env", c, "the repository-level values are deleted, never those of azure-final")
+        self.assertNotIn("\u2014", r)
+        # the environment table of the design
+        d30 = self.text("docs/30-environments-git-release.md")
+        table = d30[d30.index("### 1a."):d30.index("## 2.")]
+        for word in ("| local |", "| dev |", "| qa |", "| pre-prod |", "| prod |"):
+            self.assertIn(word, table)
+        self.assertIn("one Container Apps environment per region", table)
+        self.assertIn("AZURE_LOCATION", table)
+        self.assertIn("D-OWNER-FINAL-ONLY-01", self.text("DECISIONS.md"))
+        self.assertTrue((ROOT / "docs" / "status" / "retire-dev.md").exists())
 
 
 if __name__ == "__main__":

@@ -18,8 +18,8 @@
       az login
       gh auth login
 
-  Run (test account, the original behaviour):
-      .\infra\bootstrap-azure.ps1 -SubscriptionId <test-subscription-id>
+  The test account is retired (owner, 2026-12-04, D-OWNER-FINAL-ONLY-01): azure-dev is no longer an accepted value of
+  -Environment, so this script cannot create the test environment or its identity again.
   Run (the ONE pilot environment of the final account, D-OWNER-FINAL-AZURE-02; tools/final-move.ps1 runs this for you):
       .\infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -Environment azure-final -AlertEmails "<monitored-address>"
   Run (the dormant two-environment design; run tools/github-governance.ps1 FIRST: it creates azure-stage and azure-prod with their reviewer):
@@ -38,9 +38,10 @@ param(
   # Empty = derived from -Environment (rg-aron-dev, rg-aron-stage, rg-aron-prod): the final account never inherits a dev name.
   [string]$ResourceGroup  = '',
   [string]$Repo           = 'asefameerador96-ctrl/Aron-Pro-Max',
-  # azure-dev (test account), azure-stage or azure-prod (final account). The OIDC subjects below name this environment.
-  [ValidateSet('azure-dev', 'azure-final', 'azure-stage', 'azure-prod')]
-  [string]$Environment    = 'azure-dev',
+  # azure-final (the one live environment), azure-stage or azure-prod, all in the final account. The OIDC subjects below name this
+  # environment. azure-dev (the retired test account) is not accepted any more (D-OWNER-FINAL-ONLY-01).
+  [ValidateSet('azure-final', 'azure-stage', 'azure-prod')]
+  [string]$Environment    = 'azure-final',
   # azure-dev and azure-final: the only branch the environment (and so the Azure identity) accepts deployments from (the integration branch;
   # azure-final has NO required reviewer for now, D-FINAL-INFRA-15). azure-stage
   # (main) and azure-prod (server-v* and app-v* tags) get their policies from tools/github-governance.ps1.

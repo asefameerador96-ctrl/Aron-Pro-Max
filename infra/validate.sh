@@ -101,7 +101,7 @@ check python3 tools/ci/test_gates.py
 step "what-if against Azure (needs a signed-in az and AZURE_RESOURCE_GROUP)"
 if command -v az >/dev/null && [ -n "${AZURE_RESOURCE_GROUP:-}" ] && az account show >/dev/null 2>&1; then
   ARON_DB_ADMIN_PASSWORD="whatif-only-not-a-secret-0000" az deployment group what-if -g "$AZURE_RESOURCE_GROUP" \
-    --template-file infra/main.bicep --parameters "infra/params/${ARON_ENV:-dev}.bicepparam" || fail=1
+    --template-file infra/main.bicep --parameters "infra/params/${ARON_ENV:-final}.bicepparam" || fail=1
 else
   echo "SKIPPED: no Azure sign-in in this shell (what-if, quota and RBAC checks run in the deploy workflow)"
 fi

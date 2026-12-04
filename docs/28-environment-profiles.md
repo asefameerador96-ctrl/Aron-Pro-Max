@@ -1,5 +1,16 @@
 # 28 — Environment profiles: TEST account now, FINAL account later (binding, 2026-10-06)
 
+> **Update 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the test account is retired; the final account is the home.** The owner:
+> "as long as it's the final product we are building in final azure, i don't think we need the aron pro max live on my other azure
+> account" and "do everything in the final azure account, i don't want to keep shifting again and again". Consequences:
+> the only cloud environment is `final` (`rg-aron-final`, GitHub environment `azure-final`, pilot size, section at the end of this page);
+> nothing deploys to, reads from or depends on `rg-aron-dev`, the GitHub environment `azure-dev` or the repository-level `AZURE_*`
+> values; the profiles `dev` and `dev-lite` are no longer deploy targets (their parameter files stay for the template tests, marked
+> retired); the "hold it" exception below is closed; the deletion of the old resources is the owner's step in
+> `docs/runbooks/retire-dev-account.md`. The TEST column and the exception section below are history. The rules that still hold are the
+> ones about size: pilot size until the owner orders fleet sizing, and a zone-redundant, geo-redundant or Premium choice needs the
+> sponsor's written yes. How local, dev, qa, pre-prod and prod map to this: `docs/30` section 1a.
+
 **Sponsor decision (stated more than once).** The Azure subscription and the Google account we use now are **temporary test accounts**. We build a full-featured system, but we run it at **pilot size: 5 to 10 users**. The sponsor will later give a **final** Azure account (and Google project) and we **move** everything there and size it for 8,500 users. Nothing fleet-sized is created in the test account.
 
 ## Two profiles, one set of templates

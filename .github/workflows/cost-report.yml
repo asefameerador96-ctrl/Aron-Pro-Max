@@ -1,6 +1,11 @@
-# Read-only cost reading of the dev resource group (infra/scripts/cost-report.sh): month-to-date cost per day and per
-# resource from Azure's cost data, for the owner's reviews (docs/28). Changes nothing in Azure. Owner: infra lane.
-# Manual, plus every morning at 08:05 Asia/Dhaka (02:05 UTC). The result is in the run summary.
+# Read-only cost reading of the FINAL resource group (infra/scripts/cost-report.sh; moved from the retired test account
+# by D-OWNER-FINAL-ONLY-01): month-to-date cost per day and per resource from Azure's cost data, for the owner's reviews
+# (docs/28). Changes nothing in Azure. Owner: infra lane.
+# Manual, plus every morning at 08:05 Asia/Dhaka (02:05 UTC). The result is in the run summary. Signs in as the
+# azure-final deploy identity; the schedule runs on the default branch, which is the integration branch, the only branch
+# azure-final admits. Once azure-final has a required reviewer (ARON_FINAL_REQUIRE_REVIEWER=true) a scheduled run would
+# wait for an approval every morning, so the schedule is skipped then and the reading is run by hand; the budget alerts
+# of the resource group keep working without this workflow (D-OWNER-FINAL-ONLY-02).
 # Actions are pinned by commit SHA (release tag in the comment).
 
 name: cost-report
@@ -13,17 +18,26 @@ on:
 permissions:
   contents: read
   id-token: write
+  # final-account-guard.sh reads the protection rules of azure-final when the reviewer switch is on.
+  actions: read
 
 jobs:
   cost:
-    name: Cost reading of the dev resource group
+    name: Cost reading of the final resource group
+    if: github.event_name != 'schedule' || (vars.ARON_FINAL_ACCOUNT == 'true' && vars.ARON_FINAL_REQUIRE_REVIEWER != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: azure-dev
+    environment: azure-final
     env:
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Where this may run (final account, integration branch, reviewer when the switch is on)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+          ARON_FINAL_REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
+        run: infra/scripts/final-account-guard.sh final
       - name: Sign in to Azure (OIDC, no client secret)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:

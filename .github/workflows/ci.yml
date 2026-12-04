@@ -5,7 +5,7 @@
 # backend on PostgreSQL 16), web (lint, types, unit tests, build, e2e), three debug APKs plus Android unit tests and
 # lint, the three release APKs (signed on integration pushes) with the APK size gate (F-SYS-036), container images
 # (built, booted against PostgreSQL, SBOM per image), infra validation (Bicep build/lint/checks, actionlint). A green
-# run of a push to the integration branch triggers the Azure deploy (deploy.yml, workflow_run). CodeQL: codeql.yml.
+# run deploys NOTHING: the final environment is deployed by manual dispatch of deploy.yml only (D-OWNER-FINAL-ONLY-01). CodeQL: codeql.yml.
 # Budget: under 15 minutes wall time for a full run (docs/31 s2); the jobs run in parallel and path-filtered.
 #
 # Secrets (never committed; set them in GitHub > Settings > Secrets and variables > Actions, docs/24 s13.6):
@@ -36,9 +36,12 @@ permissions:
   contents: read
 
 env:
-  # AUD-DG-03: CI builds talk to the dev environment (Front Door) and carry a version code that always increases,
-  # so a phone installed from one run upgrades to the next. ARON_DEV_API_BASE_URL overrides the origin.
-  ARON_API_BASE_URL: ${{ vars.ARON_DEV_API_BASE_URL || 'https://fde-aron-dev-7i7g53-gpgaa3fpgrhmdgaz.z03.azurefd.net' }}
+  # AUD-DG-03, D-OWNER-FINAL-ONLY-01: CI builds talk to the FINAL environment's API origin (the repository variable
+  # ARON_PROD_API_BASE_URL, the same one release-app.yml builds against) and carry a version code that always
+  # increases, so a phone installed from one run upgrades to the next. The retired dev Front Door host is gone. While
+  # the variable is unset the builds get the Gradle default's safe origin (a .invalid name never resolves, RFC 6761):
+  # the build stays green and the APK reaches no server at all.
+  ARON_API_BASE_URL: ${{ vars.ARON_PROD_API_BASE_URL || 'https://api.aron-dev.invalid' }}
   ARON_VERSION_CODE: ${{ github.run_number }}
   # ARON_VERSION_NAME is set by each Android job's first step: 0.<1 + run / 1000>.<run % 1000> (0.1.635 for run 635,
   # 0.2.0 for run 1000), so it always fits the contract's version_name pattern (three digits per part; N-064 manifest).
@@ -50,7 +53,7 @@ env:
 # 2026-10-24 (repository private, Actions minutes metered; docs/30 s3a): a push to any branch other than main and the
 # integration branch also cancels that branch's older RUNNING run. A push to main or the integration branch and a
 # manual dispatch never cancel a running run, so every started run on main and the integration branch finishes. The
-# Azure deploy is a separate workflow (deploy.yml, on ci completed, integration branch only): no cancel here stops it.
+# Azure deploy is a separate, manually dispatched workflow (deploy.yml): no cancel here stops it.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/claude/wonderful-thompson-k6ejnf') }}

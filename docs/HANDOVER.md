@@ -263,7 +263,7 @@ A push that touches only `docs/**` or `*.md` starts no CI run and no deploy (two
 
 ### 4.4 Deploy and verify
 
-1. The push to INT runs `ci.yml`. When it is green, `deploy.yml` starts by itself and deploys exactly that commit to `dev` through `infra/deploy.sh dev`. Typical time is 6 to 8 minutes after CI.
+1. **Changed 2026-12-04 (D-OWNER-FINAL-ONLY-01): the test account and dev are retired and nothing deploys by itself.** The push to INT runs `ci.yml` only. A deploy is a manual dispatch of `deploy.yml` on INT with environment `final` (optionally `release_tag=server-vX.Y.Z`; `docs/30` section 2a). The rest of this section describes the old dev host; for the final host use `infra/scripts/print-api-host.sh` or the repository variable `ARON_PROD_API_BASE_URL`.
 2. Verify with the health check. The host is the dev Front Door endpoint. It is readable without any sign-in: it is the fallback value of `ARON_API_BASE_URL` in the `env:` block of `.github/workflows/ci.yml` (about line 41). The repository variable `ARON_DEV_API_BASE_URL` overrides it when set (`gh api repos/<owner>/<repo>/actions/variables/ARON_DEV_API_BASE_URL`). `infra/scripts/print-api-host.sh` is for the FINAL account (default group `rg-aron-final`) and needs `az login` on the owner's laptop.
    ```
    curl -s https://<dev host>/v1/health          # "build" must equal the pushed sha; header X-Aron-Api: 1
@@ -540,13 +540,13 @@ Honest limits: spoofing is made hard and visible, not impossible. A rooted phone
 
 **`ci.yml` jobs:** `changes` (path filter), `gates` (gitleaks, OSV, Semgrep, migration checks, oasdiff, slice check, Redocly, money-float scan, wall-clock scan), `jvm`, `jvm-app`, `jvm-analytics` (two shards, a and b; slowest) with `jvm-analytics-check`, `android`, `android-release` (R8, size gate, signing), `web`, `web-e2e` (five shards) with `web-check`, `images` (boot against PostgreSQL, Trivy, SBOM), `infra`, `powershell51` (parses the PowerShell scripts). `jvm-analytics-check` and `web-check` are single roll-up checks for the sharded jobs. INT and `main` runs are never cancelled.
 
-**Deploy to dev** (`infra/deploy.sh dev`): lock and ordering guard; `main.bicep` (skipped if unchanged); seed Key Vault; build and push `aron-backend:<sha>` and `aron-web:<sha>`, deploy by digest; record the restore point; run the migrate job and wait; a failed migration leaves the old apps serving; create per-app database logins; start api, worker and web; health gate.
+**Deploy** (`infra/deploy.sh final` since 2026-12-04; `dev` and `dev-lite` are refused): lock and ordering guard; `main.bicep` (skipped if unchanged); seed Key Vault; build and push `aron-backend:<sha>` and `aron-web:<sha>`, deploy by digest; record the restore point; run the migrate job and wait; a failed migration leaves the old apps serving; create per-app database logins; start api, worker and web; health gate.
 
 **Azure layout.** One resource group per environment (`rg-aron-dev` now). Names follow `<type>-aron-<env>` (for example `ca-aron-dev-api`). Parameter files: `infra/params/` (`dev`, `dev-lite`, `final`, `stage`, `stage-lite`, `prod`, each with an `.apps` twin). Templates are shared; only parameter files differ. `infra/validate.sh` checks everything that can be checked without Azure.
 
 **GitHub environments:** `azure-dev`, `azure-final`, `azure-stage` (dormant), `azure-prod` (dormant), `app-release`. A job that names an environment reads that environment's values first; that is how the test and final accounts can coexist.
 
-**Names of secrets and variables.** Azure: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. Optional: `FCM_SERVICE_ACCOUNT_JSON`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`, `MAPS_WEB_KEY`. Variables: `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION`, `ARON_ALERT_EMAILS`, `ARON_BUDGET_AMOUNT`, `ARON_NAME_SUFFIX`, `ARON_DEPLOY_FREEZE_DHAKA`, `ARON_FINAL_ACCOUNT`, `ARON_FINAL_REQUIRE_REVIEWER`, `ARON_PROD_API_BASE_URL`, `ARON_DEV_API_BASE_URL`.
+**Names of secrets and variables.** Azure: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. Optional: `FCM_SERVICE_ACCOUNT_JSON`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`, `MAPS_WEB_KEY`. Variables: `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION`, `ARON_ALERT_EMAILS`, `ARON_BUDGET_AMOUNT`, `ARON_NAME_SUFFIX`, `ARON_DEPLOY_FREEZE_DHAKA`, `ARON_FINAL_ACCOUNT`, `ARON_FINAL_REQUIRE_REVIEWER`, `ARON_PROD_API_BASE_URL` (CI APKs and release APKs both read it; `ARON_DEV_API_BASE_URL` is no longer read since 2026-12-04).
 
 **Final profile** (`infra/params/final.bicepparam`, D-FINAL-INFRA-16): group `rg-aron-final`, Southeast Asia, VNet-injected Container Apps, private PostgreSQL (general purpose, no HA, no replica, no geo backup, 14-day point-in-time restore), Front Door Standard without WAF, Basic registry, LRS storage. Budget alert USD 5,000 a month; it alerts, it does not stop spend. Design pack: `docs/33-final-azure-architecture`, `docs/35-final-azure-design-pack`.
 

@@ -16,7 +16,7 @@
       4  environment app-release (owner approves an APK release; tags app-v* only)
       5  deploy   dispatches the deploy workflow with environment=final from the integration branch and waits for it
       6  host     reads the API host from the deployment, sets the repository variable ARON_PROD_API_BASE_URL
-      7  APK      checks what the release build still lacks (signing secrets, Maps key) and says exactly what to do; with -TagRelease it tags app-vX.Y.Z (default app-v0.1.0; the pattern release-app.yml accepts) so release-app builds the APKs
+      7  APK      checks what the release build still lacks (signing secrets, Maps key) and says exactly what to do; with -TagRelease it tags app-vX.Y.Z (default app-v1.0.0, the first release; release-app.yml refuses major version 0 and any code not above the CI builds, docs/30 s2a) so release-app builds the APKs
   Idempotent: run it again after a failure and finished steps are repeated harmlessly. The test account is never touched: nothing here
   writes a repository-wide AZURE_* value, and bootstrap refuses a subscription that holds rg-aron-dev.
   Each step also works alone: infra/bootstrap-azure.ps1, tools/github-governance.ps1 -AppReleaseOnly, the deploy workflow,
@@ -28,7 +28,7 @@ param(
   [string]$Branch = 'claude/wonderful-thompson-k6ejnf',
   # Create and push the app-v* tag after the host is set, so release-app.yml builds the release APKs (it stays inert and says what is missing otherwise).
   [switch]$TagRelease,
-  [string]$ReleaseTag = 'app-v0.1.0'
+  [string]$ReleaseTag = 'app-v1.0.0'
 )
 # Native commands write progress to stderr, which Windows PowerShell 5.1 turns into errors under 'Stop': every native call is checked by its exit code instead.
 $ErrorActionPreference = 'Continue'
@@ -63,7 +63,7 @@ if ($sub -notmatch '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { Fai
 $mail = Read-Host 'Monitored e-mail address for budget and platform alerts (typed here, never saved; comma-separated for several)'
 foreach ($m in ($mail -split ',')) { if ($m.Trim() -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Fail "'$($m.Trim())' is not an e-mail address" } }
 # release-app.yml accepts exactly ^refs/tags/app-v[0-9]+\.[0-9]+\.[0-9]+$ (a pilot suffix would push a tag that builds nothing); checked before anything is created.
-if ($TagRelease -and $ReleaseTag -cnotmatch '^app-v[0-9]+\.[0-9]+\.[0-9]+$') { Fail "release tag '$ReleaseTag' is not app-vX.Y.Z (for example app-v0.1.0): release-app.yml would not build it" }
+if ($TagRelease -and $ReleaseTag -cnotmatch '^app-v[0-9]+\.[0-9]+\.[0-9]+$') { Fail "release tag '$ReleaseTag' is not app-vX.Y.Z (for example app-v1.0.0): release-app.yml would not build it" }
 Write-Host 'Checks passed.'
 
 Step 2 'Bootstrap: resource group rg-aron-final, deploy identity, OIDC trust, GitHub environment azure-final (infra/bootstrap-azure.ps1)'

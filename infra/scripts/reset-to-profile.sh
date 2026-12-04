@@ -14,9 +14,12 @@
 # FAIL-CLOSED: every Azure read must succeed, or the script stops without deleting anything; decisions are made from
 # one JSON snapshot. Only resources inside <resource-group> are read or deleted.
 # DRY RUN by default: prints the full inventory (KEEP / DELETE). Deletes only with CONFIRM=<the resource group name>
-# AND OWNER_APPROVED=yes AND a *-lite profile (the owner decides a reset; docs/28).
+# AND OWNER_APPROVED=yes AND a *-lite profile (the owner decides a reset; docs/28) AND a THROWAWAY resource group
+# (rg-aron-throwaway or rg-aron-throwaway-<suffix>): an environment of the final account (rg-aron-final, rg-aron-stage,
+# rg-aron-prod) or any other group never loses a resource here (D-OWNER-FINAL-ONLY-01). The dry run and CHECK_ONLY
+# read any group.
 # CHECK_ONLY=1: fail (change nothing) when anything would be deleted; deploy.sh runs this before main.bicep.
-# Usage: CONFIRM=rg-aron-dev OWNER_APPROVED=yes infra/scripts/reset-to-profile.sh <resource-group> <profile: dev|dev-lite|prod>
+# Usage: CONFIRM=rg-aron-throwaway OWNER_APPROVED=yes infra/scripts/reset-to-profile.sh <resource-group> <profile>
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 rg="${1:?resource group}"; env_name="${2:?dev or prod}"
@@ -151,6 +154,9 @@ if [ -n "${CHECK_ONLY:-}" ]; then
 fi
 if [ "${CONFIRM:-}" = "$rg" ] && { [ "${OWNER_APPROVED:-}" != yes ] || [ "${env_name%-lite}" = "$env_name" ]; }; then
   die "deleting needs OWNER_APPROVED=yes and a *-lite profile (profile was '$env_name'; docs/28: only an owner-approved reset to the cheap TEST profile deletes); nothing was deleted"
+fi
+if [ "${CONFIRM:-}" = "$rg" ] && ! [[ "$rg" =~ ^rg-aron-throwaway(-[a-z0-9]+)?$ ]]; then
+  die "deleting is refused in $rg: only a throwaway group (rg-aron-throwaway or rg-aron-throwaway-<suffix>) may be reset, never an environment of the final account (D-OWNER-FINAL-ONLY-01); nothing was deleted"
 fi
 if [ "${CONFIRM:-}" != "$rg" ]; then
   note "DRY RUN: ${#doomed[@]} resource(s) marked DELETE would be deleted. Re-run with CONFIRM=$rg to delete them."

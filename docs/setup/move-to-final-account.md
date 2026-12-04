@@ -10,6 +10,12 @@ The earlier two-environment runbook (stage then prod) is in git history (`git lo
 is kept dormant, see the last section. Nothing here ran against a live final subscription: **"live-only" marks what only the final account can
 prove**, and `docs/status/infra-final.md` section 8 lists it.
 
+**Update 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the move is one way and the test account is retired.** The final account is the
+only cloud target. No workflow deploys to or reads from the test account any more; `cost-report`, `acr-purge`, `ops-diagnose`, `whatif`
+and the restore drill run against `azure-final`; `reset` cannot reach a real environment. The old resources are deleted by the owner
+with `docs/runbooks/retire-dev-account.md`. Where the text below says that dev keeps working or that a workflow stays on `azure-dev`,
+this paragraph wins.
+
 **Placeholders.** The repository is public. The subscription id, tenant id and the alert address are typed on the laptop when the script
 asks; they are never committed, never defaults, never written to a file.
 
@@ -26,11 +32,11 @@ asks; they are never committed, never defaults, never written to a file.
 |---|---|---|
 | 1 checks | az, gh, git present and signed in; the checkout is the integration branch at origin's head; the subscription id and e-mail are well formed | |
 | 2 bootstrap | resource group **`rg-aron-final`** (+ the empty scope-probe group), deploy identity `sp-aron-github-final` limited to that group (Contributor + role-conditioned RBAC Administrator), the OIDC trust for the GitHub environment **`azure-final`** only (classic and id-qualified subject), resource providers; writes `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (secrets) and `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION`, `ARON_ALERT_EMAILS` (variables) **into `azure-final` only**. **Refuses a subscription that holds `rg-aron-dev`** (that is the test account). The subscription id has no default | `infra\bootstrap-azure.ps1 -SubscriptionId <final-subscription-id> -Environment azure-final -AlertEmails "<monitored-address>"` |
-| 3 switch | repository variable `ARON_FINAL_ACCOUNT=true`: the only repository-wide value. The test account's dev ignores it | `gh variable set ARON_FINAL_ACCOUNT --body true` |
+| 3 switch | repository variable `ARON_FINAL_ACCOUNT=true`: every final workflow checks it | `gh variable set ARON_FINAL_ACCOUNT --body true` |
 | 4 app-release | the GitHub environment `app-release` (the owner approves an APK release; tags `app-v*` only; no Azure identity). Nothing else of the governance script runs: no `main`, no branch protection, no `azure-stage`/`azure-prod` | `tools\github-governance.ps1 -AppReleaseOnly` |
 | 5 deploy | dispatches workflow **deploy** with `environment=final` from the integration branch, remembers the ids of the runs that existed before and watches the new one (no clock comparison), and waits (30 to 60 minutes the first time) | Actions > deploy > Run workflow, branch = integration branch, environment `final` |
 | 6 host | reads the API host from the deployment with `az` (not bash: WSL's bash does not see the Windows login) and sets the repository variable `ARON_PROD_API_BASE_URL` to it (`release-app.yml` reads it; the test account never sets it); health-checks it | `gh variable set ARON_PROD_API_BASE_URL --body "$(AZURE_RESOURCE_GROUP=rg-aron-final infra/scripts/print-api-host.sh)"` |
-| 7 APK | reports which release signing secrets (`ANDROID_SIGNING_*`) are still missing; with `-TagRelease` it checks the tag against the pattern `release-app.yml` accepts (`app-vX.Y.Z`, default `app-v0.1.0`; a pilot suffix would push a tag that builds nothing) and pushes it, which makes `release-app.yml` build, sign and publish the SR, AMO and TSO APKs once the owner approves `app-release` | push an `app-v*` tag |
+| 7 APK | reports which release signing secrets (`ANDROID_SIGNING_*`) are still missing; with `-TagRelease` it checks the tag against the pattern `release-app.yml` accepts (`app-vX.Y.Z`, default `app-v1.0.0`, the first release: `docs/30` section 2a; a pilot suffix would push a tag that builds nothing) and pushes it, which makes `release-app.yml` build, sign and publish the SR, AMO and TSO APKs once the owner approves `app-release` | push an `app-v*` tag |
 
 ### How the environment is named and wired
 
@@ -40,9 +46,9 @@ asks; they are never committed, never defaults, never written to a file.
 | Resource group, identity, GitHub environment | `rg-aron-final`, `sp-aron-github-final`, `azure-final` |
 | Resource names | `*-aron-final-*` (for example `ca-aron-final-api`, `psql-aron-final-<suffix>`, `kv-aron-final-<suffix>`) |
 | Region | Southeast Asia (`deploy.sh final` refuses any other `AZURE_LOCATION`) |
-| Deploys | manual dispatch only, from the integration branch; never after a ci run (dev keeps its automatic deploy) |
-| Guards, three lines | `deploy.yml` first step (switch on, manual dispatch, integration branch; reviewer only if the switch below is on); `deploy.sh final` (switch on, the signed-in subscription equals `AZURE_SUBSCRIPTION_ID`, group is exactly `rg-aron-final`, region); `infra/scripts/final-account-guard.sh final` for `whatif` and `ops-diagnose` |
-| Scoping | secrets and variables live in the GitHub environment `azure-final`. A job that names an environment reads its own values before any repository value of the same name, so **the test account's values (repository-wide or in `azure-dev`) are never overwritten**. `drill`, `reset`, `acr-purge`, `cost-report` stay hard-wired to `azure-dev` |
+| Deploys | manual dispatch only, from the integration branch; never after a ci run (no environment has an automatic deploy since 2026-12-04). A release deploy names its tag in `release_tag` (`docs/30` section 2a) |
+| Guards, three lines | `deploy.yml` first step (switch on, manual dispatch, integration branch; reviewer only if the switch below is on); `deploy.sh final` (switch on, the signed-in subscription equals `AZURE_SUBSCRIPTION_ID`, group is exactly `rg-aron-final`, region); `infra/scripts/final-account-guard.sh final` for `whatif`, `ops-diagnose`, `cost-report`, `acr-purge` and `drill` |
+| Scoping | secrets and variables live in the GitHub environment `azure-final`. A job that names an environment reads its own values before any repository value of the same name, so the environment never depends on a repository-wide `AZURE_*` value (those belonged to the test account and are deleted by `docs/runbooks/retire-dev-account.md`). Since 2026-12-04 `cost-report`, `acr-purge` and `drill` (restore into a copy only) run in `azure-final`; `reset` is hard-wired to a throwaway environment that does not exist |
 | API host and the APK | Front Door **Standard** is on, so the API host is the Front Door host `*.azurefd.net`, **stable from the first deploy**: a later change of origin needs no new APK. It is the same host the server publishes as `ARON_PUBLIC_API_URL`; `deploy.sh` prints it in the job summary ("Phone API origin") and warns loudly when `ARON_PROD_API_BASE_URL` differs. A custom host name later is a parameter change plus a new APK, an owner decision |
 | Server environment | `ARON_ENV=prod` semantics (the backend knows only dev and prod); the name `final` travels as `ARON_ENV_NAME` and in every resource name, app name, tag and log workspace (`log-aron-final`) |
 
@@ -80,6 +86,11 @@ the owner may change it). Turn it on **before the Apsis load or the first real u
 Required reviewers (add the owner), then set the repository variable `ARON_FINAL_REQUIRE_REVIEWER=true`. From then on `deploy.yml`,
 `whatif` and `ops-diagnose` refuse `final` while the environment has no reviewer (fail closed).
 
+One command does both, in that order, and is safe to run again (it never creates the environment and never deletes anything):
+`.\tools\github-governance.ps1 -FinalReviewer -AppReleaseOnly`. Without `-AppReleaseOnly` it also runs the whole governance script
+(`main`, its protection, `azure-stage`, `azure-prod`). With the reviewer on, every job in `azure-final` waits for the owner's click,
+so the scheduled `cost-report` and `acr-purge` skip themselves and are started by hand when wanted (D-OWNER-FINAL-ONLY-02).
+
 ## Optional values for the pilot (the owner, any time; the value is prompted for, never on a command line)
 
 ```powershell
@@ -116,7 +127,7 @@ There is **no device owner, no provisioning QR, no factory reset and no schedule
 
 ## After the move
 
-1. The owner installs the APK, signs in, and says it works. Only then does anyone talk about retiring the test account; the default is to keep it through the parallel run, then order a reset to `dev-lite` rather than deleting it.
+1. The owner installs the APK, signs in, and says it works. The test account is then retired: decided by the owner on 2026-12-04 (D-OWNER-FINAL-ONLY-01), done with `docs/runbooks/retire-dev-account.md` (the owner runs the deletes; nothing was deleted by a lane).
 2. Run the pilot proofs in the final account (`docs/status/infra-final.md` section 8) and write the timings into `docs/status/infra.md`.
 3. Real-user readiness (owner decisions, not done here): reviewer switch on, WAF, zone-redundant HA or a bigger SKU, custom host name, log-search alerts, the quota requests of `docs/setup/azure-quota-request.md` before any fleet sizing.
 

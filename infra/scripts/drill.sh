@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Database drills on the dev rehearsal server (docs/setup/move-to-final-account.md s5a, AUD-REL-05). Timings go to the
-# run summary and then into docs/status/infra.md and the runbooks (RB-02, RB-14).
+# Database drills (docs/setup/move-to-final-account.md, AUD-REL-05). Timings go to the run summary and then into
+# docs/status/infra.md and the runbooks (RB-02, RB-14). The test account they were first run on is retired
+# (D-OWNER-FINAL-ONLY-01); in the final environment (rg-aron-final) only pitr runs: it restores into a temporary COPY
+# and only reads the live server, while a forced failover is an outage for the users and is refused there.
 #   failover  forced HA failover (az postgres flexible-server restart --failover Forced), then the time until the api
 #             answers /v1/health/ready 200 through the public address again. Dev is unavailable for that time.
 #   pitr      point-in-time restore of the server as it was 10 minutes ago into a NEW server, row counts of every app
@@ -11,6 +13,10 @@
 source "$(dirname "$0")/lib.sh"
 RG="${1:?resource group}"; MODE="${2:?failover or pitr}"
 summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "$*" >> "$GITHUB_STEP_SUMMARY"; echo "$*"; }
+# The final environment: restore-to-a-copy only, checked before anything in Azure is read or changed.
+if [ "$RG" = rg-aron-final ] && [ "$MODE" != pitr ]; then
+  die "mode $MODE is refused in rg-aron-final: only pitr (restore into a temporary copy) runs in the final environment (D-OWNER-FINAL-ONLY-01)"
+fi
 lock="$(az group show -n "$RG" --query 'tags."aron-deploy-lock"' -o tsv 2>/dev/null || true)"
 if [ -n "$lock" ] && [ "$lock" != None ]; then die "a deploy holds the lock on $RG ($lock); run the drill after it"; fi
 # The profile server by its exact name (main.bicep output), never a prefix match: a leftover "-drill-" restore or a
