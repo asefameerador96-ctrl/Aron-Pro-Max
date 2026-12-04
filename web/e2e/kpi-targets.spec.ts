@@ -83,7 +83,7 @@ test("kpi targets: a wrong file type is refused, the template downloads, an unkn
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
   await page.goto("/admin/kpi-targets?kind=programme");
   await hydrated(page.getByTestId("kt-file"));
-  await page.getByTestId("kt-file").setInputFiles({ name: "t.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") });
+  await page.getByTestId("kt-file").setInputFiles({ name: "t.txt", mimeType: "text/plain", buffer: Buffer.from("a,b") });
   await expect(page.getByTestId("kt-file-error")).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("kt-template").click()]);
   expect(download.suggestedFilename()).toBe("kpi-targets-programme-template.xlsx");
