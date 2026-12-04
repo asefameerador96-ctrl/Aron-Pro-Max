@@ -19,3 +19,12 @@ SalesPlan:
       maxItems: 500
       items:
         $ref: '#/components/schemas/Id'
+    status:
+      type: string
+      enum:
+      - pending_approval
+      description: 'Contract 1.52.0: the replacement waits for approval; the plan shown is the one in force.'
+    approval_request_id:
+      $ref: '#/components/schemas/Id'
+    approval_request_uuid:
+      $ref: '#/components/schemas/Uuid'

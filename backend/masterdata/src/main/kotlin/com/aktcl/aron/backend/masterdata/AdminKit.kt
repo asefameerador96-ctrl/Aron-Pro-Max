@@ -53,6 +53,8 @@ class AdminMasterDeps(
     val requireReason: Boolean = false,
     /** Server config (`cfg.auth.temp_password_ttl_h`); null in tests that do not need it (default 24 h). */
     val config: com.aktcl.aron.backend.platform.ServerConfig? = null,
+    /** D-TARGET-PORTAL-06: the approval engine for the sales plan; null (tests, old wiring) or a direct policy = the replacement is made at once, as it always was. */
+    val approvals: com.aktcl.aron.backend.platform.approval.ApprovalEngine? = null,
 )
 
 /** Hours a temporary password stays valid: `cfg.auth.temp_password_ttl_h`, default 24 (docs/19, docs/21) when the key is not registered yet. */

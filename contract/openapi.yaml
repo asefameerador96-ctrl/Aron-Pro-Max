@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.51.0
+  version: 1.52.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.52.0 (lane target-portal, D-TARGET-PORTAL-01..; additive; migrations V0297 to V0301): the target configuration and approval portal. `TargetBatchResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` (a supervisor-target or Astha upload that waits for approval under a maker_checker policy; the default direct policy is unchanged); `SalesPlan` gains the same three optional members; `putAsthaTargets` gains the optional query `dry_run` (the preview `AsthaTargetPreview`, nothing stored). New approval subject types `route_kpi_target_commit`, `supervisor_target_commit`, `sales_plan_change` and `astha_target_upload`. Route, KPI, supervisor and Astha target reads and writes are scoped by the caller's reach on the server (a TSO, DMO or WM writes and reads only their own territory; a National user reads); the writers are `cfg.target.entry_roles`. A per-user supervisor target row wins over `cfg.amo.*`. (1.51.0 and earlier belong to other lanes.)
     - 1.51.0 (lane money-offers-programmes, D-MONEY-01..06; additive; migration V0290; neighbouring versions 1.45.0 to 1.50.0 belong to other lanes): `ReportKey` `astha-gift-choice` (WEB-S-46) now has a handler: the Astha Gift Choice Report, one row per enrolled outlet and quarter, with the new `ReportQuery.gift_status` (all, yes, no) and the `gift_status` member of `ReportDefinition.filters`. Behaviour without a new member: a stackable free-goods offer is applied beside the stackable cash rows (`Promotions` 1.51.0; the older single-offer claims stay valid and a missing free-goods row is flagged `promo_not_applied`); a `redemption` carries `cash_points` and `cash_mtk` at `cfg.loyalty.cash_rate_mtk_per_point`, re-checked on the server (`arithmetic_mismatch` hold); a new boolean config switch of area kpi (V0290, default false, D-MONEY-05) makes the Astha `value_achieved_mtk` the lines' gross less the offer discount priced on the line (off: the gross, as before).
     - 1.50.0 (lane web-portal-pages, D-WEBPORTAL-01 to -16; additive; migration V0281 and later; the neighbouring versions 1.45.0 to 1.49.0 and 1.51.0 on belong to other lanes): `WebEntryCategoryMemo`
       (`category_code`, `memo_count`) and the optional `WebEntryRouteDayWrite.category_memos` / `WebEntryRouteDay.category_memos` (the "Total [Category] Memo" the TSO types; a memo count is
@@ -5376,7 +5377,9 @@ paths:
       tags: [programmes]
       operationId: putAsthaTargets
       summary: Upsert Astha targets for a quarter (roles in cfg.astha.target_entry_roles; targets never negative).
-      description: Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`.
+      description: Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`. Under a maker_checker policy of `astha_target_upload` the upload waits as an approval request (TargetBatchResult.status). `?dry_run=true` returns the preview and stores nothing.
+      parameters:
+        - { name: dry_run, in: query, required: false, schema: { type: boolean, default: false }, description: Preview only (contract 1.52.0). }
       requestBody:
         required: true
         content:
@@ -5387,7 +5390,10 @@ paths:
           description: Stored.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/TargetBatchResult' }
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/TargetBatchResult' }
+                  - { $ref: '#/components/schemas/AsthaTargetPreview' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -15790,6 +15796,21 @@ components:
           type: array
           maxItems: 500
           items: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [pending_approval], description: 'Contract 1.52.0: the replacement waits for approval; the plan shown is the one in force.' }
+        approval_request_id: { $ref: '#/components/schemas/Id' }
+        approval_request_uuid: { $ref: '#/components/schemas/Uuid' }
+    AsthaTargetPreview:
+      type: object
+      required: [batch_uuid, dry_run, inserted, updated, unchanged, programme_binding, value_target_mtk]
+      additionalProperties: false
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        dry_run: { type: boolean, enum: [true] }
+        inserted: { type: integer, minimum: 0 }
+        updated: { type: integer, minimum: 0 }
+        unchanged: { type: integer, minimum: 0 }
+        programme_binding: { type: string, enum: [single, none, ambiguous], description: 'single = the rows bind to the one active Astha programme; none or ambiguous = programme-less (the bundle reads by route and month).' }
+        value_target_mtk: { type: string, pattern: '^[0-9]+$', description: Total value target in integer milli-taka (decimal string). }
     SalesPlanWrite:
       type: object
       required: [valid_from, sku_ids, change_reason]
@@ -16434,6 +16455,9 @@ components:
         updated: { type: integer, minimum: 0 }
         unchanged: { type: integer, minimum: 0 }
         revision_id: { type: [integer, 'null'], format: int64, minimum: 1, description: Monthly targets - the pending revision created (live after approval). }
+        status: { type: string, enum: [pending_approval], description: 'Contract 1.52.0: only when the approval policy of the subject is maker_checker; the batch waits for approval.' }
+        approval_request_id: { $ref: '#/components/schemas/Id' }
+        approval_request_uuid: { $ref: '#/components/schemas/Uuid' }
         revision_status:
           oneOf:
             - { $ref: '#/components/schemas/TargetRevisionStatus' }

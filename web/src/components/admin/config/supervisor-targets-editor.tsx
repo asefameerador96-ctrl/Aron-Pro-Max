@@ -60,9 +60,9 @@ export function SupervisorTargetsEditor({ month, initial: stored, names, canWrit
     setBanner(null);
     try {
       const res = await fetch("/api/bff/admin-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "supervisor-targets.put", body: { batch_uuid: batch, rows: out }, reason: reason.trim() }) });
-      const data = (await res.json().catch(() => ({}))) as Partial<Problem>;
+      const data = (await res.json().catch(() => ({}))) as Partial<Problem> & { status?: string };
       if (res.ok) {
-        setBanner({ ok: true, text: t("st.saved") });
+        setBanner({ ok: true, text: data.status === "pending_approval" ? t("st.pending") : t("st.saved") });
         setBatch(crypto.randomUUID());
         setReason("");
         router.refresh();

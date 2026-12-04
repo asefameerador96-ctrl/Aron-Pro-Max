@@ -250,6 +250,7 @@ const pairs = {
   "st.add_user": ["Add an officer (user id)", "একজন কর্মকর্তা যোগ করুন (ব্যবহারকারী আইডি)"],
   "st.add": ["Add", "যোগ করুন"],
   "st.saved": ["Targets saved.", "লক্ষ্য সংরক্ষিত।"],
+  "st.pending": ["Sent for approval. The targets take effect when the approvers agree; see the approvals inbox.", "অনুমোদনের জন্য পাঠানো হয়েছে। অনুমোদনকারীরা সম্মত হলে লক্ষ্য কার্যকর হবে; অনুমোদন ইনবক্স দেখুন।"],
   "menu.config.supervisor_targets": ["Supervisory module", "সুপারভাইজরি মডিউল"],
   // --- print templates (F-ADM-067) ---
   "pt.kind.cash_memo": ["Cash memo", "ক্যাশ মেমো"],

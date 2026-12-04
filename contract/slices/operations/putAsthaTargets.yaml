@@ -5,7 +5,17 @@ operation:
   - programmes
   operationId: putAsthaTargets
   summary: Upsert Astha targets for a quarter (roles in cfg.astha.target_entry_roles; targets never negative).
-  description: Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`.
+  description: Idempotent by `batch_uuid`; all-or-nothing. A negative target is `400 ERR_VALIDATION`. Under a maker_checker
+    policy of `astha_target_upload` the upload waits as an approval request (TargetBatchResult.status). `?dry_run=true`
+    returns the preview and stores nothing.
+  parameters:
+  - name: dry_run
+    in: query
+    required: false
+    schema:
+      type: boolean
+      default: false
+    description: Preview only (contract 1.52.0).
   requestBody:
     required: true
     content:
@@ -18,7 +28,9 @@ operation:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/TargetBatchResult'
+            oneOf:
+            - $ref: '#/components/schemas/TargetBatchResult'
+            - $ref: '#/components/schemas/AsthaTargetPreview'
     '400':
       $ref: '#/components/responses/BadRequest'
     '401':

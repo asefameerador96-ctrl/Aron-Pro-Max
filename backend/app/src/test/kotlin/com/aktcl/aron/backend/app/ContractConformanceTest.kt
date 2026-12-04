@@ -312,6 +312,12 @@ class ContractConformanceTest {
                 n.put("dry_run", true); n.remove("change_reason"); n.remove("month_rows")
                 n.putArray("brand_rows").addObject().put("route_code", "MIR-SR-D").put("brand_code", "Maxim").put("month", FUTURE.substring(0, 7)).put("memo_target", 10).put("kpi_alloc_mtk", 1000)
             }),
+            // Target portal: the call-target batch writes one row for the seeded AMO in the throwaway month (the month window is judged against the business date).
+            "PUT /v1/admin/supervisor-targets" to Fx(body = { n, c, x ->
+                val amo = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT id FROM app.app_user WHERE username = 'amo1001'").mapTo(Long::class.java).one() }
+                n.put("batch_uuid", ApiWorld.v4("supervisor-targets/${c.user}")); n.put("change_reason", "Call targets from the sales head")
+                n.putArray("rows").addObject().put("user_id", amo).put("month", FUTURE.substring(0, 7)).put("total_call_target", 100).put("control_call_target", 10).put("joint_call_target", 10)
+            }),
             "POST /v1/admin/outlets/import" to Fx(body = { n, _, x ->
                 val cluster = x.world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT c.name FROM app.cluster c JOIN app.zone z ON z.id = c.zone_id WHERE z.code = 'Z-MIR' ORDER BY c.id LIMIT 1").mapTo(String::class.java).one() }
                 n.put("dry_run", true); n.remove("change_reason")

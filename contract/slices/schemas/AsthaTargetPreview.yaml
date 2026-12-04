@@ -1,0 +1,39 @@
+AsthaTargetPreview:
+  type: object
+  required:
+  - batch_uuid
+  - dry_run
+  - inserted
+  - updated
+  - unchanged
+  - programme_binding
+  - value_target_mtk
+  additionalProperties: false
+  properties:
+    batch_uuid:
+      $ref: '#/components/schemas/Uuid'
+    dry_run:
+      type: boolean
+      enum:
+      - true
+    inserted:
+      type: integer
+      minimum: 0
+    updated:
+      type: integer
+      minimum: 0
+    unchanged:
+      type: integer
+      minimum: 0
+    programme_binding:
+      type: string
+      enum:
+      - single
+      - none
+      - ambiguous
+      description: single = the rows bind to the one active Astha programme; none or ambiguous = programme-less
+        (the bundle reads by route and month).
+    value_target_mtk:
+      type: string
+      pattern: ^[0-9]+$
+      description: Total value target in integer milli-taka (decimal string).
