@@ -97,7 +97,8 @@ describe("login", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).status).toBe("ok");
     expect(setCookies(res)[SESSION_COOKIE]).toBeDefined();
-    expect(setCookies(res)[MFA_COOKIE]).toBeUndefined();
+    // No second step is pending: the login only clears a left-over cookie of that step.
+    expect(value(setCookies(res)[MFA_COOKIE] ?? `${MFA_COOKIE}=`)).toBe("");
   });
 
   it("wrong password, locked account, password change, SR", async () => {
