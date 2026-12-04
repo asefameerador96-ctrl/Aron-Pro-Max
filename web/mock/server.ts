@@ -12,6 +12,7 @@ import { freshConfigStore, handleConfig, type ConfigStore } from "./config";
 import { seedCustom, type CustomState } from "./custom";
 import { freshMdmStore, type MdmStore } from "./mdm";
 import { freshDashStore, handleDash, type DashStore } from "./dash";
+import { handleTerritoryTargets, territoryTargetStoreOf } from "./territory-targets"; // lane targets-parity
 import { freshTicketStore, handleTickets, type TicketStore } from "./tickets"; // tso-manual W1
 import { freshOfferStore, handleOffers, offersNamingAudience, type OfferStore } from "./offers"; // portal-discount-web
 import { freshCampaignStore, handleCampaigns, type CampaignStore } from "./campaigns"; // promo-portal
@@ -435,6 +436,17 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
   })) return;
 
   if (state.failPrefix && path.startsWith(state.failPrefix)) return send(res, 500, problem(500, "ERR_INTERNAL"));
+
+  // lane targets-parity (contract 1.61.0): the territory target set, its workbooks and the decision of its approval requests
+  if (await handleTerritoryTargets({
+    store: territoryTargetStoreOf(state.dash), user: { id: user.summary.user_id, role: user.summary.role, scope: user.scope }, method, path, url, problem,
+    body: () => readJson(req), ifMatch: typeof req.headers["if-match"] === "string" ? req.headers["if-match"] : undefined,
+    send: (status, body) => send(res, status, body),
+    raw: (status, contentType, body, headers) => {
+      res.writeHead(status, { "Content-Type": contentType, "X-Aron-Api": "1", "X-Request-Id": randomUUID(), ...headers });
+      res.end(body);
+    },
+  })) return;
 
   if (!user.master && await handleDash({
     piiOpen: revealer && a.piiUntil !== null,

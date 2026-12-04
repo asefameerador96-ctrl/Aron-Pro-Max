@@ -56,6 +56,7 @@ export const ADMIN_PATH_ROLES: readonly { prefix: string; roles: RoleList }[] = 
   { prefix: "/api/bff/admin/wholesale-marking", roles: WHOLESALE_MARK_ROLES },
   { prefix: "/admin/audit", roles: AUDIT_READ_ROLES },
   { prefix: "/admin/approvals", roles: APPROVAL_PAGE_ROLES }, // approval-core
+  { prefix: "/admin/territory-targets", roles: ["TSO", "DMO", "WM", "NATIONAL", "SUPPORT", "ADMIN", "SUPERADMIN"] }, // targets-parity: the same list as TERRITORY_TARGET_ROLES (lib/admin/territory-targets.ts)
   { prefix: "/admin/mdm", roles: ["ADMIN", "SUPERADMIN"] },
   { prefix: "/admin/discounts", roles: ["ADMIN", "SUPERADMIN"] }, // portal-discount-web (offers-roles in lib/admin/offers.ts)
   { prefix: "/api/bff/admin/offers", roles: ["ADMIN", "SUPERADMIN"] },
