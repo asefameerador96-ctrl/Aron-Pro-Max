@@ -101,6 +101,7 @@ object AdminModules {
         p("/v1/admin/territory-target-sets/**") to "targets", // lane targets-parity (contract 1.61.0): the territory target set, its workbook and the Target Allocation Report
         p("/v1/admin/route-kpi-targets/**") to "targets",
         p("/v1/admin/kpi-defs/**") to "kpi", // lane kpi-registry (contract 1.54.0, D-KPI-REG-01): the versioned KPI definitions; was `targets` until V0393 (today's ADMIN access was carried over by the migration)
+        p("/v1/admin/kpi-plans/**") to "kpi", // lane kpi-payout (contract 1.65.0, D-KPI-PAY-05): the SR KPI payout plan of a month (rule, components, amounts by scope); the KPI Report itself is a dashboard read (`reports`)
         p("/v1/admin/kpi-measures") to "kpi", // was `targets` until V0393; lane kpi-registry (contract 1.54.0): the fixed catalogue of source measures the definition form offers
         p("/v1/admin/target-revisions/**") to "targets",
         p("/v1/admin/supervisor-targets/**") to "targets",

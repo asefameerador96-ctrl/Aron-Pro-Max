@@ -204,6 +204,26 @@ class AdminModulesTest {
     }
 
     /**
+     * Lane kpi-payout (contract 1.65.0, D-KPI-PAY-05): the SR KPI payout plan is configured only by a holder of module `kpi` (the KPI Portal Owner writes,
+     * a `kpi:r` holder reads); the Target Portal Owner and every other portal owner are refused. The KPI Report is a dashboard read (module `reports`).
+     */
+    @Test
+    fun onlyAKpiModuleHolderConfiguresTheKpiPayoutPlan() {
+        val plans = listOf("GET /v1/admin/kpi-plans", "GET /v1/admin/kpi-plans/2027-06", "PUT /v1/admin/kpi-plans/2027-06", "POST /v1/admin/kpi-plans/2027-06/copy")
+        val owner = p(Role.ADMIN, mapOf("kpi" to "w", "targets" to "r", "products" to "r", "approvals" to "r", "reports" to "r"))
+        for (ok in plans + listOf("GET /v1/dashboards/kpi-payout", "GET /v1/dashboards/kpi-payout/months", "GET /v1/dashboards/kpi-payout/xlsx"))
+            assertEquals(null, outcome(owner, ok.substringBefore(' '), ok.substringAfter(' ')), ok)
+        val reader = p(Role.ADMIN, mapOf("kpi" to "r"))
+        assertEquals(null, outcome(reader, "GET", "/v1/admin/kpi-plans/2027-06"))
+        assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(reader, "PUT", "/v1/admin/kpi-plans/2027-06"))
+        assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(reader, "POST", "/v1/admin/kpi-plans/2027-06/copy"))
+        assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(reader, "GET", "/v1/dashboards/kpi-payout"), "the report needs the reports module")
+        for (other in listOf(mapOf("targets" to "w", "approvals" to "w", "reports" to "r"), mapOf("discounts" to "w", "reports" to "r"), mapOf("users" to "w", "config" to "w")))
+            for (no in plans) assertEquals(ProblemCode.ERR_FORBIDDEN, outcome(p(Role.ADMIN, other), no.substringBefore(' '), no.substringAfter(' ')), "$other $no")
+        assertEquals(null, outcome(p(Role.SUPERADMIN, null), "PUT", "/v1/admin/kpi-plans/2027-06"))
+    }
+
+    /**
      * Lane web-admin-2 (owner ruling 3 of 2026-12-04, D-WEBADMIN-01/02): the grants of the seeded portal-owner presets (V0393) as the gate judges them.
      * A Promotion Portal Owner configures promotions, campaigns and audiences and cannot reach targets, the KPI portal, users, role presets or
      * credentials; a KPI Portal Owner writes KPI definitions and only reads targets; a Target Portal Owner writes targets and not KPI definitions.
