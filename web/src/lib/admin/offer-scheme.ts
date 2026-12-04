@@ -103,7 +103,7 @@ export const schemeErrorKey = (code: string): `lad.err.${SchemeCode}` | "lad.err
 
 // ---------- shape presets (lane spec section 4) ----------
 
-const cash = (taka: number): LadderBenefit => ({ kind: "cash", amount_mtk: Math.round(taka * 1000) });
+const cash = (mtk: number): LadderBenefit => ({ kind: "cash", amount_mtk: mtk }); // integer milli-taka
 const flat = (from: number, to: number | null, ...benefits: LadderBenefit[]): LadderTier => ({ from_qty_base: from, to_qty_base: to, kind: "flat", block_qty_base: null, benefits });
 const rate = (from: number, to: number | null, block: number, ...benefits: LadderBenefit[]): LadderTier => ({ from_qty_base: from, to_qty_base: to, kind: "rate", block_qty_base: block, benefits });
 const prize = (...takas: number[]): LadderBenefit => ({ kind: "prize", prizes: takas.map((tk, i) => ({ weight: [75, 21, 4][i] ?? 1, amount_mtk: tk * 1000 })) });
@@ -114,19 +114,19 @@ export interface LadderPreset { key: string; stacking: "exclusive" | "additive";
 
 /** Every shape of the vendor's promotion master as a starting point, with the vendor's own numbers; ids of a SKU or a gift are 0 until the user fills them in. */
 export const LADDER_PRESETS: readonly LadderPreset[] = [
-  { key: "fixed", stacking: "exclusive", needsIds: false, rule: rule("group", [flat(30, 59, cash(5)), flat(60, 119, cash(10)), flat(120, 219, cash(20)), flat(220, 439, cash(40)), flat(440, 659, cash(80)), flat(660, 1099, cash(120)), flat(1100, 1999, cash(200)), flat(2000, 9999, cash(365)), flat(10000, null, cash(1800))]) },
-  { key: "per_block", stacking: "additive", needsIds: false, rule: rule("group", [rate(1000, null, 1000, cash(25))]) },
-  { key: "min_then_block", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(3000, null, 1000, cash(20))]) },
-  { key: "range_then_block", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(60, null, 10, cash(2))], { max_qty_base: 2000 }) },
-  { key: "box_rate", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(25, 49, 25, cash(10)), rate(50, 99, 25, cash(15)), rate(100, null, 25, cash(20))]) },
+  { key: "fixed", stacking: "exclusive", needsIds: false, rule: rule("group", [flat(30, 59, cash(5_000)), flat(60, 119, cash(10_000)), flat(120, 219, cash(20_000)), flat(220, 439, cash(40_000)), flat(440, 659, cash(80_000)), flat(660, 1099, cash(120_000)), flat(1100, 1999, cash(200_000)), flat(2000, 9999, cash(365_000)), flat(10000, null, cash(1800_000))]) },
+  { key: "per_block", stacking: "additive", needsIds: false, rule: rule("group", [rate(1000, null, 1000, cash(25_000))]) },
+  { key: "min_then_block", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(3000, null, 1000, cash(20_000))]) },
+  { key: "range_then_block", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(60, null, 10, cash(2_000))], { max_qty_base: 2000 }) },
+  { key: "box_rate", stacking: "exclusive", needsIds: false, rule: rule("group", [rate(25, 49, 25, cash(10_000)), rate(50, 99, 25, cash(15_000)), rate(100, null, 25, cash(20_000))]) },
   { key: "bonus_goods", stacking: "exclusive", needsIds: true, rule: rule("group", [flat(210, 419, { kind: "sku", sku_id: 0, qty: 10 }), flat(420, 629, { kind: "sku", sku_id: 0, qty: 20 }), flat(630, null, { kind: "sku", sku_id: 0, qty: 30 })]) },
   { key: "together", stacking: "exclusive", needsIds: true, rule: rule("group", [flat(50, null, { kind: "sku", sku_id: 0, qty: 10 })]) },
   { key: "gift", stacking: "exclusive", needsIds: true, rule: rule("group", [flat(60, 99, { kind: "gift", gift_id: 0, qty: 1 }), flat(100, null, { kind: "gift", gift_id: 0, qty: 1 })]) },
   { key: "other_product", stacking: "exclusive", needsIds: true, rule: rule("group", [flat(25, 49, { kind: "sku", sku_id: 0, qty: 1 }), flat(50, null, { kind: "gift", gift_id: 0, qty: 1 })]) },
   { key: "per_dozen", stacking: "exclusive", needsIds: true, rule: rule("group", [rate(36, null, 12, { kind: "sku", sku_id: 0, qty: 1 })]) },
   { key: "prize", stacking: "exclusive", needsIds: false, rule: rule("group", [flat(20, 39, prize(5, 10, 15)), flat(40, 59, prize(15, 25, 30)), flat(60, 79, prize(25, 30, 40)), flat(80, 99, prize(30, 40, 50)), rate(100, null, 100, prize(40, 50, 100))]) },
-  { key: "day_total", stacking: "exclusive", needsIds: false, rule: rule("day", [rate(20000, null, 10000, cash(1550))]) },
-  { key: "reward", stacking: "exclusive", needsIds: false, rule: rule("group", [flat(100, 149, cash(500)), flat(150, 249, cash(750)), flat(250, 399, cash(1250)), flat(400, 499, cash(2000)), flat(500, null, cash(2500))], { memo_label_en: "SS Reward" }) },
+  { key: "day_total", stacking: "exclusive", needsIds: false, rule: rule("day", [rate(20000, null, 10000, cash(1550_000))]) },
+  { key: "reward", stacking: "exclusive", needsIds: false, rule: rule("group", [flat(100, 149, cash(500_000)), flat(150, 249, cash(750_000)), flat(250, 399, cash(1250_000)), flat(400, 499, cash(2000_000)), flat(500, null, cash(2500_000))], { memo_label_en: "SS Reward" }) },
 ];
 
 export const presetOf = (key: string): LadderPreset | undefined => LADDER_PRESETS.find((p) => p.key === key);

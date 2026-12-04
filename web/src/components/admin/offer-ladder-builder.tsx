@@ -11,7 +11,7 @@ import { Banner } from "@/components/kit/banner";
 import { Button } from "@/components/kit/button";
 import type { Problem, Schemas } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
-import { CODE_PATTERN, nextAttempt, REASON_MIN } from "@/lib/admin/offers";
+import { CODE_PATTERN, mtkText, nextAttempt, REASON_MIN } from "@/lib/admin/offers";
 import {
   cloneRule, highestFlatCash, LADDER_PRESETS, MAX_BENEFITS, MAX_PRIZES, MAX_TIERS, presetOf, prizeShares, schemeErrorKey, schemeWarnings, serverSchemeIssue, validateScheme, wireRule,
   type LadderBenefit, type LadderDraft, type LadderPrize, type LadderRule, type LadderTier, type Ref,
@@ -29,7 +29,7 @@ const small = `${inputClass} !w-28`;
 
 /** A number box that keeps what was typed: whole base units, or taka (up to three decimals) handed on as milli-taka. Null = empty or unreadable. */
 function Num({ value, onChange, taka, label, testId, id }: { value: number | null | undefined; onChange: (v: number | null) => void; taka?: boolean; label: string; testId?: string; id?: string }) {
-  const [text, setText] = useState(value === null || value === undefined ? "" : taka ? String(value / 1000) : String(value));
+  const [text, setText] = useState(value === null || value === undefined ? "" : taka ? mtkText(value) : String(value));
   return (
     <input
       id={id} className={small} inputMode={taka ? "decimal" : "numeric"} aria-label={label} title={label} placeholder={label} data-testid={testId} value={text}
@@ -336,7 +336,7 @@ export function OfferLadderBuilder({ mode, offerId, version, initial, skus, prod
       <section className={section} aria-label={t("lad.sec.memo")}>
         <h2 className="text-body-strong text-primary">{t("lad.sec.memo")}</h2>
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label={t("lad.cap")} htmlFor="lad-cap" hint={cashTop !== null ? t("lad.cap_hint", { amount: number(cashTop / 1000) }) : t("lad.cap_hint_none")}>
+          <Field label={t("lad.cap")} htmlFor="lad-cap" hint={cashTop !== null ? t("lad.cap_hint", { amount: mtkText(cashTop) }) : t("lad.cap_hint_none")}>
             <div className="flex flex-wrap items-center gap-2">
               <input id="lad-cap" type="checkbox" data-testid="lad-cap-on" checked={d.rule.cap != null} onChange={(e) => { setRule({ cap: e.target.checked ? { limit_mtk: cashTop ?? 0 } : null }); setGen((g) => g + 1); }} />
               {d.rule.cap ? <Num key={`cap-${gen}`} taka value={d.rule.cap.limit_mtk} onChange={(n) => setRule({ cap: { limit_mtk: n ?? 0 } })} label={t("lad.cap_amount")} testId="lad-cap" /> : null}
