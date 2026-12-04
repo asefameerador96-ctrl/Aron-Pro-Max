@@ -220,6 +220,8 @@ class LevelTargetsTest {
         val own = sendA3(HttpMethod.Post, "/v1/admin/target-revisions/$rev/decision", admin, """{"decision":"approve"}""")
         assertEquals(HttpStatusCode.Conflict, own.status, own.bodyAsText()); assertTrue(own.bodyAsText().contains("ERR_SEPARATION_OF_DUTIES"))
         assertEquals(HttpStatusCode.NotFound, sendA3(HttpMethod.Post, "/v1/admin/target-revisions/$rev/decision", farDmo, """{"decision":"approve"}""").status)
+        assertEquals(emptyList(), sendA3(HttpMethod.Get, "/v1/admin/target-revisions?month=$m", farDmo).objA3().itemsA3().map { it.strA3("revision_id") }.filter { it == rev }, "a DMO of another division does not see the revision in the history")
+        assertTrue(sendA3(HttpMethod.Get, "/v1/admin/target-revisions?month=$m", dmo).objA3().itemsA3().any { it.strA3("revision_id") == rev }, "the DMO of the division does")
         assertEquals(HttpStatusCode.NotFound, sendA3(HttpMethod.Post, "/v1/admin/target-revisions/999999/decision", sup, """{"decision":"approve"}""").status)
         assertEquals(HttpStatusCode.BadRequest, sendA3(HttpMethod.Post, "/v1/admin/target-revisions/$rev/decision", sup, """{"decision":"maybe"}""").status)
         assertEquals(HttpStatusCode.BadRequest, sendA3(HttpMethod.Post, "/v1/admin/target-revisions/$rev/decision", sup, """{"decision":"reject"}""").status, "a rejection needs a note")
