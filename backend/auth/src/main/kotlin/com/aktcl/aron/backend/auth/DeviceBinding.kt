@@ -31,6 +31,13 @@ interface BindStore {
 
     /** Checks [otp] against the user's live OTP and, when it matches, consumes it and binds [deviceId] (one transaction). */
     fun bind(userId: Long, deviceId: Long, otp: String, now: Instant, maxAttempts: Int, sealer: OtpSealer): BindResult
+
+    /**
+     * Binds [deviceId] to [userId] with NO code, for a login while `cfg.auth.bind_otp_required` is off (D-ACCOUNTS-VENDOR-04): the phone still gets a bind
+     * ordinal of its own, so two phones of one user never print the same memo numbers. The row says `bound_via = 'migration'` (the move from the vendor
+     * system, where no code is asked). An existing binding answers with its ordinal; four taken ordinals answer [BindResult.NoFreeOrdinal].
+     */
+    fun bindDirect(userId: Long, deviceId: Long, now: Instant): BindResult = BindResult.NoFreeOrdinal
 }
 
 /** F-SYS-003, F-API-003 on app.device_otp and app.device_binding (docs/24 s8.1, s8.7). */
@@ -54,6 +61,20 @@ class JdbiBindStore(private val db: Database) : BindStore {
                 .bind("now", now.odt()).bind("exp", now.plus(ttl).odt()).execute()
         }
     }
+
+    override fun bindDirect(userId: Long, deviceId: Long, now: Instant): BindResult =
+        db.jdbi.inTransaction<BindResult, Exception> { h ->
+            lockUser(h, userId)
+            h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND device_id = :d AND status = 'active'")
+                .bind("u", userId).bind("d", deviceId).mapTo(Int::class.java).findOne().orElse(null)
+                ?.let { return@inTransaction BindResult.Bound(it) }
+            val taken = h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND status = 'active'")
+                .bind("u", userId).mapTo(Int::class.java).set()
+            val free = (0..3).firstOrNull { it !in taken } ?: return@inTransaction BindResult.NoFreeOrdinal
+            h.createUpdate("INSERT INTO app.device_binding (device_id, user_id, bind_ordinal, bound_at, bound_via) VALUES (:d, :u, :o, :now, 'migration')")
+                .bind("d", deviceId).bind("u", userId).bind("o", free).bind("now", now.odt()).execute()
+            BindResult.Bound(free)
+        }
 
     override fun bind(userId: Long, deviceId: Long, otp: String, now: Instant, maxAttempts: Int, sealer: OtpSealer): BindResult =
         db.jdbi.inTransaction<BindResult, Exception> { h ->

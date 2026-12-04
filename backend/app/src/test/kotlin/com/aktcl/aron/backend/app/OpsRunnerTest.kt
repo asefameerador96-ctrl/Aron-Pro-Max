@@ -396,13 +396,159 @@ class OpsRunnerTest {
         assertEquals(null, OpsRunner.csvCells("a,\"b"))
     }
 
+    // ---- the commands of lane accounts-vendor (D-ACCOUNTS-VENDOR-01 to -07) ----------------------------------------------------------------------
+
+    @Test
+    fun theGenericSuperadminIsCreatedWithoutAnyInputFile() = env().use { e ->
+        val base = mapOf("ARON_OPS_COMMAND" to "bootstrap-superadmin")
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: bootstrap-superadmin mode=dry-run would_create=1 would_reissue=0" in dry.lines, dry.lines.toString())
+        assertTrue(e.blobs.downloads.isEmpty(), "it reads no blob")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'superadmin'"))
+        val token = dry.value("ops: confirm token=")
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "dry-run", "ARON_OPS_INPUT_BLOB" to "bootstrap-admin.csv")).exit)
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: bootstrap-superadmin mode=applied created=1 reissued=0 files=1" in r.lines, r.lines.toString())
+        assertEquals(listOf("$execution/bootstrap-superadmin/credentials.csv"), e.blobs.output.keys.toList())
+        val row = e.blobs.text("$execution/bootstrap-superadmin/credentials.csv").lines()[1]
+        assertEquals("superadmin", row.substringBefore(','))
+        val pw = row.substringAfter(',')
+        assertEquals("SUPERADMIN|active|true", e.scalar("SELECT role || '|' || status || '|' || must_change_password::text FROM app.app_user WHERE username = 'superadmin'"))
+        assertTrue(PasswordHasher().verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'superadmin'"), pw))
+        assertNoValue(r, pw)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token)).exit, "it runs once")
+    }
+
+    private fun cfg(e: Env, key: String) =
+        e.scalar("SELECT coalesce((SELECT value::text FROM app.cfg_value WHERE key = '$key' AND scope_type = 'global' ORDER BY id DESC LIMIT 1), '<default>')")
+
+    @Test
+    fun theDayOneSettingsAreOneAuditedConfigChangeAndASecondRunChangesNothing() = env().use { e ->
+        val base = mapOf("ARON_OPS_COMMAND" to "final-config")
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: final-config mode=dry-run keys=3 changed=3 unchanged=0" in dry.lines, dry.lines.toString())
+        assertEquals("<default>", cfg(e, "cfg.day.late_sync_after_final_policy"))
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.cfg_change"))
+        val token = dry.value("ops: confirm token=")
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64))).exit)
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.cfg_change"))
+
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: final-config mode=applied keys=3 changed=3 unchanged=0" in r.lines, r.lines.toString())
+        // No second factor for any role, no bind code, and the zone-day is locked after Final Submit (G-12).
+        assertEquals("[]", cfg(e, "cfg.auth.mfa_required_roles"))
+        assertEquals("false", cfg(e, "cfg.auth.bind_otp_required"))
+        assertEquals("\"reject\"", cfg(e, "cfg.day.late_sync_after_final_policy"))
+        // One change by the system user, applied, with its audit rows.
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.cfg_change"))
+        assertEquals("applied|aron.system", e.scalar("SELECT c.status || '|' || u.username FROM app.cfg_change c JOIN app.app_user u ON u.id = c.requested_by"))
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'cfg_change' AND action = 'ops_apply'"))
+
+        // A second run: a new token (the config version moved), and nothing left to change.
+        val dry2 = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertTrue("ops: final-config mode=dry-run keys=3 changed=0 unchanged=3" in dry2.lines, dry2.lines.toString())
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token)).exit, "the old token is of another config version")
+        val again = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to dry2.value("ops: confirm token=")))
+        assertEquals(0, again.exit, again.lines.toString())
+        assertTrue("ops: final-config mode=applied keys=3 changed=0 unchanged=3" in again.lines, again.lines.toString())
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.cfg_change"))
+    }
+
+    @Test
+    fun todaysPasswordsAreImportedAndOnlyCountsLeaveTheNetwork() = env().use { e ->
+        e.sql(
+            """
+            INSERT INTO app.app_user (username, full_name, role, status) VALUES
+              ('zzmarksr1', 'Zzmarkername One', 'SR', 'active'), ('zzmarksr2', 'Zzmarkername Two', 'SR', 'active'), ('zzmarkamo', 'Zzmarkername Amo', 'AMO', 'active'),
+              ('zzmarktso', 'Zzmarkername Tso', 'TSO', 'active');
+            """.trimIndent(),
+        )
+        val file = "username,password\nzzmarksr1,Kq8mvR2x\nzzmarksr2,Kq8mvR2x\nzzmarkamo,\"Am,9x#Lp\"\nzzmarktso,Tz4nnW7q\nzzmarknobody,Tz4nnW7q\n".toByteArray()
+        val fileSha = java.security.MessageDigest.getInstance("SHA-256").digest(file).joinToString("") { "%02x".format(it) }
+        e.blobs.input["passwords.csv"] = file
+        val base = mapOf("ARON_OPS_COMMAND" to "password-import")
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: password-import mode=dry-run" in dry.lines, dry.lines.toString())
+        assertTrue("ops: rows read=5 eligible=3 applied=0" in dry.lines, dry.lines.toString())
+        assertTrue("ops: count code=role_not_sr_amo rows=1" in dry.lines && "ops: count code=unknown_username rows=1" in dry.lines, dry.lines.toString())
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE 'zzmark%'"))
+        val token = dry.value("ops: confirm token=")
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        val wrong = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64)))
+        assertEquals(2, wrong.exit)
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE 'zzmark%'"))
+
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: rows read=5 eligible=3 applied=3" in r.lines, r.lines.toString())
+        assertTrue("ops: input-delete-due blobs=1" in r.lines, r.lines.toString())
+        val hasher = PasswordHasher()
+        assertTrue(hasher.verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarksr1'"), "Kq8mvR2x"))
+        assertTrue(hasher.verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarkamo'"), "Am,9x#Lp"))
+        assertEquals("null", e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarktso'"))
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username LIKE 'zzmark%' AND (must_change_password OR temp_password_expires_at IS NOT NULL) AND role <> 'TSO'"))
+        // Nothing of the file but the confirm token leaves: no value, no username, no hash or size of the file, and nothing is written to the output container.
+        for (x in listOf(dry, wrong, r)) {
+            assertNoValue(x, "Kq8mvR2x", "9x#Lp", "Tz4nnW7q", "zzmark", fileSha, "bytes=")
+            assertFalse(x.lines.any { it.startsWith("ops: input ") }, x.lines.toString())
+        }
+        assertTrue(e.blobs.output.isEmpty(), "the import writes no file")
+    }
+
+    @Test
+    fun theVendorsGeofenceDistancesBecomeScopedConfigValues() = env().use { e ->
+        e.sql(
+            """
+            INSERT INTO app.wing (code, name) VALUES ('GW1', 'Wing G1');
+            INSERT INTO app.division (code, name, wing_id) SELECT 'GD1', 'Division G1', id FROM app.wing WHERE code = 'GW1';
+            INSERT INTO app.territory (code, name, division_id) SELECT c, 'Territory ' || c, d.id FROM app.division d, (VALUES ('GT1'), ('GT2')) v(c) WHERE d.code = 'GD1';
+            """.trimIndent(),
+        )
+        val base = mapOf("ARON_OPS_COMMAND" to "geo-radius-load")
+        for (bad in listOf("kind,code,radius\nterritory,GT1,50\n", "scope_kind,scope_code,radius_m\nzone,GT1,50\n", "scope_kind,scope_code,radius_m\nterritory,GT1,fifty\n")) {
+            e.blobs.input["geo-radius.csv"] = bad.toByteArray()
+            val r = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+            assertEquals(2, r.exit)
+            assertTrue("ops: refused code=radius_file_shape" in r.lines, r.lines.toString())
+        }
+        e.blobs.input["geo-radius.csv"] = "scope_kind,scope_code,radius_m\nterritory,GT1,50\nterritory,GT2,100\nterritory,GT9,30\noutlet,ZZNOOUTLET,40\n".toByteArray()
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: rows read=4 unknown_code=2" in dry.lines, dry.lines.toString())
+        assertTrue("ops: scope kind=territory rows=3 known=2" in dry.lines && "ops: scope kind=outlet rows=1 known=0" in dry.lines, dry.lines.toString())
+        // A territory value is written even when it equals the global default: the vendor's distance stays if the default moves.
+        assertTrue("ops: values changed=2 unchanged=0" in dry.lines, dry.lines.toString())
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.cfg_value WHERE key = 'cfg.geo.radius_m'"))
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to dry.value("ops: confirm token=")))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: values changed=2 unchanged=0" in r.lines, r.lines.toString())
+        assertEquals("50", e.scalar("SELECT v.value::text FROM app.cfg_value v JOIN app.territory t ON t.id = v.scope_id WHERE v.key = 'cfg.geo.radius_m' AND v.scope_type = 'territory' AND t.code = 'GT1'"))
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.cfg_value WHERE key = 'cfg.geo.radius_m'"))
+        // The same file again: nothing left to write.
+        val dry2 = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertTrue("ops: values changed=0 unchanged=2" in dry2.lines, dry2.lines.toString())
+        // A distance outside the registry's bounds is refused by the registry, as in the portal.
+        e.blobs.input["geo-radius.csv"] = "scope_kind,scope_code,radius_m\nterritory,GT2,5\n".toByteArray()
+        val low = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(2, low.exit, low.lines.toString())
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.cfg_value WHERE key = 'cfg.geo.radius_m'"))
+    }
+
     @Test
     fun theSelfCheckNeedsNoDatabaseAndNoBlob() {
         val work = Files.createTempDirectory("aron-ops-self-")
         try {
             val lines = ArrayList<String>()
             assertEquals(0, OpsRunner.selfCheck(work.resolve("work"), { lines += it }))
-            assertEquals(listOf("ops: self-check commands=4 work_dir=writable", "ops: done exit=0"), lines)
+            assertEquals(listOf("ops: self-check commands=8 work_dir=writable", "ops: done exit=0"), lines)
             assertTrue(Files.isDirectory(work.resolve("work/tmp")), "the job's work directory is made at the start")
         } finally {
             work.toFile().deleteRecursively()

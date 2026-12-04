@@ -214,3 +214,7 @@ Tests: `python -I tools/data/tests/test_build_account_inputs.py` and `test_make_
 * The database login the job uses is an owner decision (D-REAL-ACCOUNTS-10 and 14).
 * The Python tools were tried against the owner's real files on his laptop for counts only; their output stayed outside the
   repository.
+
+## Since 2026-12-05 (lane accounts-vendor)
+
+The statement on this page that vendor passwords are never imported is superseded by D-ACCOUNTS-VENDOR-01 (owner: "Keep current ones"): SR and AMO keep today's passwords through the ops command `password-import`. Four ops commands were added (`bootstrap-superadmin`, `final-config`, `geo-radius-load`, `password-import`); the order is in `docs/runbooks/real-accounts-final.md`, steps V1 to V10.

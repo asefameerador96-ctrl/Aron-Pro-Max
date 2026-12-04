@@ -29,7 +29,7 @@ on:
       command:
         description: What to run (read-log starts nothing; it reads the outcome of an earlier execution again)
         type: choice
-        options: [bootstrap-admin, master-load, roster-load, first-passwords, read-log]
+        options: [bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords, read-log]
         required: true
       mode:
         description: dry-run changes nothing and prints the confirm token; apply needs that token
@@ -55,9 +55,9 @@ on:
         type: string
         default: ""
       switches:
-        description: pilot-only and reissue-expired belong to first-passwords (reissue-expired also to bootstrap-admin); coordinates-confirmed and hold-no-visit-plan to master-load
+        description: pilot-only and reissue-expired belong to first-passwords (reissue-expired also to bootstrap-admin and bootstrap-superadmin); coordinates-confirmed and hold-no-visit-plan to master-load; replace-unused to password-import
         type: choice
-        options: [none, pilot-only, reissue-expired, pilot-only+reissue-expired, coordinates-confirmed, hold-no-visit-plan, coordinates-confirmed+hold-no-visit-plan]
+        options: [none, pilot-only, reissue-expired, pilot-only+reissue-expired, coordinates-confirmed, hold-no-visit-plan, coordinates-confirmed+hold-no-visit-plan, replace-unused]
         default: none
       business_date:
         description: master-load only, the Dhaka business date (2026-12-05); required with apply, the same as the dry run printed

@@ -28,11 +28,12 @@ territories="${OPS_TERRITORIES:-}" switches="${OPS_SWITCHES:-none}" business_dat
 execution="${OPS_EXECUTION:-}"
 
 # ------------------------------------------------------------------------------------------------ fixed lists and patterns
-case "$command" in bootstrap-admin|master-load|roster-load|first-passwords|read-log) ;; *) die "command must be bootstrap-admin, master-load, roster-load, first-passwords or read-log" ;; esac
+case "$command" in bootstrap-admin|bootstrap-superadmin|final-config|master-load|roster-load|geo-radius-load|password-import|first-passwords|read-log) ;;
+  *) die "command must be bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords or read-log" ;; esac
 case "$mode" in dry-run|apply) ;; *) die "mode must be dry-run or apply" ;; esac
 case "$roles" in none|SR|AMO|TSO|SR,AMO,TSO|DMO|WM|DMO,WM|NATIONAL|BRAND|ADMIN|ANALYST|SUPPORT|ADMIN,ANALYST,SUPPORT) ;; *) die "roles is not one of the fixed sets" ;; esac
 case "$split" in role|territory|none) ;; *) die "split must be role, territory or none" ;; esac
-case "$switches" in none|pilot-only|reissue-expired|pilot-only+reissue-expired|coordinates-confirmed|hold-no-visit-plan|coordinates-confirmed+hold-no-visit-plan) ;; *) die "switches is not one of the fixed sets" ;; esac
+case "$switches" in none|pilot-only|reissue-expired|pilot-only+reissue-expired|coordinates-confirmed|hold-no-visit-plan|coordinates-confirmed+hold-no-visit-plan|replace-unused) ;; *) die "switches is not one of the fixed sets" ;; esac
 [ -z "$confirm" ] || [[ "$confirm" =~ ^[0-9a-f]{64}$ ]] || die "confirm must be the 64 lower-case hex characters the dry run printed"
 # Length apart from the pattern: a repetition count above 255 is not portable across regex libraries.
 if ! [[ "$territories" =~ ^[0-9A-Za-z_,-]*$ ]] || [ "${#territories}" -gt 400 ]; then die "territories may hold only letters, digits, _ - and commas (at most 400 characters)"; fi
@@ -53,7 +54,8 @@ only_for "$business_date" "" business_date master-load
 only_for "$run_id" "" run_id master-load
 only_for "$execution" "" execution read-log
 case "$switches" in
-  reissue-expired) only_for "$switches" none switches first-passwords bootstrap-admin ;;
+  reissue-expired) only_for "$switches" none switches first-passwords bootstrap-admin bootstrap-superadmin ;;
+  replace-unused) only_for "$switches" none switches password-import ;;
   pilot-only*) only_for "$switches" none switches first-passwords ;;
   coordinates-confirmed*|hold-no-visit-plan) only_for "$switches" none switches master-load ;;
 esac
@@ -136,8 +138,9 @@ COMMAND = ["java", "-Djava.io.tmpdir=/tmp/aron-ops/tmp", "-cp", "/opt/aron/app/l
 # The ONLY variables a run sets. Everything else of the container is the deployed value.
 RUN_KEYS = ["ARON_OPS_COMMAND", "ARON_OPS_MODE", "ARON_OPS_INPUT_BLOB", "ARON_OPS_CONFIRM", "ARON_OPS_ROLES", "ARON_OPS_SPLIT",
             "ARON_OPS_TERRITORIES", "ARON_OPS_PILOT_ONLY", "ARON_OPS_REISSUE_EXPIRED", "ARON_OPS_COORDINATES_CONFIRMED",
-            "ARON_OPS_HOLD_NO_VISIT_PLAN", "ARON_OPS_BUSINESS_DATE", "ARON_OPS_RUN_ID", "ARON_OPS_ALLOW_PROD"]
-INPUT_OF = {"bootstrap-admin": "bootstrap-admin.csv", "master-load": "master.csv", "roster-load": "roster.csv"}
+            "ARON_OPS_HOLD_NO_VISIT_PLAN", "ARON_OPS_BUSINESS_DATE", "ARON_OPS_RUN_ID", "ARON_OPS_ALLOW_PROD", "ARON_OPS_REPLACE_UNUSED"]
+INPUT_OF = {"bootstrap-admin": "bootstrap-admin.csv", "master-load": "master.csv", "roster-load": "roster.csv",
+            "geo-radius-load": "geo-radius.csv", "password-import": "passwords.csv"}
 
 
 def refuse(why):
@@ -169,8 +172,10 @@ if command == "first-passwords":
     run.update({"ARON_OPS_ROLES": g["OPS_ROLES"], "ARON_OPS_SPLIT": g["OPS_SPLIT"], "ARON_OPS_TERRITORIES": g["OPS_TERRITORIES"],
                 "ARON_OPS_PILOT_ONLY": "true" if "pilot-only" in switches else "",
                 "ARON_OPS_REISSUE_EXPIRED": "true" if "reissue-expired" in switches else ""})
-if command == "bootstrap-admin":
+if command in ("bootstrap-admin", "bootstrap-superadmin"):
     run.update({"ARON_OPS_REISSUE_EXPIRED": "true" if "reissue-expired" in switches else ""})
+if command == "password-import":
+    run.update({"ARON_OPS_REPLACE_UNUSED": "true" if "replace-unused" in switches else ""})
 if command == "master-load":
     run.update({"ARON_OPS_BUSINESS_DATE": g["OPS_BUSINESS_DATE"], "ARON_OPS_RUN_ID": g["OPS_RUN_ID"],
                 "ARON_OPS_COORDINATES_CONFIRMED": "true" if "coordinates-confirmed" in switches else "",

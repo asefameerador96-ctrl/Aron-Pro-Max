@@ -2,11 +2,16 @@ package com.aktcl.aron.backend.app
 
 import com.aktcl.aron.backend.auth.BootstrapAdmin
 import com.aktcl.aron.backend.auth.FirstPasswordBatch
+import com.aktcl.aron.backend.auth.PasswordImport
+import com.aktcl.aron.backend.config.ConfigChangeItemIn
+import com.aktcl.aron.backend.config.ConfigResolver
+import com.aktcl.aron.backend.config.ConfigService
 import com.aktcl.aron.backend.masterdata.AccountsException
 import com.aktcl.aron.backend.masterdata.AccountsTarget
 import com.aktcl.aron.backend.masterdata.loader.LoaderException
 import com.aktcl.aron.backend.masterdata.loader.MasterLoadCommand
 import com.aktcl.aron.backend.masterdata.roster.RosterLoader
+import com.aktcl.aron.backend.platform.ApiProblem
 import com.aktcl.aron.backend.platform.AronClock
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.Secret
@@ -19,6 +24,9 @@ import com.azure.storage.blob.BlobContainerClientBuilder
 import com.azure.storage.blob.models.BlobRequestConditions
 import com.azure.storage.blob.options.BlobDownloadToFileOptions
 import com.azure.storage.blob.options.BlobUploadFromFileOptions
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.OutputStream
 import java.io.PrintStream
 import java.nio.charset.StandardCharsets
@@ -34,7 +42,11 @@ import kotlin.system.exitProcess
  * class, the owner approves the run in GitHub, and the only thing that leaves the network is the list of `ops:` lines below.
  *
  * It reads ONLY the process environment:
- *  - `ARON_OPS_COMMAND` = `bootstrap-admin` | `master-load` | `roster-load` | `first-passwords` (`none`, the value the job is deployed with, exits 2);
+ *  - `ARON_OPS_COMMAND` = `bootstrap-admin` | `bootstrap-superadmin` | `final-config` | `master-load` | `roster-load` | `geo-radius-load` |
+ *    `password-import` | `first-passwords` (`none`, the value the job is deployed with, exits 2). The four added by lane accounts-vendor
+ *    (D-ACCOUNTS-VENDOR-01 to -06): `bootstrap-superadmin` makes the generic first administrator `superadmin` and reads no file; `final-config` writes the
+ *    day-one settings of the final account ([FINAL_CONFIG]); `geo-radius-load` writes the vendor's geofence distances (`geo-radius.csv`); `password-import`
+ *    hashes and stores the passwords the SR and AMO users have today (`passwords.csv`, [PasswordImport]), with `ARON_OPS_REPLACE_UNUSED` for a fresher file;
  *  - `ARON_OPS_MODE` = `dry-run` | `apply`;
  *  - `ARON_OPS_INPUT_BLOB`: empty, or exactly the one name the command reads (`bootstrap-admin.csv`, `master.csv`, `roster.csv`); nothing else is accepted;
  *  - `ARON_OPS_CONFIRM`, `ARON_OPS_ROLES`, `ARON_OPS_SPLIT`, `ARON_OPS_TERRITORIES`, `ARON_OPS_PILOT_ONLY`, `ARON_OPS_COORDINATES_CONFIRMED`,
@@ -83,6 +95,9 @@ class OpsRunner(
             emit("failed", "code" to e.code); 1
         } catch (e: LoaderException) {
             emit("failed", "code" to slug(e.message)); 1
+        } catch (e: ApiProblem) {
+            // A config value the registry refuses (unknown key, scope level, bounds): the code is ours, the message is never printed.
+            emit("refused", "code" to slug(e.code.name)); 2
         } catch (e: Throwable) {
             emit("failed", "class" to e.javaClass.simpleName); 1
         }
@@ -131,43 +146,127 @@ class OpsRunner(
             if (!Files.isRegularFile(to)) throw OpsFailure("input_download_failed")
             // The hash and the size of the one-row bootstrap file are NOT printed: the row is a username, a name and an address, so an unsalted hash in a
             // public log would let anyone confirm a guess of the first administrator offline.
-            if (command != "bootstrap-admin") emit("input", "sha256" to MasterLoadCommand.sha256(to), "bytes" to Files.size(to))
+            // Nor are they printed for the passwords file: nothing derived from it but the confirm token leaves the network.
+            if (command != "bootstrap-admin" && command != "password-import") emit("input", "sha256" to MasterLoadCommand.sha256(to), "bytes" to Files.size(to))
             to
         }
         openDb(target, env).use { odb ->
             when (command) {
                 "bootstrap-admin" -> bootstrapAdmin(odb.db, input!!, apply)
+                "bootstrap-superadmin" -> bootstrapSuperadmin(odb.db, apply)
+                "final-config" -> finalConfig(odb.db, apply)
                 "master-load" -> masterLoad(odb.db, input!!, apply)
                 "roster-load" -> return rosterLoad(odb.db, input!!, apply)
+                "geo-radius-load" -> geoRadiusLoad(odb.db, input!!, apply)
+                "password-import" -> passwordImport(odb.db, input!!, apply)
                 else -> firstPasswords(odb.db, apply)
             }
         }
         return 0
     }
 
-    // ---- the four commands -------------------------------------------------------------------------------------------------------------------
+    // ---- the commands ------------------------------------------------------------------------------------------------------------------------
 
     private fun bootstrapAdmin(db: Database, input: Path, apply: Boolean) {
         val row = oneRow(input)
         val reissue = flag("ARON_OPS_REISSUE_EXPIRED")
         // D-REAL-ACCOUNTS-21: the token binds the mode and the whole file. The file carries a random nonce cell, so the token says nothing about the person in it.
-        val sha = bootstrapToken(MasterLoadCommand.sha256(input), reissue)
+        bootstrap(db, "bootstrap-admin", row[0], row[1], row[2].ifBlank { null }, bootstrapToken(MasterLoadCommand.sha256(input), reissue), apply, reissue)
+    }
+
+    /**
+     * D-ACCOUNTS-VENDOR-05 (owner, 2026-12-04): the first administrator is the generic account `superadmin`, no person's name, no e-mail address and no input
+     * file. The confirm token is a fixed value per mode (nothing personal is in it); it only keeps an apply from being typed without its dry run.
+     */
+    private fun bootstrapSuperadmin(db: Database, apply: Boolean) {
+        val reissue = flag("ARON_OPS_REISSUE_EXPIRED")
+        bootstrap(db, "bootstrap-superadmin", SUPERADMIN_USERNAME, SUPERADMIN_NAME, null, bootstrapToken(sha256Text("aron-generic-superadmin-v1"), reissue), apply, reissue)
+    }
+
+    private fun bootstrap(db: Database, key: String, username: String, fullName: String, email: String?, sha: String, apply: Boolean, reissue: Boolean) {
         if (apply && env["ARON_OPS_CONFIRM"]?.trim()?.lowercase() != sha) throw OpsRefusal("confirm_mismatch")
         val file = outDir.resolve("credentials.csv")
         val r = BootstrapAdmin(db, clock = clock).run(
             BootstrapAdmin.Args(
-                username = row[0], fullName = row[1], email = row[2].ifBlank { null }, out = if (apply) file else null, dryRun = !apply,
-                afterFileWritten = { files -> uploadPasswords("bootstrap-admin", files) }, reissue = reissue,
+                username = username, fullName = fullName, email = email, out = if (apply) file else null, dryRun = !apply,
+                afterFileWritten = { files -> uploadPasswords(key, files) }, reissue = reissue,
             ),
         )
         passwordBlobs.clear() // committed: the uploaded file is the one in force
         if (r.dryRun) {
-            emit("bootstrap-admin", "mode" to "dry-run", "would_create" to r.created, "would_reissue" to r.reissued)
+            emit(key, "mode" to "dry-run", "would_create" to r.created, "would_reissue" to r.reissued)
             emit("confirm", "token" to sha)
         } else {
-            emit("bootstrap-admin", "mode" to "applied", "created" to r.created, "reissued" to r.reissued, "files" to 1)
+            emit(key, "mode" to "applied", "created" to r.created, "reissued" to r.reissued, "files" to 1)
         }
         emit("expiry", "at" to (r.expiresAt?.toString() ?: "none"))
+    }
+
+    /**
+     * D-ACCOUNTS-VENDOR-03 and -06: the day-one settings of the final account ([FINAL_CONFIG]) as ONE audited config change. A dry run prints the number of
+     * keys that would change and a confirm token (the list and the config version it was judged against); a second apply changes nothing.
+     */
+    private fun finalConfig(db: Database, apply: Boolean) {
+        val service = ConfigService(db, ConfigResolver(db, clock), clock)
+        val items = FINAL_CONFIG.map { (k, v) -> ConfigChangeItemIn(k, "global", 0, v) }
+        val token = sha256Text("aron-final-config-v1|" + FINAL_CONFIG.joinToString(";") { (k, v) -> "$k=$v" } + "|" + service.currentVersion())
+        if (apply && env["ARON_OPS_CONFIRM"]?.trim()?.lowercase() != token) throw OpsRefusal("confirm_mismatch")
+        val r = service.applyByOps(items, FINAL_CONFIG_REASON, dryRun = !apply)
+        emit("final-config", "mode" to if (apply) "applied" else "dry-run", "keys" to items.size, "changed" to r.changed, "unchanged" to r.unchanged)
+        emit("config-version", "value" to (r.version ?: service.currentVersion()))
+        if (!apply) emit("confirm", "token" to token)
+    }
+
+    /**
+     * The geofence distances of the vendor system (`geo-radius.csv` of the laptop tool: `scope_kind,scope_code,radius_m`, territory rows and outlet rows) as
+     * values of `cfg.geo.radius_m` at territory and outlet scope, validated against the registry's bounds, in ONE config change. A code that is not in the
+     * database is counted, not fatal; a row of another shape refuses the file.
+     */
+    private fun geoRadiusLoad(db: Database, input: Path, apply: Boolean) {
+        val lines = Files.readAllLines(input, StandardCharsets.UTF_8).map { it.removePrefix("\uFEFF").trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty() || lines[0].lowercase() != "scope_kind,scope_code,radius_m") throw OpsRefusal("radius_file_shape")
+        if (lines.size - 1 > MAX_RADIUS_ROWS) throw OpsRefusal("radius_file_too_long")
+        val rows = lines.drop(1).map { l ->
+            val c = csvCells(l)?.map { it.trim() } ?: throw OpsRefusal("radius_file_shape")
+            val radius = c.getOrNull(2)?.toIntOrNull()
+            if (c.size != 3 || c[0] !in setOf("territory", "outlet") || c[1].isEmpty() || radius == null) throw OpsRefusal("radius_file_shape")
+            Triple(c[0], c[1], radius)
+        }
+        if (rows.groupBy { it.first to it.second }.any { it.value.size > 1 }) throw OpsRefusal("radius_file_duplicate")
+        val ids = HashMap<Pair<String, String>, Long>()
+        db.jdbi.useHandle<Exception> { h ->
+            for ((kind, table) in listOf("territory" to "app.territory", "outlet" to "app.outlet")) {
+                for (part in rows.filter { it.first == kind }.map { it.second }.chunked(1000)) {
+                    h.createQuery("SELECT code, min(id) FROM $table WHERE code = ANY(:c) GROUP BY code HAVING count(*) = 1").bindArray("c", String::class.java, part)
+                        .map { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().forEach { (code, id) -> ids[kind to code] = id }
+                }
+            }
+        }
+        val items = rows.mapNotNull { (kind, code, radius) -> ids[kind to code]?.let { ConfigChangeItemIn("cfg.geo.radius_m", kind, it, JsonPrimitive(radius)) } }
+        val service = ConfigService(db, ConfigResolver(db, clock), clock)
+        val token = sha256Text("aron-geo-radius-v1|" + MasterLoadCommand.sha256(input) + "|" + service.currentVersion())
+        if (apply && env["ARON_OPS_CONFIRM"]?.trim()?.lowercase() != token) throw OpsRefusal("confirm_mismatch")
+        val r = if (items.isEmpty()) null else service.applyByOps(items, "geofence distances of the vendor system (ops run, D-ACCOUNTS-VENDOR-07)", dryRun = !apply)
+        emit("geo-radius-load", "mode" to if (apply) "applied" else "dry-run")
+        emit("rows", "read" to rows.size, "unknown_code" to (rows.size - items.size))
+        for (kind in listOf("territory", "outlet")) emit("scope", "kind" to kind, "rows" to rows.count { it.first == kind }, "known" to items.count { it.scope_type == kind })
+        emit("values", "changed" to (r?.changed ?: 0), "unchanged" to (r?.unchanged ?: 0))
+        emit("config-version", "value" to (r?.version ?: service.currentVersion()))
+        if (!apply) emit("confirm", "token" to token)
+    }
+
+    /**
+     * D-ACCOUNTS-VENDOR-01: the passwords the SR and AMO users have today, hashed here before they reach the database ([PasswordImport]). Only counts are
+     * printed. After an apply the owner deletes `passwords.csv` from the input container (the job's identity can only read there): the runbook's next step.
+     */
+    private fun passwordImport(db: Database, input: Path, apply: Boolean) {
+        val r = PasswordImport(db).run(
+            PasswordImport.Args(file = input, apply = apply, confirm = env["ARON_OPS_CONFIRM"]?.trim()?.takeIf { it.isNotEmpty() }, replaceUnused = flag("ARON_OPS_REPLACE_UNUSED")),
+        )
+        emit("password-import", "mode" to if (r.dryRun) "dry-run" else "applied")
+        emit("rows", "read" to r.rows, "eligible" to r.eligible, "applied" to r.applied)
+        r.counts.forEach { (k, n) -> emit("count", "code" to k, "rows" to n) }
+        if (r.dryRun) emit("confirm", "token" to r.token) else emit("input-delete-due", "blobs" to 1)
     }
 
     private fun masterLoad(db: Database, input: Path, apply: Boolean) {
@@ -294,11 +393,40 @@ class OpsRunner(
     private fun emit(key: String, vararg kv: Pair<String, Any>) = emitLine(line(key, *kv))
 
     companion object {
-        val COMMANDS = setOf("bootstrap-admin", "master-load", "roster-load", "first-passwords")
+        val COMMANDS = setOf("bootstrap-admin", "bootstrap-superadmin", "final-config", "master-load", "roster-load", "geo-radius-load", "password-import", "first-passwords")
 
-        /** The ONE blob each command reads; `first-passwords` reads none. */
-        val INPUT_OF = mapOf("bootstrap-admin" to "bootstrap-admin.csv", "master-load" to "master.csv", "roster-load" to "roster.csv")
-        private val MAX_INPUT_BYTES = mapOf("bootstrap-admin" to 4096L, "master-load" to 1024L * 1024 * 1024, "roster-load" to 32L * 1024 * 1024)
+        /** The ONE blob each command reads; `first-passwords`, `bootstrap-superadmin` and `final-config` read none. */
+        val INPUT_OF = mapOf(
+            "bootstrap-admin" to "bootstrap-admin.csv", "master-load" to "master.csv", "roster-load" to "roster.csv", "geo-radius-load" to "geo-radius.csv",
+            "password-import" to "passwords.csv",
+        )
+        private val MAX_INPUT_BYTES = mapOf(
+            "bootstrap-admin" to 4096L, "master-load" to 1024L * 1024 * 1024, "roster-load" to 32L * 1024 * 1024, "geo-radius-load" to 8L * 1024 * 1024,
+            "password-import" to PasswordImport.MAX_BYTES,
+        )
+        private const val MAX_RADIUS_ROWS = 20_000
+
+        /** D-ACCOUNTS-VENDOR-05: the generic first administrator. */
+        const val SUPERADMIN_USERNAME = "superadmin"
+        const val SUPERADMIN_NAME = "Super Admin"
+
+        /**
+         * The day-one settings of the final account (owner, 2026-12-04), all at global scope:
+         *  - "stop all the phone verification or 2fa etc.": no web second factor for any role (`cfg.auth.mfa_required_roles` empty) and no device-bind code for
+         *    SR and AMO (`cfg.auth.bind_otp_required` false), until the owner says otherwise (D-ACCOUNTS-VENDOR-03);
+         *  - G-12, "do what the current system does": after Final Submit the zone-day is locked (`cfg.day.late_sync_after_final_policy` = `reject`), which
+         *    reverses the decision of 2026-11-04 (D-ACCOUNTS-VENDOR-06).
+         * Configuration, not a code fork: the portal's config editor sets any of them back.
+         */
+        val FINAL_CONFIG: List<Pair<String, JsonElement>> = listOf(
+            "cfg.auth.mfa_required_roles" to JsonArray(emptyList()),
+            "cfg.auth.bind_otp_required" to JsonPrimitive(false),
+            "cfg.day.late_sync_after_final_policy" to JsonPrimitive("reject"),
+        )
+        const val FINAL_CONFIG_REASON = "final-account day-one settings, owner 2026-12-04: no second factor, no bind code, zone-day locked after Final Submit (ops run)"
+
+        fun sha256Text(text: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
         private val EXECUTION = Regex("^[A-Za-z0-9-]{1,100}$")
         private val BLOB_NAME = Regex("^[A-Za-z0-9_./-]{1,300}$")
         private val VALUE = Regex("^[A-Za-z0-9_.:+-]{1,100}$")
@@ -362,7 +490,8 @@ class OpsRunner(
                 val probe = Files.createTempFile(tmp, "self-check", ".txt")
                 Files.writeString(probe, "ok")
                 Files.delete(probe)
-                listOf(MasterLoadCommand::class, RosterLoader::class, BootstrapAdmin::class, FirstPasswordBatch::class, AzureOpsBlobs::class).forEach { it.java.name }
+                listOf(MasterLoadCommand::class, RosterLoader::class, BootstrapAdmin::class, FirstPasswordBatch::class, PasswordImport::class, ConfigService::class, AzureOpsBlobs::class)
+                    .forEach { it.java.name }
                 emitLine(line("self-check", "commands" to COMMANDS.size, "work_dir" to "writable"))
                 0
             } catch (e: Throwable) {

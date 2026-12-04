@@ -4617,7 +4617,7 @@ class OpsRunnerJob(unittest.TestCase):
         self.assertIn("-e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError'", flat, "and the job's JVM options")
         self.assertIn("-e ARON_OPS_WORK_DIR=/tmp/aron-ops", flat)
         self.assertNotIn("--user", flat[flat.index("ops runner self-check"):flat.index("per-app database logins")], "as the image's own user 10001")
-        self.assertIn("'ops: self-check commands=4 work_dir=writable'", smoke)
+        self.assertIn("'ops: self-check commands=8 work_dir=writable'", smoke)
         self.assertIn("'ops: done exit=0'", smoke)
 
     def test_environment_is_inert_states_the_target_and_sends_no_telemetry(self):
@@ -4940,7 +4940,8 @@ class OpsRunWorkflow(unittest.TestCase):
         self.assertEqual(list(i), ["command", "mode", "confirm", "roles", "split", "territories", "switches", "business_date", "run_id", "execution"])
         self.assertLessEqual(len(i), 10)
         self.assertEqual(i["command"]["type"], "choice")
-        self.assertEqual(i["command"]["options"], "[bootstrap-admin, master-load, roster-load, first-passwords, read-log]", "the command allow-list")
+        self.assertEqual(i["command"]["options"], "[bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords, read-log]",
+                         "the command allow-list (lane accounts-vendor added four commands on purpose, D-ACCOUNTS-VENDOR-01 to -07)")
         self.assertEqual(i["mode"]["type"], "choice")
         self.assertEqual(i["mode"]["options"], "[dry-run, apply]")
         self.assertEqual(i["mode"]["default"], "dry-run")
@@ -5137,6 +5138,25 @@ class OpsRunScript(unittest.TestCase):
             self.assertNotIn("ARON_OPS_ROLES", env)
             if extra:
                 self.assertEqual((env["ARON_OPS_COORDINATES_CONFIRMED"], env["ARON_OPS_HOLD_NO_VISIT_PLAN"]), ("true", "true"))
+
+    def test_the_commands_of_lane_accounts_vendor_get_their_file_or_none_and_their_switch(self):
+        # D-ACCOUNTS-VENDOR-01 to -07: two commands read one fixed file each, two read none; replace-unused reaches password-import only.
+        for command, blob in (("geo-radius-load", "geo-radius.csv"), ("password-import", "passwords.csv"), ("final-config", None), ("bootstrap-superadmin", None)):
+            r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run"}, lines=["ops: done exit=0"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
+            self.assertEqual(env["ARON_OPS_COMMAND"], command)
+            self.assertEqual(env.get("ARON_OPS_INPUT_BLOB"), blob, command)
+            self.assertNotIn("ARON_OPS_REPLACE_UNUSED", env)
+        r, log, over = self.run_script("run", {"OPS_COMMAND": "password-import", "OPS_MODE": "dry-run", "OPS_SWITCHES": "replace-unused"}, lines=["ops: done exit=0"])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REPLACE_UNUSED"), "true")
+        r, log, over = self.run_script("run", {"OPS_COMMAND": "bootstrap-superadmin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}, lines=["ops: done exit=0"])
+        self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REISSUE_EXPIRED"), "true")
+        for command in ("master-load", "roster-load", "first-passwords", "final-config", "geo-radius-load", "bootstrap-admin"):
+            extra = {"OPS_ROLES": "SR"} if command == "first-passwords" else {}
+            r, log, over = self.run_script("validate", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", "OPS_SWITCHES": "replace-unused", **extra})
+            self.assertNotEqual(r.returncode, 0, f"replace-unused on {command}")
 
     def test_the_reissue_switch_reaches_bootstrap_admin_and_first_passwords_only_when_chosen(self):
         # The first SUPERADMIN whose temporary password expired unused gets a new one through the same audited run (D-REAL-ACCOUNTS-20).

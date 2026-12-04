@@ -428,7 +428,7 @@ class LoginService(
             val mfa = issuer.access(subject, Audience.MFA)
             return base("mfa_required").copy(mfa_token = mfa.token, scope = null)
         }
-        val ordinal = device?.let { devices.bindOrdinal(user.id, it.id) }
+        var ordinal = device?.let { devices.bindOrdinal(user.id, it.id) }
         // No bind OTP for the TSO app (owner, 2026-10-18): the Device OTP panel lists only SR and AMO users, so a TSO's code
         // could never be read. A TSO phone goes in on the password alone (the enrolment gate still applies).
         if (device != null && ordinal == null && user.role != Role.TSO && config.bool("cfg.auth.bind_otp_required")) {
@@ -438,6 +438,11 @@ class LoginService(
             }
             val bind = issuer.access(subject, Audience.BIND)
             return base("bind_required").copy(bind_token = bind.token)
+        }
+        if (device != null && ordinal == null && user.role != Role.TSO && binds != null) {
+            // D-ACCOUNTS-VENDOR-04: the code is switched off (the branch above did not answer), so the phone is bound here without one and still gets
+            // an ordinal of its own. Four taken ordinals leave it unbound, as before.
+            ordinal = (binds.bindDirect(user.id, device.id, now) as? BindResult.Bound)?.ordinal
         }
         if (user.mustChangePassword) {
             // Short access token only: enough for POST /v1/auth/change-password, no refresh grant (DECISIONS.md).

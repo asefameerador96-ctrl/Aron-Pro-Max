@@ -20,8 +20,9 @@ What is public: the run pages and logs of `ops-run` (the repository is public). 
 (command, mode, roles, territory codes, business date, run id, confirm token), the execution name, and the runner's own lines:
 counts, SHA-256 values, dates, fixed codes. They never show a name, a phone, a username or a password.
 
-What the owner should know before the first login day: every password is new. The usernames of SR and AMO are the ones they
-use today; the password is the one visible change, and each user must choose a new one at first login.
+What the owner should know before the first login day (changed 2026-12-05, D-ACCOUNTS-VENDOR-01): SR and AMO sign in with the
+username and the password they use today, with no forced change. Only the position accounts (TSO, DMO, Wing Manager) and the
+head-office users get a new first password, which they change at first login.
 
 ## Who does what
 
@@ -76,6 +77,137 @@ az postgres flexible-server parameter set -g rg-aron-final -s <server> --name lo
 
 A failed insert would otherwise write the offending key values into the server log. The runner itself prints no error text.
 This parameter is not in the templates; set it back to `default` after step 10 if the detail is wanted again.
+
+## The order since 2026-12-05: the users of the current system keep their usernames and passwords
+
+Owner decisions of 2026-12-04 (D-ACCOUNTS-VENDOR-01 to -07 in `DECISIONS.md`): SR and AMO keep today's usernames AND passwords
+("Keep current ones"); the first administrator is the generic account `superadmin`; no second factor, no bind code ("stop all
+the phone verification or 2fa etc."); after Final Submit the zone-day is locked (G-12); TSO, DMO and Wing Manager are numbered
+position accounts with first passwords; the source of truth is the vendor system's own tables.
+
+**Steps 1 to 3 and step 10 below stay as they are. Steps V1 to V10 here REPLACE steps 4 to 9.** The old steps 4 to 9 remain
+as the description of each command's output and of the workbook path (`build_account_inputs.py`), which is no longer the plan.
+Every `ops-run` run is started by the lead, approved by the owner on the run page, dry run first, then apply with the token.
+Nothing here has been run in the final account.
+
+### V1. Build the input files from the vendor tables (owner's laptop, outside every repository)
+
+```
+python -I tools/data/build_vendor_inputs.py --dump-dir <folder of the vendor master_*.sql files> --out-dir <new empty folder> --with-passwords
+```
+
+It writes `master.csv`, `roster.csv`, `geo-radius.csv`, `passwords.csv`, `exceptions.csv` and `summary.txt` and prints counts
+only. `passwords.csv` holds the SR and AMO passwords of today in clear text: it exists on the owner's disk and, for the time of
+steps V2 to V8, in the private input container, nowhere else. It is never opened, mailed, copied or committed. Check
+`summary.txt` and resolve `exceptions.csv` with the owner. Use the freshest vendor extract there is: a password a user changed
+in the vendor system after the extract will not work.
+
+### V2. Upload (owner)
+
+```
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/master.csv --as master.csv
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/roster.csv --as roster.csv
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/geo-radius.csv --as geo-radius.csv
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/passwords.csv --as passwords.csv
+```
+
+No hash and no size are printed for `passwords.csv`, on the laptop or in a run.
+
+### V3. The day-one settings (config step)
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=final-config -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=final-config -f mode=apply -f confirm=<token>
+```
+
+One audited config change by `aron.system`: `cfg.auth.mfa_required_roles` = `[]`, `cfg.auth.bind_otp_required` = `false`,
+`cfg.day.late_sync_after_final_policy` = `reject`. Expect `ops: final-config mode=applied keys=3 changed=3 unchanged=0`. A
+second run prints `changed=0`. The API reads the new values within 30 seconds. Each value can be set back in the portal's
+config editor.
+
+### V4. The first administrator `superadmin`
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=bootstrap-superadmin -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=bootstrap-superadmin -f mode=apply -f confirm=<token>
+infra/scripts/ops-landing.sh download G --account <account> --execution <execution name> --to <new empty folder outside any repository>
+```
+
+No input file. The password is in `<execution>/bootstrap-superadmin/credentials.csv` and works for 24 hours: the owner signs
+in to the portal with `superadmin` and that password, chooses a new one, and is in. No authenticator is asked for (V3 must be
+done first; without it the portal asks for TOTP enrolment). Unused after 24 hours: the same command with
+`-f switches=reissue-expired`.
+
+### V5. Master data (hierarchy, routes, outlets, SR accounts)
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=master-load -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=master-load -f mode=apply -f confirm=<token> -f business_date=<date the dry run printed>
+```
+
+Compare the counts with `summary.txt` (old step 7 has the details). SR accounts are created here, without a password.
+
+### V6. Roster (AMO accounts and the position accounts of TSO, DMO, Wing Manager)
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=roster-load -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=roster-load -f mode=apply -f confirm=<token>
+```
+
+One AMO account per AMO of the vendor table; one numbered account per territory (`tso<code>`), division (`dmo<code>`) and wing
+(`wm<code>`), each with its hierarchy scope.
+
+### V7. Geofence distances of the vendor system
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=geo-radius-load -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=geo-radius-load -f mode=apply -f confirm=<token>
+```
+
+After V5 (it needs the territories and outlets). Values of `cfg.geo.radius_m` at territory and outlet scope; `unknown_code`
+counts rows whose territory or outlet is not in the database.
+
+### V8. Today's passwords of SR and AMO
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=password-import -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=password-import -f mode=apply -f confirm=<token>
+```
+
+After V5 and V6 (it needs the accounts). The dry run prints `ops: rows read=.. eligible=.. applied=0` and one
+`ops: count code=<reason> rows=<n>` line per reason a row is left out (`unknown_username`, `role_not_sr_amo`, `disabled`,
+`already_has_password`, `empty`, `hash_shaped`, `duplicate_in_file`, `bad_row`). Only an active SR or AMO without a password
+gets one. Each value is hashed with Argon2id before it reaches the database; no forced change, no expiry. For a fresher
+extract before go-live: build and upload again, then the same two runs with `-f switches=replace-unused`, which also replaces
+an imported password nobody has changed since.
+
+### V9. Delete the passwords file (owner, the same hour)
+
+```
+infra/scripts/ops-landing.sh purge G --account <account> --what input
+python -I tools/data/build_vendor_inputs.py purge --out-dir <the folder of V1>
+```
+
+The job cannot delete from the input container (its identity can only read there), so this step is the owner's and it is
+mandatory. `purge --what input` removes all four input files; the storage account keeps removed blobs recoverable for one day
+(soft delete), then they are gone. The second line deletes the laptop copies.
+
+### V10. First passwords of the position accounts (and later of head-office users)
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=first-passwords -f mode=dry-run -f roles=TSO
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=first-passwords -f mode=apply -f roles=TSO -f confirm=<token>
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=first-passwords -f mode=dry-run -f roles=DMO,WM
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=first-passwords -f mode=apply -f roles=DMO,WM -f confirm=<token>
+```
+
+Download each execution's files the same day and hand them over as in old step 9. NEVER run `first-passwords` with `SR`, `AMO`
+or `SR,AMO,TSO` on this path: an SR or AMO whose password was not imported would get a random one (it never touches an
+account that already has a password). Accounts the import left out are reset one by one in the portal instead. National,
+Brand and Admin users are created by `superadmin` in the portal; presets come later. Then step 10 (clean up).
+
+What is NOT done by these steps (see `docs/status/accounts-vendor.md`): a phone must still be enrolled (enrolment token)
+before its first sign-in; BR, Institutional and AMO routes and SRs without a route are not loaded; no product or price list.
 
 ### 4. Build the inputs (lead and owner, on the owner's laptop, outside every repository)
 

@@ -1,10 +1,12 @@
 // Turns a LoginResponse (from the password step or from the password change that follows `password_change_required`) into the BFF reply
-// and cookies. One place, so the two entry points cannot drift: MFA roles never get a session from the password step alone (docs/24 s6.5).
+// and cookies. One place, so the two entry points cannot drift. WHO needs the second step is the server's decision (`cfg.auth.mfa_required_roles`
+// or an own enrolment answers `mfa_required`): since D-ACCOUNTS-VENDOR-03 (owner, 2026-12-04, no second factor in the final account) the portal no
+// longer refuses an `ok` for an admin role on its own. The API still refuses a session without the second factor wherever the config demands one.
 import { NextResponse } from "next/server";
 import type { LoginResponse } from "@/contract/types";
 import { problemResponse } from "@/lib/api/guard";
 import { LOCALE_COOKIE } from "@/lib/i18n/types";
-import { MFA_ROLES, WEB_ROLES, hasRole } from "./roles";
+import { WEB_ROLES, hasRole } from "./roles";
 import { extractRefreshToken, sessionFromLogin, setAuthCookies, setMfaCookie, setPasswordChangeCookie } from "./service";
 
 export function completeLogin(response: Response, body: LoginResponse, remember: boolean): NextResponse {
@@ -22,7 +24,6 @@ export function completeLogin(response: Response, body: LoginResponse, remember:
   }
   const session = sessionFromLogin(body, remember);
   if (body.status !== "ok" || !session) return problemResponse(401, "ERR_AUTH_INVALID_CREDENTIALS");
-  if (hasRole(session.user.role, MFA_ROLES)) return problemResponse(401, "ERR_AUTH_MFA_INVALID");
   if (!hasRole(session.user.role, WEB_ROLES)) return NextResponse.json({ status: "no_web_access" });
   const res = NextResponse.json({ status: "ok", user: session.user, scope: session.scope });
   setAuthCookies(res, { session, refreshToken: extractRefreshToken(response, body.refresh_token), refreshExpiresAt: body.refresh_expires_at ?? null });

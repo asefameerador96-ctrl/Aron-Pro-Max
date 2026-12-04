@@ -89,11 +89,15 @@ describe("login", () => {
     expect(Object.keys(setCookies(ok))).toEqual(expect.arrayContaining([SESSION_COOKIE, RT_COOKIE]));
   });
 
-  it("a server that skips MFA for an MFA role is not trusted: no session is created", async () => {
+  // Changed on purpose by lane accounts-vendor (D-ACCOUNTS-VENDOR-03, owner 2026-12-04: no second factor in the final account). Before, the portal refused
+  // an `ok` for an admin role; now the server alone decides who needs the second step (`cfg.auth.mfa_required_roles`).
+  it("an admin role the server asks no second factor of signs in with username and password", async () => {
     mock.state.users.madmin1!.mfa = false;
     const res = await loginPost(req("/api/bff/login", "POST", { username: "madmin1", password: "admin-pass-1" }));
-    expect(res.status).toBe(401);
-    expect(setCookies(res)[SESSION_COOKIE]).toBeUndefined();
+    expect(res.status).toBe(200);
+    expect((await res.json()).status).toBe("ok");
+    expect(setCookies(res)[SESSION_COOKIE]).toBeDefined();
+    expect(setCookies(res)[MFA_COOKIE]).toBeUndefined();
   });
 
   it("wrong password, locked account, password change, SR", async () => {

@@ -411,6 +411,41 @@ class ConfigService(private val db: Database, val resolver: ConfigResolver, priv
         return n
     }
 
+    // ---------------------------------------------------------------- write: owner-approved ops run
+
+    /** What [applyByOps] did or would do: key names of ours and counts only. */
+    data class OpsApply(val dryRun: Boolean, val keys: List<String>, val changed: Int, val unchanged: Int, val version: Long?)
+
+    /**
+     * Values written by an owner-approved ops run in the final account (D-ACCOUNTS-VENDOR-03), not by a portal user: the day-one settings and the vendor's
+     * geofence distances. On day one there is one SUPERADMIN, so a class C3 loosening could never find its second approver; the approval is the owner's
+     * approval of the run in GitHub. Every item is validated exactly as a portal change is ([prepare]: registry, scope level, bounds, node). Items whose
+     * value is already the one in force at that scope are left out, so a second run writes nothing. The rest is ONE change (requested by `aron.system`,
+     * status applied), ONE config version and its audit rows (`ops_apply` on the change, `commit` on the version, via job), in one transaction.
+     */
+    fun applyByOps(changes: List<ConfigChangeItemIn>, reason: String, dryRun: Boolean): OpsApply {
+        require(reason.trim().length in 10..500) { "a reason of 10 to 500 characters" }
+        val now = clock.now()
+        val reg = resolver.registry()
+        val items = changes.mapIndexed { i, it -> prepare(it, i, reg, now) }
+        return db.jdbi.inTransaction<OpsApply, Exception> { h ->
+            h.execute("SELECT pg_advisory_xact_lock(7242001)")
+            val differ = items.map { it.withOld(oldValueAt(h, it)) }.filter { it.old != it.item.value }
+            val keys = differ.map { it.def.key }.distinct().sorted()
+            if (differ.isEmpty() || dryRun) return@inTransaction OpsApply(dryRun, keys, differ.size, items.size - differ.size, null)
+            val sys = h.createQuery("SELECT id FROM app.app_user WHERE username = 'aron.system'").mapTo(Long::class.java).one()
+            val changeId = h.createQuery(
+                "INSERT INTO app.cfg_change (status, items, reason, risk_class, requested_by, requested_at) " +
+                    "VALUES ('pending_approval', CAST(:items AS jsonb), :reason, :risk, :by, :at) RETURNING change_id",
+            ).bind("items", itemsJson(differ)).bind("reason", reason.trim()).bind("risk", differ.maxOf { it.def.riskClass }).bind("by", sys)
+                .bind("at", OffsetDateTime.ofInstant(now, ZoneOffset.UTC)).mapTo(Long::class.java).one()
+            AuditWriter.write(h, null, "cfg_change", changeId.toString(), "ops_apply", null, JsonPrimitive(differ.size), reason.trim(), null, via = "job")
+            if (!commit(h, changeId, sys, now, "change", null, null)) throw IllegalStateException("the ops change did not commit")
+            val version = h.createQuery("SELECT config_version FROM app.cfg_change WHERE change_id = :id").bind("id", changeId).mapTo(Long::class.java).one()
+            OpsApply(false, keys, differ.size, items.size - differ.size, version)
+        }
+    }
+
     // ---------------------------------------------------------------- internals
 
     private class Prepared(val def: KeyDef, val item: ConfigChangeItemIn, val from: Instant?, val to: Instant?, val old: JsonElement = JsonNull) {

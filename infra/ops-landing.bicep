@@ -12,7 +12,7 @@
 // exist), anonymous access off, TLS 1.2, HTTPS only, network default DENY with the owner's IP address(es) allowed (remove them
 // after the download) and a blob private endpoint for the job, soft delete 1 day, no versioning, diagnostic logs of every blob
 // read, write and delete, and two private containers:
-//   ops-input    bootstrap-admin.csv, master.csv, roster.csv: written by the owner, read by the ops-runner job
+//   ops-input    bootstrap-admin.csv, master.csv, roster.csv, geo-radius.csv, passwords.csv: written by the owner, read by the ops-runner job
 //   ops-output   <execution>/...: credential files, the master-load report, roster errors: written by the job, read by the owner
 // Roles are assigned at CONTAINER scope only: the owner gets Storage Blob Data Contributor on both; the job's identity gets
 // Storage Blob Data Reader on ops-input and Storage Blob Data Contributor on ops-output (it must delete a password blob whose

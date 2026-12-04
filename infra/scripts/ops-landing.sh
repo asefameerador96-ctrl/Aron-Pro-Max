@@ -15,7 +15,7 @@
 #                           [--pe-subnet-id <id> --dns-zone-id <id>] [--log-workspace-id <id>]
 #       creates rg-aron-ops-landing and the account. The job's identity, snet-pe and the blob DNS zone are looked up in
 #       --env-group when not given (deploy the environment with ARON_OPS_RUNNER=true first).
-#   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv
+#   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|passwords.csv
 #   ops-landing.sh list G --account <name> [--execution <name>]          counts per container (or of one execution)
 #   ops-landing.sh download G --account <name> --execution <name> --to <new or empty folder outside any git tree>
 #   ops-landing.sh purge G --account <name> --what output|input|all      deletes the blobs (soft delete keeps them one day)
@@ -134,13 +134,15 @@ case "$cmd" in
     note "owner address removed from $account" ;;
   upload)
     require_landing_account
-    case "$as" in bootstrap-admin.csv|master.csv|roster.csv) ;; *) die "--as must be bootstrap-admin.csv, master.csv or roster.csv" ;; esac
+    case "$as" in bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|passwords.csv) ;; *) die "--as must be bootstrap-admin.csv, master.csv, roster.csv, geo-radius.csv or passwords.csv" ;; esac
     [ -f "$file" ] || die "--file <path> is required"
     if inside_git_tree "$file"; then die "$as must not lie inside a git working tree (the repository is public); nothing was uploaded"; fi
     az storage blob upload --subscription "$final_sub" --auth-mode login --account-name "$account" --container-name ops-input \
       --name "$as" --file "$file" --overwrite true --only-show-errors -o none
     # The same value the run prints as `ops: input sha256=...`; for bootstrap-admin and roster-load it is also the confirm token.
-    note "uploaded $as: sha256 $(sha256sum "$file" | cut -d' ' -f1), $(wc -c < "$file" | tr -d ' ') bytes" ;;
+    # Nothing derived from the passwords file is printed (D-ACCOUNTS-VENDOR-01): no hash, no size.
+    if [ "$as" = passwords.csv ]; then note "uploaded $as (no hash and no size are printed for this file; delete it with purge --what input right after the import)"
+    else note "uploaded $as: sha256 $(sha256sum "$file" | cut -d' ' -f1), $(wc -c < "$file" | tr -d ' ') bytes"; fi ;;
   list)
     require_landing_account
     if [ -n "$execution" ]; then
