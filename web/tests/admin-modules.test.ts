@@ -16,6 +16,10 @@ describe("module of an API path (the backend's AdminModules.ROUTES)", () => {
     ["/v1/dashboards/daily-tracking/summary", "daily_tracking"],
     ["/v1/dashboards/national", "reports"],
     ["/v1/admin/quarantine/4/resolve", "data_entry"],
+    ["/v1/admin/audiences", "discounts"], // audience-rules (contract 1.57.0)
+    ["/v1/admin/audiences/maxr_loyal/versions/2/members", "discounts"],
+    ["/v1/admin/audiences/preview", "discounts"],
+    ["/v1/admin/audience-measures", "discounts"],
   ])("%s -> %s", (path, module) => expect(moduleOfApiPath(path)).toBe(module));
   it("a path no module owns is null", () => expect(moduleOfApiPath("/v1/admin/unknown")).toBeNull());
   it("every page module is one of the 15 modules", () => {
@@ -25,6 +29,7 @@ describe("module of an API path (the backend's AdminModules.ROUTES)", () => {
     expect(moduleOfPage("/admin/config/day")).toBe("data_entry");
     expect(moduleOfPage("/admin/config/keys")).toBe("config");
     expect(moduleOfPage("/admin/user-access/5")).toBe("users");
+    expect(moduleOfPage("/admin/audiences/maxr_loyal/edit")).toBe("discounts"); // audience-rules
     expect(moduleOfPage("/admin")).toBeNull();
   });
 });

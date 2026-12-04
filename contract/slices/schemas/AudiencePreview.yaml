@@ -1,0 +1,30 @@
+AudiencePreview:
+  type: object
+  description: What a rule selects now (1.57.0). Nothing is stored; the run of a published version may count differently.
+  required:
+  - as_of_month
+  - member_count
+  - evaluated_outlets
+  - watermark_at
+  - sample
+  additionalProperties: false
+  properties:
+    as_of_month:
+      $ref: '#/components/schemas/BusinessDate'
+      description: First day of the Dhaka month the window ends before.
+    member_count:
+      type: integer
+      minimum: 0
+    evaluated_outlets:
+      type: integer
+      minimum: 0
+    watermark_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    sample:
+      type: array
+      maxItems: 50
+      items:
+        $ref: '#/components/schemas/AudienceMember'
+      description: The first members by outlet id.

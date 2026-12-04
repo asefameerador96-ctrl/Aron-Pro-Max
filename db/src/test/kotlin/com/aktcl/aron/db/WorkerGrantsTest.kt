@@ -39,6 +39,8 @@ class WorkerGrantsTest {
         "visit" to (listOf("UPDATE") to "GeoRecheck.kt:68 (sweep)"),
         "report_export" to (listOf("UPDATE") to "ExportJobs.kt:65-93"),
         "user_notification" to (listOf("INSERT", "DELETE") to "Inbox.kt:81, InboxApi.kt:156 (prune)"),
+        "audience_run" to (listOf("INSERT") to "AudienceMaterializeJob.kt (the one run of an audience version, V0338)"),
+        "audience_member" to (listOf("INSERT") to "AudienceMaterializeJob.kt (the members of a run, V0338)"),
     )
 
     @Test

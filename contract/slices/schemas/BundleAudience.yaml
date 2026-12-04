@@ -1,0 +1,17 @@
+BundleAudience:
+  type: object
+  description: The frozen membership of one audience version, cut to the outlets of the bundle's routes (contract
+    1.57.0).
+  required:
+  - audience_version_id
+  - outlet_ids
+  additionalProperties: false
+  properties:
+    audience_version_id:
+      $ref: '#/components/schemas/Id'
+    outlet_ids:
+      type: array
+      uniqueItems: true
+      description: Member outlet ids, ascending. May be empty (no outlet of these routes is a member).
+      items:
+        $ref: '#/components/schemas/Id'

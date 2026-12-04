@@ -6,6 +6,11 @@ export async function resetMock(): Promise<void> {
   await fetch(`${MOCK}/__mock/reset`, { method: "POST" });
 }
 
+/** Runs the membership job of the audience mock: every version that waits for its outlet list gets it (the real job runs a few minutes after a save). */
+export async function runAudienceJob(): Promise<void> {
+  await fetch(`${MOCK}/__mock/audience-job`, { method: "POST" });
+}
+
 /** Password step. Use `totp` for admin roles (the mock accepts 123456). */
 export async function login(page: Page, username: string, password: string, totp?: string): Promise<void> {
   await page.goto("/login");

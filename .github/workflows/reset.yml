@@ -1,11 +1,20 @@
-# Reset a resource group to its profile (docs/28): deletes ONLY the resources whose creation-time settings differ from
-# infra/params/<environment>.bicepparam (PostgreSQL tier/storage/geo backup/network, the Container Apps environment's
-# VNet, an unused Front Door, a storage account whose replication cannot be converted). Keeps Key Vault, logs, the
-# registry, identities, alerts and the budget. See infra/scripts/reset-to-profile.sh. Owner: infra lane.
+# Reset a THROWAWAY resource group to its profile (docs/28): deletes ONLY the resources whose creation-time settings
+# differ from infra/params/<profile>.bicepparam (PostgreSQL tier/storage/geo backup/network, the Container Apps
+# environment's VNet, an unused Front Door, a storage account whose replication cannot be converted). Keeps Key Vault,
+# logs, the registry, identities, alerts and the budget. See infra/scripts/reset-to-profile.sh. Owner: infra lane.
 #
-# Manual only, integration branch only, environment azure-dev. A dry run lists what would go. Deleting needs BOTH the
-# profile dev-lite (the cheap TEST profile; the rehearsal profile dev keeps everything, docs/28 exception) AND the
-# exact words "owner approved reset" in "confirm" (the owner decides; the lane never types them on its own).
+# IT CAN NEVER RUN AGAINST THE FINAL ACCOUNT'S ENVIRONMENTS (D-OWNER-FINAL-ONLY-01). The test account it was written
+# for is retired and no throwaway environment exists today, so every run stops in the guard job, before any GitHub
+# environment is entered and before any Azure sign-in. The fences, each enough on its own:
+#   1. the guard job refuses unless the repository variable ARON_THROWAWAY_ENVIRONMENT is exactly "true" (unset today;
+#      setting it is an owner decision recorded in DECISIONS.md, together with the bootstrap of the throwaway);
+#   2. the reset job is hard-wired to the GitHub environment azure-throwaway, which does not exist and which no Azure
+#      identity trusts; it is never azure-final, azure-stage or azure-prod, and no input can change it;
+#   3. the resource group must be named rg-aron-throwaway or rg-aron-throwaway-<suffix>; rg-aron-final, rg-aron-stage,
+#      rg-aron-prod and every other name are refused before the sign-in (and again by reset-to-profile.sh);
+#   4. only the profile dev-lite is offered, and reset-to-profile.sh deletes for a *-lite profile only.
+# Manual only, integration branch only. A dry run lists what would go. Deleting also needs the exact words
+# "owner approved reset" in "confirm" (the owner decides; the lane never types them on its own).
 # Actions are pinned by commit SHA (tag in the comment).
 
 name: reset
@@ -14,9 +23,9 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Profile to reset to (infra/params/<profile>.bicepparam); only dev-lite can delete
+        description: Profile to reset the throwaway group to (infra/params/<profile>.bicepparam). There is no throwaway environment today, so the run stops in the guard job.
         type: choice
-        options: [dev-lite, dev]
+        options: [dev-lite]
         default: dev-lite
       confirm:
         description: Type exactly "owner approved reset" to DELETE the listed resources; anything else is a dry run
@@ -25,28 +34,51 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   INTEGRATION_BRANCH: claude/wonderful-thompson-k6ejnf
 
 jobs:
+  guard:
+    name: Throwaway environments only (never final, stage or prod)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Refuse everything that is not a throwaway
+        env:
+          REF: ${{ github.ref }}
+          PROFILE: ${{ inputs.profile }}
+          THROWAWAY: ${{ vars.ARON_THROWAWAY_ENVIRONMENT }}
+        run: |
+          if [ "${REF}" != "refs/heads/${INTEGRATION_BRANCH}" ]; then
+            echo "::error::Reset runs only from ${INTEGRATION_BRANCH}; this run is on ${REF}."
+            exit 1
+          fi
+          [ "${PROFILE}" = "dev-lite" ] || { echo "::error::reset is for the throwaway profile dev-lite only; ${PROFILE} is refused (final, stage and prod are never reset)"; exit 1; }
+          if [ "${THROWAWAY}" != "true" ]; then
+            echo "::error title=reset refused::There is no throwaway environment: the test account is retired and the only cloud target is the final environment, which is never reset (D-OWNER-FINAL-ONLY-01). A throwaway needs an owner decision, its own bootstrap (GitHub environment azure-throwaway, group rg-aron-throwaway) and the repository variable ARON_THROWAWAY_ENVIRONMENT=true."
+            exit 1
+          fi
+
   reset:
-    name: Reset rg to the ${{ inputs.profile }} profile
+    name: Reset the throwaway group to the ${{ inputs.profile }} profile
+    needs: guard
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: azure-dev
+    # A literal, on purpose: no input and no variable can point this job at azure-final, azure-stage or azure-prod.
+    environment: azure-throwaway
+    permissions:
+      contents: read
+      id-token: write
     env:
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       PROFILE: ${{ inputs.profile }}
       CONFIRM_TEXT: ${{ inputs.confirm }}
     steps:
-      - name: Integration branch only
-        env:
-          REF: ${{ github.ref }}
+      - name: The resource group is a throwaway by name (before any Azure sign-in)
         run: |
-          if [ "${REF}" != "refs/heads/${INTEGRATION_BRANCH}" ]; then
-            echo "::error::Reset runs only from ${INTEGRATION_BRANCH}; this run is on ${REF}."
+          if ! [[ "${AZURE_RESOURCE_GROUP}" =~ ^rg-aron-throwaway(-[a-z0-9]+)?$ ]]; then
+            echo "::error::reset refuses the resource group '${AZURE_RESOURCE_GROUP}': only rg-aron-throwaway or rg-aron-throwaway-<suffix> may be reset (never rg-aron-final, rg-aron-stage or rg-aron-prod)"
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

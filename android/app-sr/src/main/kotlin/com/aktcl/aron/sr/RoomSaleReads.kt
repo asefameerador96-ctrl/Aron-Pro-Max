@@ -68,7 +68,9 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         // an outlet that is on no route of this bundle (found by search) cannot be priced offline: no offer is applied and the review says so (the server accepts and counts it, `promo_not_applied`)
         val outlet = db.referenceDao().outlet(outletId) ?: return PromoContext(offers, emptySet(), titles, outletKnown = false)
         // the server resolved each offer's geography into the routes of this bundle, so the outlet's route and sub-channel are all the scope the phone needs (any zone)
-        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId), titles)
+        // plus the audience versions the outlet is a frozen member of (the bundle's optional `audiences` section, contract 1.57.0): absent on an older server, so no audience offer applies
+        val audienceIds = PromoBundle.audienceIds(reference.section("audiences"), outletId)
+        return PromoContext(offers, PromoBundle.outletNodes(outlet.routeId, outlet.subChannelId, audienceIds), titles)
     }
 
     /** The memo an edit will replace, as stored ([PromoOriginals]); null when it is not on this phone. */

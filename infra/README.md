@@ -5,6 +5,11 @@ else: no subscription-scope resource, no policy, no new group. The subscription 
 the region and every name are parameters. Moving to the final account is re-running the same code against a group
 there (`docs/23` s6).
 
+**2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the only cloud target is the final account** (profile `final`, group `rg-aron-final`,
+GitHub environment `azure-final`, manual deploys only). The test account, `rg-aron-dev` and the profiles `dev` and `dev-lite` are
+retired: `deploy.sh`, `deploy.yml` and `final-account-guard.sh` refuse them, and their parameter files stay only for the template
+tests. Where this file still describes a dev resource or a `deploy.sh dev` command, read `final`. Release flow: `docs/30` section 2a.
+
 ```
 infra/
   bootstrap-azure.ps1        one-time: group, GitHub OIDC identity with rights on that group only, GitHub settings

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Where may a READ-ONLY ops workflow (what-if, diagnose) run for this profile? One rule set for the workflows that are not
-# deploys (deploy.yml keeps its own inline copy of the same rules, pinned by infra/tests/check_infra.py):
+# Where may an ops workflow (what-if, diagnose, cost report, registry purge, restore drill) run for this profile? One rule
+# set for the workflows that are not deploys (deploy.yml keeps its own inline copy of the same rules, pinned by
+# infra/tests/check_infra.py):
 #   prod            REFUSED (azure-prod admits server-v* tags only; prod previews run from the laptop);
 #   app-release     only checks that the environment has a required reviewer;
-#   dev, dev-lite   from the integration branch (the azure-dev environment deploys from there only);
+#   dev, dev-lite   REFUSED: the test account, rg-aron-dev and the GitHub environment azure-dev are retired (owner, 2026-12-04,
+#                   D-OWNER-FINAL-ONLY-01); the parameter files stay only because the template tests compile them;
 #   final           the ONE pilot environment of the final account: the integration branch, ARON_FINAL_ACCOUNT=true; a required reviewer only when
 #                   the repository variable ARON_FINAL_REQUIRE_REVIEWER is true (the switch turned on before the Apsis load or the first real user);
 #   stage, stage-lite   only in the FINAL account (ARON_FINAL_ACCOUNT=true) and only when the GitHub environment
@@ -12,11 +14,11 @@
 # Usage: GITHUB_REF=... GITHUB_REPOSITORY=... GH_TOKEN=... ARON_FINAL_ACCOUNT=... infra/scripts/final-account-guard.sh <profile>
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
-profile="${1:?profile: dev, dev-lite, final, stage, stage-lite or prod}"
+profile="${1:?profile: final, stage, stage-lite or prod (dev and dev-lite are retired)}"
 ref="${GITHUB_REF:?GITHUB_REF}"
 case "$profile" in
   dev|dev-lite)
-    [ "$ref" = "refs/heads/claude/wonderful-thompson-k6ejnf" ] || die "${profile} runs only from the integration branch, not ${ref}" ;;
+    die "${profile} is retired: the test account and its GitHub environment azure-dev no longer exist; the only cloud target is the final account (profile final; D-OWNER-FINAL-ONLY-01)" ;;
   prod)
     die "read-only ops workflows do not run for prod: azure-prod admits only server-v* tags and its identity is the deployer. Run infra/validate.sh (what-if) and infra/scripts/diagnose.sh from the laptop with the owner's az sign-in instead" ;;
   app-release)

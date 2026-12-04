@@ -152,6 +152,9 @@ export interface OfferForm {
   tiers: { from: string; benefit: string }[];
   qualifying: { product_level: (typeof PRODUCT_LEVELS)[number]; product_id: number }[];
   scope: { node_type: (typeof SCOPE_NODE_TYPES)[number] | string; node_id: number }[];
+  /** Outlet audience (contract 1.57.0): the `audience_version_id` the offer is limited to, as text; empty = no audience. It travels as the scope node
+   *  `{node_type: "audience", node_id}` (one at most) and is kept out of `scope`, which holds the geography only. */
+  audience: string;
   /** A quantity field entered in BASE units although the SKU has a pack size: set when an existing value is not a whole number of packs
    *  (65 sticks on a pack of 20), so it is never truncated to a field unit (no rounding on a conversion that feeds a write). */
   inBase: { threshold: boolean; reward: boolean; /** The tiers' starting quantities are entered in base units (one of them is not a whole number of packs). */ tiers?: boolean };
@@ -165,7 +168,7 @@ export interface OfferForm {
   reason: string;
 }
 
-export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, memoMin: "", rewardQty: "", tiers: [], qualifying: [], scope: [], inBase: { threshold: false, reward: false }, comboMode: false, combo: [], perSet: false, maxSets: "", reason: "" });
+export const emptyForm = (): OfferForm => ({ code: "", group_code: "", title_en: "", title_bn: "", offer_type: "amount_per_unit", level: "line", stacking: "exclusive", valid_from: "", valid_to: "", percent: "", perUnit: "", threshold: "", rewardSku: "", crossSku: false, memoMin: "", rewardQty: "", tiers: [], qualifying: [], scope: [], audience: "", inBase: { threshold: false, reward: false }, comboMode: false, combo: [], perSet: false, maxSets: "", reason: "" });
 
 /** Base units per entered unit of a field: the pack factor, or 1 when the unit is unknown or the field is entered in base units. */
 export const effFactor = (ctx: UnitCtx | null, forcedBase: boolean): number => (ctx && !forcedBase ? ctx.packFactor : 1);
@@ -294,6 +297,8 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
   }
   if (f.qualifying.length > 100) err("qualifying", "range");
   if (f.scope.length > 200) err("scope", "range");
+  const audienceId = f.audience.trim() ? Number(f.audience.trim()) : null;
+  if (audienceId !== null && (!Number.isSafeInteger(audienceId) || audienceId < 1)) err("audience", "invalid");
   if (errors.length > 0) return { errors, body: null };
   const body: OfferWrite = {
     code,
@@ -310,7 +315,10 @@ export function validateForm(f: OfferForm, units: FormUnits, mode: "create" | "e
     reward_sku_id,
     reward_qty_base,
     qualifying: comboOffer ? [] : f.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })),
-    scope: f.scope.map((s) => ({ node_type: s.node_type as OfferWrite["scope"][number]["node_type"], node_id: s.node_id })),
+    scope: [
+      ...f.scope.filter((s) => s.node_type !== "audience").map((s) => ({ node_type: s.node_type as OfferWrite["scope"][number]["node_type"], node_id: s.node_id })),
+      ...(audienceId !== null ? [{ node_type: "audience" as const, node_id: audienceId }] : []), // the audience node is always last, as ruleOf keeps it
+    ],
     stacking: f.stacking,
     change_reason: f.reason.trim(),
     ...(tiers.length > 0 ? { tiers } : {}),
@@ -387,7 +395,7 @@ export function ruleOf(o: Offer | OfferVersion): RuleSnapshot {
     offer_type: o.offer_type, level: o.level, title_en: o.title_en.trim(), title_bn: o.title_bn?.trim() ? o.title_bn.trim() : null, valid_from: o.valid_from, valid_to: o.valid_to,
     threshold_qty_base: o.threshold_qty_base ?? null, discount_bp: o.discount_bp ?? null, discount_mtk_per_unit: o.discount_mtk_per_unit ?? null,
     reward_sku_id: o.reward_sku_id ?? null, reward_qty_base: o.reward_qty_base ?? null,
-    qualifying: o.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })), scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })), stacking: o.stacking,
+    qualifying: o.qualifying.map((q) => ({ product_level: q.product_level, product_id: q.product_id })), scope: [...o.scope.filter((x) => x.node_type !== "audience"), ...o.scope.filter((x) => x.node_type === "audience")].map((x) => ({ node_type: x.node_type, node_id: x.node_id })), stacking: o.stacking, // geography first, the audience node last (as validateForm builds it)
     ...(o.tiers && o.tiers.length > 0 ? { tiers: o.tiers.map(normTier) } : {}),
     ...(o.cross_sku ? { cross_sku: true } : {}),
     ...(o.min_memo_value_mtk != null ? { min_memo_value_mtk: o.min_memo_value_mtk } : {}),
@@ -476,7 +484,8 @@ export function formFromOffer(o: Offer | OfferVersion, unitOf: (skuId: number) =
     maxSets: o.max_sets != null ? String(o.max_sets) : "",
     rewardQty: rw.text,
     tiers: tierRows,
-    scope: o.scope.map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
+    scope: o.scope.filter((x) => x.node_type !== "audience").map((x) => ({ node_type: x.node_type, node_id: x.node_id })),
+    audience: String(o.scope.find((x) => x.node_type === "audience")?.node_id ?? ""),
     inBase: { threshold: th.forced, reward: rw.forced, tiers: tierBase },
     reason: "",
   };

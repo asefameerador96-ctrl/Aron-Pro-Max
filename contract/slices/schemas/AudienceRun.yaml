@@ -1,0 +1,54 @@
+AudienceRun:
+  type: object
+  description: 'The one membership computation of an audience version (1.57.0), written once by the server job and
+    never changed. `refused` is final for the version: publish a new one.'
+  required:
+  - status
+  - refusal_code
+  - as_of_month
+  - window_from
+  - window_to
+  - member_count
+  - evaluated_outlets
+  - watermark_at
+  - created_at
+  additionalProperties: false
+  properties:
+    status:
+      type: string
+      enum:
+      - complete
+      - refused
+    refusal_code:
+      type:
+      - string
+      - 'null'
+      maxLength: 60
+      description: 'Null when `complete`. Today: `mixed_units` (the SKUs that sold under one leaf do not share a
+        base unit), `aggregates_not_ready` (the sales summaries of the window were still being rebuilt 6 hours after
+        the version was written) and `too_many_members` (more than 300000). A client shows an unknown code as it
+        is.'
+    as_of_month:
+      $ref: '#/components/schemas/BusinessDate'
+      description: First day of the Dhaka month the window ends before.
+    window_from:
+      $ref: '#/components/schemas/BusinessDate'
+      description: First day of the window (inclusive).
+    window_to:
+      $ref: '#/components/schemas/BusinessDate'
+      description: End of the window (exclusive; equals `as_of_month`).
+    member_count:
+      type: integer
+      minimum: 0
+      description: 0 for a refused run.
+    evaluated_outlets:
+      type: integer
+      minimum: 0
+      description: The active outlets the rule was judged over.
+    watermark_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+      description: When the sales summaries the run read were last updated; null when the server holds no such stamp.
+    created_at:
+      $ref: '#/components/schemas/Timestamp'

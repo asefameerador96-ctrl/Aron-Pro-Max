@@ -18,7 +18,7 @@ const TYPE = z.enum(["pct_discount", "amount_per_unit", "free_qty", "drp_slide"]
 const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
 const nullable = <T extends z.ZodType>(s: T) => s.nullable();
 const QUALIFYING = z.array(z.object({ product_level: z.enum(["category", "brand", "variant", "sku"]), product_id: int(1) }).strict()).max(100);
-const SCOPE = z.array(z.object({ node_type: z.enum(["wing", "division", "territory", "zone", "route", "channel", "sub_channel"]), node_id: int(1) }).strict()).max(200);
+const SCOPE = z.array(z.object({ node_type: z.enum(["wing", "division", "territory", "zone", "route", "channel", "sub_channel", "audience"]), node_id: int(1) }).strict()).max(200);
 const RULE = {
   offer_type: TYPE,
   level: z.enum(["line", "memo"]),

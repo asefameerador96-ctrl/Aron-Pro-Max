@@ -1,41 +1,42 @@
-# Deploy Aron to Azure (docs/23 s6, docs/24 s6 and s13.6). Owner: infra lane. Order and reasons: infra/README.md.
+# Deploy Aron to Azure (docs/23 s6, docs/24 s6 and s13.6, docs/30). Owner: infra lane. Order and reasons: infra/README.md.
+#
+# The only cloud target is the FINAL account (owner, 2026-12-04, D-OWNER-FINAL-ONLY-01): the test account, its group
+# rg-aron-dev, the GitHub environment azure-dev and the profiles dev and dev-lite are RETIRED. Nothing deploys by itself:
+# a green ci run no longer starts a deploy (this file has no workflow_run trigger), because the environment that holds
+# real users is deployed by a person, on purpose (D-FINAL-INFRA-15).
 #
 # Triggers
-#   - workflow_run: after a SUCCESSFUL ci run of a push to the integration branch, deploying exactly the commit that
-#     run tested (nothing untested is deployed; pull requests never deploy);
-#   - workflow_call from promote-prod (prod, final account only);
-#   - manual dispatch: dev and dev-lite from the integration branch only; stage from main only (final account only).
-# The GitHub environments additionally restrict where a deployment may come from (azure-dev: the integration branch,
+#   - manual dispatch: final from the integration branch only (the default); stage and stage-lite from main only;
+#   - workflow_call from promote-prod (prod only, from a server-vX.Y.Z tag).
+# The GitHub environments additionally restrict where a deployment may come from (azure-final: the integration branch,
 # azure-stage: main, azure-prod: server-v* tags; infra/bootstrap-azure.ps1, tools/github-governance.ps1), so editing
-# this file on another branch does not reach Azure. stage and prod also need ARON_FINAL_ACCOUNT=true AND an existing
-# GitHub environment with a required reviewer (checked in the first step, fail closed; D-FINAL-INFRA-03).
+# this file on another branch does not reach Azure. Every profile needs ARON_FINAL_ACCOUNT=true; stage and prod also
+# need an existing GitHub environment with a required reviewer, and final needs one as soon as the repository variable
+# ARON_FINAL_REQUIRE_REVIEWER is true (checked in the first step, fail closed; D-FINAL-INFRA-03, D-FINAL-INFRA-15).
+#
+# Version control (docs/30 s2a): a server release is a tag server-vX.Y.Z on a commit that is on main. A final deploy
+# records what it deployed: the tag when the commit carries one (or when release_tag names it), the commit id otherwise.
+# The record is in the run summary and in the Application Insights release marker (infra/scripts/release-marker.sh).
 #
 # All deploy logic lives in infra/deploy.sh (the same one command a person runs); this file signs in, proves the
 # identity's scope, and calls it. Its concurrency group only queues deploys (ci runs are never touched). deploy.sh waits for
 # a running deployment instead and never replaces a deployed commit by one of its ancestors.
 #
-# Needs (created by infra/bootstrap-azure.ps1, scoped to the GitHub ENVIRONMENT of the profile, so the test account
-# and the final account coexist; an environment value wins over a repository value of the same name): secrets
-# AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; variables AZURE_RESOURCE_GROUP, AZURE_LOCATION,
-# ARON_ALERT_EMAILS. Optional: variables ARON_BUDGET_AMOUNT, ARON_NAME_SUFFIX; secrets FCM_SERVICE_ACCOUNT_JSON,
-# PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (optional), MAPS_WEB_KEY. Repository variables (read by every workflow, no
-# environment): ARON_FINAL_ACCOUNT, ARON_PROD_API_BASE_URL.
+# Needs (created by infra/bootstrap-azure.ps1, scoped to the GitHub ENVIRONMENT of the profile, never to the
+# repository): secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID; variables AZURE_RESOURCE_GROUP,
+# AZURE_LOCATION, ARON_ALERT_EMAILS. Optional: variables ARON_BUDGET_AMOUNT, ARON_NAME_SUFFIX; secrets
+# FCM_SERVICE_ACCOUNT_JSON, PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (optional), MAPS_WEB_KEY. Repository variables (read by
+# every workflow, no environment): ARON_FINAL_ACCOUNT, ARON_FINAL_REQUIRE_REVIEWER, ARON_PROD_API_BASE_URL.
 # Actions are pinned by commit SHA (tag in the comment), resolved with `git ls-remote` on 2026-10-05.
 
 name: deploy
 
 on:
-  # After a green ci run of a push to the integration branch (a separate workflow, so a cancelled ci run never stops a
-  # deploy that has started).
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
-    branches: [claude/wonderful-thompson-k6ejnf]
   workflow_call:
     inputs:
       environment:
         type: string
-        default: dev
+        default: final
       # Declared here too: a called workflow sees the CALLER's event (promote-prod is a workflow_dispatch), so an
       # undeclared input would read as null and switch the migrations off.
       run_migrations:
@@ -44,10 +45,10 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Profile (infra/params/<profile>*.bicepparam); dev = rehearsal (existing resources), dev-lite = cheap TEST profile, final = the ONE pilot-size environment of the FINAL account (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1), stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs ARON_FINAL_ACCOUNT=true and the azure-stage environment with its reviewer). prod is never offered here (it deploys only through promote-prod.yml).
+        description: Profile (infra/params/<profile>*.bicepparam). final = the ONE pilot-size environment of the FINAL account and the only live one (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1). stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs the azure-stage environment with its reviewer; not built yet, docs/30 s1a). prod is never offered here (it deploys only through promote-prod.yml). dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01).
         type: choice
-        options: [dev, dev-lite, final, stage, stage-lite]
-        default: dev
+        options: [final, stage, stage-lite]
+        default: final
       run_migrations:
         description: Run the database migrations job before the apps (untick only to redeploy apps without a migration)
         type: boolean
@@ -58,6 +59,10 @@ on:
         default: false
       rollback_sha:
         description: ROLLBACK - full commit id of an earlier integration-branch commit whose image is redeployed (no build, no migrations; docs/runbooks/rollback-bad-deploy.md). Empty = normal deploy.
+        type: string
+        default: ""
+      release_tag:
+        description: RELEASE (final only) - an existing tag server-vX.Y.Z whose commit is on main and on the integration branch; that commit is deployed and the tag is recorded. Empty = deploy the head of the integration branch and record its tag if it has one, else its commit id.
         type: string
         default: ""
 
@@ -73,32 +78,33 @@ env:
 jobs:
   deploy:
     # stage-lite is the same environment as stage, so promote-prod's soak check finds the job under the name "Deploy to stage".
-    name: Deploy to ${{ inputs.environment == 'stage-lite' && 'stage' || inputs.environment || 'dev' }}
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    name: Deploy to ${{ inputs.environment == 'stage-lite' && 'stage' || inputs.environment || 'final' }}
     # One deploy per environment at a time, never cancelled mid-flight; GitHub keeps one pending run and a newer one
-    # replaces it, so after a burst of pushes only the newest green head deploys. The group sits on the JOB (CI audit
-    # 2026-10-07 s5 item 5): a run whose `if` is false (a red or pull-request ci run) never enters it, so it can no
-    # longer replace a waiting green deploy. A rollback has its own group. deploy.sh also holds an Azure-side lock and
-    # skips an ancestor of the live commit or a commit with nothing deployable changed.
+    # replaces it. The group sits on the JOB, not on the workflow (CI audit 2026-10-07 s5 item 5). A rollback has its
+    # own group. deploy.sh also holds an Azure-side lock and skips an ancestor of the live commit or a commit with
+    # nothing deployable changed.
     concurrency:
-      group: deploy-${{ inputs.environment || 'dev' }}${{ (github.event_name == 'workflow_dispatch' && inputs.rollback_sha != '') && '-rollback' || '' }}
+      group: deploy-${{ inputs.environment || 'final' }}${{ (github.event_name == 'workflow_dispatch' && inputs.rollback_sha != '') && '-rollback' || '' }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    environment: ${{ (inputs.environment || 'dev') == 'prod' && 'azure-prod' || ((inputs.environment || 'dev') == 'final' && 'azure-final' || (startsWith(inputs.environment || 'dev', 'stage') && 'azure-stage' || 'azure-dev')) }}
+    # No profile maps to the retired test environment: prod and stage have their own, everything else is azure-final
+    # (and the first step refuses any profile that is not final, stage, stage-lite or prod before Azure is touched).
+    environment: ${{ (inputs.environment || 'final') == 'prod' && 'azure-prod' || (startsWith(inputs.environment || 'final', 'stage') && 'azure-stage' || 'azure-final') }}
     env:
-      ENV_NAME: ${{ inputs.environment || 'dev' }}
+      ENV_NAME: ${{ inputs.environment || 'final' }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
       ARON_ALERT_EMAILS: ${{ vars.ARON_ALERT_EMAILS }}
       ARON_BUDGET_AMOUNT: ${{ vars.ARON_BUDGET_AMOUNT }}
       ARON_NAME_SUFFIX: ${{ vars.ARON_NAME_SUFFIX }}
-      # Migrations run unless a person unticks run_migrations on a manual dispatch. Under workflow_run the inputs are
-      # null, and null == false is TRUE in GitHub expressions, so the event is tested first.
+      # Migrations run unless a person unticks run_migrations on a manual dispatch. An absent input is null, and
+      # null == false is TRUE in GitHub expressions, so the event is tested first.
       RUN_MIGRATIONS: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_migrations == false) && 'false' || 'true' }}
       FORCE_INFRA: ${{ inputs.force_infra && 'true' || 'false' }}
-      # Only a manual dispatch can roll back (under workflow_run and workflow_call the input is null or absent).
+      # Only a manual dispatch can roll back or name a release tag (under workflow_call the inputs are absent).
       ROLLBACK_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.rollback_sha || '' }}
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
       # "HH:MM-HH:MM" Asia/Dhaka: no deploy while reps sell; unset until real users exist (rollbacks always allowed).
       ARON_DEPLOY_FREEZE_DHAKA: ${{ vars.ARON_DEPLOY_FREEZE_DHAKA }}
       # The final-account switch and the phones' API host (deploy.sh refuses stage and prod without the switch, and
@@ -113,8 +119,19 @@ jobs:
           REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # docs/30 s2: dev and dev-lite come from the integration branch; stage only from main; prod only from a release
-          # tag on main, through promote-prod.yml (the azure-prod environment adds the required approver).
+          # docs/30 s2: final comes from the integration branch by manual dispatch; stage only from main; prod only from a
+          # release tag on main, through promote-prod.yml (the azure-prod environment adds the required approver).
+          # The test account is retired (D-OWNER-FINAL-ONLY-01): dev, dev-lite and anything unknown stop here.
+          case "${ENV_NAME}" in
+            final|stage|stage-lite|prod) ;;
+            *) echo "::error::profile ${ENV_NAME} is not deployable: the test account (dev, dev-lite) is retired and the only profiles are final, stage, stage-lite and prod (D-OWNER-FINAL-ONLY-01)"; exit 1 ;;
+          esac
+          if [ -n "${RELEASE_TAG}" ]; then
+            # A release deploy names its tag; the tag's commit is checked (on main, on the integration branch) after the checkout.
+            [ "${ENV_NAME}" = final ] || { echo "::error::release_tag is for final only (stage deploys main; prod runs promote-prod from the tag itself)"; exit 1; }
+            [[ "${RELEASE_TAG}" =~ ^server-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release_tag must be server-vX.Y.Z"; exit 1; }
+            [ -z "${ROLLBACK_SHA}" ] || { echo "::error::release_tag and rollback_sha exclude each other"; exit 1; }
+          fi
           if [ "${ENV_NAME}" = final ]; then
             # The ONE pilot environment of the final account (D-OWNER-FINAL-AZURE-02): manual dispatch from the integration branch only, with the
             # switch on. A required reviewer is NOT demanded now (the owner is the only human; lead ruling D-FINAL-INFRA-15) unless the repository
@@ -157,8 +174,9 @@ jobs:
           elif [[ "${ENV_NAME}" == stage* ]]; then
             # staging deploys what the daily gate merged into main (docs/30 s2 step 4), never an integration-branch commit
             [ "${REF}" = "refs/heads/main" ] || { echo "::error::stage deploys only from main (the daily gate), not ${REF}"; exit 1; }
-          elif [ "${REF}" != "refs/heads/${INTEGRATION_BRANCH}" ]; then
-            echo "::error::Deploys run only from ${INTEGRATION_BRANCH}; this run is on ${REF}."
+          else
+            # Unreachable after the case above; kept so that a profile added there without its own rule fails closed.
+            echo "::error::no deploy rule for profile ${ENV_NAME}; nothing was deployed"
             exit 1
           fi
 
@@ -181,13 +199,56 @@ jobs:
           fi
           echo "Azure settings present: group ${AZURE_RESOURCE_GROUP}, region ${AZURE_LOCATION}"
 
-      # The job runs only for a green ci run of a PUSH to the integration branch (job condition above), never for a
-      # pull request, so the checked-out commit is already on the branch.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 nosemgrep: workflow-run-target-code-checkout
+      # The commit of the ref this run was started from (the first step proved which ref that may be). Full history and
+      # tags: deploy.sh compares with the live commit, and the next step reads the server-v* tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # The commit the green ci run tested (workflow_run runs on the branch tip otherwise).
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
+
+      # docs/30 s2a: what this run deploys, by name. With release_tag the tagged commit is deployed, and only when it is
+      # on main (what the gate merged) and on the branch this run started from; without it the head is deployed and a
+      # server-v* tag on that commit is recorded when the commit is on main. A rollback is named after the commit it
+      # goes back to (never after the head it was started from); GIT_SHA stays the head, because deploy.sh proves the
+      # rollback commit is an earlier commit of it. Runs before any Azure sign-in.
+      - name: Release identity (server-v tag, or the commit id when there is none)
+        id: release
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA}"
+          verb="Deploying"
+          on_main() { git fetch -q origin main 2>/dev/null && git merge-base --is-ancestor "$1" FETCH_HEAD; }
+          if [ -n "${RELEASE_TAG}" ]; then
+            sha="$(git rev-parse -q --verify "refs/tags/${RELEASE_TAG}^{commit}")" \
+              || { echo "::error::the tag ${RELEASE_TAG} does not exist in this repository"; exit 1; }
+            git merge-base --is-ancestor "${sha}" "${GITHUB_SHA}" \
+              || { echo "::error::${RELEASE_TAG} (${sha}) is not a commit of ${GITHUB_REF}; nothing was deployed"; exit 1; }
+            on_main "${sha}" \
+              || { echo "::error::${RELEASE_TAG} (${sha}) is not on main (or main does not exist yet: tools/github-governance.ps1); a server release is a tag on a commit the gate merged into main"; exit 1; }
+            git checkout -q --detach "${sha}"
+            release="${RELEASE_TAG}"
+            target="${sha}"
+          else
+            # The commit that will be live after this run: the rollback commit, or the head.
+            target="${sha}"
+            if [ -n "${ROLLBACK_SHA}" ]; then
+              if ! [[ "${ROLLBACK_SHA}" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "${ROLLBACK_SHA}" "${sha}" 2>/dev/null; then
+                echo "::error::rollback_sha must be the full 40-character id of an earlier commit of ${GITHUB_REF}; nothing was deployed"
+                exit 1
+              fi
+              target="${ROLLBACK_SHA}"
+              verb="Rolling back to"
+            fi
+            release="$(git tag --points-at "${target}" --list 'server-v[0-9]*' --sort=-v:refname | sed -n 1p)"
+            if [ -n "${release}" ] && ! on_main "${target}"; then
+              echo "::warning::${release} is on ${target}, which is not on main: recorded as a commit, not as a release"
+              release=""
+            fi
+            [ -n "${release}" ] || release="${target}"
+          fi
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
+          echo "release=${release}" >> "${GITHUB_OUTPUT}"
+          echo "### ${verb} ${release} on ${ENV_NAME} (commit ${target})" >> "${GITHUB_STEP_SUMMARY}"
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -205,7 +266,7 @@ jobs:
       - name: Explain a failed sign-in
         if: failure() && steps.login.outcome == 'failure'
         run: |
-          echo "::error title=Azure sign-in (OIDC) failed::Usually the identity's federated credential does not match the subject GitHub presents (shown above as 'subject claim'), or the environment's AZURE_* values are missing or belong to another account. Re-run infra/bootstrap-azure.ps1 on the laptop for THIS environment (azure-dev, azure-stage or azure-prod): it trusts both the classic and the ID-qualified subject of that environment. See infra/README.md, 'Sponsor steps'."
+          echo "::error title=Azure sign-in (OIDC) failed::Usually the identity's federated credential does not match the subject GitHub presents (shown above as 'subject claim'), or the environment's AZURE_* values are missing or belong to another account. Re-run infra/bootstrap-azure.ps1 on the laptop for THIS environment (azure-final, azure-stage or azure-prod): it trusts both the classic and the ID-qualified subject of that environment. See infra/README.md, 'Sponsor steps'."
           exit 1
 
       - name: Azure CLI settings
@@ -219,7 +280,9 @@ jobs:
 
       - name: Deploy (infra/deploy.sh)
         env:
-          GIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GIT_SHA: ${{ steps.release.outputs.sha }}
+          # The tag, or the commit id when the commit has none: written into the release marker.
+          ARON_RELEASE: ${{ steps.release.outputs.release }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON }}

@@ -3,6 +3,7 @@ import { w4Bn } from "./messages-wave4";
 import { tsomanBn } from "./messages-tsoman"; // tso-manual W1
 import { discBn } from "./messages-discounts"; // portal-discount-web
 import { campBn } from "./messages-campaigns"; // promo-portal
+import { audBn } from "./messages-audiences"; // audience-rules
 import { loyBn } from "./messages-loyalty"; // portal-loyalty-web
 import { apprBn } from "./messages-approvals"; // approval-core
 import { tgtBn } from "./messages-targets"; // portal-target-kpi
@@ -458,6 +459,7 @@ export const bn: Record<MessageKey, string> = {
   ...tsomanBn, // tso-manual W1
   ...discBn, // portal-discount-web
   ...campBn, // promo-portal
+  ...audBn, // audience-rules
   ...loyBn, // portal-loyalty-web
   ...apprBn, // approval-core
   ...tgtBn, // portal-target-kpi

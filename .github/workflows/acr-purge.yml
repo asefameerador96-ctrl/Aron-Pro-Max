@@ -1,6 +1,11 @@
-# Registry retention of the dev resource group (AUD-DG-06): infra/scripts/acr-purge.sh keeps the newest 30 images per
-# repository, every image younger than 3 days and every image a container app or job runs now; it deletes the rest.
-# Weekly on Friday 03:17 Asia/Dhaka (Thursday 21:17 UTC, outside selling hours), or manually (dry run by default).
+# Registry retention of the FINAL resource group (AUD-DG-06; moved from the retired test account by
+# D-OWNER-FINAL-ONLY-01): infra/scripts/acr-purge.sh keeps the newest 30 images per repository, every image younger than
+# 3 days and every image a container app or job runs now; it deletes the rest (a rollback target older than that is
+# rebuilt by a normal deploy of that commit). Weekly on Friday 03:17 Asia/Dhaka (Thursday 21:17 UTC, outside selling
+# hours), or manually (dry run by default). Signs in as the azure-final deploy identity; the schedule runs on the
+# default branch, which is the integration branch, the only branch azure-final admits.
+# Once azure-final has a required reviewer (ARON_FINAL_REQUIRE_REVIEWER=true) a scheduled run would wait for an approval
+# nobody expects, so the schedule is skipped then and the owner runs it by hand (D-OWNER-FINAL-ONLY-02).
 # Owner: infra lane. Actions are pinned by commit SHA (release tag in the comment).
 
 name: acr-purge
@@ -22,6 +27,8 @@ on:
 permissions:
   contents: read
   id-token: write
+  # final-account-guard.sh reads the protection rules of azure-final when the reviewer switch is on.
+  actions: read
 
 concurrency:
   group: acr-purge
@@ -29,10 +36,11 @@ concurrency:
 
 jobs:
   purge:
-    name: Purge old images from the dev registry
+    name: Purge old images from the final registry
+    if: github.event_name != 'schedule' || (vars.ARON_FINAL_ACCOUNT == 'true' && vars.ARON_FINAL_REQUIRE_REVIEWER != 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: azure-dev
+    environment: azure-final
     env:
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       # The schedule always deletes; a manual run deletes only when dry_run is unticked (null-safe: test the event).
@@ -40,6 +48,12 @@ jobs:
       KEEP: ${{ github.event_name == 'workflow_dispatch' && inputs.keep || '30' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Where this may run (final account, integration branch, reviewer when the switch is on)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+          ARON_FINAL_REQUIRE_REVIEWER: ${{ vars.ARON_FINAL_REQUIRE_REVIEWER }}
+        run: infra/scripts/final-account-guard.sh final
       - name: Sign in to Azure (OIDC, no client secret)
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:

@@ -85,7 +85,24 @@ object PromoBundle {
     /**
      * The scope nodes the phone knows for the outlet it sells to: its route and its sub-channel. The server resolves every geography node of an offer (wing, division, territory, zone, route)
      * against the routes of the bundle BEFORE serving it, as `route` nodes, so the route is all the phone needs, in whatever zone it sits (the server re-check uses the outlet's full chain and reaches the same answer).
+     *
+     * [audienceIds] are the audience versions the outlet is a frozen member of (the `audiences` section, contract 1.57.0, D-AUDIENCE-01): each is one more node, `audience`, so an offer
+     * scoped to an audience applies only to its members. With none, an audience offer never applies (the server re-check reads the same frozen list).
      */
-    fun outletNodes(routeId: Long, subChannelId: Long?): Set<ScopeRef> =
-        setOfNotNull(ScopeRef("route", routeId), subChannelId?.let { ScopeRef("sub_channel", it) })
+    fun outletNodes(routeId: Long, subChannelId: Long?, audienceIds: Set<Long> = emptySet()): Set<ScopeRef> =
+        setOfNotNull(ScopeRef("route", routeId), subChannelId?.let { ScopeRef("sub_channel", it) }) + audienceIds.map { ScopeRef("audience", it) }
+
+    /**
+     * The audience versions [outletId] is a member of, from the stored `audiences` section: an array of `{audience_version_id, outlet_ids}` (contract 1.57.0, `BundleAudience`).
+     * A missing section, `null`, text that is not an array, or a row that cannot be read gives no membership: not eligible, never a guess.
+     */
+    fun audienceIds(audiencesJson: String?, outletId: Long): Set<Long> {
+        val arr = audiencesJson?.let { runCatching { lenient.parseToJsonElement(it) }.getOrNull() } as? JsonArray ?: return emptySet()
+        return arr.mapNotNull { e ->
+            val o = obj(e) ?: return@mapNotNull null
+            val id = o.long("audience_version_id") ?: return@mapNotNull null
+            val member = (o["outlet_ids"] as? JsonArray).orEmpty().any { (it as? JsonPrimitive)?.contentOrNull?.toLongOrNull() == outletId }
+            if (member) id else null
+        }.toSet()
+    }
 }

@@ -1,3 +1,6 @@
+// RETIRED 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the test account and rg-aron-dev are gone and NOTHING deploys this profile
+// (deploy.yml does not offer it, infra/deploy.sh and final-account-guard.sh refuse it). The file stays only because
+// infra/validate.sh compiles it and infra/tests/check_infra.py reads the compiled result. Do not use it for a new environment.
 // dev = the REHEARSAL profile: exactly the resources that exist in rg-aron-dev since 2026-10-06 (docs/28 "Exception
 // approved": kept for up to one week to rehearse the final topology; review 2026-10-10). Every value below matches what
 // was created, so a deploy ADOPTS them; infra/deploy.sh runs a what-if first and refuses any change to the PostgreSQL

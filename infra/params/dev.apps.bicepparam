@@ -1,3 +1,6 @@
+// RETIRED 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the test account and rg-aron-dev are gone and NOTHING deploys this profile
+// (deploy.yml does not offer it, infra/deploy.sh and final-account-guard.sh refuse it). The file stays only because
+// infra/validate.sh compiles it and infra/tests/check_infra.py reads the compiled result. Do not use it for a new environment.
 // dev = the REHEARSAL profile (docs/28 exception): apps in the existing VNet-injected environment behind the existing
 // Front Door. The apps themselves are new and kept small (pilot traffic); PgBouncer exists here, so default pools.
 using '../apps.bicep'

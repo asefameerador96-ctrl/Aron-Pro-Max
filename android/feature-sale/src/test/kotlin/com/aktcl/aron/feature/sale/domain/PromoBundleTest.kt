@@ -2,9 +2,11 @@ package com.aktcl.aron.feature.sale.domain
 
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoType
+import com.aktcl.aron.rules.Promotions
 import com.aktcl.aron.rules.ScopeRef
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,5 +51,28 @@ class PromoBundleTest {
         assertEquals(setOf(ScopeRef("route", 5), ScopeRef("sub_channel", 6)), PromoBundle.outletNodes(5, 6))
         assertEquals(setOf(ScopeRef("route", 5)), PromoBundle.outletNodes(5, null))
         assertEquals(mapOf(50L to OfferTitle("t", null), 60L to OfferTitle("t", null)), PromoBundle.titles(offers))
+    }
+
+    private val audiences = """[{"audience_version_id":9,"outlet_ids":[11,12]},{"audience_version_id":10,"outlet_ids":[12]},{"audience_version_id":11,"outlet_ids":[]},{"outlet_ids":[12]}]"""
+
+    @Test fun audienceIdsAreTheVersionsTheOutletIsAMemberOf() {
+        assertTrue(PromoBundle.audienceIds(null, 12).isEmpty()); assertTrue(PromoBundle.audienceIds("null", 12).isEmpty())
+        assertTrue(PromoBundle.audienceIds("not json", 12).isEmpty()); assertTrue(PromoBundle.audienceIds("{}", 12).isEmpty())
+        assertEquals("a member of two versions", setOf(9L, 10L), PromoBundle.audienceIds(audiences, 12))
+        assertEquals(setOf(9L), PromoBundle.audienceIds(audiences, 11))
+        assertTrue("a non-member has none", PromoBundle.audienceIds(audiences, 13).isEmpty())
+    }
+
+    @Test fun anAudienceOfferAppliesOnlyToAMemberOutlet() {
+        assertEquals(setOf(ScopeRef("route", 5), ScopeRef("sub_channel", 6), ScopeRef("audience", 9), ScopeRef("audience", 10)), PromoBundle.outletNodes(5, 6, setOf(9L, 10L)))
+        assertEquals(setOf(ScopeRef("route", 5), ScopeRef("audience", 9)), PromoBundle.outletNodes(5, null, setOf(9L)))
+        // the offer's scope node `audience` is read like any other node type and meets the outlet's node of the same version
+        val served = offers.replace(""""qualifying":[],"scope":[]""", """"qualifying":[],"scope":[{"node_type":"audience","node_id":9}]""")
+        val offer = PromoBundle.offers(served).single { it.offerId == 6L }
+        assertEquals(setOf(ScopeRef("audience", 9)), offer.scope)
+        assertTrue(Promotions.eligible(offer, offer.validFrom, PromoBundle.outletNodes(5, 6, PromoBundle.audienceIds(audiences, 11))))
+        assertFalse("a non-member", Promotions.eligible(offer, offer.validFrom, PromoBundle.outletNodes(5, 6, PromoBundle.audienceIds(audiences, 13))))
+        assertFalse("a member of another version only", Promotions.eligible(offer, offer.validFrom, PromoBundle.outletNodes(5, 6, setOf(10L))))
+        assertFalse("a phone that holds no audiences section", Promotions.eligible(offer, offer.validFrom, PromoBundle.outletNodes(5, 6)))
     }
 }

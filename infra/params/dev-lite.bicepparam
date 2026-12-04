@@ -1,3 +1,6 @@
+// RETIRED 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the test account and rg-aron-dev are gone and NOTHING deploys this profile
+// (deploy.yml does not offer it, infra/deploy.sh and final-account-guard.sh refuse it). The file stays only because
+// infra/validate.sh compiles it and infra/tests/check_infra.py reads the compiled result. Do not use it for a new environment.
 // dev-lite = the cheap TEST profile of docs/28 (binding), used only after an owner-approved reset of rg-aron-dev: the temporary test subscription, 5 to 10 pilot users, a USD 100 a month
 // owner budget shared with Google Maps. Target about USD 35 to 50 a month (estimate in docs/status/infra.md).
 // No fleet-sized, zone-redundant, geo-redundant or Premium value may appear here without the sponsor's written yes.

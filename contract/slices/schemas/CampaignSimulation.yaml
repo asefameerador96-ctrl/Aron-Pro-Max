@@ -173,3 +173,5 @@ CampaignSimulation:
       type: array
       items:
         type: string
+      description: 'Stable warning codes. From contract 1.57.0 `audience_offer_needs_outlet`: an offer limited to
+        an audience was judged by `route_id` only, so it cannot apply; name an `outlet_id`.'

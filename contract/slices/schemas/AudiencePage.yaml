@@ -1,0 +1,20 @@
+AudiencePage:
+  type: object
+  required:
+  - items
+  - next_cursor
+  - approval_required
+  additionalProperties: false
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/AudienceListItem'
+    next_cursor:
+      oneOf:
+      - $ref: '#/components/schemas/PageCursor'
+      - type: 'null'
+    approval_required:
+      type: boolean
+      description: False while the approval policy of subject `audience_publish` is direct (a version is then published
+        by its maker alone).

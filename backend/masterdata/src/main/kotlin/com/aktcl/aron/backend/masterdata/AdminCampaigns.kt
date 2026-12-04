@@ -14,6 +14,7 @@ import com.aktcl.aron.backend.platform.approval.ApprovalRules
 import com.aktcl.aron.backend.platform.approval.ApprovalSubject
 import com.aktcl.aron.backend.platform.approval.SubmitInput
 import com.aktcl.aron.backend.platform.approval.SubmitOutcome
+import com.aktcl.aron.backend.platform.audience.AudienceMembership
 import com.aktcl.aron.backend.platform.authenticated
 import com.aktcl.aron.backend.platform.principal
 import com.aktcl.aron.backend.platform.requestId
@@ -950,7 +951,10 @@ private fun nodesOfOutlet(h: Handle, outletId: Long): Pair<Set<ScopeRef>, Long?>
         fun l(i: Int): Long? = rs.getLong(i).takeUnless { rs.wasNull() }
         listOfNotNull(l(1)?.let { ScopeRef("wing", it) }, l(2)?.let { ScopeRef("division", it) }, l(3)?.let { ScopeRef("territory", it) }, l(4)?.let { ScopeRef("zone", it) },
             l(5)?.let { ScopeRef("route", it) }, l(6)?.let { ScopeRef("sub_channel", it) }).toSet() to l(4)
-    }.findOne().orElse(null)
+    }.findOne().orElse(null)?.let { (own, zone) ->
+        // lane audience-rules: plus the audience versions the outlet is a frozen member of (the same read the server re-check makes)
+        (own + AudienceMembership.versionIdsOf(h, outletId).map { ScopeRef("audience", it) }) to zone
+    }
 
 private fun nodesOfRoute(h: Handle, routeId: Long, subChannelId: Long?): Pair<Set<ScopeRef>, Long?>? =
     h.createQuery(
@@ -1035,6 +1039,8 @@ private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): Simu
             val converted = source.values.map { (off, src) -> Triple(off, src, promoOfferOf(off)) }
             converted.filter { it.third == null }.forEach { warnings += "offer_${it.first.code}_not_understood_by_the_calculator" }
             val offers = converted.mapNotNull { it.third }
+            // lane audience-rules: audience membership is per outlet, so a route-only simulation can never show an audience offer applying; say so instead of a silent "not eligible"
+            if (outletId == null && offers.any { po -> po.scope.any { it.type == "audience" } }) warnings += "audience_offer_needs_outlet"
             val rewardPrices = rewardPricesOf(h, offers, priceType, date)
             val kDate = kotlinx.datetime.LocalDate(date.year, date.monthValue, date.dayOfMonth)
             val result = Promotions.apply(simLines, offers, kDate, nodes, rewardPrices)

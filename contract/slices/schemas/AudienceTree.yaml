@@ -1,0 +1,19 @@
+AudienceTree:
+  type: object
+  description: 'The rule of an audience version (1.57.0): a flat list of leaves that must ALL hold. Unknown members
+    are refused.'
+  required:
+  - op
+  - items
+  additionalProperties: false
+  properties:
+    op:
+      type: string
+      enum:
+      - all
+    items:
+      type: array
+      minItems: 1
+      maxItems: 4
+      items:
+        $ref: '#/components/schemas/AudienceLeaf'

@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.sync
 
+import com.aktcl.aron.backend.platform.audience.AudienceMembership
 import com.aktcl.aron.rules.ComboItem
 import com.aktcl.aron.rules.ProductRef
 import com.aktcl.aron.rules.PromoLevel
@@ -207,7 +208,25 @@ object PromoOffers {
      * route of its business date is possible and is a LATER improvement (not done in v1): until then an outlet moved to another route after the phone priced a sale makes a claim that no longer
      * holds, and that memo is held for review (an honest mid-day move is held, never dropped).
      */
-    fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> = ownNodes(h, outletId)
+    fun outletNodes(h: Handle, outletId: Long): Set<ScopeRef> = ownNodes(h, outletId) + AudienceMembership.versionIdsOf(h, outletId).map { ScopeRef(AUDIENCE, it) }
+
+    /** Scope node type of an audience version (`app.audience_def_version.id`), lane audience-rules. Membership is frozen per version and has no date, so a past memo is always judged the same way. */
+    const val AUDIENCE = "audience"
+
+    /**
+     * The bundle `audiences` section (contract 1.57.0): one entry per audience version named by a scope node of [served], with the members among [outletIds] in ascending order. Null when no
+     * served offer names an audience, so the member is left out of the JSON. At most [MAX_BUNDLE_AUDIENCES] entries (the contract's maxItems), the lowest version ids first.
+     */
+    fun audienceSections(h: Handle, served: List<Row>, outletIds: Collection<Long>): List<BundleAudience>? {
+        val vids = served.flatMap { r -> r.offer.scope.filter { it.type == AUDIENCE }.map { it.id } }.distinct().sorted()
+        if (vids.isEmpty()) return null
+        if (vids.size > MAX_BUNDLE_AUDIENCES) log.warn("{} audience versions are named by the served offers; only the first {} are sent", vids.size, MAX_BUNDLE_AUDIENCES)
+        val sent = vids.take(MAX_BUNDLE_AUDIENCES)
+        val members = AudienceMembership.membersAmong(h, sent, outletIds)
+        return sent.map { v -> BundleAudience(v, members[v].orEmpty()) }
+    }
+
+    const val MAX_BUNDLE_AUDIENCES = 50
 
     private fun ownNodes(h: Handle, outletId: Long): Set<ScopeRef> =
         h.createQuery(

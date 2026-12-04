@@ -12,6 +12,7 @@ import type { Problem } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
 import { LEVELS, OFFER_TYPES, PRODUCT_LEVELS, SCOPE_NODE_TYPES, STACKING, deriveUnits, diffPatch, effFactor, nextAttempt, reunit, serverErrorKey, serverField, validateForm, type FieldError, type OfferForm, type RuleSnapshot, type SkuUnit } from "@/lib/admin/offers";
 import { baseWord, qtyText, unitWord } from "@/lib/admin/offers-view";
+import { audienceErrorKey, choiceLabel, type AudienceChoice } from "@/lib/admin/audiences";
 import { Field, inputClass } from "./kit/field";
 import { ReasonField } from "./kit/reason-field";
 
@@ -21,7 +22,10 @@ type NodeType = (typeof SCOPE_NODE_TYPES)[number];
 
 const POINTER_FIELD: Record<string, string> = { level: "level", min_memo_value_mtk: "memoMin", code: "code", group_code: "group_code", title_en: "title_en", title_bn: "title_bn", valid_from: "valid_from", valid_to: "valid_to", discount_bp: "percent", discount_mtk_per_unit: "perUnit", threshold_qty_base: "threshold", reward_sku_id: "rewardSku", reward_qty_base: "rewardQty", change_reason: "reason", qualifying: "qualifying", scope: "scope", tiers: "tiers", combo: "combo", per_set: "perSet", max_sets: "maxSets" };
 
-export function OfferFormView({ mode, offerId, version, initial, original, skus, productNodes, nodes, backHref }: { mode: "create" | "edit"; offerId?: number; version?: number; initial: OfferForm; original?: RuleSnapshot; skus: SkuOption[]; productNodes: Record<"category" | "brand" | "variant", Option[]>; nodes: Record<NodeType, Option[]>; backHref: string }) {
+/** The audience scope codes of the server (contract 1.57.0): they name a scope node but belong to the audience picker. */
+const AUDIENCE_SCOPE_CODES: readonly string[] = ["audience_not_ready", "one_audience_only"];
+
+export function OfferFormView({ mode, offerId, version, initial, original, skus, productNodes, nodes, audiences = [], audiencesFailed = false, backHref }: { mode: "create" | "edit"; offerId?: number; version?: number; initial: OfferForm; original?: RuleSnapshot; skus: SkuOption[]; productNodes: Record<"category" | "brand" | "variant", Option[]>; nodes: Record<NodeType, Option[]>; /** Outlet audiences the programme may name (contract 1.57.0): versions whose membership is ready, plus the one it already names. */ audiences?: AudienceChoice[]; audiencesFailed?: boolean; backHref: string }) {
   const { t, problem, locale } = useI18n();
   const router = useRouter();
   const [f, setF] = useState<OfferForm>(initial);
@@ -84,7 +88,8 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
       const serverErrors: Record<string, string> = {};
       for (const pe of (data.errors ?? []) as { pointer: string; code?: string }[]) {
         const field = POINTER_FIELD[serverField(pe.pointer)];
-        if (field) serverErrors[field] = t(serverErrorKey(pe.code));
+        if (AUDIENCE_SCOPE_CODES.includes(pe.code ?? "")) serverErrors.audience = t(audienceErrorKey(pe.code));
+        else if (field) serverErrors[field] = t(serverErrorKey(pe.code));
       }
       setErrors(serverErrors);
       setBanner({ tone: "danger", text: res.status === 409 && mode === "edit" ? t("disc.draft_only") : problem(data.code) });
@@ -341,6 +346,32 @@ export function OfferFormView({ mode, offerId, version, initial, original, skus,
           <Field label={t("disc.form.node")} htmlFor="of-nitem">{sel("of-nitem", nItem, setNItem, nodes[nType] ?? [])}</Field>
           <Button type="button" variant="secondary" onClick={addNode} testId="of-add-node">{t("disc.form.add")}</Button>
         </div>
+      </section>
+
+      <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="of-audience-h" data-testid="of-audience">
+        <div>
+          <h2 id="of-audience-h" className="text-heading text-primary">{t("aud.pick.heading")}</h2>
+          <p className="text-caption text-secondary">{t("aud.pick.hint")}</p>
+        </div>
+        {audiencesFailed ? <Banner tone="warning" role="alert" testId="of-audience-failed">{t("aud.pick.failed")}</Banner> : null}
+        {audiences.length === 0 && !f.audience ? (
+          <p className="text-body text-secondary" data-testid="of-audience-none">{t("aud.pick.none")} <Link href="/admin/audiences" className="text-accent underline">{t("aud.pick.manage")}</Link></p>
+        ) : (
+          <Field label={t("aud.pick.label")} htmlFor="of-audience-pick" error={fieldError("audience")}>
+            <select id="of-audience-pick" value={f.audience} onChange={(ev) => set("audience", ev.target.value)} className={inputClass}>
+              <option value="">{t("aud.pick.all_outlets")}</option>
+              {f.audience && !audiences.some((a) => String(a.id) === f.audience) ? <option value={f.audience}>{t("aud.pick.unknown", { id: f.audience })}</option> : null}
+              {audiences.map((a) => <option key={a.id} value={String(a.id)}>{choiceLabel(locale, a)}</option>)}
+            </select>
+          </Field>
+        )}
+        {f.audience ? (
+          <div className="space-y-2" data-testid="of-audience-notes">
+            {audiences.find((a) => String(a.id) === f.audience)?.ready === false ? <Banner tone="warning" role="note" testId="of-audience-not-ready">{t("aud.srv.audience_not_ready")}</Banner> : null}
+            <p className="text-caption text-secondary">{t("aud.pick.frozen")}</p>
+            <p className="text-caption text-secondary" data-testid="of-audience-release">{t("aud.release_note")}</p>
+          </div>
+        ) : null}
       </section>
 
       <section className="glass-card space-y-4 p-(--card-pad)">

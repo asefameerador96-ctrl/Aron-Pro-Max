@@ -2,6 +2,10 @@
 
 This page applies the full design of `docs/20` s5 (written for the long plan) to the 7-day build and to the **test account / final account** split of `docs/28`. Where `docs/20` s5 and this page differ, this page wins for the build; `docs/20` s5 is the target for the final account.
 
+> **Update 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01).** The test account is retired and the final account is the only cloud target.
+> Sections 1a and 2a below are the current rules and win over every older line on this page that mentions `dev`, `rg-aron-dev`,
+> `azure-dev` or an automatic deploy. The older text is kept as history.
+
 ## 1. Environments: what exists, what comes
 
 | Environment | Purpose | Where | Data | Status today (2026-10-07) |
@@ -19,13 +23,75 @@ This page applies the full design of `docs/20` s5 (written for the long plan) to
 
 **Rules.** No real data outside prod. Secrets only in GitHub secrets and Key Vault. Every environment is created from the same Bicep templates; only the parameter file differs. A change reaches prod only through dev (CI green) then staging (soak) then a manual promote with a recorded approver.
 
+### 1a. The owner's five layers, mapped to this design (2026-12-04)
+
+The owner's words: "you might be creating different environment and layers like local, dev, qa, pre-prod and prod through github;
+please make sure we do the version controlling as well."
+
+| Owner's word | What it is here | Where it runs | Status 2026-12-04 |
+|---|---|---|---|
+| local | the lane's or engineer's loop: Gradle, PostgreSQL 16, the web mock, synthetic seed | a lane container or a laptop | live |
+| dev | **CI ephemeral plus local. There is no cloud dev any more**: every push builds and tests against throwaway databases and containers that are discarded | GitHub Actions (`ci.yml`) | live; `rg-aron-dev` is retired (`docs/runbooks/retire-dev-account.md`) |
+| qa | the automated suites in CI (unit, integration, contract, e2e, image smoke, infra checks) plus the device lab on the owner's real phones and printer, plus the independent checker on every row | GitHub Actions and the owner's desk | live |
+| pre-prod | the `stage` profile in the **final subscription** (`infra/params/stage*.bicepparam`, GitHub environment `azure-stage`, deployed from `main`, owner approves) | final Azure account | **not built, and not to be built now.** Azure allows one Container Apps environment per region in this subscription, and `final` uses the one in Southeast Asia. Stage therefore needs `AZURE_LOCATION` set to another region in `azure-stage`, or a quota ticket for a second environment in the same region. It is built when the owner asks for fleet sizing |
+| prod | **the `final` profile today**: `rg-aron-final`, GitHub environment `azure-final`, deployed by manual dispatch from the integration branch. The separate fleet-size `prod` profile (`azure-prod`, `promote-prod.yml`) stays dormant until fleet sizing | final Azure account | live (pilot size) |
+
+One rule follows from the table: there is exactly one cloud environment, so nothing is "tried in the cloud first". A change is proven
+in CI and on the device lab, then a person deploys it to `final`.
+
 ## 2. Promotion flow
 
 1. Lanes push to their own branches `lane/<sublane>` and CI runs on every push; the **integrator** merges ready (green) lane heads into a candidate `lane/train-<time>`, CI runs on the candidate, and only a green candidate fast-forwards the **integration branch** (`claude/wonderful-thompson-k6ejnf`, "INT"). INT is therefore green by construction (docs/26 s3, docs/audit/2026-10-07-ci-audit.md).
-2. CI green on INT automatically deploys **dev** and builds the three debug APKs.
+2. CI green on INT builds the three debug APKs. (Until 2026-12-04 it also deployed **dev** automatically; that deploy is gone, see 1a and 2a.)
 3. At the end of each day the lead cuts a **daily gate**: all CI green on the INT head, the day's 10-minute check done by the owner, sampled audit done. The head is tagged `gate-dayN-YYYYMMDD` and promoted to `main` by a pull request (merge commit, CI green on the merge).
-4. In the final account: `main` deploys **staging**; a manual `promote-prod` with the release tag and a required approver deploys **prod**; blue/green by traffic weights; rollback by shifting weights back; the database is forward-only (`docs/20` s5.6 expand/contract).
+4. In the final account, once fleet sizing is ordered (dormant today, see 1a; the live flow is 2a): `main` deploys **staging**; a manual `promote-prod` with the release tag and a required approver deploys **prod**; blue/green by traffic weights; rollback by shifting weights back; the database is forward-only (`docs/20` s5.6 expand/contract).
 5. Android: a release tag `app-vX.Y.Z` builds signed APKs per ABI, attaches them to a GitHub Release, and creates a draft release in the admin portal for the rings.
+
+### 2a. Version control and release flow for the final account (2026-12-04, D-OWNER-FINAL-ONLY-03)
+
+Every server deploy and every APK is traceable to a tag, or to a commit id when no tag was cut.
+
+**Server.**
+
+1. Lanes merge into the integration branch (INT) as before; CI is green on the head.
+2. The gate pull request merges INT into `main` (step 3 of section 2). `main` does not exist in this repository yet: it is created by
+   `tools/github-governance.ps1` when the owner approves the flow (rule 11 of `CLAUDE.md`). Until then there are no server tags and
+   every deploy is recorded by its commit id.
+3. A **server release is the tag `server-vX.Y.Z` on a commit that is on `main`** (and so also on INT, because `main` only receives INT).
+   Semantic versioning: X for a breaking contract or data change, Y for a feature, Z for a fix. `git tag server-v1.0.0 <commit>` then
+   `git push origin server-v1.0.0`, by the lead after the owner's yes.
+4. **Deploy to final**: Actions > `deploy` > Run workflow on the integration branch, environment `final`. Two ways:
+   - `release_tag` empty: the head of INT is deployed. The run records the `server-v*` tag of that commit when it has one and the commit
+     is on `main`, otherwise the commit id.
+   - `release_tag = server-vX.Y.Z`: exactly the tagged commit is deployed, and only when the tag exists, its commit is on INT and it is
+     on `main`. `deploy.sh` still refuses to replace the live commit by one of its ancestors; going back is a rollback (`rollback_sha`).
+5. **The record**: the run summary starts with "Deploying <tag or commit> on final" (a rollback: "Rolling back to", named after the commit it goes back to), and the Application Insights release marker of the
+   environment carries `Release` (the tag, or the commit) and `Commit`. The live API reports its commit in `/v1/health` as before.
+6. A deploy is never automatic. No green CI run, push or schedule deploys anything (D-FINAL-INFRA-15, D-OWNER-FINAL-ONLY-01).
+
+**Apps.**
+
+1. An app release is the tag `app-vX.Y.Z`. `release-app.yml` builds the three apps against `ARON_PROD_API_BASE_URL`, signs them, and
+   publishes a GitHub Release with the APKs and their SHA-256 after the owner approves the `app-release` environment.
+2. **Version codes.** A release gets versionCode `X*10000 + Y*100 + Z` (Y and Z at most 99). CI builds get versionCode = the `ci.yml` run
+   number (near 2,800 on 2026-12-04) and version name `0.<n>.<m>`, are signed with the same key, and are on the test phones. Android
+   refuses an update whose code is not higher than the installed one. **Decision: the scheme stays and the first tag is fixed:
+   the first app release is `app-v1.0.0` (versionCode 10000).** The workflow enforces it and fails closed: major version 0 is refused,
+   and the code must be above the newest `ci.yml` run number and above every published `app-v*` release. `tools/final-move.ps1
+   -TagRelease` now defaults to `app-v1.0.0` (it defaulted to `app-v0.1.0`, code 100, which every test phone would have refused).
+   Known limit: when the CI run number reaches the release codes (run 10,000 at the earliest), the next release tag is refused until
+   its code is above the run number, which then needs a major version bump or a new CI code scheme. Reopen this before run 9,000.
+3. **Release notes**: `docs/releases/app-vX.Y.Z.md`, Bangla and English, committed before the tag (copy `docs/releases/TEMPLATE.md`).
+   The workflow stops without it. The first entry, `docs/releases/app-v1.0.0.md`, exists.
+
+**Changelog.** `CHANGELOG.md` at the repository root (Keep a Changelog). Every lane adds its line under Unreleased in the same commit
+as the change; the lead moves the lines under the tag heading when a tag is cut. It replaces "CHANGELOG.md generated per release" in
+the table of section 3.
+
+**Protection of the final environment.** `tools/github-governance.ps1 -FinalReviewer -AppReleaseOnly` makes the owner the required
+reviewer of `azure-final` and sets `ARON_FINAL_REQUIRE_REVIEWER=true` (to be run before the Apsis load or the first real user). From
+then on every job in `azure-final` waits for the owner, so the scheduled cost report and registry purge skip themselves and are run by
+hand (D-OWNER-FINAL-ONLY-02).
 
 ## 3. Git and GitHub governance
 

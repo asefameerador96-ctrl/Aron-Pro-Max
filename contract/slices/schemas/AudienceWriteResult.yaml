@@ -1,0 +1,33 @@
+AudienceWriteResult:
+  type: object
+  description: The answer of `putAudience` (1.57.0). `version` and `audience_version_id` are set when `committed`,
+    `approval_request_id` when `pending_approval` (and on a committed version an approval wrote); the others are
+    null or absent.
+  required:
+  - status
+  - replayed
+  additionalProperties: false
+  properties:
+    status:
+      type: string
+      enum:
+      - committed
+      - pending_approval
+    version:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+    audience_version_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    replayed:
+      type: boolean

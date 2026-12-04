@@ -72,6 +72,7 @@ export const SUBJECT_KEYS: Record<string, MessageKey> = {
   sales_plan_change: "appr.subject.sales_plan_change",
   astha_target_upload: "appr.subject.astha_target_upload",
   target_revision: "appr.subject.target_revision",
+  audience_publish: "appr.subject.audience_publish",
 };
 
 export function roleKey(role: string): MessageKey {
@@ -147,6 +148,12 @@ const SUMMARY_LABELS: Record<string, MessageKey> = {
   active_to: "appr.sum.active_to",
   programme_id: "appr.sum.programme_id",
   gift_id: "appr.sum.gift_id",
+  // audience_publish (contract 1.57.0)
+  label_en: "appr.sum.label_en",
+  lookback_months: "appr.sum.lookback_months",
+  leaf_count: "appr.sum.leaf_count",
+  member_count_at_submit: "appr.sum.member_count_at_submit",
+  as_of_month: "appr.sum.as_of_month",
 };
 
 /** The flat members of a summary as label rows, in the order the subject sent them; nested values are shown as compact JSON. */

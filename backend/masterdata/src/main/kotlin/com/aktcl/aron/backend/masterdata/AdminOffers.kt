@@ -129,7 +129,7 @@ internal const val MODULE = "discounts"
 private val V1_TYPES = setOf("pct_discount", "amount_per_unit", "free_qty")
 private val ALL_TYPES = V1_TYPES + "drp_slide"
 internal val PRODUCT_LEVELS = setOf("category", "brand", "variant", "sku")
-private val SCOPE_TYPES = setOf("wing", "division", "territory", "zone", "route", "channel", "sub_channel")
+private val SCOPE_TYPES = setOf("wing", "division", "territory", "zone", "route", "channel", "sub_channel", "audience")
 internal const val MAX_MTK_PER_UNIT = 1_000_000_000_000L   // overflow guard for a later engine (qty x mtk fits in a Long), not a business rule
 internal const val MAX_QTY_BASE = 100_000_000L
 
@@ -632,8 +632,13 @@ internal fun refsExist(h: Handle, s: Spec) {
         if (s.type == "free_qty") s.rewardSku?.let { id -> t.reward_qty_base?.let { q -> if (q % pack(id) != 0) adminBad("body.tiers[$i].reward_qty_base", "not_a_multiple_of_pack_factor") } }
     }
     s.scope.forEachIndexed { i, (type, id) ->
-        val table = when (type) { "wing" -> "app.wing"; "division" -> "app.division"; "territory" -> "app.territory"; "zone" -> "app.zone"; "route" -> "app.route"; "sub_channel" -> "app.sub_channel"; else -> adminBad("body.scope[$i]", "channel_not_supported") }
+        val table = when (type) { "wing" -> "app.wing"; "division" -> "app.division"; "territory" -> "app.territory"; "zone" -> "app.zone"; "route" -> "app.route"; "sub_channel" -> "app.sub_channel"; "audience" -> "app.audience_def_version"; else -> adminBad("body.scope[$i]", "channel_not_supported") }
         if (!h.exists("SELECT 1 FROM $table WHERE id = :i", id)) adminBad("body.scope[$i]", "not_found")
+        // Lane audience-rules (contract 1.57.0): an offer names at most one audience version, and only one whose frozen membership run is complete, so every bundle that carries the offer carries its members.
+        if (type == "audience") {
+            if (s.scope.indexOfFirst { n -> n.first == "audience" } != i) adminBad("body.scope[$i]", ONE_AUDIENCE_ONLY)
+            if (!audienceReady(h, id)) adminBad("body.scope[$i]", AUDIENCE_NOT_READY)
+        }
     }
     // last, so every older check keeps its own pointer: the v1 same-SKU rule for free goods
     if (s.type == "free_qty" && !s.crossSku && s.combo.isEmpty()) s.rewardSku?.let { id -> if (!rewardQualifies(h, id, s.qualifying)) rewardNotQualifying("body.reward_sku_id") }
@@ -856,6 +861,8 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
             // a free_qty version stored before the v1 same-SKU rule (a draft with a cross-SKU reward) cannot be activated: it would never apply
             if (to == "active" && cur.offer_type == "free_qty" && !cur.cross_sku && cur.reward_sku_id != null && !rewardQualifies(h, cur.reward_sku_id, cur.qualifying.map { it.product_level to it.product_id }))
                 rewardNotQualifying("reward_sku_id")
+            // checked again at activation (the write checked it too): an offer never goes live naming an audience without a complete run
+            if (to == "active") cur.scope.firstOrNull { it.node_type == "audience" && !audienceReady(h, it.node_id) }?.let { adminBad("scope", AUDIENCE_NOT_READY) }
             if (to == "active" && LocalDate.parse(cur.valid_to).isBefore(today(d)))
                 throw ApiProblem(ProblemCode.ERR_VALIDATION, "the programme ended on ${cur.valid_to}; make a new version with a later valid_to first", errors = listOf(FieldError("valid_to", "past")))
             h.createUpdate("INSERT INTO app.offer_status_change (offer_id, from_status, to_status, request_uuid, reason, actor, result_row_version) VALUES (:o, :f, :t, :u, :r, :a, :rr)")
@@ -873,6 +880,14 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
     refused?.let { throw it }
     return out
 }
+
+/** Field codes of the audience scope node (lane audience-rules): the named version has no complete membership run; a second audience node on one offer. */
+internal const val AUDIENCE_NOT_READY = "audience_not_ready"
+internal const val ONE_AUDIENCE_ONLY = "one_audience_only"
+
+/** True when the audience version has its membership run and the run is complete (a refused run is final: the offer needs a newer audience version). */
+internal fun audienceReady(h: Handle, audienceVersionId: Long): Boolean =
+    h.exists("SELECT 1 FROM app.audience_run WHERE audience_version_id = :i AND status = 'complete'", audienceVersionId)
 
 /** Field code of the refusal of a direct change to an offer that a campaign manages (D-PROMO-PORTAL-05). */
 internal const val CAMPAIGN_MANAGED = "managed_by_campaign"

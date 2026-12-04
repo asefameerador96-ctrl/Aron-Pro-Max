@@ -8,6 +8,12 @@
 # Signing happens here with apksigner (the Gradle build stays unsigned, so the key never touches the build files).
 # The draft release in the admin portal for the rings (docs/30 s1) is created from this Release by the admin portal's
 # release management (F-ADM-027); this workflow only publishes the files and their digests.
+#
+# Version codes (docs/30 s2a, D-OWNER-FINAL-ONLY-03). A tag app-vX.Y.Z gives versionCode X*10000 + Y*100 + Z (Y and Z at
+# most 99). CI builds carry versionCode = the ci.yml run number (near 2,800 on 2026-12-04) and are signed with the same
+# key, so they are installed on the test phones: Android refuses an update whose code is not higher. The FIRST release
+# tag is therefore app-v1.0.0 (code 10000); app-v0.x.y can never be released. The version step enforces it at run time
+# and fails closed: the code must be above the newest ci.yml run number and above every published app-v* release.
 # Actions are pinned by commit SHA (release tag in the comment).
 
 name: release-app
@@ -95,11 +101,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-read-only: true
-      - name: Version from the tag (vX.Y.Z -> versionCode X*10000 + Y*100 + Z)
+      - name: Version from the tag (vX.Y.Z -> versionCode X*10000 + Y*100 + Z, above every CI build and every release)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           v="${GITHUB_REF_NAME#app-v}"; IFS=. read -r ma mi pa <<< "${v}"
-          echo "VERSION_NAME=${v}" >> "${GITHUB_ENV}"
-          echo "VERSION_CODE=$(( ma * 10000 + mi * 100 + pa ))" >> "${GITHUB_ENV}"
+          # 10# reads a part with a leading zero as decimal, not octal.
+          ma=$(( 10#${ma} )); mi=$(( 10#${mi} )); pa=$(( 10#${pa} ))
+          if [ "${mi}" -gt 99 ] || [ "${pa}" -gt 99 ]; then echo "::error::minor and patch are at most 99 (the code of ${v} would collide with another version)"; exit 1; fi
+          # 0.x.y is the version-name range of the CI builds (ci.yml: 0.<n>.<m>); a release never carries a name from it.
+          if [ "${ma}" -lt 1 ]; then echo "::error::major version 0 is the range of the CI builds; the first release is app-v1.0.0 (docs/30 s2a)"; exit 1; fi
+          code=$(( ma * 10000 + mi * 100 + pa ))
+          # Every phone that carries a CI build (versionCode = the ci.yml run number) must accept this release, and so
+          # must every phone on an earlier release. An unreadable answer is a refusal.
+          ci_max="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=1" --jq '.workflow_runs[0].run_number // 0')" \
+            || { echo "::error::cannot read the newest ci.yml run number; refusing to release"; exit 1; }
+          [[ "${ci_max}" =~ ^[0-9]+$ ]] || { echo "::error::the newest ci.yml run number is not a number; refusing to release"; exit 1; }
+          if [ "${code}" -le "${ci_max}" ]; then
+            echo "::error::${GITHUB_REF_NAME} gives versionCode ${code}, which is not above the newest CI build (${ci_max}): phones with a CI build would refuse the update. The first release is app-v1.0.0; see docs/30 s2a."
+            exit 1
+          fi
+          rel_max="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name' \
+            | awk -F'[v.]' '/^app-v[0-9]+\.[0-9]+\.[0-9]+$/ { c = $2 * 10000 + $3 * 100 + $4; if (c > m) m = c } END { print m + 0 }')" \
+            || { echo "::error::cannot read the published releases; refusing to release"; exit 1; }
+          [[ "${rel_max}" =~ ^[0-9]+$ ]] || { echo "::error::the highest published release code is not a number; refusing to release"; exit 1; }
+          if [ "${code}" -le "${rel_max}" ]; then
+            echo "::error::${GITHUB_REF_NAME} gives versionCode ${code}, which is not above the highest published release (${rel_max})"
+            exit 1
+          fi
+          echo "VERSION_NAME=${ma}.${mi}.${pa}" >> "${GITHUB_ENV}"
+          echo "VERSION_CODE=${code}" >> "${GITHUB_ENV}"
+          echo "version ${ma}.${mi}.${pa}, versionCode ${code} (newest CI build ${ci_max}, highest release ${rel_max})"
       - name: Write google-services.json from the secret (only when it is set)
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -153,5 +186,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="docs/releases/${GITHUB_REF_NAME}.md"
-          [ -f "${notes}" ] || { echo "::error::release notes ${notes} are missing (Bangla and English, docs/30 s3)"; exit 1; }
+          [ -f "${notes}" ] || { echo "::error::release notes ${notes} are missing (Bangla and English, docs/30 s3; copy docs/releases/TEMPLATE.md)"; exit 1; }
           gh release create "${GITHUB_REF_NAME}" out/*.apk out/SHA256SUMS --title "Aron apps ${VERSION_NAME}" --notes-file "${notes}" --verify-tag

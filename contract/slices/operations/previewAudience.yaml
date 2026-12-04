@@ -1,0 +1,32 @@
+path: /v1/admin/audiences/preview
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: previewAudience
+  summary: Count the outlets a rule would select now, with a sample (1.57.0).
+  description: 'A read sent as POST: nothing is stored and nothing binds a later write to it. The rule is evaluated
+    over the `lookback_months` complete Dhaka months before `as_of_month` (the current Dhaka month from day 2, 02:00;
+    the previous month before that), over the outlets that are active now; a month without a sale counts as 0. `400`
+    `ERR_VALIDATION` field codes: `mixed_units` (the SKUs that sold under one leaf do not share a base unit; use
+    `sku_qty`), `preview_timeout` (the evaluation ran past 20 seconds; narrow the rule) and `too_many_members` (more
+    than 300000 outlets). Permission module `discounts`: SUPERADMIN, or ADMIN with the `r` grant.'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/AudiencePreviewRequest'
+  responses:
+    '200':
+      description: The count and a sample of at most 50 members.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudiencePreview'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

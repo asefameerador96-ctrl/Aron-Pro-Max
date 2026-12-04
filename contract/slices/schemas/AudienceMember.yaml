@@ -1,0 +1,11 @@
+AudienceMember:
+  type: object
+  required:
+  - outlet_id
+  - evidence
+  additionalProperties: false
+  properties:
+    outlet_id:
+      $ref: '#/components/schemas/Id'
+    evidence:
+      $ref: '#/components/schemas/AudienceEvidence'

@@ -1,0 +1,13 @@
+AudiencePreviewRequest:
+  type: object
+  required:
+  - tree
+  - lookback_months
+  additionalProperties: false
+  properties:
+    tree:
+      $ref: '#/components/schemas/AudienceTree'
+    lookback_months:
+      type: integer
+      minimum: 1
+      maximum: 6

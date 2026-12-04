@@ -7,6 +7,7 @@ import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
 import { canWriteOffers, formFromOffer, OFFER_TYPES, ruleOf } from "@/lib/admin/offers";
 import { loadOfferRefs } from "@/lib/admin/offers-load";
+import { loadAudienceChoices } from "@/lib/admin/audiences-load";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { t } from "@/lib/i18n";
@@ -28,7 +29,7 @@ export default async function EditDiscountPage({ params }: { params: Promise<{ i
   if (!(OFFER_TYPES as readonly string[]).includes(offer.offer_type)) {
     return <Banner tone="warning" role="alert" testId="discount-type-unsupported">{t(locale, "disc.edit_unsupported_type")} <Link href={back} className="underline">{t(locale, "disc.back_detail")}</Link></Banner>;
   }
-  const refs = await loadOfferRefs(session.at);
+  const [refs, aud] = await Promise.all([loadOfferRefs(session.at), loadAudienceChoices(session.at, offer.scope.find((s) => s.node_type === "audience")?.node_id ?? null)]);
   // An inactive SKU is not in the active SKU list: keep its unit from the offer so the entered quantities stay in the same unit.
   for (const u of offer.sku_units ?? []) if (!refs.skus.some((x) => x.id === u.sku_id)) refs.skus.push({ id: u.sku_id, label: `#${u.sku_id}`, unit: u });
   // ONE unit source for opening and saving: the SKU list (client list plus the offer's own sku_units when the server sends them).
@@ -39,7 +40,7 @@ export default async function EditDiscountPage({ params }: { params: Promise<{ i
     <div className="space-y-4" data-testid="discount-edit-page">
       <PageHeading title={t(locale, "disc.edit.title", { code: offer.code })} actions={<Link href={back} className="text-body-strong text-accent hover:underline">{t(locale, "disc.back_detail")}</Link>} />
       {refs.failed ? <Banner tone="warning" role="alert" testId="disc-refs-failed">{t(locale, "error.ref_load")}</Banner> : null}
-      <OfferFormView mode="edit" offerId={offer.id} version={version} initial={formFromOffer(offer, unitOf)} original={ruleOf(offer)} skus={refs.skus} productNodes={refs.productNodes} nodes={refs.nodes} backHref={back} />
+      <OfferFormView mode="edit" offerId={offer.id} version={version} initial={formFromOffer(offer, unitOf)} original={ruleOf(offer)} skus={refs.skus} productNodes={refs.productNodes} nodes={refs.nodes} audiences={aud.choices} audiencesFailed={aud.failed} backHref={back} />
     </div>
   );
 }
