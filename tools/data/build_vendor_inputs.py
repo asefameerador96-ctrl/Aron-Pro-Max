@@ -25,6 +25,7 @@ Run (python -I):
   python -I tools/data/build_vendor_inputs.py --dump-dir <folder of the master_*.sql files> --out-dir <new directory> [--with-passwords]
   python -I tools/data/build_vendor_inputs.py purge --out-dir <that directory>
 """
+import unicodedata
 import argparse
 import collections
 import csv
@@ -295,6 +296,7 @@ def build_master(b, v, out_dir):
     with open_new(os.path.join(out_dir, "master.csv")) as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(MASTER_HEADER)
+        cluster_spelling = {}
         for o in stream_rows(t("master_outlets"), "master_outlets", {"id", "name", "owner_name", "contact_number", "address", "outlet_code", "cluster_type", "cluster_id", "status", "created_at", "updated_at"}):
             oid = o["id"]
             if oid not in wanted:
@@ -316,6 +318,14 @@ def build_master(b, v, out_dir):
             cl = cluster.get(o.get("cluster_id"), ("", None))
             if not cl[0]:
                 b.count("master rows without a cluster")
+            else:
+                # The database holds ONE cluster per zone and normalised name (app.norm_cluster_name: NFC, spaces collapsed, lower
+                # case; V0191). Vendor labels that differ only by case, spacing or composition take the first spelling seen.
+                key = (zone, " ".join(unicodedata.normalize("NFC", cl[0]).split()).lower())
+                first = cluster_spelling.setdefault(key, cl[0])
+                if first != cl[0]:
+                    b.count("master rows whose cluster label was aligned to the zone's first spelling")
+                    cl = (first, cl[1])
             g = geo.get(oid, ("", "", ""))
             lat, lng = (g[0], g[1]) if g[0] not in ("", "0") and g[1] not in ("", "0") else ("", "")
             if not lat:
