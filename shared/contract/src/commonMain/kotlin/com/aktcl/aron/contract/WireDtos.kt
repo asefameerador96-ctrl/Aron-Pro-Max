@@ -539,6 +539,12 @@ data class MemoDiscountPayload(
     @SerialName("offer_version_id") val offerVersionId: Long? = null,
     @SerialName("basis_qty_base") val basisQtyBase: Int? = null,
     @SerialName("line_no") val lineNo: Int? = null,
+    // Contract 1.59.0 (lane promo-engine-2): the ladder members. All optional: a row of an older offer type sends none of them.
+    @SerialName("tier_no") val tierNo: Int? = null,
+    @SerialName("prize_no") val prizeNo: Int? = null,
+    @SerialName("gift_id") val giftId: Long? = null,
+    @SerialName("prior_qty_base") val priorQtyBase: Long? = null,
+    @SerialName("prior_value_mtk") val priorValueMtk: Long? = null,
 )
 
 @Serializable

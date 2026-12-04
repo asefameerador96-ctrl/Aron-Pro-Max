@@ -1,0 +1,31 @@
+OfferGroup:
+  type: object
+  description: 'Contract 1.59.0: an offer group (`Offer.group_code`) and its display name, the Brand column of the
+    Promotion Report. `version` 0 and null names = the group has no name yet and is shown by its code.'
+  required:
+  - group_code
+  - name_en
+  - name_bn
+  - offer_count
+  - version
+  additionalProperties: false
+  properties:
+    group_code:
+      type: string
+      maxLength: 40
+    name_en:
+      type:
+      - string
+      - 'null'
+      maxLength: 120
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 120
+    offer_count:
+      type: integer
+      minimum: 0
+    version:
+      type: integer
+      minimum: 0

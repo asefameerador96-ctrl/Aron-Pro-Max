@@ -32,6 +32,11 @@ fun interface PromoSource {
     suspend fun context(outletId: Long, businessDate: String): PromoContext?
     /** The stored sale lines and promotion rows of the memo an edit will replace (null: none, or the memo is not on this phone). */
     suspend fun original(memoUuid: String): OriginalPromo? = null
+    /**
+     * Lane promo-engine-2 (D-PROMO2-06): what the outlet already got earlier the same business day on this phone, for the day-total and capped ladders among [offers]; [editing] is
+     * the memo an edit will replace (it does not count against itself). The default (an older wiring, a test) knows no earlier memo.
+     */
+    suspend fun dayContext(outletId: Long, businessDate: String, offers: List<com.aktcl.aron.rules.PromoOffer>, editing: String?): com.aktcl.aron.rules.PromoDayContext = com.aktcl.aron.rules.PromoDayContext()
 }
 
 data class SaleUiState(
@@ -103,7 +108,8 @@ class SaleFlow(
 
     /** The promotions of an open sale: the live offers and the outlet, plus the memo being edited (its offers stand while the lines are unchanged). Null when there is nothing at all. */
     private suspend fun promoFor(outletId: Long, businessDate: String, editing: String?): PromoContext? {
-        val ctx = promoSource?.context(outletId, businessDate)
+        val source = promoSource
+        val ctx = source?.context(outletId, businessDate)?.let { c -> c.copy(dayContext = source.dayContext(outletId, businessDate, c.offers, editing)) }
         val orig = editing?.let { promoSource?.original(it) }
         return if (orig == null) ctx else (ctx ?: PromoContext(emptyList(), emptySet())).copy(original = orig)
     }

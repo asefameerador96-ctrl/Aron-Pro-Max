@@ -3,6 +3,7 @@ package com.aktcl.aron.backend.sync
 import com.aktcl.aron.backend.platform.isTransientDbFailure
 import com.aktcl.aron.rules.DiscountKind
 import com.aktcl.aron.rules.ProductRef
+import com.aktcl.aron.rules.PromoDayContext
 import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.PromoPrice
@@ -69,9 +70,15 @@ object PromoRecheck {
         val priceListDate: LocalDate, val businessDate: LocalDate?, val committedAtMs: Long, val outletId: Long,
         /** The memo's price type: the reward SKU of cross-SKU free goods is valued at ITS list price of this type on [priceListDate] (D-PROMO-MECH-01). */
         val priceType: String = "outlet",
+        /** The memo's family UUID: the seed of the prize draw (lane promo-engine-2); null = no draw (a prize row can then never be recomputed). */
+        val familyUuid: String? = null,
     )
     data class PLine(val sku: Long, val qty: Long, val gross: Long, val price: Long, val per: Long, val kind: String)
-    data class PDisc(val kind: String, val sku: Long?, val qty: Long?, val value: Long, val versionId: Long?)
+    data class PDisc(
+        val kind: String, val sku: Long?, val qty: Long?, val value: Long, val versionId: Long?,
+        /** Ladder rows (contract 1.59.0): the tier, the prize entry, the gift, and the earlier quantity and cash of the day the phone computed the row with. */
+        val tierNo: Int? = null, val prizeNo: Int? = null, val giftId: Long? = null, val priorQty: Long? = null, val priorValue: Long? = null,
+    )
 
     /** The family path: per memo of [records] (the whole segment), client uuid to detail for the memo and every child, for a family that fails. */
     fun mismatches(h: Handle, records: List<JsonObject>): Map<String, String> {
@@ -83,12 +90,12 @@ object PromoRecheck {
             val problem = runCatching {
                 val pay = children.map { it.str("type")!! to (it["payload"] as JsonObject) }
                 val lines = pay.filter { it.first == "memo_line" }.map { (_, c) -> PLine(c.long("sku_id")!!, c.long("qty_base")!!, c.long("gross_mtk")!!, c.long("base_price_mtk")!!, c.long("price_per_qty")!!, c.str("line_kind")!!) }
-                val discs = pay.filter { it.first == "memo_discount" }.map { (_, c) -> PDisc(c.str("kind")!!, c.long("sku_id"), c.long("qty_base"), c.long("value_mtk")!!, c.long("offer_version_id")) }
+                val discs = pay.filter { it.first == "memo_discount" }.map { (_, c) -> PDisc(c.str("kind")!!, c.long("sku_id"), c.long("qty_base"), c.long("value_mtk")!!, c.long("offer_version_id"), c.int("tier_no"), c.int("prize_no"), c.long("gift_id"), c.long("prior_qty_base"), c.long("prior_value_mtk")) }
                 val header = Header(
                     (p["offer_version_ids"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.longOrNull }.orEmpty(), p.long("offer_discount_mtk") ?: 0L,
                     p.int("line_count") ?: -1, p.int("discount_line_count") ?: -1, LocalDate.parse(p.str("price_list_date")!!),
                     memoRec.str("business_date")?.let { LocalDate.parse(it) }, java.time.OffsetDateTime.parse(p.str("committed_at")!!).toInstant().toEpochMilli(), p.long("outlet_id")!!,
-                    p.str("price_type") ?: "outlet",
+                    p.str("price_type") ?: "outlet", memoRec.str("family_uuid") ?: mu,
                 )
                 check(h, header, lines, discs)
             }.getOrElse { "promotion check unreadable: ${it.message}" } ?: continue
@@ -102,21 +109,21 @@ object PromoRecheck {
     /** The stored path: the SAME [check] over the rows of a stored memo whose family is complete; null when the memo is unknown or not complete yet. */
     fun checkStored(h: Handle, memoUuid: String): String? {
         val hd = h.createQuery(
-            "SELECT outlet_id, price_list_date, business_date, committed_at, offer_discount_mtk, offer_version_ids, line_count, discount_line_count, price_type FROM app.memo WHERE client_uuid = CAST(:m AS uuid)",
+            "SELECT outlet_id, price_list_date, business_date, committed_at, offer_discount_mtk, offer_version_ids, line_count, discount_line_count, price_type, family_uuid::text AS family_uuid FROM app.memo WHERE client_uuid = CAST(:m AS uuid)",
         ).bind("m", memoUuid).map { rs, _ ->
             fun d(c: String) = rs.getDate(c).toLocalDate().let { LocalDate(it.year, it.monthValue, it.dayOfMonth) }
             Header(
                 (rs.getArray("offer_version_ids")?.array as? Array<*>)?.mapNotNull { (it as? Number)?.toLong() }.orEmpty(), rs.getLong("offer_discount_mtk"),
                 rs.getInt("line_count"), rs.getInt("discount_line_count"), d("price_list_date"), d("business_date"), rs.getTimestamp("committed_at").toInstant().toEpochMilli(), rs.getLong("outlet_id"),
-                rs.getString("price_type") ?: "outlet",
+                rs.getString("price_type") ?: "outlet", rs.getString("family_uuid"),
             )
         }.findOne().orElse(null) ?: return null
         val lines = h.createQuery("SELECT sku_id, qty_base, gross_mtk, base_price_mtk, price_per_qty, line_kind FROM app.memo_line WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY line_no")
             .bind("m", memoUuid).map { rs, _ -> PLine(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getString(6)) }.list()
-        val discs = h.createQuery("SELECT kind, sku_id, qty_base, value_mtk, offer_version_id FROM app.memo_discount WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY id")
+        val discs = h.createQuery("SELECT kind, sku_id, qty_base, value_mtk, offer_version_id, tier_no, prize_no, gift_id, prior_qty_base, prior_value_mtk FROM app.memo_discount WHERE memo_client_uuid = CAST(:m AS uuid) AND voided_at IS NULL ORDER BY id")
             .bind("m", memoUuid).map { rs, _ ->
                 fun l(i: Int): Long? = rs.getLong(i).takeUnless { rs.wasNull() }
-                PDisc(rs.getString(1), l(2), l(3), rs.getLong(4), l(5))
+                PDisc(rs.getString(1), l(2), l(3), rs.getLong(4), l(5), l(6)?.toInt(), l(7)?.toInt(), l(8), l(9), l(10))
             }.list()
         return check(h, hd, lines, discs)
     }
@@ -167,7 +174,24 @@ object PromoRecheck {
         val nodes = PromoOffers.outletNodes(h, hd.outletId)
         val refs = PromoOffers.productRefs(h, lines.filter { it.kind == "sale" }.map { it.sku })
         val offers = loaded.rows.map { it.offer }
-        return problem(offers, hd.versionIds, lines, discs, hd.priceListDate, nodes, refs, rewardPrices(h, offers, hd.priceType, hd.priceListDate))
+        return problem(offers, hd.versionIds, lines, discs, hd.priceListDate, nodes, refs, rewardPrices(h, offers, hd.priceType, hd.priceListDate), dayContext(hd.familyUuid, offers, discs))
+    }
+
+    /**
+     * What the ladder calculation needs beyond the memo (lane promo-engine-2, D-PROMO2-06): the seed of the prize draw is the memo's family UUID; the outlet's earlier quantity and cash of
+     * the day are the numbers the phone STATED on its rows (the largest per offer version, per offer group), because only the phone knows which of its memos existed when it priced this one.
+     * The arithmetic is then recomputed exactly; whether the stated priors are true is a separate, softer check ([flagIfPriorsUnderstated]).
+     */
+    internal fun dayContext(familyUuid: String?, offers: List<PromoOffer>, discs: List<PDisc>): PromoDayContext {
+        val id = familyUuid?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
+        val group = offers.associate { it.offerVersionId to it.groupCode }
+        val qty = HashMap<Long, Long>(); val cash = HashMap<String, Long>()
+        for (d in discs) {
+            val v = d.versionId ?: continue
+            d.priorQty?.let { qty[v] = maxOf(qty[v] ?: 0L, it) }
+            d.priorValue?.let { p -> group[v]?.let { g -> cash[g] = maxOf(cash[g] ?: 0L, p) } }
+        }
+        return PromoDayContext(id?.mostSignificantBits, id?.leastSignificantBits, qty, cash)
     }
 
     /**
@@ -175,7 +199,8 @@ object PromoRecheck {
      * of the memo's [priceType] on its `price_list_date`, the same row the phone priced the free line from. A SKU with no price row is simply absent, so the calculator gives that offer nothing.
      */
     fun rewardPrices(h: Handle, offers: List<PromoOffer>, priceType: String, on: LocalDate): Map<Long, PromoPrice> {
-        val skus = offers.filter { it.type == com.aktcl.aron.rules.PromoType.FREE_QTY }.mapNotNull { it.rewardSkuId }.distinct()
+        val skus = (offers.filter { it.type == com.aktcl.aron.rules.PromoType.FREE_QTY }.mapNotNull { it.rewardSkuId } +
+            offers.mapNotNull { it.scheme }.flatMap { com.aktcl.aron.backend.platform.PromoSchemeJson.skuIds(it) }).distinct()
         if (skus.isEmpty()) return emptyMap()
         val day = java.time.LocalDate.parse(on.toString())
         return h.createQuery(
@@ -188,25 +213,29 @@ object PromoRecheck {
     internal fun problem(
         offers: List<PromoOffer>, claimed: List<Long>, lines: List<PLine>, discounts: List<PDisc>,
         businessDate: LocalDate, nodes: Set<ScopeRef>, refs: Map<Long, Set<ProductRef>>, rewardPrices: Map<Long, PromoPrice> = emptyMap(),
+        ctx: PromoDayContext = PromoDayContext(),
     ): String? {
         val promoLines = lines.map { l -> PromoLine(l.sku, l.qty, l.gross, l.price, l.per, refs[l.sku] ?: setOf(ProductRef("sku", l.sku)), free = l.kind != "sale") }
         // The memo carries no app version: a claim is accepted when it holds under the current rule (free goods beside cash, 1.51.0) OR under the rule of older phones (D-MONEY-08).
-        val first = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices), claimed, lines, discounts) ?: return null
-        val legacy = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices, freeGoodsBesideCash = false), claimed, lines, discounts)
+        val first = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices, ctx = ctx), claimed, lines, discounts) ?: return null
+        val legacy = judge(Promotions.apply(promoLines, offers, businessDate, nodes, rewardPrices, freeGoodsBesideCash = false, ctx = ctx), claimed, lines, discounts)
         return if (legacy == null) null else first
     }
 
     private fun judge(res: PromoResult, claimed: List<Long>, lines: List<PLine>, discounts: List<PDisc>): String? {
+        // the ladder members (tier, prize, gift, the priors used) are part of the row only when one is set, so a row of an older type reads exactly as before
+        fun extra(tier: Int?, prize: Int?, gift: Long?, pq: Long?, pv: Long?) =
+            if (tier == null && prize == null && gift == null && pq == null && pv == null) "" else " tier=$tier prize=$prize gift=$gift prior_qty=$pq prior_value=$pv"
         fun row(v: Long?, sku: Long?, kind: String?, qty: Long?, value: Long?) = "v=$v sku=$sku kind=$kind qty=$qty value=$value"
         // a memo-level row (Entire Memo) has no SKU: its stored `sku_id` is null
-        val computed = res.applied.map { row(it.offerVersionId, it.skuId.takeIf { s -> s > 0L }, it.kind.wire, it.qtyBase, it.valueMtk) }.sorted()
-        val stated = discounts.map { row(it.versionId, it.sku, it.kind, it.qty, it.value) }.sorted()
+        val computed = res.applied.map { row(it.offerVersionId, it.skuId.takeIf { s -> s > 0L }, it.kind.wire, it.qtyBase, it.valueMtk) + extra(it.tierNo, it.prizeNo, it.giftId, it.priorQtyBase, it.priorValueMtk) }.sorted()
+        val stated = discounts.map { row(it.versionId, it.sku, it.kind, it.qty, it.value) + extra(it.tierNo, it.prizeNo, it.giftId, it.priorQty, it.priorValue) }.sorted()
         if (computed != stated) return "promotion rows stated $stated, recomputed $computed"
         if (claimed.toSortedSet() != res.offerVersionIds.toSortedSet()) return "offer_version_ids stated ${claimed.sorted()}, recomputed ${res.offerVersionIds}"
         // B4: each free-goods row has its free line: the SKU of the row (the bought line's own, or the REWARD SKU of cross-SKU free goods), the unit price the row was valued at (the bought line's
         // price, or the reward SKU's list price), and a gross equal to the row's value (so the net does not move)
         fun freeRow(sku: Long, qty: Long, price: Long, per: Long, gross: Long) = "sku=$sku qty=$qty price=$price per=$per gross=$gross"
-        val wantFree = res.applied.filter { it.kind == DiscountKind.FREE_GOODS }.map { p -> freeRow(p.skuId, p.qtyBase, p.unitPriceMtk, p.pricePerQty, p.valueMtk) }.sorted()
+        val wantFree = res.applied.filter { it.kind == DiscountKind.FREE_GOODS && it.giftId == null }.map { p -> freeRow(p.skuId, p.qtyBase, p.unitPriceMtk, p.pricePerQty, p.valueMtk) }.sorted()
         val haveFree = lines.filter { it.kind == "promo_free" }.map { freeRow(it.sku, it.qty, it.price, it.per, it.gross) }.sorted()
         if (wantFree != haveFree) return "free goods lines $haveFree, recomputed $wantFree"
         return null
@@ -255,6 +284,32 @@ object PromoRecheck {
      *    another reason never carries a lasting `promo_mismatch`.
      * The header alone was judged when it was stored ([headerProblem]). Idempotent. Called through [guarded].
      */
+    /**
+     * The soft check of the stated priors (lane promo-engine-2, D-PROMO2-06): a ladder row states the outlet's earlier quantity (day total) and earlier cash of the group (daily cap) the phone
+     * computed it with. When the SERVER already holds earlier memos of the same user, outlet and business day that show MORE than the row states, the memo is flagged `promo_mismatch`: accepted
+     * and counted, never held, because a second phone of the same user, or a memo still waiting on another phone, makes an honest row state less than the server later knows.
+     */
+    fun flagIfPriorsUnderstated(h: Handle, memoUuid: String) {
+        val under = h.createQuery(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM app.memo m JOIN app.memo_discount d ON d.memo_client_uuid = m.client_uuid AND d.voided_at IS NULL AND d.offer_version_id IS NOT NULL
+                JOIN app.offer o ON o.id = d.offer_id
+               WHERE m.client_uuid = CAST(:m AS uuid)
+                 AND ((d.prior_value_mtk IS NOT NULL AND d.prior_value_mtk < COALESCE((
+                         SELECT sum(x.value_mtk) FROM app.memo pm JOIN app.memo_discount x ON x.memo_client_uuid = pm.client_uuid AND x.voided_at IS NULL AND x.kind = 'offer'
+                           JOIN app.offer xo ON xo.id = x.offer_id
+                          WHERE pm.user_id = m.user_id AND pm.outlet_id = m.outlet_id AND pm.business_date = m.business_date AND pm.voided_at IS NULL
+                            AND pm.family_uuid <> m.family_uuid AND pm.committed_at < m.committed_at AND xo.group_code = o.group_code), 0))
+                   OR (d.prior_qty_base IS NOT NULL AND d.prior_qty_base < COALESCE((
+                         SELECT max(x.prior_qty_base + x.basis_qty_base) FROM app.memo pm JOIN app.memo_discount x ON x.memo_client_uuid = pm.client_uuid AND x.voided_at IS NULL
+                          WHERE pm.user_id = m.user_id AND pm.outlet_id = m.outlet_id AND pm.business_date = m.business_date AND pm.voided_at IS NULL
+                            AND pm.family_uuid <> m.family_uuid AND pm.committed_at < m.committed_at AND x.offer_version_id = d.offer_version_id AND x.prior_qty_base IS NOT NULL), 0))))
+            """.trimIndent(),
+        ).bind("m", memoUuid).mapTo(Boolean::class.java).one()
+        if (under) MemoChecks.flagStored(h, memoUuid, "promo_mismatch")
+    }
+
     fun flagIncompleteAtDayClose(h: Handle, userId: Long, date: java.time.LocalDate) {
         data class Row(val uuid: String, val promoRowsMissing: Boolean, val refused: Boolean)
         val rows = h.createQuery(

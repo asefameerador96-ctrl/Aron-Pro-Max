@@ -7,6 +7,7 @@ import com.aktcl.aron.backend.platform.AronPrincipal
 import com.aktcl.aron.backend.platform.AuthGuardDeps
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.FieldError
+import com.aktcl.aron.backend.platform.PromoSchemeJson
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.approval.ApprovalEngine
 import com.aktcl.aron.backend.platform.approval.ApprovalRequestView
@@ -28,6 +29,7 @@ import com.aktcl.aron.rules.MemoLine
 import com.aktcl.aron.rules.MemoMath
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.ProductRef
+import com.aktcl.aron.rules.PromoDayContext
 import com.aktcl.aron.rules.PromoLevel
 import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
@@ -908,6 +910,8 @@ data class SimulatedLineOut(val sku_id: Long, val qty_base: Long, val unit_price
 @Serializable
 data class SimulatedAppliedOut(
     val line_index: Int, val offer_id: Long, val offer_code: String, val offer_version_id: Long, val kind: String, val sku_id: Long, val qty_base: Long, val value_mtk: Long, val basis_qty_base: Long,
+    /** Contract 1.59.0 (ladder rows): the 1-based tier, the prize entry drawn and the gift given; null on a row of an older offer type. Always sent. */
+    val tier_no: Int? = null, val prize_no: Int? = null, val gift_id: Long? = null,
 )
 
 @Serializable
@@ -932,12 +936,19 @@ private const val MAX_SIM_OFFERS = 300
 private fun promoOfferOf(o: OfferOut): PromoOffer? {
     val type = PromoType.entries.firstOrNull { it.wire == o.offer_type } ?: return null
     val level = PromoLevel.entries.firstOrNull { it.wire == o.level } ?: return null
+    if (type == PromoType.LADDER) return runCatching {
+        PromoOffer(
+            o.id, o.offer_version_id, type, kotlinx.datetime.LocalDate.parse(o.valid_from), kotlinx.datetime.LocalDate.parse(o.valid_to),
+            qualifying = o.qualifying.map { ProductRef(it.product_level, it.product_id) }.toSet(), scope = o.scope.map { ScopeRef(it.node_type, it.node_id) }.toSet(), level = level,
+            scheme = PromoSchemeJson.parse(o.rule!!), additive = o.stacking == "additive", groupCode = o.group_code,
+        )
+    }.getOrNull()
     return runCatching {
         PromoOffer(
             o.id, o.offer_version_id, type, kotlinx.datetime.LocalDate.parse(o.valid_from), kotlinx.datetime.LocalDate.parse(o.valid_to), o.threshold_qty_base?.toLong(), o.discount_bp, o.discount_mtk_per_unit,
             o.reward_sku_id, o.reward_qty_base?.toLong(), o.qualifying.map { ProductRef(it.product_level, it.product_id) }.toSet(), o.scope.map { ScopeRef(it.node_type, it.node_id) }.toSet(),
             o.tiers.map { PromoSlabStep(it.from_qty_base, it.discount_bp, it.discount_mtk_per_unit, it.to_qty_base, it.reward_qty_base?.toLong()) }, o.cross_sku, level, o.min_memo_value_mtk,
-            o.stacking == "stackable", o.combo.map { ComboItem(it.sku_id, it.qty_base) }, o.per_set, o.max_sets,
+            o.stacking == "stackable", o.combo.map { ComboItem(it.sku_id, it.qty_base) }, o.per_set, o.max_sets, additive = o.stacking == "additive", groupCode = o.group_code,
         )
     }.getOrNull()
 }
@@ -973,7 +984,7 @@ private fun nodesOfRoute(h: Handle, routeId: Long, subChannelId: Long?): Pair<Se
 private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): SimulationOut {
     val p = call.campaignPrincipal(write = false)
     val o = call.bodyObject()
-    o.only(setOf("date", "price_type", "outlet_id", "route_id", "sub_channel_id", "lines", "campaign_id", "include_active"))
+    o.only(setOf("date", "price_type", "outlet_id", "route_id", "sub_channel_id", "lines", "campaign_id", "include_active", "offer_ids", "memo_uuid", "day_prior", "cap_prior"))
     val today = businessToday(d.clock)
     val date = o.date("date") ?: today
     val priceType = o.enum("price_type", PRICE_TYPES, required = true)!!
@@ -982,7 +993,28 @@ private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): Simu
     if (outletId != null && subId != null) adminBad("body.sub_channel_id", "not_applicable")
     val campaignId = o.id("campaign_id", required = false)
     val includeActive = (o["include_active"] as? JsonPrimitive)?.let { if (it.isString) adminBad("body.include_active", "not_a_boolean") else it.content.toBooleanStrictOrNull() ?: adminBad("body.include_active", "not_a_boolean") } ?: false
-    if (campaignId == null && !includeActive) adminBad("body.campaign_id", "campaign_or_include_active")
+    // contract 1.59.0 (lane promo-engine-2): offers named one by one (any status, so a DRAFT ladder can be tried before it is published), the seed of the prize draw, and what the
+    // outlet already got earlier the same day (day-total ladders and the daily cap)
+    val offerIds = (o["offer_ids"]?.takeUnless { it is JsonNull })?.let { e ->
+        val a = e as? JsonArray ?: adminBad("body.offer_ids", "not_an_array")
+        if (a.size > 50) adminBad("body.offer_ids", "out_of_range")
+        a.mapIndexed { i, x -> (x as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()?.takeIf { it >= 1 } ?: adminBad("body.offer_ids[$i]", "invalid_value") }.distinct()
+    }.orEmpty()
+    if (campaignId == null && !includeActive && offerIds.isEmpty()) adminBad("body.campaign_id", "campaign_or_include_active")
+    val seed = (o["memo_uuid"]?.takeUnless { it is JsonNull })?.let { e -> runCatching { java.util.UUID.fromString((e as JsonPrimitive).takeIf { it.isString }!!.content) }.getOrNull() ?: adminBad("body.memo_uuid", "not_a_uuid") }
+    fun priors(k: String, idKey: String, valueKey: String, max: Long): List<Pair<JsonPrimitive, Long>> = (o[k]?.takeUnless { it is JsonNull })?.let { e ->
+        val a = e as? JsonArray ?: adminBad("body.$k", "not_an_array")
+        if (a.size > 50) adminBad("body.$k", "out_of_range")
+        a.mapIndexed { i, x ->
+            val m = x as? JsonObject ?: adminBad("body.$k[$i]", "not_an_object")
+            m.keys.firstOrNull { it != idKey && it != valueKey }?.let { adminBad("body.$k[$i].$it", "unknown_field") }
+            val id = m[idKey] as? JsonPrimitive ?: adminBad("body.$k[$i].$idKey", "required")
+            val v = (m[valueKey] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()?.takeIf { it in 0..max } ?: adminBad("body.$k[$i].$valueKey", "out_of_range")
+            id to v
+        }
+    }.orEmpty()
+    val dayPrior = priors("day_prior", "offer_id", "qty_base", MAX_QTY_BASE).map { (id, v) -> (id.takeIf { !it.isString }?.content?.toLongOrNull() ?: adminBad("body.day_prior", "invalid_value")) to v }
+    val capPrior = priors("cap_prior", "group_code", "value_mtk", 1_000_000_000_000L).map { (id, v) -> (id.takeIf { it.isString }?.content ?: adminBad("body.cap_prior", "invalid_value")) to v }
     val arr = o["lines"] as? JsonArray ?: adminBad("body.lines", "required")
     if (arr.isEmpty() || arr.size > MAX_SIM_LINES) adminBad("body.lines", "out_of_range")
     val wanted = arr.mapIndexed { i, e ->
@@ -1036,6 +1068,7 @@ private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): Simu
                 if (ids.size > MAX_SIM_OFFERS) warnings += "more_than_${MAX_SIM_OFFERS}_active_offers_only_the_first_considered"
                 ids.take(MAX_SIM_OFFERS).forEach { id -> if (id !in source) loadOffer(h, id, null, ov)?.let { source[it.id] = it to "active" } }
             }
+            offerIds.forEach { id -> if (id !in source) (loadOffer(h, id, null, ov) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no offer $id in your reach")).let { source[it.id] = it to "named" } }
             val converted = source.values.map { (off, src) -> Triple(off, src, promoOfferOf(off)) }
             converted.filter { it.third == null }.forEach { warnings += "offer_${it.first.code}_not_understood_by_the_calculator" }
             val offers = converted.mapNotNull { it.third }
@@ -1043,19 +1076,22 @@ private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): Simu
             if (outletId == null && offers.any { po -> po.scope.any { it.type == "audience" } }) warnings += "audience_offer_needs_outlet"
             val rewardPrices = rewardPricesOf(h, offers, priceType, date)
             val kDate = kotlinx.datetime.LocalDate(date.year, date.monthValue, date.dayOfMonth)
-            val result = Promotions.apply(simLines, offers, kDate, nodes, rewardPrices)
+            val versionOf = offers.associate { it.offerId to it.offerVersionId }
+            val ctx = PromoDayContext(seed?.mostSignificantBits, seed?.leastSignificantBits, dayPrior.mapNotNull { (id, v) -> versionOf[id]?.let { it to v } }.toMap(), capPrior.toMap())
+            if (seed == null && offers.any { po -> po.scheme?.tiers?.any { t -> t.benefits.any { it.prizes.isNotEmpty() } } == true }) warnings += "prize_needs_memo_uuid"
+            val result = Promotions.apply(simLines, offers, kDate, nodes, rewardPrices, ctx = ctx)
             val codeOf = source.values.associate { it.first.id to it.first.code }
             // the memo as the phone would draw it: the sale lines and a free line per free-goods row (priced like a sale line, offset by its discount row)
             val memoLines = simLines.map { MemoLine(it.skuId, it.qtyBase, it.grossMtk, it.unitPriceMtk, it.pricePerQty) } +
-                result.applied.filter { it.kind == DiscountKind.FREE_GOODS }.map { MemoLine(it.skuId, it.qtyBase, it.valueMtk, it.unitPriceMtk.takeIf { u -> u > 0 }, it.pricePerQty) }
+                result.applied.filter { it.kind == DiscountKind.FREE_GOODS && it.giftId == null }.map { MemoLine(it.skuId, it.qtyBase, it.valueMtk, it.unitPriceMtk.takeIf { u -> u > 0 }, it.pricePerQty) }
             val totals = MemoMath.totals(memoLines, result.discountLines(), emptyList())
             val free = result.applied.filter { it.kind == DiscountKind.FREE_GOODS }.fold(0L) { a, x -> Math.addExact(a, x.valueMtk) }
             val sale = simLines.fold(0L) { a, x -> Math.addExact(a, x.grossMtk) }
             SimulationOut(
                 date.toString(), priceType,
                 simLines.map { SimulatedLineOut(it.skuId, it.qtyBase, it.unitPriceMtk, it.pricePerQty, it.grossMtk, false) } +
-                    result.applied.filter { it.kind == DiscountKind.FREE_GOODS }.map { SimulatedLineOut(it.skuId, it.qtyBase, it.unitPriceMtk, it.pricePerQty, it.valueMtk, true) },
-                result.applied.map { SimulatedAppliedOut(it.lineIndex, it.offerId, codeOf[it.offerId] ?: "", it.offerVersionId, it.kind.wire, it.skuId, it.qtyBase, it.valueMtk, it.basisQtyBase) },
+                    result.applied.filter { it.kind == DiscountKind.FREE_GOODS && it.giftId == null }.map { SimulatedLineOut(it.skuId, it.qtyBase, it.unitPriceMtk, it.pricePerQty, it.valueMtk, true) },
+                result.applied.map { SimulatedAppliedOut(it.lineIndex, it.offerId, codeOf[it.offerId] ?: "", it.offerVersionId, it.kind.wire, it.skuId, it.qtyBase, it.valueMtk, it.basisQtyBase, it.tierNo, it.prizeNo, it.giftId) },
                 SimulatedTotalsOut(sale, free, Math.subtractExact(result.offerDiscountMtk, free), result.offerDiscountMtk, totals.grossMtk, totals.rawMtk, totals.netMtk, totals.roundAdjMtk),
                 converted.filter { it.third != null }.map { (off, src, po) -> SimulatedOfferOut(off.id, off.code, off.status, off.offer_version_id, src, Promotions.eligible(po!!, kDate, nodes)) },
                 warnings,
@@ -1066,7 +1102,7 @@ private suspend fun simulate(call: ApplicationCall, d: AdminCampaignsDeps): Simu
 
 /** The list price of the reward SKU of every cross-SKU free-goods offer (the same read the server re-check makes). */
 private fun rewardPricesOf(h: Handle, offers: List<PromoOffer>, priceType: String, on: LocalDate): Map<Long, PromoPrice> {
-    val skus = offers.filter { it.type == PromoType.FREE_QTY }.mapNotNull { it.rewardSkuId }.distinct()
+    val skus = (offers.filter { it.type == PromoType.FREE_QTY }.mapNotNull { it.rewardSkuId } + offers.mapNotNull { it.scheme }.flatMap { PromoSchemeJson.skuIds(it) }).distinct()
     if (skus.isEmpty()) return emptyMap()
     return h.createQuery("SELECT sku_id, amount_mtk, per_base_qty FROM app.sku_price WHERE sku_id = ANY(:s) AND price_type = :t AND valid_from <= :d AND (valid_to IS NULL OR valid_to > :d)")
         .bindArray("s", Long::class.javaObjectType, skus).bind("t", priceType).bind("d", on).map { rs, _ -> rs.getLong(1) to PromoPrice(rs.getLong(2), rs.getLong(3)) }.list().toMap()

@@ -30,6 +30,7 @@ OfferPatch:
       - amount_per_unit
       - free_qty
       - drp_slide
+      - ladder
     level:
       type: string
       enum:
@@ -40,6 +41,14 @@ OfferPatch:
       enum:
       - exclusive
       - stackable
+      - additive
+      description: '`additive` from contract 1.59.0: always added on top of whatever else applies, never below what
+        the memo costs.'
+    rule:
+      description: 'Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type.'
+      oneOf:
+      - $ref: '#/components/schemas/LadderRule'
+      - type: 'null'
     discount_bp:
       type:
       - integer

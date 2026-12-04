@@ -18,7 +18,7 @@ import kotlinx.datetime.LocalDate
  * outlet's FULL ancestor chain (its wing, division, territory, zone and route) plus its channel and sub-channel; a missing ancestor makes an offer scoped at that level
  * not match. Free-goods lines never earn an offer. Extreme numbers never throw: a discount is capped at the line gross and free units at the bought quantity.
  */
-enum class PromoType(val wire: String) { PCT_DISCOUNT("pct_discount"), AMOUNT_PER_UNIT("amount_per_unit"), FREE_QTY("free_qty") }
+enum class PromoType(val wire: String) { PCT_DISCOUNT("pct_discount"), AMOUNT_PER_UNIT("amount_per_unit"), FREE_QTY("free_qty"), LADDER("ladder") }
 
 /** Where an offer applies: to ONE sale line (`line`), or to the whole memo once a memo threshold is met (`memo`, "Entire Memo", D-PROMO-MECH-01). */
 enum class PromoLevel(val wire: String) { LINE("line"), MEMO("memo") }
@@ -109,9 +109,25 @@ data class PromoOffer(
     val perSet: Boolean = false,
     /** Combo with [perSet] only: the most sets one memo can earn (1 to [MAX_SETS_LIMIT]); null otherwise. */
     val maxSets: Int? = null,
+    /** LADDER only (lane promo-engine-2): the ladder of tiers; null for every other type. A scheme [PromoSchemes.validate] refuses makes the constructor throw. */
+    val scheme: PromoScheme? = null,
+    /** Stacking `additive` ("always adds", G-20): the offer is given on top of whatever else applies, capped at what the line or memo still costs. Never together with [stackable]. */
+    val additive: Boolean = false,
+    /** The offer's group (`offer.group_code`): ladders of one group compete (exclusive) and share the daily cap; other types ignore it. */
+    val groupCode: String = "",
 ) {
     init {
         require(validTo >= validFrom) { "validTo must be >= validFrom" }
+        require(!(additive && stackable)) { "an offer is additive or stackable, not both" }
+        require((type == PromoType.LADDER) == (scheme != null)) { "a ladder offer carries a scheme, no other type does" }
+        if (type == PromoType.LADDER) {
+            require(level == PromoLevel.MEMO && !stackable) { "a ladder is stored at memo level and is exclusive or additive" }
+            require(thresholdQtyBase == null && discountBp == null && discountMtkPerUnit == null && rewardSkuId == null && rewardQtyBase == null && slabs.isEmpty() && combo.isEmpty() && !crossSku && memoMinValueMtk == null) { "a ladder has only its scheme" }
+            val issue = scheme?.let { PromoSchemes.validate(it, qualifying) }
+            require(issue == null) { "ladder scheme refused: ${issue?.code} at tier ${issue?.index}" }
+        } else {
+            require(!additive || level == PromoLevel.LINE) { "an additive offer of an old type is a line offer" }
+        }
         require(thresholdQtyBase == null || thresholdQtyBase >= 1) { "thresholdQtyBase must be >= 1" }
         require(!crossSku || (type == PromoType.FREE_QTY && rewardSkuId != null)) { "crossSku needs a free_qty offer with a reward SKU" }
         require(combo.isNotEmpty() || (!perSet && maxSets == null)) { "perSet and maxSets are for a combo" }
@@ -123,7 +139,7 @@ data class PromoOffer(
         }
         require(memoMinValueMtk == null || memoMinValueMtk >= 1) { "memoMinValueMtk must be >= 1" }
         require(level == PromoLevel.MEMO || memoMinValueMtk == null) { "memoMinValueMtk is for a memo-level offer" }
-        if (level == PromoLevel.MEMO) {
+        if (level == PromoLevel.MEMO && type != PromoType.LADDER) {
             require(type != PromoType.FREE_QTY || combo.isNotEmpty()) { "a memo-level offer is a percent or amount benefit (free goods only for a combo)" }
             require(slabs.isEmpty()) { "a memo-level offer has no quantity tiers" }
             require(combo.isNotEmpty() || thresholdQtyBase != null || memoMinValueMtk != null) { "a memo-level offer needs a quantity or a value threshold" }
@@ -142,6 +158,7 @@ data class PromoOffer(
                 require(slabs.all { it.rewardQtyBase != null }) { "free_qty slab steps carry rewardQtyBase" }
                 require(if (combo.isNotEmpty()) rewardSkuId != null && (rewardQtyBase ?: 0) >= 1 else thresholdQtyBase != null && (slabs.isNotEmpty() || (rewardQtyBase ?: 0) >= 1)) { "free_qty needs thresholdQtyBase and rewardQtyBase (or slabs); a combo needs a reward SKU and quantity" }
             }
+            PromoType.LADDER -> Unit
         }
     }
 
@@ -154,6 +171,7 @@ data class PromoOffer(
             PromoType.PCT_DISCOUNT -> (slabs.isEmpty() || discountBp == null) && discountMtkPerUnit == null && rewardSkuId == null && rewardQtyBase == null
             PromoType.AMOUNT_PER_UNIT -> (slabs.isEmpty() || discountMtkPerUnit == null) && discountBp == null && rewardSkuId == null && rewardQtyBase == null
             PromoType.FREE_QTY -> discountBp == null && discountMtkPerUnit == null && (slabs.isEmpty() || rewardQtyBase == null)
+            PromoType.LADDER -> scheme != null
         }
 }
 
@@ -196,6 +214,16 @@ data class PromoApplied(
      */
     val unitPriceMtk: Long = 0L,
     val pricePerQty: Long = 1L,
+    /** Ladder rows (lane promo-engine-2): the 1-based tier that paid; null on every other row. */
+    val tierNo: Int? = null,
+    /** The 1-based prize entry drawn, on a row a prize gave; null otherwise. */
+    val prizeNo: Int? = null,
+    /** A gift row (free_goods with no SKU): the gift of the catalogue; [qtyBase] is then pieces and [valueMtk] 0, and there is no memo line. */
+    val giftId: Long? = null,
+    /** Day-total basis: the outlet's earlier qualifying quantity of the day the row was computed with; null otherwise. */
+    val priorQtyBase: Long? = null,
+    /** Capped ladder: the cash the outlet already got that day from the offer group, as the row was computed with; null otherwise. */
+    val priorValueMtk: Long? = null,
 ) {
     /** A memo-level row (Entire Memo) belongs to no line and no SKU: [lineIndex] is -1 and [skuId] 0 (the stored row carries no `sku_id` and no `line_no`). */
     val memoLevel: Boolean get() = lineIndex < 0
@@ -204,8 +232,9 @@ data class PromoApplied(
 
     // The valuation price is derived (valueMtk = qtyBase x price), so two rows are equal when the row itself is: the stored fields, as before 1.36.0.
     override fun equals(other: Any?): Boolean = other is PromoApplied && lineIndex == other.lineIndex && offerId == other.offerId && offerVersionId == other.offerVersionId &&
-        kind == other.kind && skuId == other.skuId && qtyBase == other.qtyBase && valueMtk == other.valueMtk && basisQtyBase == other.basisQtyBase
-    override fun hashCode(): Int = listOf(lineIndex, offerId, offerVersionId, kind, skuId, qtyBase, valueMtk, basisQtyBase).hashCode()
+        kind == other.kind && skuId == other.skuId && qtyBase == other.qtyBase && valueMtk == other.valueMtk && basisQtyBase == other.basisQtyBase &&
+        tierNo == other.tierNo && prizeNo == other.prizeNo && giftId == other.giftId && priorQtyBase == other.priorQtyBase && priorValueMtk == other.priorValueMtk
+    override fun hashCode(): Int = listOf(lineIndex, offerId, offerVersionId, kind, skuId, qtyBase, valueMtk, basisQtyBase, tierNo, prizeNo, giftId, priorQtyBase, priorValueMtk).hashCode()
 }
 
 data class PromoResult(val applied: List<PromoApplied>) {
@@ -238,9 +267,35 @@ object Promotions {
      */
     fun apply(
         lines: List<PromoLine>, offers: List<PromoOffer>, businessDate: LocalDate, outletNodes: Set<ScopeRef>,
-        rewardPrices: Map<Long, PromoPrice> = emptyMap(), freeGoodsBesideCash: Boolean = true
+        rewardPrices: Map<Long, PromoPrice> = emptyMap(), freeGoodsBesideCash: Boolean = true,
+        ctx: PromoDayContext = PromoDayContext(),
     ): PromoResult {
-        val liveAll = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
+        val everyLive = offers.filter { it.wellFormed && eligible(it, businessDate, outletNodes) }.groupBy { it.offerId }.filterValues { it.size == 1 }.values.flatten()
+        // Pass A (unchanged since before lane promo-engine-2): the old types with stacking exclusive or stackable. With no additive and no ladder offer the result is exactly this pass.
+        val liveAll = everyLive.filter { it.type != PromoType.LADDER && !it.additive }
+        val out = legacy(lines, liveAll, rewardPrices, freeGoodsBesideCash)
+        // Pass B (G-20): old-type LINE offers flagged additive, in (offer id, version id) order: always added, cash capped at what the line still costs.
+        val additive = everyLive.filter { it.type != PromoType.LADDER && it.additive && it.level == PromoLevel.LINE }.sortedWith(compareBy({ it.offerId }, { it.offerVersionId }))
+        if (additive.isNotEmpty()) {
+            for (i in lines.indices) {
+                val line = lines[i]
+                if (line.free) continue
+                for (o in additive) {
+                    val c = runCatching { candidate(i, line, o, rewardPrices) }.getOrNull() ?: continue
+                    if (c.kind != DiscountKind.OFFER) { out += c; continue }
+                    val taken = out.filter { it.kind == DiscountKind.OFFER && it.lineIndex == i }.fold(0L) { a, p -> a + p.valueMtk }
+                    val v = minOf(c.valueMtk, maxOf(0L, line.grossMtk - taken))
+                    if (v >= 1L) out += PromoApplied(c.lineIndex, c.offerId, c.offerVersionId, c.kind, c.skuId, c.qtyBase, v, c.basisQtyBase)
+                }
+            }
+        }
+        // Pass C: the ladders (PromoLadder).
+        val ladders = everyLive.filter { it.type == PromoType.LADDER }
+        if (ladders.isNotEmpty()) out += PromoLadder.rows(lines, out, ladders, rewardPrices, ctx)
+        return PromoResult(out)
+    }
+
+    private fun legacy(lines: List<PromoLine>, liveAll: List<PromoOffer>, rewardPrices: Map<Long, PromoPrice>, freeGoodsBesideCash: Boolean): ArrayList<PromoApplied> {
         val live = liveAll.filter { it.level == PromoLevel.LINE }
         val out = ArrayList<PromoApplied>()
         lines.forEachIndexed { i, line ->
@@ -281,7 +336,7 @@ object Promotions {
         }
         // Entire Memo (D-PROMO-MECH-01): at most ONE memo-level offer per memo, after the line offers, on what the qualifying lines still cost
         memoRow(lines, out, liveAll.filter { it.level == PromoLevel.MEMO }, rewardPrices)?.let { out += it }
-        return PromoResult(out)
+        return out
     }
 
     /**
@@ -312,7 +367,7 @@ object Promotions {
         val value = when (o.type) {
             PromoType.PCT_DISCOUNT -> minOf(pctOf(payable, o.discountBp ?: return null), payable)
             PromoType.AMOUNT_PER_UNIT -> minOf(o.discountMtkPerUnit ?: return null, payable)
-            PromoType.FREE_QTY -> return null
+            PromoType.FREE_QTY, PromoType.LADDER -> return null
         }
         return if (value < 1L) null else PromoApplied(-1, o.offerId, o.offerVersionId, DiscountKind.OFFER, 0L, qty, value, qty)
     }
@@ -361,7 +416,7 @@ object Promotions {
         val value = when (o.type) {
             PromoType.PCT_DISCOUNT -> minOf(pctOf(base, o.discountBp ?: return null), base)
             PromoType.AMOUNT_PER_UNIT -> minOf(checkedMul(o.discountMtkPerUnit ?: return null, sets), base)
-            PromoType.FREE_QTY -> return null
+            PromoType.FREE_QTY, PromoType.LADDER -> return null
         }
         return if (value < 1L) null else PromoApplied(-1, o.offerId, o.offerVersionId, DiscountKind.OFFER, 0L, units, value, units)
     }
@@ -426,6 +481,7 @@ object Promotions {
                 // a zero-priced SKU still gives its free units, valued 0 (lead ruling S1-R1)
                 row(DiscountKind.FREE_GOODS, free, Money.lineGrossMtk(free, price.unitPriceMtk, price.pricePerQty), allowZero = true, sku = if (cross) o.rewardSkuId!! else line.skuId, price = price)
             }
+            PromoType.LADDER -> null
         }
     }
 }

@@ -130,7 +130,7 @@ export interface OfferForm {
   title_bn: string;
   offer_type: OfferType;
   level: "line" | "memo";
-  stacking: "exclusive" | "stackable";
+  stacking: "exclusive" | "stackable" | "additive";
   valid_from: string;
   valid_to: string;
   /** pct_discount: percent text. */
@@ -412,6 +412,7 @@ const TYPE_MEMBERS: Record<OfferType, readonly (typeof RULE_MEMBERS)[number][]> 
   amount_per_unit: ["discount_mtk_per_unit", "tiers"],
   free_qty: ["threshold_qty_base", "reward_sku_id", "reward_qty_base", "tiers", "cross_sku"],
   drp_slide: [],
+  ladder: [], // contract 1.59.0: a ladder keeps its whole rule in `rule`, none of the typed members
 };
 const ALL_TYPE_MEMBERS = new Set<string>(Object.values(TYPE_MEMBERS).flat());
 

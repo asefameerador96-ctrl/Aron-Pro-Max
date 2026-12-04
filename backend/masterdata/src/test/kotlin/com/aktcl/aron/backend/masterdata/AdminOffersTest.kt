@@ -910,4 +910,118 @@ class AdminOffersTest {
         assertTrue(refusal { insert("pct_discount", "memo", "{$two,\"per_set\":\"yes\"}") }.contains("offer_version_combo_shape"), "per_set that is not a boolean")
         assertTrue(refusal { insert("pct_discount", "memo", "{$two}", threshold = "10") }.contains("offer_version_combo_shape"), "a threshold beside a combo")
     }
+
+    // ------------------------------------------------------------------------------------------------ ladder offers and offer groups (lane promo-engine-2, contract 1.59.0)
+
+    private fun ladderBody(rule: String?, code: String = code(), type: String = "ladder", level: String = "memo", stacking: String = "exclusive", qualifying: String = "[]", extra: String = "") =
+        """{"request_uuid":"${uuid()}","code":"$code","group_code":"LAD-1","offer_type":"$type","level":"$level","title_en":"Ladder $code","valid_from":"$from","valid_to":"$to","qualifying":$qualifying,"scope":[],"stacking":"$stacking",${rule?.let { "\"rule\":$it," } ?: ""}"change_reason":"$why"$extra}"""
+
+    private fun tier(from: Long, to: Long?, benefit: String, kind: String = "flat", block: Long? = null) =
+        """{"from_qty_base":$from,"to_qty_base":${to ?: "null"},"kind":"$kind","block_qty_base":${block ?: "null"},"benefits":[$benefit]}"""
+    private fun cash(mtk: Long) = """{"kind":"cash","amount_mtk":$mtk}"""
+    private fun scheme(vararg tiers: String, more: String = "") = """{"basis":"group",$more"tiers":[${tiers.joinToString(",")}]}"""
+    private fun parsed(json: String) = kotlinx.serialization.json.Json.parseToJsonElement(json)
+
+    @Test
+    fun aLadderOfferIsSavedWithItsSchemeAndReadBackAsSent() = app {
+        // the vendor's ladder shape: bands with a hole between them (60 to 80, then 100 on), a closed band and an open top
+        val rule = scheme(tier(60, 80, cash(20_000)), tier(100, 180, cash(30_000)), tier(200, null, """{"kind":"sku","sku_id":${fx["s2"]},"qty":10}"""), more = """"gap_rule":"lower_tier","memo_label_en":"Brand offer",""")
+        val r = create(adminW, ladderBody(rule, stacking = "additive", qualifying = "[${q("brand", fx["b1"]!!)}]"))
+        r.expect(HttpStatusCode.Created)
+        val o = r.obj()
+        assertEquals("ladder", o.getValue("offer_type").jsonPrimitive.content)
+        assertEquals("memo", o.getValue("level").jsonPrimitive.content)
+        assertEquals("additive", o.getValue("stacking").jsonPrimitive.content)
+        assertEquals(parsed(rule), o.getValue("rule"))
+        val id = o.getValue("id").jsonPrimitive.content
+        assertEquals("array", scalar("SELECT jsonb_typeof(v.rule #> '{scheme,tiers}') FROM app.offer_version v WHERE v.offer_id = $id"))
+        // the free SKU of a tier travels in sku_units like a reward SKU, so the form can show it in packets
+        assertTrue(o.getValue("sku_units").jsonArray.any { it.jsonObject.getValue("sku_id").jsonPrimitive.content.toLong() == fx["s2"] })
+        val g = call(HttpMethod.Get, "/v1/admin/offers/$id", adminR)
+        g.expect(HttpStatusCode.OK)
+        assertEquals(parsed(rule), g.obj().getValue("rule"))
+        // an offer of an older type carries no rule
+        val flat = create(adminW).obj()
+        assertTrue(flat.getValue("rule") is kotlinx.serialization.json.JsonNull)
+        // a re-issue remembers the offer it was made from
+        val again = create(adminW, ladderBody(rule, qualifying = "[${q("brand", fx["b1"]!!)}]", extra = ""","reissued_from_offer_id":$id"""))
+        again.expect(HttpStatusCode.Created)
+        assertEquals(id, again.obj().getValue("reissued_from_offer_id").jsonPrimitive.content)
+        create(adminW, ladderBody(rule, qualifying = "[${q("brand", fx["b1"]!!)}]", extra = ""","reissued_from_offer_id":999999999""")).expect(HttpStatusCode.BadRequest, pointer = "body.reissued_from_offer_id")
+    }
+
+    @Test
+    fun aLadderTheSharedRulesRefuseIsRefusedAtSaveWithThePlace() = app {
+        suspend fun refuse(body: String, pointer: String) = create(adminW, body).expect(HttpStatusCode.BadRequest, pointer = pointer)
+        val ok = scheme(tier(30, null, cash(5_000)))
+        refuse(ladderBody(ok, level = "line"), "body.level")
+        refuse(ladderBody(ok, stacking = "stackable"), "body.stacking")
+        refuse(ladderBody(null), "body.rule")
+        refuse(ladderBody(ok, extra = ""","discount_bp":500"""), "body.discount_bp")
+        refuse(ladderBody(scheme(tier(10, 50, cash(1_000)), tier(50, null, cash(2_000)))), "body.rule.tiers[1].from_qty_base")
+        refuse(ladderBody(scheme(tier(10, null, cash(1_000)), tier(50, null, cash(2_000)))), "body.rule.tiers[0].to_qty_base")
+        refuse(ladderBody(scheme(tier(10, null, cash(1_000), kind = "rate"))), "body.rule.tiers[0].block_qty_base")
+        refuse(ladderBody(scheme(tier(10, null, """{"kind":"cash","amount_mtk":"5"}"""))), "body.rule.tiers[0].benefits[0].amount_mtk")
+        refuse(ladderBody("""{"basis":"group","surprise":1,"tiers":[${tier(10, null, cash(1_000))}]}"""), "body.rule.surprise")
+        refuse(ladderBody(scheme(tier(10, null, cash(1_000)), more = """"must_include":[${q("brand", fx["b2"]!!)}],"""), qualifying = "[${q("brand", fx["b1"]!!)}]"), "body.rule.must_include")
+        refuse(ladderBody(scheme(tier(10, null, """{"kind":"gift","gift_id":1,"qty":1}"""), more = """"cap":{"limit_mtk":1000},""")), "body.rule.cap")
+        // a prize needs two to six weighted entries
+        refuse(ladderBody(scheme(tier(10, null, """{"kind":"prize","prizes":[{"weight":1,"amount_mtk":1000}]}"""))), "body.rule.tiers[0].benefits")
+        // the things a ladder names must exist
+        refuse(ladderBody(scheme(tier(10, null, """{"kind":"sku","sku_id":999999999,"qty":10}"""))), "body.rule")
+        refuse(ladderBody(scheme(tier(10, null, """{"kind":"gift","gift_id":999999999,"qty":1}"""))), "body.rule")
+        // a rule on an older type, and "always adds" on a memo-level offer of an older type
+        refuse(createBody(extra = ""","rule":$ok"""), "body.rule")
+        refuse(ladderBody(null, type = "pct_discount", stacking = "additive", extra = ""","discount_bp":500,"threshold_qty_base":20"""), "body.stacking")
+        // "always adds" on a line offer of an older type is allowed
+        create(adminW, """{"request_uuid":"${uuid()}","code":"${code()}","group_code":"LAD-1","offer_type":"amount_per_unit","level":"line","title_en":"Adds","valid_from":"$from","valid_to":"$to","discount_mtk_per_unit":100,"qualifying":[],"scope":[],"stacking":"additive","change_reason":"$why"}""").expect(HttpStatusCode.Created)
+    }
+
+    @Test
+    fun theDatabaseKeepsALadderVersionCoherent() {
+        sql("INSERT INTO app.offer (code, group_code, status) VALUES ('LAD-DB', 'LAD-1', 'inactive')")
+        val oid = scalar("SELECT id FROM app.offer WHERE code = 'LAD-DB'")
+        fun insert(type: String, level: String, stacking: String, rule: String, bp: String = "NULL") =
+            sql("INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, discount_bp, stacking, rule) VALUES ($oid, ${seq.incrementAndGet() + 1000}, '$type', '$level', 't', DATE '$from', DATE '$to', $bp, '$stacking', '$rule'::jsonb)")
+        fun refusal(block: () -> Unit): String = runCatching(block).exceptionOrNull()?.let { e -> generateSequence(e) { it.cause }.joinToString(" | ") { it.message.orEmpty() } } ?: "accepted"
+        val ok = """{"scheme":{"basis":"group","tiers":[]}}"""
+        assertEquals("accepted", refusal { insert("ladder", "memo", "additive", ok) })
+        assertTrue(refusal { insert("ladder", "memo", "exclusive", "{}") }.contains("offer_version_ladder_shape"), "a ladder without a scheme")
+        assertTrue(refusal { insert("ladder", "line", "exclusive", ok) }.contains("offer_version_ladder_shape"), "a ladder at line level")
+        assertTrue(refusal { insert("ladder", "memo", "stackable", ok) }.contains("offer_version_ladder_shape"), "a stackable ladder")
+        assertTrue(refusal { insert("ladder", "memo", "exclusive", ok, bp = "500") }.contains("offer_version_ladder_shape"), "a ladder with a flat rate")
+        assertTrue(refusal { insert("pct_discount", "line", "exclusive", ok, bp = "500") }.contains("offer_version_ladder_shape"), "a scheme on another type")
+        assertTrue(refusal { insert("pct_discount", "line", "sometimes", "{}", bp = "500") }.contains("offer_version_stacking_check"), "an unknown stacking")
+    }
+
+    @Test
+    fun anOfferGroupIsNamedByAWriterAndListedForEveryReader() = app {
+        createId(ladderBody(scheme(tier(30, null, cash(5_000)))))
+        val put = call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", adminW, """{"name_en":"Black Diamond Advance","name_bn":null}""")
+        put.expect(HttpStatusCode.OK)
+        val first = put.obj()
+        assertEquals("Black Diamond Advance", first.getValue("name_en").jsonPrimitive.content)
+        val v1 = first.getValue("version").jsonPrimitive.content.toInt()
+        // the same names again change nothing; other names raise the version and are audited
+        assertEquals(v1, call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", adminW, """{"name_en":"Black Diamond Advance"}""").obj().getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(v1 + 1, call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", super1, """{"name_en":"BDA"}""").obj().getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(2, count("SELECT count(*) FROM app.audit_log WHERE entity = 'offer_group' AND entity_id = 'LAD-1'"))
+        val list = call(HttpMethod.Get, "/v1/admin/offer-groups", adminR)
+        list.expect(HttpStatusCode.OK)
+        val row = list.obj().getValue("items").jsonArray.map { it.jsonObject }.single { it.getValue("group_code").jsonPrimitive.content == "LAD-1" }
+        assertEquals("BDA", row.getValue("name_en").jsonPrimitive.content)
+        assertTrue(row.getValue("offer_count").jsonPrimitive.content.toInt() >= 1)
+        // a scoped reader of GET /v1/admin/offer-groups sees only the groups of the offers in its reach (a group code is offer data)
+        createId(createBody(scope = "[${s("zone", fx["zoneA"]!!)}]").replace("\"group_code\":\"CAMP-1\"", "\"group_code\":\"GRP-ZA\""))
+        createId(createBody(scope = "[${s("zone", fx["zoneB"]!!)}]").replace("\"group_code\":\"CAMP-1\"", "\"group_code\":\"GRP-ZB\""))
+        suspend fun groups(token: String): Set<String> = call(HttpMethod.Get, "/v1/admin/offer-groups", token).also { it.expect(HttpStatusCode.OK) }.obj().getValue("items").jsonArray
+            .map { it.jsonObject.getValue("group_code").jsonPrimitive.content }.toSet()
+        assertTrue(groups(adminR).containsAll(setOf("GRP-ZA", "GRP-ZB", "LAD-1")))
+        groups(tok("dmo3001", Role.DMO)).let { g -> assertTrue("GRP-ZB" in g && "GRP-ZA" !in g, "the DMO of zone B: $g") }
+        groups(tok("wm3001", Role.WM)).let { g -> assertTrue("GRP-ZA" in g && "GRP-ZB" !in g, "the wing manager of zone A: $g") }
+        // a reader cannot name a group; a user without the module reads nothing; a bad body is refused
+        call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", adminR, """{"name_en":"X"}""").expect(HttpStatusCode.Forbidden)
+        call(HttpMethod.Get, "/v1/admin/offer-groups", adminNone).expect(HttpStatusCode.Forbidden)
+        call(HttpMethod.Put, "/v1/admin/offer-groups/LAD-1", adminW, """{"name_en":"X","other":1}""").expect(HttpStatusCode.BadRequest, pointer = "body.other")
+    }
 }

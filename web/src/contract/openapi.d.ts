@@ -2369,6 +2369,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/offer-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The offer groups and their display names (1.59.0).
+         * @description The group codes of the offers in the caller's reach (the same reach as `listOffers`), in code order, with the number of those offers. A national reader also gets a group that is named but carries no offer. The name is what the Promotion Report prints in its Brand column; a group with no name is shown by its code. Permission module `discounts`: the same readers as `listOffers`.
+         */
+        get: operations["listOfferGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/offer-groups/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Name an offer group (1.59.0).
+         * @description Creates or replaces the display name of the group `code` (1 to 40 characters, the `group_code` of its offers). Idempotent: the same names again change nothing; a change raises `version` by one and is audited. Permission module `discounts`: SUPERADMIN, or ADMIN with the `w` grant (the Promotion Portal Owner); every other role is `403`.
+         */
+        put: operations["putOfferGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/offers/{id}": {
         parameters: {
             query?: never;
@@ -6736,6 +6776,25 @@ export interface components {
             basis_qty_base?: number | null;
             /** @description The memo line this component belongs to, if any. */
             line_no?: number | null;
+            /** @description Contract 1.59.0, ladder offers: the 1-based tier that paid this row. */
+            tier_no?: number | null;
+            /** @description Contract 1.59.0: the 1-based entry of the tier's prize list the draw picked; only on a prize row. */
+            prize_no?: number | null;
+            /**
+             * Format: int64
+             * @description Contract 1.59.0: the gift a gift row gave. The row is then `free_goods` with no `sku_id`, `value_mtk` 0 and `qty_base` in pieces, and has no memo line.
+             */
+            gift_id?: number | null;
+            /**
+             * Format: int64
+             * @description Contract 1.59.0, ladder on the day total: the outlet's earlier qualifying quantity of the business day the phone computed the row with.
+             */
+            prior_qty_base?: number | null;
+            /**
+             * Format: int64
+             * @description Contract 1.59.0, capped ladder: the cash the outlet already got that business day from the offer group, as the phone computed the row with.
+             */
+            prior_value_mtk?: number | null;
         };
         QcLinePayload: {
             visit_client_uuid: components["schemas"]["Uuid"];
@@ -10172,7 +10231,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status" | "promotion")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -10197,8 +10256,13 @@ export interface components {
              * @enum {string}
              */
             date_grouping: "total" | "day" | "week" | "month";
-            /** @enum {string} */
-            location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user";
+            /**
+             * @description `house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
+             * @enum {string}
+             */
+            location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user" | "house";
+            /** @description Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter). */
+            promotion?: components["schemas"]["Id"];
             geo?: {
                 wing?: components["schemas"]["Id"][];
                 division?: components["schemas"]["Id"][];
@@ -10744,7 +10808,7 @@ export interface components {
             code: string;
             group_code: string;
             /** @enum {string} */
-            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide";
+            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide" | "ladder";
             /** @enum {string} */
             level: "line" | "memo";
             title_en: string;
@@ -10795,8 +10859,18 @@ export interface components {
                 node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
-            /** @enum {string} */
-            stacking: "exclusive" | "stackable";
+            /**
+             * @description `additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.
+             * @enum {string}
+             */
+            stacking: "exclusive" | "stackable" | "additive";
+            /** @description Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type. */
+            rule?: components["schemas"]["LadderRule"] | null;
+            /**
+             * Format: int64
+             * @description Contract 1.59.0: the offer this one was re-issued from (the same rule for a new period); null for an offer made from scratch.
+             */
+            reissued_from_offer_id?: number | null;
             status: components["schemas"]["OfferStatus"];
             /** @description Row version of the offer (ETag / If-Match). */
             version: number;
@@ -10819,6 +10893,98 @@ export interface components {
             made_by_you?: boolean;
             /** @description Pack size of every SKU the rule names (the reward SKU and `sku`-level qualifying products), so a client can show base-unit fields in field units (packets, boxes, dozens) without a second call (1.12.0). */
             sku_units?: components["schemas"]["OfferSkuUnit"][];
+        };
+        /** @description Contract 1.59.0: one entry of a prize list: its weight and exactly one of `amount_mtk`, `sku_id` with `qty` (base units) or `gift_id` with `qty` (pieces). */
+        LadderPrize: {
+            /** @description The chance of this entry is its weight over the sum of the weights. */
+            weight: number;
+            /** Format: int64 */
+            amount_mtk?: number | null;
+            /** Format: int64 */
+            sku_id?: number | null;
+            /** Format: int64 */
+            gift_id?: number | null;
+            /** Format: int64 */
+            qty?: number | null;
+            /** @description Gift entries, added by the server in the SR bundle: the English name of the gift. */
+            name_en?: string | null;
+            /** @description Gift entries, added by the server in the SR bundle: the Bangla name of the gift. */
+            name_bn?: string | null;
+        };
+        /** @description Contract 1.59.0: one benefit of a ladder tier. `cash`: `amount_mtk`. `sku`: `qty` free base units of `sku_id` (a free line on the memo, valued at list price). `gift`: `qty` pieces of `gift_id` (no memo line, value 0). `prize`: one entry of `prizes`, drawn from the memo (the same memo always draws the same entry). On a `rate` tier every amount and quantity is per block. */
+        LadderBenefit: {
+            /** @enum {string} */
+            kind: "cash" | "sku" | "gift" | "prize";
+            /** Format: int64 */
+            amount_mtk?: number | null;
+            /** Format: int64 */
+            sku_id?: number | null;
+            /** Format: int64 */
+            gift_id?: number | null;
+            /** Format: int64 */
+            qty?: number | null;
+            prizes?: components["schemas"]["LadderPrize"][];
+            /** @description Gift benefits, added by the server in the SR bundle: the English name of the gift. */
+            name_en?: string | null;
+            /** @description Gift benefits, added by the server in the SR bundle: the Bangla name of the gift. */
+            name_bn?: string | null;
+        };
+        /** @description Contract 1.59.0: one tier of a ladder: quantities `from_qty_base` to `to_qty_base` (inclusive; null = open, only on the last tier). `flat` pays the benefits once; `rate` pays them once per whole `block_qty_base` of the measured quantity. */
+        LadderTier: {
+            /** Format: int64 */
+            from_qty_base: number;
+            /** Format: int64 */
+            to_qty_base?: number | null;
+            /** @enum {string} */
+            kind: "flat" | "rate";
+            /**
+             * Format: int64
+             * @description Required for `rate`, absent or null for `flat`.
+             */
+            block_qty_base?: number | null;
+            /** @description At most one `cash` and one `prize` benefit. */
+            benefits: components["schemas"]["LadderBenefit"][];
+        };
+        /** @description Contract 1.59.0: the rule of a `ladder` offer. The measured quantity is the base units of the qualifying sale lines: of each line alone (`line`), of the whole memo (`group`), or of the memo plus the outlet's earlier memos of the business day (`day`, which pays the difference to what the earlier quantity earned). Below `min_qty_base` nothing is given; the quantity counts up to `max_qty_base`. The tier is the highest one whose `from_qty_base` is reached; a quantity above that tier's `to_qty_base` earns nothing when it is the last tier, otherwise it is in a hole between two tiers and `gap_rule` decides (`lower_tier`, the default, pays the tier below; `nothing` pays nothing). Cash is never more than what the lines, and the memo, still cost. A `prize` is not allowed with `basis` `day`; a `cap` needs a cash benefit. */
+        LadderRule: {
+            /** @enum {string} */
+            basis: "line" | "group" | "day";
+            /** Format: int64 */
+            min_qty_base?: number | null;
+            /** Format: int64 */
+            max_qty_base?: number | null;
+            /** @enum {string} */
+            gap_rule?: "lower_tier" | "nothing";
+            /** @description Products that must ALL be on a qualifying line of the memo ("A and B together reach N"); each must be one of the offer's qualifying products. */
+            must_include?: {
+                /** @enum {string} */
+                product_level: "category" | "brand" | "variant" | "sku";
+                product_id: components["schemas"]["Id"];
+            }[];
+            /** @description The daily cap (owner ruling G-25; off unless set): the most cash in milli-taka one outlet gets from the offers of this offer's group in one business day. */
+            cap?: {
+                /** Format: int64 */
+                limit_mtk: number;
+            } | null;
+            /** @description What the memo prints for this offer; null = the offer title. */
+            memo_label_en?: string | null;
+            memo_label_bn?: string | null;
+            tiers: components["schemas"]["LadderTier"][];
+        };
+        /** @description Contract 1.59.0: an offer group (`Offer.group_code`) and its display name, the Brand column of the Promotion Report. `version` 0 and null names = the group has no name yet and is shown by its code. */
+        OfferGroup: {
+            group_code: string;
+            name_en: string | null;
+            name_bn: string | null;
+            offer_count: number;
+            version: number;
+        };
+        OfferGroupList: {
+            items: components["schemas"]["OfferGroup"][];
+        };
+        OfferGroupWrite: {
+            name_en: string;
+            name_bn?: string | null;
         };
         /** @description Contract 1.38.0, D-PROMO-COMBO-01: one item of a combo offer, qty_base base units of the SKU that must be bought together with the other items in one memo. */
         OfferComboItem: {
@@ -10857,7 +11023,7 @@ export interface components {
             version_no: number;
             is_current: boolean;
             /** @enum {string} */
-            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide";
+            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide" | "ladder";
             /** @enum {string} */
             level: "line" | "memo";
             title_en: string;
@@ -10904,8 +11070,13 @@ export interface components {
                 node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
-            /** @enum {string} */
-            stacking: "exclusive" | "stackable";
+            /**
+             * @description `additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.
+             * @enum {string}
+             */
+            stacking: "exclusive" | "stackable" | "additive";
+            /** @description Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type. */
+            rule?: components["schemas"]["LadderRule"] | null;
             change_reason?: string | null;
             /** Format: date-time */
             created_at: string;
@@ -10929,7 +11100,7 @@ export interface components {
             code: string;
             group_code: string;
             /** @enum {string} */
-            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide";
+            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide" | "ladder";
             /** @enum {string} */
             level: "line" | "memo";
             title_en: string;
@@ -10976,8 +11147,18 @@ export interface components {
                 node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
-            /** @enum {string} */
-            stacking: "exclusive" | "stackable";
+            /**
+             * @description `additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.
+             * @enum {string}
+             */
+            stacking: "exclusive" | "stackable" | "additive";
+            /** @description Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type. */
+            rule?: components["schemas"]["LadderRule"] | null;
+            /**
+             * Format: int64
+             * @description Contract 1.59.0: the offer this one was re-issued from (the same rule for a new period); null for an offer made from scratch.
+             */
+            reissued_from_offer_id?: number | null;
             change_reason: components["schemas"]["ChangeReason"];
         };
         OfferPatch: {
@@ -10992,11 +11173,16 @@ export interface components {
              */
             status?: components["schemas"]["ActiveStatus"];
             /** @enum {string} */
-            offer_type?: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide";
+            offer_type?: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide" | "ladder";
             /** @enum {string} */
             level?: "line" | "memo";
-            /** @enum {string} */
-            stacking?: "exclusive" | "stackable";
+            /**
+             * @description `additive` from contract 1.59.0: always added on top of whatever else applies, never below what the memo costs.
+             * @enum {string}
+             */
+            stacking?: "exclusive" | "stackable" | "additive";
+            /** @description Contract 1.59.0: the ladder scheme of a `ladder` offer; null or absent for every other type. */
+            rule?: components["schemas"]["LadderRule"] | null;
             /** @description pct_discount in basis points of the line gross (100 = 1 percent). */
             discount_bp?: number | null;
             /**
@@ -13546,7 +13732,7 @@ export interface components {
             status: components["schemas"]["OfferStatus"];
             offer_version_id: components["schemas"]["Id"];
             /** @enum {string} */
-            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide";
+            offer_type: "pct_discount" | "amount_per_unit" | "free_qty" | "drp_slide" | "ladder";
             /** @enum {string} */
             level: "line" | "memo";
             valid_from: components["schemas"]["BusinessDate"];
@@ -13716,6 +13902,22 @@ export interface components {
             }[];
             campaign_id?: components["schemas"]["Id"];
             include_active?: boolean;
+            /** @description Contract 1.59.0: offers judged one by one whatever their status (a draft ladder can be tried before it is published); each must be in the caller's reach (`404` otherwise). One of `campaign_id`, `include_active` or a non-empty `offer_ids` is required. */
+            offer_ids?: components["schemas"]["Id"][];
+            /** @description Contract 1.59.0: the memo family UUID a prize draw is seeded with; without it a prize gives nothing (warning `prize_needs_memo_uuid`). */
+            memo_uuid?: components["schemas"]["Uuid"] | null;
+            /** @description Contract 1.59.0: what the outlet already bought earlier the same day, per offer, for ladders measured on the day total. */
+            day_prior?: {
+                offer_id: components["schemas"]["Id"];
+                /** Format: int64 */
+                qty_base: number;
+            }[];
+            /** @description Contract 1.59.0: the cash the outlet already got earlier the same day, per offer group, for capped ladders. */
+            cap_prior?: {
+                group_code: string;
+                /** Format: int64 */
+                value_mtk: number;
+            }[];
         };
         CampaignSimulation: {
             date: components["schemas"]["BusinessDate"];
@@ -13750,6 +13952,15 @@ export interface components {
                 value_mtk: number;
                 /** Format: int64 */
                 basis_qty_base: number;
+                /** @description Contract 1.59.0: the tier of a ladder offer that paid the row; null for another offer type. Always sent. */
+                tier_no?: number | null;
+                /** @description Contract 1.59.0: the prize entry drawn; null when the row is not a prize. Always sent. */
+                prize_no?: number | null;
+                /**
+                 * Format: int64
+                 * @description Contract 1.59.0: the gift a gift row gave (`sku_id` is then 0 and there is no free line); null otherwise. Always sent.
+                 */
+                gift_id?: number | null;
             }[];
             totals: {
                 /** Format: int64 */
@@ -13780,8 +13991,11 @@ export interface components {
                 code: string;
                 status: components["schemas"]["OfferStatus"];
                 offer_version_id: components["schemas"]["Id"];
-                /** @enum {string} */
-                source: "campaign" | "active";
+                /**
+                 * @description `named` from contract 1.59.0: the offer was named in `offer_ids`.
+                 * @enum {string}
+                 */
+                source: "campaign" | "active" | "named";
                 /** @description True when the offer is live on the date and its scope matches the outlet or route (the other conditions are judged per line). */
                 eligible: boolean;
             }[];
@@ -18613,6 +18827,57 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listOfferGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferGroupList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putOfferGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferGroupWrite"];
+            };
+        };
+        responses: {
+            /** @description The group as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferGroup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getOffer: {

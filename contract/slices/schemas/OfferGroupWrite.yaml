@@ -1,0 +1,16 @@
+OfferGroupWrite:
+  type: object
+  required:
+  - name_en
+  additionalProperties: false
+  properties:
+    name_en:
+      type: string
+      minLength: 1
+      maxLength: 120
+    name_bn:
+      type:
+      - string
+      - 'null'
+      minLength: 1
+      maxLength: 120

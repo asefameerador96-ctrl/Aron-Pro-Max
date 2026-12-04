@@ -4,6 +4,7 @@ import { tsomanEn } from "./messages-tsoman"; // tso-manual W1
 import { discEn } from "./messages-discounts"; // portal-discount-web
 import { campEn } from "./messages-campaigns"; // promo-portal
 import { audEn } from "./messages-audiences"; // audience-rules
+import { promo2En } from "./messages-promo2"; // promo-engine-2
 import { loyEn } from "./messages-loyalty"; // portal-loyalty-web
 import { apprEn } from "./messages-approvals"; // approval-core
 import { tgtEn } from "./messages-targets"; // portal-target-kpi
@@ -457,6 +458,7 @@ export const en = {
   ...discEn, // portal-discount-web
   ...campEn, // promo-portal
   ...audEn, // audience-rules
+  ...promo2En, // promo-engine-2
   ...loyEn, // portal-loyalty-web
   ...apprEn, // approval-core
   ...tgtEn, // portal-target-kpi

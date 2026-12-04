@@ -550,6 +550,19 @@ fun ReviewScreen(
                             stringResource(R.string.review_offer_tier, stringResource(R.string.review_qty_unit, qty, unit))
                         }
                     }
+                    if (p.tierNo != null) {
+                        // a ladder row (lane promo-engine-2): the memo label where the ladder has one ("SS Reward"), else the offer's name; then the step that paid, the drawn prize, and for a gift its name and pieces
+                        val bn = LocalAppLanguage.current == AppLanguage.BN
+                        val text = review.ladderTexts[p.offerVersionId]
+                        val label = text?.let { x -> if (bn) x.labelBn ?: x.labelEn else x.labelEn ?: x.labelBn }
+                        val step = stringResource(R.string.review_offer_step, localizedNumber((p.tierNo ?: 0).toLong()))
+                        val prize = p.prizeNo?.let { n -> stringResource(R.string.review_offer_prize, localizedNumber(n.toLong())) }
+                        val giftId = p.giftId
+                        if (giftId != null) {
+                            val gift = text?.gifts?.get(giftId)?.let { g -> if (bn) g.bn?.takeIf { b -> b.isNotBlank() } ?: g.en else g.en } ?: stringResource(R.string.review_offer_gift)
+                            add(SummaryTotal(listOfNotNull(label ?: title ?: stringResource(R.string.review_offer_discount), gift, step, prize).joinToString(" · "), stringResource(R.string.review_gift_pieces, localizedNumber(p.qtyBase))))
+                        } else add(SummaryTotal(listOfNotNull(label ?: title ?: stringResource(R.string.review_offer_discount), sku?.code, step, prize).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
+                    } else
                     add(SummaryTotal(listOfNotNull(title ?: stringResource(R.string.review_offer_discount), sku?.code, tier).joinToString(" · "), negMoney(moneyGlued(p.valueMtk))))
                 } else if (t.offerDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_offer_discount), negMoney(moneyGlued(t.offerDiscountMtk))))
                 if (t.drpDiscountMtk != 0L) add(SummaryTotal(stringResource(R.string.review_drp_discount), negMoney(moneyGlued(t.drpDiscountMtk))))

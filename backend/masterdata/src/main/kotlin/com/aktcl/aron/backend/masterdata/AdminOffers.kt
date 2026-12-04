@@ -7,6 +7,7 @@ import com.aktcl.aron.backend.platform.AronPrincipal
 import com.aktcl.aron.backend.platform.AuthGuardDeps
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.FieldError
+import com.aktcl.aron.backend.platform.PromoSchemeJson
 import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.authenticated
@@ -18,6 +19,8 @@ import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
 import com.aktcl.aron.rules.MAX_COMBO_ITEMS
 import com.aktcl.aron.rules.MAX_SETS_LIMIT
+import com.aktcl.aron.rules.ProductRef
+import com.aktcl.aron.rules.PromoSchemes
 import com.aktcl.aron.rules.PromoTiers
 import com.aktcl.aron.rules.PromoType
 import com.aktcl.aron.rules.TierDraft
@@ -29,6 +32,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import kotlinx.datetime.toJavaLocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -91,6 +95,10 @@ data class OfferOut(
     val per_set: Boolean = false,
     /** Contract 1.38.0: combo with per_set only, 1 to 1000; null otherwise. Always sent. */
     val max_sets: Int? = null,
+    /** Contract 1.59.0 (lane promo-engine-2): the ladder scheme (`LadderRule`) of a `ladder` offer; null for every other type. Always sent. */
+    val rule: JsonObject? = null,
+    /** Contract 1.59.0: the offer this one was re-issued from; null for an offer made from scratch. Always sent. */
+    val reissued_from_offer_id: Long? = null,
 )
 
 @Serializable
@@ -112,6 +120,8 @@ data class OfferVersionOut(
     val combo: List<OfferComboOut> = emptyList(),
     val per_set: Boolean = false,
     val max_sets: Int? = null,
+    /** Contract 1.59.0: see [OfferOut.rule]. Always sent. */
+    val rule: JsonObject? = null,
 )
 
 @Serializable
@@ -126,7 +136,7 @@ private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f
 internal const val MODULE = "discounts"
 
 /** v1 offers: price-off per unit (money or percent) and quantity-based free goods. `drp_slide` is not offered in v1 (brief s4); bundle has no type. */
-private val V1_TYPES = setOf("pct_discount", "amount_per_unit", "free_qty")
+private val V1_TYPES = setOf("pct_discount", "amount_per_unit", "free_qty", "ladder")
 private val ALL_TYPES = V1_TYPES + "drp_slide"
 internal val PRODUCT_LEVELS = setOf("category", "brand", "variant", "sku")
 private val SCOPE_TYPES = setOf("wing", "division", "territory", "zone", "route", "channel", "sub_channel", "audience")
@@ -137,6 +147,9 @@ internal const val MAX_QTY_BASE = 100_000_000L
 fun Route.adminOffersRoutes(d: AdminOffersDeps) {
     authenticated(d.guard) {
         get("/admin/offers") { call.respond(listOffers(call, d)) }
+        // contract 1.59.0: the names of the offer groups (constant segments, so they win over `{id}`)
+        get("/admin/offer-groups") { call.respond(listOfferGroups(call, d)) }
+        put("/admin/offer-groups/{code}") { call.respond(putOfferGroup(call, d)) }
         get("/admin/offers/{id}") { respondOffer(call, getOffer(call, d), HttpStatusCode.OK) }
         get("/admin/offers/{id}/versions") { call.respond(listVersions(call, d)) }
         post("/admin/offers") { val (o, code) = createOffer(call, d); respondOffer(call, o, code) }
@@ -232,9 +245,10 @@ private class Row(
     val threshold: Int?, val bp: Int?, val mtk: Long?, val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val reason: String?, val vCreated: OffsetDateTime,
     val tiers: List<OfferTierOut>, val crossSku: Boolean = false, val minMemoValue: Long? = null,
     val combo: List<OfferComboOut> = emptyList(), val perSet: Boolean = false, val maxSets: Int? = null,
+    val scheme: JsonObject? = null, val reissuedFrom: Long? = null,
 )
 
-private const val ROW_SELECT = "SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id"
+private const val ROW_SELECT = "SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, o.reissued_from_offer_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id"
 
 private fun java.sql.ResultSet.row() = Row(
     getLong("id"), getString("code"), getString("group_code"), getString("status"), getInt("version"), getObject("created_at", OffsetDateTime::class.java),
@@ -244,6 +258,7 @@ private fun java.sql.ResultSet.row() = Row(
     getObject("reward_qty_base") as Int?, getString("stacking"), getString("change_reason"), getObject("v_created_at", OffsetDateTime::class.java),
     tiersOfRule(getString("rule_json")), crossSkuOfRule(getString("rule_json")), minMemoValueOfRule(getString("rule_json")),
     comboOfRule(getString("rule_json")), perSetOfRule(getString("rule_json")), maxSetsOfRule(getString("rule_json")),
+    ruleMember(getString("rule_json"), "scheme") as? JsonObject, getObject("reissued_from_offer_id") as Long?,
 )
 
 private fun ruleMember(rule: String?, k: String): kotlinx.serialization.json.JsonElement? = (rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject)?.get(k)
@@ -293,6 +308,9 @@ internal fun tiersJson(tiers: List<OfferTierOut>): JsonArray = buildJsonArray {
 
 private class Extras(val qual: Map<Long, List<OfferQualOut>>, val scope: Map<Long, List<OfferScopeOut>>, val units: Map<Long, OfferSkuUnitOut>)
 
+/** The SKUs a stored ladder scheme can give free; empty for no scheme or one the reader refuses (it is then shown as stored). */
+private fun schemeSkus(scheme: JsonObject?): Set<Long> = scheme?.let { s -> runCatching { PromoSchemeJson.skuIds(PromoSchemeJson.parse(s)) }.getOrNull() }.orEmpty()
+
 private fun extras(h: Handle, rows: List<Row>): Extras {
     if (rows.isEmpty()) return Extras(emptyMap(), emptyMap(), emptyMap())
     val vids = rows.map { it.vid }.distinct()
@@ -300,7 +318,7 @@ private fun extras(h: Handle, rows: List<Row>): Extras {
         .bindList("v", vids).map { rs, _ -> rs.getLong(1) to OfferQualOut(rs.getString(2), rs.getLong(3)) }.list().groupBy({ it.first }, { it.second })
     val scope = h.createQuery("SELECT offer_version_id, node_type, node_id FROM app.offer_version_scope WHERE offer_version_id IN (<v>) ORDER BY offer_version_id, node_type, node_id")
         .bindList("v", vids).map { rs, _ -> rs.getLong(1) to OfferScopeOut(rs.getString(2), rs.getLong(3)) }.list().groupBy({ it.first }, { it.second })
-    val skuIds = (rows.mapNotNull { it.rewardSku } + rows.flatMap { r -> r.combo.map { it.sku_id } } + qual.values.flatten().filter { it.product_level == "sku" }.map { it.product_id }).distinct()
+    val skuIds = (rows.mapNotNull { it.rewardSku } + rows.flatMap { r -> r.combo.map { it.sku_id } } + rows.flatMap { schemeSkus(it.scheme) } + qual.values.flatten().filter { it.product_level == "sku" }.map { it.product_id }).distinct()
     val units = if (skuIds.isEmpty()) emptyMap() else h.createQuery("SELECT id, base_unit, base_per_pack, category_code FROM app.sku WHERE id IN (<s>)").bindList("s", skuIds)
         .map { rs, _ -> OfferSkuUnitOut(rs.getLong(1), rs.getString(2), rs.getInt(3), fieldUnitOf(rs.getString(4), rs.getString(2))) }.list().associateBy { it.sku_id }
     return Extras(qual, scope, units)
@@ -317,17 +335,17 @@ internal fun fieldUnitOf(categoryCode: String, baseUnit: String): String = when 
 }
 
 private fun unitsOf(r: Row, e: Extras): List<OfferSkuUnitOut> =
-    ((e.qual[r.vid].orEmpty().filter { it.product_level == "sku" }.map { it.product_id }) + listOfNotNull(r.rewardSku) + r.combo.map { it.sku_id }).distinct().sorted().mapNotNull { e.units[it] }
+    ((e.qual[r.vid].orEmpty().filter { it.product_level == "sku" }.map { it.product_id }) + listOfNotNull(r.rewardSku) + r.combo.map { it.sku_id } + schemeSkus(r.scheme)).distinct().sorted().mapNotNull { e.units[it] }
 
 private fun offerOut(r: Row, e: Extras) = OfferOut(
     r.id, r.code, r.group, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
     e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.status, r.version, r.vid, r.no, r.reason, r.createdAt.toInstant().wire(), r.updatedAt.toInstant().wire(), unitsOf(r, e), r.tiers, cross_sku = r.crossSku, min_memo_value_mtk = r.minMemoValue,
-    combo = r.combo, per_set = r.perSet, max_sets = r.maxSets,
+    combo = r.combo, per_set = r.perSet, max_sets = r.maxSets, rule = r.scheme, reissued_from_offer_id = r.reissuedFrom,
 )
 
 private fun versionOut(r: Row, e: Extras) = OfferVersionOut(
     r.vid, r.id, r.no, r.currentVid == r.vid, r.type, r.level, r.titleEn, r.titleBn, r.from.toString(), r.to.toString(), r.threshold, r.bp, r.mtk, r.rewardSku, r.rewardQty,
-    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers, r.crossSku, r.minMemoValue, r.combo, r.perSet, r.maxSets,
+    e.qual[r.vid].orEmpty(), e.scope[r.vid].orEmpty(), r.stacking, r.reason, r.vCreated.toInstant().wire(), unitsOf(r, e), r.tiers, r.crossSku, r.minMemoValue, r.combo, r.perSet, r.maxSets, r.scheme,
 )
 
 /** One offer shown with [versionId] (null = its current version). */
@@ -398,7 +416,7 @@ private fun listVersions(call: ApplicationCall, d: AdminOffersDeps): OfferVersio
         val where = mutableListOf("o.id = :o")
         if (cursor != null) where += "v.version_no < :cursor"
         if (vis != null) where += vis.sql
-        val query = h.createQuery("SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id " +
+        val query = h.createQuery("SELECT o.id, o.code, o.group_code, o.status, o.version, o.created_at, o.updated_at, o.current_version_id, o.reissued_from_offer_id, $VERSION_COLS FROM app.offer o JOIN app.offer_version v ON v.offer_id = o.id " +
             "WHERE ${where.joinToString(" AND ")} ORDER BY v.version_no DESC LIMIT :lim").bind("o", id).bind("lim", limit + 1)
         if (cursor != null) query.bind("cursor", cursor)
         val rows = query.bindVis(vis).map { rs, _ -> rs.row() }.list()
@@ -416,6 +434,8 @@ internal data class Spec(
     val rewardSku: Long?, val rewardQty: Int?, val stacking: String, val qualifying: List<Pair<String, Long>>, val scope: List<Pair<String, Long>>,
     val tiers: List<OfferTierOut> = emptyList(), val crossSku: Boolean = false, val minMemoValue: Long? = null,
     val combo: List<OfferComboOut> = emptyList(), val perSet: Boolean = false, val maxSets: Int? = null,
+    /** `ladder` only (contract 1.59.0): the scheme as sent (`LadderRule`); stored as `rule -> 'scheme'`. */
+    val scheme: JsonObject? = null,
 )
 
 internal fun JsonObject.long(k: String, min: Long, max: Long, nullable: Boolean): Long? {
@@ -467,7 +487,7 @@ internal fun requestUuid(o: JsonObject): UUID {
 
 private val RULE_MEMBERS = setOf(
     "offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base",
-    "stacking", "qualifying", "scope", "tiers", "cross_sku", "min_memo_value_mtk", "combo", "per_set", "max_sets",
+    "stacking", "qualifying", "scope", "tiers", "cross_sku", "min_memo_value_mtk", "combo", "per_set", "max_sets", "rule",
 )
 
 /** Reads the rule members present in [o] over [base] (null base = a create: the required ones must be present). */
@@ -485,7 +505,7 @@ private fun readSpec(o: JsonObject, base: Spec?): Spec {
     val mtk = if (has("discount_mtk_per_unit")) o.long("discount_mtk_per_unit", 1, MAX_MTK_PER_UNIT, nullable = true) else base?.mtk
     val rewardSku = if (has("reward_sku_id")) o.long("reward_sku_id", 1, Long.MAX_VALUE, nullable = true) else base?.rewardSku
     val rewardQty = if (has("reward_qty_base")) o.long("reward_qty_base", 1, MAX_QTY_BASE, nullable = true)?.toInt() else base?.rewardQty
-    val stacking = if (has("stacking")) o.enum("stacking", setOf("exclusive", "stackable"), required = true)!! else base?.stacking ?: adminBad("body.stacking", "required")
+    val stacking = if (has("stacking")) o.enum("stacking", setOf("exclusive", "stackable", "additive"), required = true)!! else base?.stacking ?: adminBad("body.stacking", "required")
     val qualifying = if (has("qualifying")) o.pairs("qualifying", 100, "product_id", "product_level", PRODUCT_LEVELS)!! else base?.qualifying ?: adminBad("body.qualifying", "required")
     val scope = if (has("scope")) o.pairs("scope", 200, "node_id", "node_type", SCOPE_TYPES)!! else base?.scope ?: adminBad("body.scope", "required")
     val tiers = if (has("tiers")) readTiers(o) else base?.tiers.orEmpty()
@@ -494,8 +514,9 @@ private fun readSpec(o: JsonObject, base: Spec?): Spec {
     val combo = if (has("combo")) readCombo(o) else base?.combo.orEmpty()
     val perSet = if (has("per_set")) o.bool("per_set") else base?.perSet ?: false
     val maxSets = if (has("max_sets")) o.long("max_sets", 1, 1_000_000, nullable = true)?.toInt() else base?.maxSets
+    val scheme = if (has("rule")) o["rule"].let { e -> if (e == null || e is JsonNull) null else e as? JsonObject ?: adminBad("body.rule", "not_an_object") } else base?.scheme
     if (create) listOf("offer_type", "level", "title_en", "valid_from", "valid_to", "stacking", "qualifying", "scope").forEach { if (!has(it)) adminBad("body.$it", "required") }
-    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers, crossSku, minMemoValue, combo, perSet, maxSets)
+    val s = Spec(type, level, titleEn, titleBn, from, to, threshold, bp, mtk, rewardSku, rewardQty, stacking, qualifying, scope, tiers, crossSku, minMemoValue, combo, perSet, maxSets, scheme)
     checkRule(s)
     return s
 }
@@ -559,6 +580,10 @@ internal fun checkTiers(type: String, threshold: Int?, tiers: List<OfferTierOut>
 private fun checkRule(s: Spec) {
     if (s.type !in V1_TYPES) adminBad("body.offer_type", "not_supported")
     if (s.to.isBefore(s.from)) adminBad("body.valid_to", "before_valid_from")
+    if (s.type == "ladder") { checkLadder(s); return }
+    if (s.scheme != null) adminBad("body.rule", "not_applicable")
+    // "always adds" (G-20) on an older type: a line offer only (a memo-level offer is exclusive or stackable)
+    if (s.stacking == "additive" && s.level != "line") adminBad("body.stacking", "additive_needs_line_level")
     when (s.type) {
         "pct_discount" -> {
             if (s.bp == null && s.tiers.isEmpty()) adminBad("body.discount_bp", "required")
@@ -614,7 +639,44 @@ private fun checkRule(s: Spec) {
     if (s.scope.any { it.first == "channel" }) adminBad("body.scope", "channel_not_supported")
 }
 
+/** `/tiers/0/benefits/1/qty` of [PromoSchemeJson] as this API's pointer: `body.rule.tiers[0].benefits[1].qty`. */
+internal fun schemePointer(pointer: String): String =
+    "body.rule" + pointer.split('/').filter { it.isNotEmpty() }.joinToString("") { seg -> if (seg.all { it.isDigit() }) "[$seg]" else ".$seg" }
+
+/**
+ * A ladder offer (lane promo-engine-2, contract 1.59.0): the whole rule is the scheme in `rule`. It is stored at memo level (it measures over the memo, a line or the day by its own
+ * `basis`), is exclusive or additive, and uses none of the typed rate members of the older types. The scheme is read by the one strict reader and judged by the shared rules, the same
+ * two steps the bundle and the sync re-check take, so what is saved here is exactly what the phone computes.
+ */
+private fun checkLadder(s: Spec) {
+    if (s.level != "memo") adminBad("body.level", "ladder_needs_memo_level")
+    if (s.stacking != "exclusive" && s.stacking != "additive") adminBad("body.stacking", "not_applicable")
+    if (s.threshold != null) adminBad("body.threshold_qty_base", "not_applicable")
+    if (s.bp != null) adminBad("body.discount_bp", "not_applicable")
+    if (s.mtk != null) adminBad("body.discount_mtk_per_unit", "not_applicable")
+    if (s.rewardSku != null) adminBad("body.reward_sku_id", "not_applicable")
+    if (s.rewardQty != null) adminBad("body.reward_qty_base", "not_applicable")
+    if (s.tiers.isNotEmpty()) adminBad("body.tiers", "not_applicable")
+    if (s.crossSku) adminBad("body.cross_sku", "not_applicable")
+    if (s.minMemoValue != null) adminBad("body.min_memo_value_mtk", "not_applicable")
+    if (s.combo.isNotEmpty()) adminBad("body.combo", "not_applicable")
+    if (s.perSet) adminBad("body.per_set", "not_applicable")
+    if (s.maxSets != null) adminBad("body.max_sets", "not_applicable")
+    val obj = s.scheme ?: adminBad("body.rule", "required")
+    val scheme = try { PromoSchemeJson.parse(obj) } catch (e: PromoSchemeJson.Bad) { adminBad(schemePointer(e.pointer), e.code) }
+    PromoSchemes.validate(scheme, s.qualifying.map { ProductRef(it.first, it.second) }.toSet())?.let { i ->
+        adminBad(if (i.index < 0) "body.rule.${i.field}" else "body.rule.tiers[${i.index}].${i.field}", i.code)
+    }
+    if (s.scope.any { it.first == "channel" }) adminBad("body.scope", "channel_not_supported")
+}
+
 internal fun refsExist(h: Handle, s: Spec) {
+    // a ladder's free SKUs and gifts exist (a gift must be active); the tier boundaries are NOT held to whole packs (the vendor's ladders start at 30 or 210 sticks, D-PROMO2-03)
+    s.scheme?.let { obj ->
+        val scheme = PromoSchemeJson.parse(obj)
+        PromoSchemeJson.skuIds(scheme).sorted().forEach { id -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", id)) adminBad("body.rule", "sku_not_found") }
+        PromoSchemeJson.giftIds(scheme).sorted().forEach { id -> if (!h.exists("SELECT 1 FROM app.gift WHERE id = :i AND status = 'active'", id)) adminBad("body.rule", "gift_not_found") }
+    }
     s.rewardSku?.let { id -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", id)) adminBad("body.reward_sku_id", "not_found") }
     s.combo.forEachIndexed { i, c -> if (!h.exists("SELECT 1 FROM app.sku WHERE id = :i", c.sku_id)) adminBad("body.combo[$i].sku_id", "not_found") }
     s.qualifying.forEachIndexed { i, (level, id) ->
@@ -703,12 +765,13 @@ internal fun specJson(s: Spec): JsonObject = buildJsonObject {
     put("combo", buildJsonArray { s.combo.forEach { c -> add(buildJsonObject { put("sku_id", c.sku_id); put("qty_base", c.qty_base) }) } })
     put("per_set", s.perSet)
     put("max_sets", s.maxSets)
+    put("rule", s.scheme ?: JsonNull)
 }
 
 internal fun specOf(o: OfferOut) = Spec(
     o.offer_type, o.level, o.title_en, o.title_bn, LocalDate.parse(o.valid_from), LocalDate.parse(o.valid_to), o.threshold_qty_base, o.discount_bp, o.discount_mtk_per_unit,
     o.reward_sku_id, o.reward_qty_base, o.stacking, o.qualifying.map { it.product_level to it.product_id }.sortedWith(compareBy({ it.first }, { it.second })),
-    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku, o.min_memo_value_mtk, o.combo, o.per_set, o.max_sets,
+    o.scope.map { it.node_type to it.node_id }.sortedWith(compareBy({ it.first }, { it.second })), o.tiers, o.cross_sku, o.min_memo_value_mtk, o.combo, o.per_set, o.max_sets, o.rule,
 )
 
 internal fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: String, uuid: UUID, fp: String, actor: AronPrincipal, resultRow: Int): Long {
@@ -717,7 +780,7 @@ internal fun insertVersion(h: Handle, offerId: Long, no: Int, s: Spec, reason: S
             "reward_sku_id, reward_qty_base, stacking, change_reason, created_by, request_uuid, request_fingerprint, result_row_version, rule) VALUES (:o, :n, :t, :l, :te, :tb, :vf, :vt, :th, :bp, :mtk, :rs, :rq, :st, :why, :by, :u, :fp, :rr, CAST(:rule AS jsonb)) RETURNING id",
     ).bind("o", offerId).bind("n", no).bind("t", s.type).bind("l", s.level).bind("te", s.titleEn).bindAny("tb", s.titleBn).bind("vf", s.from).bind("vt", s.to)
         .bindAny("th", s.threshold).bindAny("bp", s.bp).bindAny("mtk", s.mtk).bindAny("rs", s.rewardSku).bindAny("rq", s.rewardQty).bind("st", s.stacking)
-        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", ruleJson(s.tiers, s.crossSku, s.minMemoValue, s.combo, s.perSet, s.maxSets)).mapTo(Long::class.java).one()
+        .bind("why", reason).bind("by", actor.userId).bind("u", uuid).bind("fp", fp).bind("rr", resultRow).bind("rule", s.scheme?.let { buildJsonObject { put("scheme", it) }.toString() } ?: ruleJson(s.tiers, s.crossSku, s.minMemoValue, s.combo, s.perSet, s.maxSets)).mapTo(Long::class.java).one()
     s.qualifying.forEach { (level, id) -> h.createUpdate("INSERT INTO app.offer_version_product (offer_version_id, product_level, product_id) VALUES (:v, :l, :i)").bind("v", vid).bind("l", level).bind("i", id).execute() }
     s.scope.forEach { (type, id) -> h.createUpdate("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES (:v, :t, :i)").bind("v", vid).bind("t", type).bind("i", id).execute() }
     return vid
@@ -748,8 +811,10 @@ internal fun conflict(msg: String) = ApiProblem(ProblemCode.ERR_CONFLICT, msg, e
 private suspend fun createOffer(call: ApplicationCall, d: AdminOffersDeps): Pair<OfferOut, HttpStatusCode> {
     val p = call.offerPrincipal(write = true)
     val o = call.bodyObject()
-    o.only(RULE_MEMBERS + setOf("request_uuid", "code", "group_code", "change_reason"))
+    o.only(RULE_MEMBERS + setOf("request_uuid", "code", "group_code", "change_reason", "reissued_from_offer_id"))
     val uuid = requestUuid(o)
+    // contract 1.59.0: a re-issue is a new draft offer (its own code and period) that remembers the offer it was copied from
+    val reissuedFrom = o.id("reissued_from_offer_id", required = false, nullable = true)
     val code = o.str("code", 1, 40, required = true)!!.also { if (!CODE_RE.matches(it)) adminBad("body.code", "pattern") }
     val group = o.str("group_code", 1, 40, required = true)!!
     val reason = reasonOf(o)
@@ -766,8 +831,9 @@ private suspend fun createOffer(call: ApplicationCall, d: AdminOffersDeps): Pair
             if (h.createQuery("SELECT 1 FROM app.offer WHERE code = :c").bind("c", code).mapTo(Int::class.java).findOne().isPresent)
                 throw ApiProblem(ProblemCode.ERR_MASTER_DUPLICATE_CODE, "a discount programme with this code already exists", errors = listOf(FieldError("body.code", "duplicate")))
             refsExist(h, spec)
-            val id = h.createQuery("INSERT INTO app.offer (code, group_code, status, created_by, updated_by) VALUES (:c, :g, 'draft', :by, :by) RETURNING id")
-                .bind("c", code).bind("g", group).bind("by", p.userId).mapTo(Long::class.java).one()
+            reissuedFrom?.let { if (!h.exists("SELECT 1 FROM app.offer WHERE id = :i", it)) adminBad("body.reissued_from_offer_id", "not_found") }
+            val id = h.createQuery("INSERT INTO app.offer (code, group_code, status, created_by, updated_by, reissued_from_offer_id) VALUES (:c, :g, 'draft', :by, :by, :rf) RETURNING id")
+                .bind("c", code).bind("g", group).bind("by", p.userId).bindAny("rf", reissuedFrom).mapTo(Long::class.java).one()
             val vid = insertVersion(h, id, 1, spec, reason, uuid, fp, p, resultRow = 2)   // insert (1) + the link to the first version (2)
             h.createUpdate("UPDATE app.offer SET current_version_id = :v WHERE id = :o").bind("v", vid).bind("o", id).execute()
             val after = JsonObject(specJson(spec) + mapOf("code" to JsonPrimitive(code), "group_code" to JsonPrimitive(group), "status" to JsonPrimitive("draft"), "version_no" to JsonPrimitive(1), "request_uuid" to JsonPrimitive(uuid.toString())))
@@ -828,11 +894,12 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
     val reason = o.str("reason", 1, 2000, required = true)!!.trim().also { if (it.length < 10 || it.length > 500) adminBad("body.reason", "length") }
     val ifMatchGiven: Int? = call.request.headers["If-Match"]?.let { call.ifMatch() }
     // Activation is the owner's decision (brief s8 Q3, as for prices): SUPERADMIN only. Ending is a write like any other.
-    if (to == "active" && p.role != Role.SUPERADMIN) throw forbidden("only a SUPERADMIN activates a discount programme")
+    // Lane promo-engine-2 (D-PROMO2-08): cfg.promo.offer_activation = checker lets a second user with write on the module activate (maker is never checker, below). Read in the transaction.
     var refused: ApiProblem? = null
     val out = mapDb {
         refused = null
         d.db.jdbi.inTransaction<OfferOut, Exception> { h ->
+            if (to == "active" && p.role != Role.SUPERADMIN && !activationByChecker(h)) throw forbidden("only a SUPERADMIN activates a discount programme")
             lockRequest(h, uuid)
             h.createQuery("SELECT offer_id, to_status, reason, result_row_version FROM app.offer_status_change WHERE request_uuid = :u").bind("u", uuid)
                 .map { rs, _ -> arrayOf<Any?>(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4) as Int?) }.findOne().orElse(null)?.let { r ->
@@ -879,6 +946,66 @@ private suspend fun setStatus(call: ApplicationCall, d: AdminOffersDeps): OfferO
     }
     refused?.let { throw it }
     return out
+}
+
+/** True when `cfg.promo.offer_activation` is `checker` (the global value, else the registry default; absent = superadmin, the rule before lane promo-engine-2). */
+internal fun activationByChecker(h: Handle): Boolean = h.createQuery(
+    "SELECT COALESCE((SELECT v.value FROM app.cfg_value v WHERE v.key = k.key AND v.scope_type = 'global' AND v.effective_from <= now() AND (v.effective_to IS NULL OR v.effective_to > now()) " +
+        "ORDER BY v.effective_from DESC LIMIT 1), k.default_value)::text FROM app.cfg_key k WHERE k.key = 'cfg.promo.offer_activation'",
+).mapTo(String::class.java).findOne().orElse(null) == "\"checker\""
+
+// ------------------------------------------------------------------------------------------------ offer groups (contract 1.59.0)
+
+@Serializable
+data class OfferGroupOut(val group_code: String, val name_en: String?, val name_bn: String?, val offer_count: Int, val version: Int)
+
+@Serializable
+data class OfferGroupListOut(val items: List<OfferGroupOut>)
+
+private const val GROUP_SELECT = "SELECT c.group_code, g.name_en, g.name_bn, (SELECT count(*) FROM app.offer o WHERE o.group_code = c.group_code)::int AS n, COALESCE(g.version, 0) AS version " +
+    "FROM (SELECT group_code FROM app.offer UNION SELECT group_code FROM app.offer_group) c LEFT JOIN app.offer_group g ON g.group_code = c.group_code"
+
+private fun java.sql.ResultSet.group() = OfferGroupOut(getString(1), getString(2), getString(3), getInt(4), getInt(5))
+
+/**
+ * The offer groups by code: the name the Promotion Report prints in its Brand column (a group with no name is shown by its code). A national reader gets every group in
+ * use or named; a scoped reader (brand, wing, division, territory) only the groups of the offers in its reach, counted over those offers: a group code is offer data.
+ */
+private fun listOfferGroups(call: ApplicationCall, d: AdminOffersDeps): OfferGroupListOut {
+    val p = call.offerPrincipal(write = false)
+    return mapDb {
+        d.db.jdbi.withHandle<OfferGroupListOut, Exception> { h ->
+            val vis = visSql(visibility(h, p, d, today(d)), "v")
+            val sql = if (vis == null) "$GROUP_SELECT ORDER BY c.group_code LIMIT 2000" else
+                "SELECT c.group_code, g.name_en, g.name_bn, c.n, COALESCE(g.version, 0) AS version FROM (SELECT o.group_code, count(*)::int AS n FROM app.offer o " +
+                    "JOIN app.offer_version v ON v.id = o.current_version_id WHERE ${vis.sql} GROUP BY o.group_code) c LEFT JOIN app.offer_group g ON g.group_code = c.group_code ORDER BY c.group_code LIMIT 2000"
+            OfferGroupListOut(h.createQuery(sql).bindVis(vis).map { rs, _ -> rs.group() }.list())
+        }
+    }
+}
+
+/** Names an offer group (create or replace; idempotent: the same names twice change nothing the second time). Audited. */
+private suspend fun putOfferGroup(call: ApplicationCall, d: AdminOffersDeps): OfferGroupOut {
+    val p = call.offerPrincipal(write = true)
+    val code = call.parameters["code"]?.takeIf { it.isNotBlank() && it.length <= 40 } ?: adminBad("path.code")
+    val o = call.bodyObject()
+    o.only(setOf("name_en", "name_bn"))
+    val en = o.str("name_en", 1, 120, required = true)!!.trim().also { if (it.isEmpty()) adminBad("body.name_en", "required") }
+    val bn = o.str("name_bn", 1, 120, required = false, nullable = true)?.trim()?.takeIf { it.isNotEmpty() }
+    return mapDb {
+        d.db.jdbi.inTransaction<OfferGroupOut, Exception> { h ->
+            val before = h.createQuery("SELECT name_en, name_bn FROM app.offer_group WHERE group_code = :c FOR UPDATE").bind("c", code).map { rs, _ -> rs.getString(1) to rs.getString(2) }.findOne().orElse(null)
+            if (before == null || before.first != en || before.second != bn) {
+                h.createUpdate(
+                    "INSERT INTO app.offer_group (group_code, name_en, name_bn, created_by, updated_by) VALUES (:c, :en, :bn, :by, :by) " +
+                        "ON CONFLICT (group_code) DO UPDATE SET name_en = EXCLUDED.name_en, name_bn = EXCLUDED.name_bn, version = app.offer_group.version + 1, updated_at = now(), updated_by = EXCLUDED.updated_by",
+                ).bind("c", code).bind("en", en).bindByType("bn", bn, String::class.java).bind("by", p.userId).execute()
+                AuditWriter.write(h, p, "offer_group", code, if (before == null) "create" else "update", before?.let { auditObj("name_en" to it.first, "name_bn" to it.second) },
+                    auditObj("name_en" to en, "name_bn" to bn), "offer group name", call.requestId)
+            }
+            h.createQuery("$GROUP_SELECT WHERE c.group_code = :c").bind("c", code).map { rs, _ -> rs.group() }.one()
+        }
+    }
 }
 
 /** Field codes of the audience scope node (lane audience-rules): the named version has no complete membership run; a second audience node on one offer. */

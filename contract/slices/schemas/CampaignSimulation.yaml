@@ -100,6 +100,29 @@ CampaignSimulation:
             type: integer
             format: int64
             minimum: 0
+          tier_no:
+            type:
+            - integer
+            - 'null'
+            minimum: 1
+            maximum: 20
+            description: 'Contract 1.59.0: the tier of a ladder offer that paid the row; null for another offer
+              type. Always sent.'
+          prize_no:
+            type:
+            - integer
+            - 'null'
+            minimum: 1
+            maximum: 6
+            description: 'Contract 1.59.0: the prize entry drawn; null when the row is not a prize. Always sent.'
+          gift_id:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            minimum: 1
+            description: 'Contract 1.59.0: the gift a gift row gave (`sku_id` is then 0 and there is no free line);
+              null otherwise. Always sent.'
     totals:
       type: object
       required:
@@ -165,6 +188,8 @@ CampaignSimulation:
             enum:
             - campaign
             - active
+            - named
+            description: '`named` from contract 1.59.0: the offer was named in `offer_ids`.'
           eligible:
             type: boolean
             description: True when the offer is live on the date and its scope matches the outlet or route (the

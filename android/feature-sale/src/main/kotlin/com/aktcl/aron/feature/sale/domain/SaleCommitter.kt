@@ -134,6 +134,10 @@ class SaleCommitter(
             MemoDiscountEntity(
                 clientUuid = newUuid(), meta = meta, memoClientUuid = draft.memoUuid, kind = it.kind.wire, skuId = it.skuId.takeIf { s -> s > 0L },
                 qtyBase = it.qtyBase, valueMtk = it.valueMtk, offerId = it.offerId, offerVersionId = it.offerVersionId, lineNo = (it.lineIndex + 1).takeIf { n -> n >= 1 },
+                // a ladder row (contract 1.59.0, lane promo-engine-2) states its tier, the drawn prize, the gift, the measured quantity and the priors it was computed with, so the server
+                // recomputes exactly this row (D-PROMO2-06); a row of an older offer type carries none of them and is the same record as before
+                basisQtyBase = it.basisQtyBase.takeIf { _ -> it.tierNo != null },
+                tierNo = it.tierNo, prizeNo = it.prizeNo, giftId = it.giftId, priorQtyBase = it.priorQtyBase, priorValueMtk = it.priorValueMtk,
             )
         }
         val discounts = promoDiscounts + review.drp.map {

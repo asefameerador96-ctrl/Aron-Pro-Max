@@ -216,6 +216,17 @@ data class MemoDiscountEntity(
     @ColumnInfo(name = "offer_version_id") val offerVersionId: Long? = null,
     @ColumnInfo(name = "basis_qty_base") val basisQtyBase: Long? = null,
     @ColumnInfo(name = "line_no") val lineNo: Int? = null,
+    // v14 (contract 1.59.0, lane promo-engine-2): the ladder members of a promotion row, all null on a row of an older offer type.
+    /** The 1-based tier of the ladder that paid. */
+    @ColumnInfo(name = "tier_no") val tierNo: Int? = null,
+    /** The 1-based prize entry drawn, on a row a prize gave. */
+    @ColumnInfo(name = "prize_no") val prizeNo: Int? = null,
+    /** A gift row: `free_goods` with no SKU and value 0; [qtyBase] is then pieces. */
+    @ColumnInfo(name = "gift_id") val giftId: Long? = null,
+    /** Day-total ladder: the outlet's earlier qualifying quantity of the day the row was computed with. */
+    @ColumnInfo(name = "prior_qty_base") val priorQtyBase: Long? = null,
+    /** Capped ladder: the cash the outlet already got that day from the offer group, as the row was computed with. */
+    @ColumnInfo(name = "prior_value_mtk") val priorValueMtk: Long? = null,
 )
 
 /** Quality-complaint line (record `qc_line`, rank 2 of the visit family). */

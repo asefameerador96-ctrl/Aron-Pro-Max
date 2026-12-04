@@ -28,4 +28,8 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/promo-tier-vectors.json"))
         .withPropertyName("promoTierVectors")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // lane promo-engine-2: PromoLadderVectorsServerTest reads the shared ladder vectors; a change to them must re-run the tests.
+    inputs.file(rootProject.layout.projectDirectory.file("contract/fixtures/promo-ladder-vectors.json"))
+        .withPropertyName("promoLadderVectors")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

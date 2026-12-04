@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.sync
 
+import com.aktcl.aron.backend.platform.PromoSchemeJson
 import com.aktcl.aron.backend.platform.audience.AudienceMembership
 import com.aktcl.aron.rules.ComboItem
 import com.aktcl.aron.rules.ProductRef
@@ -33,6 +34,8 @@ object PromoOffers {
         val titleEn: String, val titleBn: String?, val stacking: String, val rowVersion: Int, val versionNo: Int,
         /** True when this version is the offer's current (activated) one: an active offer is final, so only the current version ever went live; a superseded draft version never did. */
         val current: Boolean = true,
+        /** LADDER only (lane promo-engine-2): the scheme as served in the offer member `rule` (the stored scheme with the gift names added); null for every other type. */
+        val rule: JsonObject? = null,
     )
 
     private const val SELECT = """
@@ -48,7 +51,10 @@ object PromoOffers {
         else build(h, h.createQuery("$SELECT WHERE v.id = ANY(:ids) ORDER BY v.id").bindArray("ids", Long::class.javaObjectType, ids.toList()))
 
     // D-PROMO-PORTAL-04: an offer of a PAUSED campaign is left out of what the phone is served (the pause is reversible and leaves the offer row untouched); an offer in no campaign is not affected.
-    private const val ACTIVE_WHERE = " WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level IN ('line', 'memo') AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty') AND v.valid_to >= :d AND v.valid_from <= :hz " +
+    private const val ACTIVE_WHERE = " WHERE o.status = 'active' AND o.current_version_id = v.id AND v.level IN ('line', 'memo') AND v.offer_type IN ('pct_discount','amount_per_unit','free_qty','ladder') AND " +
+        // the kill switch of lane promo-engine-2: with cfg.promo.engine2_enabled off no ladder is served (and none is expected by the under-discount count)
+        "(v.offer_type <> 'ladder' OR COALESCE((SELECT COALESCE((SELECT cv.value FROM app.cfg_value cv WHERE cv.key = k.key AND cv.scope_type = 'global' AND cv.effective_from <= now() " +
+        "AND (cv.effective_to IS NULL OR cv.effective_to > now()) ORDER BY cv.effective_from DESC LIMIT 1), k.default_value) FROM app.cfg_key k WHERE k.key = 'cfg.promo.engine2_enabled'), 'true'::jsonb) = 'true'::jsonb) AND v.valid_to >= :d AND v.valid_from <= :hz " +
         "AND NOT EXISTS (SELECT 1 FROM app.campaign_offer co JOIN app.campaign c ON c.id = co.campaign_id WHERE co.offer_id = o.id AND co.released_at IS NULL AND c.status = 'paused') ORDER BY o.id"
 
     /** The CURRENT version of every ACTIVE line-level offer of a v1 type that is live on some day in [date, horizon], with its TRUE scope. */
@@ -76,12 +82,18 @@ object PromoOffers {
     /** The version row of the offer tables as the ONE shared [PromoOffer] (null = a type the calculator does not know); throws when the shared rules refuse the row. The phone reads the served JSON into the same value. */
     fun promoOffer(
         offerId: Long, versionId: Long, typeWire: String, from: LocalDate, to: LocalDate, threshold: Long?, bp: Int?, mtk: Long?, rewardSku: Long?, rewardQty: Long?,
-        qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?, level: String = "line", stacking: String = "exclusive",
+        qualifying: Set<ProductRef>, scope: Set<ScopeRef>, rule: String?, level: String = "line", stacking: String = "exclusive", groupCode: String = "",
     ): PromoOffer? {
         val t = PromoType.entries.firstOrNull { it.wire == typeWire } ?: return null
+        if (t == PromoType.LADDER) {
+            // a ladder is its scheme (`rule -> 'scheme'`) and nothing else; a scheme the reader or the shared rules refuse throws, so the version is never served or recomputed on a guess
+            val scheme = PromoSchemeJson.fromRule(rule) ?: throw IllegalArgumentException("a ladder offer has no scheme")
+            return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), qualifying = qualifying, scope = scope,
+                level = PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, scheme = scheme, additive = stacking == "additive", groupCode = groupCode)
+        }
         return PromoOffer(offerId, versionId, t, from.toKotlinLocalDate(), to.toKotlinLocalDate(), threshold, bp, mtk, rewardSku, rewardQty, qualifying, scope, tiersFromRule(rule), crossSkuFromRule(rule),
             PromoLevel.entries.firstOrNull { it.wire == level } ?: return null, memoMinFromRule(rule), stacking == "stackable",
-            comboFromRule(rule), perSetFromRule(rule), maxSetsFromRule(rule))
+            comboFromRule(rule), perSetFromRule(rule), maxSetsFromRule(rule), additive = stacking == "additive", groupCode = groupCode)
     }
 
     private fun ruleObject(rule: String?): JsonObject? = rule?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) } as? JsonObject
@@ -154,9 +166,10 @@ object PromoOffers {
             val code = rs.getString("code"); val group = rs.getString("group_code"); val status = rs.getString("status"); val level = rs.getString("level")
             val tEn = rs.getString("title_en"); val tBn = rs.getString("title_bn"); val stacking = rs.getString("stacking"); val rv = rs.getInt("row_version"); val vn = rs.getInt("version_no"); val cur = rs.getBoolean("is_current")
             val rule = rs.getString("rule_json")
-            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? = promoOffer(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty, q, s, rule, level, stacking)
+            fun offer(q: Set<ProductRef>, s: Set<ScopeRef>): PromoOffer? = promoOffer(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty, q, s, rule, level, stacking, group)
+            val served = if (type == "ladder") runCatching { PromoSchemeJson.schemeObject(rule) }.getOrNull() else null
             Raw(offerId, vid, type, from, to, threshold, bp, mtk, rewardSku, rewardQty,
-                { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn, cur) } },
+                { q, s -> runCatching { offer(q, s) }.getOrNull()?.let { Row(it, code, group, status, level, tEn, tBn, stacking, rv, vn, cur, served) } },
                 { q, s -> if (PromoType.entries.none { it.wire == type }) "offer_type $type is not a v1 promotion type" else runCatching { offer(q, s) }.exceptionOrNull()?.message },
             )
         }.list()
@@ -171,7 +184,12 @@ object PromoOffers {
             val row = r.row(q, s)
             if (row != null) rows += row else invalid[r.vid] = r.invalid(q, s) ?: "the version cannot be read as a promotion"
         }
-        return Loaded(rows, invalid)
+        // the gift names of the served ladders (the phone shows and prints them; it has no gift catalogue of its own for promotions)
+        val gifts = rows.mapNotNull { it.offer.scheme }.flatMap { PromoSchemeJson.giftIds(it) }.distinct()
+        if (gifts.isEmpty()) return Loaded(rows, invalid)
+        val names = h.createQuery("SELECT id, name_en, name_bn FROM app.gift WHERE id = ANY(:g)").bindArray("g", Long::class.javaObjectType, gifts)
+            .map { rs, _ -> rs.getLong(1) to (rs.getString(2) to rs.getString(3)) }.list().toMap()
+        return Loaded(rows.map { r -> if (r.rule == null) r else r.copy(rule = PromoSchemeJson.withGiftNames(r.rule, names)) }, invalid)
     }
 
     /** The contract `Offer` member set (additionalProperties false) of one served row. */
@@ -196,6 +214,7 @@ object PromoOffers {
             put("max_sets", o.maxSets?.let { JsonPrimitive(it) } ?: JsonNull)
             put("stacking", r.stacking); put("status", r.status); put("version", r.rowVersion)
             put("offer_version_id", o.offerVersionId); put("version_no", r.versionNo)
+            r.rule?.let { put("rule", it) } // contract 1.59.0: only a ladder carries it
         }
     }
 

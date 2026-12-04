@@ -42,3 +42,56 @@ CampaignSimulationRequest:
       $ref: '#/components/schemas/Id'
     include_active:
       type: boolean
+    offer_ids:
+      type: array
+      maxItems: 50
+      description: 'Contract 1.59.0: offers judged one by one whatever their status (a draft ladder can be tried
+        before it is published); each must be in the caller''s reach (`404` otherwise). One of `campaign_id`, `include_active`
+        or a non-empty `offer_ids` is required.'
+      items:
+        $ref: '#/components/schemas/Id'
+    memo_uuid:
+      description: 'Contract 1.59.0: the memo family UUID a prize draw is seeded with; without it a prize gives
+        nothing (warning `prize_needs_memo_uuid`).'
+      oneOf:
+      - $ref: '#/components/schemas/Uuid'
+      - type: 'null'
+    day_prior:
+      type: array
+      maxItems: 50
+      description: 'Contract 1.59.0: what the outlet already bought earlier the same day, per offer, for ladders
+        measured on the day total.'
+      items:
+        type: object
+        required:
+        - offer_id
+        - qty_base
+        additionalProperties: false
+        properties:
+          offer_id:
+            $ref: '#/components/schemas/Id'
+          qty_base:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 100000000
+    cap_prior:
+      type: array
+      maxItems: 50
+      description: 'Contract 1.59.0: the cash the outlet already got earlier the same day, per offer group, for
+        capped ladders.'
+      items:
+        type: object
+        required:
+        - group_code
+        - value_mtk
+        additionalProperties: false
+        properties:
+          group_code:
+            type: string
+            maxLength: 40
+          value_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 1000000000000

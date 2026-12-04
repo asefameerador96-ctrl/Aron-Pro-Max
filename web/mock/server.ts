@@ -416,7 +416,7 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
   }
 
   // portal-discount-web: the discount programmes (contract 1.12.0); after the stubs, so a test can still answer any offer path itself
-  if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleCampaigns(state.campaigns, { send, problem, readJson, audit: () => undefined }, { role: user.summary.role, username: user.summary.username }, method, url, req, res)) return; // promo-portal
+  if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleCampaigns(state.campaigns, { send, problem, readJson, audit: () => undefined }, { role: user.summary.role, username: user.summary.username }, method, url, req, res, state.offers)) return; // promo-portal
   if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleOffers(state.offers, { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) }, { role: user.summary.role, username: user.summary.username }, method, url, req, res, (scope) => audienceScopeErrors(state.audiences, scope))) return;
   // audience-rules: outlet audiences (contract 1.57.0); the offers that name a version come from the offers mock
   if (!(state.failPrefix && path.startsWith(state.failPrefix)) && await handleAudiences(state.audiences, { send, problem, readJson, audit: (entity, id, action, before, after, reason) => audit(state, user, entity, id, action, before, after, reason) }, { role: user.summary.role, username: user.summary.username }, method, url, req, res, (versionId) => offersNamingAudience(state.offers, versionId))) return;

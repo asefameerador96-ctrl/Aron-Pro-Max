@@ -311,6 +311,7 @@ object MemoChecks {
             PromoRecheck.guarded(h, "stored") {
                 if (PromoRecheck.checkStored(h, memo) != null) { flag(h, memo, "arithmetic_mismatch"); flag(h, memo, "promo_mismatch") }
             }
+            PromoRecheck.guarded(h, "priors") { PromoRecheck.flagIfPriorsUnderstated(h, memo) } // a ladder row that states less earlier quantity or cash than the server already holds
             PromoRecheck.guarded(h, "under") { PromoRecheck.flagIfUnderDiscounted(h, memo) } // an offer that applied but was not claimed: accepted, counted as `promo_not_applied`
         }
         // D-18 on a header stored before recordMismatch checked the sign; idempotent, so a replayed child is a no-op.

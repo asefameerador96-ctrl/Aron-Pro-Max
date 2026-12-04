@@ -68,7 +68,7 @@ export default async function DiscountsPage({ searchParams }: { searchParams: Pr
   const filtered = status !== undefined || q.length > 0;
   return (
     <div className="space-y-4" data-testid="discounts-page">
-      <PageHeading title={t(locale, "disc.title")} intro={t(locale, "disc.intro")} actions={canWrite ? <Link href="/admin/discounts/new" className={buttonClass("primary")} data-testid="offer-new">{t(locale, "disc.new")}</Link> : undefined} />
+      <PageHeading title={t(locale, "disc.title")} intro={t(locale, "disc.intro")} actions={canWrite ? <><Link href="/admin/discounts/ladder/new" className={buttonClass("secondary")} data-testid="ladder-new">{t(locale, "lad.new")}</Link><Link href="/admin/discounts/new" className={buttonClass("primary")} data-testid="offer-new">{t(locale, "disc.new")}</Link></> : undefined} />
       <FilterBar controls={controls} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "disc.filter.all")} clearHref="/admin/discounts" />
       {failed ? (
         <Banner tone={failed.offline ? "offline" : "danger"} role="alert" testId="discounts-error" action={<Link href={`/admin/discounts${qs({ status, q, cursor })}`} className="text-body-strong underline">{t(locale, "disc.reload")}</Link>}>

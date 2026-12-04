@@ -1,0 +1,49 @@
+LadderPrize:
+  type: object
+  description: 'Contract 1.59.0: one entry of a prize list: its weight and exactly one of `amount_mtk`, `sku_id`
+    with `qty` (base units) or `gift_id` with `qty` (pieces).'
+  required:
+  - weight
+  additionalProperties: false
+  properties:
+    weight:
+      type: integer
+      minimum: 1
+      maximum: 10000
+      description: The chance of this entry is its weight over the sum of the weights.
+    amount_mtk:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 1000000000000
+    sku_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    gift_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    qty:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      maximum: 10000000
+    name_en:
+      type:
+      - string
+      - 'null'
+      description: 'Gift entries, added by the server in the SR bundle: the English name of the gift.'
+    name_bn:
+      type:
+      - string
+      - 'null'
+      description: 'Gift entries, added by the server in the SR bundle: the Bangla name of the gift.'

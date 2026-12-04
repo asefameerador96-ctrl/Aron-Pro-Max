@@ -106,6 +106,7 @@ object AdminModules {
         p("/v1/admin/programmes/**") to "loyalty", // was `targets` until the loyalty portal (V0160); today's ADMIN access was carried over by the migration
         p("/v1/admin/audiences/**") to "discounts", // lane audience-rules (contract 1.57.0): an audience narrows an offer, so it follows the offers' module
         p("/v1/admin/audience-measures") to "discounts", // lane audience-rules (contract 1.57.0): the fixed catalogue of measures the audience form offers
+        p("/v1/admin/offer-groups/**") to "discounts", // lane promo-engine-2 (contract 1.59.0): the display name of an offer group, the Brand of the Promotion Report
         p("/v1/admin/campaigns/**") to "discounts", // promo-portal (V0305): a campaign groups offers, so it follows the offers' module
         p("/v1/admin/offers/**") to "discounts", // was `targets` until the discount portal (V0154); today's ADMIN access was carried over by the migration
         p("/v1/admin/gifts/**") to "loyalty", // was `targets` until the loyalty portal (V0160)

@@ -9,6 +9,7 @@ import com.aktcl.aron.rules.MemoTotals
 import com.aktcl.aron.rules.Money
 import com.aktcl.aron.rules.PriceType
 import com.aktcl.aron.rules.PromoApplied
+import com.aktcl.aron.rules.PromoDayContext
 import com.aktcl.aron.rules.PromoLine
 import com.aktcl.aron.rules.PromoOffer
 import com.aktcl.aron.rules.PromoPrice
@@ -30,10 +31,24 @@ data class PromoContext(
     val original: OriginalPromo? = null,
     /** False when the outlet is not on any route of the bundle (its route and sub-channel are unknown here): no offer is priced and the review says so (M2). */
     val outletKnown: Boolean = true,
+    /**
+     * Lane promo-engine-2 (D-PROMO2-06): what the same outlet already got earlier the same business day on THIS phone (the earlier qualifying quantity per day-total ladder, the cash
+     * per offer group for a capped ladder). The review adds the seed of the prize draw itself (the memo's family UUID, which is the visit of the draft).
+     */
+    val dayContext: PromoDayContext = PromoDayContext(),
+    /** The memo label and the gift names of each served ladder, by offer version id ([PromoBundle.ladderTexts]). */
+    val ladders: Map<Long, LadderText> = emptyMap(),
 )
 
+/** What the screen shows of a ladder beyond the offer title: the label the memo prints instead of "Discount" (may be missing) and the names of its gifts by gift id. */
+data class LadderText(val labelEn: String?, val labelBn: String?, val gifts: Map<Long, OfferTitle> = emptyMap())
+
 /** One promotion row of the memo being edited, as stored: kept verbatim while the edit leaves the sale lines alone. */
-data class OriginalRow(val skuId: Long, val kind: String, val qtyBase: Long, val valueMtk: Long, val offerId: Long, val offerVersionId: Long)
+data class OriginalRow(
+    val skuId: Long, val kind: String, val qtyBase: Long, val valueMtk: Long, val offerId: Long, val offerVersionId: Long,
+    /** The ladder members of the stored row (lane promo-engine-2), null on a row of an older offer type: a kept edit states them again exactly as they were, so the server recomputes the same row. */
+    val tierNo: Int? = null, val prizeNo: Int? = null, val giftId: Long? = null, val priorQtyBase: Long? = null, val priorValueMtk: Long? = null, val basisQtyBase: Long? = null,
+)
 
 /** One sale line of the edited memo as stored: its unit price counts too, so a changed price is a changed line (the offers are priced again and the rep is told). */
 data class OriginalLine(val skuId: Long, val qtyBase: Long, val unitPriceMtk: Long, val pricePerQty: Long)
@@ -136,6 +151,8 @@ data class SaleReview(
     val offersNotApplied: Boolean = false,
     /** The quantity tier each row of [promo] was measured in (same order; null for an offer with no tiers), so the screen names the applied tier (D-PROMO-SLAB-01). */
     val promoTiers: List<com.aktcl.aron.rules.PromoSlabStep?> = emptyList(),
+    /** The memo label and gift names of the served ladders by offer version id, for the rows of [promo] that a ladder gave (those with a tier number). */
+    val ladderTexts: Map<Long, LadderText> = emptyMap(),
 ) {
     /** Saving is allowed only with no problems. */
     val canCommit: Boolean get() = problems.isEmpty()
@@ -155,7 +172,18 @@ object SaleReviewCalculator {
         if (promo == null || !promo.outletKnown || qtyBase < 1) return emptyMap()
         val line = PromoLine(sku.skuId, qtyBase, Money.lineGrossMtk(qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong()), sku.unitPriceMtk, sku.pricePerQty.toLong(), sku.productRefs)
         return Promotions.apply(listOf(line), promo.offers, kotlinx.datetime.LocalDate.parse(businessDate), promo.outletNodes, rewardPrices(catalog))
-            .applied.filter { it.kind == DiscountKind.FREE_GOODS }.groupBy({ it.skuId }, { it.qtyBase }).mapValues { it.value.sum() }
+            // a gift row (free_goods with a gift id, no SKU) leaves no bag: only free units of a SKU count
+            .applied.filter { it.kind == DiscountKind.FREE_GOODS && it.giftId == null }.groupBy({ it.skuId }, { it.qtyBase }).mapValues { it.value.sum() }
+    }
+
+    /**
+     * The day context of one draft: [PromoContext.dayContext] plus the seed of the prize draw. The seed is the memo's FAMILY UUID, which on the phone is the visit of the draft
+     * (`CaptureRepository` files a memo under its visit), so an edit of the memo draws the same prize and the server, which reads the same family UUID, recomputes it.
+     */
+    fun dayContext(draft: SaleDraft, promo: PromoContext?): PromoDayContext {
+        val base = promo?.dayContext ?: PromoDayContext()
+        val id = runCatching { java.util.UUID.fromString(draft.visitUuid) }.getOrNull() ?: return base
+        return base.copy(seedHi = id.mostSignificantBits, seedLo = id.leastSignificantBits)
     }
 
     /** The list price of every SKU of the catalog, for the reward of cross-SKU free goods (the same price list day the server reads: `app.sku_price` on the memo's `price_list_date`). */
@@ -195,7 +223,7 @@ object SaleReviewCalculator {
         val computed = if (promo == null || !promo.outletKnown) emptyList() else
             Promotions.apply(
                 rawLines.map { PromoLine(it.sku.skuId, it.qtyBase, it.memoLine.grossMtk, it.sku.unitPriceMtk, it.sku.pricePerQty.toLong(), it.sku.productRefs) },
-                promo.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), promo.outletNodes, rewardPrices(catalog),
+                promo.offers, kotlinx.datetime.LocalDate.parse(draft.businessDate), promo.outletNodes, rewardPrices(catalog), ctx = dayContext(draft, promo),
             ).applied
         val orig = promo?.original
         val byLine = compareBy<OriginalLine>({ it.skuId }, { it.qtyBase }, { it.unitPriceMtk }, { it.pricePerQty })
@@ -204,6 +232,12 @@ object SaleReviewCalculator {
             val used = HashSet<Int>()
             orig.rows.mapIndexedNotNull { n, r ->
                 // a memo-level row (Entire Memo) is kept as it was: it belongs to no line and names no SKU
+                if (r.giftId != null) {
+                    // a gift row of a ladder names no SKU: it stays on its stored line (the first line of its unit), with the ladder members it was stated with
+                    val at = (orig.rowLineNos.getOrNull(n)?.minus(1) ?: 0).takeIf { it in rawLines.indices } ?: return@mapIndexedNotNull null
+                    return@mapIndexedNotNull PromoApplied(at, r.offerId, r.offerVersionId, DiscountKind.FREE_GOODS, 0L, r.qtyBase, 0L, r.basisQtyBase ?: rawLines[at].qtyBase,
+                        tierNo = r.tierNo, prizeNo = r.prizeNo, giftId = r.giftId, priorQtyBase = r.priorQtyBase, priorValueMtk = r.priorValueMtk)
+                }
                 if (r.skuId == 0L) return@mapIndexedNotNull PromoApplied(-1, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, 0L, r.qtyBase, r.valueMtk, r.qtyBase)
                 // a cross-SKU free-goods row names the REWARD SKU: its bought line is the one at its stored line number, when no bought line is of the row's own SKU
                 // (a combo's free-goods row sits on the FIRST combo line, which may already carry a line-offer row: a free-goods row may share its line)
@@ -212,8 +246,9 @@ object SaleReviewCalculator {
                 val i = byNo ?: rawLines.indices.firstOrNull { it !in used && rawLines[it].sku.skuId == r.skuId } ?: rawLines.indices.firstOrNull { rawLines[it].sku.skuId == r.skuId } ?: return@mapIndexedNotNull null
                 used += i
                 val price = if (r.kind == "free_goods") catalog[r.skuId]?.let { PromoPrice(it.unitPriceMtk, it.pricePerQty.toLong()) } else null
-                PromoApplied(i, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, r.skuId, r.qtyBase, r.valueMtk, rawLines[i].qtyBase,
-                    price?.unitPriceMtk ?: 0L, price?.pricePerQty ?: 1L)
+                PromoApplied(i, r.offerId, r.offerVersionId, DiscountKind.entries.first { it.wire == r.kind }, r.skuId, r.qtyBase, r.valueMtk, r.basisQtyBase ?: rawLines[i].qtyBase,
+                    price?.unitPriceMtk ?: 0L, price?.pricePerQty ?: 1L,
+                    tierNo = r.tierNo, prizeNo = r.prizeNo, priorQtyBase = r.priorQtyBase, priorValueMtk = r.priorValueMtk)
             }
         } else computed
         fun key(l: List<PromoApplied>) = l.map { listOf(it.offerVersionId, it.skuId, it.qtyBase, it.valueMtk, it.kind.wire).joinToString("|") }.sorted()
@@ -221,7 +256,8 @@ object SaleReviewCalculator {
         // an edit whose lines stand keeps its original offers whatever the outlet is now: nothing was left unpriced, so nothing is said
         val offersNotApplied = promo != null && !promo.outletKnown && !(orig != null && sameLines)
         // the free line is of the REWARD SKU (the bought line's own for same-SKU free goods), priced at the list price of the catalog
-        val freeLines = promoApplied.filter { it.kind == DiscountKind.FREE_GOODS }.mapNotNull { p ->
+        // (a gift row of a ladder is free_goods with a gift id and no SKU: it has NO memo line and no value, D-PROMO2-04)
+        val freeLines = promoApplied.filter { it.kind == DiscountKind.FREE_GOODS && it.giftId == null }.mapNotNull { p ->
             val sku = catalog[p.skuId] ?: run { problems += ReviewProblem.UnknownSku(p.skuId); return@mapNotNull null }
             FreeLine(sku, p.qtyBase, MemoLine.priced(sku.skuId, p.qtyBase, sku.unitPriceMtk, sku.pricePerQty.toLong(), priceType))
         }
@@ -285,6 +321,6 @@ object SaleReviewCalculator {
         val settlement = MemoMath.settle(totals.netMtk, paid.coerceAtLeast(0))
         // the tier of each applied row: the shared rule on the line's own quantity (an edit that kept its offers shows the tier the unchanged quantity falls in)
         val promoTiers = promoApplied.map { p -> if (p.memoLevel) null else promo?.offers?.firstOrNull { it.offerVersionId == p.offerVersionId }?.let { Promotions.tierFor(it, rawLines[p.lineIndex].qtyBase) } }
-        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied, promoTiers)
+        return SaleReview(lines, categories, drp, qc, totals, settlement, problems, promoApplied, freeLines, promo?.titles.orEmpty(), discountChanged, offersNotApplied, promoTiers, promo?.ladders.orEmpty())
     }
 }

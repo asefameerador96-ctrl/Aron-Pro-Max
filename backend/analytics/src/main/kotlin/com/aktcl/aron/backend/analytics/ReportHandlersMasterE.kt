@@ -1,6 +1,10 @@
 package com.aktcl.aron.backend.analytics
 
+import com.aktcl.aron.backend.platform.ApiProblem
+import com.aktcl.aron.backend.platform.FieldError
+import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
+import org.jdbi.v3.core.Handle
 
 /**
  * Report handlers, batch E (lane reports-master, D-OWNER-GAPS-01; specs docs/reports/09-promotion.md and 08-astha-outlet.md).
@@ -16,6 +20,14 @@ import com.aktcl.aron.contract.Role
  * `app.user_brand_scope` rows (not the token), and no row at all when it has none; an entire-memo row names no brand, so a BRAND user never sees it.
  * The export is streamed row by row by the engine (xlsx above the sync limit is a job); the engine's `cfg.ops.report_export_max_rows` (default 200,000) bounds one
  * file, so a fleet-size month is exported per category and per zone range.
+ *
+ * Lane promo-engine-2 (contract 1.59.0, D-PROMO2-07):
+ *  - Brand is the display name of the offer's group (`app.offer_group`, named on the Promotion Portal) when the group has one, else the offer title as before.
+ *  - `promotion` keeps one offer (the vendor's single-select Promotion filter).
+ *  - THE VENDOR LAYOUT: with `location` (wing, division, territory, house or route: the vendor's Location Type) the rows are grouped the way the vendor's Promotion
+ *    Report is: Date (only with `date_grouping` day, "By Date"; `total` drops it), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume.
+ *    Sales_Volume is the bought quantity the offers were measured on, taken once per memo, offer and line. The xlsx of that layout is the vendor's sheet: named
+ *    "Promotion report", the title "Promotion Report ( from to to )" merged over B2:F3, the header on row 6 from column B, and the vendor's file name.
  */
 object PromotionSpecReport : ReportHandler {
     override val definition = definition(
@@ -27,8 +39,74 @@ object PromotionSpecReport : ReportHandler {
             col("brand", "Brand", "string"), col("discount_type", "Discount_Type", "string"), col("volume", "Volume", "integer", unit = "base"), col("value_mtk", "Value", "mtk", unit = "mtk"),
             col("category", "Category", "string"),
         ),
-        listOf("period", "geo", "category"),
+        listOf("period", "date_grouping", "location", "geo", "category", "promotion"),
     )
+
+    private val vendorLocations = mapOf("wing" to "Wing", "division" to "Division", "territory" to "Territory", "house" to "House", "route" to "Route")
+    private fun vendorLocation(ctx: ReportContext): String? = ctx.query.location?.let { vendorLocations[it] }
+    private fun byDate(ctx: ReportContext) = ctx.query.date_grouping == "day"
+
+    override val dynamicColumns: Boolean get() = true
+
+    override fun check(ctx: ReportContext) {
+        if (ctx.query.location == null) return
+        if (vendorLocation(ctx) == null) throw ApiProblem(ProblemCode.ERR_REPORT_INVALID_QUERY, "location must be wing, division, territory, house or route", errors = listOf(FieldError("body.location", "not_supported")))
+        if (ctx.query.date_grouping !in setOf("total", "day")) throw ApiProblem(ProblemCode.ERR_REPORT_INVALID_QUERY, "date_grouping must be total or day", errors = listOf(FieldError("body.date_grouping", "not_supported")))
+    }
+
+    override fun columns(ctx: ReportContext): List<ReportColumn> {
+        val loc = vendorLocation(ctx) ?: return definition.columns
+        return listOfNotNull(
+            if (byDate(ctx)) col("business_date", "Date", "date") else null,
+            col("location_code", "${loc}_Code", "string"), col("location", loc, "string"), col("brand", "Brand", "string"), col("discount_type", "Discount_Type", "string"),
+            col("volume", "Volume", "integer", unit = "base"), col("value_mtk", "Value", "mtk", unit = "mtk"), col("sales_volume", "Sales_Volume", "integer", unit = "base"),
+        )
+    }
+
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
+        val loc = vendorLocation(ctx) ?: return null
+        val category = ctx.query.category.singleOrNull()?.let { id ->
+            h.createQuery("SELECT name FROM app.product_node WHERE id = :id AND level = 'category'").bind("id", id).mapTo(String::class.java).findOne().orElse(null)
+        }?.replace(Regex("[^A-Za-z0-9]+"), "-")?.trim('-')?.takeIf { it.isNotEmpty() } ?: "All"
+        val grouping = if (byDate(ctx)) "date" else "total"
+        return ReportOutputs.XlsxLayout(
+            sheet = "Promotion report", title = "Promotion Report ( ${ctx.from} to ${ctx.to} )", headerRow = 5, firstCol = 1,
+            fileName = "Promotion-report-by-$category-by-${loc.lowercase()}-by-$grouping-(${ctx.from}-to-${ctx.to}).xlsx",
+        )
+    }
+
+    private fun vendorSpec(ctx: ReportContext, loc: String, scope: String, where: String, binds: Map<String, Any?>): SqlSpec {
+        val (code, name) = when (loc) {
+            "Wing" -> "w.code" to "w.name"
+            "Division" -> "dv.code" to "dv.name"
+            "Territory" -> "t.code" to "t.name"
+            "House" -> "h.code" to "h.name"
+            else -> "r.code" to "r.name"
+        }
+        val date = if (byDate(ctx)) "business_date, " else ""
+        return SqlSpec(
+            """
+            WITH ${PromotionSpecSql.prCte(scope)},
+            per AS (
+              SELECT pr.business_date, coalesce($code, '') AS location_code, coalesce($name, '') AS location, coalesce(g.name_en, o.title_en, 'Offer ' || pr.offer_id) AS brand, pr.discount_type,
+                     pr.memo_id, pr.offer_id, coalesce(pr.line_no, 0) AS ln,
+                     coalesce(sum(pr.qty_base) FILTER (WHERE pr.kind = 'free_goods'), 0) AS vol, coalesce(sum(pr.value_mtk) FILTER (WHERE pr.kind = 'offer'), 0) AS val,
+                     coalesce(max(pr.basis_qty_base), 0) AS basis
+                FROM pr
+                LEFT JOIN app.zone z ON z.id = pr.zone_id LEFT JOIN app.house h ON h.id = z.house_id
+                LEFT JOIN app.territory t ON t.id = pr.territory_id LEFT JOIN app.division dv ON dv.id = pr.division_id LEFT JOIN app.wing w ON w.id = pr.wing_id
+                LEFT JOIN app.route r ON r.id = pr.route_id LEFT JOIN dw.v_offer o ON o.offer_id = pr.offer_id LEFT JOIN app.offer_group g ON g.group_code = o.group_code
+               WHERE $where
+               GROUP BY pr.business_date, $code, $name, g.name_en, o.title_en, pr.discount_type, pr.memo_id, pr.offer_id, coalesce(pr.line_no, 0)
+            )
+            SELECT ${date}location_code, location, brand, discount_type, sum(vol)::bigint AS volume, sum(val)::bigint AS value_mtk, sum(basis)::bigint AS sales_volume
+              FROM per
+             GROUP BY ${date}location_code, location, brand, discount_type
+            HAVING sum(vol) > 0 OR sum(val) > 0
+            """,
+            binds, totalColumns = listOf("value_mtk"),
+        )
+    }
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val binds = mutableMapOf<String, Any?>()
@@ -37,22 +115,24 @@ object PromotionSpecReport : ReportHandler {
             " AND v.brand_id IN (SELECT b.brand_id FROM app.user_brand_scope b WHERE b.user_id = :brand_uid)"
         } else ""
         val scope = "${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("coalesce(v.route_id, -1)")}$brandCut"
-        val cat = if (ctx.query.category.isNotEmpty()) { binds["cats"] = ctx.query.category.toTypedArray(); "pr.category_id = ANY(:cats)" } else "true"
+        val cat = (if (ctx.query.category.isNotEmpty()) { binds["cats"] = ctx.query.category.toTypedArray(); "pr.category_id = ANY(:cats)" } else "true") +
+            (ctx.query.promotion?.let { binds["promo"] = it; " AND pr.offer_id = :promo" } ?: "")
+        vendorLocation(ctx)?.let { return vendorSpec(ctx, it, scope, cat, binds) }
         return SqlSpec(
             """
             WITH ${PromotionSpecSql.prCte(scope)}
             SELECT pr.business_date, w.code AS wing_code, w.name AS wing, dv.code AS division_code, dv.name AS division, t.code AS territory_code, t.name AS territory,
                    h.code AS house_code, h.name AS house, z.code AS zone_code, z.name AS zone, r.code AS route_code, r.name AS route,
-                   coalesce(o.title_en, 'Offer ' || pr.offer_id) AS brand, pr.discount_type,
+                   coalesce(g.name_en, o.title_en, 'Offer ' || pr.offer_id) AS brand, pr.discount_type,
                    coalesce(sum(pr.qty_base) FILTER (WHERE pr.kind = 'free_goods'), 0)::bigint AS volume,
                    coalesce(sum(pr.value_mtk) FILTER (WHERE pr.kind = 'offer'), 0)::bigint AS value_mtk,
                    coalesce(pr.category_code, '') AS category
               FROM pr
               LEFT JOIN app.zone z ON z.id = pr.zone_id LEFT JOIN app.house h ON h.id = z.house_id
               LEFT JOIN app.territory t ON t.id = pr.territory_id LEFT JOIN app.division dv ON dv.id = pr.division_id LEFT JOIN app.wing w ON w.id = pr.wing_id
-              LEFT JOIN app.route r ON r.id = pr.route_id LEFT JOIN dw.v_offer o ON o.offer_id = pr.offer_id
+              LEFT JOIN app.route r ON r.id = pr.route_id LEFT JOIN dw.v_offer o ON o.offer_id = pr.offer_id LEFT JOIN app.offer_group g ON g.group_code = o.group_code
              WHERE $cat
-             GROUP BY pr.business_date, w.code, w.name, dv.code, dv.name, t.code, t.name, h.code, h.name, z.code, z.name, r.code, r.name, pr.route_id, pr.offer_id, o.title_en, pr.discount_type, pr.category_code
+             GROUP BY pr.business_date, w.code, w.name, dv.code, dv.name, t.code, t.name, h.code, h.name, z.code, z.name, r.code, r.name, pr.route_id, pr.offer_id, o.title_en, g.name_en, pr.discount_type, pr.category_code
             HAVING coalesce(sum(pr.qty_base) FILTER (WHERE pr.kind = 'free_goods'), 0) > 0 OR coalesce(sum(pr.value_mtk) FILTER (WHERE pr.kind = 'offer'), 0) > 0
             """,
             binds, totalColumns = listOf("value_mtk"),
