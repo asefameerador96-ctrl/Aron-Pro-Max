@@ -284,4 +284,30 @@ class LevelTargetsTest {
         assertEquals("1", upd.strA3("updated"))
         assertEquals("1", sendA3(HttpMethod.Put, "/v1/admin/supervisor-targets", admin, sb(u2, 120, ""","change_reason":"$reason"""")).objA3().strA3("updated"), "a replay of an update answers the update")
     }
+
+    @Test
+    fun routeAndKpiPreviewsAnswerAHashAndACommitMustCarryExactlyThatContent() = env.app {
+        val admin = env.tok("admin1001")
+        val m = thisMonth.plusMonths(4)
+        fun rt(u: UUID, qty: Int, extra: String) = """{"batch_uuid":"$u","rows":[{"route_code":"MIR-SR-D","sku_code":"MaxR-10S","month":"$m","qty_base":$qty}]$extra}"""
+        val u = UUID.randomUUID()
+        val pv = sendA3(HttpMethod.Put, "/v1/admin/route-targets", admin, rt(u, 700, ""","dry_run":true""")).objA3()
+        val h = pv.strA3("content_sha256"); assertTrue(Regex("[0-9a-f]{64}").matches(h))
+        assertEquals(h, sendA3(HttpMethod.Put, "/v1/admin/route-targets", admin, rt(UUID.randomUUID(), 700, ""","dry_run":true""")).objA3().strA3("content_sha256"), "the batch uuid is not part of the content")
+        val mm = sendA3(HttpMethod.Put, "/v1/admin/route-targets", admin, rt(u, 701, ""","dry_run":false,"change_reason":"$reason","preview_sha256":"$h""""))
+        assertEquals(HttpStatusCode.Conflict, mm.status, mm.bodyAsText()); assertTrue(mm.bodyAsText().contains("body.preview_sha256"))
+        assertEquals(0, env.count("SELECT count(*) FROM app.route_monthly_target WHERE month = date '${m.atDay(1)}'"), "a refused commit writes nothing")
+        val ok = sendA3(HttpMethod.Put, "/v1/admin/route-targets", admin, rt(u, 700, ""","dry_run":false,"change_reason":"$reason","preview_sha256":"$h""""))
+        assertEquals(HttpStatusCode.OK, ok.status, ok.bodyAsText())
+        assertEquals(1, env.count("SELECT count(*) FROM app.route_monthly_target WHERE month = date '${m.atDay(1)}'"))
+        // KPI targets: the same rule on the brand section.
+        fun kp(u: UUID, memo: Int, extra: String) = """{"batch_uuid":"$u","brand_rows":[{"route_code":"MIR-SR-D","brand_code":"Maxim","month":"$m","memo_target":$memo,"kpi_alloc_mtk":1000}]$extra}"""
+        val k = UUID.randomUUID()
+        val kpv = sendA3(HttpMethod.Put, "/v1/admin/route-kpi-targets", admin, kp(k, 10, ""","dry_run":true""")).objA3()
+        val kh = kpv.strA3("content_sha256"); assertTrue(Regex("[0-9a-f]{64}").matches(kh))
+        val kmm = sendA3(HttpMethod.Put, "/v1/admin/route-kpi-targets", admin, kp(k, 11, ""","dry_run":false,"change_reason":"$reason","preview_sha256":"$kh""""))
+        assertEquals(HttpStatusCode.Conflict, kmm.status, kmm.bodyAsText()); assertTrue(kmm.bodyAsText().contains("body.preview_sha256"))
+        val kok = sendA3(HttpMethod.Put, "/v1/admin/route-kpi-targets", admin, kp(k, 10, ""","dry_run":false,"change_reason":"$reason","preview_sha256":"$kh""""))
+        assertEquals(HttpStatusCode.OK, kok.status, kok.bodyAsText())
+    }
 }
