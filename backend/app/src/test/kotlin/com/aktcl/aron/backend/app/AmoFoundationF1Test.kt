@@ -125,6 +125,44 @@ class AmoFoundationF1Test {
         )
     }
 
+    // D-TARGET-PORTAL-02 (fix): the portal row overrides the cfg chain; the month cards read the requested period's row, the today card always the CURRENT month's row.
+    @Test
+    fun supervisorTargetRowBeatsTheChainAndTodayKeepsTheCurrentMonthWhenAPastMonthIsRead() = world.withApi {
+        with(world) {
+            val cur = today().withDayOfMonth(1); val prev = cur.minusMonths(1); val prevP = "${prev.year}-${"%02d".format(prev.monthValue)}"
+            val batch = "'00000000-0000-4000-8000-0000000000f1'"
+            suspend fun cards(q: String = "") = json(getAs(amo, "/v1/supervisor/call-targets$q").also { assertEquals(HttpStatusCode.OK, it.status, it.bodyAsText()) }.bodyAsText())
+            fun target(a: kotlinx.serialization.json.JsonObject, c: String): Int? = a[c]!!.jsonObject["target"]!!.jsonPrimitive.takeIf { it !is JsonNull }?.content?.toInt()
+            fun put(m: java.time.LocalDate, total: Int, control: Int, joint: Int, daily: String) = exec("INSERT INTO app.supervisor_target (user_id, month, total_call_target, control_call_target, joint_call_target, daily_call_target, batch_uuid) VALUES (${amo.userId}, DATE '$m', $total, $control, $joint, $daily, $batch)")
+            // no row: the chain, whatever the other tests of this world left in it (unset reads null)
+            val none = cards(); val chainToday = target(none, "today"); val chainMonth = target(none, "month")
+            exec("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) VALUES ($batch, decode(repeat('ab', 32), 'hex'), 1, ${amo.userId})")
+            try {
+                // a current-month row beats the chain on every card; with no daily figure today is its total over the working days
+                put(cur, 2600, 50, 30, "NULL")
+                val own = cards()
+                assertEquals(2600, target(own, "month")); assertEquals(50, target(own, "control")); assertEquals(30, target(own, "joint"))
+                assertTrue(target(own, "today")!! > (chainToday ?: 0), "today is the row's total over the working days: ${target(own, "today")} vs the chain's $chainToday")
+                // a daily figure is used as is
+                exec("UPDATE app.supervisor_target SET daily_call_target = 7 WHERE user_id = ${amo.userId} AND month = DATE '$cur'")
+                assertEquals(7, target(cards(), "today"))
+                // a past-month query keeps today on the current month's row; its month cards read the past row, or the chain when it has none
+                assertEquals(7, target(cards("?month=$prevP"), "today"))
+                assertEquals(chainMonth, target(cards("?month=$prevP"), "month"), "no past-month row: the chain")
+                put(prev, 300, 10, 5, "15")
+                val past = cards("?month=$prevP")
+                assertEquals(300, target(past, "month")); assertEquals(10, target(past, "control")); assertEquals(5, target(past, "joint"))
+                assertEquals(7, target(past, "today"), "the past month's daily figure never becomes today's target")
+                // a past row only: today stays on the chain
+                exec("DELETE FROM app.supervisor_target WHERE user_id = ${amo.userId} AND month = DATE '$cur'")
+                assertEquals(chainToday, target(cards("?month=$prevP"), "today"), "no current-month row: today is the chain, whatever the period")
+            } finally {
+                exec("DELETE FROM app.supervisor_target WHERE batch_uuid = $batch")
+                exec("DELETE FROM app.route_target_batch WHERE batch_uuid = $batch")
+            }
+        }
+    }
+
     @Test
     fun getSupervisorCallTargetsGivesTheFourCardsFromTheCallersOwnVisitsAndUnsetTargetsAreNull() = world.withApi {
         with(world) {

@@ -79,10 +79,13 @@ private fun callTargets(call: ApplicationCall, d: CallTargetsDeps): CallTargetsD
     fun target(key: String): Long? = d.resolver.resolve(key, chain, now).value.takeIf { it !is JsonNull }
         ?.let { (it as? JsonPrimitive)?.intOrNull }?.takeIf { it >= 0 }?.toLong()
     // D-TARGET-PORTAL-02: a per-user row of app.supervisor_target (entered in the portal) wins over the cfg.amo.* chain; a user without a row reads the chain as before.
-    val own = d.db.readJdbi.withHandle<List<Int?>?, Exception> { h ->
+    fun supervisorRow(m: YearMonth): List<Int?>? = d.db.readJdbi.withHandle<List<Int?>?, Exception> { h ->
         h.createQuery("SELECT total_call_target, control_call_target, joint_call_target, daily_call_target FROM app.supervisor_target WHERE user_id = :u AND month = :m")
-            .bind("u", p.userId).bind("m", month.atDay(1)).map { rs, _ -> listOf(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getObject(4) as Int?) }.findOne().orElse(null)
+            .bind("u", p.userId).bind("m", m.atDay(1)).map { rs, _ -> listOf(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getObject(4) as Int?) }.findOne().orElse(null)
     }
+    // The month, control and joint cards read the requested period's row; the today card reads the CURRENT Dhaka month's row.
+    val own = supervisorRow(month)
+    val ownNow = if (month == currentMonth) own else supervisorRow(currentMonth)
     val callMonthly = own?.get(0)?.toLong() ?: target(AMO_CALL_KEY); val controlMonthly = own?.get(1)?.toLong() ?: target(CONTROL_KEY); val jointMonthly = own?.get(2)?.toLong() ?: target(JOINT_KEY)
 
     // Today's share divides the CURRENT month's target by that month's working days at the caller's zone path (the common path of the zones).
@@ -110,7 +113,7 @@ private fun callTargets(call: ApplicationCall, d: CallTargetsDeps): CallTargetsD
     fun card(done: Int, t: Long?) = CallTargetCardDto(done, t?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt())
     return CallTargetsDto(
         now.wire(), today.toString(), month.toString(),
-        today = card(counts[0], own?.get(3)?.toLong() ?: CallTargets.todayTarget(callMonthly, workingDays)),
+        today = card(counts[0], ownNow?.get(3)?.toLong() ?: CallTargets.todayTarget(ownNow?.get(0)?.toLong() ?: target(AMO_CALL_KEY), workingDays)),
         month = card(counts[1], callMonthly),
         control = card(counts[2], controlMonthly),
         joint = card(counts[3], jointMonthly),
