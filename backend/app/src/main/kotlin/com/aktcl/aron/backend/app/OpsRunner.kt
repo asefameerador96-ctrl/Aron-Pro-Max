@@ -39,7 +39,7 @@ import kotlin.system.exitProcess
  *  - `ARON_OPS_INPUT_BLOB`: empty, or exactly the one name the command reads (`bootstrap-admin.csv`, `master.csv`, `roster.csv`); nothing else is accepted;
  *  - `ARON_OPS_CONFIRM`, `ARON_OPS_ROLES`, `ARON_OPS_SPLIT`, `ARON_OPS_TERRITORIES`, `ARON_OPS_PILOT_ONLY`, `ARON_OPS_COORDINATES_CONFIRMED`,
  *    `ARON_OPS_HOLD_NO_VISIT_PLAN`, `ARON_OPS_BUSINESS_DATE`, `ARON_OPS_RUN_ID`, and the optional `ARON_OPS_VALID_FROM`, `ARON_OPS_TTL_DAYS`,
- *    `ARON_OPS_REISSUE_EXPIRED`, `ARON_OPS_LIMIT`;
+ *    `ARON_OPS_REISSUE_EXPIRED` (first-passwords, and bootstrap-admin: the reissue mode of [BootstrapAdmin]), `ARON_OPS_LIMIT`;
  *  - the target, stated by the infrastructure and compared with what the process is really connected to ([AccountsTarget]): `ARON_OPS_EXPECT_ENV` and
  *    `ARON_OPS_EXPECT_DB_HOST` (plain values from Bicep) against `ARON_ENV` and the host of `ARON_DB_URL` (from Key Vault), plus `ARON_OPS_ALLOW_PROD` and
  *    `ARON_OPS_SYNTHETIC_REHEARSAL`. The check is not self-confirming: the two sides come from different places;
@@ -129,7 +129,9 @@ class OpsRunner(
                 throw OpsFailure("input_download_failed")
             }
             if (!Files.isRegularFile(to)) throw OpsFailure("input_download_failed")
-            emit("input", "sha256" to MasterLoadCommand.sha256(to), "bytes" to Files.size(to))
+            // The hash and the size of the one-row bootstrap file are NOT printed: the row is a username, a name and an address, so an unsalted hash in a
+            // public log would let anyone confirm a guess of the first administrator offline.
+            if (command != "bootstrap-admin") emit("input", "sha256" to MasterLoadCommand.sha256(to), "bytes" to Files.size(to))
             to
         }
         openDb(target, env).use { odb ->
@@ -147,21 +149,23 @@ class OpsRunner(
 
     private fun bootstrapAdmin(db: Database, input: Path, apply: Boolean) {
         val row = oneRow(input)
-        val sha = MasterLoadCommand.sha256(input)
+        val reissue = flag("ARON_OPS_REISSUE_EXPIRED")
+        // D-REAL-ACCOUNTS-21: the token binds the mode and the whole file. The file carries a random nonce cell, so the token says nothing about the person in it.
+        val sha = bootstrapToken(MasterLoadCommand.sha256(input), reissue)
         if (apply && env["ARON_OPS_CONFIRM"]?.trim()?.lowercase() != sha) throw OpsRefusal("confirm_mismatch")
         val file = outDir.resolve("credentials.csv")
         val r = BootstrapAdmin(db, clock = clock).run(
             BootstrapAdmin.Args(
                 username = row[0], fullName = row[1], email = row[2].ifBlank { null }, out = if (apply) file else null, dryRun = !apply,
-                afterFileWritten = { files -> uploadPasswords("bootstrap-admin", files) },
+                afterFileWritten = { files -> uploadPasswords("bootstrap-admin", files) }, reissue = reissue,
             ),
         )
         passwordBlobs.clear() // committed: the uploaded file is the one in force
         if (r.dryRun) {
-            emit("bootstrap-admin", "mode" to "dry-run", "would_create" to r.created)
+            emit("bootstrap-admin", "mode" to "dry-run", "would_create" to r.created, "would_reissue" to r.reissued)
             emit("confirm", "token" to sha)
         } else {
-            emit("bootstrap-admin", "mode" to "applied", "created" to r.created, "files" to 1)
+            emit("bootstrap-admin", "mode" to "applied", "created" to r.created, "reissued" to r.reissued, "files" to 1)
         }
         emit("expiry", "at" to (r.expiresAt?.toString() ?: "none"))
     }
@@ -264,13 +268,17 @@ class OpsRunner(
         }
     }
 
-    /** The one data row of `bootstrap-admin.csv`: header `username,full_name,email`, then exactly one line. */
+    /**
+     * The one data row of `bootstrap-admin.csv`: header `username,full_name,email,nonce`, then exactly one line. The nonce is 32 to 64 random hex characters
+     * the owner makes for this file; it is never stored or printed, it only makes the confirm token unguessable from the person's data.
+     */
     private fun oneRow(file: Path): List<String> {
         if (Files.size(file) > 4096) throw OpsRefusal("bootstrap_file_shape")
         val lines = Files.readAllLines(file, StandardCharsets.UTF_8).map { it.removePrefix("\uFEFF").trim() }.filter { it.isNotEmpty() }
-        if (lines.size != 2 || lines[0].lowercase().replace(" ", "") != "username,full_name,email") throw OpsRefusal("bootstrap_file_shape")
+        if (lines.size != 2 || lines[0].lowercase().replace(" ", "") != "username,full_name,email,nonce") throw OpsRefusal("bootstrap_file_shape")
         val cells = csvCells(lines[1]) ?: throw OpsRefusal("bootstrap_file_shape")
-        if (cells.size != 3) throw OpsRefusal("bootstrap_file_shape")
+        if (cells.size != 4) throw OpsRefusal("bootstrap_file_shape")
+        if (!NONCE.matches(cells[3].trim())) throw OpsRefusal("bootstrap_nonce_missing")
         return cells.map { it.trim() }
     }
 
@@ -295,6 +303,13 @@ class OpsRunner(
         private val BLOB_NAME = Regex("^[A-Za-z0-9_./-]{1,300}$")
         private val VALUE = Regex("^[A-Za-z0-9_.:+-]{1,100}$")
         private val KEY = Regex("^[a-z][a-z0-9_-]{0,40}$")
+        private val NONCE = Regex("^[0-9a-fA-F]{32,64}$")
+
+        /** The confirm token of bootstrap-admin: the mode and the hash of the file (which holds a random nonce), hashed once more. */
+        fun bootstrapToken(fileSha256: String, reissue: Boolean): String {
+            val text = "aron-bootstrap-admin-v1|${if (reissue) "reissue" else "create"}|$fileSha256"
+            return java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        }
 
         /** One output line: `ops: <key> name=value ...`. A value that is not a number, a hash, a date, an instant or a short code is printed as `invalid`. */
         fun line(key: String, vararg kv: Pair<String, Any>): String {

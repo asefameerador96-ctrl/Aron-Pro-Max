@@ -391,6 +391,8 @@ class FirstPasswordBatchTest {
     @Test
     fun theTargetMustBeNamedTwiceAndMatchTheProcessEnvironment() {
         val ok = BatchTarget.resolve("dev", "aron-dev-pg.postgres.database.azure.com", false, dev)
+        // Never inside CI, whatever else matches (the same refusal as the other account tools).
+        assertFailsWith<FirstPasswordBatch.BatchException> { BatchTarget.resolve("dev", "aron-dev-pg.postgres.database.azure.com", false, dev + ("GITHUB_ACTIONS" to "true")) }
         assertEquals("dev", ok.env)
         assertEquals("aron-dev-pg.postgres.database.azure.com", ok.dbHost)
         fun refused(env: String?, host: String?, prodOk: Boolean, process: Map<String, String>) =

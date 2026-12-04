@@ -6,6 +6,7 @@ import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.contract.Role
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.jdbi.v3.core.Handle
 import org.jdbi.v3.core.transaction.TransactionIsolationLevel
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,6 +31,14 @@ import java.time.Instant
  *   file is deleted.
  *
  * The result carries counts and the expiry only. A dry run does every check and changes nothing.
+ *
+ * The reissue mode (D-REAL-ACCOUNTS-20; `reissue = true`, audit action `user.bootstrap_superadmin.reissue`) is the one explicit way out when that first
+ * temporary password was never used and has expired (or its file was lost and the 24 hours have passed): without it the only remedy
+ * would be hand-written SQL. It runs under the same lock and SERIALIZABLE transaction and gives a NEW temporary password to exactly
+ * one row: the account named by the single `user.bootstrap_superadmin` audit row, and only when that account still has the named
+ * username, is active, must change its password, never changed it, has no TOTP enrolled, its temporary password has expired, and no
+ * other SUPERADMIN (besides `aron.system`) exists. An administrator who has ever logged in is therefore never touched: a lost password
+ * of a working SUPERADMIN is the portal's reset by another SUPERADMIN.
  */
 class BootstrapAdmin(
     private val db: Database,
@@ -39,22 +48,23 @@ class BootstrapAdmin(
 ) {
     data class Args(
         val username: String, val fullName: String, val email: String?, val out: Path?, val dryRun: Boolean = false, val ttlHours: Long = DEFAULT_TTL_HOURS,
-        val afterFileWritten: ((List<Path>) -> Unit)? = null,
+        val afterFileWritten: ((List<Path>) -> Unit)? = null, val reissue: Boolean = false,
     ) {
         override fun toString() = "Args(dryRun=$dryRun)"
     }
 
     /** Counts and the expiry only. */
-    data class Result(val dryRun: Boolean, val created: Int, val expiresAt: Instant?, val file: Path?)
+    data class Result(val dryRun: Boolean, val created: Int, val expiresAt: Instant?, val file: Path?, val reissued: Int = 0)
 
     fun run(a: Args): Result {
         val username = a.username.trim()
         if (!USERNAME.matches(username)) refuse("the username must be 3 to 40 characters: a lower-case letter first, then lower-case letters, digits, dot, underscore or hyphen")
         if (username == SYSTEM_USER) refuse("that username is reserved")
         val fullName = a.fullName.trim()
-        if (fullName.isEmpty() || fullName.length > 120 || fullName.any { it.isISOControl() }) refuse("the full name must be 1 to 120 characters")
+        // The reissue mode changes neither the name nor the e-mail address, so it does not read them.
+        if (!a.reissue && (fullName.isEmpty() || fullName.length > 120 || fullName.any { it.isISOControl() })) refuse("the full name must be 1 to 120 characters")
         val email = a.email?.trim()?.takeIf { it.isNotEmpty() }
-        if (email != null && (email.length > 120 || !EMAIL.matches(email))) refuse("the e-mail address is not valid")
+        if (!a.reissue && email != null && (email.length > 120 || !EMAIL.matches(email))) refuse("the e-mail address is not valid")
         if (a.ttlHours !in 1..720) refuse("the lifetime of the temporary password must be between 1 and 720 hours")
         val outFile: Path? = if (a.dryRun) null else (a.out ?: refuse("--out <file> is required unless this is a dry run"))
         if (outFile != null) OutputFileGuard.check(outFile)
@@ -71,6 +81,7 @@ class BootstrapAdmin(
                 try {
                     h.inTransaction<Result, Exception>(TransactionIsolationLevel.SERIALIZABLE) { tx ->
                         tx.execute("SET LOCAL idle_in_transaction_session_timeout = 0") // the file and its upload happen before the commit
+                        if (a.reissue) return@inTransaction reissue(tx, a, username, outFile, plaintext, hash, now, expires) { created = true }
                         val admins = tx.createQuery("SELECT count(*) FROM app.app_user WHERE role = 'SUPERADMIN' AND username <> :sys").bind("sys", SYSTEM_USER).mapTo(Int::class.java).one()
                         if (admins > 0) refuse("a SUPERADMIN account already exists (whatever its status): the first administrator is created once; later ones are made in the portal")
                         val earlier = tx.createQuery("SELECT count(*) FROM app.audit_log WHERE action = :a").bind("a", ACTION).mapTo(Int::class.java).one()
@@ -107,6 +118,41 @@ class BootstrapAdmin(
         }
     }
 
+    /** The reissue mode: see the class comment. Every condition is read inside the caller's SERIALIZABLE transaction, the row is locked. */
+    private fun reissue(tx: Handle, a: Args, username: String, outFile: Path?, plaintext: String?, hash: String?, now: Instant, expires: Instant, fileMade: () -> Unit): Result {
+        val first = tx.createQuery("SELECT entity_id FROM app.audit_log WHERE action = :a").bind("a", ACTION).mapTo(String::class.java).list()
+        if (first.size != 1) refuse("a reissue needs exactly one earlier bootstrap in the audit log; nothing was changed")
+        val id = first.single().toLongOrNull() ?: refuse("a reissue needs exactly one earlier bootstrap in the audit log; nothing was changed")
+        val others = tx.createQuery("SELECT count(*) FROM app.app_user WHERE role = 'SUPERADMIN' AND username <> :sys AND id <> :id").bind("sys", SYSTEM_USER).bind("id", id).mapTo(Int::class.java).one()
+        if (others > 0) refuse("another SUPERADMIN account exists: that administrator resets the password in the portal; nothing was changed")
+        val state = tx.createQuery(
+            "SELECT concat_ws('|', (lower(username) = :u)::text, (status = 'active')::text, must_change_password::text, (password_changed_at IS NULL)::text, (NOT mfa_enabled)::text, " +
+                "(password_hash IS NOT NULL AND temp_password_expires_at IS NOT NULL AND temp_password_expires_at <= :now)::text) " +
+                "FROM app.app_user WHERE id = :id AND role = 'SUPERADMIN' AND username <> :sys FOR UPDATE",
+        ).bind("u", username).bind("now", now.odt()).bind("id", id).bind("sys", SYSTEM_USER).mapTo(String::class.java).list()
+        if (state.size != 1) refuse("the account of the first bootstrap no longer exists as a SUPERADMIN; nothing was changed")
+        val flags = state.single().split('|')
+        if (flags[0] != "true") refuse("the username is not the one of the first bootstrap; nothing was changed")
+        if (flags[1] != "true") refuse("the first SUPERADMIN is not active; nothing was changed")
+        if (flags[2] != "true" || flags[3] != "true" || flags[4] != "true") refuse("the first SUPERADMIN has already logged in and changed the password; a reissue is not possible, nothing was changed")
+        if (flags[5] != "true") refuse("the temporary password of the first SUPERADMIN has not expired yet; nothing was changed")
+        if (outFile == null || plaintext == null || hash == null) return Result(true, 0, expires, null, reissued = 1)
+        val n = tx.createUpdate(
+            "UPDATE app.app_user SET password_hash = :h, must_change_password = true, password_changed_at = NULL, temp_password_expires_at = :exp, scope_version = scope_version + 1 " +
+                "WHERE id = :id AND role = 'SUPERADMIN' AND status = 'active' AND must_change_password AND password_changed_at IS NULL AND NOT mfa_enabled AND temp_password_expires_at <= :now",
+        ).bind("h", hash).bind("exp", expires.odt()).bind("now", now.odt()).bind("id", id).execute()
+        if (n != 1) refuse("the first SUPERADMIN changed during the run; nothing was changed")
+        AuditLog.write(
+            tx, null, "app_user", id.toString(), ACTION_REISSUE, null,
+            JsonObject(mapOf("role" to JsonPrimitive(Role.SUPERADMIN.wire), "must_change_password" to JsonPrimitive(true), "temp_password_expires_at" to JsonPrimitive(expires.toString()))),
+            "new temporary password for the first SUPERADMIN: the earlier one expired unused", null, via = "job",
+        )
+        PasswordFile.write(outFile, listOf(username to plaintext))
+        fileMade()
+        a.afterFileWritten?.invoke(listOf(outFile))
+        return Result(false, 0, expires, outFile, reissued = 1)
+    }
+
     private fun refuse(msg: String): Nothing = throw FirstPasswordBatch.BatchException(msg)
 
     private fun generate(username: String): String {
@@ -119,6 +165,7 @@ class BootstrapAdmin(
     companion object {
         const val LENGTH = 16
         const val ACTION = "user.bootstrap_superadmin"
+        const val ACTION_REISSUE = "user.bootstrap_superadmin.reissue"
         const val DEFAULT_TTL_HOURS = 24L
         const val SYSTEM_USER = "aron.system"
 

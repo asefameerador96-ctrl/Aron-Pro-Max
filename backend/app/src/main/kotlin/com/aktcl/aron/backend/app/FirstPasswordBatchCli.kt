@@ -1,7 +1,8 @@
 package com.aktcl.aron.backend.app
 
-import com.aktcl.aron.backend.auth.BatchTarget
 import com.aktcl.aron.backend.auth.FirstPasswordBatch
+import com.aktcl.aron.backend.masterdata.AccountsException
+import com.aktcl.aron.backend.masterdata.AccountsTarget
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.Secret
 import com.aktcl.aron.contract.Role
@@ -11,8 +12,8 @@ import kotlin.system.exitProcess
 /**
  * Command line of the bulk first-password batch (docs/runbooks/cutover.md step "first passwords"):
  *
- *   ./gradlew :backend:app:firstPasswords --args="--env dev --db-host <host> --roles SR,AMO,TSO --pilot-only --dry-run"
- *   ./gradlew :backend:app:firstPasswords --args="--env dev --db-host <host> --roles SR,AMO,TSO --pilot-only --out <path outside the repository>"
+ *   ./gradlew :backend:app:firstPasswords --args="--env dev --synthetic-rehearsal --db-host <host> --roles SR,AMO,TSO --pilot-only --dry-run"
+ *   ./gradlew :backend:app:firstPasswords --args="--env dev --synthetic-rehearsal --db-host <host> --roles SR,AMO,TSO --pilot-only --out <path outside the repository>"
  *   (--territories T1,T2 restricts to the accounts whose home zone is in those territory codes: one wave; --limit N caps one run)
  *
  * The directory interface (D-REAL-ACCOUNTS-08, docs/reference/real-accounts.md), for every role except SUPERADMIN and TOP:
@@ -23,14 +24,16 @@ import kotlin.system.exitProcess
  *    the first password stops working after that; --reissue-expired issues new ones ONLY to accounts whose first password expired unused)
  *
  * The environment is the process environment (ARON_ENV, ARON_DB_URL, ARON_DB_USER, ARON_DB_PASSWORD from the operator's own shell or
- * Key Vault session; never arguments). `--env` and `--db-host` are required and must match it ([BatchTarget]); nothing is assumed.
+ * Key Vault session; never arguments). `--env` and `--db-host` are required and must match it; nothing is assumed.
+ * The target guard is [AccountsTarget], the same as the other account tools (D-REAL-ACCOUNTS-22): `prod` needs `--allow-prod`, `dev` (the test account,
+ * invented users only) needs `--synthetic-rehearsal`, and the tool never runs inside CI.
  * Output on standard output is counts only. The plaintext goes to the `--out` file and nowhere else.
  */
 fun main(args: Array<String>) {
     val out = System.out
     try {
         val o = parse(args)
-        val target = BatchTarget.resolve(o["env"], o["db-host"], o.containsKey("allow-prod"), System.getenv())
+        val target = AccountsTarget.resolve(o["env"], o["db-host"], o.containsKey("allow-prod"), o.containsKey("synthetic-rehearsal"), System.getenv())
         val dryRun = o.containsKey("dry-run")
         val roles = (o["roles"] ?: "SR,AMO,TSO").split(',').map { w -> Role.entries.firstOrNull { it.wire == w.trim().uppercase() } ?: throw FirstPasswordBatch.BatchException("unknown role '${w.trim()}'") }.toSet()
         val limit = o["limit"]?.let { it.toIntOrNull() ?: throw FirstPasswordBatch.BatchException("--limit must be a number") }
@@ -69,6 +72,9 @@ fun main(args: Array<String>) {
             if (report.files.isNotEmpty() && report.file == null) out.println("plaintext files written: ${report.files.size}, under the directory you named (owner-only); keep them off the repository, chat and CI")
             if (report.expiresAt != null) out.println("the first passwords expire at: ${report.expiresAt}")
         }
+    } catch (e: AccountsException) {
+        System.err.println("refused: ${e.message}")
+        exitProcess(2)
     } catch (e: FirstPasswordBatch.BatchException) {
         System.err.println("refused: ${e.message}")
         exitProcess(2)
@@ -85,7 +91,7 @@ internal fun split(v: String?): FirstPasswordBatch.Split =
 internal fun firstPasswordOptions(args: Array<String>): Map<String, String> = parse(args)
 
 private fun parse(args: Array<String>): Map<String, String> {
-    val flags = setOf("dry-run", "pilot-only", "allow-prod", "reissue-expired")
+    val flags = setOf("dry-run", "pilot-only", "allow-prod", "synthetic-rehearsal", "reissue-expired")
     val values = setOf("env", "db-host", "roles", "limit", "out", "out-dir", "split", "ttl-days", "confirm", "reason", "territories")
     val m = LinkedHashMap<String, String>()
     var i = 0

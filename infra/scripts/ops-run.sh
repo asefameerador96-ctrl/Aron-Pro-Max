@@ -53,7 +53,8 @@ only_for "$business_date" "" business_date master-load
 only_for "$run_id" "" run_id master-load
 only_for "$execution" "" execution read-log
 case "$switches" in
-  pilot-only*|reissue-expired) only_for "$switches" none switches first-passwords ;;
+  reissue-expired) only_for "$switches" none switches first-passwords bootstrap-admin ;;
+  pilot-only*) only_for "$switches" none switches first-passwords ;;
   coordinates-confirmed*|hold-no-visit-plan) only_for "$switches" none switches master-load ;;
 esac
 if [ "$command" = read-log ]; then
@@ -168,6 +169,8 @@ if command == "first-passwords":
     run.update({"ARON_OPS_ROLES": g["OPS_ROLES"], "ARON_OPS_SPLIT": g["OPS_SPLIT"], "ARON_OPS_TERRITORIES": g["OPS_TERRITORIES"],
                 "ARON_OPS_PILOT_ONLY": "true" if "pilot-only" in switches else "",
                 "ARON_OPS_REISSUE_EXPIRED": "true" if "reissue-expired" in switches else ""})
+if command == "bootstrap-admin":
+    run.update({"ARON_OPS_REISSUE_EXPIRED": "true" if "reissue-expired" in switches else ""})
 if command == "master-load":
     run.update({"ARON_OPS_BUSINESS_DATE": g["OPS_BUSINESS_DATE"], "ARON_OPS_RUN_ID": g["OPS_RUN_ID"],
                 "ARON_OPS_COORDINATES_CONFIRMED": "true" if "coordinates-confirmed" in switches else "",

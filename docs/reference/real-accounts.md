@@ -85,8 +85,8 @@ the command line. Every command also takes `--env`, `--db-host`, `--allow-prod`,
 |---|---|---|
 | `masterLoad` | `--file`, `--apply`, `--confirm`, `--business-date`, `--coordinates-confirmed`, `--hold-outlets-without-visit-plan`, `--unassigned-outlet-status`, `--batch-size`, `--run-id`, `--report-file` | counts per entity and issue codes; the dry run prints the confirm token. The token binds the file hash AND the options: another file, date or switch is refused. Sample codes go only to `--report-file` |
 | `rosterLoad` | `--file`, `--apply`, `--confirm`, `--valid-from`, `--errors-file` | counts per role, error codes with counts, notes; the dry run prints the confirm token |
-| `bootstrapAdmin` | `--username`, `--full-name`, `--email`, `--out`, `--dry-run` | whether an account would be or was created, and the expiry. There is no option for a password or a role |
-| `firstPasswords` | `--roles`, `--out-dir`, `--split none\|role\|territory`, `--ttl-days`, `--confirm`, `--reissue-expired`, `--pilot-only`, `--limit`, `--territories`, `--dry-run`, `--reason`; the older `--out <file>` still works | counts per role (total, with password, disabled, eligible), selected, issued, files, expiry |
+| `bootstrapAdmin` | `--username`, `--full-name`, `--email`, `--out`, `--dry-run`, `--reissue-expired` | whether an account would be or was created (or its first password reissued), and the expiry. There is no option for a password or a role |
+| `firstPasswords` | `--roles`, `--out-dir`, `--split none\|role\|territory`, `--ttl-days`, `--confirm`, `--reissue-expired`, `--pilot-only`, `--limit`, `--territories`, `--dry-run`, `--reason`, `--synthetic-rehearsal`; the older `--out <file>` still works | counts per role (total, with password, disabled, eligible), selected, issued, files, expiry |
 
 ### `bootstrap-admin`
 
@@ -95,6 +95,15 @@ It refuses when any SUPERADMIN other than the built-in disabled system user exis
 already holds a `user.bootstrap_superadmin` row, or when the username is taken. So it works exactly once per database. It runs
 under a session advisory lock in a SERIALIZABLE transaction; two runs at once create one account. The password is written only
 to the output file, which must be in the output place BEFORE the transaction commits.
+
+**Reissue (D-REAL-ACCOUNTS-20).** If that first password was never used and its 24 hours have passed (or its file was lost and
+the 24 hours have passed), `--reissue-expired` (in the job: the switch `reissue-expired`) gives the SAME account a new temporary
+password, under the same lock and SERIALIZABLE transaction, with its own audit row `user.bootstrap_superadmin.reissue`. It takes
+only the one account named by the single `user.bootstrap_superadmin` audit row, and only when all of these hold: the username
+given is that account's, it is active, it must still change its password, it never changed it, no TOTP is enrolled, the temporary
+password has expired, and no other SUPERADMIN (besides the system user) exists. It changes the password hash and the expiry and
+nothing else. An administrator who has logged in even once is never touched by it: a lost password of a working SUPERADMIN is the
+portal reset by another SUPERADMIN. Before the 24 hours have passed it refuses; wait for the expiry.
 
 ### `first-passwords`
 
@@ -137,8 +146,13 @@ It reads only the process environment. For the infra lane:
 | `ARON_DB_URL`, `ARON_DB_USER`, `ARON_DB_PASSWORD`, `ARON_ENV` | the database of the run |
 | `CONTAINER_APP_JOB_EXECUTION_NAME` | set by Container Apps; the prefix of every output blob |
 
-The bootstrap input `bootstrap-admin.csv` is a header `username,full_name,email` and exactly one row. Its confirm token is the
-SHA-256 of the file.
+The bootstrap input `bootstrap-admin.csv` is a header `username,full_name,email,nonce` and exactly one row. `nonce` is 32 to
+64 random hex characters the owner makes for this file (for example `python -c "import secrets; print(secrets.token_hex(16))"`);
+it is not stored and not printed. Without it the file is refused (`bootstrap_nonce_missing`). Reason (D-REAL-ACCOUNTS-21): the row
+is a username, a name and an address, so a plain hash of it in the public run page would let anyone confirm a guess of the first
+administrator. For this command the runner therefore prints no `ops: input` line (no hash, no size), and the confirm token is
+the SHA-256 of `aron-bootstrap-admin-v1|create or reissue|<file SHA-256>`: it binds the mode and the file and cannot be computed
+without the nonce. The full name and the e-mail cell are not read in the reissue mode.
 
 Output blobs (never overwritten):
 

@@ -22,6 +22,9 @@ class OpsRunnerTest {
     private val shape = Regex("^ops: [a-z][a-z0-9_-]*( [a-z][a-z0-9_-]*=[A-Za-z0-9_.:+-]+)*$")
     private val execution = "ops-test-1"
 
+    /** An invented nonce cell of the bootstrap file (32 hex characters, not a hash of anything). */
+    private val nonce = "5e0f".repeat(8)
+
     /** The two containers in memory. */
     private class FakeBlobs : OpsBlobs {
         val input = HashMap<String, ByteArray>()
@@ -144,11 +147,16 @@ class OpsRunnerTest {
 
     @Test
     fun theFirstAdministratorIsCreatedFromOneRowAndThePasswordIsUploadedBeforeTheCommit() = env().use { e ->
-        e.blobs.input["bootstrap-admin.csv"] = "username,full_name,email\nzzmarker.admin,\"Zzmarkername, Person\",zzmarker@invented.example\n".toByteArray()
+        val file = "username,full_name,email,nonce\nzzmarker.admin,\"Zzmarkername, Person\",zzmarker@invented.example,$nonce\n".toByteArray()
+        e.blobs.input["bootstrap-admin.csv"] = file
         val base = mapOf("ARON_OPS_COMMAND" to "bootstrap-admin")
         val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
         assertEquals(0, dry.exit, dry.lines.toString())
-        assertTrue("ops: bootstrap-admin mode=dry-run would_create=1" in dry.lines)
+        assertTrue("ops: bootstrap-admin mode=dry-run would_create=1 would_reissue=0" in dry.lines)
+        // Neither the hash nor the size of the one-row file is printed (a guess of the person could be confirmed with them), and the token is not that hash.
+        val fileSha = java.security.MessageDigest.getInstance("SHA-256").digest(file).joinToString("") { "%02x".format(it) }
+        assertFalse(dry.lines.any { it.startsWith("ops: input") }, dry.lines.toString())
+        assertNoValue(dry, fileSha, nonce, "bytes=")
         assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarker.admin'"))
         assertTrue(e.blobs.output.isEmpty())
         val token = dry.value("ops: confirm token=")
@@ -162,7 +170,8 @@ class OpsRunnerTest {
         e.blobs.beforeUpload = { committedAtUpload = e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarker.admin'") }
         val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
         assertEquals(0, r.exit, r.lines.toString())
-        assertTrue("ops: bootstrap-admin mode=applied created=1 files=1" in r.lines)
+        assertTrue("ops: bootstrap-admin mode=applied created=1 reissued=0 files=1" in r.lines)
+        assertFalse(r.lines.any { it.startsWith("ops: input") }, r.lines.toString())
         assertEquals("0", committedAtUpload, "the password file is in the container before the account is committed")
         assertEquals(listOf("$execution/bootstrap-admin/credentials.csv"), e.blobs.output.keys.toList())
         val row = e.blobs.text("$execution/bootstrap-admin/credentials.csv").lines()[1]
@@ -171,7 +180,7 @@ class OpsRunnerTest {
         assertTrue(PasswordHasher().verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarker.admin'"), pw), "the uploaded password is the one in force")
         assertEquals("Zzmarkername, Person", e.scalar("SELECT full_name FROM app.app_user WHERE username = 'zzmarker.admin'"))
         assertTrue(e.blobs.deleted.isEmpty(), "a committed password file stays")
-        for (x in listOf(dry, r)) assertNoValue(x, "zzmarker", "Person", "invented.example", pw)
+        for (x in listOf(dry, r)) assertNoValue(x, "zzmarker", "Person", "invented.example", pw, nonce, fileSha)
 
         // It runs once.
         val again = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
@@ -179,14 +188,62 @@ class OpsRunnerTest {
         assertEquals(1, e.blobs.output.size)
     }
 
+    /** The way out when the first temporary password expired unused: the same file, the switch `reissue-expired`, its own token. */
+    @Test
+    fun anExpiredUnusedFirstAdministratorGetsANewPasswordThroughTheReissueSwitchOnly() = env().use { e ->
+        e.blobs.input["bootstrap-admin.csv"] = "username,full_name,email,nonce\nzzmarker.admin,Zzmarkername Person,zzmarker@invented.example,$nonce\n".toByteArray()
+        val base = mapOf("ARON_OPS_COMMAND" to "bootstrap-admin")
+        val createToken = run(e, base + ("ARON_OPS_MODE" to "dry-run")).value("ops: confirm token=")
+        assertEquals(0, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to createToken)).exit)
+        val firstHash = e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarker.admin'")
+        val reissue = base + ("ARON_OPS_REISSUE_EXPIRED" to "true")
+
+        // Not expired yet: refused, in a dry run too.
+        assertEquals(2, run(e, reissue + ("ARON_OPS_MODE" to "dry-run")).exit)
+        val later = AronClock { t0.plusSeconds(25 * 3600) }
+        val dry = run(e, reissue + ("ARON_OPS_MODE" to "dry-run"), later)
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: bootstrap-admin mode=dry-run would_create=0 would_reissue=1" in dry.lines)
+        val token = dry.value("ops: confirm token=")
+        assertFalse(token == createToken, "the token binds the mode")
+        // The token of the create run does not confirm a reissue, and the token of the reissue does not confirm a create.
+        assertEquals(2, run(e, reissue + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to createToken), later).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token), later).exit)
+        assertEquals(firstHash, e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarker.admin'"))
+
+        val r = run(e, reissue + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token, "CONTAINER_APP_JOB_EXECUTION_NAME" to "ops-test-2"), later)
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: bootstrap-admin mode=applied created=0 reissued=1 files=1" in r.lines)
+        val pw = e.blobs.text("ops-test-2/bootstrap-admin/credentials.csv").lines()[1].substringAfter(',')
+        assertTrue(PasswordHasher().verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarker.admin'"), pw), "the uploaded password is the one in force")
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE action = 'user.bootstrap_superadmin.reissue' AND via = 'job'"))
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.app_user WHERE role = 'SUPERADMIN' AND username <> 'aron.system'"))
+        for (x in listOf(dry, r)) assertNoValue(x, "zzmarker", "Person", "invented.example", pw, nonce)
+        // The new one is not expired: a second reissue is refused.
+        assertEquals(2, run(e, reissue + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token, "CONTAINER_APP_JOB_EXECUTION_NAME" to "ops-test-3"), later).exit)
+    }
+
     @Test
     fun aBootstrapFileOfAnotherShapeIsRefused() = env().use { e ->
-        for (text in listOf("", "username,full_name,email\n", "username,full_name,email\na.b,Name,x@y.example\nc.d,Name,x@y.example\n", "name,email\na.b,x@y.example\n", "username,full_name,email\na.b,\"Name,x@y.example\n")) {
+        val shapes = listOf(
+            "", "username,full_name,email,nonce\n", "username,full_name,email,nonce\na.b,Name,x@y.example,$nonce\nc.d,Name,x@y.example,$nonce\n", "name,email\na.b,x@y.example\n",
+            "username,full_name,email,nonce\na.b,\"Name,x@y.example,$nonce\n",
+            "username,full_name,email\na.b,Name,x@y.example\n", // the file of before the nonce: no longer accepted
+        )
+        for (text in shapes) {
             e.blobs.input["bootstrap-admin.csv"] = text.toByteArray()
             val r = run(e, mapOf("ARON_OPS_COMMAND" to "bootstrap-admin", "ARON_OPS_MODE" to "dry-run"))
             assertEquals(2, r.exit)
             assertTrue("ops: refused code=bootstrap_file_shape" in r.lines, r.lines.toString())
         }
+        // The nonce cell must be 32 to 64 hex characters: without it the confirm token could be computed from a guess of the person.
+        for (bad in listOf("", "abc", "0".repeat(31), "z".repeat(32), "0".repeat(65))) {
+            e.blobs.input["bootstrap-admin.csv"] = "username,full_name,email,nonce\na.b,Name,x@y.example,$bad\n".toByteArray()
+            val r = run(e, mapOf("ARON_OPS_COMMAND" to "bootstrap-admin", "ARON_OPS_MODE" to "dry-run"))
+            assertEquals(2, r.exit)
+            assertTrue("ops: refused code=bootstrap_nonce_missing" in r.lines, r.lines.toString())
+        }
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE role = 'SUPERADMIN' AND username <> 'aron.system'"))
     }
 
     // ---- first-passwords ------------------------------------------------------------------------------------------------------------------------

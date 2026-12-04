@@ -4262,7 +4262,10 @@ class OpsLanding(unittest.TestCase):
         self.assertIs(p["allowCrossTenantReplication"], False)
         self.assertEqual(p["allowedCopyScope"], "AAD")
         self.assertEqual(p["networkAcls"]["defaultAction"], "Deny", "nothing is reachable until an address is allowed")
-        self.assertEqual(p["networkAcls"]["bypass"], "None", "no trusted-service way in")
+        # Intended change (review of 2026-12-04): with bypass None the firewall can block the lifecycle rules, so the 2-day
+        # delete of the credential files would silently not run. Trusted services are excepted, as in apsis-landing.bicep;
+        # they get no data role (shared key off, roles at container scope for the owner and the job only).
+        self.assertEqual(p["networkAcls"]["bypass"], "AzureServices", "the lifecycle rules must be able to run behind the firewall")
         self.assertNotIn("virtualNetworkRules", p["networkAcls"])
         self.assertEqual(self.tpl()["parameters"]["ownerIpAddresses"]["defaultValue"], [])
         self.assertIn("ops-landing", json.dumps(self.tpl()["variables"]["allTags"]))
@@ -4629,6 +4632,10 @@ class OpsRunScript(unittest.TestCase):
             ("territories with a path", {**ok, "OPS_TERRITORIES": "../x"}),
             ("switches outside the list", {**ok, "OPS_SWITCHES": "allow-everything"}),
             ("a master-load switch on first-passwords", {**ok, "OPS_SWITCHES": "coordinates-confirmed"}),
+            ("pilot-only on bootstrap-admin", {"OPS_COMMAND": "bootstrap-admin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "pilot-only"}),
+            ("pilot-only with reissue on bootstrap-admin", {"OPS_COMMAND": "bootstrap-admin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "pilot-only+reissue-expired"}),
+            ("reissue-expired on roster-load", {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}),
+            ("reissue-expired on master-load", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}),
             ("roles on master-load", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_ROLES": "SR"}),
             ("a business date on roster-load", {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "2026-12-05"}),
             ("a business date that is not a date", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "tomorrow"}),
@@ -4696,6 +4703,15 @@ class OpsRunScript(unittest.TestCase):
             self.assertNotIn("ARON_OPS_ROLES", env)
             if extra:
                 self.assertEqual((env["ARON_OPS_COORDINATES_CONFIRMED"], env["ARON_OPS_HOLD_NO_VISIT_PLAN"]), ("true", "true"))
+
+    def test_the_reissue_switch_reaches_bootstrap_admin_and_first_passwords_only_when_chosen(self):
+        # The first SUPERADMIN whose temporary password expired unused gets a new one through the same audited run (D-REAL-ACCOUNTS-20).
+        for command, extra in (("bootstrap-admin", {}), ("first-passwords", {"OPS_ROLES": "SR"})):
+            for switches, expect in (("reissue-expired", "true"), ("none", None)):
+                r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", "OPS_SWITCHES": switches, **extra}, lines=["ops: done exit=0"])
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
+                self.assertEqual(env.get("ARON_OPS_REISSUE_EXPIRED"), expect, f"{command} with {switches}")
 
     def test_red_when_refused_failed_or_the_final_line_is_missing_and_never_started_twice(self):
         values = {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run"}

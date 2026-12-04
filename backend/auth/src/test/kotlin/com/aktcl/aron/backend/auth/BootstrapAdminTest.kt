@@ -129,6 +129,113 @@ class BootstrapAdminTest {
         assertFalse(Files.exists(e.dir.resolve("admin.csv")))
     }
 
+    // ---- the reissue mode (D-REAL-ACCOUNTS-20) --------------------------------------------------------------------------------------------
+
+    private val expired: Instant = t0.plusSeconds(25 * 3600)
+    private fun reissue(e: Env, at: Instant = expired) = BootstrapAdmin(e.db, clock = AronClock { at })
+    private fun reissueArgs(e: Env, file: String, username: String = "owner.admin", dryRun: Boolean = false, hook: ((List<Path>) -> Unit)? = null) =
+        BootstrapAdmin.Args(username = username, fullName = "", email = null, out = if (dryRun) null else e.dir.resolve(file), dryRun = dryRun, afterFileWritten = hook, reissue = true)
+    private fun hash(e: Env) = e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'owner.admin'")
+    private fun reissues(e: Env) = e.scalar("SELECT count(*) FROM app.audit_log WHERE action = 'user.bootstrap_superadmin.reissue'")
+
+    @Test
+    fun anExpiredFirstPasswordThatWasNeverUsedIsReissuedOnceAuditedAndOnlyForThatAccount() = env().use { e ->
+        boot(e).run(args(e))
+        val first = hash(e)
+        val version = e.scalar("SELECT scope_version FROM app.app_user WHERE username = 'owner.admin'").toInt()
+        val n = users(e)
+
+        val dry = reissue(e).run(reissueArgs(e, "none.csv", dryRun = true))
+        assertTrue(dry.dryRun)
+        assertEquals(0 to 1, dry.created to dry.reissued)
+        assertEquals(first, hash(e), "a dry run changes nothing")
+        assertEquals("0", reissues(e))
+
+        val r = reissue(e).run(reissueArgs(e, "again.csv"))
+        assertFalse(r.dryRun)
+        assertEquals(0 to 1, r.created to r.reissued)
+        assertEquals(expired.plusSeconds(24 * 3600), r.expiresAt)
+        val line = Files.readAllLines(e.dir.resolve("again.csv"))[1]
+        assertEquals("owner.admin", line.substringBefore(','))
+        val pw = line.substringAfter(',')
+        assertEquals(BootstrapAdmin.LENGTH, pw.length)
+        assertTrue(PasswordHasher().verify(hash(e), pw), "the new password is the one in force")
+        assertFalse(PasswordHasher().verify(hash(e), Files.readAllLines(e.dir.resolve("admin.csv"))[1].substringAfter(',')), "the expired one is gone")
+        assertEquals(
+            "SUPERADMIN|active|true|false|true|true|Invented Owner|owner@invented.example",
+            e.scalar(
+                "SELECT concat_ws('|', role, status, must_change_password::text, mfa_enabled::text, (password_changed_at IS NULL)::text, " +
+                    "(temp_password_expires_at = TIMESTAMPTZ '${r.expiresAt}')::text, full_name, email) FROM app.app_user WHERE username = 'owner.admin'",
+            ),
+            "only the password and its expiry changed",
+        )
+        assertEquals(version + 1, e.scalar("SELECT scope_version FROM app.app_user WHERE username = 'owner.admin'").toInt(), "any session of before is cut")
+        val id = e.scalar("SELECT id FROM app.app_user WHERE username = 'owner.admin'")
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE action = 'user.bootstrap_superadmin.reissue' AND via = 'job' AND entity = 'app_user' AND entity_id = '$id'"))
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE action = 'user.bootstrap_superadmin'"), "the bootstrap itself is not repeated")
+        val audit = e.scalar("SELECT string_agg(a::text, ' ') FROM app.audit_log a WHERE action = 'user.bootstrap_superadmin.reissue'")
+        for (secret in listOf(pw, "Invented Owner", "owner@invented.example")) {
+            assertFalse(secret in audit)
+            assertFalse(secret in r.toString())
+        }
+        assertEquals(n, users(e), "no account was created")
+        // The new one has not expired: a reissue is refused until it has.
+        assertFailsWith<FirstPasswordBatch.BatchException> { reissue(e).run(reissueArgs(e, "third.csv")) }
+        assertFalse(Files.exists(e.dir.resolve("third.csv")))
+    }
+
+    @Test
+    fun aReissueIsRefusedUnlessEveryConditionHolds() = env().use { e ->
+        fun refused(at: Instant = expired, username: String = "owner.admin") {
+            for (dry in listOf(true, false)) assertFailsWith<FirstPasswordBatch.BatchException> { reissue(e, at).run(reissueArgs(e, "no.csv", username = username, dryRun = dry)) }
+            assertFalse(Files.exists(e.dir.resolve("no.csv")), "a refused run writes no file")
+        }
+        refused()                                               // no bootstrap ever happened here: a reissue never creates
+        boot(e).run(args(e))
+        val first = hash(e)
+        fun set(sql: String) = e.sql("UPDATE app.app_user SET $sql WHERE username = 'owner.admin'")
+        refused(at = t0.plusSeconds(23 * 3600))                 // not expired yet
+        refused(username = "other.admin")                       // not the account of the bootstrap
+        refused(username = "aron.system")
+        set("status = 'disabled', disabled_at = now()"); refused(); set("status = 'active', disabled_at = NULL")
+        set("must_change_password = false"); refused(); set("must_change_password = true")
+        set("password_changed_at = now()"); refused(); set("password_changed_at = NULL")      // the administrator has logged in and changed it
+        set("mfa_enabled = true"); refused(); set("mfa_enabled = false")                        // TOTP is enrolled: a working administrator
+        set("temp_password_expires_at = NULL"); refused(); set("temp_password_expires_at = TIMESTAMPTZ '${t0.plusSeconds(24 * 3600)}'")
+        assertEquals(first, hash(e), "nothing was changed by any refused run")
+        assertEquals("0", reissues(e))
+        // A second bootstrap row in the audit log makes the account ambiguous: refused.
+        e.db.jdbi.useTransaction<Exception> { h -> AuditLog.write(h, null, "app_user", "0", BootstrapAdmin.ACTION, null, null, "an invented second bootstrap", null, via = "job") }
+        refused()
+        assertEquals(first, hash(e))
+    }
+
+    /** Another SUPERADMIN exists (whatever its status): that person resets the password in the portal, the command line does not. */
+    @Test
+    fun aReissueIsRefusedWhenAnotherSuperadminExists() = env().use { e ->
+        boot(e).run(args(e))
+        val first = hash(e)
+        e.sql("INSERT INTO app.app_user (username, full_name, role, status) VALUES ('second.admin', 'Invented Second', 'SUPERADMIN', 'disabled')")
+        for (dry in listOf(true, false)) assertFailsWith<FirstPasswordBatch.BatchException> { reissue(e).run(reissueArgs(e, "no.csv", dryRun = dry)) }
+        assertEquals(first, hash(e))
+        assertEquals("0", reissues(e))
+        assertFalse(Files.exists(e.dir.resolve("no.csv")))
+    }
+
+    @Test
+    fun aFailedHookOfAReissueKeepsTheOldHashAndLeavesNoFile() = env().use { e ->
+        boot(e).run(args(e))
+        val first = hash(e)
+        assertFailsWith<IllegalStateException> { reissue(e).run(reissueArgs(e, "again.csv", hook = { throw IllegalStateException("upload failed") })) }
+        assertEquals(first, hash(e))
+        assertEquals("0", reissues(e))
+        assertFalse(Files.exists(e.dir.resolve("again.csv")), "a password that is not in force does not survive")
+        var hashWhenTheHookRan = "?"
+        reissue(e).run(reissueArgs(e, "again.csv", hook = { hashWhenTheHookRan = hash(e) }))
+        assertEquals(first, hashWhenTheHookRan, "another connection still sees the old hash: the hook runs before the commit")
+        assertFalse(first == hash(e))
+    }
+
     @Test
     fun theHookRunsBeforeTheCommitAndItsFailureLeavesNoAccountAndNoFile() = env().use { e ->
         val out = e.dir.resolve("admin.csv")

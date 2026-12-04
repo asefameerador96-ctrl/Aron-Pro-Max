@@ -141,6 +141,41 @@ class OutDir(Fixture):
                 m.prepare_out_dir(os.path.join(here, "zz-out"))
             self.assertFalse(os.path.exists(os.path.join(here, "zz-out")))
 
+    def link(self, target, name):
+        """A symbolic link (or, on Windows without that right, a junction) to a directory; None when this machine can make neither."""
+        path = os.path.join(self.dir, name)
+        try:
+            os.symlink(target, path, target_is_directory=True)
+            return path
+        except (OSError, NotImplementedError):
+            pass
+        try:
+            import _winapi
+            _winapi.CreateJunction(target, path)
+            return path
+        except (ImportError, AttributeError, OSError):
+            return None
+
+    def test_a_link_or_junction_into_a_git_working_tree_is_refused(self):
+        clone = os.path.join(self.dir, "clone")
+        os.makedirs(os.path.join(clone, ".git"))
+        os.makedirs(os.path.join(clone, "data"))
+        link = self.link(os.path.join(clone, "data"), "looks-outside")
+        if link is None:
+            self.skipTest("this machine can make neither a symbolic link nor a junction")
+        self.assertTrue(m.inside_git_tree(link), "the guard resolves the link")
+        # Both a new directory behind the link and the (empty) linked directory itself are refused, and nothing is written.
+        for out in (os.path.join(link, "out"), link):
+            self.out = out
+            with self.assertRaises(m.Refused):
+                m.run(self.args(), io.StringIO())
+        self.assertEqual(os.listdir(os.path.join(clone, "data")), [], "nothing was created inside the working tree")
+        # A link to a directory outside every working tree is fine, and the tool reports the real directory.
+        plain = os.path.join(self.dir, "plain")
+        os.makedirs(plain)
+        ok = self.link(plain, "plain-link")
+        self.assertEqual(m.prepare_out_dir(os.path.join(ok, "out")), os.path.realpath(os.path.join(plain, "out")))
+
     def test_a_non_empty_directory_is_refused_and_nothing_is_overwritten(self):
         os.makedirs(self.out)
         with open(os.path.join(self.out, "keep.txt"), "w") as f:
@@ -204,8 +239,23 @@ class Build(Fixture):
             ("NATIONAL", "national01", "national", ""), ("NATIONAL", "national02", "national", ""), ("NATIONAL", "national03", "national", ""),
         })
         for r in rows[1:]:
-            self.assertEqual((r[7], r[8], r[9], r[10]), ("active", "", "", "bn"), "no phone and no e-mail reach the roster")
+            self.assertEqual((r[7], r[8], r[9]), ("active", "", ""), "no phone and no e-mail reach the roster")
+            # Intended change (review of 2026-12-04): Bangla for the phone roles only; an empty cell lets the roster load default the others to en.
+            self.assertEqual(r[10], "bn" if r[0] in ("AMO", "TSO") else "", "locale: bn for AMO and TSO, the loader's default (en) for the rest")
         self.assertEqual(sorted(self.read("exceptions.csv")[1:]), [["amo_username_rule", "5003"], ["amo_zone_not_in_master", "7777"], ["zone_without_amo", "5003"]])
+
+    def test_an_amo_username_the_roster_load_would_refuse_is_an_exception(self):
+        # The roster load and the database accept ^[a-z][a-z0-9]{3,31}$ for an AMO: one bad row there refuses the whole file.
+        geo = {"wing": {}, "division": {}, "territory": {}, "zone": {str(5000 + i): "Z" for i in range(1, 8)}}
+        deps = [{"id": str(i), "code": str(5000 + i)} for i in range(1, 8)]
+        names = ["amo.9001", "amo_9002", "amo-9003", "amo", "a" + "1" * 32, "9amo004", "amo9007"]
+        ffs = [{"user_type": "42", "status": "1", "deleted_at": None, "dep_id": str(i), "username": n, "fullname": "Invented"} for i, n in enumerate(names, 1)]
+        b = m.Build()
+        rows = m.build_roster(b, geo, set(), ffs, deps, 0)
+        self.assertEqual([(r[0], r[1], r[5]) for r in rows], [("AMO", "amo9007", "5007")])
+        self.assertEqual(sorted(x for x in b.exceptions if x[0] == "amo_username_rule"), [("amo_username_rule", str(5000 + i)) for i in range(1, 7)])
+        # The other roles keep the general rule (dot, underscore and hyphen allowed).
+        self.assertTrue(m.USERNAME.match("tso-t_1.x"))
 
     def test_a_username_taken_by_a_rep_is_an_exception_not_a_second_account(self):
         b = m.Build()

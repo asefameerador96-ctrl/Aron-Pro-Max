@@ -85,7 +85,14 @@ python -I tools/data/build_account_inputs.py --master-xlsb <file> --hierarchy-xl
 
 Check `summary.txt` and resolve `exceptions.csv` with the owner (an earlier counts-only trial showed five: four AMO zones that
 are not in the master, one zone with two AMOs). Then write `bootstrap-admin.csv` by hand in the same folder: the header
-`username,full_name,email` and exactly one row.
+`username,full_name,email,nonce` and exactly one row. The fourth cell is a random value made for this file, 32 hex characters:
+
+```
+python -c "import secrets; print(secrets.token_hex(16))"
+```
+
+It keeps the confirm token of the run from saying anything about the person; a file without it is refused. Keep the file until
+step 10: the same file is needed again if the first password has to be reissued.
 
 ### 5. Upload the three files (owner)
 
@@ -95,7 +102,8 @@ infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/master
 infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/roster.csv --as roster.csv
 ```
 
-Each prints the file's SHA-256. The run later prints the same value as `ops: input sha256=...`: if they differ, stop.
+Each prints the file's SHA-256 (on the laptop only). The `master-load` and `roster-load` runs later print the same value as
+`ops: input sha256=...`: if they differ, stop. The `bootstrap-admin` run prints no hash and no size of its one-row file.
 
 ### 6. The first SUPERADMIN
 
@@ -107,16 +115,16 @@ gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=bo
 gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=bootstrap-admin -f mode=apply -f confirm=<token of the dry run>
 ```
 
-The dry run prints `ops: bootstrap-admin mode=dry-run would_create=1` and `ops: confirm token=...`. The apply prints
-`created=1 files=1` and the expiry. Then, the same day (owner):
+The dry run prints `ops: bootstrap-admin mode=dry-run would_create=1 would_reissue=0` and `ops: confirm token=...`. The apply
+prints `created=1 reissued=0 files=1` and the expiry. Then, the same day (owner):
 
 ```
 infra/scripts/ops-landing.sh download G --account <account> --execution <execution name> --to <new empty folder>
 ```
 
 The file is `<execution>/bootstrap-admin/credentials.csv`. The password works for 24 hours: sign in to the portal, choose a new
-password, enrol the authenticator (TOTP). This command works once per database. If the 24 hours pass unused, there is no second
-bootstrap: see "When something goes wrong".
+password, enrol the authenticator (TOTP). This command creates an account once per database. If the 24 hours pass unused, the
+same account gets a new password with the switch `reissue-expired`: see "When something goes wrong".
 
 ### 7. Master data
 
@@ -174,7 +182,7 @@ infra/scripts/ops-landing.sh remove-owner-ip G --account <account> --owner-ip <y
 ```
 
 `purge` empties both containers: the credential files, and `master.csv`, `roster.csv` and `bootstrap-admin.csv`, which hold
-names and phones. Removed blobs stay recoverable for one day (soft delete), then they are gone. After the workbooks are handed
+names and phones. This step is mandatory: the lifecycle rules of the account (2 days, 30 days) are a second net, not the plan. Removed blobs stay recoverable for one day (soft delete), then they are gone. After the workbooks are handed
 over, delete the download folders on the laptop and say so. The lead records the counts of every apply in
 `docs/status/real-accounts.md`. When no further wave is planned the owner deletes the group `rg-aron-ops-landing`; the job
 stays in `rg-aron-final`, inert (setting `ARON_OPS_RUNNER` back does not remove it; `az containerapp job delete` does).
@@ -189,7 +197,8 @@ stays in `rg-aron-final`, inert (setting `ARON_OPS_RUNNER` back does not remove 
 | `ops: failed class=...` right after `ops: target` | the job cannot write its work directory or cannot reach a container | check that the two URL variables are set and the final deploy ran after step 2 |
 | `refused code=..._does_not_match_...` on the target | the database the job is connected to is not the one the template states | stop; this is the guard working. Do not override anything |
 | A wave's first passwords expired unused | 30 days passed | `first-passwords` with the switch `reissue-expired` (dry run, then apply) |
-| The SUPERADMIN password expired unused, or the account is locked out | the bootstrap cannot run twice | there is no automated path. It needs a deliberate, separately reviewed database action by the owner (break-glass, not built) |
+| The SUPERADMIN password expired unused (or its file was lost: wait until the 24 hours have passed) | the bootstrap cannot create a second account, but it can reissue | with the same `bootstrap-admin.csv` still in `ops-input`: `-f command=bootstrap-admin -f switches=reissue-expired -f mode=dry-run` (prints `would_reissue=1` and a new token), then the same with `-f mode=apply -f confirm=<that token>`, then download as in step 6. It is refused unless the account never logged in: active, password never changed, no authenticator, expired, and no other SUPERADMIN. Audit row `user.bootstrap_superadmin.reissue` |
+| The SUPERADMIN changed the password and then lost it, or lost the authenticator, and there is no second SUPERADMIN | the reissue refuses an account that has logged in | there is no automated path. It needs a deliberate, separately reviewed database action by the owner (break-glass, not built). Create a second SUPERADMIN in the portal on day one to avoid this |
 | A user lost a first password | | an administrator resets it in the portal (one account at a time) |
 
 The loads are idempotent: a second `master-load` or `roster-load` apply of the same file changes zero rows. A first-password

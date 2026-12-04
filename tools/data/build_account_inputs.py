@@ -38,9 +38,13 @@ MASTER_HEADER = [
 ROSTER_HEADER = ["role", "username", "employee_code", "display_name", "scope_kind", "scope_codes", "brands", "status", "phone", "email", "locale"]
 
 USERNAME = re.compile(r"^[a-z][a-z0-9._-]{2,39}$")
+# The AMO logs in on the phone: the roster load and the database check app_user_memo_username accept letters and digits only,
+# 4 to 32 characters.  A field-force username outside that rule goes to exceptions.csv, or the whole roster would be refused.
+AMO_USERNAME = re.compile(r"^[a-z][a-z0-9]{3,31}$")
+# The roster load defaults an EMPTY locale cell to bn for these roles and to en for every other one.
+BANGLA_ROLES = frozenset({"AMO", "TSO"})
 CODE = re.compile(r"^[A-Za-z0-9_-]+$")
 AMO_USER_TYPE = "42"
-AMO_MIN_USERNAME = 4
 NAME_MAX = 80
 HEADER_SEARCH_ROWS = 30
 
@@ -52,7 +56,8 @@ class Refused(Exception):
 # ---------------------------------------------------------------- output guard
 
 def inside_git_tree(path):
-    p = os.path.abspath(path)
+    """True when the path, with every link and junction RESOLVED, lies inside a git working tree."""
+    p = os.path.realpath(path)
     while True:
         if os.path.exists(os.path.join(p, ".git")):
             return True
@@ -75,11 +80,18 @@ def prepare_out_dir(path):
             raise Refused("the output directory is not empty: choose a new directory")
     else:
         os.makedirs(path, mode=0o700)
+    # Checked again on the directory that now exists: a link or junction on the way is resolved to where it really points.
+    if inside_git_tree(path):
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+        raise Refused("the output directory is inside a git working tree: choose a directory outside every repository")
     try:
         os.chmod(path, 0o700)
     except OSError:
         pass
-    return os.path.abspath(path)
+    return os.path.realpath(path)
 
 
 def open_new(path):
@@ -326,14 +338,14 @@ def build_roster(b, geo, rep_ids, field_forces, deps, national):
     taken = set(rep_ids)
 
     def add(role, username, name, kind, code):
-        if not USERNAME.match(username) or (role == "AMO" and len(username) < AMO_MIN_USERNAME):
+        if not (AMO_USERNAME if role == "AMO" else USERNAME).match(username):
             b.exception(role.lower() + "_username_rule", code)
             return False
         if username in taken:
             b.exception(role.lower() + "_username_taken", code)
             return False
         taken.add(username)
-        rows.append([role, username, "", name, kind, code, "", "active", "", "", "bn"])
+        rows.append([role, username, "", name, kind, code, "", "active", "", "", "bn" if role in BANGLA_ROLES else ""])
         b.count("roster " + role)
         return True
 

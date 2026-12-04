@@ -55,7 +55,7 @@ on:
         type: string
         default: ""
       switches:
-        description: pilot-only and reissue-expired belong to first-passwords; coordinates-confirmed and hold-no-visit-plan to master-load
+        description: pilot-only and reissue-expired belong to first-passwords (reissue-expired also to bootstrap-admin); coordinates-confirmed and hold-no-visit-plan to master-load
         type: choice
         options: [none, pilot-only, reissue-expired, pilot-only+reissue-expired, coordinates-confirmed, hold-no-visit-plan, coordinates-confirmed+hold-no-visit-plan]
         default: none

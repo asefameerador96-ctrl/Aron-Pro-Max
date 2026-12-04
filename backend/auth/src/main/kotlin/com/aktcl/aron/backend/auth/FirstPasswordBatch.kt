@@ -339,7 +339,11 @@ object PasswordFile {
  *
  * - `--env <dev|prod>` must equal `ARON_ENV`, and `ARON_ENV` must be set (the server's own default of "dev" is not accepted);
  * - `--db-host <host>` must equal the host of `ARON_DB_URL`, and `ARON_DB_URL` must be set (no localhost fallback);
- * - `prod` additionally needs `--allow-prod`.
+ * - `prod` additionally needs `--allow-prod`;
+ * - it never resolves inside CI (`GITHUB_ACTIONS` set).
+ *
+ * The command line itself now resolves its target through `AccountsTarget` (backend/masterdata, D-REAL-ACCOUNTS-22), which adds the
+ * `--synthetic-rehearsal` gate for dev; this object stays as the guard of this module for callers that cannot see masterdata.
  *
  * Credentials for the database come from ARON_DB_USER and ARON_DB_PASSWORD in the environment, never from the command line.
  */
@@ -348,6 +352,7 @@ object BatchTarget {
 
     fun resolve(namedEnv: String?, namedHost: String?, allowProd: Boolean, processEnv: Map<String, String>): Target {
         fun fail(msg: String): Nothing = throw FirstPasswordBatch.BatchException(msg)
+        if (!processEnv["GITHUB_ACTIONS"].isNullOrBlank()) fail("the first-password batch never runs in CI")
         val env = namedEnv?.trim()?.lowercase().orEmpty()
         if (env.isEmpty()) fail("--env <dev|prod> is required: this tool runs only against an environment named on the command line")
         if (env !in setOf("dev", "prod")) fail("--env must be dev or prod")

@@ -93,11 +93,14 @@ resource st 'Microsoft.Storage/storageAccounts@2024-01-01' = {
     isSftpEnabled: false
     isLocalUserEnabled: false
     // Reachable from the listed owner addresses (upload and download only: remove them afterwards) and, for the job, through
-    // the private endpoint below; every request still needs an Entra token. No trusted-service bypass: nothing else needs in.
+    // the private endpoint below; every request still needs an Entra token. Trusted Microsoft services are excepted from the
+    // firewall (as in apsis-landing.bicep): without that exception the firewall can block the lifecycle rules below, and the
+    // 2-day and 30-day deletes would silently not run. The exception grants no data role: shared keys are off and nobody but
+    // the owner and the job identity holds a blob role. The runbook's purge step stays mandatory either way.
     publicNetworkAccess: 'Enabled'
     networkAcls: {
       defaultAction: 'Deny'
-      bypass: 'None'
+      bypass: 'AzureServices'
       ipRules: [for ip in ownerIpAddresses: { value: ip, action: 'Allow' }]
     }
     encryption: {

@@ -112,6 +112,12 @@ class AccountCliParseTest {
             assertFailsWith<AccountsException> { CliOptions.parse(args("--username", "owner.admin", extra, "x"), BOOTSTRAP_ADMIN_FLAGS, BOOTSTRAP_ADMIN_VALUES) }
         }
         assertFalse(a.toString().contains("owner"), "the arguments do not print the person")
+        assertFalse(a.reissue)
+        // The reissue mode needs the username only (it changes neither the name nor the address).
+        val re = bootstrapAdminArgs(CliOptions.parse(args("--username", "owner.admin", "--reissue-expired", "--out", "again.csv"), BOOTSTRAP_ADMIN_FLAGS, BOOTSTRAP_ADMIN_VALUES))
+        assertTrue(re.reissue)
+        assertEquals("again.csv", re.out.toString())
+        assertFailsWith<AccountsException> { bootstrapAdminArgs(mapOf("reissue-expired" to "true", "dry-run" to "true")) }                  // the username is always required
     }
 
     @Test
@@ -125,6 +131,8 @@ class AccountCliParseTest {
         assertEquals(FirstPasswordBatch.Split.TERRITORY, split(" Territory "))
         assertFailsWith<FirstPasswordBatch.BatchException> { split("zone") }
         assertFailsWith<FirstPasswordBatch.BatchException> { firstPasswordOptions(args("--password", "x")) }
+        // The same target options as the other account tools (AccountsTarget): dev needs the rehearsal statement.
+        assertEquals("true", firstPasswordOptions(args("--env", "dev", "--synthetic-rehearsal", "--db-host", "h", "--dry-run"))["synthetic-rehearsal"])
         // The single-file interface keeps working as the cutover runbook wrote it.
         assertEquals("p.csv", firstPasswordOptions(args("--env", "dev", "--db-host", "h", "--roles", "SR,AMO,TSO", "--pilot-only", "--out", "p.csv"))["out"])
     }

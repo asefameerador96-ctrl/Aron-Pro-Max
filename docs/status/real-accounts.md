@@ -1,7 +1,7 @@
 # real-accounts status (lane/real-accounts, backend and infra parts)
 
 Brief: owner decision 2026-12-04, "stop doing demo account things, create and load the real user accounts (make credentials)".
-Reference: `docs/reference/real-accounts.md`. Runbook: `docs/runbooks/real-accounts-final.md`. Decisions: D-REAL-ACCOUNTS-01 to 19 in
+Reference: `docs/reference/real-accounts.md`. Runbook: `docs/runbooks/real-accounts-final.md`. Decisions: D-REAL-ACCOUNTS-01 to 24 in
 `DECISIONS.md`. Migration: V0353. Contract: no change.
 
 ## What is in the backend part
@@ -28,9 +28,9 @@ Reference: `docs/reference/real-accounts.md`. Runbook: `docs/runbooks/real-accou
 | 4 settings with a non-API role | done (`ARON_ROLE=migrate`) |
 | 5 input blob is one of three fixed names | done, stricter than asked: the workflow has no file-name input, the command fixes its file; the runner refuses anything else |
 | 6 target check not self-confirming | done (`ARON_OPS_EXPECT_DB_HOST` is read from the server resource in Bicep; the real host comes from the Key Vault URL) |
-| 7 never inside CI | done (`GITHUB_ACTIONS` refused) |
+| 7 never inside CI | done (`GITHUB_ACTIONS` refused by `AccountsTarget`, which all four command lines and the runner use; `BatchTarget` refuses it too) |
 | 8 reviewer unconditional | done (`ops-run.yml` runs the guard with the reviewer check forced on; tested with a fake `gh`) |
-| 9 bootstrap refuses on any SUPERADMIN or an earlier bootstrap audit row | done |
+| 9 bootstrap refuses on any SUPERADMIN or an earlier bootstrap audit row | done; the explicit way out for an expired, never-used first password is the audited reissue mode (D-REAL-ACCOUNTS-20). A SUPERADMIN who has logged in and is then locked out still has no automated path |
 | 10 dedicated database login | NOT done: owner decision D-REAL-ACCOUNTS-10 and 14. The job takes another secret name without a template change |
 | 11 idle-in-transaction timeout off for that transaction, bounded upload time | done |
 | 12 explicit reissue mode | done (`--reissue-expired`) |
@@ -43,6 +43,23 @@ Reference: `docs/reference/real-accounts.md`. Runbook: `docs/runbooks/real-accou
 | 19 work directory writable by uid 10001; self-check | done differently (D-REAL-ACCOUNTS-17): the job works in `/tmp/aron-ops`, not a mounted `/work`; the image smoke runs the job's exact command with `--self-check` |
 | 20 V0353 free on the integration branch | checked before each push |
 | 21 first-passwords apply needs the dry run's token | done for the directory interface; the older `--out` file form has none and is kept only for the pilot runbook |
+
+## Review round of 2026-12-04 (two reviewers, seven defects, all accepted)
+
+| Defect | Fix | Decision |
+|---|---|---|
+| The first SUPERADMIN could be stranded for ever by an expired, unused password | `BootstrapAdmin` reissue mode (`--reissue-expired`, switch `reissue-expired`, audit `user.bootstrap_superadmin.reissue`): one row, only while it never logged in | 20 |
+| The hash and size of the one-row `bootstrap-admin.csv` were printed | no `ops: input` line for that command; a required random `nonce` cell; the token binds the mode | 21 |
+| `firstPasswords` was outside `AccountsTarget` | the command line uses `AccountsTarget` (`--synthetic-rehearsal` on dev, never in CI); `BatchTarget` also refuses CI | 22 |
+| The lifecycle rules of the landing account could be blocked by its firewall | `bypass: 'AzureServices'` as in `apsis-landing.bicep`; purge stays mandatory | 23 |
+| The Python git-tree guard followed no link or junction | `os.path.realpath`, checked again after the directory is made | 24 |
+| The tool gave every roster row locale `bn` | `bn` for AMO and TSO only, empty otherwise (the loader's default is `en`) | 24 |
+| The tool checked AMO usernames with the general pattern | `^[a-z][a-z0-9]{3,31}$` for AMO; anything else goes to `exceptions.csv` as `amo_username_rule` | 24 |
+
+Changed tests (intended behaviour changed): `check_infra.py` asserted `bypass` `None` on the landing account and now asserts
+`AzureServices`; `test_build_account_inputs.py` expected locale `bn` on every roster row and now expects it on AMO and TSO only;
+`OpsRunnerTest` used a three-column bootstrap file and now uses the four-column one and the new output lines. The standalone
+`firstPasswords` command on `dev` now needs `--synthetic-rehearsal` (the pilot runbook row A5 says so).
 
 ## What is in the infra part
 
