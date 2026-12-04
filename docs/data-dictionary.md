@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 195 | 3184 |
+| `app` | 204 | 3264 |
 | `dw` | 89 | 1422 |
 
 ## Index
@@ -45,6 +45,13 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.calendar_holiday`](#appcalendar_holiday) | table | backend:masterdata | ONLINE | master | none | One declared holiday or selling-day override for a geography scope and date. |
 | [`app.call_assessment`](#appcall_assessment) | table | backend:sync | OFFLINE | transaction | none | One AMO or TSO joint-call assessment or retailer questionnaire for a visit, with total and maximum score. |
 | [`app.call_assessment_answer`](#appcall_assessment_answer) | table | backend:sync | OFFLINE | transaction | personal | One criterion answer (score, text or yes/no) of a call assessment. |
+| [`app.campaign`](#appcampaign) | table | backend:masterdata | ONLINE | master | none | A campaign groups offers (app.offer) under one name, period, geography scope, sub-channel set and product set. It goes live through the approval engine (subject campaign_publish); under the default direct policy a SUPERADMIN who is not a maker publishes it. Paused is reversible, ended is final (V0305). |
+| [`app.campaign_event`](#appcampaign_event) | table | backend:masterdata | ONLINE | audit | none | Append-only change history of a campaign: what happened, from and to which status, who, why, and the approval request when there was one. The request UUID makes a retried call idempotent. |
+| [`app.campaign_limit`](#appcampaign_limit) | table | backend:masterdata | ONLINE | master | none | Cap and budget fields of a campaign, stored but NOT enforced (the vendor rule is not stated, V0306): no phone, bundle, memo or server check reads them. enforced is pinned to false. |
+| [`app.campaign_offer`](#appcampaign_offer) | table | backend:masterdata | ONLINE | master | none | The offers (app.offer) that belong to a campaign. An offer belongs to at most one open campaign (released_at null); a discarded draft campaign releases its offers. |
+| [`app.campaign_pause`](#appcampaign_pause) | table | backend:masterdata | ONLINE | master | none | The business-date intervals a campaign was paused. The bundle leaves a paused campaign's offers out; the server re-check does not hold a memo of a paused day against its offer. |
+| [`app.campaign_product`](#appcampaign_product) | table | backend:masterdata | ONLINE | master | none | Product set declared for a campaign (category, brand, variant or SKU); empty = all products. Every member offer must lie inside it. |
+| [`app.campaign_scope`](#appcampaign_scope) | table | backend:masterdata | ONLINE | master | none | Geography and sub-channel scope declared for a campaign; empty = everywhere. Every member offer must lie inside it. |
 | [`app.cfg_ack`](#appcfg_ack) | table | backend:config | OFFLINE | telemetry | none | Record from a phone saying which config version it applied and which keys changed. |
 | [`app.cfg_change`](#appcfg_change) | table | backend:config | ONLINE | audit | none | One config change request with its items, risk class, approvals and apply time; part of the maker-checker trail. |
 | [`app.cfg_key`](#appcfg_key) | table | backend:config | REFERENCE | master | none | Registry of every config key with type, default, bounds, scope levels, risk class and delivery; seeded by migration, never deleted. |
@@ -186,6 +193,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.sub_channel`](#appsub_channel) | table | backend:masterdata | ONLINE | master | none | Outlet sub-channel within a channel. |
 | [`app.submit_void_event`](#appsubmit_void_event) | table | backend:sync | ONLINE | audit | none | Append-only record of a Sales Submit being voided by a TSO or above. |
 | [`app.supervisor_day`](#appsupervisor_day) | table | backend:sync | SERVER | transaction | none | Attendance and Sales Submit state of an AMO or TSO for a date outside a route-day. |
+| [`app.supervisor_target`](#appsupervisor_target) | table | backend:admin | ONLINE | master | none | Call targets of an AMO for a month: total, control-call, joint-call and an optional daily figure; a row wins over the cfg.amo.* chain. |
 | [`app.support_ticket`](#appsupport_ticket) | table | backend:masterdata | OFFLINE | transaction | personal | A support ticket a field user raised from the phone (Quick Ticket or Create Ticket), with its INC number; write-once, its state is in app.support_ticket_state and its thread in app.support_ticket_event. |
 | [`app.support_ticket_event`](#appsupport_ticket_event) | table | backend:masterdata | OFFLINE | transaction | personal | Append-only thread of a support ticket: the reporter's comments and close review (synced from the phone) and the desk's replies, status changes, resolution, priority and assignment. |
 | [`app.support_ticket_state`](#appsupport_ticket_state) | table | backend:masterdata | ONLINE | transaction | personal | Current state of one support ticket (status, priority, assignee, resolution, close, cancel), written by the record handler at creation and by the support desk; status moves only forward (no reopen). |
@@ -197,6 +205,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.sync_quarantine`](#appsync_quarantine) | table | backend:sync | SERVER | quarantine | personal | Records held for a human decision with their payload and resolution. |
 | [`app.sync_rejected`](#appsync_rejected) | table | backend:sync | SERVER | quarantine | personal | Records rejected or parked at ingest with the payload as received and the reason code. |
 | [`app.target`](#apptarget) | table | backend:masterdata | ONLINE | master | none | Live target of a route or zone for a product and month; revisions close and replace rows. |
+| [`app.target_change_log`](#apptarget_change_log) | table | backend:admin | ONLINE | audit | none | Append-only history of target changes: one line per target cell, with the value before and after, who made and who applied the change, the batch and the approval request. |
 | [`app.target_revision`](#apptarget_revision) | table | backend:masterdata | ONLINE | audit | none | One revision of a target set, with the change reason and stored result for idempotent replay. |
 | [`app.target_set`](#apptarget_set) | table | backend:masterdata | ONLINE | master | none | Targets of a route or zone for one month. |
 | [`app.task`](#apptask) | table | backend:notify | OFFLINE | transaction | personal | A task created by a supervisor for a user, optionally tied to an outlet or visit. |
@@ -890,6 +899,147 @@ One criterion answer (score, text or yes/no) of a call assessment.
 Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
+## app.campaign
+
+A campaign groups offers (app.offer) under one name, period, geography scope, sub-channel set and product set. It goes live through the approval engine (subject campaign_publish); under the default direct policy a SUPERADMIN who is not a maker publishes it. Paused is reversible, ended is final (V0305).
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `code` | text | not null |  | Stable business code of the campaign, 1 to 40 characters; unique. |
+| `name_en` | text | not null |  | English name, 1 to 200 characters. |
+| `name_bn` | text | null |  | Bangla name; null when none. |
+| `valid_from` | date | not null |  | First business date (Asia/Dhaka) of the campaign; every member offer must lie inside the period. |
+| `valid_to` | date | not null |  | Last business date (Asia/Dhaka, inclusive) of the campaign. |
+| `status` | text | not null |  | draft (being prepared), pending (an approval request waits), approved (published: its offers are active; before valid_from it is scheduled), paused (reversible: the offers leave the bundle) or ended (final). |
+| `version` | integer | not null |  | Row version (the ETag, If-Match); grows with every change of the header, the scope, the product set, the members or the status. |
+| `cloned_from` | bigint | null |  | Campaign this one was cloned from; null when it was made from scratch. |
+| `created_by` | bigint | not null |  | User (app.app_user) who created the campaign; counts as a maker of it. |
+| `updated_by` | bigint | null |  | User who last changed the campaign. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the campaign was created. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant the campaign row last changed. |
+
+Keys: `UNIQUE (code)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (cloned_from) REFERENCES app.campaign(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`
+
+## app.campaign_event
+
+Append-only change history of a campaign: what happened, from and to which status, who, why, and the approval request when there was one. The request UUID makes a retried call idempotent.
+
+`owner: backend:masterdata | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign). |
+| `event` | text | not null |  | create, edit, submit, approve, reject, withdraw, publish (direct policy), pause, resume, end, clone or discard. |
+| `from_status` | text | null |  | Status before; null for create. |
+| `to_status` | text | not null |  | Status after. |
+| `actor` | bigint | not null |  | User (app.app_user) who acted; for approve and reject the checker. |
+| `reason` | text | not null |  | Why, 10 to 500 characters, mandatory. |
+| `request_uuid` | uuid | null |  | Client-generated UUID of the call; unique, so a retried call returns this row instead of acting twice; null for events the approval engine caused. |
+| `result_row_version` | integer | null |  | Row version (ETag) the campaign had right after this event; a replay answers with it. |
+| `approval_request_id` | bigint | null |  | Approval request (app.approval_request) behind a submit, approve, reject or withdraw; null otherwise. |
+| `detail` | jsonb | not null |  | Small JSON object with the facts of the event (counts, the offers made active or ended); no personal text. |
+| `business_date` | date | not null |  | Asia/Dhaka business date of the event. |
+| `at` | timestamp with time zone | not null |  | UTC instant of the event. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (actor) REFERENCES app.app_user(id)`; `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`
+
+## app.campaign_limit
+
+Cap and budget fields of a campaign, stored but NOT enforced (the vendor rule is not stated, V0306): no phone, bundle, memo or server check reads them. enforced is pinned to false.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign); one row per campaign. |
+| `cap_kind` | text | null |  | Per-outlet cap kind: uses_per_outlet (number of uses), value_per_outlet (milli-taka) or once_per_outlet; null = no cap entered. |
+| `cap_value` | bigint | null |  | Cap size: a count for uses_per_outlet, integer milli-taka for value_per_outlet; null for once_per_outlet or no cap. |
+| `cap_reset` | text | null |  | How often the per-outlet cap resets: daily, weekly or monthly; null = never. |
+| `budget_mtk` | bigint | null |  | Overall budget of the campaign in integer milli-taka; null = none entered. |
+| `budget_qty_base` | bigint | null |  | Overall budget of the campaign in base units; null = none entered. |
+| `enforced` | boolean | not null |  | Always false: the values are stored for the owner's later rule and nothing enforces them. |
+| `updated_by` | bigint | null |  | User who last saved the fields. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant the fields were last saved. |
+
+Keys: `PRIMARY KEY (campaign_id)`
+
+References: `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`
+
+## app.campaign_offer
+
+The offers (app.offer) that belong to a campaign. An offer belongs to at most one open campaign (released_at null); a discarded draft campaign releases its offers.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign). |
+| `offer_id` | bigint | not null |  | Member offer (app.offer). |
+| `added_by` | bigint | not null |  | User who added the offer to the campaign. |
+| `added_at` | timestamp with time zone | not null |  | UTC instant the offer was added. |
+| `released_at` | timestamp with time zone | null |  | UTC instant the offer left the campaign (a discarded draft); null while it is a member. |
+
+Keys: `PRIMARY KEY (campaign_id, offer_id)`
+
+References: `FOREIGN KEY (added_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`; `FOREIGN KEY (offer_id) REFERENCES app.offer(id)`
+
+## app.campaign_pause
+
+The business-date intervals a campaign was paused. The bundle leaves a paused campaign's offers out; the server re-check does not hold a memo of a paused day against its offer.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign). |
+| `paused_on` | date | not null |  | First business date (Asia/Dhaka) of the pause. |
+| `resumed_on` | date | null |  | Business date the campaign resumed (the last paused day is inclusive); null while paused. |
+
+Keys: `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`
+
+## app.campaign_product
+
+Product set declared for a campaign (category, brand, variant or SKU); empty = all products. Every member offer must lie inside it.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign). |
+| `product_level` | text | not null |  | category, brand, variant or sku. |
+| `product_id` | bigint | not null |  | Id in app.product_node (category, brand, variant) or app.sku. |
+
+Keys: `PRIMARY KEY (campaign_id, product_level, product_id)`
+
+References: `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`
+
+## app.campaign_scope
+
+Geography and sub-channel scope declared for a campaign; empty = everywhere. Every member offer must lie inside it.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `campaign_id` | bigint | not null |  | Campaign (app.campaign). |
+| `node_type` | text | not null |  | wing, division, territory, zone, route or sub_channel. |
+| `node_id` | bigint | not null |  | Id of the node in its own table (app.wing, app.division, app.territory, app.zone, app.route or app.sub_channel). |
+
+Keys: `PRIMARY KEY (campaign_id, node_type, node_id)`
+
+References: `FOREIGN KEY (campaign_id) REFERENCES app.campaign(id)`
 
 ## app.cfg_ack
 
@@ -4899,6 +5049,29 @@ Keys: `UNIQUE (user_id, business_date)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
 
+## app.supervisor_target
+
+Call targets of an AMO for a month: total, control-call, joint-call and an optional daily figure; a row wins over the cfg.amo.* chain.
+
+`owner: backend:admin | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `user_id` | bigint | not null |  | The AMO user (app.app_user) the targets are for. |
+| `month` | date | not null |  | Target month: the first day of the Asia/Dhaka month. |
+| `total_call_target` | integer | not null |  | Number of calls (all kinds) the AMO should make in the month. |
+| `control_call_target` | integer | not null |  | Number of control calls (amo_control_call visits) the AMO should make in the month. |
+| `joint_call_target` | integer | not null |  | Number of joint calls (amo_joint_call visits) the AMO should make in the month. |
+| `daily_call_target` | integer | null |  | Optional daily call figure; null = today's share is the total divided by the working days. |
+| `batch_uuid` | uuid | not null |  | Write batch that last wrote the row (app.route_target_batch). |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the row was first inserted. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last write. |
+| `updated_by` | bigint | null |  | User whose write last changed the row (the maker of an approved request). |
+
+Keys: `PRIMARY KEY (user_id, month)`
+
+References: `FOREIGN KEY (batch_uuid) REFERENCES app.route_target_batch(batch_uuid)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
 ## app.support_ticket
 
 A support ticket a field user raised from the phone (Quick Ticket or Create Ticket), with its INC number; write-once, its state is in app.support_ticket_state and its thread in app.support_ticket_event.
@@ -5260,6 +5433,33 @@ Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (revision_id) REFERENCES app.target_revision(id)`; `FOREIGN KEY (superseded_by_revision_id) REFERENCES app.target_revision(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
 
+## app.target_change_log
+
+Append-only history of target changes: one line per target cell, with the value before and after, who made and who applied the change, the batch and the approval request.
+
+`owner: backend:admin | capture: ONLINE | retention: audit | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key; the order of changes. |
+| `kind` | text | not null |  | Kind of target the line is about: route_volume, route_kpi_brand, route_kpi_month, route_programme, campaign_outlet, campaign_outlet_sku, supervisor_call, sales_plan, astha or zone_product. |
+| `key` | text | not null |  | Natural key of the cell as text, for example route code, SKU code and month; the portal history filters by it. |
+| `old_value` | jsonb | null |  | The cell before the change (JSON); null for an insert. |
+| `new_value` | jsonb | null |  | The cell after the change (JSON). |
+| `change` | text | not null |  | insert (the cell did not exist) or update (it held another value); an unchanged cell writes no line. |
+| `batch_uuid` | uuid | not null |  | Client batch or request UUID of the change (the idempotency key of the write). |
+| `approval_request_id` | bigint | null |  | Approval request that carried the change; null under the direct policy. |
+| `made_by` | bigint | not null |  | User who made the change (the maker). |
+| `applied_by` | bigint | not null |  | User whose action applied it: the last approver, or the maker under the direct policy. |
+| `reason` | text | not null |  | Reason given with the change, 10 to 500 characters. |
+| `correction` | boolean | not null |  | True when the change was applied after the first day of the month it targets (cfg.target.lock_after_month_start). |
+| `applied_at` | timestamp with time zone | not null |  | UTC instant the change was applied. |
+| `business_date` | date | not null |  | Asia/Dhaka business date the change was applied. |
+
+Keys: `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (applied_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (made_by) REFERENCES app.app_user(id)`
+
 ## app.target_revision
 
 One revision of a target set, with the change reason and stored result for idempotent replay.
@@ -5277,10 +5477,16 @@ One revision of a target set, with the change reason and stored result for idemp
 | `result` | jsonb | null |  | JSON result stored for replays of the write request. |
 | `created_at` | timestamp with time zone | not null |  | UTC instant the row was inserted on the server. |
 | `created_by` | bigint | null |  | User who created the row (null for migrations and jobs). |
+| `status` | text | not null |  | pending_approval (waits in the approval engine), approved (applied to app.target), rejected, or superseded (closed without a decision or replaced). |
+| `lines` | jsonb | null |  | The validated lines of the revision as submitted (JSON array); the approval request keeps the same content with its hash. |
+| `lines_count` | integer | not null |  | Number of lines in the revision. |
+| `scope_summary` | text | null |  | Short text of the scopes the lines touch (for the approval list), at most 200 characters. |
+| `approval_request_id` | bigint | null |  | Approval request of the revision; null under the direct policy. |
+| `applied_at` | timestamp with time zone | null |  | UTC instant the revision was applied to app.target; null until then. |
 
 Keys: `UNIQUE (batch_uuid)`; `UNIQUE (target_set_id, revision_no)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (target_set_id) REFERENCES app.target_set(id)`
 
 ## app.target_set
 
