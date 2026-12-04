@@ -31,18 +31,18 @@ The goal is to move about 8,500 field users off the vendor app with no lost sell
 
 1. Integration branch (called INT): `claude/wonderful-thompson-k6ejnf`, head `bfe25179a`, train 157, 2026-12-04.
 2. API contract `contract/openapi.yaml` is version **1.55.0**. Highest migration is **V0321** (240 files in `db/migrations/`).
-3. All three apps, the backend, the web dashboard, the admin portal and about 69 reports are built and pass CI.
+3. All three apps, the backend, the web dashboard, the admin portal and about 67 report pages are built and pass CI.
 4. Only ONE environment exists: `dev`, in a temporary TEST Azure account, pilot size. Every green CI run on INT deploys there automatically.
 5. The move to the final Azure account has not started. `tools/final-move.ps1` has never been run. Only the owner can sign in.
 6. Almost nothing was verified outside CI: no full walk on a real phone, no printer test after the last fixes, no browser walk of the portal, no real master data, no comparison with vendor figures.
 7. Several programme and payout rules are not built because the vendor's rule is not known (section 7.1).
 8. In flight: `lane/target-portal-2` (contract 1.56.0, migrations V0329 to V0336). It was not on `origin` when this file was written. Next free numbers after it: contract **1.57.0**, migration **V0337**.
 9. `main` is the protected release branch. No pull request has ever been opened, because the owner has not approved the release flow.
-10. The original plan was seven days (2026-10-05 to 2026-10-11). The work is in its ninth week. The owner's pilot/UAT target is 2026-12-07 (from the lead's notes; not found in the repository).
+10. The original plan was seven days (2026-10-05 to 2026-10-11). The work is in its ninth week. The owner's pilot/UAT target is 2026-12-07 (D-OWNER-UAT-01, 2026-11-30; not on INT, recorded on `lane/lead-docs-1022`).
 
 ### 1.3 The three things to do next
 
-1. **Finish `lane/target-portal-2` and ship train 158.** First confirm train 157 reached dev: the dev `/v1/health` must show build `bfe25179a`, and the Flyway output of the migrate job should be read. Steps in section 4.
+1. **Finish `lane/target-portal-2` and ship train 158.** First confirm train 157 reached dev: the dev `/v1/health` must show build `bfe25179a`, and the Flyway output of the migrate job should be read (it is in the deploy workflow's log, section 4.4). Steps in section 4.
 2. **Move to the final Azure account with the owner.** Runbook `docs/setup/move-to-final-account.md`, script `tools/final-move.ps1`. The owner runs it on the owner's laptop. After the move, remind the owner of the "vendor rule unknown" list in section 7.1; the owner asked for that reminder.
 3. **Verify on real things.** Load real master data, walk the apps on phones, test the MP-58N printer, walk the portal in a browser, and compare figures with vendor output. Scripts and starting files are in section 9.
 
@@ -57,11 +57,11 @@ The goal is to move about 8,500 field users off the vendor app with no lost sell
 | 5 | `docs/24-build-spec.md` | Build mechanics, module table, test rules. It wins on build questions. |
 | 6 | `docs/26-lane-playbook.md`, `docs/29`, `docs/30` | How lanes work, model routing, environments and release. |
 | 7 | `docs/28`, `docs/34`, `docs/ui-reference/PARITY-SPEC.md` | Environment sizing, the owner's portal directive, the look. |
-| 8 | `docs/status/owner-actions.md`, `docs/status/infra-final.md` | What only the owner can do; readiness of the final account. |
+| 8 | `docs/status/infra-final.md` (section 3: owner steps for the final account), `docs/status/owner-actions.md` | Readiness of the final account and what only the owner can do. `owner-actions.md` is STALE (its two sections are dated 2026-10-15 and 2026-10-22); use section 7.2 of this file instead. |
 | 9 | `docs/reference/apsis-calculation-logic-2026-12.md`, `docs/reference/apsis-gap-list-2026-12.md` | What is known of the vendor's rules, and the gap list. |
-| 10 | Branch `origin/lane/lead-docs-1022`, folder `docs/status/` | The lead's own notes, not on INT: `config-portals-audit-2026-12-03.md`, `vendor-logic-reconcile-2026-12-03.md`, `lead-state.md` (last updated 2026-11-18, so old). |
+| 10 | Branch `origin/lane/lead-docs-1022`, folder `docs/status/` | The lead's own notes, not on INT: `config-portals-audit-2026-12-03.md`, `vendor-logic-reconcile-2026-12-03.md`, `lead-state.md` (current: the header line still says 2026-11-18, but newer dated sections are appended at the END of the file, the latest 2026-12-03 and 2026-12-04; read from the bottom up; it also holds the D-OWNER-UAT-01 day plan), `LOCAL-LEAD-HANDOVER.md`, and newer `DECISIONS.md` rows that are not on INT (section 3.3). |
 
-Precedence when documents disagree (`docs/24` section 8): `docs/23` > owner statements in `docs/ui-reference/*` > docs 24, 14 to 22 and `DECISIONS.md` > docs 01 to 13. A later owner decision in `DECISIONS.md` beats an earlier one. The contract beats prose.
+Precedence when documents disagree (`docs/24`, the "Precedence" paragraph at the top, before section 1): `docs/23` > owner statements in `docs/ui-reference/*` > docs 24, 14 to 22 and `DECISIONS.md` > docs 01 to 13. A later owner decision in `DECISIONS.md` beats an earlier one. The contract beats prose.
 
 ---
 
@@ -91,7 +91,7 @@ Rules that changed after `CLAUDE.md` was first written (all recorded in it or in
 
 - Rule 17 removed built-in MDM and device-owner mode. The apps instead refuse to run while Developer options are on.
 - Rule 2's deferral of programmes was lifted in parts: SR programme screens (2026-11-12), then target, KPI and promotion portals, and promotions that change the memo price (D-OWNER-PROMO-01, 2026-11-30).
-- Rule 3 (no Apsis migration) was changed for the final account: the owner wants the history loaded there (D-OWNER-APSIS-DUMP-01). The loader is built; it has never run on real data.
+- Rule 3 (no Apsis migration): the owner intends the Apsis history to be loaded into the final account (D-OWNER-APSIS-DUMP-01), on the owner's laptop only, at a time the owner chooses. It is not a precondition for the pilot unless the owner says so (open question in section 8). `CLAUDE.md` rule 3 still reads "out of scope" and has not been edited. The loader is built for sales history only (8 of the 26 tables, D-APSIS-LOAD-01); it has never run on real data.
 
 ---
 
@@ -112,14 +112,14 @@ Rules that changed after `CLAUDE.md` was first written (all recorded in it or in
 | 6 | Admin and master-data portal |
 | 7 | Migration, pilot, cutover |
 
-`docs/14-master-build-plan.md` estimated 34 to 38 weeks. The owner asked for seven days, ten at most. `docs/23-seven-day-plan.md` replaced it: Day 1 = 2026-10-05, Day 7 = 2026-10-11, hard cap 2026-10-14. The work was cut into parallel lanes (`docs/25-build-backlog.md`, 446 rows; `docs/26-lane-playbook.md`).
+`docs/14-master-build-plan.md` estimated 34 to 38 weeks. The owner asked for seven days, ten at most. `docs/23-seven-day-plan.md` replaced it: Day 1 = 2026-10-05, Day 7 = 2026-10-11, hard cap 2026-10-14. The work was cut into parallel lanes (`docs/25-build-backlog.md` / `.csv`, 619 rows: 490 BUILD, 96 DROP, 33 DEFERRED; `docs/26-lane-playbook.md`).
 
 ### 3.2 How it changed
 
 | Date | Event |
 |---|---|
 | 2026-10-05 | Day 1. |
-| 2026-10-07 | Forecast: 26 of 446 rows done. Lanes had idled about 15 hours overnight. |
+| 2026-10-07 | Forecast (`docs/status/forecast.md`, which counted 446 rows that day and later counts against 490 BUILD rows): 26 of 446 rows done. Lanes had idled about 15 hours overnight. |
 | 2026-10-11, 10-14 | Planned Day 7 and hard cap. Both missed. |
 | 2026-10-15 | First SR run on a real phone. A new target of 2026-10-20 was proposed. |
 | 2026-10-17 | One-phone proof of mock-location refusal. Sync fuzz suite passed (10,000 schedules). |
@@ -129,9 +129,9 @@ Rules that changed after `CLAUDE.md` was first written (all recorded in it or in
 | 2026-11-13 | Owner drops built-in MDM. Real master data and Apsis history come into scope for the final account. |
 | 2026-11-13 to 11-17 | Four-day stall: the lead session was in a restart loop and all lanes idled. |
 | 2026-11-18 | Final Azure account announced as ready. |
-| 2026-11-30 | Final account decisions (one pilot environment). Promotions, targets and KPI portals come into scope. Lead moves to a session on the owner's laptop (`docs/status/LOCAL-LEAD-HANDOVER.md`). |
-| 2026-12-02 to 12-04 | Trains 155 to 157: vendor reports, approval engine, configuration portals. |
-| 2026-12-07 | Owner's pilot/UAT target. Not reached at the time of writing. |
+| 2026-11-30 | Final account decisions (one pilot environment). Promotions, targets and KPI portals come into scope. Lead moves to a session on the owner's laptop (`docs/status/LOCAL-LEAD-HANDOVER.md`). The owner asks for UAT and the pilot to start within seven days and for lower token use (D-OWNER-UAT-01). |
+| 2026-12-03 to 12-04 | Trains 155 to 157: vendor reports, approval engine, configuration portals. |
+| 2026-12-07 | Owner's pilot/UAT target (D-OWNER-UAT-01). Not reached at the time of writing. |
 
 Why it slipped, in plain terms: the scope grew with each owner directive; lanes idled when the lead session stalled; and the look had to be rebuilt once to match the vendor's screens. Speed came from parallel lanes; quality came from the review loop in section 4.
 
@@ -159,13 +159,13 @@ All are in `DECISIONS.md` unless marked. Search by id.
 | 2026-11-30 | D-OWNER-PROMO-01 | Target, KPI and promotion portals are built; a promotion changes the memo price. |
 | 2026-11-30 | D-OWNER-APSIS-DUMP-02 | Read the dump's STRUCTURE only. No row enters the repository, CI, a log or a cloud session. |
 | 2026-11-30 | D-OWNER-ECC-01 | An external agent toolkit may be used in lane containers after review. |
-| 2026-12-02 | D-OWNER-GAPS-01 (cited only) | Build every gap between the vendor Aron and ours. |
-| 2026-12-02 | D-OWNER-FOLLOW-APSIS-01 (cited only) | Follow the known vendor rule; invent nothing. |
-| 2026-12 | D-OWNER-DUES-POINTS-01 (cited only) | Opening dues and Astha points start at zero. |
-| 2026-12-03 | D-OWNER-CONFIG-PORTALS-01 (cited only) | Targets, campaigns/promotions and KPIs are configured from the GUI, with approval, no coding. |
-| not found | D-OWNER-UAT-01 | UAT/pilot target 2026-12-07. Known only from the lead's notes. |
+| 2026-11-30 | D-OWNER-UAT-01 (not on INT) | UAT and the pilot start within seven days (target 2026-12-07); token use must drop. |
+| 2026-12-02 | D-OWNER-GAPS-01 (not on INT) | Build every gap between the vendor Aron and ours. |
+| 2026-12-03 | D-OWNER-FOLLOW-APSIS-01 (not on INT) | Follow the known vendor rule; invent nothing. |
+| 2026-12-02 | D-OWNER-DUES-POINTS-01 (not on INT) | Opening dues and Astha points are not migrated; they start at zero. |
+| 2026-12-03 | D-OWNER-CONFIG-PORTALS-01 (not on INT) | Targets, campaigns/promotions and KPIs are configured from the GUI, with approval, no coding. |
 
-"Cited only" means other rows refer to the id but the id has no row of its own on INT. The wording lives in the lead's notes on `lane/lead-docs-1022`. A good first housekeeping task is to append proper rows for these five ids after confirming the wording with the owner.
+"Not on INT" means the id has no row of its own in `DECISIONS.md` on INT (D-OWNER-UAT-01 is not mentioned there at all; the other four are only cited by other rows). All five have their own entry in `DECISIONS.md` on `lane/lead-docs-1022` (near the end of the file; UAT-01, GAPS-01 and DUES-POINTS-01 as bullet rows, FOLLOW-APSIS-01 and CONFIG-PORTALS-01 as headed sections). Read them with `git show origin/lane/lead-docs-1022:DECISIONS.md`. A good first housekeeping task is to copy these five entries to INT unchanged (append only).
 
 A lead default the owner may overrule: **D-MONEY-12**, an Astha gift choice below 100 percent of the quarter target only warns; it does not block.
 
@@ -187,14 +187,15 @@ Model routing (`docs/29-model-routing-and-autonomy.md`): builders are Sonnet; T1
 1. Read the last row of the table in `docs/status/train.md` and the newest rows of `DECISIONS.md`.
 2. **Reserve numbers.** Each lane gets one contract version and one migration range, so two lanes never collide:
    - contract: the next unused minor version (after the in-flight lane: 1.57.0);
-   - migrations: a block of numbers above every used and reserved one (after the in-flight lane: from V0337). Leave unused numbers as gaps. Gaps such as V0019, V0123 to V0129 and V0322 to V0328 are by design. Never fill a gap.
-3. Create the branch from INT:
+   - migrations: a block of numbers above every used and reserved one (after the in-flight lane: from V0337). Leave unused numbers as gaps. Gaps such as V0019 and V0123 to V0129 are by design. Never fill a gap. Reserved by the four train-157 lanes and left unused, never to be filled: V0302 to V0304, V0307 to V0312, V0315 to V0320, V0322 to V0328 (the reservations were V0297 to V0304, V0305 to V0312, V0313 to V0320 and V0321 to V0328; the lead's notes record them).
+3. Create the branch from INT in its own worktree, so parallel lanes and the lead's checkout do not disturb each other:
    ```
    git fetch origin
-   git checkout -B lane/<name> origin/claude/wonderful-thompson-k6ejnf
+   git worktree add -B lane/<name> .claude/worktrees/<name> origin/claude/wonderful-thompson-k6ejnf
+   git -C .claude/worktrees/<name> push -u origin lane/<name>      # first push
    ```
 4. Give the builder a written brief: goal, files, reserved contract version and migration range, the decisions it must follow, the tests it must add, and what it must not touch. A lane must not edit `contract/` outside its reserved version. A cross-lane ask is a file in `docs/requests/` (311 exist; contract ones start with `contract-`).
-5. The builder works test-first, appends its decisions to `DECISIONS.md` (ids `D-<LANE>-NN`), writes a status file in `docs/status/`, and pushes the lane branch. Pushes to `lane/**` run CI.
+5. The builder works test-first, appends its decisions to `DECISIONS.md` (ids `D-<LANE>-NN`), writes a status file in `docs/status/`, and pushes the lane branch. Pushes to `lane/**` run CI, except a push whose commits touch only `docs/**` or `*.md` (see the end of section 4.3). If a head has no run, dispatch one: `gh api -X POST repos/<owner>/<repo>/actions/workflows/ci.yml/dispatches -f ref=lane/<name>`.
 6. The Opus reviewer reads the lane. Each blocking defect goes back to the builder. Repeat until the reviewer reports none.
 
 Migration house style: start with `SET lock_timeout = '5s'`; add a constraint `NOT VALID` in one migration and `VALIDATE` it in the next; expand, backfill, contract over three releases; every table, view and column needs a `COMMENT ON`. File name pattern: `V####__snake_name.sql`.
@@ -205,7 +206,8 @@ The pattern the lead used for trains 109 to 157:
 
 ```
 git fetch origin
-git checkout -B lane/lead-trainN origin/claude/wonderful-thompson-k6ejnf
+git worktree add -B lane/lead-trainN .claude/worktrees/trainN origin/claude/wonderful-thompson-k6ejnf
+cd .claude/worktrees/trainN
 git merge --no-ff origin/lane/<lane-a>     # one --no-ff merge per lane
 git merge --no-ff origin/lane/<lane-b>
 ```
@@ -229,6 +231,8 @@ ARON_TEST_PG_URL=<jdbc url> tools/data-dictionary/render.sh
                                                       # docs/data-dictionary.md, data-events.md, dw-view-contract.md
 ```
 
+`render.sh` needs a real PostgreSQL 16 (JDBC URL, role with `CREATEDB`). CI does not run it; CI only fails when the committed files are stale. So run it locally before pushing the train.
+
 "Re-pin counts to reality" means: several tests assert exact counts (schemas and operations in the slices, relations in the dictionary, report keys, config keys, subject types). After a merge the true numbers change. Run the tests, read the real number, and update the pinned value to it. Never change a pin to a number you did not observe, and never delete the assertion.
 
 Then:
@@ -238,29 +242,45 @@ Then:
    ```
    gh api repos/<owner>/<repo>/commits/<sha>/check-runs
    gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs | grep -E " FAILED$|AssertionError|Execution failed|e: file"
+   gh api 'repos/<owner>/<repo>/actions/workflows/ci.yml/runs?head_sha=<full sha>&per_page=3'   # run id and run_number
+   gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs                                       # jobs and their ids
+   gh api repos/<owner>/<repo>/actions/runs/<run id>/artifacts                                  # aron-release-signed-dev-<run_number>
    ```
+   A job that failed on a network or cache error (not on code) is re-run once, after the run has completed: `gh api -X POST repos/<owner>/<repo>/actions/runs/<run id>/rerun-failed-jobs`.
 3. An Opus check of the merge itself (did a lane's change get lost, did two lanes cross).
-4. Add a row to `docs/status/train.md` (date, train branch and sha, each lane and its sha, contract version, migration range, known gaps) and a `D-LEAD-TRAIN-NNN-01` row in `DECISIONS.md`. Put these in the same push as the code: every non-docs INT push starts a deploy.
+4. Add a row to `docs/status/train.md` (date, train branch and sha, each lane and its sha, contract version, migration range, known gaps). Put it in the same push as the code: every non-docs INT push starts a deploy. A `D-LEAD-TRAIN-NNN-01` row in `DECISIONS.md` was written for trains 113 and 115 to 142 and then dropped; trains 143 to 157 have none, their record is the `train.md` row only. Resume the habit or not, but do not expect to find those rows.
 5. Fast-forward INT:
    ```
    git push origin lane/lead-trainN:claude/wonderful-thompson-k6ejnf
    ```
    This must be a fast-forward. If it is refused, INT moved: rebuild the train on the new INT and rerun CI. Never force.
 
-A push that touches only `docs/**` or `*.md` starts no CI run and no deploy (two exceptions: `docs/24-build-spec.md` and `docs/data-dictionary.md` do start CI).
+A push that touches only `docs/**` or `*.md` starts no CI run and no deploy (two exceptions: `docs/24-build-spec.md` and `docs/data-dictionary.md` do start CI). When such a head needs a run anyway, dispatch `ci.yml` on the branch (command in section 4.2 step 5). A dispatched `ci` run on INT does not start the deploy: `deploy.yml` follows only `ci` runs that were started by a push.
 
 ### 4.4 Deploy and verify
 
 1. The push to INT runs `ci.yml`. When it is green, `deploy.yml` starts by itself and deploys exactly that commit to `dev` through `infra/deploy.sh dev`. Typical time is 6 to 8 minutes after CI.
-2. Verify with the health check. The host is the dev Front Door endpoint; CI builds point at it through the repository variable `ARON_DEV_API_BASE_URL` (see `deploy.yml` and `infra/scripts/print-api-host.sh`).
+2. Verify with the health check. The host is the dev Front Door endpoint. It is readable without any sign-in: it is the fallback value of `ARON_API_BASE_URL` in the `env:` block of `.github/workflows/ci.yml` (about line 41). The repository variable `ARON_DEV_API_BASE_URL` overrides it when set (`gh api repos/<owner>/<repo>/actions/variables/ARON_DEV_API_BASE_URL`). `infra/scripts/print-api-host.sh` is for the FINAL account (default group `rg-aron-final`) and needs `az login` on the owner's laptop.
    ```
    curl -s https://<dev host>/v1/health          # "build" must equal the pushed sha; header X-Aron-Api: 1
    curl -s https://<dev host>/v1/health/ready    # 200 = database reachable
    ```
-   `infra/scripts/smoke.sh` does the same and also checks the web `/login` page.
-3. Read the migrate job's Flyway output for the new versions. This step was skipped for the late trains and is listed as unverified.
-4. Note the signed APK artifact from the CI run: `aron-release-signed-dev-<run_number>` (30-day retention, with a manifest and `SHA256SUMS`). The last recorded one is `aron-release-signed-dev-2771` (train 156). The owner installs these on test phones.
+   `infra/scripts/smoke.sh <api-host> [expected-build-sha] [web-host]` does the same and also checks the web `/login` page.
+3. Read the migrate job's Flyway output for the new versions. No Azure sign-in is needed: `infra/deploy.sh` prints the last 200 console lines of the succeeded migrate job (Flyway's per-version lines) into the deploy workflow's own log (D-OPS-DEPLOY-LOGS-01).
+   ```
+   gh api 'repos/<owner>/<repo>/actions/workflows/deploy.yml/runs?per_page=5'      # find the run
+   gh api repos/<owner>/<repo>/actions/runs/<run id>/jobs                          # find the job id
+   gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs | grep -E 'Migrating schema|Successfully applied|Flyway'
+   ```
+   This step was skipped for the late trains and is listed as unverified.
+4. Note the signed APK artifact from the CI run: `aron-release-signed-dev-<run_number>` (30-day retention, with a manifest and `SHA256SUMS`). The last one the lead noted (in the session, not written anywhere in the repository) is `aron-release-signed-dev-2771` for train 156; confirm it on the Actions run of INT commit `056f791a` (commands in section 4.3 step 2), and remember that artifacts expire after 30 days. The owner installs these on test phones.
 5. If the deploy is bad: dispatch `deploy.yml` manually with `rollback_sha` (`docs/runbooks/rollback-bad-deploy.md`). It redeploys the old image by digest, with no build and no migration. For a bad migration see `docs/runbooks/rollback-bad-migration.md`; the fix is a new forward migration.
+6. **Deploys to `final` are manual.** The automatic deploy after a green CI run only ever goes to `dev` (that trigger carries no inputs, so the environment defaults to `dev`). Once the final account exists, a train reaches it by dispatching `deploy.yml` on the integration branch with `environment=final`. This needs the repository variable `ARON_FINAL_ACCOUNT=true` and the GitHub environment `azure-final`, both created by `tools/final-move.ps1`.
+   ```
+   gh api -X POST repos/<owner>/<repo>/actions/workflows/deploy.yml/dispatches \
+     -f ref=claude/wonderful-thompson-k6ejnf -f 'inputs[environment]=final'
+   ```
+   `prod` is reachable only through `promote-prod.yml`.
 
 ### 4.5 Resuming after a container restart
 
@@ -268,7 +288,7 @@ Cloud containers are thrown away. Nothing local survives. To resume:
 
 1. `git fetch origin`. Read the last table row of `docs/status/train.md` and the tail of `DECISIONS.md`.
 2. List remote lane branches (`git branch -r | grep lane/`). Compare each lane head with INT (`git log origin/claude/wonderful-thompson-k6ejnf..origin/lane/<name> --oneline`). A lane with commits not on INT is either in flight or abandoned; its status file in `docs/status/` says which.
-3. Check the lead's notes on `origin/lane/lead-docs-1022` (`git show origin/lane/lead-docs-1022:docs/status/lead-state.md`).
+3. Check the lead's notes on `origin/lane/lead-docs-1022` (`git show origin/lane/lead-docs-1022:docs/status/lead-state.md`). Read that file from the bottom: the newest dated sections are appended at the end (latest 2026-12-04), although the header line still says 2026-11-18.
 4. Check CI and deploy state of the INT head with `gh api .../commits/<sha>/check-runs` and the dev health check.
 5. Anything not pushed before the restart is lost. So: commit and push lane work often, and write state to a status file, not to memory.
 
@@ -297,7 +317,7 @@ Lessons already paid for (from `train.md`):
 
 | Path | Content |
 |---|---|
-| `android/` | 33 Gradle modules: `app-sr`, `app-amo`, `app-tso`; `core-*` (common, database, network, session, sync, geo, printing, ui, system, media, map); `feature-*` (auth, home, attendance, stock, sale, memo, dayclose, outlet, tasks, amo, tso, tickets, programmes); `dpc` (legacy), `benchmark`, `ui-screenshots`, `core-ui-testing` |
+| `android/` | 31 Gradle modules: `app-sr`, `app-amo`, `app-tso`; `core-*` (common, database, network, session, sync, geo, printing, ui, system, media, map); `feature-*` (auth, home, attendance, stock, sale, memo, dayclose, outlet, tasks, amo, tso, tickets, programmes); `dpc` (legacy), `benchmark`, `ui-screenshots`, `core-ui-testing` |
 | `backend/` | Modules `platform`, `auth`, `sync`, `masterdata`, `config`, `analytics`, `notify`, `media`, `app` |
 | `shared/` | `contract`, `rules` |
 | `db/` | `migrations/`, `preflight/`, `seed/`, `perf/`, tests in `src/test/` |
@@ -345,14 +365,14 @@ Token audiences: `aron-api`, `aron-upload`, `aron-bind`, `aron-mfa`, `aron-pwcha
 
 **Database access.** Handlers use JDBI with bound parameters only. Logins are least privilege (`api_rw`, `worker_rw`, `jobs_rw`, `web_ro`, `bi_reader`, from `V0014`); the grants are data in `app.db_role_grant`, proved by `DbRolesTest`.
 
-**Server settings (names only).** `ARON_ROLE`, `ARON_ENV`, `ARON_DB_URL`, `ARON_DB_USER`, `ARON_DB_PASSWORD`, `ARON_DB_READ_URL`, `ARON_DB_POOL_MAX`, `ARON_JWT_SIGNING_KEY`, `ARON_JWT_KID`, `ARON_JWT_NEXT_PUBLIC_KEY`, `ARON_MFA_KEY`, `ARON_FCM_SERVICE_ACCOUNT_JSON`, `ARON_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`, `ARON_LAB_GRANT_KEY`, `ARON_WORKER_PAUSED`, `ARON_BUILD`, `ARON_FRONT_DOOR_ID`. Each secret also accepts a `_FILE` variant. See `backend/platform/.../Settings.kt`.
+**Server settings (names only).** `ARON_ROLE`, `ARON_ENV`, `ARON_DB_URL`, `ARON_DB_USER`, `ARON_DB_PASSWORD`, `ARON_DB_READ_URL`, `ARON_DB_POOL_MAX`, `ARON_JWT_SIGNING_KEY`, `ARON_JWT_KID`, `ARON_JWT_NEXT_PUBLIC_KEY`, `ARON_MFA_KEY`, `ARON_FCM_SERVICE_ACCOUNT_JSON`, `ARON_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`, `ARON_LAB_GRANT_KEY`, `ARON_WORKER_PAUSED`, `ARON_BUILD`, `ARON_FRONT_DOOR_ID`. Also in `Settings.kt`: `ARON_DB_READ_POOL_MAX`, `ARON_JWT_NEXT_KID` and `ARON_MFA_KEY_PREVIOUS` (key rotation), `ARON_HASH_CONCURRENCY`, `ARON_HASH_QUEUE_MAX`. Read elsewhere in `backend/`: `ARON_BLOB_ACCOUNT`, `ARON_BLOB_CONTAINER_MEDIA`, `ARON_BLOB_CONTAINER_EXPORTS` (blob storage; they matter for the final-account move), `ARON_ATTESTATION_ROOTS`, `ARON_RELEASE_CERT_SHA`, `ARON_PUBLIC_API_URL`, `ARON_MDM_ENABLED`, `ARON_WAITING_SWEEP`. Each secret also accepts a `_FILE` variant. This list may still not be complete; search `backend/*/src/main` for `ARON_` to be sure. See `backend/platform/.../Settings.kt`.
 
 ### 5.3 API contract
 
 - `contract/openapi.yaml` (OpenAPI 3.1, version 1.55.0) is the single source of truth. JSON is snake_case. Money is integer milli-taka in `*_mtk` fields. Quantities are in base units. Errors follow RFC 9457 with a stable `code`.
 - `info.description` holds one changelog line per version.
 - `shared/contract` mirrors the enums and DTOs for phone and server.
-- Generated, never hand-edited: `contract/slices/` (about 742 schemas and 314 operations, with `INDEX.md`), `web/src/contract/openapi.d.ts`, `docs/data-dictionary.md`, `docs/data-events.md`, `docs/dw-view-contract.md`. CI fails when any is stale.
+- Generated, never hand-edited: `contract/slices/` (742 schemas and 314 operations, per `contract/slices/INDEX.md`), `web/src/contract/openapi.d.ts`, `docs/data-dictionary.md`, `docs/data-events.md`, `docs/dw-view-contract.md`. CI fails when any is stale.
 - **Breaking-change gate** (`tools/ci/contract-breaking.sh`, oasdiff): a breaking change (a removed field, or a new value in a response enum an old app does not know) fails CI unless the same push raises `info.version` and adds or changes a `docs/requests/contract-*.md` file that names the change. CI also runs Redocly lint (`@redocly/cli@2.59.0`); warnings fail.
 
 ### 5.4 Database and migrations
@@ -369,7 +389,7 @@ Token audiences: `aron-api`, `aron-upload`, `aron-bind`, `aron-mfa`, `aron-pwcha
 - **Money.** Integer milli-taka (1 Tk = 1,000 mtk). No floats; a CI gate scans for them. `Money.divHalfUp` and its SQL twin `app.div_half_up` round half away from zero.
 - **dw view contract.** `dw.view_contract_version()` returns `1.15`. `DwViewContractTest` holds a hash per version; a column change without a new version fails. Minor rises for an addition, major for a removal or rename.
 - **Data origin.** Enum `app.data_origin` (production, pilot, test, seed), stamped by triggers.
-- **Tests** need a real PostgreSQL 16. Set `ARON_TEST_PG_URL` to a JDBC URL whose role has `CREATEDB`; each test class creates and drops its own database. No H2. The docs mention a Testcontainers fallback; `TestPg.kt` appears to demand the variable (fallback not confirmed).
+- **Tests** need a real PostgreSQL 16. Set `ARON_TEST_PG_URL` to a JDBC URL whose role has `CREATEDB`; each test class creates and drops its own database. No H2. There is no fallback in code: `backend/platform/src/test/.../TestPg.kt` throws at start when `ARON_TEST_PG_URL` is blank (the Testcontainers library is on the test classpath and the docs mention it, but `TestPg.kt` does not use it). CI supplies a `postgres:16` service container.
 - **Seeds** (`db/seed`, task `:db:seed`, needs `ARON_SEED_DB_URL`; never in production): the Mirpur fixture (3 SR routes, 60 outlets, 42 SKUs) that about 250 assertions depend on, plus the Gulshan-Banani dev geography and test accounts (`sr1001`, `amo1001`, `tso1001`, `dmo1001`, `admin1001`, `superadmin1001`, `support1001`; the password comes from `ARON_SEED_PASSWORD`).
 
 ### 5.5 Sync and idempotency
@@ -388,9 +408,9 @@ Phone routes: `GET /v1/sync/bundle` (and `/bundle/page`), `GET /v1/sync/delta`, 
 | Scope | Each record is re-checked against the user's reach on its business date (`scope_stale`). |
 | Online commands | Sales submit, final submit, tasks, cover and data void carry a client UUID and replay the first result. |
 
-On the phone, `core-sync` `SyncEngine` drains a Room outbox. `WorkManagerSyncScheduler` keeps one unique job per user, needs a connected network, and waits 5 seconds after a save. Sales Submit is expedited. A 15-minute periodic job runs only when the battery is not low. There is no polling, no foreground service and no continuous GPS; `NoPollingLintTest` guards this. Push (FCM) only nudges a pull and works only if `GOOGLE_SERVICES_JSON` is set.
+On the phone, `core-sync` `SyncEngine` drains a Room outbox. `WorkManagerSyncScheduler` (`core-sync/.../SyncWork.kt`) keeps one unique job per user, needs a connected network, and waits 5 seconds after a save. Sales Submit is expedited. A 15-minute periodic job runs only when the battery is not low. There is no polling, no foreground service and no continuous GPS; `NoPollingLintTest` guards this. Push (FCM) only nudges a pull and works only if `GOOGLE_SERVICES_JSON` is set.
 
-A fuzz suite for duplicate and out-of-order uploads passed locally on 2026-10-17 (10,000 schedules, `docs/status/qa-n024-acceptance.txt`) and is said to run in CI; its exact location was not confirmed for this file.
+The sync fuzz and property suites are in `backend/app/src/test/kotlin/com/aktcl/aron/backend/app/`: `SyncFaultScheduleFuzzTest.kt`, `SyncConvergenceFuzzTest.kt`, `SupervisorSyncFaultFuzzTest.kt`, `TsoSyncFaultFuzzTest.kt`, `SupportTicketSyncFuzzTest.kt`. They run in the normal `:backend:app` test task (CI job `jvm-app`). `SyncFaultScheduleFuzzTest` runs at a default of 240 schedules in CI; the 10,000-schedule run was one local acceptance run on 2026-10-17 (`docs/status/qa-n024-acceptance.txt`), not a CI run. Size is set with `ARON_SYNC_FUZZ_SCHEDULES`, `ARON_SYNC_FUZZ_PHONES` and `ARON_SYNC_FUZZ_SEED`.
 
 ### 5.6 Money, offers, dues and programmes
 
@@ -412,7 +432,7 @@ due   = net - paid        (credit memo when due > 0)
 **Programmes.** Tables: `app.programme`, `programme_version`, `programme_enrolment`, `gift`, `gift_choice`, `gift_photo`, `redemption`, `loyalty_ledger`, `astha_target`.
 
 - Astha eligibility (`AsthaEligibility.kt`): volume at least 100 percent and memo count at least 100 percent, judged on the quarter. Tiers: Gold, Diamond, Platinum, Titanium. The memo count includes only memos with a cigarette line (vendor rule).
-- Loyalty: `LoyaltyLedgerJob.kt` posts redemptions, reversals and expiry corrections exactly once. Cash-back maths is `LoyaltyMath`. Points start at zero. The earning formula is NOT built.
+- Loyalty: `LoyaltyLedgerJob.kt` posts redemptions, reversals and expiry corrections exactly once. Cash-back maths is `LoyaltyMath` (`shared/rules/.../Loyalty.kt`). Points start at zero. The earning formula is NOT built.
 - Match Box Lifting Star: `StarProgress.kt`, `SrStar.kt`. Ladder limits are settings (V0321).
 - Diamond League exists as a programme kind in the tables; its rule maths is not confirmed.
 - Switch `cfg.kpi.value_net_of_discount` (V0290) is OFF by default.
@@ -444,12 +464,12 @@ Nine registered subject types (`backend/app/.../Wiring.kt`):
 | `programme_activation` | Programme status change |
 | `gift_change` | Creating or changing a gift |
 
-Routes: `/v1/admin/approval-policies`, `/v1/admin/approvals`, `.../{id}/decide`, `.../{id}/withdraw`. Known mismatch: the web's `SUBJECT_KEYS` names only five of the nine, so the other four may show a raw key in the approvals list. Check this early. `target_revision` is described as a subject in V0300 comments but is not registered; the in-flight lane is expected to settle that.
+Routes: `/v1/admin/approval-policies`, `/v1/admin/approvals`, `/v1/admin/approvals/{request_id}/decide`, `/v1/admin/approvals/{request_id}/withdraw`. Known mismatch: the web's `SUBJECT_KEYS` names only five of the nine, so the other four may show a raw key in the approvals list. Check this early. `target_revision` is described as a subject in V0300 comments but is not registered; the in-flight lane is expected to settle that.
 
 ### 5.8 Android apps
 
 - **Store.** Room, schema version 13 (`AronDatabase.kt`), one database per user, encrypted with SQLCipher; the key is wrapped by the Android Keystore. Schemas are in `android/core-database/schemas/`.
-- **Navigation.** No Navigation Compose. Each app has a saved screen enum with an explicit parent map (`SrApp.kt`, `AmoApp.kt`, TSO's `TsoNav`).
+- **Navigation.** No Navigation Compose. Each app has a saved screen enum with an explicit parent map (`app-sr/.../SrApp.kt`, `feature-amo/.../AmoApp.kt`, TSO's `TsoNav`).
 - **Rule.** A feature module never depends on another feature or on an app.
 - **Screens.** SR day flow (login, route pick, attendance, stock, sale, memo, edit, dues, summary, Sales Submit, outlet menu, requests, tasks, settings, support); SR programme screens (`feature-programmes`, from the owner's SR manual); AMO (control and joint calls, outlet forms, team, live dashboard, manual override); TSO (44 screens from the TSO manual; `docs/status/tso-manual-conformance.md`).
 - **Look.** Parity with the vendor screenshots: gradient top bars, tile Home, purple totals panel, pack pictures. Tokens and proof rules are in `docs/ui-reference/PARITY-SPEC.md`.
@@ -457,11 +477,11 @@ Routes: `/v1/admin/approval-policies`, `/v1/admin/approvals`, `.../{id}/decide`,
 
 **Geofence and anti-spoofing, in layers:**
 
-1. `shared:rules` `GeoVerdicts` decides on the phone against downloaded outlet coordinates and the territory radius. The server re-checks on sync.
+1. `shared:rules` `GeoVerdicts` (`shared/rules/.../Geo.kt`) decides on the phone against downloaded outlet coordinates and the territory radius. The server re-checks on sync.
 2. `core-geo` takes on-demand, balanced-power fixes. No continuous GPS.
-3. `core-geo/spoof` `SpoofEvaluator`: hard codes (`mock_flag`, `mock_app_selected`, `test_provider`) refuse the action. Soft codes (fake-GPS app installed, no satellites, stale fix, clock mismatch, jump, speed, provider disagreement, root hint, emulator, hook framework) never block; they are uploaded and shown to supervisors.
+3. `core-geo/spoof` `SpoofEvaluator` (`core-geo/.../spoof/SpoofSignals.kt`): hard codes (`mock_flag`, `mock_app_selected`, `test_provider`) refuse the action. Soft codes (fake-GPS app installed, no satellites, stale fix, clock mismatch, jump, speed, provider disagreement, root hint, emulator, hook framework) never block; they are uploaded and shown to supervisors.
 4. Key attestation and Play Integrity decoding exist (`core-geo/integrity`); verdicts stay unevaluated until the Play Console link exists.
-5. The server maps phone signals to risk codes (`PhoneSignalRules`).
+5. The server maps phone signals to risk codes (`PhoneSignalRules`, in `backend/masterdata/.../RiskSignals.kt`).
 
 Honest limits: spoofing is made hard and visible, not impossible. A rooted phone that hides its tools defeats the on-phone checks. An invisible mock app is caught only by the mock flag.
 
@@ -490,9 +510,9 @@ Honest limits: spoofing is made hard and visible, not impossible. A rooted phone
 
 ### 5.10 Reports
 
-- One engine. Web side: `web/src/lib/reports/catalog.ts` is data (69 entries: slug, key, filters, roles, export flags) rendered by `/reports/[slug]`. Server side: handlers in `backend/analytics/.../Report*.kt`, registered in `ReportHandlers.all`. The engine does scope, validation, row limits (`cfg.ops.report_sync_max_rows`, `cfg.ops.report_export_max_rows`) and PII gating. Excel and PDF go through export jobs.
+- One engine. Web side: `web/src/lib/reports/catalog.ts` is data (67 catalog entries covering 66 distinct report keys, since `geo-fencing-progression` appears twice; each has slug, key, filters, roles, export flags) rendered by `/reports/[slug]`. Server side: handlers in `backend/analytics/.../Report*.kt`, registered in `ReportHandlers.all`. The engine does scope, validation, row limits (`cfg.ops.report_sync_max_rows`, `cfg.ops.report_export_max_rows`) and PII gating. Excel and PDF go through export jobs.
 - Specs: `docs/reports/00` to `13` are sanitised versions of the owner's report documents; `docs/reports/README.md` has the status table. Partly built: 02 (channel split missing) and 03 (By Day layout missing).
-- The contract's `ReportKey` enum has 80 keys. A comparison made for this handover found 14 keys with no web catalog entry, and 8 of those appear to have no backend handler either: `attendance`, `sync-health`, `dues-ageing`, `stock-summary`, `target-allocation`, `campaign-gift-redemption`, `diamond-league`, `superstar-campaign`. This was a text comparison, not a run; treat it as a lead to check.
+- The contract's `ReportKey` enum has 80 keys; the train 156 row records 72 server handlers. A comparison made for this handover found 14 keys with no web catalog entry, and 8 of those appear to have no backend handler either: `attendance`, `sync-health`, `dues-ageing`, `stock-summary`, `target-allocation`, `campaign-gift-redemption`, `diamond-league`, `superstar-campaign`. This was a text comparison, not a run; treat it as a lead to check.
 - No report was checked against vendor output on real data.
 
 ### 5.11 Infrastructure and CI
@@ -514,7 +534,7 @@ Honest limits: spoofing is made hard and visible, not impossible. A rooted phone
 | `reset.yml` | manual, needs an approval phrase | Reset resources to the profile |
 | `web-snapshots.yml` | manual | Playwright screenshot goldens |
 
-**`ci.yml` jobs:** `changes` (path filter), `gates` (gitleaks, OSV, Semgrep, migration checks, oasdiff, slice check, Redocly, money-float scan, wall-clock scan), `jvm`, `jvm-app`, `jvm-analytics` (sharded, slowest), `android`, `android-release` (R8, size gate, signing), `web`, `web-e2e` (five shards), `images` (boot against PostgreSQL, Trivy, SBOM), `infra`. INT and `main` runs are never cancelled.
+**`ci.yml` jobs:** `changes` (path filter), `gates` (gitleaks, OSV, Semgrep, migration checks, oasdiff, slice check, Redocly, money-float scan, wall-clock scan), `jvm`, `jvm-app`, `jvm-analytics` (two shards, a and b; slowest) with `jvm-analytics-check`, `android`, `android-release` (R8, size gate, signing), `web`, `web-e2e` (five shards) with `web-check`, `images` (boot against PostgreSQL, Trivy, SBOM), `infra`, `powershell51` (parses the PowerShell scripts). `jvm-analytics-check` and `web-check` are single roll-up checks for the sharded jobs. INT and `main` runs are never cancelled.
 
 **Deploy to dev** (`infra/deploy.sh dev`): lock and ordering guard; `main.bicep` (skipped if unchanged); seed Key Vault; build and push `aron-backend:<sha>` and `aron-web:<sha>`, deploy by digest; record the restore point; run the migrate job and wait; a failed migration leaves the old apps serving; create per-app database logins; start api, worker and web; health gate.
 
@@ -550,15 +570,15 @@ Full detail is in `docs/status/train.md`. The local git history of a fresh clone
 | Trains | Dates | What landed |
 |---|---|---|
 | Before trains | 10-07 to 10-18 | Foundation: backend core, database, infra and first deploy to dev, Android core, SR, AMO, TSO, print, geo, web config, admin, dashboard, reports. Lanes were promoted one at a time by "integrator" sessions. |
-| 1 to about 36 | 10-18 to 10-28 | Hardening, look parity, authorisation, printer fixes, `docs/34` work. Branch `lane/lead-hardening-int` is HELD until the owner says "promote hardening". |
-| about 37 to 78 | 10-28 to 11-05 | TSO manual build, Android parity, a Flyway idle-timeout fix for deploys, the MDM lane (later superseded). |
+| 1 to about 36 | 10-18 to 10-24 | Hardening, look parity, authorisation, printer fixes, `docs/34` work. Branch `lane/lead-hardening-int` is HELD until the owner says "promote hardening". |
+| about 37 to 78 | 10-25 to 11-05 | TSO manual build, Android parity, a Flyway idle-timeout fix for deploys, the MDM lane (later superseded). |
 | about 79 to 108 | 11-05 to 11-12 | AMO and SR manual builds, programme screens. |
 | 109 to 112 | 11-12 to 11-13 | SR manual server side, loyalty push. |
 | 113 to 127 | 11-17 to 11-18 | After the stall: stock gate, master data, check-out, Developer-options gate, layered anti-spoofing. |
 | 128 to 142 | 11-18 to 11-30 | Android gates, loyalty points adjustment, Astha quarter keys. |
-| 143 to 154 | 12-01 to 12-02 | Promotion report and approval, slab offers, AMO/TSO parity rounds. |
-| 155 | 12-02 | Vendor reports; Apsis dump loader (never run on real data). Contract 1.44.0. |
-| 156 | 12-03 | Approval engine, SR day flow, AMO app, server KPI dashboard, portal pages, money/offers/programmes parity. Contract 1.51.0. APK `aron-release-signed-dev-2771`. |
+| 143 to 154 | 12-01 to 12-03 | Promotion report and approval, slab offers, AMO/TSO parity rounds. |
+| 155 | 12-03 | Vendor reports; Apsis dump loader (never run on real data). Contract 1.44.0. |
+| 156 | 12-03 | Approval engine, SR day flow, AMO app, server KPI dashboard, portal pages, money/offers/programmes parity. Contract 1.51.0. APK `aron-release-signed-dev-2771` (from the lead's session, not written in the repository; confirm on the Actions run). |
 | 157 | 12-04 | Configuration portals stage 2: target entry through approval, campaign portal, KPI registry, programme rules. Contract 1.55.0, V0321. Deploy was still running when this was written. |
 
 ### 6.2 Scope status
@@ -566,7 +586,7 @@ Full detail is in `docs/status/train.md`. The local git history of a fresh clone
 | Item | Status | Where to look |
 |---|---|---|
 | Ktor backend, PostgreSQL, Azure dev | built; test account only | `backend/`, `db/`, `infra/` |
-| Idempotent sync | built and tested in CI | `backend/sync`, `android/core-sync` |
+| Idempotent sync | built; tested in CI at 240 fuzz schedules, 10,000 once locally | `backend/sync`, `android/core-sync` |
 | Server-side scope, seven portal levels | built | `docs/status/backend-authz.md` |
 | Dhaka business date | built | `db/migrations`, `BusinessDate.kt` |
 | SR app day flow | built but unverified | `android/app-sr`, `docs/status/android-gates.md` |
@@ -587,10 +607,10 @@ Full detail is in `docs/status/train.md`. The local git history of a fresh clone
 | Campaign and promotion portal | built; caps and budgets stored but not enforced | `/admin/campaigns` |
 | KPI registry | built; no payout | `/admin/kpi-registry` |
 | Promotions on the memo | built with CHANGEABLE defaults | `Promotions.kt` |
-| Reports | partly; about 69 on screen, some keys without a handler | `docs/reports/README.md` |
+| Reports | partly; about 67 on screen, some keys without a handler | `docs/reports/README.md` |
 | Programme formulas with unknown vendor rule | not built | section 7.1 |
 | Master-data loader | built; synthetic data only | `docs/reference/master-data-loader.md` |
-| Apsis history loader | built; synthetic data only | `docs/runbooks/apsis-load.md` |
+| Apsis history loader | built for sales history only (8 of 26 tables); synthetic data only | `docs/runbooks/apsis-load.md` |
 | Cutover tooling | partly | `docs/runbooks/cutover.md` |
 | Final Azure account | not done | `docs/setup/move-to-final-account.md` |
 | Staging and production environments | do not exist (dormant files only) | `infra/params/` |
@@ -619,16 +639,16 @@ References: `docs/reference/apsis-calculation-logic-2026-12.md`, D-MONEY-07, D-P
 
 ### 7.2 Things only the owner can do
 
-- Sign in to the final Azure account (MFA) and run `tools/final-move.ps1`.
+- Sign in to the final Azure account (MFA) and run `tools/final-move.ps1`. The final environment is a separate step in a separate subscription: the script refuses a subscription that holds `rg-aron-dev`. The owner signs in with `az login` and `gh auth login` on the laptop, runs the one script, and types the final subscription id and a monitored alert address at its prompts. Neither value is ever written to the repository or a session.
 - Create the release signing key for the final account and set the four `ANDROID_SIGNING_*` secrets; set Maps, Firebase and Play Integrity secrets.
 - Generate the lab-exemption key pair per environment.
-- Turn on the cost policy so the budget alert works on the transferred subscription.
+- Set the budget alert. Background (lead's notes, 2026-12-03): the owner moved the BILLING of the old test subscription to the new account. That was a billing transfer only: resources and directory are unchanged, `dev` still runs there, and no directory change was made because it would break the deploy identity. It is NOT the Aron move. A budget alert has to be set per subscription, so the transferred subscription needs the cost policy turned on, and the final one gets its alert from the move script.
 - Approve the release flow (pull requests from INT to `main`).
 - Hold the phones and the printer for device walks.
 - Run anything that touches raw master data, credential workbooks or the Apsis dump, on the owner's laptop.
 - Answer the open questions in section 8.
 
-The current list is `docs/status/owner-actions.md`.
+`docs/status/owner-actions.md` is stale: its only sections are dated 2026-10-15 and 2026-10-22, and it predates rule 17, the final account, the master data, the Apsis dump and the configuration portals. The list in this section, section 8, and section 3 of `docs/status/infra-final.md` (owner steps for the final account) are the current ones. Rewriting `owner-actions.md` from them is a housekeeping task.
 
 ### 7.3 Never verified anywhere
 
@@ -712,10 +732,10 @@ Ask only after checking `CLAUDE.md` and `DECISIONS.md`; group the questions and 
 
 | # | Step | Start here | Who |
 |---|---|---|---|
-| 1 | Confirm train 157 on dev: health shows `bfe25179a`; read the migrate job's Flyway output; note the signed APK artifact number in `train.md`. | `infra/scripts/smoke.sh`, `.github/workflows/deploy.yml` | Successor |
+| 1 | Confirm train 157 on dev: health shows `bfe25179a`; read the migrate job's Flyway output in the deploy workflow's log; note the signed APK artifact number in `train.md`. | Section 4.4 (commands), `infra/scripts/smoke.sh` | Successor |
 | 2 | Finish `lane/target-portal-2`; Opus review until clean; build and ship train 158. | Sections 4.2 to 4.4, 7.5 | Successor |
-| 3 | Housekeeping: add `DECISIONS.md` rows for the five cited-only owner ids; add the four missing approval labels on the web; check the 8 report keys without handlers. | `web/src/lib/admin` (search `SUBJECT_KEYS`), `backend/analytics/.../ReportHandlersA.kt` | Successor |
-| 4 | Move to the final Azure account. Read the runbook, then the owner runs the script. Afterwards set the per-environment secrets, the signing key and the lab key pair. | `docs/setup/move-to-final-account.md`, `tools/final-move.ps1`, `docs/status/infra-final.md` | Owner, with successor guiding |
+| 3 | Housekeeping: copy the five owner entries that are not on INT from `DECISIONS.md` on `lane/lead-docs-1022` (section 3.3); rewrite `docs/status/owner-actions.md`; add the four missing approval labels on the web; check the 8 report keys without handlers. | `web/src/lib/admin` (search `SUBJECT_KEYS`), `backend/analytics/.../ReportHandlersA.kt` | Successor |
+| 4 | Move to the final Azure account. Read the runbook, then the owner runs the script in the final subscription (not the old test one, see section 7.2). After the move, later trains reach `final` only by a manual dispatch (section 4.4 step 6). Then set the per-environment secrets, the signing key and the lab key pair. | `docs/setup/move-to-final-account.md`, `tools/final-move.ps1`, `docs/status/infra-final.md` | Owner, with successor guiding |
 | 5 | Remind the owner of the section 7.1 list and collect the rules. Build each rule as a lane once known. | `docs/reference/apsis-calculation-logic-2026-12.md` | Successor asks, owner answers |
 | 6 | Load real master data in the final account. | `docs/reference/master-data-loader.md`, `docs/reference/master-data-mapping.md` | Owner's laptop session |
 | 7 | Load real pack pictures. | `docs/runbooks/load-packshots.md` | Owner's laptop session |
@@ -723,7 +743,7 @@ Ask only after checking `CLAUDE.md` and `DECISIONS.md`; group the questions and 
 | 9 | MP-58N printer test on the newest signed build: stock slip, memo, summary, Bangla text, reprint. | `docs/status/android-print.md`, in-app Settings, Printer diagnostics | Owner |
 | 10 | Browser walk of the portal and dashboards against the real backend, level by level (seven levels). | `docs/34-owner-directive-2026-10-22.md`, `docs/ui-reference/web/` | Successor with a browser tool, or owner |
 | 11 | Parity check: the same day's figures from the vendor reports and ours, on real data, without the raw data leaving the owner's laptop. | `docs/reports/`, `docs/runbooks/cutover.md` | Owner's laptop session |
-| 12 | Optional by owner decision: load Apsis history. | `docs/runbooks/apsis-load.md` | Owner's operator |
+| 12 | When the owner says so: load the Apsis sales history in the final account (D-OWNER-APSIS-DUMP-01). The loader covers sales history only (8 of the 26 tables) and has never run on real data. `CLAUDE.md` rule 3 still says migration is out of scope and was not amended; confirm with the owner before running. | `docs/runbooks/apsis-load.md` | Owner's operator |
 | 13 | Pilot/UAT with 5 to 10 users: accounts, first passwords, enrolment, parallel-run choice. | `docs/runbooks/cutover.md`, `backend/app/.../FirstPasswordBatchCli.kt` | Owner and successor |
 | 14 | Release flow: once approved, open the first gate pull request from INT to `main` and tag. | `docs/30-environments-git-release.md`, `tools/github-governance.ps1` | Owner approves |
 | 15 | Later, only on the owner's written yes: staging and production sizing for 8,500 users, load test, failover and restore drills, fleet cutover in waves. | `docs/28-environment-profiles.md`, `infra/params/stage*.bicepparam`, `infra/params/prod*.bicepparam`, `tools/loadgen`, `docs/18-scale-reliability-azure.md` | Owner and successor |
