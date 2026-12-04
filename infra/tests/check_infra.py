@@ -4362,7 +4362,7 @@ class RetiredTestAccountAndVersionControl(unittest.TestCase):
             git("tag", "app-v1.0.0", shas[2])          # an app tag is never a server release
             git("push", "-q", "origin", "int", "--tags")
 
-            def run(head, tag="", with_main=True):
+            def run(head, tag="", with_main=True, rollback=""):
                 if with_main:
                     git("push", "-q", "-f", "origin", f"{shas[2]}:refs/heads/main")
                 else:
@@ -4371,10 +4371,12 @@ class RetiredTestAccountAndVersionControl(unittest.TestCase):
                 out, summ = Path(t) / "out", Path(t) / "summary"
                 out.write_text("")
                 summ.write_text("")
-                env = {**genv, "GITHUB_SHA": head, "GITHUB_REF": "refs/heads/int", "RELEASE_TAG": tag, "ENV_NAME": "final",
+                env = {**genv, "GITHUB_SHA": head, "GITHUB_REF": "refs/heads/int", "RELEASE_TAG": tag, "ROLLBACK_SHA": rollback, "ENV_NAME": "final",
                        "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summ)}
                 r = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+                summary.append(summ.read_text())
                 return r, dict(ln.split("=", 1) for ln in out.read_text().splitlines()), git("rev-parse", "HEAD")
+            summary = []
             # no tag asked for: the head is deployed; its tag is recorded only when the commit is on main
             r, o, head = run(shas[1])
             self.assertEqual((r.returncode, o), (0, {"sha": shas[1], "release": "server-v1.0.0"}), r.stdout + r.stderr)
@@ -4386,6 +4388,24 @@ class RetiredTestAccountAndVersionControl(unittest.TestCase):
             # a release deploy: the tagged commit is checked out and deployed
             r, o, head = run(shas[3], tag="server-v1.0.0")
             self.assertEqual((r.returncode, o, head), (0, {"sha": shas[1], "release": "server-v1.0.0"}, shas[1]), r.stdout + r.stderr)
+            self.assertIn(f"Deploying server-v1.0.0 on final (commit {shas[1]})", summary[-1])
+            # a rollback is named after the commit it goes back to, never after the head it was started from; sha stays the
+            # head (deploy.sh proves the rollback commit is an earlier commit of it) and nothing else is checked out
+            git("tag", "server-v1.0.1", shas[2])       # the head of this run: tagged and on main
+            r, o, head = run(shas[2], rollback=shas[0])
+            self.assertEqual((r.returncode, o, head), (0, {"sha": shas[2], "release": shas[0]}, shas[2]), r.stdout + r.stderr)
+            self.assertIn(f"Rolling back to {shas[0]} on final (commit {shas[0]})", summary[-1])
+            self.assertNotIn("server-v1.0.1", summary[-1], "the tag of the head is not the name of a rollback")
+            r, o, head = run(shas[2], rollback=shas[1])
+            self.assertEqual((r.returncode, o), (0, {"sha": shas[2], "release": "server-v1.0.0"}), "back to a released commit: its own tag")
+            self.assertIn(f"Rolling back to server-v1.0.0 on final (commit {shas[1]})", summary[-1])
+            r, o, head = run(shas[2])
+            self.assertEqual((r.returncode, o), (0, {"sha": shas[2], "release": "server-v1.0.1"}), "without a rollback the head keeps its tag")
+            for bad in (shas[3], shas[0][:12], "server-v1.0.0"):   # ahead of the head, a short id, not a commit id
+                r, o, head = run(shas[2], rollback=bad)
+                self.assertNotEqual(r.returncode, 0, bad)
+                self.assertEqual((o, head), ({}, shas[2]), "a refused rollback emits nothing")
+            git("tag", "-d", "server-v1.0.1")
             # refused: a tag that is not on main, a tag that does not exist, a tag ahead of the run's branch, and no main at all
             for head_i, tag in ((3, "server-v1.1.0"), (3, "server-v9.9.9"), (0, "server-v1.0.0")):
                 r, o, head = run(shas[head_i], tag=tag)

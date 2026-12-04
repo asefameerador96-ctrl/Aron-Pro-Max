@@ -208,12 +208,15 @@ jobs:
 
       # docs/30 s2a: what this run deploys, by name. With release_tag the tagged commit is deployed, and only when it is
       # on main (what the gate merged) and on the branch this run started from; without it the head is deployed and a
-      # server-v* tag on that commit is recorded when the commit is on main. Runs before any Azure sign-in.
+      # server-v* tag on that commit is recorded when the commit is on main. A rollback is named after the commit it
+      # goes back to (never after the head it was started from); GIT_SHA stays the head, because deploy.sh proves the
+      # rollback commit is an earlier commit of it. Runs before any Azure sign-in.
       - name: Release identity (server-v tag, or the commit id when there is none)
         id: release
         run: |
           set -euo pipefail
           sha="${GITHUB_SHA}"
+          verb="Deploying"
           on_main() { git fetch -q origin main 2>/dev/null && git merge-base --is-ancestor "$1" FETCH_HEAD; }
           if [ -n "${RELEASE_TAG}" ]; then
             sha="$(git rev-parse -q --verify "refs/tags/${RELEASE_TAG}^{commit}")" \
@@ -224,17 +227,25 @@ jobs:
               || { echo "::error::${RELEASE_TAG} (${sha}) is not on main (or main does not exist yet: tools/github-governance.ps1); a server release is a tag on a commit the gate merged into main"; exit 1; }
             git checkout -q --detach "${sha}"
             release="${RELEASE_TAG}"
+            target="${sha}"
           else
-            release="$(git tag --points-at "${sha}" --list 'server-v[0-9]*' --sort=-v:refname | sed -n 1p)"
-            if [ -n "${release}" ] && ! on_main "${sha}"; then
-              echo "::warning::${release} is on ${sha}, which is not on main: recorded as a commit, not as a release"
+            # The commit that will be live after this run: the rollback commit, or the head.
+            target="${sha}"
+            if [ -n "${ROLLBACK_SHA}" ]; then
+              [[ "${ROLLBACK_SHA}" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "${ROLLBACK_SHA}" "${sha}" 2>/dev/null                 || { echo "::error::rollback_sha must be the full 40-character id of an earlier commit of ${GITHUB_REF}; nothing was deployed"; exit 1; }
+              target="${ROLLBACK_SHA}"
+              verb="Rolling back to"
+            fi
+            release="$(git tag --points-at "${target}" --list 'server-v[0-9]*' --sort=-v:refname | sed -n 1p)"
+            if [ -n "${release}" ] && ! on_main "${target}"; then
+              echo "::warning::${release} is on ${target}, which is not on main: recorded as a commit, not as a release"
               release=""
             fi
-            [ -n "${release}" ] || release="${sha}"
+            [ -n "${release}" ] || release="${target}"
           fi
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
           echo "release=${release}" >> "${GITHUB_OUTPUT}"
-          echo "### Deploying ${release} to ${ENV_NAME} (commit ${sha})" >> "${GITHUB_STEP_SUMMARY}"
+          echo "### ${verb} ${release} on ${ENV_NAME} (commit ${target})" >> "${GITHUB_STEP_SUMMARY}"
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin

@@ -65,7 +65,7 @@ Every server deploy and every APK is traceable to a tag, or to a commit id when 
      is on `main`, otherwise the commit id.
    - `release_tag = server-vX.Y.Z`: exactly the tagged commit is deployed, and only when the tag exists, its commit is on INT and it is
      on `main`. `deploy.sh` still refuses to replace the live commit by one of its ancestors; going back is a rollback (`rollback_sha`).
-5. **The record**: the run summary starts with "Deploying <tag or commit> to final", and the Application Insights release marker of the
+5. **The record**: the run summary starts with "Deploying <tag or commit> on final" (a rollback: "Rolling back to", named after the commit it goes back to), and the Application Insights release marker of the
    environment carries `Release` (the tag, or the commit) and `Commit`. The live API reports its commit in `/v1/health` as before.
 6. A deploy is never automatic. No green CI run, push or schedule deploys anything (D-FINAL-INFRA-15, D-OWNER-FINAL-ONLY-01).
 

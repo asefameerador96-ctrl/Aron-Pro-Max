@@ -14,8 +14,9 @@ is the only cloud target; the test account (`rg-aron-dev`, `azure-dev`, reposito
 - `drill.yml`: final, `pitr` only (restore into a temporary copy); `failover` refused in the workflow and in `drill.sh`.
 - `reset.yml`: throwaway only (guard job, literal environment `azure-throwaway`, group name check); `reset-to-profile.sh` refuses to
   delete outside `rg-aron-throwaway*`. No throwaway exists, so every run stops in the guard job.
-- `ci.yml`: CI APKs read `ARON_PROD_API_BASE_URL`, else `https://api.aron-dev.invalid`. The variable is NOT set today (checked with a
-  read-only API call), so CI APKs reach no server until the owner or `tools/final-move.ps1` step 6 sets it.
+- `ci.yml`: CI APKs read `ARON_PROD_API_BASE_URL`, else `https://api.aron-dev.invalid`. The variable was set on 2026-12-04 15:36 UTC (read
+  with a read-only API call), so every CI APK, lane-branch and same-repository pull-request builds included, now talks to the final
+  environment. That is the design (docs/30); with the variable unset the build stays green on the `.invalid` name.
 - `release-app.yml`: version code guard; the first app tag is `app-v1.0.0`. `tools/final-move.ps1 -TagRelease` default changed to it.
 - `tools/github-governance.ps1`: "Detect changed areas" added to the required checks, shard names documented as not required,
   new switch `-FinalReviewer`.
@@ -51,5 +52,9 @@ template-dependent tests of `infra/tests/check_infra.py` need the compiled Bicep
 - The repository variables `AZURE_LOCATION` and `ARON_ALERT_EMAILS` at repository level are test-account copies that nothing reads;
   they are not on the owner's deletion list and the runbook leaves them.
 
-**Owner steps that remain:** run `docs/runbooks/retire-dev-account.md`; set `ARON_PROD_API_BASE_URL` if `final-move.ps1` step 6 has not;
-run `tools\github-governance.ps1 -FinalReviewer -AppReleaseOnly` before the Apsis load or the first real user.
+**Owner steps that remain:** run `docs/runbooks/retire-dev-account.md`; run `tools\github-governance.ps1 -FinalReviewer -AppReleaseOnly` before the Apsis load or the first real user.
+
+**Review fix (2026-12-04):** a rollback was recorded under the name of the head it was started from. The "Release identity" step of
+`deploy.yml` now names a rollback after the commit it goes back to (its own `server-v*` tag when that commit is on `main`, else its
+commit id), refuses a `rollback_sha` that is not a full id of an earlier commit before any Azure sign-in, and the summary reads
+"Rolling back to". `GIT_SHA` stays the head for the ancestor check of `deploy.sh`. Test: the release-identity case of `check_infra.py`.
