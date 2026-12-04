@@ -231,7 +231,7 @@ private suspend fun kpiPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
     val p = call.principal
     if (p.role !in TargetPortal.entryRoles(d.config)) throw AdminSupport.forbidden("KPI targets are written by the roles of cfg.target.entry_roles")
     val body = call.receiveStrict(JsonObject.serializer(), KPI_MAX_BODY)
-    body.keys.firstOrNull { it !in setOf("batch_uuid", "brand_rows", "month_rows", "programme_rows", "campaign_rows", "campaign_sku_rows", "dry_run", "change_reason") }?.let { bad("body.$it", "unknown_member") }
+    body.keys.firstOrNull { it !in setOf("batch_uuid", "brand_rows", "month_rows", "programme_rows", "campaign_rows", "campaign_sku_rows", "dry_run", "change_reason", "preview_sha256") }?.let { bad("body.$it", "unknown_member") }
     val uuid = AdminSupport.uuid((body["batch_uuid"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: bad("body.batch_uuid", "required"), "body.batch_uuid")
     val dry = (body["dry_run"] as? JsonPrimitive)?.takeIf { !it.isString }?.content.let { when (it) { "true" -> true; "false" -> false; else -> bad("body.dry_run", "required") } }
     val brand = parseBrand(body["brand_rows"] as? JsonArray ?: JsonArray(emptyList()))
@@ -240,6 +240,8 @@ private suspend fun kpiPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
     val camp = parseCamp(body["campaign_rows"] as? JsonArray ?: JsonArray(emptyList()))
     val campSku = parseCampSku(body["campaign_sku_rows"] as? JsonArray ?: JsonArray(emptyList()))
     if (brand.size + month.size + prog.size + camp.size + campSku.size !in 1..minOf(KPI_MAX_ROWS, TargetPortal.maxRows(d.config))) bad("body.brand_rows", "length")
+    val preview = TargetPortal.previewHashOf(body)
+    val hash = TargetPortal.contentHash(*listOf("brand_rows", "month_rows", "programme_rows", "campaign_rows", "campaign_sku_rows").map { it to body[it] }.toTypedArray())
     val today = AdminSupport.today(d.clock)
     val current = today.withDayOfMonth(1)
     val callerReach = TargetPortal.callerReach(d.reach, p, today)
@@ -254,6 +256,7 @@ private suspend fun kpiPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
             put("errors_truncated", c.errors.size > KPI_MAX_ERRORS)
             put("warnings", buildJsonArray { c.warnings.take(KPI_MAX_ERRORS).forEach { e -> add(buildJsonObject { put("section", e.section); put("row", e.index + 1); put("column", e.member); put("code", e.code) }) } })
             put("warnings_truncated", c.warnings.size > KPI_MAX_ERRORS)
+            put("content_sha256", hash)
         }
     }
     val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
@@ -271,6 +274,7 @@ private suspend fun kpiPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
             val c = kCheck(h, brand, month, prog, camp, campSku, current, scope)
             c.errors.firstOrNull { it.code == "out_of_scope" }?.let { throw TargetPortal.outOfScope("body.${it.section}/${it.index}/${it.member}") }
             if (c.errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "${c.errors.size} row errors", errors = c.errors.take(KPI_MAX_ERRORS).map { e -> FieldError("body.${e.section}/${e.index}/${e.member}", e.code) })
+            TargetPortal.requireSamePreview(preview, hash)
             val approvals = d.approvals
             if (approvals != null && approvals.requiresApproval(h, ROUTE_KPI_TARGET_SUBJECT)) {
                 // D-TARGET-PORTAL-05: under a non-direct policy the commit waits as a request; its apply (RouteKpiTargetCommitSubject) makes the very same commit.

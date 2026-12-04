@@ -39,3 +39,34 @@ TargetBatchResult:
       oneOf:
       - $ref: '#/components/schemas/TargetRevisionStatus'
       - type: 'null'
+    dry_run:
+      type: boolean
+      enum:
+      - true
+      description: 'Contract 1.56.0: present on the preview of a dry run; nothing was written.'
+    rows:
+      type: integer
+      minimum: 0
+      description: 'Contract 1.56.0: lines of the batch (preview).'
+    errors:
+      type: array
+      maxItems: 1000
+      items:
+        $ref: '#/components/schemas/TargetRowIssue'
+      description: 'Contract 1.56.0 (preview): rows that would refuse the batch. Codes: invalid_scope_type, use_route_targets,
+        invalid_scope, unknown_scope, inactive_scope, out_of_scope, invalid_product_level, invalid_product, unknown_product,
+        inactive_product, unit_not_base, invalid_quantity, invalid_unit, invalid_memo, duplicate_row, past_month,
+        and for supervisor batches unknown_user, not_an_amo, invalid_month, sum_exceeds_total.'
+    errors_truncated:
+      type: boolean
+    warnings:
+      type: array
+      maxItems: 1000
+      items:
+        $ref: '#/components/schemas/TargetRowIssue'
+      description: 'Contract 1.56.0 (preview): notes that do not refuse the batch: `unchanged` (the row equals the
+        live value), `replaces_live` (it overwrites a live value), `zero_target`.'
+    warnings_truncated:
+      type: boolean
+    content_sha256:
+      $ref: '#/components/schemas/ContentHash'

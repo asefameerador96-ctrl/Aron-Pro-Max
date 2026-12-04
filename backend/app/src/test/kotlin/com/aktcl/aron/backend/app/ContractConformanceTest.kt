@@ -318,6 +318,32 @@ class ContractConformanceTest {
                 n.put("batch_uuid", ApiWorld.v4("supervisor-targets/${c.user}")); n.put("change_reason", "Call targets from the sales head")
                 n.putArray("rows").addObject().put("user_id", amo).put("month", FUTURE.substring(0, 7)).put("total_call_target", 100).put("control_call_target", 10).put("joint_call_target", 10)
             }),
+            // Target portal level targets (D-TARGET-PORTAL-10): the SUPERADMIN switches the subject target_revision to one level (ADMIN or SUPERADMIN), so the first ADMIN or SUPERADMIN
+            // call leaves a pending revision for the other one to decide (the maker never decides their own). One territory line of the throwaway month.
+            "PUT /v1/admin/targets" to Fx(
+                prepare = { client, x ->
+                    val sup = x.world.login(client, ApiWorld.Caller("superadmin1001", "web", null))
+                    val get = client.request("/v1/admin/approval-policies/target_revision") {
+                        method = HttpMethod.Get; header("Authorization", "Bearer $sup"); header("X-App-Version", ApiWorld.APP_VERSION)
+                    }
+                    val v = ContractModel.json.readTree(get.bodyAsText()).path("latest_version").asText()
+                    client.request("/v1/admin/approval-policies/target_revision") {
+                        method = HttpMethod.Put; contentType(ContentType.Application.Json); header("Authorization", "Bearer $sup"); header("X-App-Version", ApiWorld.APP_VERSION); header("If-Match", "\"$v\"")
+                        setBody("""{"request_uuid":"${java.util.UUID.randomUUID()}","mode":"maker_checker","levels":[{"roles":["ADMIN","SUPERADMIN"]}],"change_reason":"conformance run: one level"}""")
+                    }
+                },
+                body = { n, c, x ->
+                    val (ter, sku) = x.world.fresh.db.jdbi.withHandle<Pair<Long, Long>, Exception> { h ->
+                        h.createQuery("SELECT id FROM app.territory WHERE code = 'T-DHK-N'").mapTo(Long::class.java).one() to
+                            h.createQuery("SELECT id FROM app.sku WHERE status = 'active' AND base_unit = 'stick' ORDER BY id LIMIT 1").mapTo(Long::class.java).one()
+                    }
+                    n.removeAll()
+                    n.put("batch_uuid", ApiWorld.v4("level-targets/${c.user}")); n.put("month", FUTURE.substring(0, 7)); n.put("change_reason", "Territory target from the sales head")
+                    n.putArray("rows").addObject().put("scope_type", "territory").put("scope_id", ter).put("product_level", "sku").put("product_id", sku).put("std_target", "2500.000").put("std_unit", "stick").put("memo_target", 40)
+                },
+                capture = { _, b, x -> if (x["level_revision_id"] == null && b.path("revision_status").asText() == "pending_approval") x["level_revision_id"] = b.path("revision_id").asText() },
+            ),
+            "POST /v1/admin/target-revisions/{}/decision" to Fx(after = listOf("PUT /v1/admin/targets"), path = { _, x -> mapOf("revision_id" to x.need("level_revision_id")) }, body = { n, _, _ -> n.removeAll(); n.put("decision", "approve") }),
             // KPI registry (D-KPI-REG-01): read the seeded volume total; write a new INACTIVE category row (no slot conflict) from a later month. The ADMIN creates the key (If-Match "0"), the next caller's call is the documented 412.
             "GET /v1/admin/kpi-defs/{}" to Fx(path = { _, _ -> mapOf("key" to "volume_total") }),
             "PUT /v1/admin/kpi-defs/{}" to Fx(path = { _, _ -> mapOf("key" to "conformance_kpi") }, headers = { _, _ -> mapOf("If-Match" to "\"0\"") }, body = { n, _, _ ->

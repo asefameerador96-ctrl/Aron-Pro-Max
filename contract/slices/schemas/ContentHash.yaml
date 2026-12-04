@@ -1,0 +1,7 @@
+ContentHash:
+  type: string
+  pattern: ^[0-9a-f]{64}$
+  description: 'Contract 1.56.0: SHA-256 (hex) of the content a preview judged. The content is the rows as sent
+    (an array counts as a set, so the order does not matter) with the month or quarter; the batch uuid and the reason
+    are not part of it. A commit that sends it as `preview_sha256` must carry exactly that content (409 `ERR_CONFLICT`,
+    pointer `body.preview_sha256`, otherwise).'

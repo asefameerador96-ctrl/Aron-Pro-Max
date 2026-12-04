@@ -1,0 +1,12 @@
+TargetLevelScopeType:
+  type: string
+  enum:
+  - route
+  - zone
+  - territory
+  - division
+  - wing
+  description: 'Level of a portal target (contract 1.56.0): the portal enters the targets of every level and none
+    is derived from another (the vendor split rule is unknown). `putTargets` writes `wing`, `division`, `territory`
+    and `zone` lines (`route` is refused there: route x SKU targets are `putRouteTargets`). It is a separate enum
+    from `TargetScopeType` on purpose: the phone bundle reads `TargetScopeType` and must never meet a new value.'

@@ -1,4 +1,4 @@
-TargetPage:
+LevelTargetPage:
   type: object
   required:
   - items
@@ -8,7 +8,7 @@ TargetPage:
     items:
       type: array
       items:
-        $ref: '#/components/schemas/Target'
+        $ref: '#/components/schemas/LevelTarget'
     next_cursor:
       oneOf:
       - $ref: '#/components/schemas/PageCursor'

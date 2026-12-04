@@ -221,7 +221,9 @@ private suspend fun putAsthaTargets(call: ApplicationCall, d: AsthaTargetUploadD
     val p: AronPrincipal = call.principal
     if (p.role !in asthaEntryRoles(d.config)) throw forbidden("Astha targets are entered by the roles of cfg.astha.target_entry_roles")
     val o = call.bodyObject()
-    o.only(setOf("batch_uuid", "quarter", "rows", "change_reason"))
+    o.only(setOf("batch_uuid", "quarter", "rows", "change_reason", "preview_sha256"))
+    val preview = TargetPortal.previewHashOf(o)
+    val hash = TargetPortal.contentHash("quarter" to o["quarter"], "rows" to o["rows"])
     val batch = o.str("batch_uuid", 36, 36, required = true)!!.also { if (!UUID_V4.matches(it)) adminBad("body.batch_uuid", "not_a_uuid") }.let(UUID::fromString)
     val quarterLabel = o.str("quarter", 7, 7, required = true)!!
     val startMonth = runCatching { d.config.int("cfg.astha.quarter_start_month") }.getOrDefault(1)
@@ -251,13 +253,14 @@ private suspend fun putAsthaTargets(call: ApplicationCall, d: AsthaTargetUploadD
                 val (_, binding) = asthaProgramme(h, quarter)
                 return@inTransaction buildJsonObject {
                     put("batch_uuid", batch.toString()); put("dry_run", true); put("inserted", ins); put("updated", upd); put("unchanged", rows.size - ins - upd)
-                    put("programme_binding", binding); put("value_target_mtk", asthaValue(rows).toString())
+                    put("programme_binding", binding); put("value_target_mtk", asthaValue(rows).toString()); put("content_sha256", hash)
                 }
             }
+            TargetPortal.requireSamePreview(preview, hash)   // D-TARGET-PORTAL-11: the commit carries exactly the content the preview judged
             val approvals = d.approvals
             if (approvals != null && approvals.requiresApproval(h, ASTHA_TARGET_SUBJECT)) {
                 // D-TARGET-PORTAL-07: under a non-direct policy the upload waits as a request; its apply (AsthaTargetUploadSubject) makes the very same write.
-                val o2 = approvals.submit(h, p, SubmitInput(batch, ASTHA_TARGET_SUBJECT, batch.toString(), null, o, reason, asthaValue(rows)), call.requestId)
+                val o2 = approvals.submit(h, p, SubmitInput(batch, ASTHA_TARGET_SUBJECT, batch.toString(), null, JsonObject(o - "preview_sha256"), reason, asthaValue(rows)), call.requestId)
                 val sub = o2 as? SubmitOutcome.Submitted
                 if (sub != null) {
                     val (ins, upd) = asthaCounts(h, rows, route)
@@ -313,8 +316,10 @@ class AsthaTargetUploadSubject(private val clock: AronClock = AronClock.SYSTEM, 
     override fun validateAtDecide(h: Handle, request: ApprovalRequestView) {
         val done = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.astha_target_batch WHERE batch_uuid = :b)").bind("b", AdminSupport.uuid(request.subjectId, "subject_id")).mapTo(Boolean::class.java).one()
         if (done) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the batch was already committed")
-        val x = parsed(request.payload)
         try {
+            // D-TARGET-PORTAL-09: the quarter label is read again here, inside the try: a changed cfg.astha.quarter_start_month makes the stored label invalid and is the
+            // same 409 as any other change since submitting (it was a 400 from the parse, outside the try).
+            val x = parsed(request.payload)
             asthaRoutes(h, x.rows, makerScope(request))
             asthaBrands(h, x.rows)
         } catch (e: ApiProblem) {

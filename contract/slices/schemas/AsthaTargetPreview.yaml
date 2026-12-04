@@ -37,3 +37,5 @@ AsthaTargetPreview:
       type: string
       pattern: ^[0-9]+$
       description: Total value target in integer milli-taka (decimal string).
+    content_sha256:
+      $ref: '#/components/schemas/ContentHash'

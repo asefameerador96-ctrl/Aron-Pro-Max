@@ -15,17 +15,18 @@ operation:
     in: query
     required: false
     schema:
-      $ref: '#/components/schemas/TargetScopeType'
+      $ref: '#/components/schemas/TargetLevelScopeType'
   - $ref: '#/components/parameters/ZoneIdQuery'
   - $ref: '#/components/parameters/Limit'
   - $ref: '#/components/parameters/Cursor'
   responses:
     '200':
-      description: Page of targets.
+      description: Page of the live targets (wing, division, territory, zone; a TSO, DMO or WM sees only the lines
+        whose scope lies wholly inside their reach).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/TargetPage'
+            $ref: '#/components/schemas/LevelTargetPage'
     '401':
       $ref: '#/components/responses/Unauthorized'
     '403':

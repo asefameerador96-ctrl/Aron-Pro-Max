@@ -16,5 +16,7 @@ RouteTargetBatchWrite:
         $ref: '#/components/schemas/RouteTargetRow'
     dry_run:
       type: boolean
+    preview_sha256:
+      $ref: '#/components/schemas/ContentHash'
     change_reason:
       $ref: '#/components/schemas/ChangeReason'

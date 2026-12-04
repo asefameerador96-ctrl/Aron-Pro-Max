@@ -92,3 +92,5 @@ RouteKpiTargetPreview:
             maxLength: 40
     warnings_truncated:
       type: boolean
+    content_sha256:
+      $ref: '#/components/schemas/ContentHash'

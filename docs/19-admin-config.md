@@ -897,7 +897,7 @@ Restrictive direction (D-432) is registered for every key where a direction exis
 | `cfg.target.product_types` | S | list | [variant] | subset of category, brand, variant, sku | G | P | S | srv | C2 | Target set header field | D-31 | 5c |
 | `cfg.target.types` | S | list | [stt] | enum | G | P | S | srv | C1 | | D-31 | 5c |
 | `cfg.target.template_version` | S | int | 1 | 1 to 999 | G | P | S | srv | C1 | Sample workbook version | G-man-090 | 5c |
-| `cfg.target.upload_max_rows` | S | int | 12000 (A: 11,336 routes) | 100 to 50000 | G | P | S | srv | C1 | All-or-nothing upload | G-man-090 | 5c |
+| `cfg.target.upload_max_rows` | S | int | 20000 (A: 11,336 routes; V0299 raised it from 12000, the cap of the upload code) | 100 to 50000 | G | P | S | srv | C1 | All-or-nothing upload | G-man-090 | 5c |
 | `cfg.target.entry_window` | S | json | {open_days_before 10, close_days_after 5} (A) | 0 to 31 each | G | P | S | srv | C2 | When a month's targets may be entered | G-man-090 | 5c |
 | `cfg.target.lock_after_month_start` | S | bool | true | n/a | G | S | S | srv | C3 | After the month starts a change goes through the revision workflow | D-98; G-fraud-11 | 5c |
 | `cfg.target.revision_window_days_before_month_end` | S | int | 5 (A) | 0 to 31 | G | P | S | srv | C1 | | docs/10 | 5c |

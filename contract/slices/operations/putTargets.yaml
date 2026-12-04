@@ -5,9 +5,13 @@ operation:
   - admin-targets
   operationId: putTargets
   summary: Upsert a month's targets for a set of scopes (all-or-nothing; targets are never negative).
-  description: Creates a target revision `pending_approval` that goes live after the approvals of cfg.target.approval_levels
-    (docs/24 s12.6); idempotent by `batch_uuid`. After the month starts (cfg.target.lock_after_month_start) every
-    change is a revision.
+  description: 'Wing, division, territory and zone targets (from 1.56.0): the lines are validated against the caller''s
+    reach (a TSO, DMO or WM only inside their own territory), stored as a target revision and submitted to the approval
+    engine as the subject `target_revision`; under the direct policy (the default) the revision is applied in the
+    same transaction. Idempotent by `batch_uuid` (the same content replays the first result with the revision status
+    it has now; other content or another user is 409). `dry_run: true` writes nothing and answers the per-row preview.
+    A month before the current Dhaka month is never rewritten; targets of a level are entered or uploaded, never
+    computed from another level.'
   requestBody:
     required: true
     content:

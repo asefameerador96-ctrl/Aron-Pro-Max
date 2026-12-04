@@ -6,6 +6,9 @@ operation:
   operationId: uploadTargets
   summary: Upload a target workbook (all-or-nothing); a bad row rejects the whole file with a downloadable error
     sheet.
+  description: 'Not served (contract 1.56.0 note): the portal reads CSV and XLSX files in the browser and sends
+    their rows to `putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets` and `putAsthaTargets`,
+    first with `dry_run` for the per-row preview, then as a commit that names `preview_sha256`.'
   requestBody:
     required: true
     content:

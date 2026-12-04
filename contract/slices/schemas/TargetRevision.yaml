@@ -36,6 +36,18 @@ TargetRevision:
       $ref: '#/components/schemas/Id'
     created_at:
       $ref: '#/components/schemas/Timestamp'
+    approval_request_id:
+      oneOf:
+      - $ref: '#/components/schemas/Id'
+      - type: 'null'
+      description: 'Contract 1.56.0: the approval request of the revision (link to `GET /v1/admin/approvals/{request_id}`);
+        null when it was applied under the direct policy.'
+    change_reason:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+      description: 'Contract 1.56.0: the reason the maker gave.'
     decisions:
       type: array
       maxItems: 5
