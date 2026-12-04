@@ -68,7 +68,7 @@ const PAGES: readonly (readonly [string, GrantModule])[] = [
   ["/admin/user-access", "users"], ["/admin/users", "users"], ["/admin/sr-lifecycle", "routes"], ["/admin/sr-transfer", "routes"], ["/admin/routes", "routes"], ["/admin/route-assignments", "routes"], ["/routes", "routes"],
   ["/admin/outlet-requests", "outlets"], ["/admin/outlet-change", "outlets"], ["/admin/outlet-import", "outlets"], ["/admin/outlets", "outlets"], ["/admin/wholesale-marking", "outlets"],
   ["/admin/prices", "prices"], ["/admin/discounts", "discounts"], ["/admin/campaigns", "discounts"], ["/admin/loyalty", "loyalty"], ["/admin/approvals", "approvals"], ["/admin/products", "products"], ["/admin/skus", "products"], ["/admin/categories", "products"], ["/admin/segments", "products"], ["/admin/brands", "products"], ["/admin/variants", "products"], ["/products", "products"],
-  ["/admin/route-targets", "targets"], ["/admin/kpi-targets", "targets"], ["/admin/supervisor-targets", "targets"], ["/admin/sales-plan", "targets"],
+  ["/admin/route-targets", "targets"], ["/admin/level-targets", "targets"], ["/admin/kpi-targets", "targets"], ["/admin/supervisor-targets", "targets"], ["/admin/sales-plan", "targets"],
   ["/admin/mdm", "mdm"], ["/admin/devices", "mdm"], ["/admin/releases", "mdm"], ["/admin/enrolment", "mdm"],
   ["/admin/data-entry", "data_entry"], ["/admin/entry-unlocks", "data_entry"], ["/admin/dues", "data_entry"], ["/admin/quarantine", "data_entry"], ["/admin/config/day", "data_entry"], ["/entry", "data_entry"], ["/final-submit/submit", "data_entry"],
   ["/admin/config", "config"], ["/admin/permissions", "config"], ["/admin/audit", "config"],

@@ -120,11 +120,15 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
     setFileError(null);
     setBatch(crypto.randomUUID()); // a new file is a new batch
     if (!file) return;
-    if (!/\.xlsx$/i.test(file.name)) return setFileError(t("rt.bad_type"));
+    const csv = /\.csv$/i.test(file.name);
+    if (!csv && !/\.xlsx$/i.test(file.name)) return setFileError(t("rt.bad_type"));
     if (file.size > MAX_FILE) return setFileError(t("rt.too_big"));
     try {
-      const { readSheet } = await import("read-excel-file/browser");
-      setParsed(cfg.parse((await readSheet(file)) as unknown[][]));
+      if (csv) setParsed(cfg.parse((await import("@/lib/admin/csv")).parseCsv(await file.text())));
+      else {
+        const { readSheet } = await import("read-excel-file/browser");
+        setParsed(cfg.parse((await readSheet(file)) as unknown[][]));
+      }
     } catch {
       setFileError(t("rt.read_failed"));
     }
@@ -200,7 +204,7 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           <span className="mb-1 block font-medium">{t("rt.pick")}</span>
-          <input key={inputKey} id={`${cfg.tid}-file`} data-testid={`${cfg.tid}-file`} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void onFile(e.target.files?.[0])} className={inputClass} />
+          <input key={inputKey} id={`${cfg.tid}-file`} data-testid={`${cfg.tid}-file`} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => void onFile(e.target.files?.[0])} className={inputClass} />
         </label>
         <button type="button" data-testid={`${cfg.tid}-template`} onClick={() => void downloadTemplate()} className="min-h-11 rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100">{t("rt.template")}</button>
       </div>
