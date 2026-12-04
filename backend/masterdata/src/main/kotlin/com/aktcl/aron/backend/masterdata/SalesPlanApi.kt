@@ -96,7 +96,9 @@ private suspend fun putSalesPlan(call: ApplicationCall, d: AdminMasterDeps) {
             if (approvals != null && approvals.requiresApproval(h, SALES_PLAN_SUBJECT)) {
                 // D-TARGET-PORTAL-06: under a non-direct policy the replacement waits as a request; its apply (SalesPlanChangeSubject) makes the very same replacement.
                 val payload = planPayload(zone, from, skus, reason)
-                val uuid = UUID.nameUUIDFromBytes("sales_plan|${p.userId}|${ApprovalRules.hashOf(payload)}".toByteArray())
+                // One request per submission: a uuid derived from the content would replay a closed (withdrawn, rejected, expired) request for the same plan and leave nothing pending.
+                // A genuine retry meets the engine's one-pending-request-per-subject rule: the maker's own earlier pending request is superseded by the identical one.
+                val uuid = UUID.randomUUID()
                 val o = approvals.submit(h, p, SubmitInput(uuid, SALES_PLAN_SUBJECT, "zone-$zone", null, payload, reason, null), ctx.requestId)
                 val sub = o as? SubmitOutcome.Submitted
                 if (sub != null) return@inTransaction JsonObject(planJson(zone, ctx.today, rowsFrom(h, zone, ctx.today)) + mapOf(

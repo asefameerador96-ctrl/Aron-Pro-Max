@@ -145,6 +145,7 @@ class BackendAdminEnv : AutoCloseable {
                     routeTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine, cfg, reach))
                     routeKpiTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine, cfg, reach))
                     supervisorTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine, cfg, reach))
+                    salesPlanRoutes(AdminMasterDeps(db, GeoRepository(db), reach, guard, { it }, config = cfg, approvals = engine))
                     webEntryRoutes(WebEntryDeps(db, reach, cfg, guard))
                     adminContentRoutes(AdminContentDeps(db, blob, cfg, guard))
                 }

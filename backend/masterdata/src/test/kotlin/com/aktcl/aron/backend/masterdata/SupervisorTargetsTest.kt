@@ -121,4 +121,29 @@ class SupervisorTargetsTest {
             sendA3(HttpMethod.Put, "/v1/admin/approval-policies/supervisor_target_commit", sup, """{"request_uuid":"${uuid()}","mode":"direct","change_reason":"Reason long enough to pass"}""", mapOf("If-Match" to "\"$back\"")).status,
         )
     }
+
+    @Test
+    fun aClosedSalesPlanRequestIsNotReplayedWhenTheSamePlanIsSentAgain() = env.app(approvals = true, extraSubjects = listOf(SalesPlanChangeSubject())) {
+        val sup = env.tok("superadmin1001"); val admin = env.tok("admin1001")
+        val z = env.scalar("SELECT id FROM app.zone WHERE code = 'Z-MIR'")
+        val sku = env.scalar("SELECT id FROM app.sku ORDER BY id LIMIT 1")
+        val v = sendA3(HttpMethod.Get, "/v1/admin/approval-policies/sales_plan_change", sup).objA3().strA3("latest_version").toInt()
+        val pol = sendA3(HttpMethod.Put, "/v1/admin/approval-policies/sales_plan_change", sup, """{"request_uuid":"${uuid()}","mode":"maker_checker","levels":[{"roles":["SUPERADMIN","DMO"]}],"change_reason":"Reason long enough to pass"}""", mapOf("If-Match" to "\"$v\""))
+        assertEquals(HttpStatusCode.OK, pol.status, pol.bodyAsText())
+        val body = """{"valid_from":"${thisMonth.plusMonths(7).atDay(1)}","sku_ids":[$sku],"change_reason":"Sales plan for the new month"}"""
+        val first = sendA3(HttpMethod.Put, "/v1/admin/sales-plans/$z", admin, body)
+        assertEquals(HttpStatusCode.OK, first.status, first.bodyAsText())
+        val id1 = first.objA3().strA3("approval_request_id")
+        assertEquals(HttpStatusCode.OK, sendA3(HttpMethod.Post, "/v1/admin/approvals/$id1/withdraw", admin, "{}").status)
+        val second = sendA3(HttpMethod.Put, "/v1/admin/sales-plans/$z", admin, body)
+        assertEquals(HttpStatusCode.OK, second.status, second.bodyAsText())
+        val id2 = second.objA3().strA3("approval_request_id")
+        assertTrue(id1 != id2, "the identical plan sent again after a withdrawal is a new request")
+        assertEquals("pending", env.scalar("SELECT status FROM app.approval_request WHERE id = $id2"))
+        val back = sendA3(HttpMethod.Get, "/v1/admin/approval-policies/sales_plan_change", sup).objA3().strA3("latest_version").toInt()
+        assertEquals(
+            HttpStatusCode.OK,
+            sendA3(HttpMethod.Put, "/v1/admin/approval-policies/sales_plan_change", sup, """{"request_uuid":"${uuid()}","mode":"direct","change_reason":"Reason long enough to pass"}""", mapOf("If-Match" to "\"$back\"")).status,
+        )
+    }
 }
