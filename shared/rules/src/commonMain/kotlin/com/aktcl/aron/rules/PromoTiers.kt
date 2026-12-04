@@ -20,6 +20,7 @@ object PromoTiers {
     fun validate(type: PromoType, tiers: List<TierDraft>, thresholdQtyBase: Long?, maxQtyBase: Long, maxMtkPerUnit: Long, crossSku: Boolean = false): TierIssue? {
         if (tiers.isEmpty()) return TierIssue(0, "tiers", "tiers_empty")
         if (tiers.size > MAX_TIERS) return TierIssue(MAX_TIERS, "tiers", "tiers_too_many")
+        if (type == PromoType.LADDER) return TierIssue(0, "tiers", "tiers_not_applicable") // a ladder has its own scheme (PromoSchemes)
         if (type != PromoType.FREE_QTY && thresholdQtyBase != null) return TierIssue(0, "threshold_qty_base", "threshold_not_applicable_with_tiers")
         if (type == PromoType.FREE_QTY && thresholdQtyBase == null) return TierIssue(0, "threshold_qty_base", "threshold_required_with_tiers")
         tiers.forEachIndexed { i, t ->
@@ -31,6 +32,7 @@ object PromoTiers {
                 PromoType.PCT_DISCOUNT -> { field = "discount_bp"; value = t.bp; others = listOf(t.mtkPerUnit, t.rewardQtyBase) }
                 PromoType.AMOUNT_PER_UNIT -> { field = "discount_mtk_per_unit"; value = t.mtkPerUnit; others = listOf(t.bp, t.rewardQtyBase) }
                 PromoType.FREE_QTY -> { field = "reward_qty_base"; value = t.rewardQtyBase; others = listOf(t.bp, t.mtkPerUnit) }
+                PromoType.LADDER -> return TierIssue(0, "tiers", "tiers_not_applicable")
             }
             if (value == null) return TierIssue(i, field, "tier_benefit_required")
             if (others.any { it != null }) return TierIssue(i, field, "tier_benefit_not_applicable")
@@ -43,6 +45,7 @@ object PromoTiers {
                     // (cross-SKU free goods are of another pack, so the bound does not apply: D-PROMO-MECH-01)
                     if (!crossSku && value > thresholdQtyBase!!) return TierIssue(i, field, "exceeds_threshold")
                 }
+                PromoType.LADDER -> Unit
             }
         }
         if (type == PromoType.FREE_QTY && tiers.first().fromQtyBase < thresholdQtyBase!!) return TierIssue(0, "from_qty_base", "tier_below_threshold")

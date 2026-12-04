@@ -243,6 +243,7 @@ class PromotionsTest {
                 val free = minOf(times * o.rewardQtyBase!!, q)
                 Triple(free, (2 * free * l.unitPriceMtk + l.pricePerQty) / (2 * l.pricePerQty), DiscountKind.FREE_GOODS)
             }
+            PromoType.LADDER -> null // a ladder is not a line offer: its own vectors are contract/fixtures/promo-ladder-vectors.json (lane promo-engine-2)
         }
     }
 
