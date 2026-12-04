@@ -1,0 +1,11 @@
+CampaignTransition:
+  type: object
+  description: The body of submit, pause, resume and end.
+  required:
+  - reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    reason:
+      $ref: '#/components/schemas/ChangeReason'

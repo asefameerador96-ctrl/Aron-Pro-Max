@@ -172,6 +172,14 @@ class ScopeLeakAcrossEndpointsTest {
                 val ownId = rowId("SELECT id FROM app.$table WHERE code = '$own'")!!.toLong(); val theirId = rowId("SELECT id FROM app.$table WHERE code = '$theirs'")!!.toLong()
                 world.ids[kind] = ownId; world.otherIds[kind] = theirId; otherIds[kind] = setOf(theirId)
             }
+            // promo-portal: an own-division campaign (scoped to the own zone, with an event) is the positive control of the campaign id probes (/admin/campaigns/{id} and /events).
+            h.execute("INSERT INTO app.campaign (code, name_en, valid_from, valid_to, created_by) VALUES ('OWN-CMP', 'OWN seeded campaign', '${ApiWorld.BUSINESS_DATE}'::date, '${ApiWorld.BUSINESS_DATE}'::date + 30, ${own.userId})")
+            h.execute("INSERT INTO app.campaign_scope (campaign_id, node_type, node_id) SELECT id, 'zone', ${world.ids["zones"]} FROM app.campaign WHERE code = 'OWN-CMP'")
+            h.execute("INSERT INTO app.campaign_event (campaign_id, event, to_status, actor, reason, business_date) SELECT id, 'create', 'draft', ${own.userId}, 'OWN seeded campaign event', '${ApiWorld.BUSINESS_DATE}'::date FROM app.campaign WHERE code = 'OWN-CMP'")
+            run {
+                val ownId = rowId("SELECT id FROM app.campaign WHERE code = 'OWN-CMP'")!!.toLong(); val theirId = rowId("SELECT id FROM app.campaign WHERE code = 'LKX-CMP'")!!.toLong()
+                world.ids["campaigns"] = ownId; world.otherIds["campaigns"] = theirId; otherIds["campaigns"] = setOf(theirId)
+            }
             // portal-loyalty-api, train 3 (contract 1.15.0): the field reads getLoyaltyBalances, listAsthaTargets and listGiftChoices. One active Astha programme enrols every active outlet of
             // BOTH divisions and has a ledger row, a target row and a gift choice per outlet; the own division's rows are the positive control, the other division's the leak. The route,
             // zone and outlet selectors of those reads are aimed at the other division by the generic probes (403 or an empty answer is the pass).
@@ -289,6 +297,10 @@ class ScopeLeakAcrossEndpointsTest {
             )
             h.execute("UPDATE app.offer SET current_version_id = (SELECT v.id FROM app.offer_version v WHERE v.offer_id = app.offer.id) WHERE code = 'LKX-OFF'")
             h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) SELECT current_version_id, 'zone', $zone FROM app.offer WHERE code = 'LKX-OFF'")
+            // promo-portal (D-PROMO-PORTAL-01): a campaign scoped to the other division's zone, with one event; the national admin lists it, the scoped web callers must not.
+            h.execute("INSERT INTO app.campaign (code, name_en, valid_from, valid_to, created_by) VALUES ('LKX-CMP', 'LKX seeded campaign', '$day'::date, '$day'::date + 30, ${p.userId})")
+            h.execute("INSERT INTO app.campaign_scope (campaign_id, node_type, node_id) SELECT id, 'zone', $zone FROM app.campaign WHERE code = 'LKX-CMP'")
+            h.execute("INSERT INTO app.campaign_event (campaign_id, event, to_status, actor, reason, business_date) SELECT id, 'create', 'draft', ${p.userId}, 'LKX seeded campaign event', '$day'::date FROM app.campaign WHERE code = 'LKX-CMP'")
             // portal-loyalty-api (D-LOY-API-05): a loyalty programme (with a gift) scoped to the other division's zone; the national admin lists it, the scoped web callers must not.
             h.execute("INSERT INTO app.programme (kind, code, name_en, active_from, active_to) VALUES ('astha', 'LKX-PRG', 'LKX seeded programme', '$day'::date, '$day'::date + 30)")
             h.execute(

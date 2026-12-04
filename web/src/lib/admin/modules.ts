@@ -42,6 +42,7 @@ const API_ROUTES: readonly (readonly [string, GrantModule])[] = [
   ["/v1/admin/outlets/**", "outlets"], ["/v1/outlets/**", "outlets"], ["/v1/outlet-requests/**", "outlets"],
   ["/v1/admin/skus/**", "products"], ["/v1/admin/product-nodes/**", "products"], ["/v1/admin/assets/**", "products"], ["/v1/sku-images/**", "products"],
   ["/v1/admin/prices/**", "prices"],
+  ["/v1/admin/campaigns/**", "discounts"], // promo-portal: a campaign groups offers, so it follows their module
   ["/v1/admin/offers/**", "discounts"], // portal-discount-web: Lane A moves it off `targets` (brief Q4 default)
   ["/v1/admin/programmes/**", "loyalty"], ["/v1/admin/gifts/**", "loyalty"], // portal-loyalty-web: the contract 1.13.0 paths (programmes, versions, status, enrolments, gifts), moved off `targets`; /v1/programmes/** of the phone stays on targets
   ["/v1/admin/approvals/**", "approvals"], ["/v1/admin/approval-policies/**", "approvals"], // approval-core: contract 1.46.0
@@ -66,7 +67,7 @@ const PAGES: readonly (readonly [string, GrantModule])[] = [
   ["/admin/team", "credentials"], ["/admin/device-otps", "credentials"], ["/credentials", "credentials"],
   ["/admin/user-access", "users"], ["/admin/users", "users"], ["/admin/sr-lifecycle", "routes"], ["/admin/sr-transfer", "routes"], ["/admin/routes", "routes"], ["/admin/route-assignments", "routes"], ["/routes", "routes"],
   ["/admin/outlet-requests", "outlets"], ["/admin/outlet-change", "outlets"], ["/admin/outlet-import", "outlets"], ["/admin/outlets", "outlets"], ["/admin/wholesale-marking", "outlets"],
-  ["/admin/prices", "prices"], ["/admin/discounts", "discounts"], ["/admin/loyalty", "loyalty"], ["/admin/approvals", "approvals"], ["/admin/products", "products"], ["/admin/skus", "products"], ["/admin/categories", "products"], ["/admin/segments", "products"], ["/admin/brands", "products"], ["/admin/variants", "products"], ["/products", "products"],
+  ["/admin/prices", "prices"], ["/admin/discounts", "discounts"], ["/admin/campaigns", "discounts"], ["/admin/loyalty", "loyalty"], ["/admin/approvals", "approvals"], ["/admin/products", "products"], ["/admin/skus", "products"], ["/admin/categories", "products"], ["/admin/segments", "products"], ["/admin/brands", "products"], ["/admin/variants", "products"], ["/products", "products"],
   ["/admin/route-targets", "targets"], ["/admin/kpi-targets", "targets"], ["/admin/supervisor-targets", "targets"], ["/admin/sales-plan", "targets"],
   ["/admin/mdm", "mdm"], ["/admin/devices", "mdm"], ["/admin/releases", "mdm"], ["/admin/enrolment", "mdm"],
   ["/admin/data-entry", "data_entry"], ["/admin/entry-unlocks", "data_entry"], ["/admin/dues", "data_entry"], ["/admin/quarantine", "data_entry"], ["/admin/config/day", "data_entry"], ["/entry", "data_entry"], ["/final-submit/submit", "data_entry"],

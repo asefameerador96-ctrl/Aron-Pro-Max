@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.52.0
+  version: 1.53.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.53.0 (lane promo-portal, D-PROMO-PORTAL-01..; additive; migrations V0305 and V0306; neighbouring versions 1.52.0 belongs to another lane): the campaign and promotion configuration portal. New operations `listCampaigns`, `getCampaign`, `listCampaignEvents`, `createCampaign`, `updateCampaign`, `submitCampaign`, `pauseCampaign`, `resumeCampaign`, `endCampaign`, `cloneCampaign` and `simulateCampaign` under `/v1/admin/campaigns` (module `discounts`; the seven portal levels read within their server-side scope, SUPERADMIN and ADMIN with `w` write; idempotent by `request_uuid`, `If-Match` on edits) and the schemas `Campaign*`. A campaign groups draft offers under a name, period, geography/channel scope and product set and is published through the approval engine (new subject type `campaign_publish`; under the default direct policy a SUPERADMIN who is not a maker publishes it, as an offer is activated today). Behaviour without a new member: an offer that belongs to a campaign is managed by it (a direct status change, and an edit once the campaign is not a draft, are `409` `managed_by_campaign`); offers that belong to no campaign behave exactly as before; a PAUSED campaign's offers are left out of the phone bundle and of the server re-check's `promo_not_applied` count for the pause days, while a memo that carries the offer is judged as always. Caps and budgets are stored and shown as not active (`CampaignLimit.enforced` is always false); the preview runs the shared rules module on integer milli-taka and base units.
     - 1.52.0 (lane target-portal, D-TARGET-PORTAL-01..; additive; migrations V0297 to V0301): the target configuration and approval portal. `TargetBatchResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` (a supervisor-target or Astha upload that waits for approval under a maker_checker policy; the default direct policy is unchanged); `SalesPlan` gains the same three optional members; `putAsthaTargets` gains the optional query `dry_run` (the preview `AsthaTargetPreview`, nothing stored). New approval subject types `route_kpi_target_commit`, `supervisor_target_commit`, `sales_plan_change` and `astha_target_upload`. Route, KPI, supervisor and Astha target reads and writes are scoped by the caller's reach on the server (a TSO, DMO or WM writes and reads only their own territory; a National user reads); the writers are `cfg.target.entry_roles`. A per-user supervisor target row wins over `cfg.amo.*`. (1.51.0 and earlier belong to other lanes.)
     - 1.51.0 (lane money-offers-programmes, D-MONEY-01..06; additive; migration V0290; neighbouring versions 1.45.0 to 1.50.0 belong to other lanes): `ReportKey` `astha-gift-choice` (WEB-S-46) now has a handler: the Astha Gift Choice Report, one row per enrolled outlet and quarter, with the new `ReportQuery.gift_status` (all, yes, no) and the `gift_status` member of `ReportDefinition.filters`. Behaviour without a new member: a stackable free-goods offer is applied beside the stackable cash rows (`Promotions` 1.51.0; the older single-offer claims stay valid and a missing free-goods row is flagged `promo_not_applied`); a `redemption` carries `cash_points` and `cash_mtk` at `cfg.loyalty.cash_rate_mtk_per_point`, re-checked on the server (`arithmetic_mismatch` hold); a new boolean config switch of area kpi (V0290, default false, D-MONEY-05) makes the Astha `value_achieved_mtk` the lines' gross less the offer discount priced on the line (off: the gross, as before).
     - 1.50.0 (lane web-portal-pages, D-WEBPORTAL-01 to -16; additive; migration V0281 and later; the neighbouring versions 1.45.0 to 1.49.0 and 1.51.0 on belong to other lanes): `WebEntryCategoryMemo`
@@ -3836,6 +3837,336 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '412': { $ref: '#/components/responses/PreconditionFailed' }
+
+  /v1/admin/campaigns:
+    get:
+      tags: [admin-products]
+      operationId: listCampaigns
+      summary: Campaigns (1.53.0).
+      description: >-
+        A campaign groups offers under one name, period, geography and channel scope and product set (lane promo-portal, D-PROMO-PORTAL-01). Permission module `discounts`:
+        SUPERADMIN, or ADMIN with the `r` grant, read all; NATIONAL (and the retired TOP) reads all; BRAND, WM, DMO and TSO read the campaigns within their server-side scope
+        (the client never sends scope ids): a campaign naming no place reaches every geography user and one naming places reaches those whose reach holds one of them; a campaign
+        naming no product reaches every BRAND user and one naming products reaches those whose brands hold one of them; the member offers listed under a visible campaign are cut
+        by the offers' own rule. SR, AMO, SUPPORT and ANALYST are refused `403`. Newest first; `limit` and `cursor` page it.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/CampaignStatus' }
+        - name: valid_on
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/BusinessDate' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of campaigns.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CampaignPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-products]
+      operationId: createCampaign
+      summary: Create a campaign as a draft (1.53.0).
+      description: >-
+        Always creates `status: draft`, version 1, and attaches the named draft offers to it. SUPERADMIN, or ADMIN with the `w` grant on module `discounts`. Idempotent by
+        `request_uuid` (required by the server): a repeat of the same call returns the first result with `201`; the same `request_uuid` with different content is `409`, and so is a
+        `code` that exists. Every offer in `offer_ids` must be a draft, in no other campaign, and fit the campaign: its dates inside the campaign period (`offer_outside_campaign_period`),
+        its geography inside the campaign's when the campaign names any (`offer_outside_campaign_scope`), its sub-channels inside the campaign's (`offer_outside_campaign_channel`) and
+        its products, combo SKUs and reward SKU inside the campaign's (`offer_outside_campaign_products`); each refusal is `400` with the pointer `body.offer_ids[i]`. Other codes:
+        `offer_not_found`, `offer_not_draft`, `offer_in_another_campaign`. Caps and budgets in `limits` are stored only: nothing enforces them (D-PROMO-PORTAL-03).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignWrite' }
+      responses:
+        '201':
+          description: Created (or the stored first result of a replayed `request_uuid`).
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/campaigns/simulate:
+    post:
+      tags: [admin-products]
+      operationId: simulateCampaign
+      summary: Preview a basket against a campaign and/or the active offers (1.53.0).
+      description: >-
+        A read sent as POST: nothing is stored. The numbers come from the SAME shared rules module the phone and the server re-check run (`Promotions.apply`, `MemoMath.totals`), on integer
+        milli-taka and base-unit quantities, so a preview equals what the phone would draw for that basket. The body names the business `date` (default today, Asia/Dhaka), the `price_type`,
+        ONE of `outlet_id` (its own geography chain and sub-channel are used) or `route_id` (with an optional `sub_channel_id`), the `lines`, and the offers to judge: `campaign_id` (its member
+        offers as they are now, a draft included) and/or `include_active` (every active offer of a campaign that is not paused, which is what the phone is served); at least one of the two.
+        A SKU with no price of that type on the date is `400` `no_price`. Readable by every portal level that reads campaigns: the outlet or route must be in the caller's server-side reach and,
+        for a BRAND user, every SKU under one of the user's brands (`403` `ERR_OUT_OF_SCOPE`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignSimulationRequest' }
+      responses:
+        '200':
+          description: The result of the shared calculation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CampaignSimulation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/admin/campaigns/{id}:
+    get:
+      tags: [admin-products]
+      operationId: getCampaign
+      summary: One campaign with its offers, scope, products and cap fields (1.53.0).
+      description: Same read rules as `listCampaigns`; a campaign outside the caller's server-side scope is `404` (its existence is not revealed).
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The campaign.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [admin-products]
+      operationId: updateCampaign
+      summary: Change a draft campaign (1.53.0).
+      description: >-
+        Only while the campaign is `draft`: a `pending`, `approved`, `paused` or `ended` campaign is `409` `ERR_REQUEST_STATE` with the field code `campaign_not_draft` (withdraw the
+        approval request first; a live campaign is paused or ended, not edited). The members present replace the stored ones (`offer_ids` is the whole list: a removed offer leaves the
+        campaign, an added one joins it); the composition rules of `createCampaign` are judged again. A body that changes nothing is `400`. Idempotent by `request_uuid`: a repeat is answered
+        before `If-Match` is judged. SUPERADMIN, or ADMIN with the `w` grant on module `discounts`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignPatch' }
+      responses:
+        '200':
+          description: Updated.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/campaigns/{id}/events:
+    get:
+      tags: [admin-products]
+      operationId: listCampaignEvents
+      summary: The change history of a campaign, newest first (1.53.0).
+      description: >-
+        Append-only: every create, edit, submit, approve, reject, withdraw, publish, pause, resume, end, clone and discard with who, when (UTC instant and Asia/Dhaka business date), why
+        (10 to 500 characters), the status before and after and the approval request when there was one. Same read rules as `getCampaign`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Page of events.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CampaignEventPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/admin/campaigns/{id}/submit:
+    post:
+      tags: [admin-products]
+      operationId: submitCampaign
+      summary: Publish a draft campaign, through the approval engine or directly (1.53.0).
+      description: >-
+        The composition is judged again for publishing (at least one offer; the campaign and each offer not over; the free goods of a same-SKU offer are a qualifying SKU). When the approval
+        policy of subject type `campaign_publish` is not `direct`, a request is recorded and the campaign becomes `pending`: the campaign and its offers are frozen (`ERR_REQUEST_STATE`
+        `campaign_not_draft` and `managed_by_campaign`), the final approval (`POST /v1/admin/approvals/{request_id}/decide`) publishes in the same transaction and its offers become `active`
+        on their own status trail, and a rejection, withdrawal or expiry returns the campaign to `draft`. A final approver who created or edited the campaign or made one of its offers is refused
+        `409` `ERR_SEPARATION_OF_DUTIES` (maker is not checker). Under the default `direct` policy only a SUPERADMIN publishes, and not one who is a maker (`403` field error `maker_is_checker`,
+        audited as `publish_refused`), exactly as an offer is activated today; the campaign becomes `approved` and its offers `active`. Idempotent by `request_uuid`; `If-Match` is optional.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: If-Match
+          in: header
+          required: false
+          description: Optional. The ETag of the campaign; when given and stale the call is refused `412`. A replay of a stored `request_uuid` is answered before it is judged.
+          schema: { type: string, pattern: '^"[0-9]{1,10}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignTransition' }
+      responses:
+        '200':
+          description: The campaign after the call (`pending`, or `approved` under the direct policy); the stored first result of a replay.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/campaigns/{id}/pause:
+    post:
+      tags: [admin-products]
+      operationId: pauseCampaign
+      summary: Pause a live campaign (1.53.0).
+      description: >-
+        `approved` to `paused`. Reversible, no approval: the campaign's offers keep their status, but the phone bundle no longer serves them and the server re-check never holds a memo of a
+        business day the campaign was paused against them (D-PROMO-PORTAL-04). A memo that already carries the offer is judged as always. SUPERADMIN, or ADMIN with the `w` grant on module
+        `discounts`. Idempotent by `request_uuid`; `If-Match` is optional.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: If-Match
+          in: header
+          required: false
+          description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+          schema: { type: string, pattern: '^"[0-9]{1,10}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignTransition' }
+      responses:
+        '200':
+          description: The paused campaign (or the stored first result of a replay).
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/campaigns/{id}/resume:
+    post:
+      tags: [admin-products]
+      operationId: resumeCampaign
+      summary: Resume a paused campaign (1.53.0).
+      description: '`paused` to `approved`: the pause is closed (its business dates stay on record) and the bundle serves the offers again. Same rules as `pauseCampaign`.'
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: If-Match
+          in: header
+          required: false
+          description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+          schema: { type: string, pattern: '^"[0-9]{1,10}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignTransition' }
+      responses:
+        '200':
+          description: The resumed campaign (or the stored first result of a replay).
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/campaigns/{id}/end:
+    post:
+      tags: [admin-products]
+      operationId: endCampaign
+      summary: End a campaign early (1.53.0).
+      description: >-
+        `approved` or `paused` to `ended`: every active offer of the campaign becomes `inactive` on its own status trail in the same transaction (an ended offer is final, as ever) and an open
+        pause is closed. A `draft` campaign is discarded instead (`ended`, its draft offers released to stand alone again, event `discard`). No approval is needed to stop a campaign.
+        Anything else is `409` `ERR_REQUEST_STATE`. SUPERADMIN, or ADMIN with the `w` grant on module `discounts`. Idempotent by `request_uuid`; `If-Match` is optional.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: If-Match
+          in: header
+          required: false
+          description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+          schema: { type: string, pattern: '^"[0-9]{1,10}"$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignTransition' }
+      responses:
+        '200':
+          description: The ended campaign (or the stored first result of a replay).
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/campaigns/{id}/clone:
+    post:
+      tags: [admin-products]
+      operationId: cloneCampaign
+      summary: Clone a campaign into a new draft (1.53.0).
+      description: >-
+        Creates a NEW draft campaign with the given `code`, `valid_from` and `valid_to` (and optionally new names): the scope, products and cap fields are copied, and every member offer of the
+        source is copied as a new draft offer coded `<code>-<n>` (version 1, new ids), its dates moved by the same number of days as the period and kept inside the new period (a period too
+        short for an offer is `400` `clone_period_too_short`). The source is not changed. Any source status can be cloned. Idempotent by `request_uuid`; a code that exists is `409`.
+        SUPERADMIN, or ADMIN with the `w` grant on module `discounts`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignClone' }
+      responses:
+        '201':
+          description: The new draft campaign (or the stored first result of a replay).
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Campaign' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /v1/admin/users:
     get:
@@ -19129,10 +19460,266 @@ components:
           maxItems: 1000
           items: { $ref: '#/components/schemas/RouteTargetRowError' }
         errors_truncated: { type: boolean, description: True when more than 1000 errors exist. }
+    CampaignStatus:
+      type: string
+      enum: [draft, pending, approved, paused, ended]
+      description: 'Stored status of a campaign (1.53.0): `draft` being prepared; `pending` waiting for the approval of its publication; `approved` published (its offers are active); `paused` paused (reversible); `ended` ended early, discarded, or its last day has passed.'
+    CampaignPhase:
+      type: string
+      enum: [draft, pending, scheduled, live, paused, ended]
+      description: 'What the campaign is today (Asia/Dhaka business date): the stored status, with `approved` shown as `scheduled` before `valid_from`, `live` from `valid_from` to `valid_to`, and `ended` after `valid_to`.'
+    CampaignScopeNode:
+      type: object
+      required: [node_type, node_id]
+      additionalProperties: false
+      properties:
+        node_type: { type: string, enum: [wing, division, territory, zone, route, sub_channel] }
+        node_id: { $ref: '#/components/schemas/Id' }
+    CampaignProductRef:
+      type: object
+      required: [product_level, product_id]
+      additionalProperties: false
+      properties:
+        product_level: { $ref: '#/components/schemas/ProductLevel' }
+        product_id: { $ref: '#/components/schemas/Id' }
+    CampaignOffer:
+      type: object
+      description: A member offer of a campaign, with its current version (read-only here; an offer is edited through `updateOffer` while its campaign is a draft).
+      required: [offer_id, code, title_en, title_bn, status, offer_version_id, offer_type, level, valid_from, valid_to]
+      additionalProperties: false
+      properties:
+        offer_id: { $ref: '#/components/schemas/Id' }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
+        title_en: { type: string, maxLength: 200 }
+        title_bn: { type: [string, 'null'], maxLength: 200 }
+        status: { $ref: '#/components/schemas/OfferStatus' }
+        offer_version_id: { $ref: '#/components/schemas/Id' }
+        offer_type: { type: string, enum: [pct_discount, amount_per_unit, free_qty, drp_slide] }
+        level: { type: string, enum: [line, memo] }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        valid_to: { $ref: '#/components/schemas/BusinessDate' }
+    CampaignLimitWrite:
+      type: object
+      description: >-
+        Caps and budgets of a campaign: GENERIC STORAGE ONLY (D-PROMO-PORTAL-03). The vendor rule is not stated, so nothing enforces them: no phone, bundle, memo or server check reads them, and
+        the member `enforced` is not accepted (`400`). `cap_kind` `once_per_outlet` takes no `cap_value`; the other kinds need one; `cap_value` and `cap_reset` need a `cap_kind`.
+      additionalProperties: false
+      properties:
+        cap_kind: { type: [string, 'null'], enum: [uses_per_outlet, value_per_outlet, once_per_outlet, null] }
+        cap_value: { type: [integer, 'null'], format: int64, minimum: 1, description: 'A count for `uses_per_outlet`, integer milli-taka for `value_per_outlet`.' }
+        cap_reset: { type: [string, 'null'], enum: [daily, weekly, monthly, null] }
+        budget_mtk: { type: [integer, 'null'], format: int64, minimum: 1, description: Overall budget in integer milli-taka. }
+        budget_qty_base: { type: [integer, 'null'], format: int64, minimum: 1, description: Overall budget in base units. }
+    CampaignLimit:
+      type: object
+      description: The stored cap and budget fields of a campaign, always shown as not active.
+      required: [cap_kind, cap_value, cap_reset, budget_mtk, budget_qty_base, enforced]
+      additionalProperties: false
+      properties:
+        cap_kind: { type: [string, 'null'], enum: [uses_per_outlet, value_per_outlet, once_per_outlet, null] }
+        cap_value: { type: [integer, 'null'], format: int64, minimum: 1 }
+        cap_reset: { type: [string, 'null'], enum: [daily, weekly, monthly, null] }
+        budget_mtk: { type: [integer, 'null'], format: int64, minimum: 1 }
+        budget_qty_base: { type: [integer, 'null'], format: int64, minimum: 1 }
+        enforced: { type: boolean, enum: [false], description: Always false (the database pins it); nothing enforces these fields. }
+    Campaign:
+      type: object
+      description: A campaign (1.53.0, lane promo-portal), the first-class object that groups offers.
+      required: [id, code, name_en, name_bn, valid_from, valid_to, status, phase, version, cloned_from, scope, products, offers, limits, approval_request_id, made_by_you, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
+        name_en: { type: string, maxLength: 200 }
+        name_bn: { type: [string, 'null'], maxLength: 200 }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        valid_to: { $ref: '#/components/schemas/BusinessDate' }
+        status: { $ref: '#/components/schemas/CampaignStatus' }
+        phase: { $ref: '#/components/schemas/CampaignPhase' }
+        version: { type: integer, minimum: 1, description: Row version (ETag / If-Match). }
+        cloned_from: { type: [integer, 'null'], format: int64, minimum: 1, description: The campaign this one was cloned from. }
+        scope: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/CampaignScopeNode' }, description: 'Geography (wing, division, territory, zone, route) and sub-channel nodes; none = everywhere. The member offers must fit inside it.' }
+        products: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CampaignProductRef' }, description: 'Product set; none = every product. The member offers must fit inside it.' }
+        offers: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CampaignOffer' }, description: The member offers the caller may see. }
+        limits: { $ref: '#/components/schemas/CampaignLimit' }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1, description: 'The pending approval request of the publication, when status is `pending`.' }
+        made_by_you: { type: boolean, description: 'True when the caller created, edited or cloned the campaign or made one of its offers; such a caller may not publish it directly or give its final approval (maker is not checker).' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CampaignWrite:
+      type: object
+      required: [code, name_en, valid_from, valid_to, change_reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
+        name_en: { type: string, minLength: 1, maxLength: 200 }
+        name_bn: { type: [string, 'null'], maxLength: 200 }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        valid_to: { $ref: '#/components/schemas/BusinessDate' }
+        scope: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/CampaignScopeNode' } }
+        products: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CampaignProductRef' } }
+        offer_ids: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Id' }, description: The draft offers to attach (each in no other campaign). }
+        limits: { oneOf: [{ $ref: '#/components/schemas/CampaignLimitWrite' }, { type: 'null' }], description: 'Stored only, never enforced; null clears them.' }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    CampaignPatch:
+      type: object
+      description: The members present replace the stored ones; at least one of them must change something.
+      required: [change_reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
+        name_en: { type: string, minLength: 1, maxLength: 200 }
+        name_bn: { type: [string, 'null'], maxLength: 200 }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        valid_to: { $ref: '#/components/schemas/BusinessDate' }
+        scope: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/CampaignScopeNode' } }
+        products: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CampaignProductRef' } }
+        offer_ids: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Id' } }
+        limits: { oneOf: [{ $ref: '#/components/schemas/CampaignLimitWrite' }, { type: 'null' }] }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    CampaignTransition:
+      type: object
+      description: The body of submit, pause, resume and end.
+      required: [reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        reason: { $ref: '#/components/schemas/ChangeReason' }
+    CampaignClone:
+      type: object
+      required: [code, valid_from, valid_to, reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,33}$', description: 'At most 34 characters: the copied offers are coded `<code>-<n>`.' }
+        name_en: { type: string, minLength: 1, maxLength: 200 }
+        name_bn: { type: [string, 'null'], maxLength: 200 }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        valid_to: { $ref: '#/components/schemas/BusinessDate' }
+        reason: { $ref: '#/components/schemas/ChangeReason' }
+    CampaignPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Campaign' } }
+        next_cursor: { type: [string, 'null'] }
+    CampaignEvent:
+      type: object
+      required: [id, event, from_status, to_status, actor_id, actor_username, reason, approval_request_id, detail, business_date, at]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        event: { type: string, enum: [create, edit, submit, approve, reject, withdraw, publish, pause, resume, end, clone, discard] }
+        from_status: { oneOf: [{ $ref: '#/components/schemas/CampaignStatus' }, { type: 'null' }] }
+        to_status: { $ref: '#/components/schemas/CampaignStatus' }
+        actor_id: { $ref: '#/components/schemas/Id' }
+        actor_username: { type: [string, 'null'] }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        detail: { type: object, additionalProperties: true, description: 'What the event touched (offer ids, counts, dates); never a secret.' }
+        business_date: { $ref: '#/components/schemas/BusinessDate' }
+        at: { type: string, format: date-time }
+    CampaignEventPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CampaignEvent' } }
+        next_cursor: { type: [string, 'null'] }
+    CampaignSimulationRequest:
+      type: object
+      required: [price_type, lines]
+      additionalProperties: false
+      properties:
+        date: { $ref: '#/components/schemas/BusinessDate' }
+        price_type: { type: string, enum: [outlet, cc, distributor] }
+        outlet_id: { $ref: '#/components/schemas/Id' }
+        route_id: { $ref: '#/components/schemas/Id' }
+        sub_channel_id: { $ref: '#/components/schemas/Id' }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [sku_id, qty_base]
+            additionalProperties: false
+            properties:
+              sku_id: { $ref: '#/components/schemas/Id' }
+              qty_base: { type: integer, format: int64, minimum: 1, maximum: 100000000, description: 'Quantity in base units (sticks, pieces, dozens).' }
+        campaign_id: { $ref: '#/components/schemas/Id' }
+        include_active: { type: boolean }
+    CampaignSimulation:
+      type: object
+      required: [date, price_type, lines, applied, totals, offers_considered, warnings]
+      additionalProperties: false
+      properties:
+        date: { $ref: '#/components/schemas/BusinessDate' }
+        price_type: { type: string, enum: [outlet, cc, distributor] }
+        lines:
+          type: array
+          description: 'The basket as the phone would draw it: the sale lines, then one free line per free-goods row.'
+          items:
+            type: object
+            required: [sku_id, qty_base, unit_price_mtk, price_per_qty, gross_mtk, free]
+            additionalProperties: false
+            properties:
+              sku_id: { $ref: '#/components/schemas/Id' }
+              qty_base: { type: integer, format: int64, minimum: 0 }
+              unit_price_mtk: { type: integer, format: int64, minimum: 0 }
+              price_per_qty: { type: integer, format: int64, minimum: 1 }
+              gross_mtk: { type: integer, format: int64, minimum: 0 }
+              free: { type: boolean }
+        applied:
+          type: array
+          items:
+            type: object
+            required: [line_index, offer_id, offer_code, offer_version_id, kind, sku_id, qty_base, value_mtk, basis_qty_base]
+            additionalProperties: false
+            properties:
+              line_index: { type: integer, minimum: -1, description: '-1 for a memo-level offer.' }
+              offer_id: { $ref: '#/components/schemas/Id' }
+              offer_code: { type: string }
+              offer_version_id: { $ref: '#/components/schemas/Id' }
+              kind: { type: string, enum: [offer, drp, free_goods] }
+              sku_id: { type: integer, format: int64, minimum: 0 }
+              qty_base: { type: integer, format: int64, minimum: 0 }
+              value_mtk: { type: integer, format: int64, minimum: 0 }
+              basis_qty_base: { type: integer, format: int64, minimum: 0 }
+        totals:
+          type: object
+          required: [sale_gross_mtk, free_goods_value_mtk, cash_discount_mtk, offer_discount_mtk, gross_mtk, raw_mtk, net_mtk, round_adj_mtk]
+          additionalProperties: false
+          properties:
+            sale_gross_mtk: { type: integer, format: int64 }
+            free_goods_value_mtk: { type: integer, format: int64 }
+            cash_discount_mtk: { type: integer, format: int64 }
+            offer_discount_mtk: { type: integer, format: int64, description: 'Cash discounts plus the value of the free goods, the memo header member `offer_discount_mtk`.' }
+            gross_mtk: { type: integer, format: int64 }
+            raw_mtk: { type: integer, format: int64 }
+            net_mtk: { type: integer, format: int64, description: 'Rounded once to the paisa, half up (`half_up_paisa`).' }
+            round_adj_mtk: { type: integer, format: int64 }
+        offers_considered:
+          type: array
+          items:
+            type: object
+            required: [offer_id, code, status, offer_version_id, source, eligible]
+            additionalProperties: false
+            properties:
+              offer_id: { $ref: '#/components/schemas/Id' }
+              code: { type: string }
+              status: { $ref: '#/components/schemas/OfferStatus' }
+              offer_version_id: { $ref: '#/components/schemas/Id' }
+              source: { type: string, enum: [campaign, active] }
+              eligible: { type: boolean, description: 'True when the offer is live on the date and its scope matches the outlet or route (the other conditions are judged per line).' }
+        warnings: { type: array, items: { type: string } }
     ApprovalSubjectType:
       type: string
       pattern: '^[a-z][a-z0-9_]{1,40}$'
-      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`.'
+      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, and from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers).'
     ApprovalStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn, superseded, expired]

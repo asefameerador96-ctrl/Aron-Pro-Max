@@ -1,0 +1,30 @@
+CampaignClone:
+  type: object
+  required:
+  - code
+  - valid_from
+  - valid_to
+  - reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    code:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,33}$
+      description: 'At most 34 characters: the copied offers are coded `<code>-<n>`.'
+    name_en:
+      type: string
+      minLength: 1
+      maxLength: 200
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    valid_from:
+      $ref: '#/components/schemas/BusinessDate'
+    valid_to:
+      $ref: '#/components/schemas/BusinessDate'
+    reason:
+      $ref: '#/components/schemas/ChangeReason'

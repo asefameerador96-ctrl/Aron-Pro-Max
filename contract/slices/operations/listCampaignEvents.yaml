@@ -1,0 +1,29 @@
+path: /v1/admin/campaigns/{id}/events
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listCampaignEvents
+  summary: The change history of a campaign, newest first (1.53.0).
+  description: 'Append-only: every create, edit, submit, approve, reject, withdraw, publish, pause, resume, end,
+    clone and discard with who, when (UTC instant and Asia/Dhaka business date), why (10 to 500 characters), the
+    status before and after and the approval request when there was one. Same read rules as `getCampaign`.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  - $ref: '#/components/parameters/Limit'
+  - $ref: '#/components/parameters/Cursor'
+  responses:
+    '200':
+      description: Page of events.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CampaignEventPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

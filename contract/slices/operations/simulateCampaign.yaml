@@ -1,0 +1,37 @@
+path: /v1/admin/campaigns/simulate
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: simulateCampaign
+  summary: Preview a basket against a campaign and/or the active offers (1.53.0).
+  description: 'A read sent as POST: nothing is stored. The numbers come from the SAME shared rules module the phone
+    and the server re-check run (`Promotions.apply`, `MemoMath.totals`), on integer milli-taka and base-unit quantities,
+    so a preview equals what the phone would draw for that basket. The body names the business `date` (default today,
+    Asia/Dhaka), the `price_type`, ONE of `outlet_id` (its own geography chain and sub-channel are used) or `route_id`
+    (with an optional `sub_channel_id`), the `lines`, and the offers to judge: `campaign_id` (its member offers
+    as they are now, a draft included) and/or `include_active` (every active offer of a campaign that is not paused,
+    which is what the phone is served); at least one of the two. A SKU with no price of that type on the date is
+    `400` `no_price`. Readable by every portal level that reads campaigns: the outlet or route must be in the caller''s
+    server-side reach and, for a BRAND user, every SKU under one of the user''s brands (`403` `ERR_OUT_OF_SCOPE`).'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignSimulationRequest'
+  responses:
+    '200':
+      description: The result of the shared calculation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CampaignSimulation'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

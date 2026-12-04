@@ -1,0 +1,41 @@
+path: /v1/admin/campaigns
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listCampaigns
+  summary: Campaigns (1.53.0).
+  description: 'A campaign groups offers under one name, period, geography and channel scope and product set (lane
+    promo-portal, D-PROMO-PORTAL-01). Permission module `discounts`: SUPERADMIN, or ADMIN with the `r` grant, read
+    all; NATIONAL (and the retired TOP) reads all; BRAND, WM, DMO and TSO read the campaigns within their server-side
+    scope (the client never sends scope ids): a campaign naming no place reaches every geography user and one naming
+    places reaches those whose reach holds one of them; a campaign naming no product reaches every BRAND user and
+    one naming products reaches those whose brands hold one of them; the member offers listed under a visible campaign
+    are cut by the offers'' own rule. SR, AMO, SUPPORT and ANALYST are refused `403`. Newest first; `limit` and
+    `cursor` page it.'
+  parameters:
+  - name: status
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/CampaignStatus'
+  - name: valid_on
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/BusinessDate'
+  - $ref: '#/components/parameters/Limit'
+  - $ref: '#/components/parameters/Cursor'
+  responses:
+    '200':
+      description: Page of campaigns.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CampaignPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

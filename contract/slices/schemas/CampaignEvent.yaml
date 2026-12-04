@@ -1,0 +1,64 @@
+CampaignEvent:
+  type: object
+  required:
+  - id
+  - event
+  - from_status
+  - to_status
+  - actor_id
+  - actor_username
+  - reason
+  - approval_request_id
+  - detail
+  - business_date
+  - at
+  additionalProperties: false
+  properties:
+    id:
+      $ref: '#/components/schemas/Id'
+    event:
+      type: string
+      enum:
+      - create
+      - edit
+      - submit
+      - approve
+      - reject
+      - withdraw
+      - publish
+      - pause
+      - resume
+      - end
+      - clone
+      - discard
+    from_status:
+      oneOf:
+      - $ref: '#/components/schemas/CampaignStatus'
+      - type: 'null'
+    to_status:
+      $ref: '#/components/schemas/CampaignStatus'
+    actor_id:
+      $ref: '#/components/schemas/Id'
+    actor_username:
+      type:
+      - string
+      - 'null'
+    reason:
+      type: string
+      minLength: 10
+      maxLength: 500
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    detail:
+      type: object
+      additionalProperties: true
+      description: What the event touched (offer ids, counts, dates); never a secret.
+    business_date:
+      $ref: '#/components/schemas/BusinessDate'
+    at:
+      type: string
+      format: date-time

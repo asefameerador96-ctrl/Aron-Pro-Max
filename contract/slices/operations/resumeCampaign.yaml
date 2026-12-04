@@ -1,0 +1,46 @@
+path: /v1/admin/campaigns/{id}/resume
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: resumeCampaign
+  summary: Resume a paused campaign (1.53.0).
+  description: '`paused` to `approved`: the pause is closed (its business dates stay on record) and the bundle serves
+    the offers again. Same rules as `pauseCampaign`.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  - name: If-Match
+    in: header
+    required: false
+    description: Optional. The ETag of the campaign; when given and stale the call is refused `412`.
+    schema:
+      type: string
+      pattern: ^"[0-9]{1,10}"$
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignTransition'
+  responses:
+    '200':
+      description: The resumed campaign (or the stored first result of a replay).
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

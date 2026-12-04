@@ -1,0 +1,51 @@
+CampaignWrite:
+  type: object
+  required:
+  - code
+  - name_en
+  - valid_from
+  - valid_to
+  - change_reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    code:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$
+    name_en:
+      type: string
+      minLength: 1
+      maxLength: 200
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    valid_from:
+      $ref: '#/components/schemas/BusinessDate'
+    valid_to:
+      $ref: '#/components/schemas/BusinessDate'
+    scope:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/CampaignScopeNode'
+    products:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/CampaignProductRef'
+    offer_ids:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/Id'
+      description: The draft offers to attach (each in no other campaign).
+    limits:
+      oneOf:
+      - $ref: '#/components/schemas/CampaignLimitWrite'
+      - type: 'null'
+      description: Stored only, never enforced; null clears them.
+    change_reason:
+      $ref: '#/components/schemas/ChangeReason'

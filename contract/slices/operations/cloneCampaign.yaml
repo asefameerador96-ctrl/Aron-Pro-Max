@@ -1,0 +1,41 @@
+path: /v1/admin/campaigns/{id}/clone
+method: post
+operation:
+  tags:
+  - admin-products
+  operationId: cloneCampaign
+  summary: Clone a campaign into a new draft (1.53.0).
+  description: 'Creates a NEW draft campaign with the given `code`, `valid_from` and `valid_to` (and optionally
+    new names): the scope, products and cap fields are copied, and every member offer of the source is copied as
+    a new draft offer coded `<code>-<n>` (version 1, new ids), its dates moved by the same number of days as the
+    period and kept inside the new period (a period too short for an offer is `400` `clone_period_too_short`). The
+    source is not changed. Any source status can be cloned. Idempotent by `request_uuid`; a code that exists is
+    `409`. SUPERADMIN, or ADMIN with the `w` grant on module `discounts`.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignClone'
+  responses:
+    '201':
+      description: The new draft campaign (or the stored first result of a replay).
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'

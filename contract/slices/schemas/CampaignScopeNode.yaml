@@ -1,0 +1,18 @@
+CampaignScopeNode:
+  type: object
+  required:
+  - node_type
+  - node_id
+  additionalProperties: false
+  properties:
+    node_type:
+      type: string
+      enum:
+      - wing
+      - division
+      - territory
+      - zone
+      - route
+      - sub_channel
+    node_id:
+      $ref: '#/components/schemas/Id'

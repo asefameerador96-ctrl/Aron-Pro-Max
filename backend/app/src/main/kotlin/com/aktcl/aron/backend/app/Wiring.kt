@@ -75,12 +75,15 @@ import com.aktcl.aron.backend.masterdata.BackfillMatchOut
 import com.aktcl.aron.backend.masterdata.BackfillMatcher
 import com.aktcl.aron.backend.masterdata.backfillMatchRoutes
 import com.aktcl.aron.backend.masterdata.DuesAdjustmentDeps
+import com.aktcl.aron.backend.masterdata.CampaignPublishSubject
 import com.aktcl.aron.backend.masterdata.RouteTargetCommitSubject
 import com.aktcl.aron.backend.masterdata.RouteKpiTargetCommitSubject
 import com.aktcl.aron.backend.masterdata.SupervisorTargetCommitSubject
 import com.aktcl.aron.backend.masterdata.SalesPlanChangeSubject
 import com.aktcl.aron.backend.masterdata.AsthaTargetUploadSubject
 import com.aktcl.aron.backend.masterdata.supervisorTargetRoutes
+import com.aktcl.aron.backend.masterdata.AdminCampaignsDeps
+import com.aktcl.aron.backend.masterdata.adminCampaignsRoutes
 import com.aktcl.aron.backend.masterdata.RouteTargetDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalDeps
 import com.aktcl.aron.backend.platform.approval.ApprovalEngine
@@ -405,7 +408,7 @@ class Wiring(
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
                 // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
                 val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock, config, reach)).register(RouteKpiTargetCommitSubject(clock, config, reach))
-                    .register(SupervisorTargetCommitSubject(clock, config, reach)).register(SalesPlanChangeSubject(clock, config, reach)).register(AsthaTargetUploadSubject(clock, config, reach)), reach, clock)
+                    .register(SupervisorTargetCommitSubject(clock, config, reach)).register(SalesPlanChangeSubject(clock, config, reach)).register(AsthaTargetUploadSubject(clock, config, reach)).register(CampaignPublishSubject(clock)), reach, clock)
                 approvalRoutes(ApprovalDeps(approvals, guard))
                 routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))
                 routeKpiTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))
@@ -428,6 +431,7 @@ class Wiring(
                 adminProductsRoutes(AdminProductsDeps(db, guard, clock, blob))
                 adminPricesRoutes(AdminPricesDeps(db, config, guard, clock))
                 adminOffersRoutes(AdminOffersDeps(db, reach, guard, clock))
+                adminCampaignsRoutes(AdminCampaignsDeps(db, reach, guard, clock, approvals))   // promo-portal: campaigns, published through the approval engine (V0305, contract 1.53.0)
                 adminLoyaltyRoutes(AdminLoyaltyDeps(db, reach, guard, blob, clock))
                 asthaTargetUploadRoutes(AsthaTargetUploadDeps(db, reach, config, guard, clock, approvals))   // loyalty train 3: putAsthaTargets
                 programmeReadRoutes(ProgrammeReadDeps(db, config, reach, guard, clock))   // loyalty train 3: the three online reads

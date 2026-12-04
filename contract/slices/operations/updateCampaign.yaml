@@ -1,0 +1,44 @@
+path: /v1/admin/campaigns/{id}
+method: patch
+operation:
+  tags:
+  - admin-products
+  operationId: updateCampaign
+  summary: Change a draft campaign (1.53.0).
+  description: 'Only while the campaign is `draft`: a `pending`, `approved`, `paused` or `ended` campaign is `409`
+    `ERR_REQUEST_STATE` with the field code `campaign_not_draft` (withdraw the approval request first; a live campaign
+    is paused or ended, not edited). The members present replace the stored ones (`offer_ids` is the whole list:
+    a removed offer leaves the campaign, an added one joins it); the composition rules of `createCampaign` are judged
+    again. A body that changes nothing is `400`. Idempotent by `request_uuid`: a repeat is answered before `If-Match`
+    is judged. SUPERADMIN, or ADMIN with the `w` grant on module `discounts`.'
+  parameters:
+  - $ref: '#/components/parameters/IdPath'
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/CampaignPatch'
+  responses:
+    '200':
+      description: Updated.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Campaign'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

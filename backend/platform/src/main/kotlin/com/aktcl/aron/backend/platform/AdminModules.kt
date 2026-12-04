@@ -102,6 +102,7 @@ object AdminModules {
         p("/v1/admin/sales-plans/**") to "targets",
         // Loyalty programmes: the portal (roadmap item 2) has its own module since V0160; the field side is /v1/programmes/** below.
         p("/v1/admin/programmes/**") to "loyalty", // was `targets` until the loyalty portal (V0160); today's ADMIN access was carried over by the migration
+        p("/v1/admin/campaigns/**") to "discounts", // promo-portal (V0305): a campaign groups offers, so it follows the offers' module
         p("/v1/admin/offers/**") to "discounts", // was `targets` until the discount portal (V0154); today's ADMIN access was carried over by the migration
         p("/v1/admin/gifts/**") to "loyalty", // was `targets` until the loyalty portal (V0160)
         p("/v1/admin/approvals/**") to "approvals", // approval-core (contract 1.46.0): inbox, my requests, request detail, submit, decide, withdraw

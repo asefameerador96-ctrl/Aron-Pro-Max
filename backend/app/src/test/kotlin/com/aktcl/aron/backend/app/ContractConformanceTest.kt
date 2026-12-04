@@ -382,6 +382,55 @@ class ContractConformanceTest {
                     x["offer_checked_id"] = ContractModel.json.readTree(r.bodyAsText()).path("id").asText()
                 },
                 body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("to_status", "active"); n.put("reason", "conformance check activation") }),
+            // Campaign portal (D-PROMO-PORTAL-01..): a campaign draft is created, read, changed (row version as If-Match), cloned and previewed by the writers; the lifecycle
+            // (submit, pause, resume, end) runs on a campaign and an offer made by admin1001 (the maker), so the SUPERADMIN caller is not a maker and may publish it.
+            "POST /v1/admin/campaigns" to Fx(body = { n, c, _ ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("code", "QA-CMP-${c.user}-${java.util.UUID.randomUUID().toString().take(6)}")
+                n.put("name_en", "QA campaign"); n.put("valid_from", FUTURE); n.put("valid_to", java.time.LocalDate.parse(FUTURE).plusDays(30).toString())
+                n.putArray("scope"); n.putArray("products"); n.putArray("offer_ids"); n.put("change_reason", "conformance check campaign")
+            }, capture = { _, b, x -> if (x["campaign_id"] == null) { x["campaign_id"] = b.path("id").asText(); x["campaign_row"] = b.path("version").asText() } }),
+            "GET /v1/admin/campaigns/{}" to Fx(after = listOf("POST /v1/admin/campaigns"), path = { _, x -> mapOf("id" to x.need("campaign_id")) }),
+            "GET /v1/admin/campaigns/{}/events" to Fx(after = listOf("POST /v1/admin/campaigns"), path = { _, x -> mapOf("id" to x.need("campaign_id")) }),
+            "PATCH /v1/admin/campaigns/{}" to Fx(after = listOf("POST /v1/admin/campaigns"), path = { _, x -> mapOf("id" to x.need("campaign_id")) },
+                headers = { _, x -> mapOf("If-Match" to "\"${x.need("campaign_row")}\"") },
+                body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("name_en", "QA campaign renamed"); n.put("change_reason", "conformance check change") },
+                capture = { _, b, x -> x["campaign_row"] = b.path("version").asText() }),
+            "POST /v1/admin/campaigns/{}/clone" to Fx(after = listOf("PATCH /v1/admin/campaigns/{}"), path = { _, x -> mapOf("id" to x.need("campaign_id")) }, body = { n, c, _ ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("code", "QA-CLN-${c.user}-${java.util.UUID.randomUUID().toString().take(6)}")
+                n.put("valid_from", java.time.LocalDate.parse(FUTURE).plusDays(60).toString()); n.put("valid_to", java.time.LocalDate.parse(FUTURE).plusDays(90).toString()); n.put("reason", "conformance check clone")
+            }),
+            "POST /v1/admin/campaigns/simulate" to Fx(body = { n, _, x ->
+                val outlet = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT o.id FROM app.outlet o JOIN app.route r ON r.id = o.route_id WHERE r.code = 'MIR-SR-D' AND o.status = 'active' ORDER BY o.id LIMIT 1").mapTo(Long::class.java).one() }
+                val sku = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT id FROM app.sku WHERE code = 'MaxR-10S'").mapTo(Long::class.java).one() }
+                n.removeAll(); n.put("price_type", "outlet"); n.put("outlet_id", outlet); n.put("date", ApiWorld.BUSINESS_DATE); n.put("include_active", true)
+                n.putArray("lines").addObject().put("sku_id", sku).put("qty_base", 100)
+            }),
+            "POST /v1/admin/campaigns/{}/submit" to Fx(after = listOf("GET /v1/admin/campaigns/{}/events"), path = { _, x -> mapOf("id" to x.need("campaign_checked_id")) },
+                prepare = { client, x ->
+                    val admin = x.world.login(client, ApiWorld.Caller("admin1001", "web", null))
+                    suspend fun post(path: String, body: String) = client.request(path) {
+                        method = HttpMethod.Post; contentType(ContentType.Application.Json); header("Authorization", "Bearer $admin"); header("X-App-Version", ApiWorld.APP_VERSION); setBody(body)
+                    }.bodyAsText().let { ContractModel.json.readTree(it) }
+                    val tag = java.util.UUID.randomUUID().toString().take(6)
+                    val offer = post(
+                        "/v1/admin/offers",
+                        """{"request_uuid":"${java.util.UUID.randomUUID()}","code":"QA-COF-$tag","group_code":"QA","offer_type":"pct_discount","level":"line","title_en":"QA campaign offer","valid_from":"$FUTURE","valid_to":"${java.time.LocalDate.parse(FUTURE).plusDays(30)}","discount_bp":500,"qualifying":[],"scope":[],"stacking":"exclusive","change_reason":"conformance check campaign offer"}""",
+                    ).path("id").asText()
+                    val camp = post(
+                        "/v1/admin/campaigns",
+                        """{"request_uuid":"${java.util.UUID.randomUUID()}","code":"QA-CHK-$tag","name_en":"QA campaign to publish","valid_from":"$FUTURE","valid_to":"${java.time.LocalDate.parse(FUTURE).plusDays(30)}","scope":[],"products":[],"offer_ids":[$offer],"change_reason":"conformance check checked campaign"}""",
+                    )
+                    x["campaign_checked_id"] = camp.path("id").asText()
+                },
+                body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("reason", "conformance check submit") }),
+            "POST /v1/admin/campaigns/{}/pause" to Fx(after = listOf("POST /v1/admin/campaigns/{}/submit"), path = { _, x -> mapOf("id" to x.need("campaign_checked_id")) },
+                body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("reason", "conformance check pause") }),
+            "POST /v1/admin/campaigns/{}/resume" to Fx(after = listOf("POST /v1/admin/campaigns/{}/pause"), path = { _, x -> mapOf("id" to x.need("campaign_checked_id")) },
+                body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("reason", "conformance check resume") }),
+            "POST /v1/admin/campaigns/{}/end" to Fx(after = listOf("POST /v1/admin/campaigns/{}/resume"), path = { _, x -> mapOf("id" to x.need("campaign_checked_id")) },
+                body = { n, _, _ -> n.removeAll(); n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("reason", "conformance check end") }),
             // Loyalty portal (D-LOY-API-05): a programme draft is created, read, changed (row version as If-Match), enrolled into, activated by the SUPERADMIN; a gift is
             // added, read and changed (SUPERADMIN only). Every body is explicit: a generated one names tiers or members the closed schemas refuse.
             "POST /v1/admin/programmes" to Fx(body = { n, c, _ ->

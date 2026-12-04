@@ -1,0 +1,15 @@
+CampaignPage:
+  type: object
+  required:
+  - items
+  - next_cursor
+  additionalProperties: false
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/Campaign'
+    next_cursor:
+      type:
+      - string
+      - 'null'

@@ -51,7 +51,8 @@ object PortalLevels {
 
     /** NATIONAL's non-read calls besides [OWN_SESSION]: a report query is a read sent as POST (it may queue an export). */
     val NATIONAL_WRITES: List<Pattern> = OWN_SESSION + Pattern("POST", "/v1/reports/{report_key}/query") +
-        Pattern("POST", "/v1/dashboards/national/**")   // the dashboard cards take their filter object as a POST body: reads
+        Pattern("POST", "/v1/dashboards/national/**") +   // the dashboard cards take their filter object as a POST body: reads
+        Pattern("POST", "/v1/admin/campaigns/simulate")   // the campaign preview is a read sent as POST (nothing is stored)
 
     /**
      * The national dashboard reads that carry a brand dimension; the cards without one (CPR, final submit, login, geo, FF Geo, maps) stay refused (docs/34 s1).
@@ -76,6 +77,8 @@ object PortalLevels {
      */
     private val DISCOUNT_READS: List<Pattern> = listOf(
         Pattern("GET", "/v1/admin/offers"), Pattern("GET", "/v1/admin/offers/{id}"), Pattern("GET", "/v1/admin/offers/{id}/versions"),
+        // promo-portal: campaigns are cut by the caller's brands/places server-side; the preview is a read sent as POST
+        Pattern("GET", "/v1/admin/campaigns"), Pattern("GET", "/v1/admin/campaigns/{id}"), Pattern("GET", "/v1/admin/campaigns/{id}/events"), Pattern("POST", "/v1/admin/campaigns/simulate"),
     )
 
     /**
