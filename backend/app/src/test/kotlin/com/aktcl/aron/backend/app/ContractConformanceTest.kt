@@ -318,6 +318,15 @@ class ContractConformanceTest {
                 n.put("batch_uuid", ApiWorld.v4("supervisor-targets/${c.user}")); n.put("change_reason", "Call targets from the sales head")
                 n.putArray("rows").addObject().put("user_id", amo).put("month", FUTURE.substring(0, 7)).put("total_call_target", 100).put("control_call_target", 10).put("joint_call_target", 10)
             }),
+            // KPI registry (D-KPI-REG-01): read the seeded volume total; write a new INACTIVE category row (no slot conflict) from a later month. The ADMIN creates the key (If-Match "0"), the next caller's call is the documented 412.
+            "GET /v1/admin/kpi-defs/{}" to Fx(path = { _, _ -> mapOf("key" to "volume_total") }),
+            "PUT /v1/admin/kpi-defs/{}" to Fx(path = { _, _ -> mapOf("key" to "conformance_kpi") }, headers = { _, _ -> mapOf("If-Match" to "\"0\"") }, body = { n, _, _ ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("label_en", "Conformance"); n.put("label_bn", "কনফরমেন্স"); n.put("measure", "category_volume"); n.put("unit", "base_qty")
+                n.putObject("filters").putArray("category_codes").add("match")
+                n.put("period", "month"); n.putArray("roles").add("SR"); n.put("display_order", 5); n.put("active", false)
+                n.put("effective_month", java.time.LocalDate.parse(ApiWorld.BUSINESS_DATE).plusMonths(2).toString().substring(0, 7)); n.put("change_reason", "conformance run: an inactive category row")
+            }),
             "POST /v1/admin/outlets/import" to Fx(body = { n, _, x ->
                 val cluster = x.world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT c.name FROM app.cluster c JOIN app.zone z ON z.id = c.zone_id WHERE z.code = 'Z-MIR' ORDER BY c.id LIMIT 1").mapTo(String::class.java).one() }
                 n.put("dry_run", true); n.remove("change_reason")

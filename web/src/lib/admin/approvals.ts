@@ -64,6 +64,7 @@ export const ROLE_KEYS: Record<ApprovalRole, MessageKey> = {
 export const SUBJECT_KEYS: Record<string, MessageKey> = {
   route_target_commit: "appr.subject.route_target_commit",
   campaign_publish: "appr.subject.campaign_publish",
+  kpi_def_commit: "appr.subject.kpi_def_commit",
 };
 
 export function roleKey(role: string): MessageKey {

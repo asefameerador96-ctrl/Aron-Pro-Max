@@ -129,7 +129,7 @@ class BackendAdminEnv : AutoCloseable {
             installAronPlatform(PlatformContext(AronClock.SYSTEM, cfg, { "00000000-0000-0000-0000-000000000000" }))
             val guard = TestTokens.guard(cfg)
             val reach = SqlReachResolver(db, GeoRepository(db))
-            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(RouteKpiTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(SupervisorTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(AsthaTargetUploadSubject(AronClock.SYSTEM, cfg, reach)); r.register(CampaignPublishSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
+            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(RouteKpiTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(SupervisorTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(AsthaTargetUploadSubject(AronClock.SYSTEM, cfg, reach)); r.register(CampaignPublishSubject(AronClock.SYSTEM)); r.register(KpiDefCommitSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
             approvalEngine = engine
             routing {
                 route("/v1") {
@@ -146,6 +146,7 @@ class BackendAdminEnv : AutoCloseable {
                     routeKpiTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine, cfg, reach))
                     supervisorTargetRoutes(RouteTargetDeps(db, guard, AronClock.SYSTEM, engine, cfg, reach))
                     salesPlanRoutes(AdminMasterDeps(db, GeoRepository(db), reach, guard, { it }, config = cfg, approvals = engine))
+                    kpiRegistryRoutes(KpiRegistryDeps(db, guard, AronClock.SYSTEM, engine))
                     webEntryRoutes(WebEntryDeps(db, reach, cfg, guard))
                     adminContentRoutes(AdminContentDeps(db, blob, cfg, guard))
                     adminOffersRoutes(AdminOffersDeps(db, reach, guard))

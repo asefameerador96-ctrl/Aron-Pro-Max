@@ -1,6 +1,10 @@
 package com.aktcl.aron.backend.sync
 
+import com.aktcl.aron.backend.platform.kpi.KpiMeasures
+import com.aktcl.aron.backend.platform.kpi.KpiRegistry
+import com.aktcl.aron.backend.platform.kpi.KpiView
 import com.aktcl.aron.backend.platform.wire
+import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.Percent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -28,6 +32,11 @@ import java.time.YearMonth
  *   bidi, lighter and match volume is the `categories` list (BLM rows), each brand and category also by pack size (`by_pack`, base units);
  * - percentages are integer basis points, rounded once, null when the target is 0 (the screenshot's dash);
  * - `achieved_mtk`, `achievement_bp` and each brand's `kpi_today_mtk` are null: the owner has not defined them (question Q-F), so nothing is invented.
+ * WHAT IS SHOWN IS DATA (lane kpi-registry, D-KPI-REG-01): the definitions in force on the bundle date ([KpiRegistry], `app.kpi_def_version`) say which of the members exist for the
+ * [audience] role (brand rows, volume total, memo total, the category rows with their order, the month allocation, the CPR block), which categories, brands and SKUs the volume total
+ * counts, which brands the memo total sums and which brand rows are listed. The seeded definitions (V0314) are exactly what this code did before: volume total = cigarette SKUs,
+ * memo total = the sum of all brand rows, category rows bidi, lighter and match in that order, everything shown to every role. The measures are the fixed catalogue
+ * [KpiMeasures]; nothing here evaluates an expression from the portal.
  * Never accepts a client id; only the routes the bundle was built for are read.
  */
 object SrKpi {
@@ -37,6 +46,8 @@ object SrKpi {
         h: Handle, routeIds: Collection<Long>, date: LocalDate, through: LocalDate,
         figures: Map<Long, SrMemoFigures.Figures> = SrMemoFigures.forRoutes(h, routeIds, YearMonth.from(date).atDay(1), through),
         dim: SrMemoFigures.Dim = SrMemoFigures.dim(h),
+        audience: Role = Role.SR,
+        defs: KpiView = KpiRegistry.view(h, date, audience),
     ): Map<Long, JsonObject> {
         if (routeIds.isEmpty()) return emptyMap()
         val month = YearMonth.from(date)
@@ -45,7 +56,7 @@ object SrKpi {
 
         class Brand(val id: Long) {
             var volTarget = 0L; var volAchieved = 0L; var memoTarget = 0L; var memoAchieved = 0L; var alloc = 0L
-            var cigarette = false; var cigTarget = 0L; var cigAchieved = 0L   // the volume TOTAL counts cigarette SKUs only, by the SKU's own category (a brand that mixed categories adds only its cigarette SKUs)
+            val catTarget = HashMap<String, Long>(); val catAchieved = HashMap<String, Long>()   // per SKU category: the volume TOTAL counts the categories its definition names (seed: cigarette only), by the SKU's own category
             fun any() = volTarget > 0 || volAchieved > 0 || memoTarget > 0 || memoAchieved > 0 || alloc > 0
         }
         val brands = HashMap<Long, MutableMap<Long, Brand>>()
@@ -58,7 +69,7 @@ object SrKpi {
              WHERE t.route_id = ANY(:r) AND t.month = :m GROUP BY t.route_id, b.id, s.category_code
             """,
         ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4)) }.list().forEach {
-            val b = brand(it[0] as Long, it[1] as Long); b.volTarget += it[3] as Long; if (it[2] == "cigarette") { b.cigarette = true; b.cigTarget += it[3] as Long }
+            val b = brand(it[0] as Long, it[1] as Long); b.volTarget += it[3] as Long; b.catTarget.merge(it[2] as String, it[3] as Long, Long::plus)
         }
         h.createQuery("SELECT route_id, brand_id, memo_target, kpi_alloc_mtk FROM app.route_brand_kpi_target WHERE route_id = ANY(:r) AND month = :m")
             .bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> listOf(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)) }.list().forEach {
@@ -72,22 +83,24 @@ object SrKpi {
                 val sku = dim.skus[l.skuId] ?: continue
                 val brandId = sku.brandId ?: continue
                 val b = brand(route, brandId); b.volAchieved += l.saleQty
-                if (brandId in dim.cigaretteBrands) b.cigarette = true
-                if (sku.category == "cigarette") b.cigAchieved += l.saleQty
+                sku.category?.let { c -> b.catAchieved.merge(c, l.saleQty, Long::plus) }
                 memosOf.getOrPut(brandId) { HashSet() }.add(l.memo)
             }
             memosOf.forEach { (brandId, set) -> brand(route, brandId).memoAchieved = set.size.toLong() }
         }
         // BLM rows: volume by category for bidi, lighter and match (screen 60; vendor BLM = Bidi, Lighter, Match, D-OWNER-FOLLOW-APSIS-01 row 60); the target is the route's SKU targets of the category.
+        // The category rows come from the registry (the visible `category_volume` definitions: one category each, in display order); the seed is bidi, lighter, match.
+        val rowCategories = defs.categoryRows()
+        val rowCodes = rowCategories.map { it.first }
         val categories = HashMap<Long, MutableMap<String, LongArray>>()
         fun cat(route: Long, code: String) = categories.getOrPut(route) { LinkedHashMap() }.getOrPut(code) { LongArray(2) }
-        h.createQuery(
-            "SELECT t.route_id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('bidi','match','lighter') GROUP BY 1, 2",
-        ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getLong(3)) }.list().forEach { cat(it.first, it.second)[0] = it.third }
+        if (rowCodes.isNotEmpty()) h.createQuery(
+            "SELECT t.route_id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code = ANY(:c) GROUP BY 1, 2",
+        ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).bindArray("c", String::class.java, rowCodes).map { rs, _ -> Triple(rs.getLong(1), rs.getString(2), rs.getLong(3)) }.list().forEach { cat(it.first, it.second)[0] = it.third }
         for ((route, f) in figures) for (l in f.lines) {
             val c = dim.skus[l.skuId]?.category ?: continue
             if (l.saleQty == 0L) continue   // a free-only line is not a sale: it must not create a category row (and so a `kpi` member) of its own
-            if (c == "match" || c == "lighter" || c == "bidi") cat(route, c)[1] += l.saleQty
+            if (c in rowCodes) cat(route, c)[1] += l.saleQty
         }
 
         // Per pack size (owner rule 5: the phone shows packets, and a stick sum of 20s and 10s cannot be turned into packets): target and achieved of every brand and
@@ -115,14 +128,14 @@ object SrKpi {
             if (sku.brandId != null && l.saleQty != 0L) packOf(brandPacks, route, sku.brandId, PackKey(checkNotNull(sku.category) { "SKU ${l.skuId} has no category_code (the column is NOT NULL)" }, sku.basePerPack))[1] += l.saleQty
         }
         h.createQuery(
-            "SELECT t.route_id, s.category_code, s.base_per_pack, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code IN ('bidi','match','lighter') GROUP BY 1, 2, 3",
-        ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).map { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getLong(4)) }.list().forEach {
+            "SELECT t.route_id, s.category_code, s.base_per_pack, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.route_id = ANY(:r) AND t.month = :m AND s.category_code = ANY(:c) GROUP BY 1, 2, 3",
+        ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).bindArray("c", String::class.java, rowCodes).map { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getLong(4)) }.list().forEach {
             catPacks.getOrPut((it[0] as Long) to (it[1] as String)) { java.util.TreeMap() }.getOrPut(PackKey(it[1] as String, it[2] as Int)) { LongArray(2) }[0] = it[3] as Long
         }
         for ((route, f) in figures) for (l in f.lines) {
             val sku = dim.skus[l.skuId] ?: continue
             val c = sku.category
-            if ((c == "match" || c == "lighter" || c == "bidi") && l.saleQty != 0L) catPacks.getOrPut(route to c) { java.util.TreeMap() }.getOrPut(PackKey(c, sku.basePerPack)) { LongArray(2) }[1] += l.saleQty
+            if (c != null && c in rowCodes && l.saleQty != 0L) catPacks.getOrPut(route to c) { java.util.TreeMap() }.getOrPut(PackKey(c, sku.basePerPack)) { LongArray(2) }[1] += l.saleQty
         }
         fun packsJson(m: Map<PackKey, LongArray>?) = buildJsonArray {
             m.orEmpty().forEach { (key, v) -> if (v[0] > 0 || v[1] > 0) add(buildJsonObject { put("pack_factor", key.pack); put("category_code", key.category); put("target", v[0]); put("achieved", v[1]) }) }
@@ -133,16 +146,48 @@ object SrKpi {
             .map { rs, _ -> rs.getLong(1) to Triple(rs.getLong(2), rs.getObject(3) as Int?, rs.getObject(4) as Long?) }.list().toMap()
 
         fun bp(a: Long, t: Long): Long? = Percent.bp(a, t)
+        val volDef = defs.single(KpiMeasures.VOLUME_TOTAL); val memoDef = defs.single(KpiMeasures.MEMO_TOTAL); val brandsDef = defs.single(KpiMeasures.BRAND_ROWS)
+        val allocDef = defs.single(KpiMeasures.MONTH_ALLOCATION); val cprDef = defs.single(KpiMeasures.CPR_BLOCK)
+        // The volume total of a definition with a SKU list: the SKUs' own targets and sales, further cut by the definition's brand and category filters (a SKU without a brand has no brand row and is not counted).
+        val vBrands = volDef?.filters?.brandIds; val vCats = volDef?.filters?.categoryCodes; val vSkus = volDef?.filters?.skuIds
+        fun volAccepts(brandId: Long?, category: String?) = brandId != null && (vBrands?.contains(brandId) ?: true) && (vCats?.let { category != null && category in it } ?: true)
+        val skuVol = HashMap<Long, LongArray>()
+        if (volDef != null && vSkus != null) {
+            h.createQuery(
+                """
+                SELECT t.route_id, s.id, b.id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id
+                  JOIN app.product_node v ON v.id = s.variant_id JOIN app.product_node b ON b.id = v.parent_id
+                 WHERE t.route_id = ANY(:r) AND t.month = :m AND s.id = ANY(:s) GROUP BY t.route_id, s.id, b.id, s.category_code
+                """,
+            ).bindArray("r", Long::class.javaObjectType, ids).bind("m", first).bindArray("s", Long::class.javaObjectType, vSkus.toList())
+                .map { rs, _ -> listOf(rs.getLong(1), rs.getLong(3), rs.getString(4), rs.getLong(5)) }.list().forEach {
+                    if (volAccepts(it[1] as Long, it[2] as String)) skuVol.getOrPut(it[0] as Long) { LongArray(2) }[0] += it[3] as Long
+                }
+            for ((route, f) in figures) for (l in f.lines) {
+                if (l.saleLines == 0 || l.skuId !in vSkus) continue
+                val sku = dim.skus[l.skuId] ?: continue
+                if (volAccepts(sku.brandId, sku.category)) skuVol.getOrPut(route) { LongArray(2) }[1] += l.saleQty
+            }
+        }
         // A route with no KPI data at all (no brand rows, no month row, no category target or sale) has no `kpi` member: nothing to show, nothing to resend.
         return ids.filter { r -> brands[r].orEmpty().values.any { it.any() } || monthRows[r] != null || categories[r].orEmpty().isNotEmpty() }.associateWith { route ->
             val rows = brands[route].orEmpty().values.filter { it.any() }.sortedBy { it.id }
-            val shown = rows.take(MAX_BRANDS)
-            val volT = rows.sumOf { it.cigTarget }; val volA = rows.sumOf { it.cigAchieved }
-            val memT = rows.sumOf { it.memoTarget }; val memA = rows.sumOf { it.memoAchieved }
+            val listed = if (brandsDef == null) emptyList() else rows.filter { brandsDef.filters.brandIds?.contains(it.id) ?: true }
+            val shown = listed.take(MAX_BRANDS)
+            val volRows = rows.filter { vBrands?.contains(it.id) ?: true }
+            val volT: Long; val volA: Long
+            when {
+                volDef == null -> { volT = 0; volA = 0 }
+                vSkus != null -> { volT = skuVol[route]?.get(0) ?: 0; volA = skuVol[route]?.get(1) ?: 0 }
+                vCats != null -> { volT = volRows.sumOf { b -> vCats.sumOf { c -> b.catTarget[c] ?: 0L } }; volA = volRows.sumOf { b -> vCats.sumOf { c -> b.catAchieved[c] ?: 0L } } }
+                else -> { volT = volRows.sumOf { it.volTarget }; volA = volRows.sumOf { it.volAchieved } }
+            }
+            val memRows = if (memoDef == null) emptyList() else rows.filter { memoDef.filters.brandIds?.contains(it.id) ?: true }
+            val memT = memRows.sumOf { it.memoTarget }; val memA = memRows.sumOf { it.memoAchieved }
             val m = monthRows[route]
             buildJsonObject {
                 put("month", month.toString()); put("through_date", through.toString()); put("as_of", (figures[route]?.asOf ?: Instant.EPOCH).wire())
-                if (m != null) put("allocated_mtk", m.first) else put("allocated_mtk", JsonNull)
+                if (m != null && allocDef != null) put("allocated_mtk", m.first) else put("allocated_mtk", JsonNull)
                 put("achieved_mtk", JsonNull); put("achievement_bp", JsonNull)
                 put("volume", buildJsonObject { put("target", volT); put("achieved", volA); put("bp", bp(volA, volT)?.let { v -> kotlinx.serialization.json.JsonPrimitive(v) } ?: JsonNull) })
                 put("memo", buildJsonObject { put("target", memT); put("achieved", memA); put("bp", bp(memA, memT)?.let { v -> kotlinx.serialization.json.JsonPrimitive(v) } ?: JsonNull) })
@@ -159,9 +204,10 @@ object SrKpi {
                         })
                     }
                 })
-                put("brands_truncated", rows.size > shown.size)
+                put("brands_truncated", listed.size > shown.size)
                 put("categories", buildJsonArray {
-                    categories[route].orEmpty().toSortedMap().forEach { (code, v) ->
+                    rowCodes.forEach { code ->
+                        val v = categories[route]?.get(code) ?: return@forEach
                         add(buildJsonObject {
                             put("category_code", code); put("volume_target", v[0]); put("volume_achieved", v[1])
                             put("volume_bp", bp(v[1], v[0])?.let { x -> kotlinx.serialization.json.JsonPrimitive(x) } ?: JsonNull)
@@ -169,7 +215,7 @@ object SrKpi {
                         })
                     }
                 })
-                if (m != null && (m.second != null || m.third != null)) put("cpr", buildJsonObject {
+                if (cprDef != null && m != null && (m.second != null || m.third != null)) put("cpr", buildJsonObject {
                     put("target_bp", m.second?.let { v -> kotlinx.serialization.json.JsonPrimitive(v) } ?: JsonNull)
                     put("alloc_mtk", m.third?.let { v -> kotlinx.serialization.json.JsonPrimitive(v) } ?: JsonNull)
                     put("achieved_bp", JsonNull)

@@ -1,0 +1,21 @@
+path: /v1/admin/kpi-measures
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: listKpiMeasures
+  summary: The fixed catalogue of source measures a KPI definition may name, with the filters each supports (1.54.0).
+  description: 'The form of the KPI registry offers only these. Nothing in a definition is an expression or SQL:
+    a measure is a server computation, a filter is a list of brand ids, SKU ids or category codes. Read by ADMIN,
+    SUPERADMIN, SUPPORT and NATIONAL.'
+  responses:
+    '200':
+      description: The catalogue.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiMeasureCatalogue'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

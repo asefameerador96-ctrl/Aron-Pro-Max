@@ -1,0 +1,23 @@
+KpiDefDetail:
+  type: object
+  required:
+  - key
+  - latest_version
+  - pending_approval_request_id
+  - versions
+  additionalProperties: false
+  properties:
+    key:
+      $ref: '#/components/schemas/KpiDefKey'
+    latest_version:
+      type: integer
+      minimum: 1
+    pending_approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+    versions:
+      type: array
+      items:
+        $ref: '#/components/schemas/KpiDefVersion'

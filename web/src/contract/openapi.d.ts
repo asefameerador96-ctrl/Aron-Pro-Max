@@ -4173,6 +4173,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/kpi-measures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fixed catalogue of source measures a KPI definition may name, with the filters each supports (1.54.0).
+         * @description The form of the KPI registry offers only these. Nothing in a definition is an expression or SQL: a measure is a server computation, a filter is a list of brand ids, SKU ids or category codes. Read by ADMIN, SUPERADMIN, SUPPORT and NATIONAL.
+         */
+        get: operations["listKpiMeasures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kpi-defs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The KPI definitions in force on a date, with the latest version of each and any pending approval (1.54.0).
+         * @description For every key: `current` (the version in force on `as_of`, null before the first version takes effect), `latest_version` (the value `If-Match` carries on the next write), `scheduled` (the latest version when it is not yet in force) and the id of a pending approval request of the key. Read by ADMIN, SUPERADMIN, SUPPORT and NATIONAL.
+         */
+        get: operations["listKpiDefs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kpi-defs/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every version of one KPI definition, newest first (1.54.0).
+         * @description The `ETag` header and `latest_version` are the value `If-Match` carries on the next write. Unknown key is 404.
+         */
+        get: operations["getKpiDef"];
+        /**
+         * Write the next version of a KPI definition, or create the key (ADMIN and SUPERADMIN; approved through the approval engine when its policy says so) (1.54.0).
+         * @description Appends a version (never edits one). `If-Match` is the latest version the caller saw, `"0"` for a new key; a stale value is 412. Idempotent by `request_uuid`: the same content from the same maker answers the stored version (`replayed: true`), other content or another maker or key is 409. `effective_month` must be a month later than the current Dhaka month and not earlier than the latest version's, so a month is never computed under two definitions and a past figure is never restated; a version written later for the same month replaces the earlier one in the reader, and the history keeps both. `measure` is one of the catalogue, `unit` is the measure's unit, `period` is `month`, `filters` may carry only the members the measure supports (`category_volume` needs exactly one category of bidi, lighter or match), every brand and SKU must exist, `roles` are the roles that see the KPI. At most one ACTIVE definition of a measure (and of a category row's category) may be visible to a role: another that overlaps is 409 `measure_in_use`. Under a non-direct approval policy of subject `kpi_def_commit` the version waits as a request (`status: pending_approval`) and its final approval writes it, only if the key still stands at the version the maker saw (else the decision is 409 and the maker submits again); under the direct policy (the default) it is written at once. Audited as entity `kpi_def`.
+         */
+        put: operations["putKpiDef"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/devices/{device_id}/replace": {
         parameters: {
             query?: never;
@@ -7467,6 +7531,116 @@ export interface components {
             /** Format: int64 */
             bp: number | null;
         };
+        /** @description Stable key of a KPI definition (1.54.0). */
+        KpiDefKey: string;
+        /** @description One source measure of the fixed catalogue (1.54.0). */
+        KpiMeasure: {
+            /** @enum {string} */
+            code: "brand_rows" | "volume_total" | "memo_total" | "category_volume" | "month_allocation" | "cpr_block";
+            /** @enum {string} */
+            unit: "base_qty" | "memos" | "mtk" | "bp" | "mixed";
+            /** @description True when at most one active definition of the measure may be visible to a role (a category row is one per category). */
+            singleton: boolean;
+            /** @description The filters the measure supports. */
+            filters: ("brand_ids" | "category_codes" | "sku_ids")[];
+            label_en: string;
+            label_bn: string;
+            /** @description The category codes the measure accepts in `category_codes`; empty when it has no category filter. */
+            categories: ("cigarette" | "bidi" | "lighter" | "match")[];
+        };
+        KpiMeasureCatalogue: {
+            measures: components["schemas"]["KpiMeasure"][];
+            periods: "month"[];
+            roles: components["schemas"]["Role"][];
+        };
+        /** @description Whitelisted filters of a definition; an absent member is no filter on that dimension, a list is never empty. */
+        KpiDefFilters: {
+            brand_ids?: components["schemas"]["Id"][];
+            category_codes?: ("cigarette" | "bidi" | "lighter" | "match")[];
+            sku_ids?: components["schemas"]["Id"][];
+        };
+        /** @description One version of a KPI definition (1.54.0). `change_reason`, `created_by`, `created_at` and `approval_request_id` are present on the admin reads and absent on the dashboard `defs`. */
+        KpiDefVersion: {
+            key: components["schemas"]["KpiDefKey"];
+            version: number;
+            /** @description First day of the Dhaka month the version takes effect. */
+            effective_from: components["schemas"]["BusinessDate"];
+            label_en: string;
+            label_bn: string;
+            /** @enum {string} */
+            measure: "brand_rows" | "volume_total" | "memo_total" | "category_volume" | "month_allocation" | "cpr_block";
+            /** @enum {string} */
+            unit: "base_qty" | "memos" | "mtk" | "bp" | "mixed";
+            filters: components["schemas"]["KpiDefFilters"];
+            /** @enum {string} */
+            period: "month";
+            roles: components["schemas"]["Role"][];
+            display_order: number;
+            active: boolean;
+            change_reason?: string;
+            /**
+             * Format: int64
+             * @description The maker; null for the seeded versions.
+             */
+            created_by?: number | null;
+            created_at?: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description The approval request whose final approval wrote the version; null for a direct write and the seed.
+             */
+            approval_request_id?: number | null;
+        };
+        KpiDefListItem: {
+            key: components["schemas"]["KpiDefKey"];
+            latest_version: number;
+            current: components["schemas"]["KpiDefVersion"] | null;
+            scheduled: components["schemas"]["KpiDefVersion"] | null;
+            /** Format: int64 */
+            pending_approval_request_id: number | null;
+        };
+        KpiDefList: {
+            as_of: components["schemas"]["BusinessDate"];
+            items: components["schemas"]["KpiDefListItem"][];
+        };
+        KpiDefDetail: {
+            key: components["schemas"]["KpiDefKey"];
+            latest_version: number;
+            /** Format: int64 */
+            pending_approval_request_id: number | null;
+            versions: components["schemas"]["KpiDefVersion"][];
+        };
+        KpiDefWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            label_en: string;
+            label_bn: string;
+            /** @enum {string} */
+            measure: "brand_rows" | "volume_total" | "memo_total" | "category_volume" | "month_allocation" | "cpr_block";
+            /**
+             * @description Must be the measure's unit.
+             * @enum {string}
+             */
+            unit: "base_qty" | "memos" | "mtk" | "bp" | "mixed";
+            filters: components["schemas"]["KpiDefFilters"];
+            /** @enum {string} */
+            period: "month";
+            roles: components["schemas"]["Role"][];
+            display_order: number;
+            /** @description False retires the KPI from the effective month. */
+            active: boolean;
+            /** @description Later than the current Dhaka month and not earlier than the latest version's. */
+            effective_month: components["schemas"]["Month"];
+            change_reason: string;
+        };
+        KpiDefWriteResult: {
+            /** @enum {string} */
+            status: "committed" | "pending_approval";
+            replayed: boolean;
+            /** @description The written version; null while waiting for approval. */
+            version: components["schemas"]["KpiDefVersion"] | null;
+            /** Format: int64 */
+            approval_request_id: number | null;
+            approval_request_uuid: components["schemas"]["Uuid"] | null;
+        };
         /** @description One brand row of the KPI screens. */
         KpiBrand: {
             brand_id: components["schemas"]["Id"];
@@ -7619,6 +7793,8 @@ export interface components {
             children: components["schemas"]["DashboardKpiChild"][];
             /** @description True when the node has more than 300 children (sorted by name; the first 300 are shown). */
             children_truncated: boolean;
+            /** @description The KPI definitions in force for the caller's role on the figures' date, in display order (1.54.0, the KPI registry). Optional until the server sends it. */
+            defs?: components["schemas"]["KpiDefVersion"][];
         };
         /** @description CPR (call productivity) block; achieved is null until the owner defines the source. */
         KpiCpr: {
@@ -13243,7 +13419,7 @@ export interface components {
             }[];
             warnings: string[];
         };
-        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, and from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers). */
+        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers) and from 1.54.0 `kpi_def_commit`. */
         ApprovalSubjectType: string;
         /** @enum {string} */
         ApprovalStatus: "pending" | "approved" | "rejected" | "withdrawn" | "superseded" | "expired";
@@ -21620,6 +21796,118 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listKpiMeasures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiMeasureCatalogue"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listKpiDefs: {
+        parameters: {
+            query?: {
+                /** @description Business date; default today (Dhaka). Years 2000 to 2100. */
+                as_of?: components["schemas"]["BusinessDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDefList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getKpiDef: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description KPI key. */
+                key: components["schemas"]["KpiDefKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    /** @description The latest version, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDefDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putKpiDef: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag (the row `version` as a quoted string) of the representation being changed; mismatch is 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description KPI key. */
+                key: components["schemas"]["KpiDefKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiDefWrite"];
+            };
+        };
+        responses: {
+            /** @description Written (or the stored version of an earlier identical call, `replayed: true`), or waiting for approval. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiDefWriteResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
         };
     };
     replaceDevice: {

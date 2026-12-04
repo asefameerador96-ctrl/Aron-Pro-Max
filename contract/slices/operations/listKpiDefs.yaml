@@ -1,0 +1,31 @@
+path: /v1/admin/kpi-defs
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: listKpiDefs
+  summary: The KPI definitions in force on a date, with the latest version of each and any pending approval (1.54.0).
+  description: 'For every key: `current` (the version in force on `as_of`, null before the first version takes effect),
+    `latest_version` (the value `If-Match` carries on the next write), `scheduled` (the latest version when it is
+    not yet in force) and the id of a pending approval request of the key. Read by ADMIN, SUPERADMIN, SUPPORT and
+    NATIONAL.'
+  parameters:
+  - name: as_of
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/BusinessDate'
+    description: Business date; default today (Dhaka). Years 2000 to 2100.
+  responses:
+    '200':
+      description: The definitions.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiDefList'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

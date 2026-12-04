@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.53.0
+  version: 1.54.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.54.0 (lane kpi-registry, D-KPI-REG-01, owner decision D-OWNER-CONFIG-PORTALS-01; additive; migrations V0313 and V0314; the neighbouring versions 1.52.0 and 1.53.0 belong to other lanes): the KPI registry, so a KPI is data and not code. New operations `listKpiMeasures`, `listKpiDefs`, `getKpiDef` and `putKpiDef` (tag `admin-targets`, module `targets`; ADMIN and SUPERADMIN write, those and SUPPORT and NATIONAL read) and schemas `KpiMeasureCatalogue`, `KpiDefVersion`, `KpiDefListItem`, `KpiDefList`, `KpiDefDetail`, `KpiDefWrite`, `KpiDefWriteResult`. A definition is versioned and effective from the first day of a later month; its source measure comes from a fixed whitelisted catalogue (never an expression), its filters are brand, category and SKU lists, and its versions go through the approval engine (subject `kpi_def_commit`, default policy direct). `DashboardKpi` gains the optional `defs` (the definitions in force for the caller's role). The SR bundle's `kpi`, the KPI dashboard and its reports read the registry; the seeded definitions reproduce the earlier figures exactly, so nothing changes until a definition is changed.
     - 1.53.0 (lane promo-portal, D-PROMO-PORTAL-01..; additive; migrations V0305 and V0306; neighbouring versions 1.52.0 belongs to another lane): the campaign and promotion configuration portal. New operations `listCampaigns`, `getCampaign`, `listCampaignEvents`, `createCampaign`, `updateCampaign`, `submitCampaign`, `pauseCampaign`, `resumeCampaign`, `endCampaign`, `cloneCampaign` and `simulateCampaign` under `/v1/admin/campaigns` (module `discounts`; the seven portal levels read within their server-side scope, SUPERADMIN and ADMIN with `w` write; idempotent by `request_uuid`, `If-Match` on edits) and the schemas `Campaign*`. A campaign groups draft offers under a name, period, geography/channel scope and product set and is published through the approval engine (new subject type `campaign_publish`; under the default direct policy a SUPERADMIN who is not a maker publishes it, as an offer is activated today). Behaviour without a new member: an offer that belongs to a campaign is managed by it (a direct status change, and an edit once the campaign is not a draft, are `409` `managed_by_campaign`); offers that belong to no campaign behave exactly as before; a PAUSED campaign's offers are left out of the phone bundle and of the server re-check's `promo_not_applied` count for the pause days, while a memo that carries the offer is judged as always. Caps and budgets are stored and shown as not active (`CampaignLimit.enforced` is always false); the preview runs the shared rules module on integer milli-taka and base units.
     - 1.52.0 (lane target-portal, D-TARGET-PORTAL-01..; additive; migrations V0297 to V0301): the target configuration and approval portal. `TargetBatchResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` (a supervisor-target or Astha upload that waits for approval under a maker_checker policy; the default direct policy is unchanged); `SalesPlan` gains the same three optional members; `putAsthaTargets` gains the optional query `dry_run` (the preview `AsthaTargetPreview`, nothing stored). New approval subject types `route_kpi_target_commit`, `supervisor_target_commit`, `sales_plan_change` and `astha_target_upload`. Route, KPI, supervisor and Astha target reads and writes are scoped by the caller's reach on the server (a TSO, DMO or WM writes and reads only their own territory; a National user reads); the writers are `cfg.target.entry_roles`. A per-user supervisor target row wins over `cfg.amo.*`. (1.51.0 and earlier belong to other lanes.)
     - 1.51.0 (lane money-offers-programmes, D-MONEY-01..06; additive; migration V0290; neighbouring versions 1.45.0 to 1.50.0 belong to other lanes): `ReportKey` `astha-gift-choice` (WEB-S-46) now has a handler: the Astha Gift Choice Report, one row per enrolled outlet and quarter, with the new `ReportQuery.gift_status` (all, yes, no) and the `gift_status` member of `ReportDefinition.filters`. Behaviour without a new member: a stackable free-goods offer is applied beside the stackable cash rows (`Promotions` 1.51.0; the older single-offer claims stay valid and a missing free-goods row is flagged `promo_not_applied`); a `redemption` carries `cash_points` and `cash_mtk` at `cfg.loyalty.cash_rate_mtk_per_point`, re-checked on the server (`arithmetic_mismatch` hold); a new boolean config switch of area kpi (V0290, default false, D-MONEY-05) makes the Astha `value_achieved_mtk` the lines' gross less the offer discount priced on the line (off: the gross, as before).
@@ -6501,6 +6502,89 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
 
+  /v1/admin/kpi-measures:
+    get:
+      tags: [admin-targets]
+      operationId: listKpiMeasures
+      summary: The fixed catalogue of source measures a KPI definition may name, with the filters each supports (1.54.0).
+      description: 'The form of the KPI registry offers only these. Nothing in a definition is an expression or SQL: a measure is a server computation, a filter is a list of brand ids, SKU ids or category codes. Read by ADMIN, SUPERADMIN, SUPPORT and NATIONAL.'
+      responses:
+        '200':
+          description: The catalogue.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiMeasureCatalogue' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/kpi-defs:
+    get:
+      tags: [admin-targets]
+      operationId: listKpiDefs
+      summary: The KPI definitions in force on a date, with the latest version of each and any pending approval (1.54.0).
+      description: 'For every key: `current` (the version in force on `as_of`, null before the first version takes effect), `latest_version` (the value `If-Match` carries on the next write), `scheduled` (the latest version when it is not yet in force) and the id of a pending approval request of the key. Read by ADMIN, SUPERADMIN, SUPPORT and NATIONAL.'
+      parameters:
+        - { name: as_of, in: query, required: false, schema: { $ref: '#/components/schemas/BusinessDate' }, description: 'Business date; default today (Dhaka). Years 2000 to 2100.' }
+      responses:
+        '200':
+          description: The definitions.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiDefList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/kpi-defs/{key}:
+    get:
+      tags: [admin-targets]
+      operationId: getKpiDef
+      summary: Every version of one KPI definition, newest first (1.54.0).
+      description: 'The `ETag` header and `latest_version` are the value `If-Match` carries on the next write. Unknown key is 404.'
+      parameters:
+        - { name: key, in: path, required: true, schema: { $ref: '#/components/schemas/KpiDefKey' }, description: KPI key. }
+      responses:
+        '200':
+          description: The versions.
+          headers:
+            ETag: { schema: { type: string }, description: 'The latest version, quoted.' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiDefDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [admin-targets]
+      operationId: putKpiDef
+      summary: Write the next version of a KPI definition, or create the key (ADMIN and SUPERADMIN; approved through the approval engine when its policy says so) (1.54.0).
+      description: >-
+        Appends a version (never edits one). `If-Match` is the latest version the caller saw, `"0"` for a new key; a stale value is 412. Idempotent by `request_uuid`: the same content from the same
+        maker answers the stored version (`replayed: true`), other content or another maker or key is 409. `effective_month` must be a month later than the current Dhaka month and not earlier than the
+        latest version's, so a month is never computed under two definitions and a past figure is never restated; a version written later for the same month replaces the earlier one in the reader, and the
+        history keeps both. `measure` is one of the catalogue, `unit` is the measure's unit, `period` is `month`, `filters` may carry only the members the measure supports (`category_volume` needs exactly one
+        category of bidi, lighter or match), every brand and SKU must exist, `roles` are the roles that see the KPI. At most one ACTIVE definition of a measure (and of a category row's category) may be visible to a
+        role: another that overlaps is 409 `measure_in_use`. Under a non-direct approval policy of subject `kpi_def_commit` the version waits as a request (`status: pending_approval`) and its final approval writes
+        it, only if the key still stands at the version the maker saw (else the decision is 409 and the maker submits again); under the direct policy (the default) it is written at once. Audited as entity `kpi_def`.
+      parameters:
+        - { name: key, in: path, required: true, schema: { $ref: '#/components/schemas/KpiDefKey' }, description: KPI key. }
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KpiDefWrite' }
+      responses:
+        '200':
+          description: 'Written (or the stored version of an earlier identical call, `replayed: true`), or waiting for approval.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiDefWriteResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+
   /v1/admin/devices/{device_id}/replace:
     post:
       tags: [admin-devices]
@@ -11343,6 +11427,114 @@ components:
         target: { type: integer, format: int64, minimum: 0 }
         achieved: { type: integer, format: int64, minimum: 0 }
         bp: { type: [integer, 'null'], format: int64, minimum: 0 }
+    KpiDefKey:
+      type: string
+      pattern: '^[a-z][a-z0-9_]{1,39}$'
+      description: 'Stable key of a KPI definition (1.54.0).'
+    KpiMeasure:
+      type: object
+      description: One source measure of the fixed catalogue (1.54.0).
+      required: [code, unit, singleton, filters, label_en, label_bn, categories]
+      additionalProperties: false
+      properties:
+        code: { type: string, enum: [brand_rows, volume_total, memo_total, category_volume, month_allocation, cpr_block] }
+        unit: { type: string, enum: [base_qty, memos, mtk, bp, mixed] }
+        singleton: { type: boolean, description: 'True when at most one active definition of the measure may be visible to a role (a category row is one per category).' }
+        filters: { type: array, items: { type: string, enum: [brand_ids, category_codes, sku_ids] }, description: The filters the measure supports. }
+        label_en: { type: string, maxLength: 160 }
+        label_bn: { type: string, maxLength: 200 }
+        categories: { type: array, items: { type: string, enum: [cigarette, bidi, lighter, match] }, description: 'The category codes the measure accepts in `category_codes`; empty when it has no category filter.' }
+    KpiMeasureCatalogue:
+      type: object
+      required: [measures, periods, roles]
+      additionalProperties: false
+      properties:
+        measures: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/KpiMeasure' } }
+        periods: { type: array, items: { type: string, enum: [month] } }
+        roles: { type: array, items: { $ref: '#/components/schemas/Role' } }
+    KpiDefFilters:
+      type: object
+      description: 'Whitelisted filters of a definition; an absent member is no filter on that dimension, a list is never empty.'
+      additionalProperties: false
+      properties:
+        brand_ids: { type: array, minItems: 1, maxItems: 200, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+        category_codes: { type: array, minItems: 1, maxItems: 4, uniqueItems: true, items: { type: string, enum: [cigarette, bidi, lighter, match] } }
+        sku_ids: { type: array, minItems: 1, maxItems: 2000, uniqueItems: true, items: { $ref: '#/components/schemas/Id' } }
+    KpiDefVersion:
+      type: object
+      description: 'One version of a KPI definition (1.54.0). `change_reason`, `created_by`, `created_at` and `approval_request_id` are present on the admin reads and absent on the dashboard `defs`.'
+      required: [key, version, effective_from, label_en, label_bn, measure, unit, filters, period, roles, display_order, active]
+      additionalProperties: false
+      properties:
+        key: { $ref: '#/components/schemas/KpiDefKey' }
+        version: { type: integer, minimum: 1 }
+        effective_from: { $ref: '#/components/schemas/BusinessDate', description: 'First day of the Dhaka month the version takes effect.' }
+        label_en: { type: string, maxLength: 80 }
+        label_bn: { type: string, maxLength: 160 }
+        measure: { type: string, enum: [brand_rows, volume_total, memo_total, category_volume, month_allocation, cpr_block] }
+        unit: { type: string, enum: [base_qty, memos, mtk, bp, mixed] }
+        filters: { $ref: '#/components/schemas/KpiDefFilters' }
+        period: { type: string, enum: [month] }
+        roles: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/Role' } }
+        display_order: { type: integer, minimum: 0, maximum: 9999 }
+        active: { type: boolean }
+        change_reason: { type: string, minLength: 10, maxLength: 500 }
+        created_by: { type: [integer, 'null'], format: int64, description: 'The maker; null for the seeded versions.' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        approval_request_id: { type: [integer, 'null'], format: int64, description: 'The approval request whose final approval wrote the version; null for a direct write and the seed.' }
+    KpiDefListItem:
+      type: object
+      required: [key, latest_version, current, scheduled, pending_approval_request_id]
+      additionalProperties: false
+      properties:
+        key: { $ref: '#/components/schemas/KpiDefKey' }
+        latest_version: { type: integer, minimum: 1 }
+        current: { oneOf: [{ $ref: '#/components/schemas/KpiDefVersion' }, { type: 'null' }] }
+        scheduled: { oneOf: [{ $ref: '#/components/schemas/KpiDefVersion' }, { type: 'null' }] }
+        pending_approval_request_id: { type: [integer, 'null'], format: int64 }
+    KpiDefList:
+      type: object
+      required: [as_of, items]
+      additionalProperties: false
+      properties:
+        as_of: { $ref: '#/components/schemas/BusinessDate' }
+        items: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/KpiDefListItem' } }
+    KpiDefDetail:
+      type: object
+      required: [key, latest_version, pending_approval_request_id, versions]
+      additionalProperties: false
+      properties:
+        key: { $ref: '#/components/schemas/KpiDefKey' }
+        latest_version: { type: integer, minimum: 1 }
+        pending_approval_request_id: { type: [integer, 'null'], format: int64 }
+        versions: { type: array, items: { $ref: '#/components/schemas/KpiDefVersion' } }
+    KpiDefWrite:
+      type: object
+      required: [request_uuid, label_en, label_bn, measure, unit, filters, period, roles, display_order, active, effective_month, change_reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        label_en: { type: string, minLength: 1, maxLength: 80 }
+        label_bn: { type: string, minLength: 1, maxLength: 160 }
+        measure: { type: string, enum: [brand_rows, volume_total, memo_total, category_volume, month_allocation, cpr_block] }
+        unit: { type: string, enum: [base_qty, memos, mtk, bp, mixed], description: 'Must be the measure''s unit.' }
+        filters: { $ref: '#/components/schemas/KpiDefFilters' }
+        period: { type: string, enum: [month] }
+        roles: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/Role' } }
+        display_order: { type: integer, minimum: 0, maximum: 9999 }
+        active: { type: boolean, description: 'False retires the KPI from the effective month.' }
+        effective_month: { $ref: '#/components/schemas/Month', description: 'Later than the current Dhaka month and not earlier than the latest version''s.' }
+        change_reason: { type: string, minLength: 10, maxLength: 500 }
+    KpiDefWriteResult:
+      type: object
+      required: [status, replayed, version, approval_request_id, approval_request_uuid]
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [committed, pending_approval] }
+        replayed: { type: boolean }
+        version: { oneOf: [{ $ref: '#/components/schemas/KpiDefVersion' }, { type: 'null' }], description: 'The written version; null while waiting for approval.' }
+        approval_request_id: { type: [integer, 'null'], format: int64 }
+        approval_request_uuid: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
     KpiBrand:
       type: object
       description: One brand row of the KPI screens.
@@ -11455,6 +11647,7 @@ components:
           maxItems: 300
           items: { $ref: '#/components/schemas/DashboardKpiChild' }
         children_truncated: { type: boolean, description: 'True when the node has more than 300 children (sorted by name; the first 300 are shown).' }
+        defs: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/KpiDefVersion' }, description: 'The KPI definitions in force for the caller''s role on the figures'' date, in display order (1.54.0, the KPI registry). Optional until the server sends it.' }
     KpiCpr:
       type: object
       description: CPR (call productivity) block; achieved is null until the owner defines the source.
@@ -19719,7 +19912,7 @@ components:
     ApprovalSubjectType:
       type: string
       pattern: '^[a-z][a-z0-9_]{1,40}$'
-      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, and from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers).'
+      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers) and from 1.54.0 `kpi_def_commit`.'
     ApprovalStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn, superseded, expired]

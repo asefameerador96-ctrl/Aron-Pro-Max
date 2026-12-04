@@ -1,0 +1,36 @@
+path: /v1/admin/kpi-defs/{key}
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: getKpiDef
+  summary: Every version of one KPI definition, newest first (1.54.0).
+  description: The `ETag` header and `latest_version` are the value `If-Match` carries on the next write. Unknown
+    key is 404.
+  parameters:
+  - name: key
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/KpiDefKey'
+    description: KPI key.
+  responses:
+    '200':
+      description: The versions.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The latest version, quoted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiDefDetail'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

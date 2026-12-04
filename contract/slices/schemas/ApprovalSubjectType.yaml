@@ -2,5 +2,6 @@ ApprovalSubjectType:
   type: string
   pattern: ^[a-z][a-z0-9_]{1,40}$
   description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`,
-    and from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary
-    names the code, period and counts, its final approval publishes the campaign and activates its offers).'
+    from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary
+    names the code, period and counts, its final approval publishes the campaign and activates its offers) and from
+    1.54.0 `kpi_def_commit`.'

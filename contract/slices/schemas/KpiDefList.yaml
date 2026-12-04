@@ -1,0 +1,14 @@
+KpiDefList:
+  type: object
+  required:
+  - as_of
+  - items
+  additionalProperties: false
+  properties:
+    as_of:
+      $ref: '#/components/schemas/BusinessDate'
+    items:
+      type: array
+      maxItems: 500
+      items:
+        $ref: '#/components/schemas/KpiDefListItem'
