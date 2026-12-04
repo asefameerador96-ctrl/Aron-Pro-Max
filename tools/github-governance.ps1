@@ -28,7 +28,9 @@ function Step([string]$m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 $script:ApiFailures = 0
 function Api([string]$method, [string]$url, [string]$bodyJson) {
   if ($bodyJson) {
-    $f = New-TemporaryFile; Set-Content -Path $f -Value $bodyJson -Encoding utf8
+    # No byte-order mark: Windows PowerShell 5.1 writes one with -Encoding utf8, and GitHub then answers
+    # "Problems parsing JSON" (HTTP 400).
+    $f = New-TemporaryFile; [System.IO.File]::WriteAllText($f.FullName, $bodyJson, (New-Object System.Text.UTF8Encoding($false)))
     try { $out = gh api --method $method $url --input $f 2>&1 } finally { Remove-Item $f -ErrorAction SilentlyContinue }
   } else { $out = gh api --method $method $url 2>&1 }
   if ($LASTEXITCODE -ne 0) {
