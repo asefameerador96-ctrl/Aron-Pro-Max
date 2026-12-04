@@ -28,8 +28,8 @@ describe("portal levels", () => {
 });
 
 describe("modules", () => {
-  it("nineteen modules including data entry, indent, leaderboard, daily tracking, support (R-F-11), discounts (portal-discount-web), loyalty (portal-loyalty-web) and approvals (approval-core)", () => {
-    expect(GRANT_MODULES).toHaveLength(19); // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts; portal-loyalty-web: + loyalty; approval-core: + approvals
+  it("twenty modules including kpi (web-admin-2), data entry, indent, leaderboard, daily tracking, support (R-F-11), discounts (portal-discount-web), loyalty (portal-loyalty-web) and approvals (approval-core)", () => {
+    expect(GRANT_MODULES).toHaveLength(20); // web-admin-2: + kpi (D-WEBADMIN-02; intended change, DECISIONS.md D-WEBADMIN-08) // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts; portal-loyalty-web: + loyalty; approval-core: + approvals
     for (const m of ["data_entry", "indent", "leaderboard", "daily_tracking", "support", "discounts", "loyalty", "approvals"]) expect(GRANT_MODULES as readonly string[]).toContain(m);
   });
 });

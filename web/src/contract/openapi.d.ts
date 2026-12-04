@@ -2828,6 +2828,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/role-presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The role presets, in code order (1.63.0).
+         * @description Every preset with its module grants, its limits and the number of ADMIN users bound to it. Permission module `users`: SUPERADMIN, or ADMIN with the `users` grant; every other role is `403`.
+         */
+        get: operations["listRolePresets"];
+        put?: never;
+        /**
+         * Create a role preset (SUPERADMIN) (1.63.0).
+         * @description SUPERADMIN only. The code is the stable key and never changes. `409` `ERR_MASTER_DUPLICATE_CODE` when the code exists. A preset whose limits name `ADMIN` among the creatable roles must name at least one assignable preset, and an assignable preset may not itself create ADMIN users. Audited.
+         */
+        post: operations["createRolePreset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/role-presets/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One role preset; the ETag is its version (1.63.0).
+         * @description Same readers as `listRolePresets`.
+         */
+        get: operations["getRolePreset"];
+        /**
+         * Change a role preset and, by default, the users bound to it (SUPERADMIN) (1.63.0).
+         * @description SUPERADMIN only; `If-Match` is the preset's version. Only the members sent change. With `propagate` (default true) every ADMIN user bound to the preset and not customised gets the new modules and limits in the same transaction (its access version moves, so its token refreshes with 401 `ERR_SCOPE_CHANGED`); users whose access was adjusted by hand are listed in `skipped_customised_user_ids` and left as they are. A preset is never deleted: `status` `inactive` stops new use and leaves its holders alone. Audited, with one audit row per changed user.
+         */
+        put: operations["updateRolePreset"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/role-presets/{code}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ADMIN users bound to a role preset (1.63.0).
+         * @description Same readers as `listRolePresets`. At most 500 users, in username order.
+         */
+        get: operations["listRolePresetUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/users/{id}/access": {
         parameters: {
             query?: never;
@@ -2837,10 +2905,13 @@ export interface paths {
         };
         /**
          * An ADMIN user's module grants or a BRAND user's brands (docs/34 s1); the ETag is the access version.
-         * @description An ADMIN may read its own access; another ADMIN's or a SUPERADMIN's access is SUPERADMIN-only, and an ADMIN asking for it gets 403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` (D-AUTHZ-ADMIN-CREDS-01; the server answers it since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01).
+         * @description An ADMIN may read its own access; another ADMIN's or a SUPERADMIN's access is SUPERADMIN-only, and an ADMIN asking for it gets 403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` (D-AUTHZ-ADMIN-CREDS-01; the server answers it since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01). Since 1.63.0 an ADMIN whose profile lets it manage ADMIN users also reads an ADMIN bound to one of its assignable presets.
          */
         get: operations["getUserAccess"];
-        /** Replace the module grants of an ADMIN user or the brands of a BRAND user (SUPERADMIN; bumps the version, so tokens refresh with 401 ERR_SCOPE_CHANGED). */
+        /**
+         * Replace the module grants of an ADMIN user or the brands of a BRAND user (SUPERADMIN; bumps the version, so tokens refresh with 401 ERR_SCOPE_CHANGED).
+         * @description Since 1.63.0 the body may instead carry `preset_code` (the user's grants and limits become the preset's) and, for a SUPERADMIN, `limits`. An ADMIN may send `preset_code` only, for another ADMIN its profile lets it manage and only a preset among its assignable presets (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` otherwise); nobody changes the own access (403).
+         */
         put: operations["putUserAccess"];
         post?: never;
         delete?: never;
@@ -13549,10 +13620,102 @@ export interface components {
             reason: components["schemas"]["ChangeReason"];
         };
         /**
-         * @description The fixed module list of an ADMIN user's grants (docs/34 s1). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).
+         * @description The fixed module list of an ADMIN user's grants (docs/34 s1). `kpi` from contract 1.63.0: the KPI portal (`/v1/admin/kpi-defs` and everything under it, `/v1/admin/kpi-measures`, moved off `targets`). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).
          * @enum {string}
          */
-        AdminModule: "masterdata" | "routes" | "outlets" | "products" | "prices" | "users" | "targets" | "credentials" | "mdm" | "reports" | "config" | "data_entry" | "indent" | "leaderboard" | "daily_tracking" | "support" | "discounts" | "loyalty" | "approvals";
+        AdminModule: "masterdata" | "routes" | "outlets" | "products" | "prices" | "users" | "targets" | "credentials" | "mdm" | "reports" | "config" | "data_entry" | "indent" | "leaderboard" | "daily_tracking" | "kpi" | "support" | "discounts" | "loyalty" | "approvals";
+        /** @description Account-management limits of an ADMIN user or of a role preset (1.63.0), enforced by the server. */
+        AdminLimits: {
+            /** @description Roles the holder may create, edit, re-scope and reset the password of. ADMIN needs at least one assignable preset. */
+            creatable_roles?: ("SR" | "AMO" | "TSO" | "DMO" | "WM" | "BRAND" | "NATIONAL" | "ADMIN")[];
+            /** @description Presets the holder may give to an ADMIN user it manages; none of them may itself create ADMIN users. */
+            assignable_preset_codes?: string[];
+            /**
+             * @description Highest geography level the holder may give as scope (national is the Super Admin's to give). Default wing.
+             * @enum {string}
+             */
+            scope_ceiling?: "wing" | "division" | "territory" | "house" | "zone";
+            /** @description Accounts the holder may create per Asia/Dhaka day; null = no limit. */
+            daily_create_limit?: number | null;
+        };
+        AdminProfile: {
+            /** @description The role preset the user is bound to. */
+            preset_code: string | null;
+            /** @description True when the modules or limits were changed by hand and no longer equal the preset; such a user is skipped when the preset changes. */
+            customised: boolean;
+            limits: components["schemas"]["AdminLimits"];
+            /** @description True when no profile is stored: the limits are the ones ADMIN users had before 1.63.0 (every role below ADMIN, no ADMIN users, wing ceiling, no daily limit). */
+            legacy: boolean;
+        };
+        RolePreset: {
+            code: string;
+            name_en: string;
+            name_bn: string | null;
+            description: string | null;
+            modules: {
+                [key: string]: "r" | "w";
+            };
+            limits: components["schemas"]["AdminLimits"];
+            /** @description Seeded by a migration; edited like any other. */
+            is_system: boolean;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            /** @description Also the ETag. */
+            version: number;
+            user_count: number;
+            customised_count: number;
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        RolePresetWrite: {
+            code: string;
+            name_en: string;
+            name_bn?: string | null;
+            description?: string | null;
+            modules: {
+                [key: string]: "r" | "w";
+            };
+            limits?: components["schemas"]["AdminLimits"];
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            change_reason: components["schemas"]["ChangeReason"];
+        };
+        RolePresetPatch: {
+            name_en?: string;
+            name_bn?: string | null;
+            description?: string | null;
+            modules?: {
+                [key: string]: "r" | "w";
+            };
+            limits?: components["schemas"]["AdminLimits"];
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @description Default true: bound users that are not customised get the new modules and limits. */
+            propagate?: boolean;
+            change_reason: components["schemas"]["ChangeReason"];
+        };
+        RolePresetSaveResult: {
+            preset: components["schemas"]["RolePreset"];
+            propagated_user_ids: components["schemas"]["Id"][];
+            skipped_customised_user_ids: components["schemas"]["Id"][];
+        };
+        RolePresetPage: {
+            items: components["schemas"]["RolePreset"][];
+            /** @description The list is not paged. */
+            next_cursor?: null;
+        };
+        RolePresetUser: {
+            user_id: components["schemas"]["Id"];
+            username: components["schemas"]["Username"];
+            full_name: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            customised: boolean;
+        };
+        RolePresetUserPage: {
+            items: components["schemas"]["RolePresetUser"][];
+            /** @description The list is not paged. */
+            next_cursor?: null;
+        };
         UserAccess: {
             user_id: components["schemas"]["Id"];
             role: components["schemas"]["Role"];
@@ -13564,12 +13727,17 @@ export interface components {
             };
             /** @description BRAND users only; product-tree brand nodes. */
             brand_ids: components["schemas"]["Id"][];
+            /** @description ADMIN users only, else null (1.63.0): the role preset the user is bound to and the account limits that hold for it. */
+            profile?: components["schemas"]["AdminProfile"] | null;
         };
-        /** @description Exactly one of modules (ADMIN user) and brand_ids (BRAND user, not empty). */
+        /** @description Exactly one of modules (ADMIN user), brand_ids (BRAND user, not empty) and preset_code (ADMIN user, 1.63.0); limits may accompany modules or stand alone (SUPERADMIN, ADMIN user). */
         UserAccessWrite: {
             modules?: {
                 [key: string]: "r" | "w";
             };
+            /** @description An active role preset: the user's module grants and limits become the preset's (1.63.0). */
+            preset_code?: string;
+            limits?: components["schemas"]["AdminLimits"];
             brand_ids?: components["schemas"]["Id"][];
             change_reason: components["schemas"]["ChangeReason"];
         };
@@ -14911,6 +15079,7 @@ export interface components {
         UpdatedSince: components["schemas"]["Timestamp"];
         /** @description Case-insensitive search on code and name (trigram for outlets). */
         Search: string;
+        RolePresetCodePath: string;
         StatusQuery: components["schemas"]["ActiveStatus"];
         /** @description First business date, inclusive. */
         FromDate: components["schemas"]["BusinessDate"];
@@ -19893,6 +20062,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserScope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listRolePresets: {
+        parameters: {
+            query?: {
+                status?: "active" | "inactive";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The presets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePresetPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createRolePreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePresetWrite"];
+            };
+        };
+        responses: {
+            /** @description The preset. */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePreset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getRolePreset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["RolePresetCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preset. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePreset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateRolePreset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag (the row `version` as a quoted string) of the representation being changed; mismatch is 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                code: components["parameters"]["RolePresetCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePresetPatch"];
+            };
+        };
+        responses: {
+            /** @description The preset as it is now and the users it reached. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePresetSaveResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listRolePresetUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: components["parameters"]["RolePresetCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The users. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePresetUserPage"];
                 };
             };
             400: components["responses"]["BadRequest"];

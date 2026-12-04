@@ -13,6 +13,8 @@ import { kregEn } from "./messages-kpireg"; // kpi-registry
 import { ltgEn } from "./messages-leveltargets"; // target-portal-2
 import { promoEn } from "./messages-promo"; // portal-promo-report
 import { callsEn } from "./messages-calls"; // call-detail-web
+import { waEn } from "./messages-webadmin"; // web-admin-2
+import { tpEn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 import { dashEn } from "./messages-dash-en";
 import { cfgEn } from "./messages-config";
 import { mdmEn } from "./messages-mdm";
@@ -467,6 +469,9 @@ export const en = {
   ...ltgEn, // target-portal-2
   ...promoEn, // portal-promo-report
   ...callsEn, // call-detail-web
+  ...waEn, // web-admin-2
+  "menu.admin.territory_targets": tpEn["menu.admin.territory_targets"], // targets-parity
+  "appr.subject.territory_target_set": tpEn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "SR lifecycle",
   "lifecycle.create.title": "Create the SR",
   "lifecycle.create.hint": "Add the user with the SR role, a phone number and a home zone. A temporary password is shown once.",

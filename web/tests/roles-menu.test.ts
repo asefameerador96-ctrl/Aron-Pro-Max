@@ -36,23 +36,47 @@ describe("menu is driven from data", () => {
     for (const r of ["TSO", "ANALYST"] as const) {
       expect(menuFor(r).map((s) => s.group), r).toEqual(["main", "reports", "products", "admin"]);
     }
-    expect(menuFor("TSO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/team", "/admin/radius", "/admin/wholesale-marking", "/admin/sales-plan", "/admin/approvals"]); // approval-core: + /admin/approvals for the approver levels; web-portal-pages: + wholesale-marking and sales-plan
-    expect(menuFor("WM").find((s) => s.group === "admin")?.items.map((i) => i.href), "WM").toEqual(["/admin/outlet-requests", "/admin/approvals"]);
+    expect(menuFor("TSO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/team", "/admin/radius", "/admin/wholesale-marking", "/admin/sales-plan", "/admin/territory-targets", "/admin/approvals"]); // web-admin-2: + /admin/territory-targets (docs/requests/menu-targets-parity.md, D-WEBADMIN-08) // approval-core: + /admin/approvals for the approver levels; web-portal-pages: + wholesale-marking and sales-plan
+    expect(menuFor("WM").find((s) => s.group === "admin")?.items.map((i) => i.href), "WM").toEqual(["/admin/outlet-requests", "/admin/territory-targets", "/admin/approvals"]);
     expect(menuFor("TOP").find((s) => s.group === "admin")?.items.map((i) => i.href), "TOP").toEqual(["/admin/outlet-requests"]);
     // ANALYST also reads the audit log (docs/24 s8.5, listAudit).
     expect(menuFor("ANALYST").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/audit"]);
-    expect(menuFor("DMO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/approvals"]);
+    expect(menuFor("DMO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/territory-targets", "/admin/approvals"]);
     // tso-manual W1: /admin/tickets is in the static role list of the portal roles; the shell hides it without Me.support_desk (grantsOf, checker-tickets)
-    expect(menuFor("SUPPORT").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin", "/admin/master-data", "/admin/team", "/admin/audit", "/admin/tickets"]);
+    expect(menuFor("SUPPORT").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin", "/admin/master-data", "/admin/team", "/admin/territory-targets", "/admin/audit", "/admin/tickets"]);
     expect(menuFor("ADMIN").map((s) => s.group)).toEqual(["main", "reports", "products", "admin", "config"]);
   });
   it("keeps the admin menu short: master-data tables hang off one hub, not one menu entry each", () => {
     const admin = menuFor("ADMIN").find((s) => s.group === "admin");
-    expect(admin?.items.map((i) => i.href)).toEqual(["/admin", "/admin/master-data", "/admin/outlet-requests", "/admin/team", "/admin/wholesale-marking", "/admin/mdm", "/admin/discounts", "/admin/campaigns", "/admin/audiences", "/admin/loyalty", "/admin/approvals", "/admin/audit", "/admin/tickets"]); // approval-core: + /admin/approvals; tso-manual W1: + /admin/tickets; portal-discount-web: + /admin/discounts; promo-portal: + /admin/campaigns; audience-rules: + /admin/audiences
+    expect(admin?.items.map((i) => i.href)).toEqual(["/admin", "/admin/master-data", "/admin/outlet-requests", "/admin/team", "/admin/wholesale-marking", "/admin/mdm", "/admin/discounts", "/admin/campaigns", "/admin/audiences", "/admin/loyalty", "/admin/users", "/admin/role-presets", "/admin/route-targets", "/admin/territory-targets", "/admin/level-targets", "/admin/kpi-targets", "/admin/kpi-registry", "/admin/prices", "/admin/approvals", "/admin/audit", "/admin/tickets"]); // web-admin-2 (D-WEBADMIN-06/08, owner ruling 3 of 2026-12-04): the configuration portals are direct entries so a portal owner without `masterdata` reaches its own portal; the master-data TABLES still hang off the hub; // approval-core: + /admin/approvals; tso-manual W1: + /admin/tickets; portal-discount-web: + /admin/discounts; promo-portal: + /admin/campaigns; audience-rules: + /admin/audiences
   });
   it("a new item with a role list appears for exactly those roles", () => {
     const extra: MenuItem = { id: "x", labelKey: "menu.dashboard", href: "/x", roles: ["DMO"], group: "main" };
     expect(menuFor("DMO", [...MENU, extra]).flatMap((s) => s.items).some((i) => i.id === "x")).toBe(true);
     expect(menuFor("TSO", [...MENU, extra]).flatMap((s) => s.items).some((i) => i.id === "x")).toBe(false);
+  });
+});
+
+// web-admin-2 (owner ruling 3 of 2026-12-04, D-WEBADMIN-06): what each seeded portal owner sees in the Administration group. The grants are the
+// seeded presets of V0393; an entry of a module the preset does not carry is hidden (the server refuses it too, AdminModules.kt).
+describe("a portal owner sees its own portal", () => {
+  const hrefs = (g: Parameters<typeof menuFor>[3]) => menuFor("ADMIN", undefined, null, g).find((s) => s.group === "admin")?.items.map((i) => i.href) ?? [];
+  it("Promotion Portal Owner: promotions, campaigns, audiences and approvals; no targets, KPI, users or presets", () => {
+    const m = hrefs({ discounts: "w", approvals: "r", products: "r", masterdata: "r", reports: "r" });
+    for (const h of ["/admin/discounts", "/admin/campaigns", "/admin/audiences", "/admin/approvals"]) expect(m).toContain(h);
+    for (const h of ["/admin/users", "/admin/role-presets", "/admin/route-targets", "/admin/territory-targets", "/admin/level-targets", "/admin/kpi-targets", "/admin/kpi-registry", "/admin/prices", "/admin/loyalty", "/admin/mdm"]) expect(m, h).not.toContain(h);
+  });
+  it("Target Portal Owner: the target pages and approvals; no KPI registry, promotions or users", () => {
+    const m = hrefs({ targets: "w", approvals: "w", routes: "r", products: "r", masterdata: "r", reports: "r" });
+    for (const h of ["/admin/route-targets", "/admin/territory-targets", "/admin/level-targets", "/admin/kpi-targets", "/admin/approvals"]) expect(m).toContain(h);
+    for (const h of ["/admin/kpi-registry", "/admin/discounts", "/admin/users", "/admin/role-presets"]) expect(m, h).not.toContain(h);
+  });
+  it("KPI Portal Owner: the KPI registry without the master-data hub; User Manager: users and role presets only", () => {
+    const kpi = hrefs({ kpi: "w", targets: "r", products: "r", approvals: "r", reports: "r" });
+    expect(kpi).toContain("/admin/kpi-registry");
+    expect(kpi).not.toContain("/admin/master-data");
+    expect(kpi).not.toContain("/admin/discounts");
+    const um = hrefs({ users: "w", credentials: "w" });
+    expect(um).toEqual(["/admin", "/admin/team", "/admin/users", "/admin/role-presets"]);
   });
 });

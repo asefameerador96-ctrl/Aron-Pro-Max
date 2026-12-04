@@ -1,0 +1,24 @@
+AdminProfile:
+  type: object
+  required:
+  - preset_code
+  - customised
+  - limits
+  - legacy
+  additionalProperties: false
+  properties:
+    preset_code:
+      type:
+      - string
+      - 'null'
+      description: The role preset the user is bound to.
+    customised:
+      type: boolean
+      description: True when the modules or limits were changed by hand and no longer equal the preset; such a user
+        is skipped when the preset changes.
+    limits:
+      $ref: '#/components/schemas/AdminLimits'
+    legacy:
+      type: boolean
+      description: 'True when no profile is stored: the limits are the ones ADMIN users had before 1.63.0 (every
+        role below ADMIN, no ADMIN users, wing ceiling, no daily limit).'

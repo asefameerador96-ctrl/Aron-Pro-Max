@@ -31,3 +31,9 @@ UserAccess:
       items:
         $ref: '#/components/schemas/Id'
       description: BRAND users only; product-tree brand nodes.
+    profile:
+      description: 'ADMIN users only, else null (1.63.0): the role preset the user is bound to and the account limits
+        that hold for it.'
+      oneOf:
+      - $ref: '#/components/schemas/AdminProfile'
+      - type: 'null'

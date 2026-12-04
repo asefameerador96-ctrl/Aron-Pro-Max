@@ -1,0 +1,25 @@
+path: /v1/admin/role-presets/{code}/users
+method: get
+operation:
+  tags:
+  - admin-role-presets
+  operationId: listRolePresetUsers
+  summary: The ADMIN users bound to a role preset (1.63.0).
+  description: Same readers as `listRolePresets`. At most 500 users, in username order.
+  parameters:
+  - $ref: '#/components/parameters/RolePresetCodePath'
+  responses:
+    '200':
+      description: The users.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RolePresetUserPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

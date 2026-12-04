@@ -13,6 +13,8 @@ import { kregBn } from "./messages-kpireg"; // kpi-registry
 import { ltgBn } from "./messages-leveltargets"; // target-portal-2
 import { promoBn } from "./messages-promo"; // portal-promo-report
 import { callsBn } from "./messages-calls"; // call-detail-web
+import { waBn } from "./messages-webadmin"; // web-admin-2
+import { tpBn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 // Bangla catalogue (the default locale). Same keys as messages-en.ts; tests/i18n.test.ts enforces parity and that
 // no Bangla value is empty or equal to its English text.
 import { dashBn } from "./messages-dash-bn";
@@ -470,6 +472,9 @@ export const bn: Record<MessageKey, string> = {
   ...ltgBn, // target-portal-2
   ...promoBn, // portal-promo-report
   ...callsBn, // call-detail-web
+  ...waBn, // web-admin-2
+  "menu.admin.territory_targets": tpBn["menu.admin.territory_targets"], // targets-parity
+  "appr.subject.territory_target_set": tpBn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "এসআর জীবনচক্র",
   "lifecycle.create.title": "এসআর তৈরি করুন",
   "lifecycle.create.hint": "এসআর ভূমিকা, ফোন নম্বর ও হোম জোনসহ ব্যবহারকারী যোগ করুন। অস্থায়ী পাসওয়ার্ড একবার দেখানো হয়।",

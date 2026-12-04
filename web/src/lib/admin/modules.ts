@@ -35,6 +35,7 @@ const compile = (pattern: string): RegExp => new RegExp(`^${pattern.replace(/[.+
 const API_ROUTES: readonly (readonly [string, GrantModule])[] = [
   ["/v1/admin/users/{id}/credentials/**", "credentials"], ["/v1/admin/users/{id}/mfa/**", "credentials"], ["/v1/admin/device-otps/**", "credentials"],
   ["/v1/admin/users/**", "users"], ["/v1/leave/**", "users"],
+  ["/v1/admin/role-presets/**", "users"], // web-admin-2 (contract 1.63.0): the role presets
   ["/v1/admin/permissions/**", "config"], ["/v1/admin/config/**", "config"], ["/v1/config/**", "config"], ["/v1/admin/audit/**", "config"],
   ["/v1/admin/calendar/**", "masterdata"], ["/v1/admin/geo/**", "masterdata"], ["/v1/admin/clusters/**", "masterdata"], ["/v1/admin/code-lists/**", "masterdata"],
   ["/v1/admin/content/**", "masterdata"], ["/v1/admin/tutorials/**", "masterdata"], ["/v1/admin/surveys/**", "masterdata"], ["/v1/admin/rubrics/**", "masterdata"], ["/v1/admin/print-templates/**", "masterdata"],
@@ -47,7 +48,7 @@ const API_ROUTES: readonly (readonly [string, GrantModule])[] = [
   ["/v1/admin/offers/**", "discounts"], // portal-discount-web: Lane A moves it off `targets` (brief Q4 default)
   ["/v1/admin/programmes/**", "loyalty"], ["/v1/admin/gifts/**", "loyalty"], // portal-loyalty-web: the contract 1.13.0 paths (programmes, versions, status, enrolments, gifts), moved off `targets`; /v1/programmes/** of the phone stays on targets
   ["/v1/admin/approvals/**", "approvals"], ["/v1/admin/approval-policies/**", "approvals"], // approval-core: contract 1.46.0
-  ["/v1/admin/targets/**", "targets"], ["/v1/admin/route-targets/**", "targets"], ["/v1/admin/territory-target-sets/**", "targets"], ["/v1/admin/route-kpi-targets/**", "targets"], ["/v1/admin/kpi-defs/**", "targets"], ["/v1/admin/kpi-measures", "targets"], ["/v1/admin/target-revisions/**", "targets"], ["/v1/admin/supervisor-targets/**", "targets"], ["/v1/admin/sales-plans/**", "targets"],
+  ["/v1/admin/targets/**", "targets"], ["/v1/admin/route-targets/**", "targets"], ["/v1/admin/territory-target-sets/**", "targets"], ["/v1/admin/route-kpi-targets/**", "targets"], ["/v1/admin/kpi-defs/**", "kpi"], ["/v1/admin/kpi-measures", "kpi"], ["/v1/admin/target-revisions/**", "targets"], ["/v1/admin/supervisor-targets/**", "targets"], ["/v1/admin/sales-plans/**", "targets"],
   ["/v1/admin/devices/**", "mdm"], ["/v1/admin/enrolment-tokens/**", "mdm"], ["/v1/admin/releases/**", "mdm"], ["/v1/admin/mdm/**", "mdm"], ["/v1/admin/notifications/**", "mdm"],
   ["/v1/support/tickets/**", "support"], // tso-manual W1: the support desk routes (R-F-11, B1 AdminModules); before /v1/support/** (first match wins)
   ["/v1/support/**", "mdm"],
@@ -66,7 +67,7 @@ export function moduleOfApiPath(path: string): GrantModule | null {
 /** Module of a portal page, longest prefix first. Pages of no module (the admin home, tutorial) stay visible. */
 const PAGES: readonly (readonly [string, GrantModule])[] = [
   ["/admin/team", "credentials"], ["/admin/device-otps", "credentials"], ["/credentials", "credentials"],
-  ["/admin/user-access", "users"], ["/admin/users", "users"], ["/admin/sr-lifecycle", "routes"], ["/admin/sr-transfer", "routes"], ["/admin/routes", "routes"], ["/admin/route-assignments", "routes"], ["/routes", "routes"],
+  ["/admin/user-access", "users"], ["/admin/users", "users"], ["/admin/role-presets", "users"], ["/admin/kpi-registry", "kpi"], ["/admin/sr-lifecycle", "routes"], ["/admin/sr-transfer", "routes"], ["/admin/routes", "routes"], ["/admin/route-assignments", "routes"], ["/routes", "routes"],
   ["/admin/outlet-requests", "outlets"], ["/admin/outlet-change", "outlets"], ["/admin/outlet-import", "outlets"], ["/admin/outlets", "outlets"], ["/admin/wholesale-marking", "outlets"],
   ["/admin/prices", "prices"], ["/admin/discounts", "discounts"], ["/admin/campaigns", "discounts"], ["/admin/audiences", "discounts"], ["/admin/loyalty", "loyalty"], ["/admin/approvals", "approvals"], ["/admin/products", "products"], ["/admin/skus", "products"], ["/admin/categories", "products"], ["/admin/segments", "products"], ["/admin/brands", "products"], ["/admin/variants", "products"], ["/products", "products"],
   ["/admin/route-targets", "targets"], ["/admin/territory-targets", "targets"], ["/admin/level-targets", "targets"], ["/admin/kpi-targets", "targets"], ["/admin/supervisor-targets", "targets"], ["/admin/sales-plan", "targets"],

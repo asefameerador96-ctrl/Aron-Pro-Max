@@ -1,0 +1,44 @@
+RolePresetWrite:
+  type: object
+  required:
+  - code
+  - name_en
+  - modules
+  - change_reason
+  additionalProperties: false
+  properties:
+    code:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{2,39}$
+    name_en:
+      type: string
+      minLength: 1
+      maxLength: 80
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 80
+    description:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+    modules:
+      type: object
+      propertyNames:
+        $ref: '#/components/schemas/AdminModule'
+      additionalProperties:
+        type: string
+        enum:
+        - r
+        - w
+    limits:
+      $ref: '#/components/schemas/AdminLimits'
+    status:
+      type: string
+      enum:
+      - active
+      - inactive
+    change_reason:
+      $ref: '#/components/schemas/ChangeReason'

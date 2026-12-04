@@ -1,0 +1,42 @@
+path: /v1/admin/role-presets/{code}
+method: put
+operation:
+  tags:
+  - admin-role-presets
+  operationId: updateRolePreset
+  summary: Change a role preset and, by default, the users bound to it (SUPERADMIN) (1.63.0).
+  description: 'SUPERADMIN only; `If-Match` is the preset''s version. Only the members sent change. With `propagate`
+    (default true) every ADMIN user bound to the preset and not customised gets the new modules and limits in the
+    same transaction (its access version moves, so its token refreshes with 401 `ERR_SCOPE_CHANGED`); users whose
+    access was adjusted by hand are listed in `skipped_customised_user_ids` and left as they are. A preset is never
+    deleted: `status` `inactive` stops new use and leaves its holders alone. Audited, with one audit row per changed
+    user.'
+  parameters:
+  - $ref: '#/components/parameters/RolePresetCodePath'
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/RolePresetPatch'
+  responses:
+    '200':
+      description: The preset as it is now and the users it reached.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RolePresetSaveResult'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

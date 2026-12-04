@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.61.0
+  version: 1.63.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -126,6 +126,7 @@ info:
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
     - 1.59.0 (lane promo-engine-2, D-PROMO2-01..08; migrations V0365 to V0371; additive except TWO response-enum widenings, see the request file; 1.58.0 belongs to another lane): LADDER promotions, the vendor's "highest slab reached" schemes. The inline `offer_type` enum of `Offer`, `OfferVersion`, `OfferWrite`, `OfferPatch` and `CampaignOfferRef` gains `ladder`, and the inline `stacking` enum of the first four gains `additive` ("always adds": given on top of whatever else applies, never below what the memo costs; on an older type only at `level` `line`). A ladder is `level` `memo`, `stacking` `exclusive` or `additive`, uses none of the typed rate members and carries its whole rule in the new member `rule` (`LadderRule` with `LadderTier`, `LadderBenefit`, `LadderPrize`): 1 to 20 ascending tiers that may leave holes (`gap_rule`) and may end closed, each paid once (`flat`) or per whole block (`rate`), each with 1 to 3 benefits (`cash`, free units of a `sku`, pieces of a `gift`, or a `prize` drawn from 2 to 6 weighted entries); the quantity is measured per line, over the memo (`group`) or over the outlet's business day (`day`); optional `min_qty_base`, `max_qty_base`, `must_include` (products that must all be on the memo) and `cap` (the most cash one outlet gets from the offer group in a day; absent = no cap, the default). `Offer.rule` is sent only for a ladder in the SR bundle (with `name_en` / `name_bn` added to gift benefits) and always (null for other types) by the admin API; `Offer.reissued_from_offer_id` and `OfferWrite.reissued_from_offer_id` record a re-issue. `MemoDiscountPayload` gains the optional `tier_no`, `prize_no`, `gift_id` (a gift row is `free_goods` with no SKU, value 0 and no memo line), `prior_qty_base` and `prior_value_mtk` (the earlier quantity and cash of the day the phone computed the row with; the server recomputes the row from them and from the memo's family UUID, the seed of the prize draw). New operations `listOfferGroups` and `putOfferGroup` (`OfferGroup`, `OfferGroupList`, `OfferGroupWrite`; module `discounts`): the display name of an offer group, the Brand column of the Promotion Report. `simulateCampaign` accepts `offer_ids` (offers named one by one, a draft included; `offers_considered[].source` gains `named`), `memo_uuid` (the seed), `day_prior` and `cap_prior`, answers `tier_no`, `prize_no`, `gift_id` on each applied row and the warning `prize_needs_memo_uuid`. `ReportQuery.promotion` and `location` values for the Promotion Report are described there. Setting `cfg.promo.offer_activation` (`superadmin`, the default, or `checker`) decides who may call `setOfferStatus` with `active`; `cfg.promo.engine2_enabled` (default on) is the kill switch: off, no ladder is served. A phone build older than this release skips an offer that carries `rule` (it has done so since 1.32.0) and reads `additive` as exclusive, so it gives less, never more; such a memo is accepted and counted `promo_not_applied`. Request file for the breaking-change gate: `docs/requests/contract-1.59-promo-engine-2.md`.
+    - 1.63.0 (lane web-admin-2, owner ruling 3 of 2026-12-04, D-WEBADMIN-01..08; migrations V0393 and V0394; additive except ONE response-enum widening, see the request file `docs/requests/contract-1.63-web-admin.md`; 1.62.0 belongs to another lane): ROLE PRESETS and the admin module `kpi`. `AdminModule` gains `kpi` (after `daily_tracking`): the KPI portal (`/v1/admin/kpi-defs`, `/v1/admin/kpi-measures`), moved off `targets` so the KPI Portal Owner does not also write every target; the migration gives every holder of `targets` the same access on `kpi` and bumps its scope version, so a token minted before it answers 401 `ERR_SCOPE_CHANGED` once and the refreshed token carries `kpi`. New tag `admin-role-presets` with `listRolePresets`, `createRolePreset`, `getRolePreset`, `updateRolePreset` and `listRolePresetUsers` (module `users`; writes SUPERADMIN only): a preset is a named bundle of module grants and account limits (`AdminLimits`: creatable roles, assignable presets, scope ceiling, accounts per day), seeded under the owner's names (Target, KPI, Promotion and Loyalty Portal Owner, Master Data Owner, User Manager, Report Viewer and five more). `UserAccess` gains the optional `profile` (`AdminProfile`); `UserAccessWrite` gains the optional `preset_code` and `limits`, and `putUserAccess` is open to an ADMIN for `preset_code` only, within the presets its own profile names. The limits are enforced by `createUser`, `updateUser`, `putUserScope` and `manageUserCredentials` (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT`, 403 `ERR_OUT_OF_SCOPE` above the scope ceiling, 403 `ERR_FORBIDDEN` with field code `daily_create_limit`); an ADMIN without a profile keeps the reach it had. No phone-facing schema changes.
     - 1.61.0 (lane targets-parity, owner ruling 2 of 2026-12-04, D-TARGET-SET-01..08; additive; migrations V0380 to V0382; 1.60.0 belongs to another lane): the TERRITORY TARGET SET. Four new operations under the module `targets`: `listTerritoryTargetSets` (one row per territory in the caller's reach for a month: the approval panel and the rows of the Target Allocation Report, with the status cells `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending` or `-`), `getTerritoryTargetTemplate` (the semi-filled workbook of one territory and month: routes, SRs and variants with last month's target and sale, the new month target to type and a real Excel formula for growth %), `putTerritoryTargetSet` (`dry_run` preview or the submission of the rows read from the filled workbook; one submission is one territory-month named `Territory - <name>  - Route Wise Target of -  <Month>-<Year>`) and `getTargetAllocationReport` (the report as a workbook: Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status). A submission is a request of the approval engine under the new subject type `territory_target_set` (`ApprovalSubjectType` is an open string): by default the DMO of the division, then the Wing Manager of the wing, then the Target Portal Owner (an ADMIN with the approvals and targets write, or the SUPERADMIN) decide it through `decideApproval`; the SUPERADMIN can store another chain with `updateApprovalPolicy`. `ApprovalPolicy.version` and the request's `policy_version` may now be 0 (the built-in default policy of a subject type). Request file: `docs/requests/contract-1.61-territory-targets.md`.
     - 1.57.0 (lane audience-rules, D-AUDIENCE-01..06; migrations V0337 to V0340; additive except ONE response-enum widening, see the request file): outlet audiences, so an offer can be limited to the outlets whose own sales history qualifies (for example: at least X base units of brand Y in every one of the last N months). New operations `listAudienceMeasures`, `listAudiences`, `getAudience`, `previewAudience`, `putAudience` and `listAudienceMembers` (tag `admin-products`, module `discounts`; SUPERADMIN, or ADMIN with the `discounts` grant, `r` reads and `w` writes; every other role is `403`, the geography-scoped portal levels included, because members and their volumes are not reach-filtered) and the schemas `AudienceKey`, `AudienceMeasure`, `AudienceMeasureCatalogue`, `AudienceLeaf`, `AudienceTree`, `AudienceEvidence`, `AudienceRun`, `AudienceOfferRef`, `AudienceVersion`, `AudienceListItem`, `AudiencePage`, `AudienceDetail`, `AudiencePreviewRequest`, `AudiencePreview`, `AudienceMember`, `AudienceMemberPage`, `AudienceWrite`, `AudienceWriteResult` and `BundleAudience`. A definition is versioned and every stored version is published (new approval subject type `audience_publish`, default policy direct); its rule is a flat list of 1 to 4 whitelisted measure leaves (`brand_qty`, `sku_qty`), all of which must hold, over 1 to 6 complete Dhaka months, never an expression. The membership of a version is computed ONCE by a server job and frozen (`AudienceRun`, `complete` or `refused`); refreshing means a new version and a new offer. An offer names an audience as the scope node `{node_type: audience, node_id: <audience_version_id>}`: the inline `scope[].node_type` enum of `Offer`, `OfferVersion`, `OfferWrite` and `OfferPatch` gains `audience` (at most one per offer, `400` `one_audience_only`; the version must have a `complete` run at write and at activation, `400` `audience_not_ready`); `LoyaltyScopeNode` and `CampaignScopeNode` are unchanged. The SR bundle gains the optional `Bundle.audiences` (`BundleAudience`: the member outlets of each audience a served offer names, cut to the bundle's routes; the key is absent when no served offer names one, so `bundle_version` is unchanged for everyone else; a change of the section makes the delta answer a full fetch). The phone and the server re-check read the same frozen list; a phone build older than this release never holds an `audience` node and so never applies such an offer (fails closed). `simulateCampaign` adds the warning string `audience_offer_needs_outlet` when an audience offer is judged by route only. Request file for the breaking-change gate: `docs/requests/contract-1.57-audience-rules.md`.
     - 1.56.0 (lane target-portal-2, D-TARGET-PORTAL-10..14, D-OWNER-CONFIG-PORTALS-01; additive; migrations V0329 and V0330; the first half is 1.52.0): the level targets are served. The new enum `TargetLevelScopeType` (route, zone, territory, division, wing; `TargetScopeType` stays as it is for the phone bundle) is used by `putTargets` and `listTargets` (a target at each level is entered or uploaded, never derived from another level; the vendor split rule is unknown). `putTargets` (`PUT /v1/admin/targets`) stores the lines as a target revision and submits it to the approval engine as the new subject type `target_revision` (direct policy: applied in the same transaction); `dry_run: true` writes nothing and answers the per-row preview (`TargetBatchResult` gains `dry_run`, `rows`, `errors`, `warnings`, `content_sha256`); `change_reason` is needed only for a commit. `listTargets`, `listTargetRevisions` (history and pending state, `TargetRevision` gains `approval_request_id` and `change_reason`) and `decideTargetRevision` are served. Every target write that has a preview (`putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets`, `putAsthaTargets`) accepts the optional `preview_sha256`: a commit that names it must carry exactly the previewed content (`409` `ERR_CONFLICT`, pointer `body.preview_sha256`, otherwise); every preview answers `content_sha256`. `putSupervisorTargets` gains `dry_run`. A replay of a committed supervisor batch answers the counts of the first result. `uploadTargets` is not served: the portal reads CSV and XLSX in the browser and sends rows to the writes above. Request file for the compatible-change gate: `docs/requests/contract-1.56-level-targets.md`.
@@ -259,6 +260,8 @@ tags:
     description: Product tree, SKUs, prices with effective dates, sales plan and offers.
   - name: admin-users
     description: Users, roles, scope and credentials administration.
+  - name: admin-role-presets
+    description: Role presets, the named bundles of admin-module grants and account limits the Super Admin gives to ADMIN users (1.63.0).
   - name: admin-outlets
     description: Outlet master data.
   - name: admin-targets
@@ -4474,12 +4477,126 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/admin/role-presets:
+    get:
+      tags: [admin-role-presets]
+      operationId: listRolePresets
+      summary: The role presets, in code order (1.63.0).
+      description: >-
+        Every preset with its module grants, its limits and the number of ADMIN users bound to it. Permission module `users`: SUPERADMIN, or ADMIN with the
+        `users` grant; every other role is `403`.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [active, inactive] }
+      responses:
+        '200':
+          description: The presets.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePresetPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-role-presets]
+      operationId: createRolePreset
+      summary: Create a role preset (SUPERADMIN) (1.63.0).
+      description: >-
+        SUPERADMIN only. The code is the stable key and never changes. `409` `ERR_MASTER_DUPLICATE_CODE` when the code exists. A preset whose limits name `ADMIN`
+        among the creatable roles must name at least one assignable preset, and an assignable preset may not itself create ADMIN users. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RolePresetWrite' }
+      responses:
+        '201':
+          description: The preset.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePreset' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/role-presets/{code}:
+    get:
+      tags: [admin-role-presets]
+      operationId: getRolePreset
+      summary: One role preset; the ETag is its version (1.63.0).
+      description: Same readers as `listRolePresets`.
+      parameters:
+        - $ref: '#/components/parameters/RolePresetCodePath'
+      responses:
+        '200':
+          description: The preset.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePreset' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [admin-role-presets]
+      operationId: updateRolePreset
+      summary: Change a role preset and, by default, the users bound to it (SUPERADMIN) (1.63.0).
+      description: >-
+        SUPERADMIN only; `If-Match` is the preset's version. Only the members sent change. With `propagate` (default true) every ADMIN user bound to the preset
+        and not customised gets the new modules and limits in the same transaction (its access version moves, so its token refreshes with 401
+        `ERR_SCOPE_CHANGED`); users whose access was adjusted by hand are listed in `skipped_customised_user_ids` and left as they are. A preset is never
+        deleted: `status` `inactive` stops new use and leaves its holders alone. Audited, with one audit row per changed user.
+      parameters:
+        - $ref: '#/components/parameters/RolePresetCodePath'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RolePresetPatch' }
+      responses:
+        '200':
+          description: The preset as it is now and the users it reached.
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePresetSaveResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+  /v1/admin/role-presets/{code}/users:
+    get:
+      tags: [admin-role-presets]
+      operationId: listRolePresetUsers
+      summary: The ADMIN users bound to a role preset (1.63.0).
+      description: Same readers as `listRolePresets`. At most 500 users, in username order.
+      parameters:
+        - $ref: '#/components/parameters/RolePresetCodePath'
+      responses:
+        '200':
+          description: The users.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RolePresetUserPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/admin/users/{id}/access:
     get:
       tags: [admin-users]
       operationId: getUserAccess
       summary: An ADMIN user's module grants or a BRAND user's brands (docs/34 s1); the ETag is the access version.
-      description: An ADMIN may read its own access; another ADMIN's or a SUPERADMIN's access is SUPERADMIN-only, and an ADMIN asking for it gets 403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` (D-AUTHZ-ADMIN-CREDS-01; the server answers it since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01).
+      description: An ADMIN may read its own access; another ADMIN's or a SUPERADMIN's access is SUPERADMIN-only, and an ADMIN asking for it gets 403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` (D-AUTHZ-ADMIN-CREDS-01; the server answers it since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01). Since 1.63.0 an ADMIN whose profile lets it manage ADMIN users also reads an ADMIN bound to one of its assignable presets.
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -4498,6 +4615,10 @@ paths:
       tags: [admin-users]
       operationId: putUserAccess
       summary: Replace the module grants of an ADMIN user or the brands of a BRAND user (SUPERADMIN; bumps the version, so tokens refresh with 401 ERR_SCOPE_CHANGED).
+      description: >-
+        Since 1.63.0 the body may instead carry `preset_code` (the user's grants and limits become the preset's) and, for a SUPERADMIN, `limits`. An ADMIN may
+        send `preset_code` only, for another ADMIN its profile lets it manage and only a preset among its assignable presets (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT`
+        otherwise); nobody changes the own access (403).
       parameters:
         - $ref: '#/components/parameters/IdPath'
         - $ref: '#/components/parameters/IfMatch'
@@ -8239,6 +8360,11 @@ components:
       required: false
       description: Case-insensitive search on code and name (trigram for outlets).
       schema: { type: string, minLength: 2, maxLength: 80 }
+    RolePresetCodePath:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z][a-z0-9_]{2,39}$' }
     StatusQuery:
       name: status
       in: query
@@ -20151,8 +20277,118 @@ components:
         reason: { $ref: '#/components/schemas/ChangeReason' }
     AdminModule:
       type: string
-      enum: [masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, support, discounts, loyalty, approvals]
-      description: 'The fixed module list of an ADMIN user''s grants (docs/34 s1). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).'
+      enum: [masterdata, routes, outlets, products, prices, users, targets, credentials, mdm, reports, config, data_entry, indent, leaderboard, daily_tracking, kpi, support, discounts, loyalty, approvals]
+      description: 'The fixed module list of an ADMIN user''s grants (docs/34 s1). `kpi` from contract 1.63.0: the KPI portal (`/v1/admin/kpi-defs` and everything under it, `/v1/admin/kpi-measures`, moved off `targets`). `loyalty` from contract 1.13.0: the loyalty-programme portal (`/v1/admin/programmes`, `/v1/admin/gifts` and everything under them, moved off `targets`). `discounts` from contract 1.12.1: the discount-programme portal (`/v1/admin/offers` and everything under it, moved off `targets`). `support` from contract 1.10.0 (lead ruling R-F-11): the support ticket routes (`/v1/support/tickets` and every path under it) belong to it; the support-desk permission stays `support.ticket.manage` (`Me.support_desk`).'
+    AdminLimits:
+      type: object
+      additionalProperties: false
+      description: 'Account-management limits of an ADMIN user or of a role preset (1.63.0), enforced by the server.'
+      properties:
+        creatable_roles:
+          type: array
+          maxItems: 8
+          items: { type: string, enum: [SR, AMO, TSO, DMO, WM, BRAND, NATIONAL, ADMIN] }
+          description: Roles the holder may create, edit, re-scope and reset the password of. ADMIN needs at least one assignable preset.
+        assignable_preset_codes:
+          type: array
+          maxItems: 50
+          items: { type: string, pattern: '^[a-z][a-z0-9_]{2,39}$' }
+          description: Presets the holder may give to an ADMIN user it manages; none of them may itself create ADMIN users.
+        scope_ceiling: { type: string, enum: [wing, division, territory, house, zone], description: 'Highest geography level the holder may give as scope (national is the Super Admin''s to give). Default wing.' }
+        daily_create_limit: { type: [integer, 'null'], minimum: 1, maximum: 100000, description: 'Accounts the holder may create per Asia/Dhaka day; null = no limit.' }
+    AdminProfile:
+      type: object
+      required: [preset_code, customised, limits, legacy]
+      additionalProperties: false
+      properties:
+        preset_code: { type: [string, 'null'], description: The role preset the user is bound to. }
+        customised: { type: boolean, description: 'True when the modules or limits were changed by hand and no longer equal the preset; such a user is skipped when the preset changes.' }
+        limits: { $ref: '#/components/schemas/AdminLimits' }
+        legacy: { type: boolean, description: 'True when no profile is stored: the limits are the ones ADMIN users had before 1.63.0 (every role below ADMIN, no ADMIN users, wing ceiling, no daily limit).' }
+    RolePreset:
+      type: object
+      required: [code, name_en, name_bn, description, modules, limits, is_system, status, version, user_count, customised_count, updated_at]
+      additionalProperties: false
+      properties:
+        code: { type: string, pattern: '^[a-z][a-z0-9_]{2,39}$' }
+        name_en: { type: string, minLength: 1, maxLength: 80 }
+        name_bn: { type: [string, 'null'], maxLength: 80 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        modules:
+          type: object
+          propertyNames: { $ref: '#/components/schemas/AdminModule' }
+          additionalProperties: { type: string, enum: [r, w] }
+        limits: { $ref: '#/components/schemas/AdminLimits' }
+        is_system: { type: boolean, description: Seeded by a migration; edited like any other. }
+        status: { type: string, enum: [active, inactive] }
+        version: { type: integer, minimum: 1, description: Also the ETag. }
+        user_count: { type: integer, minimum: 0 }
+        customised_count: { type: integer, minimum: 0 }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+    RolePresetWrite:
+      type: object
+      required: [code, name_en, modules, change_reason]
+      additionalProperties: false
+      properties:
+        code: { type: string, pattern: '^[a-z][a-z0-9_]{2,39}$' }
+        name_en: { type: string, minLength: 1, maxLength: 80 }
+        name_bn: { type: [string, 'null'], maxLength: 80 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        modules:
+          type: object
+          propertyNames: { $ref: '#/components/schemas/AdminModule' }
+          additionalProperties: { type: string, enum: [r, w] }
+        limits: { $ref: '#/components/schemas/AdminLimits' }
+        status: { type: string, enum: [active, inactive] }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    RolePresetPatch:
+      type: object
+      required: [change_reason]
+      additionalProperties: false
+      properties:
+        name_en: { type: string, minLength: 1, maxLength: 80 }
+        name_bn: { type: [string, 'null'], maxLength: 80 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        modules:
+          type: object
+          propertyNames: { $ref: '#/components/schemas/AdminModule' }
+          additionalProperties: { type: string, enum: [r, w] }
+        limits: { $ref: '#/components/schemas/AdminLimits' }
+        status: { type: string, enum: [active, inactive] }
+        propagate: { type: boolean, description: 'Default true: bound users that are not customised get the new modules and limits.' }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    RolePresetSaveResult:
+      type: object
+      required: [preset, propagated_user_ids, skipped_customised_user_ids]
+      additionalProperties: false
+      properties:
+        preset: { $ref: '#/components/schemas/RolePreset' }
+        propagated_user_ids: { type: array, maxItems: 100000, items: { $ref: '#/components/schemas/Id' } }
+        skipped_customised_user_ids: { type: array, maxItems: 100000, items: { $ref: '#/components/schemas/Id' } }
+    RolePresetPage:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/RolePreset' } }
+        next_cursor: { type: 'null', description: The list is not paged. }
+    RolePresetUser:
+      type: object
+      required: [user_id, username, full_name, status, customised]
+      additionalProperties: false
+      properties:
+        user_id: { $ref: '#/components/schemas/Id' }
+        username: { $ref: '#/components/schemas/Username' }
+        full_name: { type: string, maxLength: 120 }
+        status: { type: string, enum: [active, disabled] }
+        customised: { type: boolean }
+    RolePresetUserPage:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/RolePresetUser' } }
+        next_cursor: { type: 'null', description: The list is not paged. }
     UserAccess:
       type: object
       required: [user_id, role, version, modules, brand_ids]
@@ -20170,16 +20406,23 @@ components:
           type: array
           items: { $ref: '#/components/schemas/Id' }
           description: BRAND users only; product-tree brand nodes.
+        profile:
+          description: 'ADMIN users only, else null (1.63.0): the role preset the user is bound to and the account limits that hold for it.'
+          oneOf:
+            - { $ref: '#/components/schemas/AdminProfile' }
+            - type: 'null'
     UserAccessWrite:
       type: object
       required: [change_reason]
       additionalProperties: false
-      description: Exactly one of modules (ADMIN user) and brand_ids (BRAND user, not empty).
+      description: Exactly one of modules (ADMIN user), brand_ids (BRAND user, not empty) and preset_code (ADMIN user, 1.63.0); limits may accompany modules or stand alone (SUPERADMIN, ADMIN user).
       properties:
         modules:
           type: object
           propertyNames: { $ref: '#/components/schemas/AdminModule' }
           additionalProperties: { type: string, enum: [r, w] }
+        preset_code: { type: string, pattern: '^[a-z][a-z0-9_]{2,39}$', description: 'An active role preset: the user''s module grants and limits become the preset''s (1.63.0).' }
+        limits: { $ref: '#/components/schemas/AdminLimits' }
         brand_ids: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
     OutletImportRow:

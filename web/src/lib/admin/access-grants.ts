@@ -17,7 +17,7 @@ export const USER_ROLE_OPTIONS = [...PORTAL_LEVELS, ...APP_ONLY_ROLES, ...SERVIC
 export const isAppOnly = (role: string): boolean => (APP_ONLY_ROLES as readonly string[]).includes(role);
 
 /** Modules an ADMIN can be granted, read or write (docs/34 s1 row 2; fifteen, lead 2026-10-22; `support` sixteenth, R-F-11). */
-export const GRANT_MODULES = ["masterdata", "routes", "outlets", "products", "prices", "users", "targets", "credentials", "mdm", "reports", "config", "data_entry", "indent", "leaderboard", "daily_tracking", "support", "discounts", "loyalty", "approvals"] as const; // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts (D-DISC-WEB-01); portal-loyalty-web: + loyalty (D-LOY-WEB-01); approval-core: + approvals (D-APPROVAL-CORE-05)
+export const GRANT_MODULES = ["masterdata", "routes", "outlets", "products", "prices", "users", "targets", "credentials", "mdm", "reports", "config", "data_entry", "indent", "leaderboard", "daily_tracking", "kpi", "support", "discounts", "loyalty", "approvals"] as const; // web-admin-2: + kpi (D-WEBADMIN-02, contract 1.63.0); // tso-manual W1: + support (R-F-11); portal-discount-web: + discounts (D-DISC-WEB-01); portal-loyalty-web: + loyalty (D-LOY-WEB-01); approval-core: + approvals (D-APPROVAL-CORE-05)
 export type GrantModule = (typeof GRANT_MODULES)[number];
 export type GrantLevel = "none" | "r" | "w";
 
@@ -37,6 +37,7 @@ export const MODULE_KEYS: Record<GrantModule, MessageKey> = {
   indent: "grant.module.indent",
   leaderboard: "grant.module.leaderboard",
   daily_tracking: "grant.module.daily_tracking",
+  kpi: "grant.module.kpi", // web-admin-2 (D-WEBADMIN-02)
   support: "grant.module.support", // tso-manual W1 (R-F-11)
   discounts: "grant.module.discounts", // portal-discount-web (D-DISC-WEB-01)
   loyalty: "grant.module.loyalty", // portal-loyalty-web (D-LOY-WEB-01)
@@ -64,13 +65,23 @@ export function modulesBody(levels: Record<GrantModule, GrantLevel>): Partial<Re
 }
 
 export const MAX_BRANDS = 200;
+export const PRESET_CODE_RE = /^[a-z][a-z0-9_]{2,39}$/;
 
 type Problem = { pointer: string; code: string };
 
 /** Shape rules that need no role: member names, value sets, no duplicate brand, an empty brand scope refused (it would see nothing). */
 export function accessShapeRules(body: Record<string, unknown>): Problem[] {
   const out: Problem[] = [];
-  for (const k of Object.keys(body)) if (!["modules", "brand_ids", "change_reason"].includes(k)) out.push({ pointer: `/${k}`, code: "unknown_member" });
+  for (const k of Object.keys(body)) if (!["modules", "brand_ids", "preset_code", "limits", "change_reason"].includes(k)) out.push({ pointer: `/${k}`, code: "unknown_member" });
+  // web-admin-2 (contract 1.63.0): a role preset instead of modules; limits accompany modules or stand alone. The server judges their content.
+  const preset = body.preset_code;
+  if (preset !== undefined) {
+    if (typeof preset !== "string" || !PRESET_CODE_RE.test(preset)) out.push({ pointer: "/preset_code", code: "invalid" });
+    if (body.modules !== undefined || body.brand_ids !== undefined || body.limits !== undefined) out.push({ pointer: "/preset_code", code: "role_mismatch" });
+    return out;
+  }
+  if (body.limits !== undefined && (typeof body.limits !== "object" || body.limits === null || Array.isArray(body.limits))) out.push({ pointer: "/limits", code: "invalid" });
+  if (body.limits !== undefined && body.modules === undefined && body.brand_ids === undefined) return out;
   const m = body.modules;
   if (m !== undefined) {
     if (typeof m !== "object" || m === null || Array.isArray(m)) out.push({ pointer: "/modules", code: "invalid" });
@@ -96,5 +107,6 @@ export function accessRules(role: string, body: Record<string, unknown>): Proble
   const kind = accessKind(role);
   if (body.modules !== undefined && kind !== "modules") out.push({ pointer: "/modules", code: "role_mismatch" });
   if (body.brand_ids !== undefined && kind !== "brands") out.push({ pointer: "/brand_ids", code: "role_mismatch" });
+  if ((body.preset_code !== undefined || body.limits !== undefined) && kind !== "modules") out.push({ pointer: body.preset_code !== undefined ? "/preset_code" : "/limits", code: "role_mismatch" });
   return out;
 }

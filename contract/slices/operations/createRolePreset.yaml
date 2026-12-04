@@ -1,0 +1,34 @@
+path: /v1/admin/role-presets
+method: post
+operation:
+  tags:
+  - admin-role-presets
+  operationId: createRolePreset
+  summary: Create a role preset (SUPERADMIN) (1.63.0).
+  description: SUPERADMIN only. The code is the stable key and never changes. `409` `ERR_MASTER_DUPLICATE_CODE`
+    when the code exists. A preset whose limits name `ADMIN` among the creatable roles must name at least one assignable
+    preset, and an assignable preset may not itself create ADMIN users. Audited.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/RolePresetWrite'
+  responses:
+    '201':
+      description: The preset.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RolePreset'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '409':
+      $ref: '#/components/responses/Conflict'

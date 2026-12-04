@@ -126,6 +126,13 @@ parameters:
       type: string
       minLength: 2
       maxLength: 80
+  RolePresetCodePath:
+    name: code
+    in: path
+    required: true
+    schema:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{2,39}$
   StatusQuery:
     name: status
     in: query

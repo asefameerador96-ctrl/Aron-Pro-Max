@@ -1,0 +1,65 @@
+RolePreset:
+  type: object
+  required:
+  - code
+  - name_en
+  - name_bn
+  - description
+  - modules
+  - limits
+  - is_system
+  - status
+  - version
+  - user_count
+  - customised_count
+  - updated_at
+  additionalProperties: false
+  properties:
+    code:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{2,39}$
+    name_en:
+      type: string
+      minLength: 1
+      maxLength: 80
+    name_bn:
+      type:
+      - string
+      - 'null'
+      maxLength: 80
+    description:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+    modules:
+      type: object
+      propertyNames:
+        $ref: '#/components/schemas/AdminModule'
+      additionalProperties:
+        type: string
+        enum:
+        - r
+        - w
+    limits:
+      $ref: '#/components/schemas/AdminLimits'
+    is_system:
+      type: boolean
+      description: Seeded by a migration; edited like any other.
+    status:
+      type: string
+      enum:
+      - active
+      - inactive
+    version:
+      type: integer
+      minimum: 1
+      description: Also the ETag.
+    user_count:
+      type: integer
+      minimum: 0
+    customised_count:
+      type: integer
+      minimum: 0
+    updated_at:
+      $ref: '#/components/schemas/Timestamp'

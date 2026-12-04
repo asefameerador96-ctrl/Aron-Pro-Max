@@ -6,6 +6,10 @@ operation:
   operationId: putUserAccess
   summary: Replace the module grants of an ADMIN user or the brands of a BRAND user (SUPERADMIN; bumps the version,
     so tokens refresh with 401 ERR_SCOPE_CHANGED).
+  description: Since 1.63.0 the body may instead carry `preset_code` (the user's grants and limits become the preset's)
+    and, for a SUPERADMIN, `limits`. An ADMIN may send `preset_code` only, for another ADMIN its profile lets it
+    manage and only a preset among its assignable presets (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` otherwise); nobody changes
+    the own access (403).
   parameters:
   - $ref: '#/components/parameters/IdPath'
   - $ref: '#/components/parameters/IfMatch'

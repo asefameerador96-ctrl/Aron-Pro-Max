@@ -1,0 +1,28 @@
+path: /v1/admin/role-presets/{code}
+method: get
+operation:
+  tags:
+  - admin-role-presets
+  operationId: getRolePreset
+  summary: One role preset; the ETag is its version (1.63.0).
+  description: Same readers as `listRolePresets`.
+  parameters:
+  - $ref: '#/components/parameters/RolePresetCodePath'
+  responses:
+    '200':
+      description: The preset.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RolePreset'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

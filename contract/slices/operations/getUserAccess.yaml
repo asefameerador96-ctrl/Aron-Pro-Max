@@ -7,7 +7,8 @@ operation:
   summary: An ADMIN user's module grants or a BRAND user's brands (docs/34 s1); the ETag is the access version.
   description: An ADMIN may read its own access; another ADMIN's or a SUPERADMIN's access is SUPERADMIN-only, and
     an ADMIN asking for it gets 403 `ERR_AUTHZ_ROLE_ABOVE_GRANT` (D-AUTHZ-ADMIN-CREDS-01; the server answers it
-    since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01).
+    since the contract 1.7.0 wiring, D-AUTHZ-1-7-WIRING-01). Since 1.63.0 an ADMIN whose profile lets it manage
+    ADMIN users also reads an ADMIN bound to one of its assignable presets.
   parameters:
   - $ref: '#/components/parameters/IdPath'
   responses:

@@ -1,0 +1,31 @@
+path: /v1/admin/role-presets
+method: get
+operation:
+  tags:
+  - admin-role-presets
+  operationId: listRolePresets
+  summary: The role presets, in code order (1.63.0).
+  description: 'Every preset with its module grants, its limits and the number of ADMIN users bound to it. Permission
+    module `users`: SUPERADMIN, or ADMIN with the `users` grant; every other role is `403`.'
+  parameters:
+  - name: status
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+      - active
+      - inactive
+  responses:
+    '200':
+      description: The presets.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RolePresetPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

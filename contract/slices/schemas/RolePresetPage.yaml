@@ -1,0 +1,14 @@
+RolePresetPage:
+  type: object
+  required:
+  - items
+  additionalProperties: false
+  properties:
+    items:
+      type: array
+      maxItems: 1000
+      items:
+        $ref: '#/components/schemas/RolePreset'
+    next_cursor:
+      type: 'null'
+      description: The list is not paged.

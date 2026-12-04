@@ -1,0 +1,20 @@
+RolePresetSaveResult:
+  type: object
+  required:
+  - preset
+  - propagated_user_ids
+  - skipped_customised_user_ids
+  additionalProperties: false
+  properties:
+    preset:
+      $ref: '#/components/schemas/RolePreset'
+    propagated_user_ids:
+      type: array
+      maxItems: 100000
+      items:
+        $ref: '#/components/schemas/Id'
+    skipped_customised_user_ids:
+      type: array
+      maxItems: 100000
+      items:
+        $ref: '#/components/schemas/Id'

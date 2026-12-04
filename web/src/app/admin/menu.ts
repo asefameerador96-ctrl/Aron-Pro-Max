@@ -1,6 +1,7 @@
 // Admin portal menu entries, contributed to the shared menu (src/lib/menu/menu.ts). Master-data tables are NOT listed one
 // by one: they live on the master-data hub (/admin/master-data), grouped by section, so the menu stays short as entities grow.
 import type { MenuItem } from "@/lib/menu/menu";
+import { TERRITORY_TARGET_ROLES } from "@/lib/admin/territory-targets";
 import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES, WHOLESALE_MARK_ROLES } from "@/lib/auth/roles";
 
 export const ADMIN_MENU: readonly MenuItem[] = [
@@ -17,6 +18,17 @@ export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-campaigns", labelKey: "menu.admin.campaigns", href: "/admin/campaigns", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // promo-portal: SUPERADMIN and an ADMIN with a `discounts` grant (module filter in menuFor)
   { id: "admin-audiences", labelKey: "menu.admin.audiences", href: "/admin/audiences", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // audience-rules: SUPERADMIN and an ADMIN with a `discounts` grant (module filter in menuFor)
   { id: "admin-loyalty", labelKey: "menu.admin.loyalty", href: "/admin/loyalty", roles: ["ADMIN", "SUPERADMIN"], group: "admin" }, // portal-loyalty-web: SUPERADMIN and an ADMIN with a `loyalty` grant (module filter in menuFor)
+  // web-admin-2 (D-WEBADMIN-06, owner ruling 3 of 2026-12-04): the configuration portals are direct entries, so a portal owner whose preset
+  // does not carry `masterdata` still reaches its own portal. Each is listed for SUPERADMIN and for an ADMIN holding the page's module
+  // (module filter in menuFor): users and role presets `users`, the target pages `targets`, the KPI registry `kpi`, prices `prices`.
+  { id: "admin-users", labelKey: "menu.admin.users", href: "/admin/users", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-role-presets", labelKey: "menu.admin.role_presets", href: "/admin/role-presets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-route-targets", labelKey: "menu.admin.route_targets", href: "/admin/route-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-territory-targets", labelKey: "menu.admin.territory_targets", href: "/admin/territory-targets", roles: TERRITORY_TARGET_ROLES, group: "admin" }, // targets-parity (docs/requests/menu-targets-parity.md): the TSO uploads, DMO and Wing Manager approve, the Target Portal Owner gives the final approval
+  { id: "admin-level-targets", labelKey: "menu.admin.level_targets", href: "/admin/level-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-kpi-targets", labelKey: "menu.admin.kpi_targets", href: "/admin/kpi-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-kpi-registry", labelKey: "menu.admin.kpi_registry", href: "/admin/kpi-registry", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  { id: "admin-prices", labelKey: "menu.admin.prices", href: "/admin/prices", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-approvals", labelKey: "menu.admin.approvals", href: "/admin/approvals", roles: APPROVAL_PAGE_ROLES, group: "admin" }, // approval-core: approver levels, NATIONAL (read) and the portal admins; an ADMIN needs the `approvals` grant (module filter in menuFor)
   { id: "admin-audit", labelKey: "menu.admin.audit", href: "/admin/audit", roles: AUDIT_READ_ROLES, group: "admin" },
   // tso-manual W1: the support console (TK-16). Shown only with Me.support_desk: its module `support` is withheld from the menu
