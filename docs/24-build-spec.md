@@ -1117,6 +1117,7 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.target.lock_after_month_start` | bool | true | — | G | S | S | srv | C3 |
 | `cfg.target.template_version` | int | 1 | 1..999 | G | P | S | srv | C1 |
 | `cfg.target.upload_max_rows` | int | 12000 | 100..50000 | G | P | S | srv | C1 |
+| `cfg.target.entry_roles` | list | ["ADMIN"] | subset of roles | G | S | S | srv | C3 |
 | `cfg.price.max_change_pct` | pct | 15 | 1..100 | G | FIN | B | srv | C2; C3 when loosened or windowed |
 | `cfg.geo.density_neighbour_radii_m` | list<int> | [25, 50, 100, 150, 300] | 1..8 values, 10..1000 | G | O | B | srv | C1 |
 | `cfg.geo.calibration_min_visits` | int | 500 | 100..5000 | G | F | B | srv | C1 |
