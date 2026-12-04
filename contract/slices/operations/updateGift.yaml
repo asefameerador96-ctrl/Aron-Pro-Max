@@ -24,6 +24,14 @@ operation:
         application/json:
           schema:
             $ref: '#/components/schemas/Gift'
+    '202':
+      description: 1.55.0. While the approval policy of `gift_change` is maker_checker the change waits as an approval
+        request for exactly this gift version (it is applied when the last level approves; a gift changed meanwhile
+        makes the approval a `409`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApprovalPendingResult'
     '400':
       $ref: '#/components/responses/BadRequest'
     '401':

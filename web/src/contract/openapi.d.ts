@@ -13419,7 +13419,16 @@ export interface components {
             }[];
             warnings: string[];
         };
-        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers) and from 1.54.0 `kpi_def_commit`. */
+        /** @description The `202` body of a write that waits for approval (contract 1.55.0): the change is recorded as an approval request and not yet made. */
+        ApprovalPendingResult: {
+            /** @enum {string} */
+            status: "pending_approval";
+            approval_request_id: components["schemas"]["Id"];
+            approval_request_uuid: components["schemas"]["Uuid"];
+            /** @description True when the same `request_uuid` had already recorded this request. */
+            replayed: boolean;
+        };
+        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, and from 1.55.0 `programme_activation` and `gift_change`. */
         ApprovalSubjectType: string;
         /** @enum {string} */
         ApprovalStatus: "pending" | "approved" | "rejected" | "withdrawn" | "superseded" | "expired";
@@ -22763,6 +22772,15 @@ export interface operations {
                     "application/json": components["schemas"]["Programme"];
                 };
             };
+            /** @description 1.55.0. Only for `to_status` `active` while the approval policy of `programme_activation` is maker_checker: the activation waits as an approval request and the programme stays a draft until the last level approves (then the same move is made). A repeat of the same `request_uuid` answers the same request with `replayed` true. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPendingResult"];
+                };
+            };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -22986,6 +23004,15 @@ export interface operations {
                     "application/json": components["schemas"]["Gift"];
                 };
             };
+            /** @description 1.55.0. While the approval policy of `gift_change` is maker_checker the new gift waits as an approval request (it is created when the last level approves); then an ADMIN with the `w` grant on module `loyalty` may ask, and the approvers of the policy decide. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPendingResult"];
+                };
+            };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -23043,6 +23070,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Gift"];
+                };
+            };
+            /** @description 1.55.0. While the approval policy of `gift_change` is maker_checker the change waits as an approval request for exactly this gift version (it is applied when the last level approves; a gift changed meanwhile makes the approval a `409`). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPendingResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

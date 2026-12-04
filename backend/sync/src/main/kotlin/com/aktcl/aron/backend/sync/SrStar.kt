@@ -25,8 +25,8 @@ import java.time.YearMonth
  * once); STD and LMS are sold quantities of the programme's SKUs (`rules.sku_category`, default match, or `rules.sku_ids`) from the route's accepted memos ([SrMemoFigures], `app.memo` / `app.memo_line`)
  * through the last closed day (never today; same rule as [SrTargets]) and over last month, divided by `rules.unit_divisor` (default 1). The day counts come
  * from [SkuProgress.dayCounts] (one function for the convention) and the route's calendar. Slabs and status texts are programme data in flat scalar keys
- * (the programme contract allows scalar rule values only): `slab1_label`, `slab1_min_bp`, `slab1_amount_mtk` .. `slab6_*`; `status1_min_bp`, `status1_en`,
- * `status1_bn` .. `status4_*`. Achieved slab = by the actual achievement (STD / target); projected amount = by the projection. The amounts are SHOWN, never
+ * (the programme contract allows scalar rule values only): `slab1_label`, `slab1_min_bp`, `slab1_amount_mtk` .. `slabN_*` (N up to [Limits.maxSlabs], 6 as registered); `status1_min_bp`, `status1_en`,
+ * `status1_bn` .. `statusN_*` (N up to [Limits.maxStatusBands], 4 as registered). Achieved slab = by the actual achievement (STD / target); projected amount = by the projection. The amounts are SHOWN, never
  * applied to a memo. Nothing here is written by a device; the phone may recompute with the same rules.
  *
  * The SKU rule is CLEANED before it is used or carried: `sku_ids` is read as a comma list, kept only when an id is >= 1 and exists in the catalogue ([SrMemoFigures.Dim]), made
@@ -38,10 +38,59 @@ object SrStar {
     /** The most SKU ids carried in `sku_ids` of one Star row (the STD itself counts every listed SKU). */
     const val MAX_SKU_IDS = 500
 
+    /** The largest limits the settings allow (the coerce bounds of [Limits.read]); the phone reads rungs and lines up to these. */
+    const val MAX_SLABS_LIMIT = 30
+    const val MAX_STATUS_LIMIT = 12
+
     /** The SKU categories of the contract enum (`RouteStar.sku_category`). */
     val CATEGORIES = setOf("cigarette", "bidi", "match", "lighter")
 
     private val log = LoggerFactory.getLogger("aron.sr-star")
+
+    /**
+     * How many slabs (`slabN_*`) and status lines (`statusN_*`) the server reads (D-PROGRAMME-RULES-01). The defaults are the constants this object used to carry (6 and 4);
+     * `cfg.programme.star_max_slabs` and `cfg.programme.star_max_status_bands` change them from the portal, so a ladder with more rungs needs no code.
+     */
+    class Limits(val maxSlabs: Int, val maxStatusBands: Int) {
+        companion object {
+            const val DEFAULT_SLABS = 6
+            const val DEFAULT_STATUS_BANDS = 4
+            val DEFAULT = Limits(DEFAULT_SLABS, DEFAULT_STATUS_BANDS)
+            const val SLABS_KEY = "cfg.programme.star_max_slabs"
+            const val STATUS_BANDS_KEY = "cfg.programme.star_max_status_bands"
+
+            /** The limits in force at [now] (global settings); the registered defaults when a key cannot be read. */
+            fun read(h: Handle, now: Instant): Limits = runCatching {
+                val cfg = ScopedConfig.load(h, now, now, setOf(SLABS_KEY, STATUS_BANDS_KEY))
+                val chain = ScopedConfig.Chain.of()
+                Limits(cfg.int(SLABS_KEY, chain, DEFAULT_SLABS, now).coerceIn(1, MAX_SLABS_LIMIT), cfg.int(STATUS_BANDS_KEY, chain, DEFAULT_STATUS_BANDS, now).coerceIn(1, MAX_STATUS_LIMIT))
+            }.getOrDefault(DEFAULT)
+        }
+    }
+
+    /** The payout rungs of a programme's rules: `slab1_*` .. `slabN_*` for N up to [maxSlabs], in slab order, a slab counting only when it has its `_min_bp`. */
+    internal fun rungsOf(rules: JsonObject, maxSlabs: Int): List<StarProgress.Rung> =
+        (1..maxSlabs).mapNotNull { n -> rules.num("slab${n}_min_bp")?.let { StarProgress.Rung(rules.str("slab${n}_label") ?: "S$n", it, rules.num("slab${n}_amount_mtk") ?: 0L) } }
+
+    /** The status lines of a programme's rules, `status1_*` .. `statusN_*` for N up to [maxBands]. */
+    internal fun statusesOf(rules: JsonObject, maxBands: Int): List<StarProgress.StatusRule> =
+        (1..maxBands).mapNotNull { n -> rules.num("status${n}_min_bp")?.let { StarProgress.StatusRule(it, rules.str("status${n}_en") ?: "", rules.str("status${n}_bn") ?: "") } }
+
+    /**
+     * The rules as they go to the phone: the `slabN_*` keys above [Limits.maxSlabs] and the `statusN_*` keys above [Limits.maxStatusBands] are left out, so the phone (which reads every rung
+     * and line it finds, up to the settings maxima [MAX_SLABS_LIMIT] and [MAX_STATUS_LIMIT]) reads exactly the ladder the server row was made from (D-PROGRAMME-RULES-05).
+     */
+    internal fun limitRules(rules: JsonObject, lim: Limits): JsonObject {
+        val re = Regex("^(slab|status)(\\d+)_")
+        return JsonObject(rules.filterKeys { k ->
+            val m = re.find(k) ?: return@filterKeys true
+            val n = m.groupValues[2].toIntOrNull() ?: return@filterKeys true
+            n <= if (m.groupValues[1] == "slab") lim.maxSlabs else lim.maxStatusBands
+        })
+    }
+
+    /** Parses a programme's rules text (the same reading [load] uses); an unreadable text is an empty rule set. */
+    internal fun rulesOf(text: String): JsonObject = parseRules(text)
 
     /** The cleaned explicit SKU list of a rule text: distinct, `>= 1`, present in [known], ascending by id; empty when the rule has no usable id. */
     fun cleanSkuIds(rule: String?, known: (Long) -> Boolean): List<Long> =
@@ -52,7 +101,7 @@ object SrStar {
     fun load(
         h: Handle, routes: Map<Long, RouteInfo>, date: LocalDate, through: LocalDate,
         figures: Map<Long, SrMemoFigures.Figures> = SrMemoFigures.forRoutes(h, routes.keys, YearMonth.from(date).atDay(1), through),
-        dim: SrMemoFigures.Dim = SrMemoFigures.dim(h), dropped: MutableSet<Long>? = null,
+        dim: SrMemoFigures.Dim = SrMemoFigures.dim(h), dropped: MutableSet<Long>? = null, limits: (() -> Limits)? = null,
     ): Map<Long, JsonObject> {
         if (routes.isEmpty()) return emptyMap()
         val month = YearMonth.from(date); val first = month.atDay(1)
@@ -75,6 +124,7 @@ object SrStar {
         // cut at the last CLOSED day like every other window: when last month is not closed yet (a bundle built ahead on its last day), LMS holds its closed days only and `lmwd` counts the same days
         val lastMonth = SrMemoFigures.forRoutes(h, progs.keys, last.atDay(1), minOf(last.atEndOfMonth(), through))
         val warned = HashSet<Pair<Long, String>>()
+        val lim = limits?.invoke() ?: Limits.DEFAULT   // read only when a Star programme is in play (a bundle without one never pays for it)
         return progs.mapValues { (routeId, p) ->
             val info = routes.getValue(routeId)
             val rules = parseRules(p.rules)
@@ -103,8 +153,8 @@ object SrStar {
                     unitDivisor = divisor, ewd = days.elapsed, wd = c.working_days, lmwd = c.last_month_working_days,
                 ),
             )
-            val rungs = (1..6).mapNotNull { n -> rules.num("slab${n}_min_bp")?.let { StarProgress.Rung(rules.str("slab${n}_label") ?: "S$n", it, rules.num("slab${n}_amount_mtk") ?: 0L) } }
-            val statuses = (1..4).mapNotNull { n -> rules.num("status${n}_min_bp")?.let { StarProgress.StatusRule(it, rules.str("status${n}_en") ?: "", rules.str("status${n}_bn") ?: "") } }
+            val rungs = rungsOf(rules, lim.maxSlabs)
+            val statuses = statusesOf(rules, lim.maxStatusBands)
             val st = StarProgress.status(statuses, res.achievementBp)
             val achieved = StarProgress.rungFor(rungs, res.actualBp); val projected = StarProgress.rungFor(rungs, res.achievementBp)
             fun d3(v: Long?) = v?.let { JsonPrimitive(BigDecimal.valueOf(it, 3).toPlainString()) } ?: JsonNull
@@ -130,6 +180,6 @@ object SrStar {
     private class Row(val id: Long, val code: String, val nameEn: String, val nameBn: String?, val rules: String, val routeId: Long, val target: BigDecimal)
 
     private fun parseRules(text: String): JsonObject = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
-    private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-    private fun JsonObject.num(k: String): Long? = (this[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toBigDecimalOrNull()?.takeIf { d -> d.stripTrailingZeros().scale() <= 0 }?.toLong() }?.takeIf { it >= 0 }
+    internal fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+    internal fun JsonObject.num(k: String): Long? = (this[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.contentOrNull?.toBigDecimalOrNull()?.takeIf { d -> d.stripTrailingZeros().scale() <= 0 }?.toLong() }?.takeIf { it >= 0 }
 }

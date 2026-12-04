@@ -129,7 +129,7 @@ class BackendAdminEnv : AutoCloseable {
             installAronPlatform(PlatformContext(AronClock.SYSTEM, cfg, { "00000000-0000-0000-0000-000000000000" }))
             val guard = TestTokens.guard(cfg)
             val reach = SqlReachResolver(db, GeoRepository(db))
-            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(RouteKpiTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(SupervisorTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(AsthaTargetUploadSubject(AronClock.SYSTEM, cfg, reach)); r.register(CampaignPublishSubject(AronClock.SYSTEM)); r.register(KpiDefCommitSubject(AronClock.SYSTEM)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
+            val engine = if (approvals) ApprovalEngine(db, ApprovalRegistry().also { r -> r.register(RouteTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(RouteKpiTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(SupervisorTargetCommitSubject(AronClock.SYSTEM, cfg, reach)); r.register(AsthaTargetUploadSubject(AronClock.SYSTEM, cfg, reach)); r.register(CampaignPublishSubject(AronClock.SYSTEM)); r.register(KpiDefCommitSubject(AronClock.SYSTEM)); r.register(ProgrammeActivationSubject(AronClock.SYSTEM)); r.register(GiftChangeSubject(blob)); extraSubjects.forEach { r.register(it) } }, reach, AronClock.SYSTEM) else null
             approvalEngine = engine
             routing {
                 route("/v1") {
@@ -151,6 +151,7 @@ class BackendAdminEnv : AutoCloseable {
                     adminContentRoutes(AdminContentDeps(db, blob, cfg, guard))
                     adminOffersRoutes(AdminOffersDeps(db, reach, guard))
                     adminCampaignsRoutes(AdminCampaignsDeps(db, reach, guard, AronClock.SYSTEM, engine))
+                    adminLoyaltyRoutes(AdminLoyaltyDeps(db, reach, guard, blob, AronClock.SYSTEM, approvals = engine))
                 }
             }
         }

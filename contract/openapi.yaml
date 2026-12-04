@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.54.0
+  version: 1.55.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -125,6 +125,7 @@ info:
       phone's rule in `shared/rules` JourneyTimeline). Cluster creation (push B2): `OutletRequestType` value `cluster_create` (an `outlet_change_request` record with the SR's
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
+    - 1.55.0 (lane programme-rules, D-PROGRAMME-RULES-01 to 04, D-OWNER-CONFIG-PORTALS-01; additive; migration V0321; neighbouring versions 1.52.0 to 1.54.0 belong to other lanes): new schema `ApprovalPendingResult` and a `202` answer on `setProgrammeStatus` (activation), `createGift` and `updateGift` when the approval policy of the new subject types `programme_activation` and `gift_change` is maker_checker (the programme stays a draft and the gift unchanged until the request is approved; with the default direct policy nothing changes: `200`/`201` as before); `Programme.rules` may carry up to 160 scalar members (was 50) so a Lifting Star ladder longer than the registered 6 slabs and 4 status lines fits; config keys `cfg.programme.star_max_slabs` (6) and `cfg.programme.star_max_status_bands` (4) set how many slabs and status lines the server reads.
     - 1.54.0 (lane kpi-registry, D-KPI-REG-01, owner decision D-OWNER-CONFIG-PORTALS-01; additive; migrations V0313 and V0314; the neighbouring versions 1.52.0 and 1.53.0 belong to other lanes): the KPI registry, so a KPI is data and not code. New operations `listKpiMeasures`, `listKpiDefs`, `getKpiDef` and `putKpiDef` (tag `admin-targets`, module `targets`; ADMIN and SUPERADMIN write, those and SUPPORT and NATIONAL read) and schemas `KpiMeasureCatalogue`, `KpiDefVersion`, `KpiDefListItem`, `KpiDefList`, `KpiDefDetail`, `KpiDefWrite`, `KpiDefWriteResult`. A definition is versioned and effective from the first day of a later month; its source measure comes from a fixed whitelisted catalogue (never an expression), its filters are brand, category and SKU lists, and its versions go through the approval engine (subject `kpi_def_commit`, default policy direct). `DashboardKpi` gains the optional `defs` (the definitions in force for the caller's role). The SR bundle's `kpi`, the KPI dashboard and its reports read the registry; the seeded definitions reproduce the earlier figures exactly, so nothing changes until a definition is changed.
     - 1.53.0 (lane promo-portal, D-PROMO-PORTAL-01..; additive; migrations V0305 and V0306; neighbouring versions 1.52.0 belongs to another lane): the campaign and promotion configuration portal. New operations `listCampaigns`, `getCampaign`, `listCampaignEvents`, `createCampaign`, `updateCampaign`, `submitCampaign`, `pauseCampaign`, `resumeCampaign`, `endCampaign`, `cloneCampaign` and `simulateCampaign` under `/v1/admin/campaigns` (module `discounts`; the seven portal levels read within their server-side scope, SUPERADMIN and ADMIN with `w` write; idempotent by `request_uuid`, `If-Match` on edits) and the schemas `Campaign*`. A campaign groups draft offers under a name, period, geography/channel scope and product set and is published through the approval engine (new subject type `campaign_publish`; under the default direct policy a SUPERADMIN who is not a maker publishes it, as an offer is activated today). Behaviour without a new member: an offer that belongs to a campaign is managed by it (a direct status change, and an edit once the campaign is not a draft, are `409` `managed_by_campaign`); offers that belong to no campaign behave exactly as before; a PAUSED campaign's offers are left out of the phone bundle and of the server re-check's `promo_not_applied` count for the pause days, while a memo that carries the offer is judged as always. Caps and budgets are stored and shown as not active (`CampaignLimit.enforced` is always false); the preview runs the shared rules module on integer milli-taka and base units.
     - 1.52.0 (lane target-portal, D-TARGET-PORTAL-01..; additive; migrations V0297 to V0301): the target configuration and approval portal. `TargetBatchResult` gains the optional `status` (`pending_approval`), `approval_request_id` and `approval_request_uuid` (a supervisor-target or Astha upload that waits for approval under a maker_checker policy; the default direct policy is unchanged); `SalesPlan` gains the same three optional members; `putAsthaTargets` gains the optional query `dry_run` (the preview `AsthaTargetPreview`, nothing stored). New approval subject types `route_kpi_target_commit`, `supervisor_target_commit`, `sales_plan_change` and `astha_target_upload`. Route, KPI, supervisor and Astha target reads and writes are scoped by the caller's reach on the server (a TSO, DMO or WM writes and reads only their own territory; a National user reads); the writers are `cfg.target.entry_roles`. A per-user supervisor target row wins over `cfg.amo.*`. (1.51.0 and earlier belong to other lanes.)
@@ -7191,6 +7192,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Programme' }
+        '202':
+          description: >-
+            1.55.0. Only for `to_status` `active` while the approval policy of `programme_activation` is maker_checker: the activation waits as an approval request and the programme stays
+            a draft until the last level approves (then the same move is made). A repeat of the same `request_uuid` answers the same request with `replayed` true.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPendingResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -7372,6 +7380,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Gift' }
+        '202':
+          description: >-
+            1.55.0. While the approval policy of `gift_change` is maker_checker the new gift waits as an approval request (it is created when the last level approves); then an ADMIN with the
+            `w` grant on module `loyalty` may ask, and the approvers of the policy decide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPendingResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -7416,6 +7431,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Gift' }
+        '202':
+          description: >-
+            1.55.0. While the approval policy of `gift_change` is maker_checker the change waits as an approval request for exactly this gift version (it is applied when the last level approves;
+            a gift changed meanwhile makes the approval a `409`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalPendingResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -19909,10 +19931,20 @@ components:
               source: { type: string, enum: [campaign, active] }
               eligible: { type: boolean, description: 'True when the offer is live on the date and its scope matches the outlet or route (the other conditions are judged per line).' }
         warnings: { type: array, items: { type: string } }
+    ApprovalPendingResult:
+      type: object
+      description: 'The `202` body of a write that waits for approval (contract 1.55.0): the change is recorded as an approval request and not yet made.'
+      required: [status, approval_request_id, approval_request_uuid, replayed]
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [pending_approval] }
+        approval_request_id: { $ref: '#/components/schemas/Id' }
+        approval_request_uuid: { $ref: '#/components/schemas/Uuid' }
+        replayed: { type: boolean, description: True when the same `request_uuid` had already recorded this request. }
     ApprovalSubjectType:
       type: string
       pattern: '^[a-z][a-z0-9_]{1,40}$'
-      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers) and from 1.54.0 `kpi_def_commit`.'
+      description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, and from 1.55.0 `programme_activation` and `gift_change`.'
     ApprovalStatus:
       type: string
       enum: [pending, approved, rejected, withdrawn, superseded, expired]

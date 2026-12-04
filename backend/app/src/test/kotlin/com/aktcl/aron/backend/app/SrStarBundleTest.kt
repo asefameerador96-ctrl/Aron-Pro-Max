@@ -23,6 +23,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -92,6 +93,50 @@ class SrStarBundleTest {
         // contract 1.26.0: the SKU rule of the STD rides with the row so the phone can show "today on this phone" separately (never added into std)
         assertEquals("1000", s.s("unit_divisor"), "the programme's unit divisor"); assertEquals("match", s.s("sku_category"), "the category rule")
         assertEquals(null, s["sku_ids"], "no explicit SKU list: sku_ids is absent and sku_category carries the rule")
+    }
+
+    /**
+     * D-PROGRAMME-RULES-01: the ladder limits are settings. A programme that defines 8 slabs and 6 status lines is read for 6 slabs and 4 lines under the registered defaults (exactly the
+     * old behaviour: slab7 and slab8 are ignored), and for all of them once the two cfg keys are raised in the registry; removing the values returns to the defaults.
+     */
+    @Test
+    fun theLadderLimitsAreSettingsAndTheRegisteredDefaultsAreTheOldSixSlabsAndFourStatusLines() {
+        val original = fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT rules::text FROM app.programme WHERE id = $programme").mapTo(String::class.java).one() }
+        assertEquals("6", fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.programme.star_max_slabs'").mapTo(String::class.java).one() })
+        assertEquals("4", fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.programme.star_max_status_bands'").mapTo(String::class.java).one() })
+        val slabs = (1..8).joinToString(",") { "\"slab${it}_label\":\"R$it\",\"slab${it}_min_bp\":$it,\"slab${it}_amount_mtk\":${it * 1000}" }
+        val bands = (1..6).joinToString(",") { "\"status${it}_min_bp\":${it * 10},\"status${it}_en\":\"B$it\",\"status${it}_bn\":\"bn$it\"" }
+        x("UPDATE app.programme SET rules = '{\"sku_category\":\"match\",\"unit_divisor\":1000,$slabs,$bands}'::jsonb WHERE id = $programme")
+        var tick = 0   // cfg_value rows are closed with effective_to, never deleted: each change closes the open row at a later hour and opens the next one there
+        fun setLimit(key: String, v: Int?) = fresh.db.jdbi.useHandle<Exception> { h ->
+            tick++
+            h.execute("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2026-12-01 00:00+00' + interval '1 hour' * $tick WHERE key = '$key' AND effective_to IS NULL")
+            if (v != null) h.execute("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, reason) SELECT '$key', 'global', 0, '$v'::jsonb, TIMESTAMPTZ '2026-12-01 00:00+00' + interval '1 hour' * $tick, max(config_version), 'test' FROM app.cfg_version")
+        }
+        // D-PROGRAMME-RULES-05: the rules the bundle carries for the phone hold only the rungs and lines the server reads, so the phone's recompute reads the same ladder (the programme is enrolled to appear in the section)
+        x("INSERT INTO app.programme_enrolment (programme_id, outlet_id, valid_from) SELECT $programme, id, DATE '2026-12-01' FROM app.outlet WHERE route_id = $route ORDER BY id LIMIT 1")
+        fun carried(): Set<String> = (assertNotNull(bundle().full.programmes)["programmes"] as kotlinx.serialization.json.JsonArray).map { it as JsonObject }.single { (it["programme_id"] as kotlinx.serialization.json.JsonPrimitive).content == programme.toString() }
+            .let { (it["rules"] as JsonObject).keys }.filter { it.startsWith("slab") || it.startsWith("status") }.map { it.substringBefore('_') }.toSet()
+        try {
+            assertEquals((1..6).map { "slab$it" }.toSet() + (1..4).map { "status$it" }, carried(), "default: the 7th and 8th slabs and the 5th and 6th lines stay out of the rules sent to the phone")
+            val d = assertNotNull(star())
+            assertEquals("R6", d.s("projected_slab"), "default: 6 slabs are read, the 7th and 8th are ignored (the old behaviour)"); assertEquals("6000", d.s("projected_amount_mtk"))
+            assertEquals("B4", d.s("status_en"), "default: 4 status lines are read")
+            setLimit("cfg.programme.star_max_slabs", 8); setLimit("cfg.programme.star_max_status_bands", 6)
+            val r = assertNotNull(star())
+            assertEquals("R8", r.s("projected_slab")); assertEquals("8000", r.s("projected_amount_mtk")); assertEquals("B6", r.s("status_en"), "raised: the 7th and 8th slabs and the 5th and 6th lines are read")
+            assertEquals((1..8).map { "slab$it" }.toSet() + (1..6).map { "status$it" }, carried(), "raised: the phone gets all of them")
+            // a lowered limit reads fewer
+            setLimit("cfg.programme.star_max_slabs", 3); setLimit("cfg.programme.star_max_status_bands", 2)
+            val l = assertNotNull(star())
+            assertEquals("R3", l.s("projected_slab")); assertEquals("B2", l.s("status_en"))
+            assertEquals((1..3).map { "slab$it" }.toSet() + (1..2).map { "status$it" }, carried(), "lowered: the phone gets only the rungs and lines the server read")
+        } finally {
+            setLimit("cfg.programme.star_max_slabs", null); setLimit("cfg.programme.star_max_status_bands", null)
+            x("DELETE FROM app.programme_enrolment WHERE programme_id = $programme")
+            x("UPDATE app.programme SET rules = '${original.replace("'", "''")}'::jsonb WHERE id = $programme")
+        }
+        assertNotEquals("R6", assertNotNull(star()).s("projected_slab"), "the original rules are back")
     }
 
     /** The Star row of [route] for [date] (cut at the day before) under a programme whose rules are [rules]; the programme and its target are removed afterwards. */

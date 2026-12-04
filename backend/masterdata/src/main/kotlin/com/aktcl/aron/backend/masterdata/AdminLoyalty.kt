@@ -10,6 +10,11 @@ import com.aktcl.aron.backend.platform.FieldError
 import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.authenticated
+import com.aktcl.aron.backend.platform.approval.ApprovalEngine
+import com.aktcl.aron.backend.platform.approval.ApprovalRequestView
+import com.aktcl.aron.backend.platform.approval.ApprovalSubject
+import com.aktcl.aron.backend.platform.approval.SubmitInput
+import com.aktcl.aron.backend.platform.approval.SubmitOutcome
 import com.aktcl.aron.backend.platform.principal
 import com.aktcl.aron.backend.platform.requestId
 import com.aktcl.aron.backend.platform.wire
@@ -98,6 +103,8 @@ class AdminLoyaltyDeps(
     val db: Database, val reach: ReachResolver, val guard: AuthGuardDeps, val blob: BlobSasIssuer = UnconfiguredBlobSasIssuer, val clock: AronClock = AronClock.SYSTEM,
     /** Test seam only (null in production): called inside the adjustment transaction at "before_pair_lock", "after_balance_read" and "before_insert", so a test can make transactions really overlap with a latch. */
     val adjustHook: ((stage: String, h: Handle) -> Unit)? = null,
+    /** The approval engine (D-PROGRAMME-RULES-02). Null, or a direct policy for the subject (the default of every subject), keeps every write exactly as it was. */
+    val approvals: ApprovalEngine? = null,
 )
 
 private val LOY_READERS = setOf(Role.SUPERADMIN, Role.ADMIN, Role.NATIONAL, Role.TOP, Role.BRAND, Role.WM, Role.DMO, Role.TSO)
@@ -129,16 +136,25 @@ fun Route.adminLoyaltyRoutes(d: AdminLoyaltyDeps) {
         get("/admin/programmes/{id}") { respondProgramme(call, getProgramme(call, d), HttpStatusCode.OK) }
         patch("/admin/programmes/{id}") { respondProgramme(call, updateProgramme(call, d), HttpStatusCode.OK) }
         get("/admin/programmes/{id}/versions") { call.respond(listProgrammeVersions(call, d)) }
-        post("/admin/programmes/{id}/status") { respondProgramme(call, setProgrammeStatus(call, d), HttpStatusCode.OK) }
+        post("/admin/programmes/{id}/status") {
+            val r = setProgrammeStatus(call, d)
+            if (r.pending != null) call.respond(HttpStatusCode.Accepted, pendingJson(r.pending)) else respondProgramme(call, r.view!!, HttpStatusCode.OK)
+        }
         get("/admin/programmes/{id}/enrolments") { call.respond(listEnrolments(call, d)) }
         put("/admin/programmes/{id}/enrolments") { call.respond(putEnrolments(call, d)) }
         post("/admin/programmes/{id}/adjustments") { val (o, code) = postAdjustment(call, d); call.respond(code, o) }
         put("/admin/programmes/{id}/adjustments") { call.respond(putAdjustments(call, d)) }
         get("/admin/programmes/{id}/ledger") { call.respond(listLedger(call, d)) }
         get("/admin/gifts") { call.respond(listGifts(call, d)) }
-        post("/admin/gifts") { val (g, code) = createGift(call, d); respondGift(call, g, code) }
+        post("/admin/gifts") {
+            val r = createGift(call, d)
+            if (r.pending != null) call.respond(HttpStatusCode.Accepted, pendingJson(r.pending)) else respondGift(call, r.gift!!, HttpStatusCode.Created)
+        }
         get("/admin/gifts/{id}") { respondGift(call, getGift(call, d), HttpStatusCode.OK) }
-        patch("/admin/gifts/{id}") { respondGift(call, updateGift(call, d), HttpStatusCode.OK) }
+        patch("/admin/gifts/{id}") {
+            val r = updateGift(call, d)
+            if (r.pending != null) call.respond(HttpStatusCode.Accepted, pendingJson(r.pending)) else respondGift(call, r.gift!!, HttpStatusCode.OK)
+        }
     }
 }
 
@@ -391,10 +407,13 @@ private fun JsonObject.lint(k: String, min: Long, max: Long, pointer: String = "
     return n
 }
 
+/** Most members of a programme's `rules` object: the registered Lifting Star ladder (6 slabs, 4 status lines) fits in 50; the ladder limits of cfg.programme.star_* (up to 30 slabs and 12 status lines, 3 members each) need more. */
+private const val MAX_RULE_KEYS = 160
+
 private fun readRules(o: JsonObject): JsonObject {
     val v = o["rules"] ?: return JsonObject(emptyMap())
     val r = v as? JsonObject ?: adminBad("body.rules", "invalid_type")
-    if (r.size > 50) adminBad("body.rules", "length")
+    if (r.size > MAX_RULE_KEYS) adminBad("body.rules", "length")
     r.forEach { (k, e) ->
         if (k.length > 80) adminBad("body.rules/$k", "length")
         if (e !is JsonPrimitive) adminBad("body.rules/$k", "not_a_scalar")
@@ -644,7 +663,44 @@ private suspend fun updateProgramme(call: ApplicationCall, d: AdminLoyaltyDeps):
     }
 }
 
-private suspend fun setProgrammeStatus(call: ApplicationCall, d: AdminLoyaltyDeps): ProgrammeView {
+/** What a programme status call answers: the programme (committed) or the approval request that now holds the activation (HTTP 202). */
+private class StatusOutcome(val view: ProgrammeView?, val pending: SubmitOutcome.Submitted?)
+
+/** The 202 body of every write that waits for approval (`ApprovalPendingResult`). */
+private fun pendingJson(s: SubmitOutcome.Submitted): JsonObject = buildJsonObject {
+    put("status", "pending_approval"); put("approval_request_id", s.request.id); put("approval_request_uuid", s.request.requestUuid.toString()); put("replayed", s.replayed)
+}
+
+/** True when the subject's policy is maker-checker today (read in its own short transaction, for the early role judgement only; the write re-reads it inside its transaction). */
+private fun AdminLoyaltyDeps.needsApproval(type: String): Boolean = approvals?.let { e -> db.jdbi.withHandle<Boolean, Exception> { h -> e.requiresApproval(h, type) } } ?: false
+
+/** Subject type of a programme activation in the approval engine. */
+const val PROGRAMME_ACTIVATION_SUBJECT = "programme_activation"
+
+/** The rules of a status move (draft to active, active to inactive; an ended programme never activates), shared by the direct path and the approved one. */
+private fun checkStatusMove(cur: ProgrammeView, to: String, today: LocalDate) {
+    val allowed = (cur.status == "draft" && to == "active") || (cur.status == "active" && to == "inactive")
+    if (!allowed) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "a ${cur.status} programme cannot move to $to (allowed: draft to active, active to inactive)")
+    if (to == "active") {
+        if (cur.currentVid == null) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "this programme has no version to activate")
+        if (cur.activeTo.isBefore(today))
+            throw ApiProblem(ProblemCode.ERR_VALIDATION, "the programme ended on ${cur.activeTo}; make a new version with a later active_to first", errors = listOf(FieldError("body.active_to", "past")))
+    }
+}
+
+/** The status move itself: the journal row (by the maker), the status, the audit row (by [actor], who made it real). One function for the direct call and the approved request. */
+private fun commitStatus(h: Handle, actor: AronPrincipal, makerId: Long, id: Long, cur: ProgrammeView, to: String, uuid: UUID, fp: String, reason: String, requestId: String?, approvalRequestId: Long?): ProgrammeView {
+    h.createUpdate("INSERT INTO app.programme_status_change (programme_id, from_status, to_status, request_uuid, request_fingerprint, reason, result_row_version, actor) VALUES (:o, :f, :t, :u, :fp, :r, :rr, :a)")
+        .bind("o", id).bind("f", cur.status).bind("t", to).bind("u", uuid).bind("fp", fp).bind("r", reason).bind("rr", cur.version + 1).bind("a", makerId).execute()
+    h.createUpdate("UPDATE app.programme SET status = :t, updated_by = :by WHERE id = :o").bind("t", to).bind("by", actor.userId).bind("o", id).execute()
+    AuditWriter.write(
+        h, actor, "programme", id.toString(), if (to == "active") "activate" else "end",
+        auditObj("status" to cur.status), auditObj("status" to to, "request_uuid" to uuid.toString(), "approval_request_id" to approvalRequestId), reason, requestId,
+    )
+    return loadProgramme(h, id)!!
+}
+
+private suspend fun setProgrammeStatus(call: ApplicationCall, d: AdminLoyaltyDeps): StatusOutcome {
     val p = call.loyaltyPrincipal(Need.WRITE)
     val id = call.pathId()
     val o = call.bodyObject()
@@ -654,38 +710,78 @@ private suspend fun setProgrammeStatus(call: ApplicationCall, d: AdminLoyaltyDep
     val reason = loyReason(o, "reason")
     // A replay of a stored request_uuid is answered BEFORE If-Match is parsed or judged (a retry that carries a stale or even malformed ETag still gets the first result).
     val ifMatchRaw: String? = call.request.headers["If-Match"]
-    // Activation is the owner's decision (brief s10 Q3, as for prices and discounts): SUPERADMIN only. Ending is a write like any other.
-    if (to == "active" && p.role != Role.SUPERADMIN) throw loyForbidden("only a SUPERADMIN activates a loyalty programme")
+    // Activation is the owner's decision (brief s10 Q3, as for prices and discounts): SUPERADMIN only while the policy of `programme_activation` is direct (the default).
+    // Under a maker-checker policy an ADMIN with the loyalty write grant may ask, and the people the policy names decide (D-PROGRAMME-RULES-02). Ending is a write like any other.
+    if (to == "active" && p.role != Role.SUPERADMIN && !d.needsApproval(PROGRAMME_ACTIVATION_SUBJECT)) throw loyForbidden("only a SUPERADMIN activates a loyalty programme")
     val fp = fingerprint("status", id, o)
     return mapDb {
-        d.db.jdbi.inTransaction<ProgrammeView, Exception> { h ->
+        d.db.jdbi.inTransaction<StatusOutcome, Exception> { h ->
             lockRequest(h, uuid)
             h.createQuery("SELECT programme_id, request_fingerprint, to_status, result_row_version FROM app.programme_status_change WHERE request_uuid = :u").bind("u", uuid)
                 .map { rs, _ -> arrayOf<Any?>(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4) as Int?) }.findOne().orElse(null)?.let { r ->
                     if (r[0] != id || r[1] != fp) throw loyConflict("request_uuid already used for a different call")
-                    return@inTransaction loadProgramme(h, id)!!.let { cur -> (r[3] as Int?)?.let { rv -> replayStatus(h, id, r[2] as String, rv) } ?: cur }
+                    return@inTransaction StatusOutcome(loadProgramme(h, id)!!.let { cur -> (r[3] as Int?)?.let { rv -> replayStatus(h, id, r[2] as String, rv) } ?: cur }, null)
                 }
             if (uuidUsedByVersion(h, uuid)) throw loyConflict("request_uuid already used for a create or an update")
             // An If-Match is optional here (the move is judged by the status itself); when given it must be well formed and the programme's current row version.
             val ifMatchGiven: Int? = ifMatchRaw?.let { call.ifMatch() }
             val cur = loadProgramme(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no loyalty programme with this id")
             ifMatchGiven?.let { if (it != cur.version) preconditionFailed(cur.version) }
-            val allowed = (cur.status == "draft" && to == "active") || (cur.status == "active" && to == "inactive")
-            if (!allowed) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "a ${cur.status} programme cannot move to $to (allowed: draft to active, active to inactive)")
-            if (to == "active") {
-                if (cur.currentVid == null) throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "this programme has no version to activate")
-                if (cur.activeTo.isBefore(today(d)))
-                    throw ApiProblem(ProblemCode.ERR_VALIDATION, "the programme ended on ${cur.activeTo}; make a new version with a later active_to first", errors = listOf(FieldError("body.active_to", "past")))
+            checkStatusMove(cur, to, today(d))
+            val engine = d.approvals
+            if (to == "active" && engine != null && engine.requiresApproval(h, PROGRAMME_ACTIVATION_SUBJECT)) {
+                // D-PROGRAMME-RULES-02: the activation waits as a request; its apply (ProgrammeActivationSubject) makes the very same move. The programme stays a draft meanwhile.
+                val payload = buildJsonObject { put("programme_id", id); put("to_status", to); put("fingerprint", fp); put("reason", reason) }
+                val sub = engine.submit(h, p, SubmitInput(uuid, PROGRAMME_ACTIVATION_SUBJECT, id.toString(), cur.version, payload, reason, null), call.requestId) as? SubmitOutcome.Submitted
+                if (sub != null) return@inTransaction StatusOutcome(null, sub)
             }
-            h.createUpdate("INSERT INTO app.programme_status_change (programme_id, from_status, to_status, request_uuid, request_fingerprint, reason, result_row_version, actor) VALUES (:o, :f, :t, :u, :fp, :r, :rr, :a)")
-                .bind("o", id).bind("f", cur.status).bind("t", to).bind("u", uuid).bind("fp", fp).bind("r", reason).bind("rr", cur.version + 1).bind("a", p.userId).execute()
-            h.createUpdate("UPDATE app.programme SET status = :t, updated_by = :by WHERE id = :o").bind("t", to).bind("by", p.userId).bind("o", id).execute()
-            AuditWriter.write(
-                h, p, "programme", id.toString(), if (to == "active") "activate" else "end",
-                auditObj("status" to cur.status), auditObj("status" to to, "request_uuid" to uuid.toString()), reason, call.requestId,
-            )
-            loadProgramme(h, id)!!
+            if (to == "active" && p.role != Role.SUPERADMIN) throw loyForbidden("only a SUPERADMIN activates a loyalty programme")
+            StatusOutcome(commitStatus(h, p, p.userId, id, cur, to, uuid, fp, reason, call.requestId, null), null)
         }
+    }
+}
+
+/**
+ * The zones a programme or gift decision concerns, for the approval engine's reach check. Programmes are national objects written only by national roles, so a decision on one
+ * may only be taken by a national reach: this returns EVERY zone, which a non-national approver can never cover (and `-1` when no zone exists, so the set is never empty, as an
+ * empty set means "no geography" and is open to the listed roles when scope_rule is off). A WM, DMO or TSO named in the policy therefore neither sees nor decides these requests.
+ */
+private fun allZonesForReach(h: Handle): Set<Long> = h.createQuery("SELECT id FROM app.zone").mapTo(Long::class.java).list().toSet().ifEmpty { setOf(-1L) }
+
+/**
+ * Programme activation in the approval engine (D-PROGRAMME-RULES-02). Under a non-direct policy `POST /admin/programmes/{id}/status` to `active` records a request
+ * (the programme stays a draft); the final approval runs [apply], the same move the direct path makes, in the same transaction as the last decision. The request
+ * is valid only while the programme is still the draft it was submitted for (same row version, not ended); a draft edited meanwhile is a 409 to approve and the maker asks again.
+ */
+class ProgrammeActivationSubject(private val clock: AronClock = AronClock.SYSTEM) : ApprovalSubject {
+    override val type: String = PROGRAMME_ACTIVATION_SUBJECT
+
+    override fun scopeZones(h: Handle, subjectId: String, payload: JsonElement?): Set<Long> = allZonesForReach(h)
+
+    private fun today(): LocalDate = BusinessDate.of(clock.now().toEpochMilli()).toJavaLocalDate()
+    private fun idOf(subjectId: String): Long = subjectId.toLongOrNull()?.takeIf { it >= 1 } ?: adminBad("body.subject_id", "invalid_value")
+
+    override fun summarize(h: Handle, subjectId: String, payload: JsonElement?): JsonObject {
+        val row = h.createQuery("SELECT kind, code, name_en, active_from, active_to, (SELECT count(*) FROM app.gift g WHERE g.programme_id = p.id) FROM app.programme p WHERE p.id = :i")
+            .bind("i", idOf(subjectId)).map { rs, _ -> arrayOf<Any?>(rs.getString(1), rs.getString(2), rs.getString(3), rs.getObject(4).toString(), rs.getObject(5).toString(), rs.getLong(6)) }.findOne().orElse(null)
+            ?: return JsonObject(emptyMap())
+        return buildJsonObject { put("kind", row[0] as String); put("code", row[1] as String); put("name_en", row[2] as String); put("active_from", row[3] as String); put("active_to", row[4] as String); put("gifts", row[5] as Long) }
+    }
+
+    override fun validateAtDecide(h: Handle, request: ApprovalRequestView) {
+        val id = idOf(request.subjectId)
+        val cur = loadProgramme(h, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_CONFLICT, "the programme no longer exists")
+        if (cur.status != "draft") throw ApiProblem(ProblemCode.ERR_CONFLICT, "the programme is no longer a draft (it is ${cur.status})")
+        if (request.subjectVersion != null && cur.version != request.subjectVersion) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the programme changed after the request was made; ask again for the version you want approved")
+        checkStatusMove(cur, "active", today())
+    }
+
+    override fun apply(h: Handle, request: ApprovalRequestView, actor: AronPrincipal) {
+        val id = idOf(request.subjectId)
+        validateAtDecide(h, request)
+        val cur = loadProgramme(h, id, lock = true)!!
+        val o = request.payload as JsonObject
+        commitStatus(h, actor, request.makerUserId, id, cur, "active", request.requestUuid, (o["fingerprint"] as JsonPrimitive).content, (o["reason"] as JsonPrimitive).content, null, request.id)
     }
 }
 
@@ -818,14 +914,18 @@ private suspend fun putEnrolments(call: ApplicationCall, d: AdminLoyaltyDeps): B
 private const val GIFT_SELECT = "SELECT g.id, g.programme_id, g.code, g.name_en, g.name_bn, g.points_cost, g.tier_codes, g.status, g.version, a.blob_path " +
     "FROM app.gift g JOIN app.programme p ON p.id = g.programme_id LEFT JOIN app.programme_version v ON v.id = p.current_version_id LEFT JOIN app.admin_asset a ON a.asset_id = g.image_asset_id"
 
-private fun giftOf(rs: java.sql.ResultSet, d: AdminLoyaltyDeps) = GiftOut(
+private fun giftOf(rs: java.sql.ResultSet, d: AdminLoyaltyDeps) = giftOf(rs, d.blob)
+
+private fun giftOf(rs: java.sql.ResultSet, blob: BlobSasIssuer) = GiftOut(
     rs.getLong("id"), rs.getLong("programme_id"), rs.getString("code"), rs.getString("name_en"), rs.getString("name_bn"), rs.getObject("points_cost") as Int?,
-    (rs.getArray("tier_codes").array as Array<*>).map { it.toString() }, rs.getString("blob_path")?.let { runCatching { d.blob.readUrl(it) }.getOrNull() },   // the portal resolves the picture from image_asset_id only (the V0007 image_url column is never read)
+    (rs.getArray("tier_codes").array as Array<*>).map { it.toString() }, rs.getString("blob_path")?.let { runCatching { blob.readUrl(it) }.getOrNull() },   // the portal resolves the picture from image_asset_id only (the V0007 image_url column is never read)
     rs.getString("status"), rs.getInt("version"),
 )
 
-private fun loadGift(h: Handle, d: AdminLoyaltyDeps, id: Long, vis: LVisSql? = null, lock: Boolean = false): GiftOut? =
-    h.createQuery("$GIFT_SELECT WHERE g.id = :g" + (vis?.let { " AND " + it.sql } ?: "") + if (lock) " FOR UPDATE OF g" else "").bind("g", id).bindLVis(vis).map { rs, _ -> giftOf(rs, d) }.findOne().orElse(null)
+private fun loadGift(h: Handle, d: AdminLoyaltyDeps, id: Long, vis: LVisSql? = null, lock: Boolean = false): GiftOut? = loadGift(h, d.blob, id, vis, lock)
+
+private fun loadGift(h: Handle, blob: BlobSasIssuer, id: Long, vis: LVisSql? = null, lock: Boolean = false): GiftOut? =
+    h.createQuery("$GIFT_SELECT WHERE g.id = :g" + (vis?.let { " AND " + it.sql } ?: "") + if (lock) " FOR UPDATE OF g" else "").bind("g", id).bindLVis(vis).map { rs, _ -> giftOf(rs, blob) }.findOne().orElse(null)
 
 private fun listGifts(call: ApplicationCall, d: AdminLoyaltyDeps): GiftListOut {
     val p = call.loyaltyPrincipal(Need.READ)
@@ -901,9 +1001,18 @@ private fun priorGift(h: Handle, uuid: UUID): PriorGift? =
             PriorGift(rs.getLong(1), rs.getString(2), rs.getString(3), SnapshotJson.decodeFromString(GiftOut.serializer(), text), asset)
         }.findOne().orElse(null)
 
-private suspend fun createGift(call: ApplicationCall, d: AdminLoyaltyDeps): Pair<GiftOut, HttpStatusCode> {
-    val p = call.loyaltyPrincipal(Need.SUPER)
-    val o = call.bodyObject()
+/** What a gift write answers: the gift (committed) or the approval request that now holds the change (HTTP 202). */
+private class GiftOutcome(val gift: GiftOut?, val pending: SubmitOutcome.Submitted?)
+
+/** Subject type of a gift catalogue change (create or update: name, points cost, tiers, picture, status) in the approval engine. */
+const val GIFT_CHANGE_SUBJECT = "gift_change"
+
+private class GiftCreateIn(
+    val uuid: UUID, val programmeId: Long, val code: String, val nameEn: String, val nameBn: String?, val cost: Int?, val tiers: List<String>, val asset: String?, val status: String,
+    val reason: String, val fp: String,
+)
+
+private fun readGiftCreate(o: JsonObject): GiftCreateIn {
     o.only(setOf("request_uuid", "programme_id", "code", "name_en", "name_bn", "points_cost", "tier_codes", "image_asset_id", "status", "change_reason"))
     val uuid = loyRequestUuid(o)
     val programmeId = o.id("programme_id", required = true)!!
@@ -915,37 +1024,67 @@ private suspend fun createGift(call: ApplicationCall, d: AdminLoyaltyDeps): Pair
     val asset = readImageAsset(o)
     val status = if (o.containsKey("status")) o.enum("status", setOf("active", "inactive"), required = true)!! else "active"
     val reason = loyReason(o)
-    val fp = fingerprint("gift_create", null, o)
+    return GiftCreateIn(uuid, programmeId, code, nameEn, nameBn, cost, tiers, asset, status, reason, fingerprint("gift_create", null, o))
+}
+
+/** The rules a new gift must meet (the programme is not ended, its tiers, the picture, a free code); the same for the direct call, the request and its approval. */
+private fun checkGiftCreate(h: Handle, g: GiftCreateIn) {
+    val prog = loadProgramme(h, g.programmeId, lock = true) ?: adminBad("body.programme_id", "not_found")
+    if (prog.status == "inactive") throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "an ended programme takes no new gifts")
+    if (prog.tierCodes.isNotEmpty()) g.tiers.forEachIndexed { i, t -> if (t !in prog.tierCodes) adminBad("body.tier_codes[$i]", "unknown_tier") }
+    g.asset?.let { checkGiftImage(h, it) }
+    if (h.createQuery("SELECT 1 FROM app.gift WHERE programme_id = :p AND code = :c").bind("p", g.programmeId).bind("c", g.code).mapTo(Int::class.java).findOne().isPresent)
+        throw ApiProblem(ProblemCode.ERR_MASTER_DUPLICATE_CODE, "a gift with this code already exists in the programme", errors = listOf(FieldError("body.code", "duplicate")))
+}
+
+private fun commitGiftCreate(h: Handle, blob: BlobSasIssuer, actor: AronPrincipal, makerId: Long, g: GiftCreateIn, requestId: String?, approvalRequestId: Long?): GiftOut {
+    val id = h.createQuery(
+        "INSERT INTO app.gift (programme_id, code, name_en, name_bn, points_cost, tier_codes, status, image_asset_id) VALUES (:p, :c, :ne, :nb, :pc, CAST(:tc AS text[]), :st, CAST(:img AS uuid)) RETURNING id",
+    ).bind("p", g.programmeId).bind("c", g.code).bind("ne", g.nameEn).bind("nb", g.nameBn as Any?).bind("pc", g.cost as Any?).bind("tc", "{" + g.tiers.joinToString(",") + "}").bind("st", g.status).bind("img", g.asset as Any?).mapTo(Long::class.java).one()
+    val out = loadGift(h, blob, id)!!
+    h.createUpdate("INSERT INTO app.gift_change (gift_id, change_kind, request_uuid, request_fingerprint, reason, snapshot, result_row_version, actor) VALUES (:g, 'create', :u, :fp, :r, CAST(:s AS jsonb), :rv, :a)")
+        .bind("g", id).bind("u", g.uuid).bind("fp", g.fp).bind("r", g.reason).bind("s", giftSnapshotJson(out, g.asset)).bind("rv", out.version).bind("a", makerId).execute()
+    AuditWriter.write(
+        h, actor, "gift", id.toString(), "create", null,
+        JsonObject(giftAudit(out, g.asset) + mapOf("request_uuid" to JsonPrimitive(g.uuid.toString())) + (approvalRequestId?.let { mapOf("approval_request_id" to JsonPrimitive(it)) } ?: emptyMap())), g.reason, requestId,
+    )
+    return out
+}
+
+private suspend fun createGift(call: ApplicationCall, d: AdminLoyaltyDeps): GiftOutcome {
+    // The gift catalogue is SUPERADMIN-only while the policy of `gift_change` is direct (the default); under maker-checker an ADMIN with the loyalty write grant may ask.
+    val p = call.loyaltyPrincipal(if (d.needsApproval(GIFT_CHANGE_SUBJECT)) Need.WRITE else Need.SUPER)
+    val g = readGiftCreate(call.bodyObject())
     return mapDb {
-        d.db.jdbi.inTransaction<Pair<GiftOut, HttpStatusCode>, Exception> { h ->
-            lockRequest(h, uuid, "gift_req")
-            priorGift(h, uuid)?.let { prior ->
-                if (prior.fingerprint != fp || prior.kind != "create") throw loyConflict("request_uuid already used for a different call")
-                return@inTransaction resolvedGift(h, d, prior) to HttpStatusCode.Created
+        d.db.jdbi.inTransaction<GiftOutcome, Exception> { h ->
+            lockRequest(h, g.uuid, "gift_req")
+            priorGift(h, g.uuid)?.let { prior ->
+                if (prior.fingerprint != g.fp || prior.kind != "create") throw loyConflict("request_uuid already used for a different call")
+                return@inTransaction GiftOutcome(resolvedGift(h, d, prior), null)
             }
-            val prog = loadProgramme(h, programmeId, lock = true) ?: adminBad("body.programme_id", "not_found")
-            if (prog.status == "inactive") throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "an ended programme takes no new gifts")
-            if (prog.tierCodes.isNotEmpty()) tiers.forEachIndexed { i, t -> if (t !in prog.tierCodes) adminBad("body.tier_codes[$i]", "unknown_tier") }
-            asset?.let { checkGiftImage(h, it) }
-            if (h.createQuery("SELECT 1 FROM app.gift WHERE programme_id = :p AND code = :c").bind("p", programmeId).bind("c", code).mapTo(Int::class.java).findOne().isPresent)
-                throw ApiProblem(ProblemCode.ERR_MASTER_DUPLICATE_CODE, "a gift with this code already exists in the programme", errors = listOf(FieldError("body.code", "duplicate")))
-            val id = h.createQuery(
-                "INSERT INTO app.gift (programme_id, code, name_en, name_bn, points_cost, tier_codes, status, image_asset_id) VALUES (:p, :c, :ne, :nb, :pc, CAST(:tc AS text[]), :st, CAST(:img AS uuid)) RETURNING id",
-            ).bind("p", programmeId).bind("c", code).bind("ne", nameEn).bind("nb", nameBn as Any?).bind("pc", cost as Any?).bind("tc", "{" + tiers.joinToString(",") + "}").bind("st", status).bind("img", asset as Any?).mapTo(Long::class.java).one()
-            val g = loadGift(h, d, id)!!
-            h.createUpdate("INSERT INTO app.gift_change (gift_id, change_kind, request_uuid, request_fingerprint, reason, snapshot, result_row_version, actor) VALUES (:g, 'create', :u, :fp, :r, CAST(:s AS jsonb), :rv, :a)")
-                .bind("g", id).bind("u", uuid).bind("fp", fp).bind("r", reason).bind("s", giftSnapshotJson(g, asset)).bind("rv", g.version).bind("a", p.userId).execute()
-            AuditWriter.write(h, p, "gift", id.toString(), "create", null, JsonObject(giftAudit(g, asset) + mapOf("request_uuid" to JsonPrimitive(uuid.toString()))), reason, call.requestId)
-            g to HttpStatusCode.Created
+            checkGiftCreate(h, g)
+            val engine = d.approvals
+            if (engine != null && engine.requiresApproval(h, GIFT_CHANGE_SUBJECT)) {
+                // D-PROGRAMME-RULES-02: the new gift waits as a request; its apply (GiftChangeSubject) makes the very same insert.
+                val payload = buildJsonObject {
+                    put("op", "create"); put("programme_id", g.programmeId); put("code", g.code); put("name_en", g.nameEn); put("name_bn", g.nameBn); put("points_cost", g.cost)
+                    put("tier_codes", buildJsonArray { g.tiers.forEach { add(JsonPrimitive(it)) } }); put("image_asset_id", g.asset); put("status", g.status); put("fingerprint", g.fp); put("reason", g.reason)
+                }
+                val sub = engine.submit(h, p, SubmitInput(g.uuid, GIFT_CHANGE_SUBJECT, "new-${g.uuid}", null, payload, g.reason, null), call.requestId) as? SubmitOutcome.Submitted
+                if (sub != null) return@inTransaction GiftOutcome(null, sub)
+            }
+            if (p.role != Role.SUPERADMIN) throw loyForbidden("only a SUPERADMIN may do this (activation and the gift catalogue)")
+            GiftOutcome(commitGiftCreate(h, d.blob, p, p.userId, g, call.requestId, null), null)
         }
     }
 }
 
-private suspend fun updateGift(call: ApplicationCall, d: AdminLoyaltyDeps): GiftOut {
-    val p = call.loyaltyPrincipal(Need.SUPER)
-    val id = call.pathId()
-    val ifMatch = call.ifMatch()
-    val o = call.bodyObject()
+private class GiftPatchIn(
+    val uuid: UUID, val reason: String, val fp: String, val nameEn: String?, val hasBn: Boolean, val nameBn: String?, val hasCost: Boolean, val cost: Int?, val tiers: List<String>?,
+    val hasAsset: Boolean, val asset: String?, val status: String?,
+)
+
+private fun readGiftPatch(id: Long, o: JsonObject): GiftPatchIn {
     o.only(setOf("request_uuid", "name_en", "name_bn", "points_cost", "tier_codes", "image_asset_id", "status", "change_reason"))   // code and programme_id are immutable (not members of GiftPatch)
     val uuid = loyRequestUuid(o)
     val reason = loyReason(o)
@@ -958,30 +1097,138 @@ private suspend fun updateGift(call: ApplicationCall, d: AdminLoyaltyDeps): Gift
     val tiers = if (o.containsKey("tier_codes")) readTierCodes(o) else null
     val hasAsset = o.containsKey("image_asset_id"); val asset = if (hasAsset) readImageAsset(o) else null
     val status = if (o.containsKey("status")) o.enum("status", setOf("active", "inactive"), required = true)!! else null
+    return GiftPatchIn(uuid, reason, fp, nameEn, hasBn, nameBn, hasCost, cost, tiers, hasAsset, asset, status)
+}
+
+private class GiftNext(val next: GiftOut, val nextAsset: String?, val curAsset: String?)
+
+/** The gift after the patch, judged against its current state (nothing changes = 400 no_change; tiers of the programme; the picture). Shared by the call, the request and its approval. */
+private fun checkGiftPatch(h: Handle, cur: GiftOut, g: GiftPatchIn): GiftNext {
+    val curAsset = giftAssetOf(h, cur.gift_id)
+    val next = GiftOut(
+        cur.gift_id, cur.programme_id, cur.code, g.nameEn ?: cur.name_en, if (g.hasBn) g.nameBn else cur.name_bn, if (g.hasCost) g.cost else cur.points_cost, g.tiers ?: cur.tier_codes, cur.image_url, g.status ?: cur.status, cur.version,
+    )
+    val nextAsset = if (g.hasAsset) g.asset else curAsset
+    if (next.name_en == cur.name_en && next.name_bn == cur.name_bn && next.points_cost == cur.points_cost && next.tier_codes == cur.tier_codes && next.status == cur.status && nextAsset == curAsset) adminBad("body", "no_change")
+    if (g.tiers != null) currentTierCodes(h, cur.programme_id).let { all -> if (all.isNotEmpty()) g.tiers.forEachIndexed { i, t -> if (t !in all) adminBad("body.tier_codes[$i]", "unknown_tier") } }
+    if (g.hasAsset && g.asset != null && g.asset != curAsset) checkGiftImage(h, g.asset)
+    return GiftNext(next, nextAsset, curAsset)
+}
+
+private fun commitGiftPatch(h: Handle, blob: BlobSasIssuer, actor: AronPrincipal, makerId: Long, id: Long, cur: GiftOut, n: GiftNext, g: GiftPatchIn, requestId: String?, approvalRequestId: Long?): GiftOut {
+    h.createUpdate("UPDATE app.gift SET name_en = :ne, name_bn = :nb, points_cost = :pc, tier_codes = CAST(:tc AS text[]), status = :st, image_asset_id = CAST(:img AS uuid) WHERE id = :g")
+        .bind("ne", n.next.name_en).bind("nb", n.next.name_bn as Any?).bind("pc", n.next.points_cost as Any?).bind("tc", "{" + n.next.tier_codes.joinToString(",") + "}").bind("st", n.next.status).bind("img", n.nextAsset as Any?).bind("g", id).execute()
+    val after = loadGift(h, blob, id)!!
+    h.createUpdate("INSERT INTO app.gift_change (gift_id, change_kind, request_uuid, request_fingerprint, reason, snapshot, result_row_version, actor) VALUES (:g, 'update', :u, :fp, :r, CAST(:s AS jsonb), :rv, :a)")
+        .bind("g", id).bind("u", g.uuid).bind("fp", g.fp).bind("r", g.reason).bind("s", giftSnapshotJson(after, n.nextAsset)).bind("rv", after.version).bind("a", makerId).execute()
+    AuditWriter.write(
+        h, actor, "gift", id.toString(), "update", giftAudit(cur, n.curAsset),
+        JsonObject(giftAudit(after, n.nextAsset) + mapOf("request_uuid" to JsonPrimitive(g.uuid.toString())) + (approvalRequestId?.let { mapOf("approval_request_id" to JsonPrimitive(it)) } ?: emptyMap())), g.reason, requestId,
+    )
+    return after
+}
+
+private suspend fun updateGift(call: ApplicationCall, d: AdminLoyaltyDeps): GiftOutcome {
+    val p = call.loyaltyPrincipal(if (d.needsApproval(GIFT_CHANGE_SUBJECT)) Need.WRITE else Need.SUPER)
+    val id = call.pathId()
+    val ifMatch = call.ifMatch()
+    val g = readGiftPatch(id, call.bodyObject())
     return mapDb {
-        d.db.jdbi.inTransaction<GiftOut, Exception> { h ->
-            lockRequest(h, uuid, "gift_req")
-            priorGift(h, uuid)?.let { prior ->
-                if (prior.fingerprint != fp || prior.giftId != id || prior.kind != "update") throw loyConflict("request_uuid already used for a different call")
-                return@inTransaction resolvedGift(h, d, prior)
+        d.db.jdbi.inTransaction<GiftOutcome, Exception> { h ->
+            lockRequest(h, g.uuid, "gift_req")
+            priorGift(h, g.uuid)?.let { prior ->
+                if (prior.fingerprint != g.fp || prior.giftId != id || prior.kind != "update") throw loyConflict("request_uuid already used for a different call")
+                return@inTransaction GiftOutcome(resolvedGift(h, d, prior), null)
             }
             val cur = loadGift(h, d, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no gift with this id")
             if (cur.version != ifMatch) preconditionFailed(cur.version)
-            val curAsset = giftAssetOf(h, id)
-            val next = GiftOut(
-                cur.gift_id, cur.programme_id, cur.code, nameEn ?: cur.name_en, if (hasBn) nameBn else cur.name_bn, if (hasCost) cost else cur.points_cost, tiers ?: cur.tier_codes, cur.image_url, status ?: cur.status, cur.version,
-            )
-            val nextAsset = if (hasAsset) asset else curAsset
-            if (next.name_en == cur.name_en && next.name_bn == cur.name_bn && next.points_cost == cur.points_cost && next.tier_codes == cur.tier_codes && next.status == cur.status && nextAsset == curAsset) adminBad("body", "no_change")
-            if (tiers != null) currentTierCodes(h, cur.programme_id).let { all -> if (all.isNotEmpty()) tiers.forEachIndexed { i, t -> if (t !in all) adminBad("body.tier_codes[$i]", "unknown_tier") } }
-            if (hasAsset && asset != null && asset != curAsset) checkGiftImage(h, asset)
-            h.createUpdate("UPDATE app.gift SET name_en = :ne, name_bn = :nb, points_cost = :pc, tier_codes = CAST(:tc AS text[]), status = :st, image_asset_id = CAST(:img AS uuid) WHERE id = :g")
-                .bind("ne", next.name_en).bind("nb", next.name_bn as Any?).bind("pc", next.points_cost as Any?).bind("tc", "{" + next.tier_codes.joinToString(",") + "}").bind("st", next.status).bind("img", nextAsset as Any?).bind("g", id).execute()
-            val after = loadGift(h, d, id)!!
-            h.createUpdate("INSERT INTO app.gift_change (gift_id, change_kind, request_uuid, request_fingerprint, reason, snapshot, result_row_version, actor) VALUES (:g, 'update', :u, :fp, :r, CAST(:s AS jsonb), :rv, :a)")
-                .bind("g", id).bind("u", uuid).bind("fp", fp).bind("r", reason).bind("s", giftSnapshotJson(after, nextAsset)).bind("rv", after.version).bind("a", p.userId).execute()
-            AuditWriter.write(h, p, "gift", id.toString(), "update", giftAudit(cur, curAsset), JsonObject(giftAudit(after, nextAsset) + mapOf("request_uuid" to JsonPrimitive(uuid.toString()))), reason, call.requestId)
-            after
+            val n = checkGiftPatch(h, cur, g)
+            val engine = d.approvals
+            if (engine != null && engine.requiresApproval(h, GIFT_CHANGE_SUBJECT)) {
+                // D-PROGRAMME-RULES-02: the change waits as a request for exactly this gift row version; its apply (GiftChangeSubject) makes the very same update.
+                val payload = buildJsonObject {
+                    put("op", "update"); put("gift_id", id); put("fingerprint", g.fp); put("reason", g.reason)
+                    g.nameEn?.let { put("name_en", it) }; if (g.hasBn) put("name_bn", g.nameBn); if (g.hasCost) put("points_cost", g.cost)
+                    g.tiers?.let { t -> put("tier_codes", buildJsonArray { t.forEach { add(JsonPrimitive(it)) } }) }; if (g.hasAsset) put("image_asset_id", g.asset); g.status?.let { put("status", it) }
+                }
+                val sub = engine.submit(h, p, SubmitInput(g.uuid, GIFT_CHANGE_SUBJECT, id.toString(), cur.version, payload, g.reason, null), call.requestId) as? SubmitOutcome.Submitted
+                if (sub != null) return@inTransaction GiftOutcome(null, sub)
+            }
+            if (p.role != Role.SUPERADMIN) throw loyForbidden("only a SUPERADMIN may do this (activation and the gift catalogue)")
+            GiftOutcome(commitGiftPatch(h, d.blob, p, p.userId, id, cur, n, g, call.requestId, null), null)
+        }
+    }
+}
+
+/**
+ * Gift catalogue changes in the approval engine (D-PROGRAMME-RULES-02): a gift create, or an update of its name, points cost, tiers, picture or status. Under a non-direct
+ * policy the write records a request instead; the final approval runs [apply], the same insert or update the direct path makes, in the same transaction as the last
+ * decision. An update is valid only for the gift row version it was asked for (a gift changed meanwhile is a 409 to approve); a create is judged again (programme not ended,
+ * code still free). The journal row names the maker; the audit row names the approver.
+ */
+class GiftChangeSubject(private val blob: BlobSasIssuer = UnconfiguredBlobSasIssuer) : ApprovalSubject {
+    override val type: String = GIFT_CHANGE_SUBJECT
+
+    override fun scopeZones(h: Handle, subjectId: String, payload: JsonElement?): Set<Long> = allZonesForReach(h)
+
+    private fun op(r: ApprovalRequestView) = ((r.payload as JsonObject)["op"] as JsonPrimitive).content
+    private fun fp(r: ApprovalRequestView) = ((r.payload as JsonObject)["fingerprint"] as JsonPrimitive).content
+    private fun reason(r: ApprovalRequestView) = ((r.payload as JsonObject)["reason"] as JsonPrimitive).content
+
+    /** The patch members of the stored payload read back through the one reader of the call (so the approval applies exactly what the call validated). */
+    private fun patchOf(r: ApprovalRequestView): GiftPatchIn {
+        val o = r.payload as JsonObject
+        val body = JsonObject(o.filterKeys { it in setOf("name_en", "name_bn", "points_cost", "tier_codes", "image_asset_id", "status") } + mapOf("request_uuid" to JsonPrimitive(r.requestUuid.toString()), "change_reason" to JsonPrimitive(reason(r))))
+        return readGiftPatch(r.subjectId.toLong(), body).let { GiftPatchIn(r.requestUuid, it.reason, fp(r), it.nameEn, it.hasBn, it.nameBn, it.hasCost, it.cost, it.tiers, it.hasAsset, it.asset, it.status) }
+    }
+
+    private fun createOf(r: ApprovalRequestView): GiftCreateIn {
+        val o = r.payload as JsonObject
+        val body = JsonObject(o.filterKeys { it in setOf("programme_id", "code", "name_en", "name_bn", "points_cost", "tier_codes", "image_asset_id", "status") } + mapOf("request_uuid" to JsonPrimitive(r.requestUuid.toString()), "change_reason" to JsonPrimitive(reason(r))))
+        return readGiftCreate(body).let { GiftCreateIn(r.requestUuid, it.programmeId, it.code, it.nameEn, it.nameBn, it.cost, it.tiers, it.asset, it.status, it.reason, fp(r)) }
+    }
+
+    override fun summarize(h: Handle, subjectId: String, payload: JsonElement?): JsonObject {
+        val o = payload as JsonObject
+        return buildJsonObject {
+            put("op", (o["op"] as JsonPrimitive).content)
+            val programme = (o["programme_id"] as? JsonPrimitive)?.content?.toLongOrNull()
+                ?: (o["gift_id"] as? JsonPrimitive)?.content?.toLongOrNull()?.let { h.createQuery("SELECT programme_id FROM app.gift WHERE id = :g").bind("g", it).mapTo(Long::class.java).findOne().orElse(null) }
+            programme?.let { put("programme_id", it) }
+            (o["code"] as? JsonPrimitive)?.let { put("code", it.content) }
+            (o["gift_id"] as? JsonPrimitive)?.content?.toLongOrNull()?.let { g -> h.createQuery("SELECT code, points_cost FROM app.gift WHERE id = :g").bind("g", g).map { rs, _ -> rs.getString(1) to rs.getObject(2) as Int? }.findOne().orElse(null)?.let { (c, cost) -> put("code", c); put("points_cost_before", cost) } }
+            (o["name_en"] as? JsonPrimitive)?.let { put("name_en", it.content) }
+            o["points_cost"]?.let { put("points_cost", it) }
+            (o["status"] as? JsonPrimitive)?.let { put("status", it.content) }
+        }
+    }
+
+    override fun validateAtDecide(h: Handle, request: ApprovalRequestView) {
+        when (op(request)) {
+            "create" -> {
+                val c = createOf(request)
+                val done = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.gift_change WHERE request_uuid = :u)").bind("u", request.requestUuid).mapTo(Boolean::class.java).one()
+                if (done) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the gift was already created")
+                try { checkGiftCreate(h, c) } catch (e: ApiProblem) { throw ApiProblem(ProblemCode.ERR_CONFLICT, "the gift can no longer be created: ${e.message}") }
+            }
+            else -> {
+                val id = request.subjectId.toLongOrNull() ?: throw ApiProblem(ProblemCode.ERR_CONFLICT, "invalid gift")
+                val cur = loadGift(h, blob, id, lock = true) ?: throw ApiProblem(ProblemCode.ERR_CONFLICT, "the gift no longer exists")
+                if (request.subjectVersion != null && cur.version != request.subjectVersion) throw ApiProblem(ProblemCode.ERR_CONFLICT, "the gift changed after the request was made; ask again")
+                try { checkGiftPatch(h, cur, patchOf(request)) } catch (e: ApiProblem) { throw ApiProblem(ProblemCode.ERR_CONFLICT, "the change can no longer be applied: ${e.message}") }
+            }
+        }
+    }
+
+    override fun apply(h: Handle, request: ApprovalRequestView, actor: AronPrincipal) {
+        validateAtDecide(h, request)
+        if (op(request) == "create") {
+            commitGiftCreate(h, blob, actor, request.makerUserId, createOf(request), null, request.id)
+        } else {
+            val id = request.subjectId.toLong()
+            val cur = loadGift(h, blob, id, lock = true)!!
+            val g = patchOf(request)
+            commitGiftPatch(h, blob, actor, request.makerUserId, id, cur, checkGiftPatch(h, cur, g), g, null, request.id)
         }
     }
 }

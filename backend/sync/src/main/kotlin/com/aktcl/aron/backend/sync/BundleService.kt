@@ -207,6 +207,7 @@ class BundleService(
                         superstar = cfg.value("cfg.flag.superstar_ui", userChain)?.jsonPrimitive?.booleanOrNull ?: true,
                     ),
                     cfg.value("cfg.astha.quarter_start_month", userChain)?.jsonPrimitive?.intOrNull ?: 1,
+                    { SrStar.Limits.read(th, now) },
                 )
                 },
                 content = BundleContent.content(h, date, date.plusDays(horizonDays.toLong()), routes.flatMap { r -> r.outlets.map { it.outlet_id } }.toSet()),
@@ -568,7 +569,7 @@ class BundleService(
         val kpi = SrKpiAbsence.addTo(h, SrKpi.load(h, srRoutes, date, through, figures, dim!!), plans.associate { it.routeId to it.zoneId }, srs.mapValues { it.value.first }, date, through, now)   // contract 1.33.0: absent_days, absent_limit_days
         val campaigns = SrCampaigns.load(h, outletIdsByRoute, date, through)
         val starDropped = HashSet<Long>()
-        val star = SrStar.load(h, plans.mapNotNull { r -> sr[r.routeId]?.let { snap -> r.routeId to SrStar.RouteInfo(routeNames.getValue(r.routeId), srs[r.routeId]?.second, srs[r.routeId]?.first, snap.calendar) } }.toMap(), date, through, figures, dim, starDropped)
+        val star = SrStar.load(h, plans.mapNotNull { r -> sr[r.routeId]?.let { snap -> r.routeId to SrStar.RouteInfo(routeNames.getValue(r.routeId), srs[r.routeId]?.second, srs[r.routeId]?.first, snap.calendar) } }.toMap(), date, through, figures, dim, starDropped) { SrStar.Limits.read(h, now) }
         return FigureSet(sr, kpi, campaigns, star, starDropped)
     }
 

@@ -1072,6 +1072,8 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.loyalty.cash_max_points` | int | 199 | 0..100000 | G W | P | B | both | C2 |
 | `cfg.loyalty.redemption_requires_photo` | bool | true | — | G | P | B | both | C1 |
 | `cfg.loyalty.redemption_roles` | list<role> | [SR, AMO] | subset of roles | G | P | B | both | C1 |
+| `cfg.programme.star_max_slabs` | int | 6 (the slabs of a Lifting Star ladder the server reads) | 1..30 | G | P | S | srv | C2 |
+| `cfg.programme.star_max_status_bands` | int | 4 (the status lines of a Lifting Star ladder the server reads) | 1..12 | G | P | S | srv | C2 |
 | `cfg.loyalty.negative_balance_policy` | enum(accept_and_flag) (reject refused until built, V0192) | accept_and_flag | — | G | P | B | srv | C2 |
 | `cfg.astha.program_active` | bool | true | — | G W | P | B | both | C2 |
 | `cfg.astha.quarter_start_month` | int | 1 | 1..12 | G | P | S, FD | both | C3 |
