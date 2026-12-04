@@ -1,0 +1,354 @@
+package com.aktcl.aron.backend.app
+
+import com.aktcl.aron.backend.auth.PasswordHasher
+import com.aktcl.aron.backend.platform.AronClock
+import com.aktcl.aron.backend.platform.FreshDb
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The in-VNet runner (D-REAL-ACCOUNTS-09) with in-memory blob containers and INVENTED people on a fresh database: what it accepts, what it prints, when it
+ * uploads and what it leaves behind.
+ */
+class OpsRunnerTest {
+    private val t0: Instant = Instant.parse("2027-01-10T04:00:00Z")
+    private val shape = Regex("^ops: [a-z][a-z0-9_-]*( [a-z][a-z0-9_-]*=[A-Za-z0-9_.:+-]+)*$")
+    private val execution = "ops-test-1"
+
+    /** The two containers in memory. */
+    private class FakeBlobs : OpsBlobs {
+        val input = HashMap<String, ByteArray>()
+        val output = LinkedHashMap<String, ByteArray>()
+        val downloads = ArrayList<String>()
+        val deleted = ArrayList<String>()
+        var beforeUpload: ((String) -> Unit)? = null
+        var failDelete = false
+
+        override fun download(name: String, to: Path, maxBytes: Long) {
+            downloads += name
+            val bytes = input[name] ?: throw NoSuchElementException("no such blob")
+            if (bytes.size > maxBytes) throw OpsFailure("input_too_large")
+            Files.write(to, bytes)
+        }
+
+        override fun upload(name: String, file: Path) {
+            beforeUpload?.invoke(name)
+            check(name !in output) { "a blob is never overwritten" }
+            output[name] = Files.readAllBytes(file)
+        }
+
+        override fun delete(name: String) {
+            if (failDelete) throw IllegalStateException("delete failed")
+            output.remove(name)
+            deleted += name
+        }
+
+        fun text(name: String) = String(output.getValue(name))
+    }
+
+    private class Env(val fresh: FreshDb, val work: Path) : AutoCloseable {
+        val blobs = FakeBlobs()
+        fun sql(s: String) = fresh.dataSource.connection.use { c -> c.createStatement().use { it.execute(s) } }
+        fun scalar(s: String): String = fresh.dataSource.connection.use { c -> c.createStatement().use { st -> st.executeQuery(s).use { rs -> rs.next(); rs.getObject(1)?.toString() ?: "null" } } }
+        override fun close() { fresh.close(); work.toFile().deleteRecursively() }
+    }
+
+    private fun env() = Env(FreshDb.create(), Files.createTempDirectory("aron-ops-"))
+
+    /** A rehearsal on the test account: the target is stated by the "infrastructure" (EXPECT_*) and matches what the process is connected to. */
+    private val target = mapOf(
+        "ARON_ENV" to "dev", "ARON_DB_URL" to "jdbc:postgresql://db.invented.example:5432/aron", "ARON_OPS_EXPECT_ENV" to "dev",
+        "ARON_OPS_EXPECT_DB_HOST" to "db.invented.example", "ARON_OPS_SYNTHETIC_REHEARSAL" to "true", "CONTAINER_APP_JOB_EXECUTION_NAME" to "ops-test-1",
+    )
+
+    private class Run(val exit: Int, val lines: List<String>) {
+        fun value(prefix: String): String = lines.first { it.startsWith(prefix) }.substringAfter(prefix)
+    }
+
+    private fun run(e: Env, vars: Map<String, String>, clock: AronClock = AronClock { t0 }, budget: Duration = Duration.ofMinutes(15)): Run {
+        val lines = ArrayList<String>()
+        val exit = OpsRunner(target + vars, { e.blobs }, { lines += it }, e.work, { _, _ -> OpsDb(e.fresh.db) }, clock = clock, uploadBudget = budget).run()
+        // Whatever happened: only lines of the fixed shape, the last one says how it ended, and nothing is left in the work directory.
+        for (l in lines) assertTrue(shape.matches(l), "not an ops line of the fixed shape: $l")
+        assertEquals("ops: done exit=$exit", lines.last())
+        assertFalse(Files.exists(e.work.resolve("tmp/in")), "the downloaded input is deleted")
+        assertFalse(Files.exists(e.work.resolve("tmp/out")), "the local outputs are deleted")
+        return Run(exit, lines)
+    }
+
+    private fun assertNoValue(r: Run, vararg values: String) {
+        val text = r.lines.joinToString("\n")
+        for (v in values) assertFalse(text.contains(v, ignoreCase = true), "a value of the input or a password is in the output")
+    }
+
+    // ---- what it accepts ------------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theDeployedValueNoneAndAnUnknownCommandAreRefusedBeforeAnythingIsTouched() = env().use { e ->
+        for ((command, code) in listOf("none" to "command_none", "" to "command_none", "drop-everything" to "bad_command", "master-load; rm -rf /" to "bad_command")) {
+            val r = run(e, mapOf("ARON_OPS_COMMAND" to command, "ARON_OPS_MODE" to "apply"))
+            assertEquals(2, r.exit)
+            assertEquals(listOf("ops: refused code=$code", "ops: done exit=2"), r.lines)
+        }
+        assertEquals(2, run(e, mapOf("ARON_OPS_COMMAND" to "roster-load", "ARON_OPS_MODE" to "really")).exit)
+        assertEquals(2, run(e, mapOf("ARON_OPS_COMMAND" to "roster-load")).exit)
+        assertTrue(e.blobs.downloads.isEmpty() && e.blobs.output.isEmpty())
+    }
+
+    @Test
+    fun onlyTheOneBlobOfTheCommandIsEverRead() = env().use { e ->
+        e.blobs.input["roster.csv"] = "role,username\n".toByteArray()
+        e.blobs.input["secrets.csv"] = "x".toByteArray()
+        for (name in listOf("../secrets.csv", "secrets.csv", "master.csv", "roster.csv/../secrets.csv", "https://elsewhere.example/roster.csv")) {
+            val r = run(e, mapOf("ARON_OPS_COMMAND" to "roster-load", "ARON_OPS_MODE" to "dry-run", "ARON_OPS_INPUT_BLOB" to name))
+            assertEquals(2, r.exit)
+            assertTrue("ops: refused code=bad_input_blob" in r.lines)
+        }
+        // first-passwords reads no blob at all.
+        assertTrue("ops: refused code=bad_input_blob" in run(e, mapOf("ARON_OPS_COMMAND" to "first-passwords", "ARON_OPS_MODE" to "dry-run", "ARON_OPS_INPUT_BLOB" to "roster.csv")).lines)
+        assertTrue(e.blobs.downloads.isEmpty(), "nothing was downloaded")
+        // An execution name that could not be a blob folder is refused as well.
+        assertEquals(2, run(e, mapOf("ARON_OPS_COMMAND" to "roster-load", "ARON_OPS_MODE" to "dry-run", "CONTAINER_APP_JOB_EXECUTION_NAME" to "../x")).exit)
+    }
+
+    @Test
+    fun theTargetIsComparedWithWhatTheInfrastructureStatedAndNeverConfirmsItself() = env().use { e ->
+        e.blobs.input["roster.csv"] = "role,username,display_name,scope_kind,scope_codes,status\n".toByteArray()
+        val base = mapOf("ARON_OPS_COMMAND" to "roster-load", "ARON_OPS_MODE" to "dry-run")
+        fun refused(vars: Map<String, String>, minus: String? = null) {
+            val lines = ArrayList<String>()
+            val all = (target + base + vars).let { if (minus == null) it else it - minus }
+            val exit = OpsRunner(all, { e.blobs }, { lines += it }, e.work, { _, _ -> OpsDb(e.fresh.db) }, clock = AronClock { t0 }).run()
+            assertEquals(2, exit, lines.toString())
+            assertTrue(lines.any { it.startsWith("ops: refused code=") })
+        }
+        refused(mapOf("ARON_OPS_EXPECT_DB_HOST" to "another.invented.example"))          // connected to a database the infrastructure did not name
+        refused(mapOf("ARON_OPS_EXPECT_ENV" to "prod", "ARON_OPS_ALLOW_PROD" to "true"))  // the process is dev
+        refused(emptyMap(), minus = "ARON_OPS_EXPECT_ENV")                               // nothing stated: nothing assumed
+        refused(emptyMap(), minus = "ARON_OPS_EXPECT_DB_HOST")
+        refused(emptyMap(), minus = "ARON_OPS_SYNTHETIC_REHEARSAL")                      // the test account takes hand-made files only
+        refused(mapOf("GITHUB_ACTIONS" to "true"))                                       // never inside CI
+        refused(mapOf("ARON_OPS_SYNTHETIC_REHEARSAL" to "yes"))                          // a flag is true or false
+        assertTrue(e.blobs.downloads.isEmpty(), "a refused target reads nothing")
+        assertEquals(0, run(e, base).exit, "the stated target, matching: accepted")
+    }
+
+    // ---- bootstrap-admin ------------------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theFirstAdministratorIsCreatedFromOneRowAndThePasswordIsUploadedBeforeTheCommit() = env().use { e ->
+        e.blobs.input["bootstrap-admin.csv"] = "username,full_name,email\nzzmarker.admin,\"Zzmarkername, Person\",zzmarker@invented.example\n".toByteArray()
+        val base = mapOf("ARON_OPS_COMMAND" to "bootstrap-admin")
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: bootstrap-admin mode=dry-run would_create=1" in dry.lines)
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarker.admin'"))
+        assertTrue(e.blobs.output.isEmpty())
+        val token = dry.value("ops: confirm token=")
+
+        // An apply without the token of the dry run, or with another one, is refused.
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64))).exit)
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarker.admin'"))
+
+        var committedAtUpload = "?"
+        e.blobs.beforeUpload = { committedAtUpload = e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarker.admin'") }
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: bootstrap-admin mode=applied created=1 files=1" in r.lines)
+        assertEquals("0", committedAtUpload, "the password file is in the container before the account is committed")
+        assertEquals(listOf("$execution/bootstrap-admin/credentials.csv"), e.blobs.output.keys.toList())
+        val row = e.blobs.text("$execution/bootstrap-admin/credentials.csv").lines()[1]
+        assertEquals("zzmarker.admin", row.substringBefore(','))
+        val pw = row.substringAfter(',')
+        assertTrue(PasswordHasher().verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = 'zzmarker.admin'"), pw), "the uploaded password is the one in force")
+        assertEquals("Zzmarkername, Person", e.scalar("SELECT full_name FROM app.app_user WHERE username = 'zzmarker.admin'"))
+        assertTrue(e.blobs.deleted.isEmpty(), "a committed password file stays")
+        for (x in listOf(dry, r)) assertNoValue(x, "zzmarker", "Person", "invented.example", pw)
+
+        // It runs once.
+        val again = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(2, again.exit)
+        assertEquals(1, e.blobs.output.size)
+    }
+
+    @Test
+    fun aBootstrapFileOfAnotherShapeIsRefused() = env().use { e ->
+        for (text in listOf("", "username,full_name,email\n", "username,full_name,email\na.b,Name,x@y.example\nc.d,Name,x@y.example\n", "name,email\na.b,x@y.example\n", "username,full_name,email\na.b,\"Name,x@y.example\n")) {
+            e.blobs.input["bootstrap-admin.csv"] = text.toByteArray()
+            val r = run(e, mapOf("ARON_OPS_COMMAND" to "bootstrap-admin", "ARON_OPS_MODE" to "dry-run"))
+            assertEquals(2, r.exit)
+            assertTrue("ops: refused code=bootstrap_file_shape" in r.lines, r.lines.toString())
+        }
+    }
+
+    // ---- first-passwords ------------------------------------------------------------------------------------------------------------------------
+
+    private fun fakeUsers(e: Env) = e.sql(
+        """
+        INSERT INTO app.app_user (username, full_name, role, status) VALUES
+          ('zzmarksr01', 'Zzmarkername One', 'SR', 'active'), ('zzmarksr02', 'Zzmarkername Two', 'SR', 'active'),
+          ('zzmarkdmo1', 'Zzmarkername Three', 'DMO', 'active'), ('zzmarkwm1', 'Zzmarkername Four', 'WM', 'active');
+        """.trimIndent(),
+    )
+
+    private fun withPassword(e: Env) = e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE 'zzmark%'")
+
+    @Test
+    fun firstPasswordsAreUploadedBeforeTheCommitAndOnlyCountsArePrinted() = env().use { e ->
+        fakeUsers(e)
+        val base = mapOf("ARON_OPS_COMMAND" to "first-passwords", "ARON_OPS_ROLES" to "SR,DMO,WM")
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: role name=SR total=2 with_password=0 disabled=0 eligible=2" in dry.lines)
+        assertTrue("ops: selected count=4" in dry.lines)
+        assertEquals("0", withPassword(e))
+        val token = dry.value("ops: confirm token=")
+
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit, "an apply needs the token of the dry run")
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token, "ARON_OPS_ROLES" to "SR")).exit, "the token of another request")
+        assertEquals("0", withPassword(e))
+
+        val seen = ArrayList<String>()
+        e.blobs.beforeUpload = { name -> seen += name + "@" + withPassword(e) }
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: issued count=4 skipped=0 files=3" in r.lines)
+        assertTrue(r.lines.any { it == "ops: expiry at=${t0.plusSeconds(30L * 86_400)}" })
+        assertEquals(listOf("DMO.csv", "SR.csv", "WM.csv").map { "$execution/first-passwords/$it@0" }, seen, "every file is uploaded while nothing is committed yet")
+        assertEquals("4", withPassword(e))
+        val hasher = PasswordHasher()
+        val passwords = ArrayList<String>()
+        for (name in e.blobs.output.keys) for (line in e.blobs.text(name).lines().drop(1).filter { it.isNotBlank() }) {
+            val c = line.split(',')
+            passwords += c[1]
+            assertTrue(hasher.verify(e.scalar("SELECT password_hash FROM app.app_user WHERE username = '${c[0]}'"), c[1]))
+        }
+        assertEquals(4, passwords.size)
+        for (x in listOf(dry, r)) assertNoValue(x, "zzmark", *passwords.toTypedArray())
+        assertTrue(e.blobs.deleted.isEmpty())
+    }
+
+    @Test
+    fun aFailedUploadCommitsNothingAndRemovesWhatWasAlreadyUploaded() = env().use { e ->
+        fakeUsers(e)
+        val base = mapOf("ARON_OPS_COMMAND" to "first-passwords", "ARON_OPS_ROLES" to "SR,DMO,WM")
+        val token = run(e, base + ("ARON_OPS_MODE" to "dry-run")).value("ops: confirm token=")
+        var n = 0
+        e.blobs.beforeUpload = { if (++n == 3) throw IllegalStateException("the container said no") }
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(1, r.exit)
+        assertTrue("ops: failed class=IllegalStateException" in r.lines, r.lines.toString())
+        assertTrue("ops: uploads-removed count=3 orphaned=0" in r.lines, r.lines.toString())
+        assertEquals("0", withPassword(e), "nothing was committed")
+        assertTrue(e.blobs.output.isEmpty(), "passwords that are not in force do not stay in the container")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch'"))
+
+        // When even the removal fails, the run says how many blobs are left and ends as failed.
+        n = 0
+        e.blobs.failDelete = true
+        val r2 = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(1, r2.exit)
+        assertTrue("ops: uploads-removed count=0 orphaned=3" in r2.lines, r2.lines.toString())
+        assertEquals("0", withPassword(e))
+    }
+
+    @Test
+    fun theUploadsHaveATimeBudget() = env().use { e ->
+        fakeUsers(e)
+        val base = mapOf("ARON_OPS_COMMAND" to "first-passwords", "ARON_OPS_ROLES" to "SR,DMO,WM")
+        val token = run(e, base + ("ARON_OPS_MODE" to "dry-run")).value("ops: confirm token=")
+        val now = AtomicReference(t0)
+        e.blobs.beforeUpload = { now.set(now.get().plus(Duration.ofMinutes(4))) }   // every upload takes four minutes
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token), clock = AronClock { now.get() }, budget = Duration.ofMinutes(5))
+        assertEquals(1, r.exit)
+        assertTrue("ops: failed code=upload_budget_exceeded" in r.lines, r.lines.toString())
+        assertEquals("0", withPassword(e), "the transaction is rolled back, not left open")
+        assertTrue(e.blobs.output.isEmpty())
+    }
+
+    // ---- roster-load and master-load ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aRosterIsJudgedAppliedAndReportedInCountsAndCodes() = env().use { e ->
+        e.sql(
+            """
+            INSERT INTO app.wing (code, name) VALUES ('OW1', 'Wing O1');
+            INSERT INTO app.division (code, name, wing_id) SELECT 'OD1', 'Division O1', id FROM app.wing WHERE code = 'OW1';
+            """.trimIndent(),
+        )
+        val header = "role,username,employee_code,display_name,scope_kind,scope_codes,brands,status,phone,email,locale"
+        val base = mapOf("ARON_OPS_COMMAND" to "roster-load")
+        // A row error: nothing applied, exit 2, the row list goes to the container and only the code and a count to the log.
+        e.blobs.input["roster.csv"] = "$header\nDMO,zzmarkdmo,,Zzmarkername Person,division,OD9,,active,01799999999,zzmarker@invented.example,\n".toByteArray()
+        val bad = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(2, bad.exit)
+        assertTrue("ops: error code=scope_code_unknown count=1" in bad.lines, bad.lines.toString())
+        assertEquals("row 1: scope_code_unknown", e.blobs.text("$execution/roster-load/errors.txt").trim())
+        assertFalse(bad.lines.any { it.startsWith("ops: confirm") })
+        assertNoValue(bad, "zzmark", "01799999999", "invented.example", "OD9")
+        e.blobs.output.clear()
+
+        e.blobs.input["roster.csv"] = "$header\nDMO,zzmarkdmo,,Zzmarkername Person,division,OD1,,active,01799999999,zzmarker@invented.example,\n".toByteArray()
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: role name=DMO created=1 updated=0 unchanged=0 scope_changed=1" in dry.lines, dry.lines.toString())
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE username = 'zzmarkdmo'"))
+        val token = dry.value("ops: confirm token=")
+        assertEquals(dry.value("ops: file sha256="), token)
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: roster-load mode=applied" in r.lines)
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.app_user u JOIN app.user_scope s ON s.user_id = u.id WHERE u.username = 'zzmarkdmo' AND s.node_type = 'division'"))
+        for (x in listOf(dry, r)) assertNoValue(x, "zzmark", "01799999999", "invented.example")
+        assertTrue(e.blobs.output.isEmpty(), "a clean roster leaves nothing in the container")
+    }
+
+    @Test
+    fun theMasterLoadKeepsTheLoadersOwnRefusalOfTheTestAccount() = env().use { e ->
+        e.blobs.input["master.csv"] = "Wing Code,Wing\nZZMARK,Zzmarkername\n".toByteArray()
+        val r = run(e, mapOf("ARON_OPS_COMMAND" to "master-load", "ARON_OPS_MODE" to "dry-run"))
+        assertEquals(1, r.exit, r.lines.toString())
+        assertTrue(r.lines.any { it.startsWith("ops: failed code=the_master_data_loader_runs_only_in_the_final_account") }, r.lines.toString())
+        assertNoValue(r, "zzmark")
+        assertEquals(listOf("master.csv"), e.blobs.downloads)
+        assertTrue(e.blobs.output.isEmpty())
+    }
+
+    // ---- the line format and the self check -----------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aValueThatIsNotANumberAHashADateOrACodeIsNeverPrinted() {
+        assertEquals("ops: issued count=4 at=2027-01-10T04:00:00Z", OpsRunner.line("issued", "count" to 4, "at" to t0))
+        for (bad in listOf("Zzmarkername Person", "a b", "a,b", "a=b", "x@y.example", "\"quoted\"", "line\nbreak", "", "x".repeat(101), "নাম")) {
+            assertEquals("ops: note value=invalid", OpsRunner.line("note", "value" to bad))
+        }
+        assertEquals("the_roster_header_lacks_the_column_status", OpsRunner.slug("the roster header lacks the column status"))
+        assertEquals("unspecified", OpsRunner.slug(null))
+        assertTrue(OpsRunner.slug("x".repeat(500)).length <= 80)
+        assertTrue(shape.matches(OpsRunner.line("refused", "code" to OpsRunner.slug("--apply needs --confirm <the token the dry run printed>"))))
+        assertEquals(listOf("a", "b, c", "d\"e"), OpsRunner.csvCells("a,\"b, c\",\"d\"\"e\""))
+        assertEquals(null, OpsRunner.csvCells("a,\"b"))
+    }
+
+    @Test
+    fun theSelfCheckNeedsNoDatabaseAndNoBlob() {
+        val work = Files.createTempDirectory("aron-ops-self-")
+        try {
+            val lines = ArrayList<String>()
+            assertEquals(0, OpsRunner.selfCheck(work.resolve("work"), { lines += it }))
+            assertEquals(listOf("ops: self-check commands=4 work_dir=writable", "ops: done exit=0"), lines)
+            assertTrue(Files.isDirectory(work.resolve("work/tmp")), "the job's work directory is made at the start")
+        } finally {
+            work.toFile().deleteRecursively()
+        }
+    }
+}

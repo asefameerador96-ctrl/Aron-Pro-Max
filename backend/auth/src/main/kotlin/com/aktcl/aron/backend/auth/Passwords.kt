@@ -83,7 +83,7 @@ class JdbiPasswordStore(private val db: Database) : PasswordStore {
             val current = h.createQuery("SELECT password_hash FROM app.app_user WHERE id = :u FOR UPDATE").bind("u", userId)
                 .mapTo(String::class.java).findOne().orElse(null)
             if (current != expectedHash) return@inTransaction false
-            h.createUpdate("UPDATE app.app_user SET password_hash = :p, password_changed_at = :at, must_change_password = false WHERE id = :u")
+            h.createUpdate("UPDATE app.app_user SET password_hash = :p, password_changed_at = :at, must_change_password = false, temp_password_expires_at = NULL WHERE id = :u")
                 .bind("p", newHash).bind("at", at.odt()).bind("u", userId).execute()
             if (current != null && hasHistory(h)) {
                 h.createUpdate("INSERT INTO app.password_history (user_id, password_hash, changed_at) VALUES (:u, :p, :at)")

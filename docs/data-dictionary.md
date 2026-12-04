@@ -507,6 +507,7 @@ One person who can log in, field or web, with role, status, locale and Argon2id 
 | `created_by` | bigint | null |  | User who created the row (null for migrations and jobs). |
 | `updated_by` | bigint | null |  | User who last updated the row. |
 | `data_origin` | app.data_origin | not null |  | Origin of the account: production (default for real users), pilot, test (test accounts) or seed; stamped onto every capture row of this user. |
+| `temp_password_expires_at` | timestamp with time zone | null |  | UTC time after which the temporary password (must_change_password) is refused at login; null means no expiry. Set when a temporary password is issued, cleared when the user changes the password (V0353). |
 
 Keys: `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 

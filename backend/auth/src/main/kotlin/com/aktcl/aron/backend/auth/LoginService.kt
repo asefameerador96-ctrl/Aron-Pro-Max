@@ -111,7 +111,11 @@ class LoginService(
         if (!enrolled) anonGlobal.tryAcquire(if (phone) "phone" else "web").let { if (!it.allowed) throw it.toProblem("too many logins; retry later") }
 
         val user = users.findByUsername(username)
-        val ok = (if (enrolled) limiter else webLimiter).run { hasher.verify(user?.passwordHash ?: hasher.dummyHash, req.password) } && user?.passwordHash != null
+        // V0353 (D-REAL-ACCOUNTS-07): a temporary password past its expiry is refused exactly like a wrong one (same code, same failure count, and the hash
+        // is still verified so timing tells nothing). Judged here, before the phone and web paths part, so it holds for both. A null expiry never expires.
+        val expiry = user?.tempPasswordExpiresAt
+        val tempExpired = user != null && user.mustChangePassword && expiry != null && !now.isBefore(expiry)
+        val ok = (if (enrolled) limiter else webLimiter).run { hasher.verify(user?.passwordHash ?: hasher.dummyHash, req.password) } && user?.passwordHash != null && !tempExpired
         if (!ok || user == null) {
             val n = lockouts.recordFailure(lockKey, now, Duration.ofMinutes(config.int("cfg.auth.lockout_window_min").toLong()))
             val facts = mapOf("username_hash" to SecurityEvents.usernameHash(username), "client" to if (phone) "phone" else "web", "ip_class" to ipClass(ctx.clientIp))

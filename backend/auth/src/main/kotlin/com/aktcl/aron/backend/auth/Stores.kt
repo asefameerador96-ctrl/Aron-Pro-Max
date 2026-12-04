@@ -18,6 +18,11 @@ data class UserRecord(
     val mustChangePassword: Boolean,
     /** A confirmed TOTP enrolment (`app_user.mfa_enabled`): the web login asks for a code whatever the role. */
     val mfaEnabled: Boolean = false,
+    /**
+     * When the temporary password ([mustChangePassword]) stops working (`app_user.temp_password_expires_at`, V0353); null = no expiry (every account
+     * that existed before V0353, and every account whose password the user chose).
+     */
+    val tempPasswordExpiresAt: Instant? = null,
 )
 
 /** Login view of a `device` row and the caller's binding to it (docs/24 s8.7). */
