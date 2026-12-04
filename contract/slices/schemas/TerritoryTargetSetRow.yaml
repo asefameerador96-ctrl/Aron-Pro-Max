@@ -1,0 +1,21 @@
+TerritoryTargetSetRow:
+  type: object
+  required:
+  - route_code
+  - variant_id
+  - qty_base
+  additionalProperties: false
+  properties:
+    route_code:
+      type: string
+      minLength: 1
+      maxLength: 40
+      description: Surrounding spaces are ignored.
+    variant_id:
+      $ref: '#/components/schemas/Id'
+    qty_base:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 1000000000
+      description: 'Base units: sticks, pieces or dozens; 0 = no target for the cell.'

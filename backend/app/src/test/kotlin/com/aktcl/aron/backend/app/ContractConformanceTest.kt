@@ -263,6 +263,10 @@ class ContractConformanceTest {
         /** The id of the proof phone, the target of the MDM fixtures. */
         private fun mirRoute(x: Ctx): String = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT id FROM app.route WHERE code = 'MIR-SR-D'").mapTo(Long::class.java).one() }.toString()
 
+        private fun mirTerritory(x: Ctx): String = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            h.createQuery("SELECT z.territory_id FROM app.route r JOIN app.zone z ON z.id = r.zone_id WHERE r.code = 'MIR-SR-D'").mapTo(Long::class.java).one()
+        }.toString()
+
         private fun mdmPhoneId(x: Ctx): String = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h ->
             h.createQuery("SELECT id FROM app.device WHERE device_uuid = CAST(:u AS uuid)").bind("u", ApiWorld.PROOF_PHONE).mapTo(Long::class.java).one()
         }.toString()
@@ -314,6 +318,15 @@ class ContractConformanceTest {
                 n.put("dry_run", true); n.remove("change_reason")
                 n.putArray("rows").addObject().put("route_code", "MIR-SR-D").put("sku_code", "MaxR-10S").put("month", FUTURE.substring(0, 7)).put("qty_base", 100)
             }),
+            // Lane targets-parity (contract 1.61.0): the territory target set previews (dry run) one route and variant of the route's own territory in the
+            // throwaway month; the workbook is downloaded for the same territory.
+            "PUT /v1/admin/territory-target-sets" to Fx(body = { n, _, x ->
+                n.put("dry_run", true); n.remove("change_reason"); n.remove("preview_sha256"); n.put("source", "excel")
+                n.put("territory_id", mirTerritory(x).toLong()); n.put("month", FUTURE.substring(0, 7))
+                val variant = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT variant_id FROM app.sku WHERE code = 'MaxR-10S'").mapTo(Long::class.java).one() }
+                n.putArray("rows").addObject().put("route_code", "MIR-SR-D").put("variant_id", variant).put("qty_base", 100)
+            }),
+            "GET /v1/admin/territory-target-sets/template" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
             // N-5: the KPI target upload previews one brand row of the throwaway month (dry run).
             "PUT /v1/admin/route-kpi-targets" to Fx(body = { n, _, _ ->
                 n.put("dry_run", true); n.remove("change_reason"); n.remove("month_rows")

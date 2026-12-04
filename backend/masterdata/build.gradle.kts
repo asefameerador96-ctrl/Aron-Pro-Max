@@ -7,6 +7,8 @@ plugins {
 dependencies {
     implementation(project(":backend:platform"))
     implementation(project(":backend:config"))
+    // Lane targets-parity: the semi-filled target workbook (real Excel formulas) and the Target Allocation Report are written on the server.
+    implementation(libs.fastexcel)
 
     testImplementation(project(":db"))
     testImplementation(testFixtures(project(":backend:platform")))

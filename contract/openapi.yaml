@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.59.0
+  version: 1.61.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -126,6 +126,7 @@ info:
       route on the envelope and `proposed.name`; AMO verification and the portal approval are the outlet request pipeline's; an approved request is a live cluster of the route's zone),
       `OutletProposal.cluster_request_uuid`, `OutletRequest.resulting_cluster_id` and the rejected record outcome code `cluster_name_exists`. Review round (push B3): `BundleDelta.clusters`, `clusters_truncated`, `outlet_sku_stats`, `outlet_sku_stats_truncated` (a delta carries each section whole when it changed), `Bundle.clusters_truncated` and `Bundle.outlet_sku_stats_truncated` (the caps 600 and 400), `OutletRequestApproveRequest.cluster_id`, `SalesSubmitRequest.captured_at` (the phone's clock) and `RouteDayState.late_rows_anchor`; the late-row count is derived from the day_submit record's own `captured_at`; ADS is per elapsed calendar day. Review round B5: `DaySubmitPayload.anchor_clock` (optional, server-set on the online Sales Submit). No existing member changes.
     - 1.59.0 (lane promo-engine-2, D-PROMO2-01..08; migrations V0365 to V0371; additive except TWO response-enum widenings, see the request file; 1.58.0 belongs to another lane): LADDER promotions, the vendor's "highest slab reached" schemes. The inline `offer_type` enum of `Offer`, `OfferVersion`, `OfferWrite`, `OfferPatch` and `CampaignOfferRef` gains `ladder`, and the inline `stacking` enum of the first four gains `additive` ("always adds": given on top of whatever else applies, never below what the memo costs; on an older type only at `level` `line`). A ladder is `level` `memo`, `stacking` `exclusive` or `additive`, uses none of the typed rate members and carries its whole rule in the new member `rule` (`LadderRule` with `LadderTier`, `LadderBenefit`, `LadderPrize`): 1 to 20 ascending tiers that may leave holes (`gap_rule`) and may end closed, each paid once (`flat`) or per whole block (`rate`), each with 1 to 3 benefits (`cash`, free units of a `sku`, pieces of a `gift`, or a `prize` drawn from 2 to 6 weighted entries); the quantity is measured per line, over the memo (`group`) or over the outlet's business day (`day`); optional `min_qty_base`, `max_qty_base`, `must_include` (products that must all be on the memo) and `cap` (the most cash one outlet gets from the offer group in a day; absent = no cap, the default). `Offer.rule` is sent only for a ladder in the SR bundle (with `name_en` / `name_bn` added to gift benefits) and always (null for other types) by the admin API; `Offer.reissued_from_offer_id` and `OfferWrite.reissued_from_offer_id` record a re-issue. `MemoDiscountPayload` gains the optional `tier_no`, `prize_no`, `gift_id` (a gift row is `free_goods` with no SKU, value 0 and no memo line), `prior_qty_base` and `prior_value_mtk` (the earlier quantity and cash of the day the phone computed the row with; the server recomputes the row from them and from the memo's family UUID, the seed of the prize draw). New operations `listOfferGroups` and `putOfferGroup` (`OfferGroup`, `OfferGroupList`, `OfferGroupWrite`; module `discounts`): the display name of an offer group, the Brand column of the Promotion Report. `simulateCampaign` accepts `offer_ids` (offers named one by one, a draft included; `offers_considered[].source` gains `named`), `memo_uuid` (the seed), `day_prior` and `cap_prior`, answers `tier_no`, `prize_no`, `gift_id` on each applied row and the warning `prize_needs_memo_uuid`. `ReportQuery.promotion` and `location` values for the Promotion Report are described there. Setting `cfg.promo.offer_activation` (`superadmin`, the default, or `checker`) decides who may call `setOfferStatus` with `active`; `cfg.promo.engine2_enabled` (default on) is the kill switch: off, no ladder is served. A phone build older than this release skips an offer that carries `rule` (it has done so since 1.32.0) and reads `additive` as exclusive, so it gives less, never more; such a memo is accepted and counted `promo_not_applied`. Request file for the breaking-change gate: `docs/requests/contract-1.59-promo-engine-2.md`.
+    - 1.61.0 (lane targets-parity, owner ruling 2 of 2026-12-04, D-TARGET-SET-01..08; additive; migrations V0380 to V0382; 1.60.0 belongs to another lane): the TERRITORY TARGET SET. Four new operations under the module `targets`: `listTerritoryTargetSets` (one row per territory in the caller's reach for a month: the approval panel and the rows of the Target Allocation Report, with the status cells `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending` or `-`), `getTerritoryTargetTemplate` (the semi-filled workbook of one territory and month: routes, SRs and variants with last month's target and sale, the new month target to type and a real Excel formula for growth %), `putTerritoryTargetSet` (`dry_run` preview or the submission of the rows read from the filled workbook; one submission is one territory-month named `Territory - <name>  - Route Wise Target of -  <Month>-<Year>`) and `getTargetAllocationReport` (the report as a workbook: Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status). A submission is a request of the approval engine under the new subject type `territory_target_set` (`ApprovalSubjectType` is an open string): by default the DMO of the division, then the Wing Manager of the wing, then the Target Portal Owner (an ADMIN with the approvals and targets write, or the SUPERADMIN) decide it through `decideApproval`; the SUPERADMIN can store another chain with `updateApprovalPolicy`. `ApprovalPolicy.version` and the request's `policy_version` may now be 0 (the built-in default policy of a subject type). Request file: `docs/requests/contract-1.61-territory-targets.md`.
     - 1.57.0 (lane audience-rules, D-AUDIENCE-01..06; migrations V0337 to V0340; additive except ONE response-enum widening, see the request file): outlet audiences, so an offer can be limited to the outlets whose own sales history qualifies (for example: at least X base units of brand Y in every one of the last N months). New operations `listAudienceMeasures`, `listAudiences`, `getAudience`, `previewAudience`, `putAudience` and `listAudienceMembers` (tag `admin-products`, module `discounts`; SUPERADMIN, or ADMIN with the `discounts` grant, `r` reads and `w` writes; every other role is `403`, the geography-scoped portal levels included, because members and their volumes are not reach-filtered) and the schemas `AudienceKey`, `AudienceMeasure`, `AudienceMeasureCatalogue`, `AudienceLeaf`, `AudienceTree`, `AudienceEvidence`, `AudienceRun`, `AudienceOfferRef`, `AudienceVersion`, `AudienceListItem`, `AudiencePage`, `AudienceDetail`, `AudiencePreviewRequest`, `AudiencePreview`, `AudienceMember`, `AudienceMemberPage`, `AudienceWrite`, `AudienceWriteResult` and `BundleAudience`. A definition is versioned and every stored version is published (new approval subject type `audience_publish`, default policy direct); its rule is a flat list of 1 to 4 whitelisted measure leaves (`brand_qty`, `sku_qty`), all of which must hold, over 1 to 6 complete Dhaka months, never an expression. The membership of a version is computed ONCE by a server job and frozen (`AudienceRun`, `complete` or `refused`); refreshing means a new version and a new offer. An offer names an audience as the scope node `{node_type: audience, node_id: <audience_version_id>}`: the inline `scope[].node_type` enum of `Offer`, `OfferVersion`, `OfferWrite` and `OfferPatch` gains `audience` (at most one per offer, `400` `one_audience_only`; the version must have a `complete` run at write and at activation, `400` `audience_not_ready`); `LoyaltyScopeNode` and `CampaignScopeNode` are unchanged. The SR bundle gains the optional `Bundle.audiences` (`BundleAudience`: the member outlets of each audience a served offer names, cut to the bundle's routes; the key is absent when no served offer names one, so `bundle_version` is unchanged for everyone else; a change of the section makes the delta answer a full fetch). The phone and the server re-check read the same frozen list; a phone build older than this release never holds an `audience` node and so never applies such an offer (fails closed). `simulateCampaign` adds the warning string `audience_offer_needs_outlet` when an audience offer is judged by route only. Request file for the breaking-change gate: `docs/requests/contract-1.57-audience-rules.md`.
     - 1.56.0 (lane target-portal-2, D-TARGET-PORTAL-10..14, D-OWNER-CONFIG-PORTALS-01; additive; migrations V0329 and V0330; the first half is 1.52.0): the level targets are served. The new enum `TargetLevelScopeType` (route, zone, territory, division, wing; `TargetScopeType` stays as it is for the phone bundle) is used by `putTargets` and `listTargets` (a target at each level is entered or uploaded, never derived from another level; the vendor split rule is unknown). `putTargets` (`PUT /v1/admin/targets`) stores the lines as a target revision and submits it to the approval engine as the new subject type `target_revision` (direct policy: applied in the same transaction); `dry_run: true` writes nothing and answers the per-row preview (`TargetBatchResult` gains `dry_run`, `rows`, `errors`, `warnings`, `content_sha256`); `change_reason` is needed only for a commit. `listTargets`, `listTargetRevisions` (history and pending state, `TargetRevision` gains `approval_request_id` and `change_reason`) and `decideTargetRevision` are served. Every target write that has a preview (`putTargets`, `putSupervisorTargets`, `putRouteTargets`, `putRouteKpiTargets`, `putAsthaTargets`) accepts the optional `preview_sha256`: a commit that names it must carry exactly the previewed content (`409` `ERR_CONFLICT`, pointer `body.preview_sha256`, otherwise); every preview answers `content_sha256`. `putSupervisorTargets` gains `dry_run`. A replay of a committed supervisor batch answers the counts of the first result. `uploadTargets` is not served: the portal reads CSV and XLSX in the browser and sends rows to the writes above. Request file for the compatible-change gate: `docs/requests/contract-1.56-level-targets.md`.
     - 1.55.0 (lane programme-rules, D-PROGRAMME-RULES-01 to 04, D-OWNER-CONFIG-PORTALS-01; additive; migration V0321; neighbouring versions 1.52.0 to 1.54.0 belong to other lanes): new schema `ApprovalPendingResult` and a `202` answer on `setProgrammeStatus` (activation), `createGift` and `updateGift` when the approval policy of the new subject types `programme_activation` and `gift_change` is maker_checker (the programme stays a draft and the gift unchanged until the request is approved; with the default direct policy nothing changes: `200`/`201` as before); `Programme.rules` may carry up to 160 scalar members (was 50) so a Lifting Star ladder longer than the registered 6 slabs and 4 status lines fits; config keys `cfg.programme.star_max_slabs` (6) and `cfg.programme.star_max_status_bands` (4) set how many slabs and status lines the server reads.
@@ -6634,6 +6635,111 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+
+  /v1/admin/territory-target-sets:
+    get:
+      tags: [admin-targets]
+      operationId: listTerritoryTargetSets
+      summary: The territory target sets of one month, one row per territory in the caller's reach (approval panel and Target Allocation Report rows) (1.61.0).
+      description: >-
+        One row per active territory the caller's reach covers (a TSO his territory, a DMO his division, a Wing Manager his wing; national roles all), with the
+        latest submission of the month if there is one. The status cells read `approved (yyyy-mm-dd hh:mm AM/PM)` or `rejected (yyyy-mm-dd hh:mm AM/PM)` in
+        Asia/Dhaka time, `pending`, `-` (level not reached or not needed) or the empty string (nothing uploaded). `can_decide` says whether the caller could decide
+        the level the request waits at (the approval engine is the judge: `decideApproval` with `approval_request_id`).
+      parameters:
+        - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
+        - { name: wing_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: division_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: territory_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The rows of the month.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetAllocationList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [admin-targets]
+      operationId: putTerritoryTargetSet
+      summary: Validate (dry_run) or submit the route-wise monthly target of one territory (1.61.0).
+      description: >-
+        The portal reads the filled workbook of `getTerritoryTargetTemplate` in the browser and sends its rows. `dry_run: true` validates and writes nothing (no
+        reason needed) and answers every row error. `dry_run: false` needs `change_reason`; any row error refuses the whole submission with 400 `ERR_VALIDATION`
+        (`errors[].pointer` `body.rows/<0-based index>/<member>`). The caller is the TSO of the territory (his reach must cover it: 403 `ERR_OUT_OF_SCOPE`
+        otherwise), an ADMIN with the targets write or the SUPERADMIN. A route must be an active selling route of the territory, a variant an active variant with
+        an active SKU; quantities are base units, integers 0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`);
+        a month before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine (subject type
+        `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with `approval_request_id`, or `approved` when a direct policy
+        is stored. A new submission by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes the lines to
+        the route targets the dashboards read (a variant target on the variant's first active SKU) as a full snapshot of the territory and month. Idempotent by
+        `batch_uuid` (the same content replays with `replayed: true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry
+        exactly the previewed content (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TerritoryTargetSetWrite' }
+      responses:
+        '200':
+          description: Preview (dry_run) or submission result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetSetResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /v1/admin/territory-target-sets/template:
+    get:
+      tags: [admin-targets]
+      operationId: getTerritoryTargetTemplate
+      summary: The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth formula (1.61.0).
+      description: >-
+        Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant, Category, Unit, Last Month Target, Last Month Sale, New
+        Month Target and Growth % (a real formula cell: (new - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the
+        month. Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller's reach must cover the territory.
+      parameters:
+        - { name: territory_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
+      responses:
+        '200':
+          description: The workbook.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/territory-target-sets/allocation-report:
+    get:
+      tags: [admin-targets]
+      operationId: getTargetAllocationReport
+      summary: The Target Allocation Report of one month as a workbook, one row per territory in the caller's reach (1.61.0).
+      description: >-
+        Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status; the rows and status cells of
+        `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`.
+      parameters:
+        - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
+        - { name: wing_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: division_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: territory_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The workbook.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /v1/admin/route-kpi-targets:
     get:
@@ -20266,6 +20372,133 @@ components:
           items: { $ref: '#/components/schemas/RouteTargetRowError' }
         errors_truncated: { type: boolean, description: True when more than 1000 errors exist. }
         content_sha256: { $ref: '#/components/schemas/ContentHash' }
+    TerritoryTargetSetRow:
+      type: object
+      required: [route_code, variant_id, qty_base]
+      additionalProperties: false
+      properties:
+        route_code: { type: string, minLength: 1, maxLength: 40, description: Surrounding spaces are ignored. }
+        variant_id: { $ref: '#/components/schemas/Id' }
+        qty_base: { type: integer, format: int64, minimum: 0, maximum: 1000000000, description: 'Base units: sticks, pieces or dozens; 0 = no target for the cell.' }
+    TerritoryTargetSetWrite:
+      type: object
+      required: [batch_uuid, territory_id, month, rows, dry_run]
+      additionalProperties: false
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        territory_id: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        source: { type: string, enum: [grid, excel], description: 'How the rows were entered; default `excel`.' }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 20000
+          items: { $ref: '#/components/schemas/TerritoryTargetSetRow' }
+        dry_run: { type: boolean }
+        preview_sha256: { $ref: '#/components/schemas/ContentHash' }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    TerritoryTargetSetRowError:
+      type: object
+      required: [row, column, code]
+      additionalProperties: false
+      properties:
+        row: { type: integer, minimum: 0, description: '1-based position in `rows`; 0 = the submission as a whole (`past_month`).' }
+        column: { type: string, enum: [route, variant, quantity, month] }
+        code:
+          type: string
+          enum: [unknown_route, not_selling_route, route_not_in_territory, unknown_variant, invalid_quantity, duplicate_row, past_month]
+    TerritoryTargetSetResult:
+      type: object
+      required: [batch_uuid, dry_run, territory_id, month, rows, content_sha256, replayed]
+      additionalProperties: false
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        dry_run: { type: boolean }
+        territory_id: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        target_name: { type: string, maxLength: 200 }
+        rows: { type: integer, minimum: 0, description: Rows sent. }
+        lines: { type: integer, minimum: 0, description: Valid cells above zero. }
+        routes: { type: integer, minimum: 0 }
+        variants: { type: integer, minimum: 0 }
+        total_qty_base: { type: integer, format: int64, minimum: 0 }
+        errors:
+          type: array
+          maxItems: 1001
+          items: { $ref: '#/components/schemas/TerritoryTargetSetRowError' }
+        errors_truncated: { type: boolean }
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [route_code, code]
+            additionalProperties: false
+            properties:
+              route_code: { type: string }
+              code: { type: string, enum: [route_has_no_sr] }
+        content_sha256: { $ref: '#/components/schemas/ContentHash' }
+        set_id: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [pending_approval, approved, rejected, superseded] }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        replayed: { type: boolean }
+    TerritoryTargetAllocationRow:
+      type: object
+      required: [territory, division, wing, month, target_name, start_date, end_date, set_id, revision_no, status, dmo_status, wm_status, national_status, upload_status, uploaded_at, lines, total_qty_base, approval_request_id, approval_row_version, current_level, reject_reason, can_decide, can_submit]
+      additionalProperties: false
+      properties:
+        territory:
+          type: object
+          required: [id, code, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            code: { type: string }
+            name: { type: string }
+        division:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        wing:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        target_name: { type: string, maxLength: 200, description: 'Empty when nothing was uploaded.' }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        set_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        revision_no: { type: [integer, 'null'], minimum: 1 }
+        status: { type: string, enum: [not_uploaded, pending_approval, approved, rejected, superseded] }
+        dmo_status: { type: string, description: 'Level 1 cell: `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending`, `-` or empty.' }
+        wm_status: { type: string, description: 'Level 2 cell, as `dmo_status`.' }
+        national_status: { type: string, description: 'Level 3 cell (the Target Portal Owner), as `dmo_status`.' }
+        upload_status: { type: string, enum: [Uploaded, Not Uploaded] }
+        uploaded_at: { type: [string, 'null'], description: 'Asia/Dhaka time of the submission, `yyyy-mm-dd hh:mm AM/PM`.' }
+        lines: { type: integer, minimum: 0 }
+        total_qty_base: { type: integer, format: int64, minimum: 0 }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        approval_row_version: { type: [integer, 'null'], minimum: 1, description: 'Row version of the approval request, for `If-Match` of `decideApproval`.' }
+        current_level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The level a pending request waits at.' }
+        reject_reason: { type: [string, 'null'], maxLength: 500 }
+        can_decide: { type: boolean }
+        can_submit: { type: boolean }
+    TerritoryTargetAllocationList:
+      type: object
+      required: [month, start_date, end_date, items]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/TerritoryTargetAllocationRow' }
     CampaignStatus:
       type: string
       enum: [draft, pending, approved, paused, ended]
@@ -20597,7 +20830,7 @@ components:
       additionalProperties: false
       properties:
         subject_type: { $ref: '#/components/schemas/ApprovalSubjectType' }
-        version: { type: integer, minimum: 0, description: 'Version number from 1; 0 is the built-in default (direct), never stored.' }
+        version: { type: integer, minimum: 0, description: 'Version number from 1; 0 is the built-in default (direct, or the default chain of the subject type), never stored.' }
         mode: { type: string, enum: [direct, maker_checker] }
         levels: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalLevel' } }
         value_bands: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/ApprovalValueBand' } }
@@ -20723,7 +20956,7 @@ components:
         summary: { type: object, additionalProperties: true }
         payload_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
         value_mtk: { type: [integer, 'null'], format: int64 }
-        policy_version: { type: integer, minimum: 1 }
+        policy_version: { type: integer, minimum: 0, description: '0 = the built-in default policy of the subject type (1.61.0).' }
         levels_required: { type: integer, minimum: 1, maximum: 5 }
         current_level: { type: integer, minimum: 1, maximum: 5 }
         current_level_roles: { type: array, items: { $ref: '#/components/schemas/ApprovalRole' } }

@@ -4299,6 +4299,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/territory-target-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The territory target sets of one month, one row per territory in the caller's reach (approval panel and Target Allocation Report rows) (1.61.0).
+         * @description One row per active territory the caller's reach covers (a TSO his territory, a DMO his division, a Wing Manager his wing; national roles all), with the latest submission of the month if there is one. The status cells read `approved (yyyy-mm-dd hh:mm AM/PM)` or `rejected (yyyy-mm-dd hh:mm AM/PM)` in Asia/Dhaka time, `pending`, `-` (level not reached or not needed) or the empty string (nothing uploaded). `can_decide` says whether the caller could decide the level the request waits at (the approval engine is the judge: `decideApproval` with `approval_request_id`).
+         */
+        get: operations["listTerritoryTargetSets"];
+        /**
+         * Validate (dry_run) or submit the route-wise monthly target of one territory (1.61.0).
+         * @description The portal reads the filled workbook of `getTerritoryTargetTemplate` in the browser and sends its rows. `dry_run: true` validates and writes nothing (no reason needed) and answers every row error. `dry_run: false` needs `change_reason`; any row error refuses the whole submission with 400 `ERR_VALIDATION` (`errors[].pointer` `body.rows/<0-based index>/<member>`). The caller is the TSO of the territory (his reach must cover it: 403 `ERR_OUT_OF_SCOPE` otherwise), an ADMIN with the targets write or the SUPERADMIN. A route must be an active selling route of the territory, a variant an active variant with an active SKU; quantities are base units, integers 0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`); a month before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine (subject type `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with `approval_request_id`, or `approved` when a direct policy is stored. A new submission by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes the lines to the route targets the dashboards read (a variant target on the variant's first active SKU) as a full snapshot of the territory and month. Idempotent by `batch_uuid` (the same content replays with `replayed: true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry exactly the previewed content (409).
+         */
+        put: operations["putTerritoryTargetSet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/territory-target-sets/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth formula (1.61.0).
+         * @description Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant, Category, Unit, Last Month Target, Last Month Sale, New Month Target and Growth % (a real formula cell: (new - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the month. Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller's reach must cover the territory.
+         */
+        get: operations["getTerritoryTargetTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/territory-target-sets/allocation-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Target Allocation Report of one month as a workbook, one row per territory in the caller's reach (1.61.0).
+         * @description Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status; the rows and status cells of `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`.
+         */
+        get: operations["getTargetAllocationReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/route-kpi-targets": {
         parameters: {
             query?: never;
@@ -13704,6 +13768,124 @@ export interface components {
             errors_truncated: boolean;
             content_sha256?: components["schemas"]["ContentHash"];
         };
+        TerritoryTargetSetRow: {
+            /** @description Surrounding spaces are ignored. */
+            route_code: string;
+            variant_id: components["schemas"]["Id"];
+            /**
+             * Format: int64
+             * @description Base units: sticks, pieces or dozens; 0 = no target for the cell.
+             */
+            qty_base: number;
+        };
+        TerritoryTargetSetWrite: {
+            batch_uuid: components["schemas"]["Uuid"];
+            territory_id: components["schemas"]["Id"];
+            month: components["schemas"]["RouteTargetMonth"];
+            /**
+             * @description How the rows were entered; default `excel`.
+             * @enum {string}
+             */
+            source?: "grid" | "excel";
+            rows: components["schemas"]["TerritoryTargetSetRow"][];
+            dry_run: boolean;
+            preview_sha256?: components["schemas"]["ContentHash"];
+            change_reason?: components["schemas"]["ChangeReason"];
+        };
+        TerritoryTargetSetRowError: {
+            /** @description 1-based position in `rows`; 0 = the submission as a whole (`past_month`). */
+            row: number;
+            /** @enum {string} */
+            column: "route" | "variant" | "quantity" | "month";
+            /** @enum {string} */
+            code: "unknown_route" | "not_selling_route" | "route_not_in_territory" | "unknown_variant" | "invalid_quantity" | "duplicate_row" | "past_month";
+        };
+        TerritoryTargetSetResult: {
+            batch_uuid: components["schemas"]["Uuid"];
+            dry_run: boolean;
+            territory_id: components["schemas"]["Id"];
+            month: components["schemas"]["RouteTargetMonth"];
+            target_name?: string;
+            /** @description Rows sent. */
+            rows: number;
+            /** @description Valid cells above zero. */
+            lines?: number;
+            routes?: number;
+            variants?: number;
+            /** Format: int64 */
+            total_qty_base?: number;
+            errors?: components["schemas"]["TerritoryTargetSetRowError"][];
+            errors_truncated?: boolean;
+            warnings?: {
+                route_code: string;
+                /** @enum {string} */
+                code: "route_has_no_sr";
+            }[];
+            content_sha256: components["schemas"]["ContentHash"];
+            set_id?: components["schemas"]["Id"];
+            /** @enum {string} */
+            status?: "pending_approval" | "approved" | "rejected" | "superseded";
+            /** Format: int64 */
+            approval_request_id?: number | null;
+            replayed: boolean;
+        };
+        TerritoryTargetAllocationRow: {
+            territory: {
+                id: components["schemas"]["Id"];
+                code: string;
+                name: string;
+            };
+            division: {
+                id: components["schemas"]["Id"];
+                name: string;
+            };
+            wing: {
+                id: components["schemas"]["Id"];
+                name: string;
+            };
+            month: components["schemas"]["RouteTargetMonth"];
+            /** @description Empty when nothing was uploaded. */
+            target_name: string;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            /** Format: int64 */
+            set_id: number | null;
+            revision_no: number | null;
+            /** @enum {string} */
+            status: "not_uploaded" | "pending_approval" | "approved" | "rejected" | "superseded";
+            /** @description Level 1 cell: `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending`, `-` or empty. */
+            dmo_status: string;
+            /** @description Level 2 cell, as `dmo_status`. */
+            wm_status: string;
+            /** @description Level 3 cell (the Target Portal Owner), as `dmo_status`. */
+            national_status: string;
+            /** @enum {string} */
+            upload_status: "Uploaded" | "Not Uploaded";
+            /** @description Asia/Dhaka time of the submission, `yyyy-mm-dd hh:mm AM/PM`. */
+            uploaded_at: string | null;
+            lines: number;
+            /** Format: int64 */
+            total_qty_base: number;
+            /** Format: int64 */
+            approval_request_id: number | null;
+            /** @description Row version of the approval request, for `If-Match` of `decideApproval`. */
+            approval_row_version: number | null;
+            /** @description The level a pending request waits at. */
+            current_level: number | null;
+            reject_reason: string | null;
+            can_decide: boolean;
+            can_submit: boolean;
+        };
+        TerritoryTargetAllocationList: {
+            month: components["schemas"]["RouteTargetMonth"];
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            items: components["schemas"]["TerritoryTargetAllocationRow"][];
+        };
         /**
          * @description Stored status of a campaign (1.53.0): `draft` being prepared; `pending` waiting for the approval of its publication; `approved` published (its offers are active); `paused` paused (reversible); `ended` ended early, discarded, or its last day has passed.
          * @enum {string}
@@ -14035,7 +14217,7 @@ export interface components {
         };
         ApprovalPolicy: {
             subject_type: components["schemas"]["ApprovalSubjectType"];
-            /** @description Version number from 1; 0 is the built-in default (direct), never stored. */
+            /** @description Version number from 1; 0 is the built-in default (direct, or the default chain of the subject type), never stored. */
             version: number;
             /** @enum {string} */
             mode: "direct" | "maker_checker";
@@ -14173,6 +14355,7 @@ export interface components {
             payload_hash: string;
             /** Format: int64 */
             value_mtk: number | null;
+            /** @description 0 = the built-in default policy of the subject type (1.61.0). */
             policy_version: number;
             levels_required: number;
             current_level: number;
@@ -22558,6 +22741,123 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listTerritoryTargetSets: {
+        parameters: {
+            query?: {
+                /** @description Month as YYYY-MM; default the current Dhaka month. */
+                month?: components["schemas"]["RouteTargetMonth"];
+                wing_id?: components["schemas"]["Id"];
+                division_id?: components["schemas"]["Id"];
+                territory_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows of the month. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerritoryTargetAllocationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putTerritoryTargetSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TerritoryTargetSetWrite"];
+            };
+        };
+        responses: {
+            /** @description Preview (dry_run) or submission result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerritoryTargetSetResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getTerritoryTargetTemplate: {
+        parameters: {
+            query: {
+                territory_id: components["schemas"]["Id"];
+                /** @description Month as YYYY-MM; default the current Dhaka month. */
+                month?: components["schemas"]["RouteTargetMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTargetAllocationReport: {
+        parameters: {
+            query?: {
+                /** @description Month as YYYY-MM; default the current Dhaka month. */
+                month?: components["schemas"]["RouteTargetMonth"];
+                wing_id?: components["schemas"]["Id"];
+                division_id?: components["schemas"]["Id"];
+                territory_id?: components["schemas"]["Id"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listRouteKpiTargets: {

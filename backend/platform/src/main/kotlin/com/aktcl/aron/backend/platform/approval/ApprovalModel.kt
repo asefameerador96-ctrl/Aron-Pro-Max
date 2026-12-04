@@ -61,6 +61,12 @@ interface ApprovalSubject {
 
     /** Runs in the transaction that closes a request without a decision: status withdrawn, superseded or expired. */
     fun onClosed(h: Handle, request: ApprovalRequestView, status: String) {}
+
+    /**
+     * The policy in force while the portal has stored no version for this subject type (lane targets-parity, D-TARGET-SET-03); null (the default) = direct.
+     * Its version is 0. A stored version, a direct one included, replaces it.
+     */
+    fun defaultPolicy(): ApprovalPolicy? = null
 }
 
 /** What [ApprovalSubject.prepareSubmit] returns. */

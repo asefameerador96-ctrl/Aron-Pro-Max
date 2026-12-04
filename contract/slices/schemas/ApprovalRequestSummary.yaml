@@ -65,7 +65,8 @@ ApprovalRequestSummary:
       format: int64
     policy_version:
       type: integer
-      minimum: 1
+      minimum: 0
+      description: 0 = the built-in default policy of the subject type (1.61.0).
     levels_required:
       type: integer
       minimum: 1

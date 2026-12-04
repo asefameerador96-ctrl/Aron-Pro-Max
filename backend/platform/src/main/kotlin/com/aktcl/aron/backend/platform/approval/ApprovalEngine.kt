@@ -75,7 +75,7 @@ class ApprovalEngine(
     /** The policy in force for [type] on business date [on]: the latest version effective by then, else the default (direct). */
     fun policyFor(h: Handle, type: String, on: LocalDate = today()): ApprovalPolicy =
         h.createQuery("SELECT $POLICY_COLS FROM app.approval_policy_version WHERE subject_type = :t AND effective_from <= :d ORDER BY version DESC LIMIT 1")
-            .bind("t", type).bind("d", on).map { rs, _ -> mapPolicy(rs) }.findOne().orElse(null) ?: ApprovalPolicy.direct(type)
+            .bind("t", type).bind("d", on).map { rs, _ -> mapPolicy(rs) }.findOne().orElse(null) ?: registry[type]?.defaultPolicy() ?: ApprovalPolicy.direct(type)
 
     /** True when [type] needs approval today (a non-direct policy is in force). */
     fun requiresApproval(h: Handle, type: String): Boolean = !policyFor(h, type).direct

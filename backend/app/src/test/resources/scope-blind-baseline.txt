@@ -62,3 +62,5 @@ GET /v1/admin/audience-measures  # global by design: the fixed catalogue of audi
 GET /v1/admin/audiences  # global by design: audiences are national definitions read by ADMIN and SUPERADMIN only, no geography rows; role gate in AdminAudiencesTest (lane audience-rules)
 GET /v1/admin/audiences/{}  # global by design: a national audience definition read by ADMIN and SUPERADMIN only, no geography rows; role gate in AdminAudiencesTest (lane audience-rules)
 GET /v1/admin/audiences/{}/versions/{}/members  # global by design: the frozen member list is national data read by ADMIN and SUPERADMIN only, every geography-scoped role is refused; role gate in AdminAudiencesTest (lane audience-rules)
+GET /v1/admin/territory-target-sets/template  # binary workbook: the answer is an xlsx the harness cannot read; reach proven by TerritoryTargetSetsTest (a TSO gets 403 for another territory) (lane targets-parity)
+GET /v1/admin/territory-target-sets/allocation-report  # binary workbook: the xlsx of the rows of GET /v1/admin/territory-target-sets, which the harness judges; same reach filter (lane targets-parity)

@@ -96,6 +96,7 @@ object AdminModules {
         p("/v1/admin/prices/**") to "prices",
         p("/v1/admin/targets/**") to "targets",
         p("/v1/admin/route-targets/**") to "targets",
+        p("/v1/admin/territory-target-sets/**") to "targets", // lane targets-parity (contract 1.61.0): the territory target set, its workbook and the Target Allocation Report
         p("/v1/admin/route-kpi-targets/**") to "targets",
         p("/v1/admin/kpi-defs/**") to "targets", // lane kpi-registry (contract 1.54.0, D-KPI-REG-01): the versioned KPI definitions, in the module of the KPI targets
         p("/v1/admin/kpi-measures") to "targets", // lane kpi-registry (contract 1.54.0): the fixed catalogue of source measures the definition form offers

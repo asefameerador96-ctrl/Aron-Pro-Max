@@ -1,0 +1,41 @@
+path: /v1/admin/territory-target-sets/template
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: getTerritoryTargetTemplate
+  summary: The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth
+    formula (1.61.0).
+  description: 'Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant,
+    Category, Unit, Last Month Target, Last Month Sale, New Month Target and Growth % (a real formula cell: (new
+    - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the month.
+    Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller''s
+    reach must cover the territory.'
+  parameters:
+  - name: territory_id
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: month
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: Month as YYYY-MM; default the current Dhaka month.
+  responses:
+    '200':
+      description: The workbook.
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

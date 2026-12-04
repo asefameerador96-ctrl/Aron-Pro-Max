@@ -99,6 +99,8 @@ import com.aktcl.aron.backend.platform.approval.ApprovalRegistry
 import com.aktcl.aron.backend.platform.approval.approvalRoutes
 import com.aktcl.aron.backend.masterdata.routeKpiTargetRoutes
 import com.aktcl.aron.backend.masterdata.routeTargetRoutes
+import com.aktcl.aron.backend.masterdata.territoryTargetSetRoutes
+import com.aktcl.aron.backend.masterdata.TerritoryTargetSetSubject
 import com.aktcl.aron.backend.masterdata.duesAdjustmentRoutes
 import com.aktcl.aron.backend.masterdata.WebEntryDeps
 import com.aktcl.aron.backend.masterdata.webEntryRoutes
@@ -417,12 +419,13 @@ class Wiring(
                 entryUnlockRoutes(EntryUnlockDeps(db, reach, config, guard, clock))
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
                 // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
-                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock, config, reach)).register(RouteKpiTargetCommitSubject(clock, config, reach))
+                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock, config, reach)).register(TerritoryTargetSetSubject(clock, config, reach)).register(RouteKpiTargetCommitSubject(clock, config, reach))
                     .register(SupervisorTargetCommitSubject(clock, config, reach)).register(TargetRevisionSubject(clock, config, reach)).register(SalesPlanChangeSubject(clock, config, reach)).register(AsthaTargetUploadSubject(clock, config, reach)).register(CampaignPublishSubject(clock)).register(AudiencePublishSubject(clock)).register(KpiDefCommitSubject(clock)).register(ProgrammeActivationSubject(clock)).register(GiftChangeSubject(blob)), reach, clock)
                 approvalRoutes(ApprovalDeps(approvals, guard))
                 routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))
                 routeKpiTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))
                 supervisorTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))
+                territoryTargetSetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))   // lane targets-parity (owner ruling 2): the territory target set, its workbook and the Target Allocation Report
                 levelTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))   // lane target-portal-2 (D-TARGET-PORTAL-10): wing, division, territory and zone targets, their revisions and the decision
                 kpiRegistryRoutes(KpiRegistryDeps(db, guard, clock, approvals))   // lane kpi-registry (D-KPI-REG-01): the KPI registry admin, versioned and approved through the engine
                 backfillMatchRoutes(BackfillMatchDeps(db, reach, guard, sync.ingest?.let { svc ->

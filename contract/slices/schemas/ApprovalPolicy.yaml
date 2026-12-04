@@ -18,7 +18,8 @@ ApprovalPolicy:
     version:
       type: integer
       minimum: 0
-      description: Version number from 1; 0 is the built-in default (direct), never stored.
+      description: Version number from 1; 0 is the built-in default (direct, or the default chain of the subject
+        type), never stored.
     mode:
       type: string
       enum:

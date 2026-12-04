@@ -215,6 +215,10 @@ GET /v1/admin/geo/house/duplicates -> case HouseDedupTest#duplicatesAreFoundMerg
 POST /v1/admin/geo/house/merge -> case HouseDedupTest#duplicatesAreFoundMergedAndTheZonesMove
 GET /v1/admin/route-targets -> case RouteTargetsTest#roleMatrix
 PUT /v1/admin/route-targets -> case RouteTargetsTest#roleMatrix
+GET /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
+PUT /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
+GET /v1/admin/territory-target-sets/template -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
+GET /v1/admin/territory-target-sets/allocation-report -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
 GET /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
 PUT /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
 GET /v1/web-entry/route-day -> case WebEntryTest#saveReplayResaveAndReadWithAuditAndTheRouteDayRules

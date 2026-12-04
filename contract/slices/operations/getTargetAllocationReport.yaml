@@ -1,0 +1,47 @@
+path: /v1/admin/territory-target-sets/allocation-report
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: getTargetAllocationReport
+  summary: The Target Allocation Report of one month as a workbook, one row per territory in the caller's reach
+    (1.61.0).
+  description: Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National
+    Status, Upload Status; the rows and status cells of `listTerritoryTargetSets`. Upload Status is `Uploaded` or
+    `Not Uploaded`.
+  parameters:
+  - name: month
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: Month as YYYY-MM; default the current Dhaka month.
+  - name: wing_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: division_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: territory_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  responses:
+    '200':
+      description: The workbook.
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            contentMediaType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

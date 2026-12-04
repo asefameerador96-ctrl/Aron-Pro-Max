@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 209 | 3312 |
+| `app` | 210 | 3333 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -217,6 +217,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.task_event`](#apptask_event) | table | backend:notify | OFFLINE | transaction | personal | Resolve or reopen of a task by its assignee. |
 | [`app.territory`](#appterritory) | table | backend:masterdata | ONLINE | master | none | Geography level below a division; groups zones. |
 | [`app.territory_history`](#appterritory_history) | table | db | SERVER | master | none | One row is a period of the division a territory belonged to and its status (V0119); written by the history trigger on app.territory, seeded from app.audit_log. |
+| [`app.territory_target_set`](#appterritory_target_set) | table | backend:masterdata | ONLINE | master | none | One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval. |
 | [`app.tutorial`](#apptutorial) | table | backend:masterdata | ONLINE | master | none | One row is a tutorial video or manual shown to the listed roles in the apps and on the web. |
 | [`app.user_brand_scope`](#appuser_brand_scope) | table | backend:authz | ONLINE | master | none | Brands a BRAND user may see (D-ROLES-02, docs/34 s1); carried in the web token as the brands claim; product-based reports and dashboard cards are filtered to them on the server. |
 | [`app.user_consent`](#appuser_consent) | table | backend:auth | OFFLINE | audit | none | Acceptance of a notice such as the location notice by a user on a phone. |
@@ -590,7 +591,7 @@ One maker-checker approval request: a snapshot of what the maker wants to commit
 | `maker_role` | text | not null |  | Role of the maker at submission. |
 | `reason` | text | not null |  | Why the maker asks for the change, 10 to 500 characters, mandatory. |
 | `status` | text | not null |  | pending, approved, rejected, withdrawn (by the maker), superseded (by a newer request of the same maker for the same subject) or expired. |
-| `policy_version` | integer | not null |  | Version of the subject type's policy the request was submitted under (app.approval_policy_version.version). |
+| `policy_version` | integer | not null |  | Version of the policy the request was submitted under (app.approval_policy_version.version); 0 = the built-in default policy of the subject type (no stored version yet). |
 | `policy` | jsonb | not null |  | The policy as it was when submitted (levels, roles, scope rule, fallback); later policy changes do not alter this request. |
 | `levels_required` | integer | not null |  | Number of levels this request needs (all levels, or fewer by a value band). |
 | `current_level` | integer | not null |  | Level the request waits at, from 1; stays at levels_required once the last level approved. |
@@ -5759,6 +5760,40 @@ One row is a period of the division a territory belonged to and its status (V011
 Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (territory_id) REFERENCES app.territory(id) ON DELETE CASCADE`
+
+## app.territory_target_set
+
+One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `territory_id` | bigint | not null |  | The territory the targets are for (app.territory id). |
+| `month` | date | not null |  | The month the targets are for, as its first day. |
+| `revision_no` | integer | not null |  | Revision of the territory and month, from 1; a later submission is the next revision. |
+| `name` | text | not null |  | The target name the reports print (Territory, the territory name, Route Wise Target of, the month and the year). |
+| `product_type` | text | not null |  | Product level of the lines; variant only today. |
+| `target_type` | text | not null |  | Target type of the lines; stt (sales volume) only today. |
+| `status` | text | not null |  | pending_approval, approved (applied), rejected, or superseded (replaced by a later revision or closed without a decision). |
+| `source` | text | not null |  | How the lines were entered: grid, excel (the uploaded workbook) or migration. |
+| `batch_uuid` | uuid | not null |  | Client-generated id of the submission (idempotency key; also the batch of the applied route targets). |
+| `content_sha256` | text | not null |  | Hash of the submitted content (territory, month, rows), lowercase hex; the same hash the preview answered. |
+| `lines` | jsonb | not null |  | The lines as JSON: route_id, route_code, variant_id, qty_base and sr_user_id (the SR of the route when submitted); zero cells are left out. |
+| `lines_count` | integer | not null |  | Number of lines. |
+| `total_qty_base` | bigint | not null |  | Sum of the line quantities in base units (sticks, pieces and dozens added as entered; a control total, not a sales figure). |
+| `change_reason` | text | not null |  | Why the maker submitted the set, 10 to 500 characters. |
+| `approval_request_id` | bigint | null |  | The approval request of the set (app.approval_request id); null when the policy was direct. |
+| `created_by` | bigint | not null |  | User who submitted the set (app.app_user id). |
+| `created_at` | timestamp with time zone | not null |  | When the set was submitted (UTC); the Upload Status of the Target Allocation Report. |
+| `business_date` | date | not null |  | Asia/Dhaka date of the submission. |
+| `applied_at` | timestamp with time zone | null |  | UTC instant the lines were written to app.route_monthly_target; null until the final approval. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the set was rejected or superseded; null while pending or live. |
+
+Keys: `UNIQUE (batch_uuid)`; `UNIQUE (territory_id, month, revision_no)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
 
 ## app.tutorial
 

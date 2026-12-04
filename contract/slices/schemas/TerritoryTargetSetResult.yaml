@@ -1,0 +1,82 @@
+TerritoryTargetSetResult:
+  type: object
+  required:
+  - batch_uuid
+  - dry_run
+  - territory_id
+  - month
+  - rows
+  - content_sha256
+  - replayed
+  additionalProperties: false
+  properties:
+    batch_uuid:
+      $ref: '#/components/schemas/Uuid'
+    dry_run:
+      type: boolean
+    territory_id:
+      $ref: '#/components/schemas/Id'
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    target_name:
+      type: string
+      maxLength: 200
+    rows:
+      type: integer
+      minimum: 0
+      description: Rows sent.
+    lines:
+      type: integer
+      minimum: 0
+      description: Valid cells above zero.
+    routes:
+      type: integer
+      minimum: 0
+    variants:
+      type: integer
+      minimum: 0
+    total_qty_base:
+      type: integer
+      format: int64
+      minimum: 0
+    errors:
+      type: array
+      maxItems: 1001
+      items:
+        $ref: '#/components/schemas/TerritoryTargetSetRowError'
+    errors_truncated:
+      type: boolean
+    warnings:
+      type: array
+      items:
+        type: object
+        required:
+        - route_code
+        - code
+        additionalProperties: false
+        properties:
+          route_code:
+            type: string
+          code:
+            type: string
+            enum:
+            - route_has_no_sr
+    content_sha256:
+      $ref: '#/components/schemas/ContentHash'
+    set_id:
+      $ref: '#/components/schemas/Id'
+    status:
+      type: string
+      enum:
+      - pending_approval
+      - approved
+      - rejected
+      - superseded
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    replayed:
+      type: boolean

@@ -1,0 +1,48 @@
+path: /v1/admin/territory-target-sets
+method: put
+operation:
+  tags:
+  - admin-targets
+  operationId: putTerritoryTargetSet
+  summary: Validate (dry_run) or submit the route-wise monthly target of one territory (1.61.0).
+  description: 'The portal reads the filled workbook of `getTerritoryTargetTemplate` in the browser and sends its
+    rows. `dry_run: true` validates and writes nothing (no reason needed) and answers every row error. `dry_run:
+    false` needs `change_reason`; any row error refuses the whole submission with 400 `ERR_VALIDATION` (`errors[].pointer`
+    `body.rows/<0-based index>/<member>`). The caller is the TSO of the territory (his reach must cover it: 403
+    `ERR_OUT_OF_SCOPE` otherwise), an ADMIN with the targets write or the SUPERADMIN. A route must be an active
+    selling route of the territory, a variant an active variant with an active SKU; quantities are base units, integers
+    0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`); a month
+    before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine
+    (subject type `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with
+    `approval_request_id`, or `approved` when a direct policy is stored. A new submission by the same maker supersedes
+    his pending one; a pending one of another maker is 409. The final approval writes the lines to the route targets
+    the dashboards read (a variant target on the variant''s first active SKU) as a full snapshot of the territory
+    and month. Idempotent by `batch_uuid` (the same content replays with `replayed: true`, other content under the
+    same uuid is 409). A commit that names `preview_sha256` must carry exactly the previewed content (409).'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/TerritoryTargetSetWrite'
+  responses:
+    '200':
+      description: Preview (dry_run) or submission result.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TerritoryTargetSetResult'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '413':
+      $ref: '#/components/responses/PayloadTooLarge'
+    '503':
+      $ref: '#/components/responses/ServiceUnavailable'

@@ -1,0 +1,29 @@
+TerritoryTargetSetRowError:
+  type: object
+  required:
+  - row
+  - column
+  - code
+  additionalProperties: false
+  properties:
+    row:
+      type: integer
+      minimum: 0
+      description: 1-based position in `rows`; 0 = the submission as a whole (`past_month`).
+    column:
+      type: string
+      enum:
+      - route
+      - variant
+      - quantity
+      - month
+    code:
+      type: string
+      enum:
+      - unknown_route
+      - not_selling_route
+      - route_not_in_territory
+      - unknown_variant
+      - invalid_quantity
+      - duplicate_row
+      - past_month
