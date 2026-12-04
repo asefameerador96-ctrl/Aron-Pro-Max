@@ -16,10 +16,8 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
-import java.io.ByteArrayInputStream
 import java.time.YearMonth
 import java.util.UUID
-import java.util.zip.ZipInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,7 +77,14 @@ class TerritoryTargetSetsTest {
 
     /** Every XML part of a workbook as one text (sheet cells, formulas and shared strings). */
     private fun xlsxText(bytes: ByteArray): String = buildString {
-        ZipInputStream(ByteArrayInputStream(bytes)).use { z -> generateSequence { z.nextEntry }.forEach { e -> if (e.name.endsWith(".xml")) append(String(z.readBytes(), Charsets.UTF_8)) } }
+        // Read through the central directory (ZipFile): the streaming writer puts Zip64 data descriptors after each part, which ZipInputStream misreads.
+        val f = java.io.File.createTempFile("territory-target", ".xlsx")
+        try {
+            f.writeBytes(bytes)
+            java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().filter { it.name.endsWith(".xml") }.forEach { e -> append(String(z.getInputStream(e).use { it.readBytes() }, Charsets.UTF_8)) } }
+        } finally {
+            f.delete()
+        }
     }
 
     private fun monthTargets(m: YearMonth): Map<Pair<String, String>, Long> = env.db.jdbi.withHandle<Map<Pair<String, String>, Long>, Exception> { h ->
