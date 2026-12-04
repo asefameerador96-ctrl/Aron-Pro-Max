@@ -15,7 +15,7 @@ import { freshDashStore, handleDash, type DashStore } from "./dash";
 import { freshTicketStore, handleTickets, type TicketStore } from "./tickets"; // tso-manual W1
 import { freshOfferStore, handleOffers, offersNamingAudience, type OfferStore } from "./offers"; // portal-discount-web
 import { freshCampaignStore, handleCampaigns, type CampaignStore } from "./campaigns"; // promo-portal
-import { audienceScopeErrors, freshAudienceStore, handleAudiences, type AudienceStore } from "./audiences"; // audience-rules
+import { audienceScopeErrors, freshAudienceStore, handleAudiences, runAudienceJob, type AudienceStore } from "./audiences"; // audience-rules
 import { freshLoyaltyStore, handleLoyalty, type LoyaltyStore } from "./loyalty"; // portal-loyalty-web
 import { freshTsoManStore, handleTsoManual, type TsoManStore } from "./tso-manual"; // tso-manual W1 (step 2)
 import type { AuditEntry, Cluster, LoginResponse, Me, Problem, ProblemCode, Role, ScopeSummary, TokenPair, UserSummary } from "../src/contract/types";
@@ -259,6 +259,8 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
     reset();
     return send(res, 204, undefined);
   }
+  // audience-rules: the membership job, run by hand (the real one runs a few minutes after a version is written)
+  if (path === "/__mock/audience-job" && method === "POST") return send(res, 200, { computed: runAudienceJob(state.audiences) });
   if (path === "/__mock/state") return send(res, 200, { refreshCount: state.refreshCount, audit: state.audit, clusters: state.clusters, tables: state.tables, custom: state.custom, webEntries: [...state.cfg.entries.values()], otps: state.cfg.otps, exports: state.dash.exports, actions: state.dash.actions, leave: state.dash.leave });
   if (path === "/__mock/now" && method === "POST") {
     state.dash.now = ((await readJson(req)) as { now?: string | null } | undefined)?.now ?? null;

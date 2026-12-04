@@ -4,8 +4,10 @@
 // a stale value is 412), a repeat of request_uuid with the same body replays (`replayed: true`) and a different body is 409, and under
 // `approvalRequired` (off by default, as the direct policy) a write waits as a request instead of being stored.
 //
-// The membership run: the real server job computes it a few minutes after the version is written. Here a new version has `run: null` on its FIRST
-// getAudience and the run from the SECOND one on, so a screen can show both states without a clock. The seed holds one audience of each state.
+// The membership run: the real server job computes it a few minutes after the version is written. Here a new version has `run: null` until the job
+// is run by hand with POST /__mock/audience-job (runAudienceJob), so a test shows both states without a clock. It is NOT tied to the number of
+// reads: one visit of the portal reads an audience several times (the page, its refresh after a save, the prefetch of the edit link).
+// The seed holds one audience of each state.
 //
 // The "sales" the rules are judged on are a small fixed table (base units per month, the same every month except where noted), over the active
 // outlets of mock/master-seed.ts (1, 2, 3, 5): it only shows the portal how an answer is drawn. Brand 6 answers `mixed_units` on purpose.
@@ -76,7 +78,7 @@ function evaluate(tree: Tree, n: number): Evaluation {
   return { members, mixedUnits: false };
 }
 
-interface Row { v: Version; /** getAudience calls since the version was written; the run shows from the second one. */ reads: number; members: Member[]; /** A seeded version that stays without a run. */ hold?: boolean }
+interface Row { v: Version; /** True once the membership job has run for the version: readers see its run from then on. */ ready: boolean; members: Member[]; /** A seeded version that stays without a run (the job skips it). */ hold?: boolean }
 export interface AudienceStore {
   rows: Row[];
   nextVersionId: number;
@@ -100,7 +102,7 @@ export function freshAudienceStore(): AudienceStore {
   const s: AudienceStore = { rows: [], nextVersionId: 1, nextApprovalId: 9001, pending: new Map(), ops: new Map(), approvalRequired: false };
   const seed = (key: string, version: number, label_en: string, label_bn: string | null, leaf: Leaf, n: number, at: string, state: "run" | "hold") => {
     const v: Version = { audience_version_id: s.nextVersionId++, key, version, label_en, label_bn, tree: { op: "all", items: [leaf] }, lookback_months: n, change_reason: "Seed audience for the portal mock", created_by: 1, created_at: at, approval_request_id: null, run: null };
-    const row: Row = { v, reads: 2, members: [] };
+    const row: Row = { v, ready: state === "run", members: [] };
     if (state === "hold") row.hold = true;
     else ({ run: v.run, members: row.members } = runOf(v.tree, n, at));
     s.rows.push(row);
@@ -115,6 +117,13 @@ export function freshAudienceStore(): AudienceStore {
   return s;
 }
 
+/** The membership job (POST /__mock/audience-job): every version that waits for its run gets it, except a seeded one on hold. Returns how many. */
+export function runAudienceJob(s: AudienceStore): number {
+  const waiting = s.rows.filter((r) => !r.ready && !r.hold);
+  for (const r of waiting) r.ready = true;
+  return waiting.length;
+}
+
 /** Scope errors of an offer write that names audiences (AdminOffers): one audience at most, and its run must be complete. */
 export function audienceScopeErrors(s: AudienceStore, scope: unknown): { pointer: string; code: string }[] {
   if (!Array.isArray(scope)) return [];
@@ -127,7 +136,7 @@ export function audienceScopeErrors(s: AudienceStore, scope: unknown): { pointer
     const row = s.rows.find((r) => r.v.audience_version_id === n.node_id);
     if (seen > 1) errs.push({ pointer: `body.scope[${i}]`, code: "one_audience_only" });
     else if (!row) errs.push({ pointer: `body.scope[${i}]`, code: "not_found" });
-    else if (row.hold || row.reads < 2 || row.v.run?.status !== "complete") errs.push({ pointer: `body.scope[${i}]`, code: "audience_not_ready" });
+    else if (!row.ready || row.v.run?.status !== "complete") errs.push({ pointer: `body.scope[${i}]`, code: "audience_not_ready" });
   });
   return errs;
 }
@@ -173,7 +182,7 @@ export async function handleAudiences(s: AudienceStore, ctx: Ctx, me: OfferCalle
   const startOf = (): number => Number((url.searchParams.get("cursor") ?? "c0").replace(/^c/, "")) || 0;
   const versionsOf = (k: string): Row[] => s.rows.filter((r) => r.v.key === k).sort((a, b) => b.v.version - a.v.version);
   /** The run a reader sees: none while the version waits for the job (see the header). */
-  const shown = (r: Row): Version => ({ ...r.v, run: r.hold || r.reads < 2 ? null : r.v.run });
+  const shown = (r: Row): Version => ({ ...r.v, run: r.ready ? r.v.run : null });
 
   if (url.pathname === "/v1/admin/audience-measures") return method === "GET" ? done(200, CATALOGUE) : done(405, problem(405 as never, "ERR_NOT_FOUND"));
 
@@ -219,7 +228,6 @@ export async function handleAudiences(s: AudienceStore, ctx: Ctx, me: OfferCalle
 
   if (method === "GET") {
     if (versions.length === 0) return done(404, problem(404, "ERR_NOT_FOUND"));
-    for (const r of versions) r.reads += 1;
     const latest = versions[0]!.v.version;
     return done(200, { key, latest_version: latest, pending_approval_request_id: s.pending.get(key) ?? null, approval_required: s.approvalRequired, versions: versions.map((r) => ({ ...shown(r), offers: offersNaming(r.v.audience_version_id) })) }, { ETag: `"${latest}"` });
   }
@@ -257,7 +265,7 @@ export async function handleAudiences(s: AudienceStore, ctx: Ctx, me: OfferCalle
     const v: Version = { audience_version_id: s.nextVersionId++, key, version: latest + 1, label_en: String(b.label_en).trim(), label_bn: typeof b.label_bn === "string" ? b.label_bn.trim() : null, tree, lookback_months: n, change_reason: String(b.change_reason).trim(), created_by: 1, created_at: at, approval_request_id: null, run: null };
     const computed = runOf(tree, n, at);
     v.run = computed.run;
-    s.rows.push({ v, reads: 0, members: computed.members });
+    s.rows.push({ v, ready: false, members: computed.members });
     ctx.audit("audience_def", key, latest === 0 ? "create" : "revise", { version: latest }, { version: v.version }, v.change_reason);
     out = { status: "committed", version: v.version, audience_version_id: v.audience_version_id, approval_request_id: null, replayed: false };
   }

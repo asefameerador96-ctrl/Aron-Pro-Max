@@ -50,6 +50,8 @@ async function sessionToken(c: Record<string, string>): Promise<string> {
   const { readSession } = await import("@/lib/auth/session");
   return readSession(c[SESSION_COOKIE])!.at;
 }
+/** The membership job of the mock (the real one runs a few minutes after a version is written). */
+const runJob = async () => (await fetch(`${base}/__mock/audience-job`, { method: "POST" })).json();
 const api = async (c: Record<string, string>, path: string) => fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${await sessionToken(c)}` } });
 const offer = (c: Record<string, string>, scope: unknown[], n = 50) => offerPost(req("/api/bff/admin/offers", "POST", {
   request_uuid: U(n), code: `AUD-${n}`, group_code: `AUD-${n}`, offer_type: "pct_discount", level: "line", title_en: "Audience offer", title_bn: null, valid_from: "2026-12-15", valid_to: "2099-12-31",
@@ -71,13 +73,15 @@ describe("create (version 1) and its replay", () => {
     expect(list.items.filter((x: { key: string }) => x.key === "steady")).toHaveLength(1);
     expect(list.approval_required).toBe(false);
   });
-  it("the membership is being calculated on the first read and ready on the second, with the members and their figures", async () => {
+  it("the membership is being calculated until the job has run (however often it is read) and ready after it, with the members and their figures", async () => {
     const c = await superadmin();
     await create(c);
     const d1 = await (await api(c, "/v1/admin/audiences/steady")).json();
     expect(d1.versions[0].run).toBeNull();
     const pending = await (await api(c, "/v1/admin/audiences/steady/versions/1/members")).json();
     expect(pending.items).toEqual([]);
+    expect((await (await api(c, "/v1/admin/audiences/steady")).json()).versions[0].run).toBeNull(); // reading again does not compute it
+    expect(await runJob()).toEqual({ computed: 1 });
     const second = await api(c, "/v1/admin/audiences/steady");
     expect(second.headers.get("etag")).toBe('"1"');
     const d2 = await second.json();
@@ -111,7 +115,7 @@ describe("the next version (If-Match)", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ status: "committed", version: 2, replayed: false });
     expect((await put(c, "maxr_loyal", { version: 1, ...content({ request_uuid: U(2) }) })).status).toBe(412);
-    await api(c, "/v1/admin/audiences/maxr_loyal");
+    await runJob();
     const detail = await (await api(c, "/v1/admin/audiences/maxr_loyal")).json();
     expect(detail.latest_version).toBe(2);
     expect(detail.versions.map((v: { version: number }) => v.version)).toEqual([2, 1]);
@@ -274,6 +278,8 @@ describe("a programme limited to an audience", () => {
     expect((await offer(c, [{ node_type: "audience", node_id: made.audience_version_id }], 55)).status).toBe(400);
     await api(c, "/v1/admin/audiences/steady");
     await api(c, "/v1/admin/audiences/steady");
+    expect((await offer(c, [{ node_type: "audience", node_id: made.audience_version_id }], 57)).status).toBe(400); // reads do not make it ready
+    await runJob();
     expect((await offer(c, [{ node_type: "audience", node_id: made.audience_version_id }], 56)).status).toBe(201);
   });
 });

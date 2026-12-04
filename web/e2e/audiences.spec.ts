@@ -2,7 +2,7 @@
 // members and their figures, the rule form with its inline preview, publishing (the run pending, then ready), a new version, the approval answer,
 // the refused run with its reason, and the audience picker of a discount programme.
 import { expect, test, type Page } from "@playwright/test";
-import { hydrated, loginOk, resetMock } from "./helpers";
+import { hydrated, loginOk, resetMock, runAudienceJob } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -10,7 +10,9 @@ test.beforeEach(async () => {
 
 // Login stores the user's own language (Bangla); the text assertions read English, so these switch after login.
 const english = async (page: Page) => { await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
-const superLogin = (page: Page) => loginOk(page, "super1", "super-pass-1", "123456");
+// msuper1 is the Super Admin of the master-data fixture: the mock answers its brand and SKU lists from mock/master-seed.ts (Max Royal is brand 5,
+// Value Gold brand 6), the ids the audience mock judges a rule on. For `super1` the dashboard mock answers those lists with its own demo brands.
+const superLogin = (page: Page) => loginOk(page, "msuper1", "super-pass-1", "123456");
 const superEnglish = async (page: Page) => { await superLogin(page); await english(page); };
 const REASON = "Owner asked for this audience";
 
@@ -122,8 +124,14 @@ test("form: an incomplete rule marks its fields, and the preview asks to complet
   await page.getByTestId("audience-preview-run").click();
   await expect(page.getByTestId("audience-preview-error")).toBeVisible();
   await page.getByTestId("af-submit").click();
-  await expect(page.getByTestId("audience-form-banner")).toBeVisible();
-  await expect(page.getByTestId("audience-form")).toContainText("Enter the quantity.");
+  // a form that is not complete is never sent: each missing field says so beside itself (the banner is for the answer of a save)
+  await expect(page.getByTestId("error-af-label-en")).toBeVisible();
+  await expect(page.getByTestId("error-af-key")).toBeVisible();
+  await expect(page.getByTestId("error-af-pick-0")).toContainText("Choose at least one");
+  await expect(page.getByTestId("error-af-threshold-0")).toContainText("Enter the quantity.");
+  await expect(page.getByTestId("error-af-reason")).toBeVisible();
+  await expect(page.getByTestId("audience-form-banner")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/admin\/audiences\/new$/);
   await page.getByTestId("af-add-leaf").click();
   await expect(page.getByTestId("af-leaf-1")).toBeVisible();
   await expect(page.getByTestId("af-all-note")).toBeVisible();
@@ -131,7 +139,7 @@ test("form: an incomplete rule marks its fields, and the preview asks to complet
   await expect(page.getByTestId("af-leaf-1")).toHaveCount(0);
 });
 
-test("publish: a new audience is version 1, its list is being calculated and then ready after a reload", async ({ page }) => {
+test("publish: a new audience is version 1, its list is being calculated and then ready once the job has run", async ({ page }) => {
   await superEnglish(page);
   await fillBrandRule(page, "steady_buyers", "60");
   await page.getByTestId("af-submit").click();
@@ -139,7 +147,11 @@ test("publish: a new audience is version 1, its list is being calculated and the
   await expect(page.getByTestId("audience-saved")).toBeVisible();
   await expect(page.getByTestId("audience-run-pending")).toBeVisible();
   await expect(page.getByTestId("audience-members-pending")).toBeVisible();
+  await page.goto("/admin/audiences/steady_buyers"); // a reload alone changes nothing: the list waits for the job
+  await expect(page.getByTestId("audience-run-pending")).toBeVisible();
+  await runAudienceJob();
   await page.goto("/admin/audiences/steady_buyers");
+  await expect(page.getByTestId("audience-state")).toContainText("Ready");
   await expect(page.getByTestId("audience-run-complete")).toContainText("2 of 4 active outlets");
   await expect(page.getByTestId("audience-members-table").getByTestId("audience-evidence-row")).toHaveCount(2);
 });
@@ -175,6 +187,8 @@ test("new version: starts from the latest rule, refuses an unchanged save, and a
   await expect(page.getByTestId("audience-detail-page")).toBeVisible();
   await expect(page.getByTestId("audience-saved")).toContainText("Version 2");
   await expect(page.getByTestId("audience-version")).toHaveCount(2);
+  await expect(page.getByTestId("audience-version-state-2")).toContainText("Being calculated");
+  await runAudienceJob();
   await page.goto("/admin/audiences/maxr_loyal");
   await expect(page.getByTestId("audience-run-complete").first()).toContainText("1 of 4 active outlets");
   await expect(page.getByTestId("audience-version-state-1")).toContainText("Ready");
@@ -186,8 +200,13 @@ test("discount programme: the picker offers only audiences whose list is ready, 
   await hydrated(page.getByTestId("offer-form"));
   await expect(page.getByTestId("of-audience")).toBeVisible();
   const options = page.locator("#of-audience-pick option");
-  await expect(options).toHaveCount(3); // no audience, maxr_loyal v1, maxr20_big v1 (v2 waits, value_mixed was refused)
+  // no audience, then maxr_loyal v1. The list call gives the LATEST version of each audience only: maxr20_big's latest (v2) still waits for its
+  // list, so that audience is not offered (its older v1 neither), and value_mixed was refused.
+  await expect(options).toHaveCount(2);
   await expect(options.nth(0)).toContainText("No audience");
+  await expect(options.nth(1)).toContainText("Loyal Max Royal buyers · version 1 · 2 outlets");
+  await expect(page.locator("#of-audience-pick")).not.toContainText("Big Max Royal 20s");
+  await expect(page.locator("#of-audience-pick")).not.toContainText("Value Gold");
   await page.locator("#of-audience-pick").selectOption({ index: 1 });
   await expect(page.getByTestId("of-audience-notes")).toBeVisible();
   await expect(page.getByTestId("of-audience-release")).toBeVisible();
