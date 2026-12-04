@@ -702,3 +702,12 @@ A new cfg key needs four things or the Shared/db/backend job fails in SpecCrossC
 - Open owner question (non-blocking, default in force: warn only): D-MONEY-12, block or only warn an outlet below 100 percent when choosing an Astha gift; may the quarter just ended stay choosable.
 - Stage 2 of D-OWNER-CONFIG-PORTALS-01 running on base a0dea69692: lane/target-portal (1.52.0, V0297-V0304), lane/promo-portal (1.53.0, V0305-V0312), lane/kpi-registry (1.54.0, V0313-V0320), lane/programme-rules (1.55.0, V0321-V0328). Next free after these: contract 1.56.0, migration V0329.
 - Helper scripts are gone; the train process is in this file and in docs/status/train.md rows.
+
+## 2026-12-04 — train 156 live, stage 2 lanes reviewed clean, train 157 integrating
+
+- Train 156 is live on the test account: INT a0dea69692, CI 47162430398 green, deploy 47166188233 green, health build equals the sha, APK `aron-release-signed-dev-2771`. Not verified: Flyway output, any phone, printer or browser walk.
+- The container restarted twice during stage 2; the workflow was resumed from its journal, nothing pushed was lost.
+- Stage 2 (D-OWNER-CONFIG-PORTALS-01) lanes, all with no blocking finding left after Opus review: `lane/target-portal` 4bb441a06 (contract 1.52.0, V0297-V0304), `lane/promo-portal` 09dd2b1a0 (1.53.0, V0305-V0312), `lane/kpi-registry` 2b71f249d (1.54.0, V0313-V0320), `lane/programme-rules` 0a1c456c7 (1.55.0, V0321-V0328).
+- Known gaps in target-portal (reviewer notes, not blocking): no handlers for putTargets / listTargetRevisions / decideTargetRevision, no file upload with per-row preview beyond the existing dry-runs, no copy-from-previous-period, no Astha target page, web pages limited to a notice on the supervisor editor. These need a stage 3 lane before the owner can call target setting "GUI only".
+- Train 157 = INT + the four lanes on `lane/lead-train157`, integrating. Next free: contract 1.56.0, migration V0329.
+- Still owed to the owner after the final Azure move: the reminder of the Apsis rules that could not be copied.
