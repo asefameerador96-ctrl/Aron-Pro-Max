@@ -5,6 +5,8 @@ import { buttonClass } from "@/components/kit/button";
 import { StatusChip, type ChipTone } from "@/components/kit/chip";
 import { AuditHistory } from "@/components/admin/audit-history";
 import { OfferStatusPanel } from "@/components/admin/offer-status-panel";
+import { OfferLivePreview } from "@/components/admin/offer-live-preview"; // promo-engine-2
+import { ladderLines } from "@/lib/admin/offer-scheme-view"; // promo-engine-2
 import { Card, PageHeading, one, type SearchParams } from "@/components/admin/kit/page";
 import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
@@ -56,6 +58,7 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
   const moves = nextStatuses(offer.status, role, grants);
   const today = businessDate();
   const saved = one(sp.saved);
+  const ladder = offer.offer_type === "ladder" && offer.rule ? ladderLines(locale, offer.rule, (sid) => refs.skus.find((s) => s.id === sid)?.label ?? `#${sid}`) : null;
   const rewardName = offer.reward_sku_id != null ? productLabel("sku", offer.reward_sku_id) : null;
   const dl = (label: string, value: string) => (
     <div className="min-w-0"><dt className="text-label text-secondary">{label}</dt><dd className="text-body text-primary [overflow-wrap:anywhere]">{value}</dd></div>
@@ -84,6 +87,14 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
       </Card>
       <Card title={t(locale, "disc.detail.rules")} testId="offer-rule">
         <p className="text-body-strong text-primary [overflow-wrap:anywhere]" data-testid="offer-value">{valueText(locale, offer)}</p>
+        {ladder ? (
+          <div className="space-y-1" data-testid="offer-ladder">
+            <p className="text-body text-secondary [overflow-wrap:anywhere]" data-testid="offer-ladder-head">{ladder.head.join(" · ")}</p>
+            <ol className="list-decimal space-y-1 ps-5 text-body text-primary" data-testid="offer-ladder-steps">
+              {ladder.steps.map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}
+            </ol>
+          </div>
+        ) : null}
         {tierLines(locale, offer).length > 0 ? (
           <ol className="list-decimal space-y-1 ps-5 text-body text-primary" data-testid="offer-tiers" aria-label={t(locale, "disc.form.tiers")}>
             {tierLines(locale, offer).map((line, i) => <li key={i} className="[overflow-wrap:anywhere]">{line}</li>)}
@@ -124,6 +135,11 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
           </div>
         ) : null}
       </Card>
+      {offer.rule && offer.offer_type === "ladder" ? (
+        <Card title={t(locale, "lad.prev.title")} testId="offer-preview">
+          <OfferLivePreview offerId={offer.id} groupCode={offer.group_code} rule={offer.rule} skus={refs.skus.map((s) => ({ value: String(s.id), label: s.label }))} defaultSku={String(offer.qualifying.find((q) => q.product_level === "sku")?.product_id ?? refs.skus[0]?.id ?? "")} />
+        </Card>
+      ) : null}
       {canWrite ? <OfferStatusPanel offerId={offer.id} moves={moves} pastEnd={activationBlocked(offer.valid_to, today)} superOnlyNote={offer.status === "draft" && moves.length === 0} madeByYou={offer.made_by_you === true} /> : null}
       <Card title={t(locale, "disc.detail.versions")} testId="offer-versions" data>
         {!versions.ok ? <p role="alert" className="text-body text-secondary" data-testid="versions-failed">{t(locale, "disc.detail.versions_failed")}</p> : versions.data.items.length === 0 ? <p className="text-body text-secondary">{t(locale, "disc.detail.versions_empty")}</p> : (

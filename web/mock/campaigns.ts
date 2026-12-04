@@ -8,7 +8,8 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Schemas } from "../src/contract/types";
-import { offerAccess, type OfferCaller } from "./offers";
+import { offerAccess, type OfferCaller, type OfferStore } from "./offers";
+import { applyLadders, type LadderOffer, type Ref } from "../src/lib/admin/offer-scheme"; // promo-engine-2
 import type { Ctx } from "./tables";
 
 type Campaign = Schemas["Campaign"];
@@ -32,7 +33,7 @@ function phase(c: Campaign, today: string): Campaign["phase"] {
   return c.status === "pending" ? "pending" : c.status;
 }
 
-export async function handleCampaigns(s: CampaignStore, ctx: Ctx, me: OfferCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+export async function handleCampaigns(s: CampaignStore, ctx: Ctx, me: OfferCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse, offers?: OfferStore): Promise<boolean> {
   const m = /^\/v1\/admin\/campaigns(?:\/(simulate|\d+))?(?:\/(events|submit|pause|resume|end|clone))?$/.exec(url.pathname);
   if (!m) return false;
   const { send, problem } = ctx;
@@ -60,15 +61,30 @@ export async function handleCampaigns(s: CampaignStore, ctx: Ctx, me: OfferCalle
     const b = (await ctx.readJson(req)) as Body | undefined;
     if (!b || typeof b !== "object") return bad([{ pointer: "", code: "malformed" }]);
     if ((b.outlet_id == null) === (b.route_id == null)) return bad([{ pointer: "body.outlet_id", code: "one_of_outlet_or_route" }]);
-    if (b.campaign_id == null && b.include_active !== true) return bad([{ pointer: "body.campaign_id", code: "campaign_or_include_active" }]);
+    const named = Array.isArray(b.offer_ids) ? (b.offer_ids as number[]) : [];
+    if (b.campaign_id == null && b.include_active !== true && named.length === 0) return bad([{ pointer: "body.campaign_id", code: "campaign_or_include_active" }]);
     const lines = Array.isArray(b.lines) ? (b.lines as { sku_id: number; qty_base: number }[]) : [];
     if (lines.length < 1) return bad([{ pointer: "body.lines", code: "out_of_range" }]);
     const rows = lines.map((l) => ({ sku_id: l.sku_id, qty_base: l.qty_base, unit_price_mtk: 1000, price_per_qty: 1, gross_mtk: l.qty_base * 1000, free: false }));
     const gross = rows.reduce((a, l) => a + l.gross_mtk, 0);
+    // contract 1.59.0: saved offers named by id (a draft too). The mock prices the LADDERS among them with the portal's port of the shared rule (the golden
+    // vectors hold that port to the server's numbers); every mock SKU costs 1.000 taka a base unit and belongs to brand 1.
+    const found = named.map((oid) => offers?.rows.find((r) => r.id === oid));
+    if (found.some((r) => !r)) return bad([{ pointer: "body.offer_ids", code: "unknown_offer" }]);
+    const ladders: LadderOffer[] = found.flatMap((r) => { const v = r!.versions[0]!; return v.offer_type === "ladder" && v.rule ? [{ offerId: r!.id, offerVersionId: v.offer_version_id, groupCode: r!.group_code, additive: v.stacking === "additive", qualifying: v.qualifying as Ref[], rule: v.rule }] : []; });
+    const got = applyLadders(ladders, rows.map((l) => ({ skuId: l.sku_id, qtyBase: l.qty_base, grossMtk: l.gross_mtk, refs: [{ product_level: "sku", product_id: l.sku_id }, { product_level: "brand", product_id: 1 }] })), {
+      seed: typeof b.memo_uuid === "string" ? b.memo_uuid : null,
+      dayPriorQty: Object.fromEntries((Array.isArray(b.day_prior) ? (b.day_prior as { offer_id: number; qty_base: number }[]) : []).flatMap((p) => { const r = offers?.rows.find((x) => x.id === p.offer_id); return r ? [[r.versions[0]!.offer_version_id, p.qty_base]] : []; })),
+      capPriorMtk: Object.fromEntries((Array.isArray(b.cap_prior) ? (b.cap_prior as { group_code: string; value_mtk: number }[]) : []).map((p) => [p.group_code, p.value_mtk])),
+      prices: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => [id, { unitPriceMtk: 1000, pricePerQty: 1 }])),
+    });
+    const cash = got.filter((r) => r.kind === "offer").reduce((a, r) => a + r.valueMtk, 0);
+    const free = got.filter((r) => r.kind === "free_goods").reduce((a, r) => a + r.valueMtk, 0);
     return done(200, {
-      date: typeof b.date === "string" ? b.date : today, price_type: b.price_type, lines: rows, applied: [],
-      totals: { sale_gross_mtk: gross, free_goods_value_mtk: 0, cash_discount_mtk: 0, offer_discount_mtk: 0, gross_mtk: gross, raw_mtk: gross, net_mtk: gross, round_adj_mtk: 0 },
-      offers_considered: [], warnings: [],
+      date: typeof b.date === "string" ? b.date : today, price_type: b.price_type, lines: rows,
+      applied: got.map((r) => ({ line_index: r.lineIndex, offer_id: r.offerId, offer_code: found.find((x) => x!.id === r.offerId)!.code, offer_version_id: r.offerVersionId, kind: r.kind, sku_id: r.skuId ?? 0, qty_base: r.qtyBase, value_mtk: r.valueMtk, basis_qty_base: r.basisQtyBase, tier_no: r.tierNo, prize_no: r.prizeNo, gift_id: r.giftId })),
+      totals: { sale_gross_mtk: gross, free_goods_value_mtk: free, cash_discount_mtk: 0, offer_discount_mtk: cash, gross_mtk: gross, raw_mtk: gross - cash, net_mtk: gross - cash, round_adj_mtk: 0 },
+      offers_considered: found.map((r) => ({ offer_id: r!.id, code: r!.code, status: r!.status, offer_version_id: r!.versions[0]!.offer_version_id, source: "named", eligible: true })), warnings: [],
     });
   }
 

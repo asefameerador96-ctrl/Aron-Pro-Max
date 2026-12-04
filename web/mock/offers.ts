@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Role, Schemas } from "../src/contract/types";
 import type { Ctx } from "./tables";
+import { validateScheme, type LadderRule, type Ref } from "../src/lib/admin/offer-scheme"; // promo-engine-2: the mirror of the shared rule
 
 type Offer = Schemas["Offer"];
 type OfferSkuUnit = Schemas["OfferSkuUnit"];
@@ -25,7 +26,7 @@ export const SKU_UNITS: Record<number, OfferSkuUnit> = {
 
 type Version = OfferVersion;
 interface Row { id: number; code: string; group_code: string; status: Offer["status"]; version: number; created_at: string; updated_at: string; versions: Version[] }
-export interface OfferStore { rows: Row[]; nextId: number; nextVersionId: number; ops: Map<string, { fp: string; status: number; body: unknown }> }
+export interface OfferStore { rows: Row[]; nextId: number; nextVersionId: number; ops: Map<string, { fp: string; status: number; body: unknown }>; groups?: Map<string, { name_en: string | null; name_bn: string | null; version: number }> }
 
 const dhakaToday = (): string => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
 const fp = (o: unknown): string => createHash("sha256").update(JSON.stringify(o)).digest("hex");
@@ -59,7 +60,7 @@ export function freshOfferStore(): OfferStore {
 
 export function offerView(r: Row): Offer {
   const v = r.versions[0]!;
-  const o: Offer = { id: r.id, code: r.code, group_code: r.group_code, offer_type: v.offer_type, level: v.level, title_en: v.title_en, title_bn: v.title_bn ?? null, valid_from: v.valid_from, valid_to: v.valid_to, threshold_qty_base: v.threshold_qty_base ?? null, discount_bp: v.discount_bp ?? null, discount_mtk_per_unit: v.discount_mtk_per_unit ?? null, reward_sku_id: v.reward_sku_id ?? null, reward_qty_base: v.reward_qty_base ?? null, qualifying: v.qualifying, scope: v.scope, stacking: v.stacking, status: r.status, version: r.version, offer_version_id: v.offer_version_id, version_no: v.version_no, change_reason: v.change_reason ?? null, created_at: r.created_at, updated_at: r.updated_at, sku_units: v.sku_units ?? [] };
+  const o: Offer = { id: r.id, code: r.code, group_code: r.group_code, offer_type: v.offer_type, level: v.level, title_en: v.title_en, title_bn: v.title_bn ?? null, valid_from: v.valid_from, valid_to: v.valid_to, threshold_qty_base: v.threshold_qty_base ?? null, discount_bp: v.discount_bp ?? null, discount_mtk_per_unit: v.discount_mtk_per_unit ?? null, reward_sku_id: v.reward_sku_id ?? null, reward_qty_base: v.reward_qty_base ?? null, qualifying: v.qualifying, scope: v.scope, stacking: v.stacking, rule: v.rule ?? null, status: r.status, version: r.version, offer_version_id: v.offer_version_id, version_no: v.version_no, change_reason: v.change_reason ?? null, created_at: r.created_at, updated_at: r.updated_at, sku_units: v.sku_units ?? [] };
   return o;
 }
 
@@ -71,7 +72,7 @@ export function offerAccess(c: OfferCaller): "none" | "r" | "w" {
   return c.username === "mgrant1" || c.username === "mloy1" ? "none" : c.username === "mdisc1" ? "r" : "w";
 }
 
-const RULE_KEYS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking"] as const;
+const RULE_KEYS = ["offer_type", "level", "title_en", "title_bn", "valid_from", "valid_to", "threshold_qty_base", "discount_bp", "discount_mtk_per_unit", "reward_sku_id", "reward_qty_base", "qualifying", "scope", "stacking", "rule"] as const;
 
 type Body = Record<string, unknown>;
 function ruleErrors(b: Body, requireAll: boolean): { pointer: string; code: string }[] {
@@ -80,10 +81,20 @@ function ruleErrors(b: Body, requireAll: boolean): { pointer: string; code: stri
   if (b.title_en !== undefined && (typeof b.title_en !== "string" || !b.title_en.trim() || b.title_en.length > 200)) bad("title_en");
   if (b.title_bn != null && (typeof b.title_bn !== "string" || b.title_bn.length > 200)) bad("title_bn");
   for (const k of ["valid_from", "valid_to"] as const) if (b[k] !== undefined && (typeof b[k] !== "string" || !DAY.test(b[k] as string))) bad(k);
-  if (b.offer_type !== undefined && !["pct_discount", "amount_per_unit", "free_qty", "drp_slide"].includes(String(b.offer_type))) bad("offer_type");
+  if (b.offer_type !== undefined && !["pct_discount", "amount_per_unit", "free_qty", "drp_slide", "ladder"].includes(String(b.offer_type))) bad("offer_type");
   if (b.offer_type === "drp_slide") bad("offer_type", "not_supported");
   if (b.level !== undefined && !["line", "memo"].includes(String(b.level))) bad("level");
-  if (b.stacking !== undefined && !["exclusive", "stackable"].includes(String(b.stacking))) bad("stacking");
+  if (b.stacking !== undefined && !["exclusive", "stackable", "additive"].includes(String(b.stacking))) bad("stacking");
+  // contract 1.59.0: a ladder carries its whole rule in `rule`, judged as the shared rule judges it; any other type carries none
+  if (b.rule != null) {
+    if (typeof b.rule !== "object" || !Array.isArray((b.rule as { tiers?: unknown }).tiers)) bad("rule");
+    else {
+      const issue = validateScheme(b.rule as LadderRule, (Array.isArray(b.qualifying) ? b.qualifying : []) as Ref[]);
+      if (issue) bad(issue.index < 0 ? `rule/${issue.field}` : `rule/tiers/${issue.index}/${issue.field}`, issue.code);
+    }
+  }
+  if (b.offer_type === "ladder" && requireAll && b.rule == null) bad("rule", "required");
+  if (b.offer_type !== undefined && b.offer_type !== "ladder" && b.rule != null) bad("rule", "not_supported");
   const int = (k: string, min: number, max: number) => { if (b[k] != null && (!Number.isInteger(b[k]) || (b[k] as number) < min || (b[k] as number) > max)) bad(k); };
   int("discount_bp", 1, 10_000); int("discount_mtk_per_unit", 1, Number.MAX_SAFE_INTEGER); int("threshold_qty_base", 1, 2_147_483_647); int("reward_sku_id", 1, Number.MAX_SAFE_INTEGER); int("reward_qty_base", 1, 2_147_483_647);
   if (b.qualifying !== undefined && (!Array.isArray(b.qualifying) || b.qualifying.length > 100)) bad("qualifying");
@@ -112,11 +123,26 @@ export function offersNamingAudience(s: OfferStore, versionId: number): Schemas[
 /** `scopeErrors` (contract 1.57.0): the audience rules of a scope (one audience at most, its run complete), judged by the audience mock. */
 export async function handleOffers(s: OfferStore, ctx: Ctx, me: OfferCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse, scopeErrors: (scope: unknown) => { pointer: string; code: string }[] = () => []): Promise<boolean> {
   const path = url.pathname;
-  const m = /^\/v1\/admin\/offers(?:\/(\d+))?(?:\/(versions|status))?$/.exec(path);
-  if (!m) return false;
   const { send, problem } = ctx;
   const done = (status: number, body: unknown): true => { send(res, status, body); return true; };
   const access = offerAccess(me);
+  // contract 1.59.0: the groups offers stack in (listOfferGroups, putOfferGroup). A group exists as soon as an offer names it; its report name is optional.
+  const gm = /^\/v1\/admin\/offer-groups(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,39}))?$/.exec(path);
+  if (gm) {
+    const names = (s.groups ??= new Map());
+    const groupView = (code: string) => ({ group_code: code, name_en: names.get(code)?.name_en ?? null, name_bn: names.get(code)?.name_bn ?? null, offer_count: s.rows.filter((r) => r.group_code === code).length, version: names.get(code)?.version ?? 0 });
+    if (access === "none" || (method !== "GET" && access !== "w")) return done(403, problem(403, "ERR_FORBIDDEN"));
+    if (!gm[1] && method === "GET") return done(200, { items: [...new Set([...s.rows.map((r) => r.group_code), ...names.keys()])].filter(Boolean).sort().map(groupView) });
+    if (gm[1] && method === "PUT") {
+      const b = (await ctx.readJson(req)) as Body | undefined;
+      if (!b || typeof b.name_en !== "string" || !b.name_en.trim() || b.name_en.length > 120) return done(400, problem(400, "ERR_VALIDATION", { errors: [{ pointer: "/name_en", code: "invalid" }] } as never));
+      names.set(gm[1], { name_en: b.name_en.trim(), name_bn: typeof b.name_bn === "string" && b.name_bn.trim() ? b.name_bn.trim() : null, version: (names.get(gm[1])?.version ?? 0) + 1 });
+      return done(200, groupView(gm[1]));
+    }
+    return done(405, problem(405 as never, "ERR_NOT_FOUND"));
+  }
+  const m = /^\/v1\/admin\/offers(?:\/(\d+))?(?:\/(versions|status))?$/.exec(path);
+  if (!m) return false;
   const id = m[1] ? Number(m[1]) : null;
   const sub = m[2] ?? null;
   const isRead = method === "GET";

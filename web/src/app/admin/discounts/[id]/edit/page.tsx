@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Forbidden } from "@/components/forbidden";
 import { Banner } from "@/components/kit/banner";
 import { OfferFormView } from "@/components/admin/offer-form";
+import { OfferLadderBuilder } from "@/components/admin/offer-ladder-builder"; // promo-engine-2
 import { PageHeading } from "@/components/admin/kit/page";
 import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
@@ -25,6 +26,21 @@ export default async function EditDiscountPage({ params }: { params: Promise<{ i
   const offer = r.data;
   if (offer.status !== "draft") {
     return <Banner tone="warning" role="alert" testId="discount-not-draft">{t(locale, "disc.draft_only")} <Link href={back} className="underline">{t(locale, "disc.back_detail")}</Link></Banner>;
+  }
+  // promo-engine-2: a ladder is edited in its own builder (its whole rule is `rule`); the saved scope is kept as it is
+  if (offer.offer_type === "ladder" && offer.rule) {
+    const [lr, groups] = await Promise.all([loadOfferRefs(session.at, { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: [] }), outcome(apiClient(session.at).GET("/v1/admin/offer-groups"))]);
+    const etagL = r.response.headers.get("etag")?.match(/\d+/)?.[0];
+    return (
+      <div className="space-y-4" data-testid="ladder-edit-page">
+        <PageHeading title={t(locale, "disc.edit.title", { code: offer.code })} actions={<Link href={back} className="text-body-strong text-accent hover:underline">{t(locale, "disc.back_detail")}</Link>} />
+        {lr.failed || !groups.ok ? <Banner tone="warning" role="alert" testId="disc-refs-failed">{t(locale, "error.ref_load")}</Banner> : null}
+        <OfferLadderBuilder
+          mode="edit" offerId={offer.id} version={etagL ? Number(etagL) : offer.version} backHref={back} skus={lr.skus.map((s) => ({ value: String(s.id), label: s.label }))} productNodes={lr.productNodes} groups={groups.ok ? groups.data.items : []}
+          initial={{ code: offer.code, group_code: offer.group_code, title_en: offer.title_en, title_bn: offer.title_bn ?? "", valid_from: offer.valid_from, valid_to: offer.valid_to, stacking: offer.stacking === "additive" ? "additive" : "exclusive", qualifying: offer.qualifying, scope: offer.scope, rule: offer.rule }}
+        />
+      </div>
+    );
   }
   if (!(OFFER_TYPES as readonly string[]).includes(offer.offer_type)) {
     return <Banner tone="warning" role="alert" testId="discount-type-unsupported">{t(locale, "disc.edit_unsupported_type")} <Link href={back} className="underline">{t(locale, "disc.back_detail")}</Link></Banner>;

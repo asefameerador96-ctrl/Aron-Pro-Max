@@ -36,6 +36,10 @@ const CloneBody = z.object({ request_uuid: UUID, code: z.string().regex(/^[A-Za-
 const SimulateBody = z.object({
   date: DAY.optional(), price_type: z.enum(["outlet", "cc", "distributor"]), outlet_id: int(1).optional(), route_id: int(1).optional(), sub_channel_id: int(1).optional(),
   lines: z.array(z.object({ sku_id: int(1), qty_base: int(1, 100_000_000) }).strict()).min(1).max(50), campaign_id: int(1).optional(), include_active: z.boolean().optional(),
+  // contract 1.59.0: saved offers by id (a draft ladder too), the memo family UUID that seeds a prize draw, and what the outlet already got earlier the same day
+  offer_ids: z.array(int(1)).max(50).optional(), memo_uuid: UUID.nullable().optional(),
+  day_prior: z.array(z.object({ offer_id: int(1), qty_base: int(0, 100_000_000) }).strict()).max(50).optional(),
+  cap_prior: z.array(z.object({ group_code: z.string().min(1).max(40), value_mtk: int(0) }).strict()).max(50).optional(),
 }).strict();
 
 const fail = (r: { status: number; problem: unknown }): NextResponse => NextResponse.json(r.problem as Problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } });

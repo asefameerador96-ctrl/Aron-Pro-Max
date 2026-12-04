@@ -45,6 +45,8 @@ export function amountPerUnitText(locale: Locale, mtkPerBase: number, u: UnitCtx
 /** One line for the list and the detail: "12.50% off", "Tk 2.000 off per packet", "Buy 3 packets (60 sticks), get 1 packet free". */
 export function valueText(locale: Locale, o: Rule & { sku_units?: readonly OfferSkuUnit[] | undefined }): string {
   const q = qualifyingUnit(o, o.sku_units);
+  const ladder = (o as { rule?: Offer["rule"] }).rule; // promo-engine-2: a ladder keeps its whole rule in `rule`
+  if (o.offer_type === "ladder" && ladder) return t(locale, "lad.value", { n: ladder.tiers.length });
   if (o.tiers && o.tiers.length > 0) return t(locale, "disc.value.tiers", { n: o.tiers.length });
   // Combo (1.38.0): the benefit is on the combo items; an amount is the amount off PER SET
   if (o.combo && o.combo.length > 0) {
