@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.auth
 
+import com.aktcl.aron.backend.platform.AronClock
 import com.aktcl.aron.backend.platform.FreshDb
 import com.aktcl.aron.contract.Role
 import io.mockk.every
@@ -9,6 +10,7 @@ import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -172,12 +174,191 @@ class FirstPasswordBatchTest {
         assertFailsWith<FirstPasswordBatch.BatchException> { FirstPasswordBatch(e.db).run(roles, false, null, true, null, "test", territoryCodes = emptySet()) }
     }
 
+    /** D-REAL-ACCOUNTS-08 changed this on purpose: portal roles are served now; SUPERADMIN (the bootstrap), TOP (retired) and an empty set are refused. */
     @Test
-    fun portalRolesAreRefused() = env().use { e ->
-        for (bad in listOf(setOf(Role.DMO), setOf(Role.SR, Role.ADMIN), emptySet())) {
+    fun superadminTopAndAnEmptySetAreRefused() = env().use { e ->
+        for (bad in listOf(setOf(Role.SUPERADMIN), setOf(Role.SR, Role.TOP), emptySet())) {
             assertFailsWith<FirstPasswordBatch.BatchException> { FirstPasswordBatch(e.db).run(bad, false, null, true, null, "test") }
+            assertFailsWith<FirstPasswordBatch.BatchException> { FirstPasswordBatch(e.db).issue(FirstPasswordBatch.Request(roles = bad, dryRun = true)) }
         }
+        assertEquals(1, FirstPasswordBatch(e.db).run(setOf(Role.DMO), false, null, true, null, "test").eligible, "a portal role is counted")
         assertEquals("<null>", hashOf(e, "dmofake1"))
+    }
+
+    // ---- the directory interface (D-REAL-ACCOUNTS-08) ---------------------------------------------------------------------------------------
+
+    private val t0: Instant = Instant.parse("2027-01-10T04:00:00Z")
+    private val all = setOf(Role.SR, Role.AMO, Role.TSO, Role.DMO)
+
+    private fun batch(e: Env, at: Instant = t0) = FirstPasswordBatch(e.db, clock = AronClock { at })
+    private fun outDir(e: Env, name: String = "out"): Path = Files.createDirectory(e.dir.resolve(name))
+
+    /** Dry run, then the apply with the token the dry run named. */
+    private fun issue(e: Env, req: FirstPasswordBatch.Request, at: Instant = t0): FirstPasswordBatch.Report {
+        val token = batch(e, at).issue(req.copy(dryRun = true, outDir = null)).confirmToken
+        return batch(e, at).issue(req.copy(confirm = token))
+    }
+
+    private fun cells(p: Path): List<List<String>> = Files.readAllLines(p).drop(1).filter { it.isNotBlank() }.map { it.split(',') }
+
+    @Test
+    fun everyRoleGetsItsOwnFileItsLengthAndAnExpiry() = env().use { e ->
+        val dir = outDir(e)
+        val r = issue(e, FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = dir))
+        assertEquals(6, r.written)
+        assertEquals(listOf("AMO.csv", "DMO.csv", "SR.csv", "TSO.csv"), r.files.map { dir.relativize(it).toString() }.sorted())
+        assertNull(r.file)
+        assertEquals(t0.plusSeconds(30L * 86_400), r.expiresAt, "30 days by default")
+        val hasher = PasswordHasher()
+        for (f in r.files) {
+            assertEquals("username,password,role,zone_code,territory_code", Files.readAllLines(f).first())
+            if (Files.getFileStore(f).supportsFileAttributeView("posix")) assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(f)))
+            for (c in cells(f)) {
+                assertEquals(5, c.size)
+                val field = c[2] in setOf("SR", "AMO", "TSO")
+                assertEquals(if (field) FirstPasswordBatch.LENGTH else FirstPasswordBatch.PORTAL_LENGTH, c[1].length, "10 for SR, AMO and TSO, 14 for the portal roles")
+                assertEquals(f.fileName.toString(), "${c[2]}.csv")
+                assertTrue(hasher.verify(hashOf(e, c[0]), c[1]))
+                assertEquals("true", e.scalar("SELECT must_change_password FROM app.app_user WHERE username = '${c[0]}'"))
+                assertEquals(r.expiresAt, Instant.parse(e.scalar("SELECT to_char(temp_password_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM app.app_user WHERE username = '${c[0]}'")))
+            }
+        }
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch' AND action = 'first_passwords.issue' AND after ->> 'issued' = '6'"))
+        // The plaintext is in the files and nowhere else.
+        val passwords = r.files.flatMap { cells(it) }.map { it[1] }
+        for (pw in passwords) {
+            assertFalse(pw in r.toString())
+            assertEquals("0", e.scalar("SELECT count(*) FROM app.audit_log a WHERE a::text LIKE '%$pw%'"))
+        }
+    }
+
+    @Test
+    fun anApplyNeedsTheTokenOfTheDryRunItRepeats() = env().use { e ->
+        val req = FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = outDir(e))
+        val dry = batch(e).issue(req.copy(dryRun = true, outDir = null))
+        assertEquals(6, dry.eligible)
+        assertEquals(64, dry.confirmToken?.length)
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req.copy(confirm = "0".repeat(64))) }
+        // The token of another request (other roles, another split, another lifetime) is not the token of this one.
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req.copy(roles = setOf(Role.SR), confirm = dry.confirmToken)) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req.copy(split = FirstPasswordBatch.Split.TERRITORY, confirm = dry.confirmToken)) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req.copy(ttlDays = 7, confirm = dry.confirmToken)) }
+        // The accounts changed since the dry run: the operator must look again.
+        e.sql("INSERT INTO app.app_user (username, full_name, role, status) VALUES ('srlate01', 'Fake Late SR', 'SR', 'active')")
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(req.copy(confirm = dry.confirmToken)) }
+        assertEquals("7", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NULL AND status = 'active' AND role IN ('SR','AMO','TSO','DMO')"), "nothing was issued by a refused run")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch'"))
+        assertEquals(7, issue(e, req).written)
+    }
+
+    @Test
+    fun aSplitByTerritoryPutsEveryAccountUnderItsRoleAndTerritory() = env().use { e ->
+        e.sql(
+            """
+            INSERT INTO app.wing (code, name) VALUES ('WX', 'Wing X');
+            INSERT INTO app.division (code, name, wing_id) SELECT 'DX', 'Div X', id FROM app.wing WHERE code = 'WX';
+            INSERT INTO app.territory (code, name, division_id) SELECT t.c, t.c, d.id FROM (VALUES ('TA'), ('TB')) t(c), app.division d WHERE d.code = 'DX';
+            INSERT INTO app.zone (code, name, territory_id) SELECT z.c, z.c, t.id FROM (VALUES ('ZA', 'TA'), ('ZB', 'TB')) z(c, tc) JOIN app.territory t ON t.code = z.tc;
+            UPDATE app.app_user SET home_zone_id = (SELECT id FROM app.zone WHERE code = 'ZA') WHERE username IN ('srfake01', 'amofake1');
+            UPDATE app.app_user SET home_zone_id = (SELECT id FROM app.zone WHERE code = 'ZB') WHERE username = 'srfake02';
+            INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from) SELECT u.id, 'territory', t.id, DATE '2027-01-01' FROM app.app_user u, app.territory t WHERE u.username = 'tsofake1' AND t.code = 'TB';
+            """.trimIndent(),
+        )
+        val dir = outDir(e)
+        val r = issue(e, FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = dir, split = FirstPasswordBatch.Split.TERRITORY))
+        val files = r.files.map { dir.relativize(it).toString().replace('\\', '/') }.sorted()
+        assertEquals(listOf("AMO/TA.csv", "DMO/_unplaced.csv", "SR/TA.csv", "SR/TB.csv", "SR/_unplaced.csv", "TSO/TB.csv"), files)
+        assertEquals(listOf(listOf("srfake01", "SR", "ZA", "TA")), cells(dir.resolve("SR/TA.csv")).map { listOf(it[0], it[2], it[3], it[4]) })
+        assertEquals(listOf(listOf("tsofake1", "TSO", "", "TB")), cells(dir.resolve("TSO/TB.csv")).map { listOf(it[0], it[2], it[3], it[4]) }, "a TSO is placed by its one open territory scope")
+        assertEquals(listOf("srfake03"), cells(dir.resolve("SR/_unplaced.csv")).map { it[0] })
+
+        // A wave by territory now also finds the TSO of that territory.
+        val wave = batch(e).issue(FirstPasswordBatch.Request(roles = all, dryRun = true, territoryCodes = setOf("TB")))
+        assertEquals(0, wave.eligible, "everybody in TB has a password now")
+        assertEquals(2, wave.byRole.sumOf { it.total }, "srfake02 and tsofake1 are the accounts of TB")
+    }
+
+    @Test
+    fun aCodeThatIsNotAPlainWordNeverBecomesAPath() {
+        assertEquals("TA-1_x", FirstPasswordBatch.safeCode("TA-1_x"))
+        for (bad in listOf("../x", "a/b", "a\\b", "a b", "a,b", "=cmd", "", "x".repeat(61))) assertEquals("", FirstPasswordBatch.safeCode(bad))
+        assertEquals("", FirstPasswordBatch.safeCode(null))
+    }
+
+    @Test
+    fun theHookRunsBeforeTheCommitAndItsFailureRollsEverythingBack() = env().use { e ->
+        val dir = outDir(e)
+        var seen = emptyList<Path>()
+        var committedWhenTheHookRan = "?"
+        val r = issue(
+            e,
+            FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = dir, afterFilesWritten = { files ->
+                seen = files
+                assertTrue(files.all { Files.size(it) > 0 }, "the files are on disk when the hook runs")
+                // Another connection still sees no password: the transaction has not committed.
+                committedWhenTheHookRan = e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE '%fake%'")
+            }),
+        )
+        assertEquals(r.files, seen)
+        assertEquals("0", committedWhenTheHookRan)
+        assertEquals("6", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE '%fake%'"))
+
+        // A failing hook (the upload did not work): nothing is committed and no password file survives.
+        e.sql("UPDATE app.app_user SET password_hash = NULL, temp_password_expires_at = NULL WHERE username LIKE '%fake%'")
+        val audits = e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch'")
+        val dir2 = outDir(e, "out2")
+        val req = FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = dir2, split = FirstPasswordBatch.Split.TERRITORY, afterFilesWritten = { throw IllegalStateException("upload failed") })
+        assertFailsWith<IllegalStateException> { issue(e, req) }
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NOT NULL AND username LIKE '%fake%'"), "rolled back")
+        assertEquals(audits, e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch'"))
+        assertEquals(0, Files.walk(dir2).use { s -> s.filter { Files.isRegularFile(it) }.count() }.toInt(), "the files are deleted")
+        assertEquals(1, Files.walk(dir2).use { s -> s.count() }.toInt(), "and so are the role directories the run made")
+    }
+
+    @Test
+    fun theOutputDirectoryMustExistBeEmptyAndOutsideAGitWorkingTree() = env().use { e ->
+        val base = FirstPasswordBatch.Request(roles = all, dryRun = false)
+        val token = batch(e).issue(base.copy(dryRun = true)).confirmToken
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(confirm = token)) }                                        // no directory
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(confirm = token, outDir = e.dir.resolve("missing"))) }
+        val used = outDir(e, "used").also { Files.writeString(it.resolve("something.txt"), "x") }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(confirm = token, outDir = used)) }
+        val repo = Files.createDirectories(e.dir.resolve("clone/sub")).also { Files.createDirectory(e.dir.resolve("clone/.git")) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(confirm = token, outDir = repo)) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(dryRun = true, ttlDays = 0)) }
+        assertFailsWith<FirstPasswordBatch.BatchException> { batch(e).issue(base.copy(dryRun = true, ttlDays = 91)) }
+        assertEquals("6", e.scalar("SELECT count(*) FROM app.app_user WHERE password_hash IS NULL AND status = 'active' AND role IN ('SR','AMO','TSO','DMO')"), "nothing changed")
+    }
+
+    @Test
+    fun anExpiredFirstPasswordIsReissuedOnlyInTheReissueModeAndOnlyIfItWasNeverUsed() = env().use { e ->
+        issue(e, FirstPasswordBatch.Request(roles = all, dryRun = false, outDir = outDir(e), ttlDays = 1))
+        // srfake02 logged in and chose a password of its own before the expiry.
+        e.sql("UPDATE app.app_user SET must_change_password = false, password_changed_at = now(), temp_password_expires_at = NULL WHERE username = 'srfake02'")
+        val hashes = listOf("srfake01", "srfake02", "amofake1", "dmofake1", "srhaspw1").associateWith { hashOf(e, it) }
+        val reissue = FirstPasswordBatch.Request(roles = all, dryRun = true, reissueExpired = true)
+
+        // Before the expiry nothing is eligible, in either mode.
+        assertEquals(0, batch(e, t0.plusSeconds(3600)).issue(reissue).eligible)
+        // After it: the normal mode still finds nothing (every account has a password), the reissue mode finds the five unused ones.
+        val later = t0.plusSeconds(2L * 86_400)
+        assertEquals(0, batch(e, later).issue(reissue.copy(reissueExpired = false)).eligible)
+        assertEquals(5, batch(e, later).issue(reissue).eligible)
+
+        val dir = outDir(e, "again")
+        val r = issue(e, reissue.copy(dryRun = false, outDir = dir, ttlDays = 3), at = later)
+        assertEquals(5, r.written)
+        assertEquals(later.plusSeconds(3L * 86_400), r.expiresAt)
+        val hasher = PasswordHasher()
+        for (c in r.files.flatMap { cells(it) }) {
+            assertTrue(hasher.verify(hashOf(e, c[0]), c[1]), "the new password is the one in force")
+            assertFalse(hashes[c[0]] == hashOf(e, c[0]))
+        }
+        assertEquals(hashes.getValue("srfake02"), hashOf(e, "srfake02"), "a password the user chose is never replaced")
+        assertEquals(hashes.getValue("srhaspw1"), hashOf(e, "srhaspw1"))
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'user_batch' AND action = 'first_passwords.reissue' AND after ->> 'issued' = '5'"))
+        assertEquals(0, batch(e, later).issue(reissue).eligible, "a second reissue finds nothing")
     }
 
     @Test
@@ -210,6 +391,8 @@ class FirstPasswordBatchTest {
     @Test
     fun theTargetMustBeNamedTwiceAndMatchTheProcessEnvironment() {
         val ok = BatchTarget.resolve("dev", "aron-dev-pg.postgres.database.azure.com", false, dev)
+        // Never inside CI, whatever else matches (the same refusal as the other account tools).
+        assertFailsWith<FirstPasswordBatch.BatchException> { BatchTarget.resolve("dev", "aron-dev-pg.postgres.database.azure.com", false, dev + ("GITHUB_ACTIONS" to "true")) }
         assertEquals("dev", ok.env)
         assertEquals("aron-dev-pg.postgres.database.azure.com", ok.dbHost)
         fun refused(env: String?, host: String?, prodOk: Boolean, process: Map<String, String>) =

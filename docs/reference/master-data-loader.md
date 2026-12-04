@@ -156,3 +156,19 @@ loader with `-Xmx512m` or more. (The first version of this document said "tens o
 7. The lock is re-checked before each transaction and again inside it before its commit; what is left is the commit itself.
 
 * A crash in the middle of a COMMIT is not tested (the resume test interrupts between batches); a batch is one transaction, so it commits whole or not at all.
+
+## The command line and the in-VNet run (lane real-accounts, 2026-12-04)
+
+The loader now has a command around it, `MasterLoadCommand` (D-REAL-ACCOUNTS-03), reached by `./gradlew :backend:app:masterLoad` and by the in-VNet
+`OpsRunner` (`docs/reference/real-accounts.md`):
+
+* dry run by default; it prints counts, issue codes and a confirm token;
+* `--apply` needs `--confirm <token>`. The token is the SHA-256 of the file hash and the options (batch size, coordinates switch, visit-plan switch,
+  unassigned outlet status, business date). Another file, date or switch is refused before anything is written;
+* an apply needs `--business-date`;
+* the console gets counts and our own issue codes only. The loader's full report, which carries sample codes, goes to `--report-file` (never overwritten;
+  the job uploads it to the output container);
+* one audit row `master_load.run` (`via = job`) per apply, with the file hash, the run id and the counts;
+* the target guard `AccountsTarget` is checked first, and the loader's own `prod` guard still holds. No command line can set the synthetic-data switch.
+
+Proof: `MasterLoadCommandTest` (synthetic rows, fresh database in CI).

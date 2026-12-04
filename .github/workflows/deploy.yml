@@ -111,6 +111,12 @@ jobs:
       # compares the host it serves with the one the release APKs were built for).
       ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
       ARON_PROD_API_BASE_URL: ${{ vars.ARON_PROD_API_BASE_URL }}
+      # Real-account ops runner (D-REAL-ACCOUNTS-13; read only by infra/params/final.apps.bicepparam): the job exists only when
+      # ARON_OPS_RUNNER is exactly true. The two URLs are the outputs of the owner-deployed landing account (locators, not secrets).
+      ARON_OPS_RUNNER: ${{ vars.ARON_OPS_RUNNER }}
+      ARON_OPS_DB_SECRET: ${{ vars.ARON_OPS_DB_SECRET }}
+      ARON_OPS_INPUT_URL: ${{ vars.ARON_OPS_INPUT_URL }}
+      ARON_OPS_OUTPUT_URL: ${{ vars.ARON_OPS_OUTPUT_URL }}
     steps:
       - name: Deploy only from the integration branch (stage only from main, prod only from a server-v* release tag)
         env:

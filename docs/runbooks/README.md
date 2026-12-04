@@ -14,6 +14,7 @@ Each runbook states its trigger, the commands, who runs them, and the time measu
 | [load-packshots.md](load-packshots.md) | none (the bulk load of the 42 pack pictures through the same admin API as the row above, D-PACK-01; run by the laptop operator) | written 2026-10-19; never run on a real environment (tested only against a local fake server); needs the owner's yes in chat for each run on each environment; design figure about 200 requests, under three minutes |
 | [cutover.md](cutover.md) | none (cutover and rollback of the pilot and the fleet from docs/11, 28, 30: who does each step, how it is verified, tooled / manual / not built; also the first-password batch and parallel-run mode) | written 2026-12-02; nothing in it has been run against a real environment |
 | [retire-dev-account.md](retire-dev-account.md) | none (owner decision D-OWNER-FINAL-ONLY-01: delete `rg-aron-dev`, `rg-aron-scope-probe`, the dev Key Vault, the dev deploy identity and the repository-level `AZURE_*` values; the owner runs it) | written 2026-12-04; **not run** |
+| [real-accounts-final.md](real-accounts-final.md) | none (the real accounts of the final account: first SUPERADMIN, master data, roster, first passwords, through the in-VNet job and the owner-approved workflow `ops-run`; D-REAL-ACCOUNTS-01 to 19) | written 2026-12-04; never run; proved offline only |
 
 Measured times are added from the drill runs. Still to write: RB-52 geo-restore (after the final account). The
 device row-by-row reconciliation stays in N-059 (qa).

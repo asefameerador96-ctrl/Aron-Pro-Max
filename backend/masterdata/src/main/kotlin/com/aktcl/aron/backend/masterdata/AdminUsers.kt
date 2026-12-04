@@ -148,7 +148,8 @@ private suspend fun createUser(call: ApplicationCall, d: AdminMasterDeps) {
     val hash = d.hashPassword(temp)
     val row = admWrite {
         d.db.jdbi.inTransaction<Map<String, Any?>, Exception> { h ->
-            adminInsert(h, ctx, USER, vals, f, null, mapOf("password_hash" to hash, "must_change_password" to true))
+            // V0353: the expiry the answer names is stored, and the login enforces it (D-REAL-ACCOUNTS-07).
+            adminInsert(h, ctx, USER, vals, f, null, mapOf("password_hash" to hash, "must_change_password" to true, "temp_password_expires_at" to odt(ctx.now.plusSeconds(d.tempPasswordTtlH() * 3600))))
         }
     }
     call.admRespond(
@@ -186,8 +187,8 @@ private suspend fun credentials(call: ApplicationCall, d: AdminMasterDeps) {
             if (role in SUPERADMIN_MANAGED && p.role != Role.SUPERADMIN) throw ApiProblem(ProblemCode.ERR_AUTHZ_ROLE_ABOVE_GRANT, "only a SUPERADMIN acts on ANALYST and SUPPORT users")
             when (action) {
                 "reset_password" -> {
-                    h.createUpdate("UPDATE app.app_user SET password_hash = :h, must_change_password = true, password_changed_at = NULL, scope_version = scope_version + 1 WHERE id = :id")
-                        .bind("h", hash).bind("id", id).execute()
+                    h.createUpdate("UPDATE app.app_user SET password_hash = :h, must_change_password = true, password_changed_at = NULL, temp_password_expires_at = :exp, scope_version = scope_version + 1 WHERE id = :id")
+                        .bind("h", hash).bind("exp", odt(ctx.now.plusSeconds(d.tempPasswordTtlH() * 3600))).bind("id", id).execute()
                     h.revokeFull(id, "password_changed", ctx.now)
                     unlock(h, u["username"] as String)
                 }

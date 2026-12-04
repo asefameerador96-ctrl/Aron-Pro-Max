@@ -64,6 +64,11 @@ class AdminUsersRoutesTest {
         val id = user.lng("id")
         assertEquals("argon2id\$test\$" + temp.reversed(), env.sql("SELECT password_hash FROM app.app_user WHERE id = $id"))
         assertEquals("true", env.sql("SELECT must_change_password::text FROM app.app_user WHERE id = $id"))
+        // V0353: the expiry the answer names is stored, so the login can enforce it.
+        assertEquals(
+            "true",
+            env.sql("SELECT (abs(extract(epoch FROM temp_password_expires_at - TIMESTAMPTZ '${o.strA1("temporary_password_expires_at")}')) < 2)::text FROM app.app_user WHERE id = $id"),
+        )
         assertEquals(1, env.audit("user", id, "create"))
         assertEquals("0", env.sql("SELECT count(*) FROM app.audit_log WHERE after::text LIKE '%$temp%' OR after::text LIKE '%argon2id%'"))
         // Reads never expose the hash; the phone shows with the pii claim.
@@ -307,6 +312,11 @@ class AdminUsersRoutesTest {
         assertEquals("argon2id\$test\$" + temp.reversed(), env.sql("SELECT password_hash FROM app.app_user WHERE id = $sr"))
         assertTrue(hash0 != env.sql("SELECT password_hash FROM app.app_user WHERE id = $sr"))
         assertEquals("true", env.sql("SELECT must_change_password::text FROM app.app_user WHERE id = $sr"))
+        assertEquals(
+            "true",
+            env.sql("SELECT (abs(extract(epoch FROM temp_password_expires_at - TIMESTAMPTZ '${reset.objA1().strA1("temporary_password_expires_at")}')) < 2)::text FROM app.app_user WHERE id = $sr"),
+            "V0353: a reset stores the expiry of the new temporary password",
+        )
         assertEquals("0", env.sql("SELECT count(*) FROM app.refresh_family WHERE user_id = $sr AND grant_kind = 'full' AND revoked_at IS NULL"))
         assertEquals(sv0 + 1, scopeVersion(sr))
         assertEquals("1", env.sql("SELECT count(*) FROM app.auth_lockout WHERE lock_key = 'sr10010'"), "another user's lockout key is untouched")

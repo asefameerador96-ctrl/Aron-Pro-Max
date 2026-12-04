@@ -33,7 +33,7 @@ ALLOWED_ROLES = {
     "8a0f0c08-91a1-4084-bc3d-661d67233fed",  # Storage Queue Data Message Processor
     "c6a89b2d-59bc-44d0-9896-0f6e12d7b80a",  # Storage Queue Data Message Sender
 }
-APSIS_LANDING_ROLES = ALLOWED_ROLES | {"2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"}  # + Storage Blob Data Reader: only infra/apsis-landing.bicep (owner-deployed)
+APSIS_LANDING_ROLES = ALLOWED_ROLES | {"2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"}  # + Storage Blob Data Reader: only infra/apsis-landing.bicep and infra/ops-landing.bicep (owner-deployed)
 
 
 def load(name):
@@ -108,7 +108,7 @@ class ResourceGroupScopeOnly(unittest.TestCase):
         for src in list((ROOT / "infra").rglob("*.bicep")) + list((ROOT / "infra").rglob("*.bicepparam")):
             text = src.read_text(encoding="utf-8")
             for g in guid.findall(text):
-                allowed = APSIS_LANDING_ROLES if src.name == "apsis-landing.bicep" else ALLOWED_ROLES
+                allowed = APSIS_LANDING_ROLES if src.name in ("apsis-landing.bicep", "ops-landing.bicep") else ALLOWED_ROLES
                 self.assertIn(g, allowed, f"{src}: literal GUID {g} (subscription or tenant id?)")
             if src.suffix == ".bicep":
                 self.assertNotRegex(text, r"location:\s*'(?!global')[a-z]+'", f"{src}: hard-coded region")
@@ -3348,7 +3348,7 @@ class FinalAccountStage(unittest.TestCase):
         # Settings.kt allows dev and prod only; stage is prod-shaped, so it runs with prod semantics (B13.2 row 35).
         apps = (ROOT / "infra" / "apps.bicep").read_text(encoding="utf-8")
         self.assertIn("var serverEnv = environmentName == 'dev' ? 'dev' : 'prod'", apps)
-        self.assertEqual(apps.count("{ name: 'ARON_ENV', value: serverEnv }"), 4, "api and worker (common), migrate, web, apsis loader")
+        self.assertEqual(apps.count("{ name: 'ARON_ENV', value: serverEnv }"), 5, "api and worker (common), migrate, web, apsis loader, ops runner (D-REAL-ACCOUNTS-13)")
         self.assertNotIn("{ name: 'ARON_ENV', value: environmentName }", apps)
         text = json.dumps(load("apps.json"))
         self.assertIn("variables('serverEnv')", text)
@@ -4026,7 +4026,7 @@ class FinalPilotEnvironment(unittest.TestCase):
     def test_the_environment_name_travels_next_to_the_server_environment(self):
         apps = json.dumps(load("apps.json"))
         self.assertGreaterEqual(apps.count('"ARON_ENV_NAME"'), 3)
-        self.assertEqual(self.text("infra/apps.bicep").count("name: 'ARON_ENV_NAME'"), 4, "api/web shared list, worker, migrate and the third job")
+        self.assertEqual(self.text("infra/apps.bicep").count("name: 'ARON_ENV_NAME'"), 5, "api/web shared list, worker, migrate, the third job and the ops runner (D-REAL-ACCOUNTS-13)")
         self.assertIn("'dev' : 'prod'", self.text("infra/apps.bicep"), "final runs with prod semantics (the backend knows dev and prod only)")
 
     def test_no_real_identifier_in_anything_this_move_adds(self):
@@ -4548,6 +4548,649 @@ class RetiredTestAccountAndVersionControl(unittest.TestCase):
         self.assertIn("AZURE_LOCATION", table)
         self.assertIn("D-OWNER-FINAL-ONLY-01", self.text("DECISIONS.md"))
         self.assertTrue((ROOT / "docs" / "status" / "retire-dev.md").exists())
+
+
+OPS_COMMAND = ["java", "-Djava.io.tmpdir=/tmp/aron-ops/tmp", "-cp", "/opt/aron/app/lib/*", "com.aktcl.aron.backend.app.OpsRunnerKt"]
+OPS_LINE = r"^ops: [A-Za-z0-9 _.,:;=()|/+-]{0,300}$"
+
+
+class OpsRunnerJob(unittest.TestCase):
+    """D-REAL-ACCOUNTS-13: the in-VNet job of the real-account run. Off by default, final only, own identity, inert as deployed."""
+
+    def res(self):
+        return load("apps.json")["resources"]
+
+    def container(self):
+        (c,) = self.res()["opsRunner"]["properties"]["template"]["containers"]
+        return c
+
+    def test_exists_only_in_final_and_only_when_switched_on(self):
+        res = self.res()
+        for k in ("pg", "idOps", "opsAcrPull", "opsSecret", "opsKvRead", "opsRunner"):
+            self.assertEqual(res[k]["condition"], "[variables('opsRunnerOn')]", k)
+        self.assertEqual(load("apps.json")["variables"]["opsRunnerOn"],
+                         "[and(equals(parameters('environmentName'), 'final'), parameters('opsRunnerEnabled'))]",
+                         "never in dev, stage or prod, whatever the parameters say")
+        self.assertIs(param_default("apps.json", "opsRunnerEnabled"), False)
+        for f in ("dev", "dev-lite", "stage", "stage-lite", "prod", "final"):
+            p = params(f"{f}.apps.parameters.json")
+            self.assertIs(p.get("opsRunnerEnabled", False), False, f"no profile enables the ops runner by default: {f}")
+            self.assertEqual(p.get("opsInputContainerUrl", ""), "", f)
+            self.assertEqual(p.get("opsOutputContainerUrl", ""), "", f)
+        final = (ROOT / "infra" / "params" / "final.apps.bicepparam").read_text(encoding="utf-8")
+        self.assertIn("param opsRunnerEnabled = readEnvironmentVariable('ARON_OPS_RUNNER', '') == 'true'", final, "exactly `true`, nothing else")
+        for f in ("dev", "dev-lite", "stage", "stage-lite", "prod"):
+            self.assertNotIn("opsRunner", (ROOT / "infra" / "params" / f"{f}.apps.bicepparam").read_text(encoding="utf-8"), f)
+        d = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+        for v in ("ARON_OPS_RUNNER", "ARON_OPS_DB_SECRET", "ARON_OPS_INPUT_URL", "ARON_OPS_OUTPUT_URL"):
+            self.assertIn(f"      {v}: ${{{{ vars.{v} }}}}\n", d, "the switch and the locators are repository variables, never inputs")
+        v = (ROOT / "infra" / "validate.sh").read_text(encoding="utf-8")
+        self.assertIn("ARON_OPS_RUNNER= ARON_OPS_DB_SECRET= ARON_OPS_INPUT_URL= ARON_OPS_OUTPUT_URL=", v, "an unset variable arrives empty and must compile")
+
+    def test_job_is_manual_bounded_never_retried_and_holds_one_secret(self):
+        job = self.res()["opsRunner"]
+        cfg = job["properties"]["configuration"]
+        self.assertEqual(cfg["triggerType"], "Manual")
+        self.assertEqual(cfg["replicaTimeout"], 7200)
+        self.assertEqual(cfg["replicaRetryLimit"], 0, "an apply is never run twice by the platform")
+        self.assertEqual(cfg["manualTriggerConfig"], {"parallelism": 1, "replicaCompletionCount": 1})
+        self.assertEqual(len(cfg["secrets"]), 1, "exactly one Key Vault reference: the database URL")
+        self.assertIn("kvSecret('db-direct-url', variables('opsSecretName')", cfg["secrets"][0])
+        self.assertIn("idOpsRunner", cfg["secrets"][0], "read with the job's own identity")
+        self.assertEqual(job["properties"]["workloadProfileName"], "Consumption")
+        self.assertNotIn("volumes", job["properties"]["template"], "an execution override would drop a mount: the runner works on the container's own disk")
+        text = json.dumps(job)
+        self.assertNotRegex(text, r"(?i)password|accountkey|sig=|--verbose|LOG_LEVEL")
+
+    def test_command_is_fixed_and_the_same_in_the_smoke_and_the_start_script(self):
+        c = self.container()
+        self.assertEqual(c["command"], "[variables('opsRunnerCommand')]")
+        self.assertEqual(load("apps.json")["variables"]["opsRunnerCommand"], OPS_COMMAND)
+        self.assertNotIn("args", c)
+        self.assertEqual(c["image"], "[parameters('backendImage')]", "the one backend image, no second image to trust")
+        run = (ROOT / "infra" / "scripts" / "ops-run.sh").read_text(encoding="utf-8")
+        self.assertIn("COMMAND = " + json.dumps(OPS_COMMAND), run, "ops-run.sh refuses a job with another command")
+        smoke = (ROOT / "infra" / "scripts" / "image-smoke.sh").read_text(encoding="utf-8")
+        flat = re.sub(r"\\\r?\n\s*", "", smoke)
+        self.assertIn("--entrypoint java \"aron-backend:$TAG\" -Djava.io.tmpdir=/tmp/aron-ops/tmp -cp '/opt/aron/app/lib/*' com.aktcl.aron.backend.app.OpsRunnerKt --self-check", flat,
+                      "the image smoke runs the job's exact command")
+        self.assertIn("-e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError'", flat, "and the job's JVM options")
+        self.assertIn("-e ARON_OPS_WORK_DIR=/tmp/aron-ops", flat)
+        self.assertNotIn("--user", flat[flat.index("ops runner self-check"):flat.index("per-app database logins")], "as the image's own user 10001")
+        self.assertIn("'ops: self-check commands=4 work_dir=writable'", smoke)
+        self.assertIn("'ops: done exit=0'", smoke)
+
+    def test_environment_is_inert_states_the_target_and_sends_no_telemetry(self):
+        env = {e["name"]: e for e in self.container()["env"]}
+        self.assertEqual(set(env), {"JAVA_TOOL_OPTIONS", "ARON_ROLE", "ARON_ENV", "ARON_ENV_NAME", "ARON_BUILD", "ARON_DB_URL", "ARON_OPS_EXPECT_ENV",
+                                    "ARON_OPS_EXPECT_DB_HOST", "ARON_OPS_INPUT_URL", "ARON_OPS_OUTPUT_URL", "ARON_OPS_WORK_DIR", "ARON_OPS_COMMAND",
+                                    "ARON_OPS_MODE", "AZURE_CLIENT_ID"})
+        self.assertEqual(env["ARON_OPS_COMMAND"]["value"], "none", "as deployed the runner exits 2")
+        self.assertEqual(env["ARON_OPS_MODE"]["value"], "dry-run")
+        self.assertNotIn("ARON_OPS_ALLOW_PROD", env, "only an approved run says it")
+        self.assertNotIn("APPLICATIONINSIGHTS_CONNECTION_STRING", env)
+        self.assertNotIn("javaagent", env["JAVA_TOOL_OPTIONS"]["value"], "the image's default attaches the Application Insights agent: restated without it")
+        dockerfile = (ROOT / "infra" / "docker" / "backend.Dockerfile").read_text(encoding="utf-8")
+        self.assertIn('ENV JAVA_TOOL_OPTIONS="-javaagent:', dockerfile, "if the image stops attaching the agent this override can go")
+        self.assertEqual(env["ARON_ROLE"]["value"], "migrate", "never api: that role demands the token signing key")
+        self.assertEqual(env["ARON_DB_URL"], {"name": "ARON_DB_URL", "secretRef": "db-direct-url"})
+        for k, e in env.items():
+            if k != "ARON_DB_URL":
+                self.assertNotIn("secretRef", e, k)
+        # Not self-confirming: the expected host comes from the server resource, the real one from the Key Vault URL.
+        self.assertEqual(env["ARON_OPS_EXPECT_DB_HOST"]["value"], "[reference('pg').fullyQualifiedDomainName]")
+        self.assertEqual(self.res()["pg"]["type"], "Microsoft.DBforPostgreSQL/flexibleServers")
+        self.assertIs(self.res()["pg"]["existing"], True)
+        self.assertEqual(env["ARON_OPS_EXPECT_ENV"]["value"], "[variables('serverEnv')]")
+        self.assertEqual(env["ARON_OPS_WORK_DIR"]["value"], "/tmp/aron-ops")
+        self.assertEqual(env["AZURE_CLIENT_ID"]["value"], "[reference('idOps').clientId]")
+
+    def test_own_identity_pulls_the_image_and_reads_one_secret_only(self):
+        res = self.res()
+        job = json.dumps(res["opsRunner"])
+        for other in ("idMigrate", "idApi", "idWorker", "idWeb", "idApsisLoader"):
+            self.assertNotIn(other, job, f"not the {other} identity")
+        self.assertEqual(res["idOps"]["name"], "[variables('n').idOpsRunner]")
+        self.assertEqual(res["opsKvRead"]["scope"], "[resourceId('Microsoft.KeyVault/vaults/secrets', variables('n').keyVault, variables('opsSecretName'))]",
+                         "Key Vault access scoped to the one secret, not the vault")
+        self.assertIn("keyVaultSecretsUser", res["opsKvRead"]["properties"]["roleDefinitionId"])
+        self.assertIn("acrPull", res["opsAcrPull"]["properties"]["roleDefinitionId"])
+        granted = [k for k, r in res.items() if r.get("type") == "Microsoft.Authorization/roleAssignments" and "idOps" in json.dumps(r["properties"]["principalId"])]
+        self.assertEqual(sorted(granted), ["opsAcrPull", "opsKvRead"], "no storage role in the environment's group: the two containers are granted by the owner")
+        out = load("apps.json")["outputs"]
+        self.assertIn("opsRunnerPrincipalId", out, "the owner needs it for runnerPrincipalIds of the landing template")
+        self.assertIn("opsRunnerJobName", out)
+        naming = (ROOT / "infra" / "lib" / "naming.bicep").read_text(encoding="utf-8")
+        self.assertIn("opsRunnerJob: 'caj-${prefix}-${env}-ops-runner'", naming)
+        self.assertIn("idOpsRunner: 'id-${prefix}-${env}-ops-runner'", naming)
+
+
+class OpsLanding(unittest.TestCase):
+    """D-REAL-ACCOUNTS-15: the owner-deployed hand-over account of the real-account run (infra/ops-landing.bicep)."""
+
+    def tpl(self):
+        return load("ops-landing.json")
+
+    def test_template_is_standalone_and_never_part_of_the_pipeline(self):
+        self.assertEqual(self.tpl().get("$schema"), RG_SCHEMA)
+        for name in ("main.bicep", "apps.bicep"):
+            self.assertNotRegex((ROOT / "infra" / name).read_text(encoding="utf-8"), r"module\s+\w+\s+'[^']*ops-landing", f"{name}: the account is deployed by the owner only")
+        self.assertNotIn("ops-landing", (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8"), "the pipeline never deploys or touches the landing account")
+        for wf in WORKFLOWS.glob("*.yml"):
+            text = "\n".join(l for l in wf.read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+            self.assertNotIn("ops-landing", text, f"{wf.name}: no workflow deploys or reads the landing account")
+        self.assertFalse(list((ROOT / "infra" / "params").glob("ops-landing*")), "no parameter file: ids are given on the command line")
+
+    def test_storage_account_is_private_keyless_and_entra_only(self):
+        (st,) = resources_of(self.tpl(), "Microsoft.Storage/storageAccounts")
+        p = st["properties"]
+        self.assertEqual(st["kind"], "StorageV2")
+        self.assertEqual(st["sku"]["name"], "Standard_LRS")
+        self.assertIs(p["allowSharedKeyAccess"], False, "Entra only: no account key, no SAS")
+        self.assertIs(p["defaultToOAuthAuthentication"], True)
+        self.assertIs(p["allowBlobPublicAccess"], False)
+        self.assertEqual(p["minimumTlsVersion"], "TLS1_2")
+        self.assertIs(p["supportsHttpsTrafficOnly"], True)
+        self.assertIs(p["isSftpEnabled"], False)
+        self.assertIs(p["isLocalUserEnabled"], False)
+        self.assertIs(p["allowCrossTenantReplication"], False)
+        self.assertEqual(p["allowedCopyScope"], "AAD")
+        self.assertEqual(p["networkAcls"]["defaultAction"], "Deny", "nothing is reachable until an address is allowed")
+        # Intended change (review of 2026-12-04): with bypass None the firewall can block the lifecycle rules, so the 2-day
+        # delete of the credential files would silently not run. Trusted services are excepted, as in apsis-landing.bicep;
+        # they get no data role (shared key off, roles at container scope for the owner and the job only).
+        self.assertEqual(p["networkAcls"]["bypass"], "AzureServices", "the lifecycle rules must be able to run behind the firewall")
+        self.assertNotIn("virtualNetworkRules", p["networkAcls"])
+        self.assertEqual(self.tpl()["parameters"]["ownerIpAddresses"]["defaultValue"], [])
+        self.assertIn("ops-landing", json.dumps(self.tpl()["variables"]["allTags"]))
+
+    def test_two_private_containers_one_day_soft_delete_and_no_second_copy(self):
+        t = self.tpl()
+        self.assertEqual(t["variables"]["inputContainer"], "ops-input")
+        self.assertEqual(t["variables"]["outputContainer"], "ops-output")
+        cs = resources_of(t, "Microsoft.Storage/storageAccounts/blobServices/containers")
+        self.assertEqual(len(cs), 2)
+        for c in cs:
+            self.assertEqual(c["properties"]["publicAccess"], "None")
+        (bs,) = resources_of(t, "Microsoft.Storage/storageAccounts/blobServices")
+        self.assertEqual(bs["properties"]["deleteRetentionPolicy"], {"enabled": True, "days": 1}, "a deleted credential file is gone a day later")
+        self.assertEqual(bs["properties"]["containerDeleteRetentionPolicy"], {"enabled": True, "days": 1})
+        self.assertIs(bs["properties"]["isVersioningEnabled"], False)
+        self.assertEqual(bs["properties"]["changeFeed"], {"enabled": False})
+
+    def test_lifecycle_deletes_inputs_within_30_days_and_credentials_within_2(self):
+        t = self.tpl()
+        (pol,) = resources_of(t, "Microsoft.Storage/storageAccounts/managementPolicies")
+        rules = {r["name"]: r for r in pol["properties"]["policy"]["rules"]}
+        self.assertEqual(set(rules), {"input-expiry", "output-expiry"})
+        for name, container, param in (("input-expiry", "inputContainer", "inputDeleteAfterDays"), ("output-expiry", "outputContainer", "outputDeleteAfterDays")):
+            r = rules[name]
+            self.assertIs(r["enabled"], True)
+            self.assertEqual(r["definition"]["filters"]["prefixMatch"], [f"[format('{{0}}/', variables('{container}'))]"])
+            self.assertEqual(r["definition"]["actions"]["baseBlob"]["delete"]["daysAfterModificationGreaterThan"], f"[parameters('{param}')]")
+        self.assertEqual(t["parameters"]["inputDeleteAfterDays"]["defaultValue"], 30)
+        self.assertLessEqual(t["parameters"]["inputDeleteAfterDays"]["maxValue"], 30)
+        self.assertLessEqual(t["parameters"]["outputDeleteAfterDays"]["defaultValue"], 2)
+        self.assertLessEqual(t["parameters"]["outputDeleteAfterDays"]["maxValue"], 2, "credential files never stay longer than two days")
+
+    def test_roles_are_container_scoped_and_only_for_the_owner_and_the_job(self):
+        t = self.tpl()
+        ras = resources_of(t, "Microsoft.Authorization/roleAssignments")
+        self.assertEqual(len(ras), 4, "owner on both containers; the job reads the input and writes the output")
+        seen = set()
+        for r in ras:
+            self.assertIn("containers", r["scope"], "container scope only")
+            self.assertNotRegex(r["scope"], r"storageAccounts'[^/]*\)\]$", "never at account scope")
+            who = "owner" if "ownerPrincipalIds" in json.dumps(r) else ("runner" if "runnerPrincipalIds" in json.dumps(r) else "other")
+            self.assertNotEqual(who, "other", "a principal that is neither the owner nor the job")
+            role = "reader" if "blobDataReader" in r["properties"]["roleDefinitionId"] else "contributor"
+            self.assertIn("blobData", r["properties"]["roleDefinitionId"])
+            container = "input" if "variables('inputContainer')" in r["scope"] else "output"
+            self.assertIn(f"variables('{container}Container')", r["scope"])
+            self.assertEqual(r["properties"]["principalType"], "User" if who == "owner" else "ServicePrincipal")
+            seen.add((who, container, role))
+        self.assertEqual(seen, {("owner", "input", "contributor"), ("owner", "output", "contributor"),
+                                ("runner", "input", "reader"), ("runner", "output", "contributor")})
+        self.assertEqual(t["variables"]["blobDataContributor"], "ba92f5b4-2d11-453d-a403-e96b0029c9fe")
+        self.assertEqual(t["variables"]["blobDataReader"], "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1")
+        text = json.dumps(t)
+        for forbidden in ("8e3af657-a8ff-443c-a75c-2fe8c4bcb635",  # Owner
+                          "b24988ac-6180-42a0-ab88-20f7382dd24c",  # Contributor
+                          "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9",  # User Access Administrator
+                          "b7e6dc6d-f1e8-4753-8033-0f276bb0955b"):  # Storage Blob Data Owner
+            self.assertNotIn(forbidden, text)
+        # The deploy identity and the api, worker, web and migrate identities get nothing: the template knows no principal but its two parameters,
+        # and the wrapper passes only the signed-in owner and the ops-runner identity.
+        src = (ROOT / "infra" / "ops-landing.bicep").read_text(encoding="utf-8")
+        code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("//"))
+        self.assertEqual(sorted(set(re.findall(r"for p in (\w+):", code))), ["ownerPrincipalIds", "runnerPrincipalIds"])
+        self.assertNotRegex(code, r"(?i)idApi|idWorker|idMigrate|idWeb|deployPrincipal|' existing =")
+        sh = (ROOT / "infra" / "scripts" / "ops-landing.sh").read_text(encoding="utf-8")
+        self.assertIn('"ownerPrincipalIds=[\\"$owner_oid\\"]"', sh)
+        self.assertIn('"runnerPrincipalIds=[\\"$runner\\"]"', sh)
+        self.assertIn('-n "id-aron-${env_name}-ops-runner"', sh, "the only identity it looks up")
+        self.assertEqual(len(re.findall(r"PrincipalIds=", sh)), 2)
+
+    def test_job_reaches_the_account_through_a_private_endpoint_and_every_request_is_logged(self):
+        t = self.tpl()
+        (pe,) = resources_of(t, "Microsoft.Network/privateEndpoints")
+        self.assertEqual(pe["properties"]["privateLinkServiceConnections"][0]["properties"]["groupIds"], ["blob"])
+        self.assertEqual(pe["condition"], "[not(empty(parameters('privateEndpointSubnetId')))]")
+        self.assertTrue(resources_of(t, "Microsoft.Network/privateEndpoints/privateDnsZoneGroups"))
+        (d,) = resources_of(t, "Microsoft.Insights/diagnosticSettings")
+        self.assertEqual(d["properties"]["logs"], [{"categoryGroup": "allLogs", "enabled": True}], "every read, write and delete")
+        sh = (ROOT / "infra" / "scripts" / "ops-landing.sh").read_text(encoding="utf-8")
+        self.assertIn("without them the job cannot reach the account; nothing was created", sh, "the wrapper never deploys without the endpoint")
+
+    def test_no_identifier_secret_or_address_is_committed(self):
+        src = (ROOT / "infra" / "ops-landing.bicep").read_text(encoding="utf-8")
+        guids = set(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", src, re.I))
+        self.assertEqual(guids, {"ba92f5b4-2d11-453d-a403-e96b0029c9fe", "2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"}, "only built-in role ids")
+        self.assertNotRegex(src, r"(?i)sig=|accountkey|connectionstring|sv=\d{4}")
+        self.assertNotRegex(src, r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", "no IP address in the template")
+        for doc in ("docs/runbooks/real-accounts-final.md", "docs/status/real-accounts.md"):
+            text = (ROOT / doc).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", f"{doc}: placeholders only")
+            self.assertNotRegex(text, r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", f"{doc}: no IP address")
+
+    def test_wrapper_refuses_the_test_account_names_the_subscription_and_uses_no_key(self):
+        import subprocess, tempfile, stat
+        wrapper = str(ROOT / "infra" / "scripts" / "ops-landing.sh")
+        src = Path(wrapper).read_text(encoding="utf-8")
+        self.assertIn("tr -d '\\r'", src)
+        self.assertNotRegex(src, r"--account-key|--sas-token|--connection-string|generate-sas|keys list|--auth-mode key")
+        for n, line in enumerate(src.splitlines(), 1):
+            if line.lstrip().startswith("#") or " die " in line or line.lstrip().startswith("die ") or 'echo "' in line:
+                continue
+            m = re.search(r"\baz ([a-z]+(?: [a-z-]+)*)", line)
+            if m and not m.group(1).startswith(("account show", "ad signed-in-user show")) and 'az "$@"' not in line:
+                self.assertIn("--subscription", line, f"ops-landing.sh:{n} calls az without --subscription: {line.strip()}")
+            if re.search(r"\baz storage blob ", line):
+                self.assertIn("--auth-mode login", line, f"ops-landing.sh:{n}: blob calls use the owner's Entra sign-in")
+        good = "11111111-2222-3333-4444-555555555555"
+        ack = "real accounts are created in the final account only"
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "az"
+            fake.write_text("#!/usr/bin/env bash\n"
+                            "echo \"$*\" >> \"$FAKE_LOG\"\n"
+                            "case \"$*\" in\n"
+                            "  'account show'*) echo \"$FAKE_SUB\";;\n"
+                            "  'group exists --name rg-aron-dev'*) echo \"$FAKE_HAS_DEV\";;\n"
+                            "  'group exists --name rg-aron-final'*) echo \"$FAKE_HAS_FINAL\";;\n"
+                            "  'group exists'*) echo false;;\n"
+                            "  'ad signed-in-user show'*) echo 00000000-0000-0000-0000-000000000001;;\n"
+                            "  'identity show'*) echo \"$FAKE_RUNNER\";;\n"
+                            "  'network vnet subnet show'*) echo /fake/subnet/snet-pe;;\n"
+                            "  'network private-dns zone show'*) echo /fake/zone/blob;;\n"
+                            "  'storage account show'*) echo ops-landing;;\n"
+                            "esac\n", newline="\n")
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+
+            def run(args, sub=good, dev="false", final="true", runner="00000000-0000-0000-0000-000000000002"):
+                log = Path(d) / "log"
+                log.write_text("")
+                env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "FAKE_SUB": sub, "FAKE_HAS_DEV": dev,
+                       "FAKE_HAS_FINAL": final, "FAKE_RUNNER": runner, "FAKE_LOG": log.as_posix()}
+                r = subprocess.run(["bash", wrapper, *args], env=env, capture_output=True, text=True, timeout=60)
+                return r, log.read_text()
+            guard = ["--final-subscription-id", good, "--ack", ack]
+            base = ["deploy", *guard, "--region", "r", "--owner-ip", "203.0.113.7"]
+            cases = [
+                ("no ack", ["deploy", "--final-subscription-id", good, "--region", "r", "--owner-ip", "203.0.113.7"], {}),
+                ("the apsis phrase", ["deploy", "--final-subscription-id", good, "--ack", "the dump goes to the final account only", "--region", "r", "--owner-ip", "203.0.113.7"], {}),
+                ("no subscription id", ["deploy", "--ack", ack, "--region", "r", "--owner-ip", "203.0.113.7"], {}),
+                ("signed in elsewhere", base, {"sub": "99999999-2222-3333-4444-555555555555"}),
+                ("the TEST account (holds rg-aron-dev)", base, {"dev": "true"}),
+                ("not bootstrapped", base, {"final": "false"}),
+                ("no job identity yet", base, {"runner": ""}),
+                ("upload in the test account", ["upload", *guard, "--account", "stx", "--file", str(fake), "--as", "roster.csv"], {"dev": "true"}),
+                ("upload under a name that is not one of the three", ["upload", *guard, "--account", "stx", "--file", str(fake), "--as", "other.csv"], {}),
+                ("upload of a file inside the repository", ["upload", *guard, "--account", "stx", "--file", str(ROOT / "README.md"), "--as", "roster.csv"], {}),
+                ("download into the repository", ["download", *guard, "--account", "stx", "--execution", "caj-x-1", "--to", str(ROOT / "infra" / "dl")], {}),
+                ("download with a path as the execution", ["download", *guard, "--account", "stx", "--execution", "../x", "--to", str(Path(d) / "dl")], {}),
+                ("purge without saying what", ["purge", *guard, "--account", "stx"], {}),
+            ]
+            for name, args, kw in cases:
+                r, log = run(args, **kw)
+                self.assertNotEqual(r.returncode, 0, f"{name}: {r.stdout}{r.stderr}")
+                for write in ("group create", "deployment group create", "storage blob", "network-rule"):
+                    self.assertNotIn(write, log, f"{name}: nothing may be created, uploaded, downloaded or deleted")
+            self.assertFalse((ROOT / "infra" / "dl").exists())
+            r, log = run(base)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("group create --subscription " + good + " --name rg-aron-ops-landing", log)
+            self.assertIn(f"expectedSubscriptionId={good}", log)
+            self.assertIn('runnerPrincipalIds=["00000000-0000-0000-0000-000000000002"]', log)
+            self.assertIn("privateEndpointSubnetId=/fake/subnet/snet-pe", log)
+            self.assertIn("blobPrivateDnsZoneId=/fake/zone/blob", log)
+            self.assertIn("ARON_OPS_INPUT_URL", r.stdout + r.stderr)
+            r, log = run(["remove-owner-ip", *guard, "--account", "stx", "--owner-ip", "203.0.113.7"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("storage account network-rule remove --subscription " + good, log)
+
+
+class OpsRunWorkflow(unittest.TestCase):
+    """D-REAL-ACCOUNTS-16: the one way a real-account run is started. Manual, final only, owner-approved, fixed lists, counts only."""
+
+    def wf(self):
+        return (WORKFLOWS / "ops-run.yml").read_text(encoding="utf-8")
+
+    def code(self):
+        return "\n".join(l for l in self.wf().splitlines() if not l.lstrip().startswith("#"))
+
+    def inputs(self):
+        block = self.wf().split("    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
+        out = {}
+        for m in re.finditer(r"^      (\w+):\n((?:        .*\n?)+)", block, re.M):
+            out[m.group(1)] = dict(re.findall(r"^        (\w+): (.*)$", m.group(2), re.M))
+        return out
+
+    def test_manual_only_and_bound_to_the_final_environment(self):
+        w = self.code()
+        on = w[w.index("\non:\n"):w.index("\npermissions:")]
+        self.assertIn("  workflow_dispatch:\n", on)
+        for trigger in ("push:", "pull_request", "schedule:", "workflow_run:", "workflow_call:", "repository_dispatch"):
+            self.assertNotIn(trigger, w, f"never started by {trigger}")
+        self.assertEqual(re.findall(r"^    environment: (.*)$", w, re.M), ["azure-final"], "the owner approves every run; no expression picks another environment")
+        self.assertEqual(len(re.findall(r"^  [a-z_-]+:\n    name:", w, re.M)), 1, "one job: nothing runs outside the approved environment")
+        self.assertIn("concurrency:\n  group: ops-run\n  cancel-in-progress: false\n", w)
+        self.assertIn("permissions:\n  contents: read\n  id-token: write\n  actions: read\n", w)
+        self.assertNotIn("write-all", w)
+        self.assertNotRegex(w, r"contents: write|secrets: inherit|pull_request_target")
+
+    def test_guard_and_unconditional_reviewer_run_before_the_sign_in(self):
+        w = self.code()
+        self.assertIn("run: infra/scripts/final-account-guard.sh final\n", w)
+        guard_step = w[w.index("- name: Final account, integration branch"):w.index("- name: Validate the inputs")]
+        self.assertIn('ARON_FINAL_REQUIRE_REVIEWER: "true"\n', guard_step, "the literal, so the reviewer check cannot be switched off by a repository variable")
+        self.assertNotIn("vars.ARON_FINAL_REQUIRE_REVIEWER", w)
+        self.assertIn("ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}", guard_step)
+        self.assertLess(w.index("final-account-guard.sh final"), w.index("ops-run.sh validate"))
+        self.assertLess(w.index("ops-run.sh validate"), w.index("azure/login@"), "nothing is signed in before the guard and the validation passed")
+        self.assertLess(w.index("azure/login@"), w.index("ops-run.sh run"))
+        guard = (ROOT / "infra" / "scripts" / "final-account-guard.sh").read_text(encoding="utf-8")
+        final = guard[guard.index("  final)"):guard.index("  stage|stage-lite)")]
+        self.assertIn('if [ "${ARON_FINAL_REQUIRE_REVIEWER:-}" = true ]; then', final)
+        self.assertIn("environments/azure-final", final)
+        self.assertIn("|| die \"cannot read the GitHub environment azure-final; refusing final\"", final, "fails closed when the environment cannot be read")
+        self.assertIn('[ "$reviewers" -lt 1 ]', final)
+        self.assertIn('[ "$ref" = "refs/heads/claude/wonderful-thompson-k6ejnf" ]', final)
+
+    def test_guard_refuses_final_without_a_reviewer(self):
+        import subprocess, tempfile, stat
+        guard = str(ROOT / "infra" / "scripts" / "final-account-guard.sh")
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "gh"
+            fake.write_text("#!/usr/bin/env bash\n[ \"$FAKE_GH_FAIL\" = 1 ] && exit 1\necho \"$FAKE_REVIEWERS\"\n", newline="\n")
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+
+            def run(reviewers, fail="0", ref="refs/heads/" + INTEGRATION_BRANCH, final="true"):
+                env = {**os.environ, "PATH": d + os.pathsep + os.environ["PATH"], "FAKE_REVIEWERS": reviewers, "FAKE_GH_FAIL": fail, "GITHUB_REF": ref,
+                       "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x", "ARON_FINAL_ACCOUNT": final, "ARON_FINAL_REQUIRE_REVIEWER": "true"}
+                return subprocess.run(["bash", guard, "final"], env=env, capture_output=True, text=True, timeout=60).returncode
+            self.assertEqual(run("1"), 0)
+            self.assertNotEqual(run("0"), 0, "an unprotected azure-final is refused")
+            self.assertNotEqual(run(""), 0)
+            self.assertNotEqual(run("1", fail="1"), 0, "an unreadable environment is refused")
+            self.assertNotEqual(run("1", ref="refs/heads/lane/x"), 0, "only from the integration branch")
+            self.assertNotEqual(run("1", final="false"), 0)
+
+    def test_inputs_are_fixed_lists_or_pattern_checked_strings(self):
+        i = self.inputs()
+        self.assertEqual(list(i), ["command", "mode", "confirm", "roles", "split", "territories", "switches", "business_date", "run_id", "execution"])
+        self.assertLessEqual(len(i), 10)
+        self.assertEqual(i["command"]["type"], "choice")
+        self.assertEqual(i["command"]["options"], "[bootstrap-admin, master-load, roster-load, first-passwords, read-log]", "the command allow-list")
+        self.assertEqual(i["mode"]["type"], "choice")
+        self.assertEqual(i["mode"]["options"], "[dry-run, apply]")
+        self.assertEqual(i["mode"]["default"], "dry-run")
+        for k in ("roles", "split", "switches"):
+            self.assertEqual(i[k]["type"], "choice", k)
+        self.assertNotIn("SUPERADMIN", i["roles"]["options"])
+        self.assertNotIn("TOP", i["roles"]["options"])
+        self.assertNotIn("input_blob", i, "no file name is typed: the command fixes its input (stricter than a choice)")
+        w = self.code()
+        validate = w[w.index("- name: Validate the inputs"):w.index("- name: Sign in to Azure")]
+        strings = [k for k, v in i.items() if v["type"] == "string"]
+        self.assertEqual(strings, ["confirm", "territories", "business_date", "run_id", "execution"])
+        for k in strings:
+            self.assertRegex(validate, r'\[\[ "\$OPS_' + k.upper() + r'" =~ \$ok_\w+ \]\]', f"{k} has no pattern check before the sign-in")
+        for k, v in i.items():
+            self.assertNotIn(v["type"], ("boolean", "number", "environment"), k)
+        self.assertIn("ok_confirm='^[0-9a-f]{64}$'", validate)
+        self.assertIn("ok_territories='^[0-9A-Za-z_,-]*$'", validate)
+        self.assertIn('[ "${#OPS_TERRITORIES}" -le 400 ]', validate)
+        self.assertIn("ok_uuid='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'", validate)
+
+    def test_inputs_reach_the_shell_only_as_environment_variables(self):
+        w = self.code()
+        uses = [l for l in w.splitlines() if "${{" in l]
+        for l in uses:
+            if "inputs." in l:
+                self.assertRegex(l, r"^      OPS_[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$", f"an input outside the job's env block: {l.strip()}")
+        self.assertEqual(len([l for l in uses if "inputs." in l]), 10, "every input is mapped once")
+        in_run = False
+        for l in w.splitlines():
+            if re.match(r"^\s+run: \|", l):
+                in_run, indent = True, len(l) - len(l.lstrip())
+                continue
+            if in_run and l.strip() and len(l) - len(l.lstrip()) <= indent:
+                in_run = False
+            if in_run or re.match(r"^\s+run: ", l):
+                self.assertNotIn("${{", l, f"an expression inside a shell line: {l.strip()}")
+        self.assertNotIn("github.event.inputs", w)
+
+    def test_only_fixed_shape_lines_are_printed_and_no_blob_is_read(self):
+        w = self.code()
+        sh = (ROOT / "infra" / "scripts" / "ops-run.sh").read_text(encoding="utf-8")
+        code = "\n".join(l for l in sh.splitlines() if not l.lstrip().startswith("#"))
+        self.assertGreaterEqual(code.count("'" + OPS_LINE + "'"), 3, "the log filter")
+        self.assertIn("ops: [A-Za-z0-9 _.,:;=()|/+-]{0,300}", w, "the summary takes the same shape only")
+        self.assertIn("other line(s) withheld", code)
+        self.assertNotRegex(code, r"\bcat \"\$tmp/log\"|echo \"\$out\"", "the raw log is never printed")
+        for text, name in ((w, "ops-run.yml"), (code, "ops-run.sh")):
+            self.assertNotRegex(text, r"az storage|azcopy|--account-key|--sas-token|download-batch", f"{name} reads no blob")
+            self.assertNotRegex(text, r"keyvault secret (show|list|download)", f"{name} reads no secret")
+        self.assertEqual(code.count("az containerapp job start"), 1, "started in exactly one place")
+        self.assertNotRegex(code, r"(?i)retry|until .*job start|while .*job start")
+        self.assertNotRegex(code, r"containerapp job (update|create|delete|secret)|containerapp (update|secret)|az deployment", "it changes nothing but the one execution")
+        self.assertIn("grep -q '^== ops-run: done$' ops-run.txt", w, "red when the script stopped early")
+        self.assertIn("Do NOT start the command again", code)
+
+
+class OpsRunScript(unittest.TestCase):
+    """infra/scripts/ops-run.sh against a fake az: what it refuses, what it sets on the execution, what it prints."""
+
+    script = str(ROOT / "infra" / "scripts" / "ops-run.sh")
+    execution = "caj-aron-final-ops-runner-ab12cd3"
+    token = "ab" * 32
+
+    def job(self, command=None, extra_env=(), drop=()):
+        env = [{"name": "JAVA_TOOL_OPTIONS", "value": "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"}, {"name": "ARON_ENV", "value": "prod"},
+               {"name": "ARON_DB_URL", "secretRef": "db-direct-url"}, {"name": "ARON_OPS_EXPECT_ENV", "value": "prod"},
+               {"name": "ARON_OPS_EXPECT_DB_HOST", "value": "psql-x.postgres.database.azure.com"},
+               {"name": "ARON_OPS_INPUT_URL", "value": "https://stx.blob.core.windows.net/ops-input"},
+               {"name": "ARON_OPS_OUTPUT_URL", "value": "https://stx.blob.core.windows.net/ops-output"},
+               {"name": "ARON_OPS_WORK_DIR", "value": "/tmp/aron-ops"}, {"name": "ARON_OPS_COMMAND", "value": "none"},
+               {"name": "ARON_OPS_MODE", "value": "dry-run"}, {"name": "AZURE_CLIENT_ID", "value": "client"}]
+        env = [e for e in env if e["name"] not in drop] + list(extra_env)
+        return {"properties": {"template": {"containers": [{"name": "ops-runner", "image": "cr.example/aron-backend@sha256:" + "0" * 64,
+                                                             "command": command or OPS_COMMAND, "env": env,
+                                                             "resources": {"cpu": 2.0, "memory": "4Gi", "ephemeralStorage": "8Gi"}}]}}}
+
+    def run_script(self, action, values, job=None, lines=(), status="Succeeded"):
+        import subprocess, tempfile, stat
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "az"
+            fake.write_text("#!/usr/bin/env bash\n"
+                            "echo \"$*\" >> \"$FAKE_LOG\"\n"
+                            "case \"$*\" in\n"
+                            "  'containerapp job show'*) cat \"$FAKE_JOB\";;\n"
+                            "  'containerapp job start'*)\n"
+                            "    while [ $# -gt 0 ]; do if [ \"$1\" = --yaml ]; then cp \"$2\" \"$FAKE_OVERRIDE\"; fi; shift; done\n"
+                            "    printf '%s\\r\\n' \"$FAKE_EXEC\";;\n"
+                            "  'containerapp job execution show'*) echo \"$FAKE_STATUS\";;\n"
+                            "  'monitor log-analytics workspace list'*) echo ws-1;;\n"
+                            "  'monitor log-analytics query'*) cat \"$FAKE_LINES\";;\n"
+                            "esac\n", newline="\n")
+            py = Path(d) / "python3"
+            py.write_text("#!/usr/bin/env bash\nexec \"" + sys.executable.replace("\\", "/") + "\" \"$@\"\n", newline="\n")
+            for f in (fake, py):
+                f.chmod(f.stat().st_mode | stat.S_IEXEC)
+            log, override, jobf, linesf = (Path(d) / n for n in ("log", "override", "job.json", "lines"))
+            log.write_text("")
+            jobf.write_text(json.dumps(job or self.job()))
+            linesf.write_text("".join(l + "\n" for l in lines), newline="\n")
+            keep = {k: v for k, v in os.environ.items() if not k.startswith(("OPS_", "GITHUB_"))}
+            env = {**keep, "PATH": d + os.pathsep + os.environ["PATH"], "FAKE_LOG": log.as_posix(), "FAKE_OVERRIDE": override.as_posix(), "FAKE_JOB": jobf.as_posix(),
+                   "FAKE_LINES": linesf.as_posix(), "FAKE_EXEC": self.execution, "FAKE_STATUS": status, "AZURE_RESOURCE_GROUP": "rg-aron-final",
+                   "OPS_POLL_SECONDS": "0", "OPS_LOG_POLL_SECONDS": "0", "OPS_LOG_TRIES": "2", "OPS_STATUS_TRIES": "2", **values}
+            r = subprocess.run(["bash", self.script, action], env=env, capture_output=True, text=True, timeout=120)
+            over = json.loads(override.read_text()) if override.exists() else None
+            return r, log.read_text(), over
+
+    def test_values_outside_the_lists_and_patterns_are_refused_before_azure(self):
+        ok = {"OPS_COMMAND": "first-passwords", "OPS_MODE": "dry-run", "OPS_ROLES": "SR"}
+        bad = [
+            ("an unknown command", {"OPS_COMMAND": "drop-all", "OPS_MODE": "dry-run"}),
+            ("no command", {"OPS_MODE": "dry-run"}),
+            ("an unknown mode", {**ok, "OPS_MODE": "force"}),
+            ("apply without the token", {**ok, "OPS_MODE": "apply"}),
+            ("a token that is not 64 hex", {**ok, "OPS_MODE": "apply", "OPS_CONFIRM": "yes"}),
+            ("a token with a dry run", {**ok, "OPS_CONFIRM": self.token}),
+            ("roles outside the sets", {**ok, "OPS_ROLES": "SUPERADMIN"}),
+            ("first-passwords without roles", {**ok, "OPS_ROLES": "none"}),
+            ("a split outside the list", {**ok, "OPS_SPLIT": "zone"}),
+            ("territories with a shell character", {**ok, "OPS_TERRITORIES": "1001;rm -rf"}),
+            ("territories with a substitution", {**ok, "OPS_TERRITORIES": "$(id)"}),
+            ("territories with a path", {**ok, "OPS_TERRITORIES": "../x"}),
+            ("switches outside the list", {**ok, "OPS_SWITCHES": "allow-everything"}),
+            ("a master-load switch on first-passwords", {**ok, "OPS_SWITCHES": "coordinates-confirmed"}),
+            ("pilot-only on bootstrap-admin", {"OPS_COMMAND": "bootstrap-admin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "pilot-only"}),
+            ("pilot-only with reissue on bootstrap-admin", {"OPS_COMMAND": "bootstrap-admin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "pilot-only+reissue-expired"}),
+            ("reissue-expired on roster-load", {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}),
+            ("reissue-expired on master-load", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}),
+            ("roles on master-load", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_ROLES": "SR"}),
+            ("a business date on roster-load", {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "2026-12-05"}),
+            ("a business date that is not a date", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "tomorrow"}),
+            ("master-load apply without a business date", {"OPS_COMMAND": "master-load", "OPS_MODE": "apply", "OPS_CONFIRM": self.token}),
+            ("a run id that is not a UUID", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_RUN_ID": "1"}),
+            ("read-log without an execution", {"OPS_COMMAND": "read-log", "OPS_MODE": "dry-run"}),
+            ("read-log with apply", {"OPS_COMMAND": "read-log", "OPS_MODE": "apply", "OPS_EXECUTION": self.execution, "OPS_CONFIRM": self.token}),
+            ("an execution that is a query fragment", {"OPS_COMMAND": "read-log", "OPS_MODE": "dry-run", "OPS_EXECUTION": "x' or '1'=='1"}),
+            ("an execution on another command", {**ok, "OPS_EXECUTION": self.execution}),
+        ]
+        for name, values in bad:
+            for action in ("validate", "run"):
+                r, log, over = self.run_script(action, values)
+                self.assertNotEqual(r.returncode, 0, f"{name} ({action}): {r.stdout}{r.stderr}")
+                self.assertEqual(log, "", f"{name} ({action}): az was called")
+        r, log, _ = self.run_script("validate", ok)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(log, "", "validate never calls az")
+
+    def test_a_run_sets_only_the_run_values_and_prints_only_fixed_shape_lines(self):
+        lines = ["Picked up JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError",
+                 "ops: start command=first-passwords mode=apply", "ops: role name=SR total=12 with_password=0 disabled=1 eligible=11",
+                 "ops: note person=Marker Person <marker@example.org>", "MARKERPLAIN 01700000000 secret-password",
+                 "ops: issued count=11 skipped=0 files=3", "ops: done exit=0"]
+        values = {"OPS_COMMAND": "first-passwords", "OPS_MODE": "apply", "OPS_CONFIRM": self.token, "OPS_ROLES": "SR,AMO,TSO", "OPS_SPLIT": "territory",
+                  "OPS_TERRITORIES": "1001,1002", "OPS_SWITCHES": "pilot-only"}
+        r, log, over = self.run_script("run", values, lines=lines)
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertEqual(log.count("containerapp job start"), 1, "started once")
+        self.assertIn(f"execution {self.execution} started", out)
+        for marker in ("MARKERPLAIN", "Marker Person", "marker@example.org", "01700000000", "secret-password", "Picked up"):
+            self.assertNotIn(marker, out, "a line that is not of the fixed shape was printed")
+        self.assertIn("ops: issued count=11 skipped=0 files=3", out)
+        self.assertIn("3 other line(s) withheld", out)
+        self.assertIn("== ops-run: done", out)
+        self.assertNotIn(self.token, log.replace(str(Path(log.split("--yaml ")[1].split(" ")[0])), "") if "--yaml " in log else log,
+                         "the token is in the override file, never on the command line")
+        for v in ("1001,1002", "SR,AMO,TSO"):
+            self.assertNotIn(v, log, "run values never reach a command line")
+        (c,) = over["containers"]
+        self.assertEqual(c["command"], OPS_COMMAND)
+        self.assertEqual(c["image"], self.job()["properties"]["template"]["containers"][0]["image"], "the deployed image, by digest")
+        self.assertEqual(c["resources"], {"cpu": 2.0, "memory": "4Gi"})
+        env = {e["name"]: e for e in c["env"]}
+        self.assertEqual({k: v["value"] for k, v in env.items() if k.startswith("ARON_OPS_") and k not in
+                          ("ARON_OPS_EXPECT_ENV", "ARON_OPS_EXPECT_DB_HOST", "ARON_OPS_INPUT_URL", "ARON_OPS_OUTPUT_URL", "ARON_OPS_WORK_DIR")},
+                         {"ARON_OPS_COMMAND": "first-passwords", "ARON_OPS_MODE": "apply", "ARON_OPS_CONFIRM": self.token, "ARON_OPS_ROLES": "SR,AMO,TSO",
+                          "ARON_OPS_SPLIT": "territory", "ARON_OPS_TERRITORIES": "1001,1002", "ARON_OPS_PILOT_ONLY": "true", "ARON_OPS_ALLOW_PROD": "true"})
+        self.assertEqual(env["ARON_OPS_EXPECT_DB_HOST"]["value"], "psql-x.postgres.database.azure.com", "the stated target is the deployed one, untouched")
+        self.assertEqual(env["ARON_OPS_EXPECT_ENV"]["value"], "prod")
+        self.assertEqual(env["ARON_OPS_OUTPUT_URL"]["value"], "https://stx.blob.core.windows.net/ops-output")
+        self.assertEqual(env["ARON_DB_URL"], {"name": "ARON_DB_URL", "secretRef": "db-direct-url"})
+        self.assertNotIn("ARON_OPS_SYNTHETIC_REHEARSAL", env)
+        self.assertEqual(len(env), len(c["env"]), "no variable twice")
+
+    def test_each_command_gets_its_one_input_file(self):
+        for command, blob, extra in (("bootstrap-admin", "bootstrap-admin.csv", {}), ("roster-load", "roster.csv", {}),
+                                     ("master-load", "master.csv", {"OPS_SWITCHES": "coordinates-confirmed+hold-no-visit-plan"})):
+            r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", **extra}, lines=["ops: done exit=0"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
+            self.assertEqual(env["ARON_OPS_INPUT_BLOB"], blob)
+            self.assertNotIn("ARON_OPS_CONFIRM", env)
+            self.assertNotIn("ARON_OPS_ROLES", env)
+            if extra:
+                self.assertEqual((env["ARON_OPS_COORDINATES_CONFIRMED"], env["ARON_OPS_HOLD_NO_VISIT_PLAN"]), ("true", "true"))
+
+    def test_the_reissue_switch_reaches_bootstrap_admin_and_first_passwords_only_when_chosen(self):
+        # The first SUPERADMIN whose temporary password expired unused gets a new one through the same audited run (D-REAL-ACCOUNTS-20).
+        for command, extra in (("bootstrap-admin", {}), ("first-passwords", {"OPS_ROLES": "SR"})):
+            for switches, expect in (("reissue-expired", "true"), ("none", None)):
+                r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", "OPS_SWITCHES": switches, **extra}, lines=["ops: done exit=0"])
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
+                self.assertEqual(env.get("ARON_OPS_REISSUE_EXPIRED"), expect, f"{command} with {switches}")
+
+    def test_red_when_refused_failed_or_the_final_line_is_missing_and_never_started_twice(self):
+        values = {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run"}
+        cases = [
+            ("refused by the runner", ["ops: refused code=confirm_mismatch", "ops: done exit=2"], "Failed", "ops: refused code=confirm_mismatch"),
+            ("failed", ["ops: failed class=SQLException", "ops: done exit=1"], "Failed", "ops: failed class=SQLException"),
+            ("the log never showed the final line", ["ops: start command=roster-load mode=dry-run"], "Succeeded", "Do NOT start the command again"),
+            ("no log at all", [], "Succeeded", "Do NOT start the command again"),
+            ("the platform says failed although the log ends well", ["ops: done exit=0"], "Failed", "not Succeeded"),
+            ("still running at the end of the wait", ["ops: done exit=0"], "Running", "not Succeeded"),
+        ]
+        for name, lines, status, expect in cases:
+            r, log, _ = self.run_script("run", values, lines=lines, status=status)
+            out = r.stdout + r.stderr
+            self.assertNotEqual(r.returncode, 0, f"{name}: {out}")
+            self.assertIn(expect, out, name)
+            self.assertNotIn("== ops-run: done", out, name)
+            self.assertEqual(log.count("containerapp job start"), 1, f"{name}: started once, never again")
+
+    def test_a_job_that_is_not_the_deployed_ops_runner_is_never_started(self):
+        values = {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run"}
+        jobs = [
+            ("another command", self.job(command=["/bin/sh", "-c", "env"])),
+            ("an Application Insights connection string", self.job(extra_env=[{"name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": "InstrumentationKey=x"}])),
+            ("the image's JVM options (agent attached)", self.job(drop=("JAVA_TOOL_OPTIONS",))),
+            ("no stated database host", self.job(drop=("ARON_OPS_EXPECT_DB_HOST",))),
+            ("no output container", self.job(drop=("ARON_OPS_OUTPUT_URL",))),
+            ("a plain database URL", self.job(drop=("ARON_DB_URL",), extra_env=[{"name": "ARON_DB_URL", "value": "jdbc:postgresql://h/db"}])),
+        ]
+        for name, job in jobs:
+            r, log, over = self.run_script("run", values, job=job, lines=["ops: done exit=0"])
+            self.assertNotEqual(r.returncode, 0, f"{name}: {r.stdout}{r.stderr}")
+            self.assertNotIn("containerapp job start", log, f"{name}: started")
+            self.assertIsNone(over)
+
+    def test_read_log_starts_nothing(self):
+        values = {"OPS_COMMAND": "read-log", "OPS_MODE": "dry-run", "OPS_EXECUTION": self.execution}
+        r, log, over = self.run_script("run", values, lines=["ops: issued count=5 skipped=0 files=1", "ops: done exit=0", "MARKERPLAIN"])
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        self.assertNotIn("containerapp job start", log)
+        self.assertNotIn("containerapp job show", log)
+        self.assertIn("ops: issued count=5 skipped=0 files=1", out)
+        self.assertNotIn("MARKERPLAIN", out)
+        self.assertIn(f"where exec startswith '{self.execution}'", log)
 
 
 if __name__ == "__main__":

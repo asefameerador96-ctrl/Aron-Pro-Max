@@ -76,7 +76,7 @@ tasks.withType<Test>().configureEach {
 // ARON_DB_USER and ARON_DB_PASSWORD come from the operator's shell. It refuses to run against anything it was not told by name.
 tasks.register<JavaExec>("firstPasswords") {
     group = "aron cutover"
-    description = "Bulk first-password batch for SR, AMO and TSO accounts (counts on stdout; the plaintext list goes only to the --out file)."
+    description = "Bulk first-password batch (counts on stdout; the plaintext goes only to the --out file or the --out-dir directory)."
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.aktcl.aron.backend.app.FirstPasswordBatchCliKt")
 }
@@ -88,4 +88,36 @@ tasks.register<JavaExec>("apsisLoad") {
     description = "Loads the vendor mysqldump history into apsis_stage, apsis_map and apsis_hist (counts on stdout; no dump value is printed)."
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.aktcl.aron.backend.app.ApsisLoadCliKt")
+}
+
+// Real accounts (docs/reference/real-accounts.md, lane real-accounts). Run by the owner's operator in the FINAL account only; never by a lane or CI.
+// Each needs --args with --env and --db-host; ARON_ENV, ARON_DB_URL, ARON_DB_USER and ARON_DB_PASSWORD come from the operator's shell.
+tasks.register<JavaExec>("masterLoad") {
+    group = "aron cutover"
+    description = "Loads the master data CSV: dry run by default, --apply needs the confirm token of the dry run (counts on stdout)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.MasterLoadCliKt")
+}
+
+tasks.register<JavaExec>("rosterLoad") {
+    group = "aron cutover"
+    description = "Loads the supervisor and portal roster with server-side scope: dry run by default, --apply needs the file hash (counts on stdout)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.RosterLoadCliKt")
+}
+
+tasks.register<JavaExec>("bootstrapAdmin") {
+    group = "aron cutover"
+    description = "Creates the first SUPERADMIN of an environment, once (the temporary password goes only to the --out file)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.BootstrapAdminCliKt")
+}
+
+// The in-VNet entry of the same four commands: reads only ARON_OPS_* from the environment (the Container Apps job sets them). Locally it is useful for
+// `--args="--self-check"` only.
+tasks.register<JavaExec>("opsRun") {
+    group = "aron cutover"
+    description = "In-VNet runner of bootstrap-admin, master-load, roster-load and first-passwords (ARON_OPS_* environment; prints ops: count lines only)."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.OpsRunnerKt")
 }

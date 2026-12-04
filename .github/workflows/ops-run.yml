@@ -1,0 +1,143 @@
+# The real-account run of the FINAL account (D-REAL-ACCOUNTS-16; docs/runbooks/real-accounts-final.md): starts ONE execution of the
+# in-VNet ops-runner job (infra/apps.bicep, backend OpsRunner) and prints its counts. The database of the final account is
+# private: nothing reaches it from a laptop or from this runner; the job inside the VNet is the only way in.
+#
+# Manual only, final only, from the integration branch only, and ONLY with the owner's approval: the job is bound to the
+# GitHub environment azure-final and this workflow REFUSES to go on when that environment has no required reviewer (GitHub
+# creates a missing environment unprotected). The reviewer check here is unconditional: it does not follow the repository
+# variable ARON_FINAL_REQUIRE_REVIEWER.
+#
+# What a run may say: `command` and `mode` come from fixed lists; so do the role sets, the split and the switches. The input
+# file of a command is fixed by the command (bootstrap-admin.csv, master.csv, roster.csv); no file name is typed. The four
+# free-text values (confirm, territories, business_date, run_id; execution for read-log) are checked against fixed patterns
+# BEFORE the Azure sign-in and reach the script only through environment variables, never inside a shell line.
+#
+# What is PUBLIC (this repository's run pages and logs are public): every input of a run as typed (so territories, the run id
+# and the confirm token are visible; none of them is personal data or a secret), the execution name, and the runner's own
+# lines: counts, SHA-256 values, dates and its fixed codes. Names, phones, usernames and passwords never appear: the runner
+# prints none (backend OpsRunnerTest), and infra/scripts/ops-run.sh prints only lines of the runner's fixed shape.
+#
+# This workflow reads no blob and has no storage role: the credential files are downloaded by the owner with his own sign-in
+# (infra/scripts/ops-landing.sh). Nothing is retried: one dispatch = one approval = at most one execution. Actions are pinned
+# by commit SHA (release tag in the comment).
+
+name: ops-run
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run (read-log starts nothing; it reads the outcome of an earlier execution again)
+        type: choice
+        options: [bootstrap-admin, master-load, roster-load, first-passwords, read-log]
+        required: true
+      mode:
+        description: dry-run changes nothing and prints the confirm token; apply needs that token
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+      confirm:
+        description: The confirm token the dry run printed (64 hex characters); only with apply
+        type: string
+        default: ""
+      roles:
+        description: first-passwords only, which accounts get a first password
+        type: choice
+        options: [none, SR, AMO, TSO, "SR,AMO,TSO", DMO, WM, "DMO,WM", NATIONAL, BRAND, ADMIN, ANALYST, SUPPORT, "ADMIN,ANALYST,SUPPORT"]
+        default: none
+      split:
+        description: first-passwords only, one file per role, per territory (SR, AMO, TSO), or one file
+        type: choice
+        options: [role, territory, none]
+        default: role
+      territories:
+        description: first-passwords only, territory codes separated by commas (a wave); empty = all. VISIBLE on the public run page
+        type: string
+        default: ""
+      switches:
+        description: pilot-only and reissue-expired belong to first-passwords (reissue-expired also to bootstrap-admin); coordinates-confirmed and hold-no-visit-plan to master-load
+        type: choice
+        options: [none, pilot-only, reissue-expired, pilot-only+reissue-expired, coordinates-confirmed, hold-no-visit-plan, coordinates-confirmed+hold-no-visit-plan]
+        default: none
+      business_date:
+        description: master-load only, the Dhaka business date (2026-12-05); required with apply, the same as the dry run printed
+        type: string
+        default: ""
+      run_id:
+        description: master-load only, the run id of an interrupted apply to resume (UUID). VISIBLE on the public run page
+        type: string
+        default: ""
+      execution:
+        description: read-log only, the execution name an earlier run printed (caj-...)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+# One run at a time, and a waiting run is never cancelled by a newer one.
+concurrency:
+  group: ops-run
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Real-account run in the final account (owner-approved)
+    runs-on: ubuntu-24.04
+    # The job itself may run two hours (replicaTimeout 7200); the log wait comes on top.
+    timeout-minutes: 170
+    environment: azure-final
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      OPS_COMMAND: ${{ inputs.command }}
+      OPS_MODE: ${{ inputs.mode }}
+      OPS_CONFIRM: ${{ inputs.confirm }}
+      OPS_ROLES: ${{ inputs.roles }}
+      OPS_SPLIT: ${{ inputs.split }}
+      OPS_TERRITORIES: ${{ inputs.territories }}
+      OPS_SWITCHES: ${{ inputs.switches }}
+      OPS_BUSINESS_DATE: ${{ inputs.business_date }}
+      OPS_RUN_ID: ${{ inputs.run_id }}
+      OPS_EXECUTION: ${{ inputs.execution }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Final account, integration branch, and a required reviewer on azure-final (unconditional, fails closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARON_FINAL_ACCOUNT: ${{ vars.ARON_FINAL_ACCOUNT }}
+          # The literal true, NOT the repository variable: a real-account run always needs the owner's approval.
+          ARON_FINAL_REQUIRE_REVIEWER: "true"
+        run: infra/scripts/final-account-guard.sh final
+      - name: Validate the inputs (fixed lists and patterns, before anything is signed in or started)
+        run: |
+          ok_confirm='^[0-9a-f]{64}$'; ok_territories='^[0-9A-Za-z_,-]*$'; ok_date='^20[0-9]{2}-[0-9]{2}-[0-9]{2}$'
+          ok_uuid='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; ok_execution='^caj-[a-z0-9-]{1,90}$'
+          [ -z "$OPS_CONFIRM" ] || [[ "$OPS_CONFIRM" =~ $ok_confirm ]] || { echo "::error::confirm must be 64 lower-case hex characters"; exit 1; }
+          [[ "$OPS_TERRITORIES" =~ $ok_territories ]] || { echo "::error::territories has characters outside letters, digits, _ - and commas"; exit 1; }
+          [ "${#OPS_TERRITORIES}" -le 400 ] || { echo "::error::territories is longer than 400 characters"; exit 1; }
+          [ -z "$OPS_BUSINESS_DATE" ] || [[ "$OPS_BUSINESS_DATE" =~ $ok_date ]] || { echo "::error::business_date must be like 2026-12-05"; exit 1; }
+          [ -z "$OPS_RUN_ID" ] || [[ "$OPS_RUN_ID" =~ $ok_uuid ]] || { echo "::error::run_id must be a lower-case UUID"; exit 1; }
+          [ -z "$OPS_EXECUTION" ] || [[ "$OPS_EXECUTION" =~ $ok_execution ]] || { echo "::error::execution must be an execution name (caj-...)"; exit 1; }
+          # The same rules again, and what goes with what, in the script that starts the job.
+          infra/scripts/ops-run.sh validate
+      - name: Sign in to Azure (OIDC, no client secret)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Azure CLI settings
+        run: az config set extension.use_dynamic_install=yes_without_prompt core.only_show_errors=true
+      - name: Start the execution once and print its outcome (infra/scripts/ops-run.sh)
+        shell: bash
+        run: |
+          set -o pipefail
+          rc=0
+          infra/scripts/ops-run.sh run | tee ops-run.txt || rc=$?
+          # Only the runner's own lines and this script's fixed lines go to the summary.
+          { echo '## ops-run'; echo; echo '```'; grep -E '^(ops: [A-Za-z0-9 _.,:;=()|/+-]{0,300}|(== )?ops-run: .*)$' ops-run.txt | head -n 400 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # RED without the script's final line: a script that stopped early is never a green run.
+          if [ "$rc" -eq 0 ] && ! grep -q '^== ops-run: done$' ops-run.txt; then echo '::error::ops-run.sh did not reach its final line'; exit 1; fi
+          exit "$rc"

@@ -5,6 +5,7 @@
 #   3. infra/sql/runtime-logins.sql (the dblogins job's SQL) creates the per-app logins, twice (idempotent)
 #   4. ARON_ROLE=api, connected as app_api, answers GET /v1/health and GET /v1/health/ready with 200 and X-Aron-Api: 1
 #   5. ARON_ROLE=worker, connected as app_jobs, is still running after 15 s with no "permission denied" in its log
+#   6. the ops-runner job's exact command with --self-check exits 0 as uid 10001 (D-REAL-ACCOUNTS-17)
 #   5. web image (infra/docker/web.Dockerfile) builds and serves on 3000, when web/package.json exists
 # The Application Insights agent runs without a connection string here (no telemetry, must not crash).
 # Usage: infra/scripts/image-smoke.sh   (needs docker, a JDK, and PostgreSQL at ARON_TEST_PG_JDBC, host network)
@@ -47,6 +48,18 @@ for run in 1 2; do
   docker run --rm --network host -e ARON_ROLE=migrate -e ARON_ENV=dev -e "ARON_DB_URL=$PG" "aron-backend:$TAG" \
     || die "ARON_ROLE=migrate failed (run $run)"
 done
+
+note "ops runner self-check (the ops-runner job's exact command and environment, no database, no network)"
+# infra/apps.bicep opsRunnerCommand plus --self-check, as the image's user 10001: the work directory can be created and written
+# and the command classes load. JAVA_TOOL_OPTIONS is the job's value (no Application Insights agent). Standard output must be
+# the runner's own lines only.
+ops_out="$(docker run --rm --network none -e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError' \
+  -e ARON_OPS_WORK_DIR=/tmp/aron-ops --entrypoint java "aron-backend:$TAG" \
+  -Djava.io.tmpdir=/tmp/aron-ops/tmp -cp '/opt/aron/app/lib/*' com.aktcl.aron.backend.app.OpsRunnerKt --self-check 2>/dev/null)" \
+  || die "the ops runner self-check failed: ${ops_out:-no output}"
+grep -qxF 'ops: self-check commands=4 work_dir=writable' <<<"$ops_out" || die "the ops runner self-check printed: $ops_out"
+grep -qxF 'ops: done exit=0' <<<"$ops_out" || die "the ops runner self-check did not end with exit 0: $ops_out"
+if grep -qvE '^ops: ' <<<"$ops_out"; then die "the ops runner printed a line that is not its own: $ops_out"; fi
 
 note "per-app database logins (infra/sql/runtime-logins.sql, twice)"
 # Same SQL and the same psql image as the dblogins job in Azure. Throwaway passwords: the CI server trusts local
