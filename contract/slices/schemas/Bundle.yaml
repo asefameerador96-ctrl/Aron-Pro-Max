@@ -132,6 +132,15 @@ Bundle:
         when a row does; a delta carries the section whole when it differs from the phone''s snapshot.'
       items:
         $ref: '#/components/schemas/OutletSkuStat'
+    audiences:
+      type: array
+      maxItems: 50
+      description: 'Contract 1.57.0 (SR only; the key is ABSENT when no served offer names an audience, never null
+        or empty): one entry per audience version a served offer names in its `scope`, with the member outlets that
+        lie on the bundle''s routes. An outlet that is in no entry of an audience is not a member; the phone adds
+        the node `audience` / `audience_version_id` to an outlet''s scope nodes only when the outlet id is listed.'
+      items:
+        $ref: '#/components/schemas/BundleAudience'
     clusters_truncated:
       type: boolean
       description: 'Contract 1.16.0: true when the SR holds more than 600 cluster rows and `clusters` was cut. Absent

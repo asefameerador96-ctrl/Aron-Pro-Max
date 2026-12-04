@@ -58,3 +58,7 @@ GET /v1/admin/supervisor-targets  # entry roles and national roles only; the rea
 GET /v1/admin/kpi-defs  # global by design: the KPI registry is company-wide configuration (versioned definitions), no geography rows; role gate in KpiRegistryTest (D-KPI-REG-01)
 GET /v1/admin/kpi-defs/{}  # global by design: the KPI registry is company-wide configuration (versioned definitions), no geography rows; role gate in KpiRegistryTest (D-KPI-REG-01)
 GET /v1/admin/kpi-measures  # global by design: the fixed catalogue of KPI source measures, identical for every reach (D-KPI-REG-01)
+GET /v1/admin/audience-measures  # global by design: the fixed catalogue of audience measures, identical for every reach (lane audience-rules)
+GET /v1/admin/audiences  # global by design: audiences are national definitions read by ADMIN and SUPERADMIN only, no geography rows; role gate in AdminAudiencesTest (lane audience-rules)
+GET /v1/admin/audiences/{}  # global by design: a national audience definition read by ADMIN and SUPERADMIN only, no geography rows; role gate in AdminAudiencesTest (lane audience-rules)
+GET /v1/admin/audiences/{}/versions/{}/members  # global by design: the frozen member list is national data read by ADMIN and SUPERADMIN only, every geography-scoped role is refused; role gate in AdminAudiencesTest (lane audience-rules)

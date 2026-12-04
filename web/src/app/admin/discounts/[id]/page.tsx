@@ -10,6 +10,8 @@ import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
 import { activationBlocked, canReadOffers, canWriteOffers, nextStatuses, type Offer, type OfferVersion } from "@/lib/admin/offers";
 import { loadOfferRefs } from "@/lib/admin/offers-load";
+import { choiceLabel } from "@/lib/admin/audiences";
+import { loadAudienceChoice } from "@/lib/admin/audiences-load";
 import { comboLines, comboRepeat, memoCondition, statusLabel, tierLines, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
@@ -36,11 +38,14 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
     );
   }
   const offer = r.data;
-  const [versions, hist, refs] = await Promise.all([
+  const audienceNode = offer.scope.find((s) => s.node_type === "audience");
+  const [versions, hist, refs, audience] = await Promise.all([
     outcome(api.GET("/v1/admin/offers/{id}/versions", { params: { path: { id: offer.id }, query: { limit: 50 } } })),
     outcome(api.GET("/v1/admin/audit", { params: { query: { entity: "offer", entity_id: String(offer.id), limit: 20 } } })),
     loadOfferRefs(session.at, { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: [...new Set(offer.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route"].includes(x)) }),
+    audienceNode ? loadAudienceChoice(session.at, audienceNode.node_id) : null, // contract 1.57.0: the audience version the scope node names (an old version included)
   ]);
+  const geoScope = offer.scope.filter((s) => s.node_type !== "audience");
   const productLabel = (level: string, pid: number): string => {
     if (level === "sku") return refs.skus.find((s) => s.id === pid)?.label ?? `#${pid}`;
     return refs.productNodes[level as "category" | "brand" | "variant"]?.find((o) => o.value === String(pid))?.label ?? `#${pid}`;
@@ -103,11 +108,21 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
           </ul>
         )}
         <h3 className="text-label text-secondary">{t(locale, "disc.detail.scope")}</h3>
-        {offer.scope.length === 0 ? <p className="text-body text-secondary" data-testid="offer-scope">{t(locale, "disc.form.scope_none")}</p> : (
+        {geoScope.length === 0 ? <p className="text-body text-secondary" data-testid="offer-scope">{t(locale, "disc.form.scope_none")}</p> : (
           <ul className="space-y-1" data-testid="offer-scope">
-            {offer.scope.map((s) => <li key={`${s.node_type}:${s.node_id}`} className="[overflow-wrap:anywhere]">{t(locale, `disc.node.${s.node_type}` as MessageKey)} · {nodeLabel(s.node_type, s.node_id)}</li>)}
+            {geoScope.map((s) => <li key={`${s.node_type}:${s.node_id}`} className="[overflow-wrap:anywhere]">{t(locale, `disc.node.${s.node_type}` as MessageKey)} · {nodeLabel(s.node_type, s.node_id)}</li>)}
           </ul>
         )}
+        {audienceNode ? (
+          <div className="space-y-1" data-testid="offer-audience">
+            <h3 className="text-label text-secondary">{t(locale, "aud.pick.heading")}</h3>
+            <p className="text-body text-primary [overflow-wrap:anywhere]">
+              {audience?.choice ? <Link href={`/admin/audiences/${audience.choice.key}?v=${audience.choice.version}`} className="text-body-strong text-accent hover:underline">{choiceLabel(locale, audience.choice)}</Link> : t(locale, "aud.pick.unknown", { id: audienceNode.node_id })}
+            </p>
+            <p className="text-caption text-secondary">{t(locale, "aud.pick.frozen")}</p>
+            <p className="text-caption text-secondary">{t(locale, "aud.release_note")}</p>
+          </div>
+        ) : null}
       </Card>
       {canWrite ? <OfferStatusPanel offerId={offer.id} moves={moves} pastEnd={activationBlocked(offer.valid_to, today)} superOnlyNote={offer.status === "draft" && moves.length === 0} madeByYou={offer.made_by_you === true} /> : null}
       <Card title={t(locale, "disc.detail.versions")} testId="offer-versions" data>

@@ -1,0 +1,53 @@
+path: /v1/admin/audiences/{key}
+method: put
+operation:
+  tags:
+  - admin-products
+  operationId: putAudience
+  summary: Publish the next version of an outlet audience, or create the key (approved through the approval engine
+    when its policy says so) (1.57.0).
+  description: 'Appends a version (never edits one); every stored version is published. `If-Match` is the latest
+    version the caller saw, `"0"` for a new key; a stale value is 412. Idempotent by `request_uuid`: the same content
+    from the same maker answers the stored result (`replayed: true`), other content or another maker or key is 409
+    `ERR_CONFLICT`. Every id of a leaf must exist (`brand_qty`: product nodes of level brand; `sku_qty`: SKUs).
+    The server counts the members once for the approval summary, under the preview''s rules and `400` field codes
+    (`mixed_units`, `preview_timeout`, `too_many_members`). Under a non-direct approval policy of subject `audience_publish`
+    the version waits as a request (`status: pending_approval`) and its final approval writes it, only if the key
+    still stands at the version the maker saw (else the decision is 409 and the maker submits again); under the
+    direct policy (the default) it is written at once (`status: committed`). A server job then computes the membership
+    of the new version ONCE and freezes it (`AudienceRun`); an offer can name the version only when that run is
+    `complete`. A `refused` run is final: publish a new version. Publishing a version never changes an offer that
+    names an earlier one. Permission module `discounts`: SUPERADMIN, or ADMIN with the `w` grant. Audited as entity
+    `audience_def`.'
+  parameters:
+  - name: key
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/AudienceKey'
+    description: Audience key.
+  - $ref: '#/components/parameters/IfMatch'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/AudienceWrite'
+  responses:
+    '200':
+      description: 'Written (or the stored result of an earlier identical call, `replayed: true`), or waiting for
+        approval.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudienceWriteResult'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '412':
+      $ref: '#/components/responses/PreconditionFailed'

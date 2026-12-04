@@ -1,0 +1,20 @@
+AudienceOfferRef:
+  type: object
+  description: An offer whose scope names an audience version (1.57.0).
+  required:
+  - offer_id
+  - code
+  - title_en
+  - status
+  additionalProperties: false
+  properties:
+    offer_id:
+      $ref: '#/components/schemas/Id'
+    code:
+      type: string
+      maxLength: 60
+    title_en:
+      type: string
+      maxLength: 200
+    status:
+      $ref: '#/components/schemas/OfferStatus'

@@ -1,0 +1,23 @@
+AudienceListItem:
+  type: object
+  required:
+  - key
+  - latest_version
+  - version
+  - pending_approval_request_id
+  additionalProperties: false
+  properties:
+    key:
+      $ref: '#/components/schemas/AudienceKey'
+    latest_version:
+      type: integer
+      minimum: 1
+      description: The value `If-Match` carries on the next write.
+    version:
+      $ref: '#/components/schemas/AudienceVersion'
+      description: The latest version; with the `version_id` filter, the version that id names.
+    pending_approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64

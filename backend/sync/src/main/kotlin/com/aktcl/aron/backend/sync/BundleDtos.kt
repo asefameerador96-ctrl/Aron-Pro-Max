@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
  * (rather than sent as null where the schema forbids null): `my_outlet_requests`.
  */
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Bundle(
     val meta: BundleMeta,
@@ -47,7 +48,16 @@ data class Bundle(
     val clusters_truncated: Boolean = false,
     /** True when more than 400 outlets have history and the list was cut (in outlet id order). */
     val outlet_sku_stats_truncated: Boolean = false,
+    /**
+     * Contract 1.57.0 (lane audience-rules, D5): for each `audience` scope node among the served offers, the outlets of the bundle's routes that are members of that audience version. SR only.
+     * Null (and then LEFT OUT of the JSON, so every bundle without an audience offer keeps its content hash and `bundle_version`) when no served offer names an audience.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val audiences: List<BundleAudience>? = null,
 )
+
+/** The members of one audience version among the outlets of the bundle's routes (`outlet_ids` ascending; empty when none of them is a member). */
+@Serializable
+data class BundleAudience(val audience_version_id: Long, val outlet_ids: List<Long>)
 
 /** One cluster as seen on one route of the SR (`route_id` is a route of the bundle's own routes). */
 @Serializable

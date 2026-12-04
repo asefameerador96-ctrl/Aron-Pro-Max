@@ -784,4 +784,61 @@ class PromoRecheckTest {
         }
         assertTrue(served() && current(), "removing the campaign serves the offer again")
     }
+
+    /**
+     * Lane audience-rules: an offer limited to an audience version is claimable by the outlets of that version's frozen run only. Membership has no date, so a newer version of the
+     * audience changes nothing for the offer (it names the old version) or for a stored memo. The offers are also scoped to a sub-channel no outlet has, which the test outlet takes
+     * for the duration, so no other test sees them. Every date is derived from the test day.
+     */
+    @Test
+    fun anOfferLimitedToAnAudienceIsClaimableByTheFrozenMembersOnlyAndANewerAudienceVersionChangesNothing() {
+        val d = java.time.LocalDate.parse(day)
+        val from = d.minusDays(30).toString(); val to = d.plusDays(300).toString()
+        val asOf = d.withDayOfMonth(1)
+        fun audience(h: org.jdbi.v3.core.Handle, key: String, version: Int, member: Long?): Long {
+            h.execute("INSERT INTO app.audience_def (def_key) VALUES ('$key') ON CONFLICT (def_key) DO NOTHING")
+            val vid = h.createQuery(
+                "INSERT INTO app.audience_def_version (audience_def_id, version, label_en, tree, lookback_months, content_sha256, change_reason, request_uuid) " +
+                    "SELECT id, $version, 'Audience $key', CAST('{\"op\":\"all\",\"items\":[{\"measure\":\"sku_qty\",\"ids\":[${sku[0]}],\"mode\":\"total\",\"threshold\":1}]}' AS jsonb), 1, sha256(''::bytea), " +
+                    "'Seeded by the test', gen_random_uuid() FROM app.audience_def WHERE def_key = '$key' RETURNING id",
+            ).mapTo(Long::class.java).one()
+            val run = h.createQuery(
+                "INSERT INTO app.audience_run (audience_version_id, as_of_month, window_from, window_to, status, member_count, evaluated_outlets, members_sha256) " +
+                    "VALUES ($vid, DATE '$asOf', DATE '${asOf.minusMonths(1)}', DATE '$asOf', 'complete', ${if (member == null) 0 else 1}, 1, sha256(''::bytea)) RETURNING id",
+            ).mapTo(Long::class.java).one()
+            if (member != null) h.execute("INSERT INTO app.audience_member (run_id, outlet_id, evidence) VALUES ($run, $member, CAST('{\"n\":1,\"leaves\":[{\"i\":0,\"months\":[40],\"total\":40}]}' AS jsonb))")
+            return vid
+        }
+        class Made(val audIn: Long, val audOut: Long, val offerIn: Long, val offerOut: Long, val special: Long, val old: Long?)
+        val m = fresh.db.jdbi.inTransaction<Made, Exception> { h ->
+            val sc = h.createQuery("INSERT INTO app.sub_channel (channel, code, name) VALUES ('GT', 'SC-AUD', 'Audience test') RETURNING id").mapTo(Long::class.java).one()
+            val audIn = audience(h, "recheck_in", 1, outletId); val audOut = audience(h, "recheck_out", 1, null)
+            val offerIn = offer(h, "PROMO-AUD-IN", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, from, to)
+            val offerOut = offer(h, "PROMO-AUD-OUT", "pct_discount", "discount_bp, ", "1000, ", "active", null, null, from, to)
+            for ((v, a) in listOf(offerIn to audIn, offerOut to audOut)) {
+                h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'sub_channel', $sc)")
+                h.execute("INSERT INTO app.offer_version_scope (offer_version_id, node_type, node_id) VALUES ($v, 'audience', $a)")
+            }
+            Made(audIn, audOut, offerIn, offerOut, sc, h.createQuery("SELECT sub_channel_id FROM app.outlet WHERE id = $outletId").mapTo(Long::class.javaObjectType).one())
+        }
+        fun nodes() = fresh.db.jdbi.withHandle<Set<com.aktcl.aron.rules.ScopeRef>, Exception> { h -> PromoOffers.outletNodes(h, outletId) }
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET sub_channel_id = ${m.special} WHERE id = $outletId") }
+        try {
+            assertTrue(com.aktcl.aron.rules.ScopeRef("audience", m.audIn) in nodes() && com.aktcl.aron.rules.ScopeRef("audience", m.audOut) !in nodes())
+            // a member's claim is recomputed and stored; the same claim on the audience the outlet is not in is a mismatch and nothing is stored
+            val ok = pctClaim(m.offerIn)
+            val res = send(ok)
+            assertEquals(ok.map { "accepted" }, ok.map { res.ack(it) }, "a member claims the offer: " + res.acks.toString())
+            assertEquals(1, stored(ok))
+            quarantined(pctClaim(m.offerOut))
+            // a newer version of the audience without the outlet: the offer names the old version, so the stored memo and a new claim are judged as before
+            val newer = fresh.db.jdbi.inTransaction<Long, Exception> { h -> audience(h, "recheck_in", 2, null) }
+            assertTrue(com.aktcl.aron.rules.ScopeRef("audience", m.audIn) in nodes() && com.aktcl.aron.rules.ScopeRef("audience", newer) !in nodes())
+            assertEquals(null, fresh.db.jdbi.withHandle<String?, Exception> { h -> com.aktcl.aron.backend.sync.PromoRecheck.checkStored(h, uuidOf(ok[1])) }, "the stored memo still holds up")
+            val later = pctClaim(m.offerIn)
+            assertEquals("accepted", send(later).ack(later[1]))
+        } finally {
+            fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.outlet SET sub_channel_id = ${m.old ?: "NULL"} WHERE id = $outletId") }
+        }
+    }
 }

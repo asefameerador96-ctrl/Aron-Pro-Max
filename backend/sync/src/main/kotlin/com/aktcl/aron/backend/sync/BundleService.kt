@@ -170,6 +170,8 @@ class BundleService(
             val clustersCapped = if (p.role == Role.SR) clusters(h, own).capped(MAX_CLUSTERS) else Capped(emptyList(), false)
             val statsCapped = if (p.role == Role.SR) outletSkuStats(h, own.flatMap { r -> r.outlets.map { it.outlet_id } }, date, SrMemoFigures.through(date, now)).capped(MAX_STATS_OUTLETS) else Capped(emptyList(), false)
             val zones = (plans.map { it.zoneId } + listOfNotNull(user.homeZoneId)).distinct()
+            // D-OWNER-PROMO-01 (S-PROMO1): the live offers of the caller's geography, for the phone to compute the memo offer line offline (SR only; the others never sell).
+            val servedOffers = if (p.role != Role.SR) emptyList() else PromoOffers.activeFor(h, date, date.plusDays(horizonDays.toLong()), plans.map { it.routeId })
             Bundle(
                 meta = PLACEHOLDER_META,
                 user = BundleUser(
@@ -184,8 +186,7 @@ class BundleService(
                 code_lists = codeLists(h, date, user.role), // tso-manual B3: a code limited by attrs.roles reaches those roles only
                 products = products(h),
                 prices = prices(h, date, date.plusDays(horizonDays.toLong())),
-                // D-OWNER-PROMO-01 (S-PROMO1): the live offers of the caller's geography, for the phone to compute the memo offer line offline (SR only; the others never sell).
-                offers = if (p.role != Role.SR) emptyList() else PromoOffers.activeFor(h, date, date.plusDays(horizonDays.toLong()), plans.map { it.routeId }).map { PromoOffers.json(it) },
+                offers = servedOffers.map { PromoOffers.json(it) },
                 calendar = CalendarSection(weekend.sorted(), holidays(h, date, date.plusDays(horizonDays.toLong()), zones)),
                 templates = emptyList(),
                 routes = routes,
@@ -216,6 +217,8 @@ class BundleService(
                 clusters_truncated = clustersCapped.truncated,
                 outlet_sku_stats = statsCapped.rows,
                 outlet_sku_stats_truncated = statsCapped.truncated,
+                // Contract 1.57.0 (lane audience-rules): the frozen membership of every audience a served offer names, cut to the outlets of this bundle's routes; null (key absent) when there is none.
+                audiences = PromoOffers.audienceSections(h, servedOffers, routes.flatMap { r -> r.outlets.map { it.outlet_id } }),
             )
             } finally { inSnapshot.set(false) }
         } }

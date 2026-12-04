@@ -104,7 +104,13 @@ function typeRuleErrors(v: Pick<Version, "offer_type" | "discount_bp" | "discoun
   return e;
 }
 
-export async function handleOffers(s: OfferStore, ctx: Ctx, me: OfferCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+/** The offers whose current rule names an audience version (contract 1.57.0, AudienceOfferRef), newest first. */
+export function offersNamingAudience(s: OfferStore, versionId: number): Schemas["AudienceOfferRef"][] {
+  return [...s.rows].reverse().filter((r) => r.versions[0]!.scope.some((n) => n.node_type === "audience" && n.node_id === versionId)).map((r) => ({ offer_id: r.id, code: r.code, title_en: r.versions[0]!.title_en, status: r.status }));
+}
+
+/** `scopeErrors` (contract 1.57.0): the audience rules of a scope (one audience at most, its run complete), judged by the audience mock. */
+export async function handleOffers(s: OfferStore, ctx: Ctx, me: OfferCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse, scopeErrors: (scope: unknown) => { pointer: string; code: string }[] = () => []): Promise<boolean> {
   const path = url.pathname;
   const m = /^\/v1\/admin\/offers(?:\/(\d+))?(?:\/(versions|status))?$/.exec(path);
   if (!m) return false;
@@ -141,6 +147,7 @@ export async function handleOffers(s: OfferStore, ctx: Ctx, me: OfferCaller, met
     if (typeof b.request_uuid !== "string" || !UUID.test(b.request_uuid)) errs.push({ pointer: "/request_uuid", code: "required" });
     if (typeof b.valid_from === "string" && typeof b.valid_to === "string" && b.valid_to < b.valid_from) errs.push({ pointer: "/valid_to", code: "range" });
     errs.push(...typeRuleErrors(b as never));
+    errs.push(...scopeErrors(b.scope));
     if (errs.length) return validation(errs);
     const key = `create:${b.request_uuid as string}`;
     const print = fp({ ...b, request_uuid: undefined });
@@ -173,6 +180,7 @@ export async function handleOffers(s: OfferStore, ctx: Ctx, me: OfferCaller, met
     if (!b || typeof b !== "object") return validation([{ pointer: "", code: "malformed" }]);
     if ("status" in b) return validation([{ pointer: "/status", code: "not_supported" }]);
     const errs = ruleErrors(b, false);
+    errs.push(...scopeErrors(b.scope));
     if (typeof b.request_uuid !== "string" || !UUID.test(b.request_uuid)) errs.push({ pointer: "/request_uuid", code: "required" });
     if (Object.keys(b).filter((k) => k !== "request_uuid" && k !== "change_reason").length === 0) errs.push({ pointer: "", code: "too_short" });
     if (errs.length) return validation(errs);

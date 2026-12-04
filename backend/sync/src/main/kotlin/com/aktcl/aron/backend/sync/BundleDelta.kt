@@ -135,6 +135,8 @@ class BundleFingerprint(
          */
         private val REST_MEMBERS = setOf(
             "user", "calendar", "surveys", "rubrics", "supervisor", "reason_texts", "programmes", "content", "tutorials",
+            // Contract 1.57.0 (lane audience-rules): the audience membership rides only in a full bundle; the key is absent when no served offer names an audience, so those bundles keep their hash.
+            "audiences",
         )
 
         internal fun routeLevel(r: RouteSnapshot): JsonElement =

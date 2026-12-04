@@ -1,0 +1,27 @@
+AudienceMeasureCatalogue:
+  type: object
+  description: The measures and the limits of an audience rule (1.57.0).
+  required:
+  - measures
+  - max_leaves
+  - max_ids
+  - max_lookback_months
+  additionalProperties: false
+  properties:
+    measures:
+      type: array
+      maxItems: 20
+      items:
+        $ref: '#/components/schemas/AudienceMeasure'
+    max_leaves:
+      type: integer
+      minimum: 1
+      description: Most leaves of a rule (4).
+    max_ids:
+      type: integer
+      minimum: 1
+      description: Most ids of a leaf (20).
+    max_lookback_months:
+      type: integer
+      minimum: 1
+      description: Largest `lookback_months` (6).

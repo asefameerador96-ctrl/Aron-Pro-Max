@@ -1,0 +1,36 @@
+path: /v1/admin/audiences/{key}
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: getAudience
+  summary: Every version of one outlet audience, newest first, each with its run and the offers that name it (1.57.0).
+  description: The `ETag` header and `latest_version` are the value `If-Match` carries on the next write. Unknown
+    key is 404. Same permission as `listAudiences`.
+  parameters:
+  - name: key
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/AudienceKey'
+    description: Audience key.
+  responses:
+    '200':
+      description: The versions.
+      headers:
+        ETag:
+          schema:
+            type: string
+          description: The latest version, quoted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudienceDetail'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

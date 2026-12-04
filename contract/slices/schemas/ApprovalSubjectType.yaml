@@ -4,8 +4,10 @@ ApprovalSubjectType:
   description: 'Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`,
     from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary
     names the code, period and counts, its final approval publishes the campaign and activates its offers), from
-    1.54.0 `kpi_def_commit`, from 1.55.0 `programme_activation` and `gift_change`, and from 1.56.0 `target_revision`.
-    The target subject types of the portal are `route_target_commit` (route x SKU volume), `route_kpi_target_commit`
-    (route KPI targets), `supervisor_target_commit` (AMO call targets), `sales_plan_change` (the SKU list of a zone),
-    `astha_target_upload` (Astha quarter targets by outlet) and `target_revision` (wing, division, territory and
-    zone targets, subject id = the batch uuid).'
+    1.54.0 `kpi_def_commit`, from 1.55.0 `programme_activation` and `gift_change`, from 1.56.0 `target_revision`,
+    and from 1.57.0 `audience_publish` (the publication of an outlet audience version: its subject id is the audience
+    key, its summary names `label_en`, `lookback_months`, `leaf_count`, `member_count_at_submit` and `as_of_month`;
+    maker-checker is off until a `maker_checker` policy is saved for it). The target subject types of the portal
+    are `route_target_commit` (route x SKU volume), `route_kpi_target_commit` (route KPI targets), `supervisor_target_commit`
+    (AMO call targets), `sales_plan_change` (the SKU list of a zone), `astha_target_upload` (Astha quarter targets
+    by outlet) and `target_revision` (wing, division, territory and zone targets, subject id = the batch uuid).'

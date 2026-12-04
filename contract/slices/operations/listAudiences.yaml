@@ -1,0 +1,36 @@
+path: /v1/admin/audiences
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listAudiences
+  summary: Outlet audiences with the latest version of each, its run and any pending approval (1.57.0).
+  description: 'One item per audience key, by key ascending; `limit` and `cursor` page it. `version` is the latest
+    version with its run (`run` is null until the server job has computed the membership, a few minutes after the
+    version is written). With `version_id` the answer is the one audience that owns that version, and `version`
+    is THAT version, an old one included (the offer pages resolve a scope node this way); an unknown id is an empty
+    page. `approval_required` is false while the approval policy of subject `audience_publish` is direct. Permission
+    module `discounts`: SUPERADMIN, or ADMIN with the `r` grant; every other role is `403` (members and their volumes
+    are not reach-filtered, so the geography-scoped portal levels do not read audiences).'
+  parameters:
+  - name: version_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+    description: An `audience_version_id` (the `node_id` of an offer scope node of type `audience`).
+  - $ref: '#/components/parameters/Limit'
+  - $ref: '#/components/parameters/Cursor'
+  responses:
+    '200':
+      description: Page of audiences.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudiencePage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

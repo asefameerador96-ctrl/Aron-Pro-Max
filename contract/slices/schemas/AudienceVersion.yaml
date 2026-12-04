@@ -1,0 +1,71 @@
+AudienceVersion:
+  type: object
+  description: One published version of an outlet audience (1.57.0). `audience_version_id` is the `node_id` an offer
+    scope node of type `audience` carries. `offers` is present on `getAudience` only.
+  required:
+  - audience_version_id
+  - key
+  - version
+  - label_en
+  - label_bn
+  - tree
+  - lookback_months
+  - change_reason
+  - created_by
+  - created_at
+  - approval_request_id
+  - run
+  additionalProperties: false
+  properties:
+    audience_version_id:
+      $ref: '#/components/schemas/Id'
+    key:
+      $ref: '#/components/schemas/AudienceKey'
+    version:
+      type: integer
+      minimum: 1
+    label_en:
+      type: string
+      minLength: 1
+      maxLength: 80
+    label_bn:
+      type:
+      - string
+      - 'null'
+      minLength: 1
+      maxLength: 80
+    tree:
+      $ref: '#/components/schemas/AudienceTree'
+    lookback_months:
+      type: integer
+      minimum: 1
+      maximum: 6
+    change_reason:
+      type: string
+      minLength: 10
+      maxLength: 500
+    created_by:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: The maker.
+    created_at:
+      $ref: '#/components/schemas/Timestamp'
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      description: The approval request whose final approval wrote the version; null for a direct write.
+    run:
+      oneOf:
+      - $ref: '#/components/schemas/AudienceRun'
+      - type: 'null'
+      description: Null until the server job has computed the membership (it runs every few minutes).
+    offers:
+      type: array
+      maxItems: 500
+      items:
+        $ref: '#/components/schemas/AudienceOfferRef'
+      description: The offers that name this version, newest first (`getAudience` only).

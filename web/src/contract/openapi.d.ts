@@ -2433,6 +2433,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/audience-measures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fixed catalogue of measures an outlet audience rule may name (1.57.0).
+         * @description The audience form offers only these. Nothing in a rule is an expression or SQL: a measure is a server computation over the daily outlet x SKU aggregate, in BASE units, and the comparison is always "at least". Permission module `discounts`: SUPERADMIN, or ADMIN with the `r` grant; every other role is `403`.
+         */
+        get: operations["listAudienceMeasures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audiences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Outlet audiences with the latest version of each, its run and any pending approval (1.57.0).
+         * @description One item per audience key, by key ascending; `limit` and `cursor` page it. `version` is the latest version with its run (`run` is null until the server job has computed the membership, a few minutes after the version is written). With `version_id` the answer is the one audience that owns that version, and `version` is THAT version, an old one included (the offer pages resolve a scope node this way); an unknown id is an empty page. `approval_required` is false while the approval policy of subject `audience_publish` is direct. Permission module `discounts`: SUPERADMIN, or ADMIN with the `r` grant; every other role is `403` (members and their volumes are not reach-filtered, so the geography-scoped portal levels do not read audiences).
+         */
+        get: operations["listAudiences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audiences/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count the outlets a rule would select now, with a sample (1.57.0).
+         * @description A read sent as POST: nothing is stored and nothing binds a later write to it. The rule is evaluated over the `lookback_months` complete Dhaka months before `as_of_month` (the current Dhaka month from day 2, 02:00; the previous month before that), over the outlets that are active now; a month without a sale counts as 0. `400` `ERR_VALIDATION` field codes: `mixed_units` (the SKUs that sold under one leaf do not share a base unit; use `sku_qty`), `preview_timeout` (the evaluation ran past 20 seconds; narrow the rule) and `too_many_members` (more than 300000 outlets). Permission module `discounts`: SUPERADMIN, or ADMIN with the `r` grant.
+         */
+        post: operations["previewAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audiences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every version of one outlet audience, newest first, each with its run and the offers that name it (1.57.0).
+         * @description The `ETag` header and `latest_version` are the value `If-Match` carries on the next write. Unknown key is 404. Same permission as `listAudiences`.
+         */
+        get: operations["getAudience"];
+        /**
+         * Publish the next version of an outlet audience, or create the key (approved through the approval engine when its policy says so) (1.57.0).
+         * @description Appends a version (never edits one); every stored version is published. `If-Match` is the latest version the caller saw, `"0"` for a new key; a stale value is 412. Idempotent by `request_uuid`: the same content from the same maker answers the stored result (`replayed: true`), other content or another maker or key is 409 `ERR_CONFLICT`. Every id of a leaf must exist (`brand_qty`: product nodes of level brand; `sku_qty`: SKUs). The server counts the members once for the approval summary, under the preview's rules and `400` field codes (`mixed_units`, `preview_timeout`, `too_many_members`). Under a non-direct approval policy of subject `audience_publish` the version waits as a request (`status: pending_approval`) and its final approval writes it, only if the key still stands at the version the maker saw (else the decision is 409 and the maker submits again); under the direct policy (the default) it is written at once (`status: committed`). A server job then computes the membership of the new version ONCE and freezes it (`AudienceRun`); an offer can name the version only when that run is `complete`. A `refused` run is final: publish a new version. Publishing a version never changes an offer that names an earlier one. Permission module `discounts`: SUPERADMIN, or ADMIN with the `w` grant. Audited as entity `audience_def`.
+         */
+        put: operations["putAudience"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audiences/{key}/versions/{version}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The member outlets of one audience version with the figures that qualified each (1.57.0).
+         * @description The frozen membership of the version's `complete` run, by `outlet_id` ascending; `limit` and `cursor` page it. A version with no run yet, or a `refused` run, answers an empty page. Unknown key or version is 404. Same permission as `listAudiences`.
+         */
+        get: operations["listAudienceMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/campaigns": {
         parameters: {
             query?: never;
@@ -8045,6 +8149,12 @@ export interface components {
         };
         /** @description One SKU of an `OutletSkuStat`, a POSITIONAL integer quadruple `[sku_delta, prev, ads, sdlw]` (contract 1.16.0; positional arrays and delta-coded SKU ids keep the section inside its budget, docs/04: at most 150 KB raw and 20 KB gzip at 70 outlets x 40 SKUs, every pair dense). Items ascend by SKU id: `sku_delta` is the SKU id in the first item of an entry and, in every later item, the difference from the previous item's SKU id. `prev` = base units (sticks / pieces) of the SKU on the outlet's `previous_day`; `ads` = average quantity per CALENDAR day x 100, in hundredths of a base unit: the quantity sold in the 30 calendar days before the bundle date divided by the ELAPSED calendar days of that window (30, or the days since the outlet's first selling memo when it is younger), rounded half up: 250 = 2.5 base units per day; the phone shows it as "per day until the next visit"; `sdlw` = base units on the same weekday last week (bundle date minus 7 days). A zero is written 0. Only SKUs with a sale in the 30-calendar-day window are listed. */
         OutletSkuStatItem: number[];
+        /** @description The frozen membership of one audience version, cut to the outlets of the bundle's routes (contract 1.57.0). */
+        BundleAudience: {
+            audience_version_id: components["schemas"]["Id"];
+            /** @description Member outlet ids, ascending. May be empty (no outlet of these routes is a member). */
+            outlet_ids: components["schemas"]["Id"][];
+        };
         /** @description The day bundle (docs/24 s4.10). One snapshot of all routes assigned to the user for the business date. */
         Bundle: {
             meta: components["schemas"]["BundleMeta"];
@@ -8079,6 +8189,8 @@ export interface components {
             clusters?: components["schemas"]["BundleCluster"][];
             /** @description Contract 1.16.0 (SR only; absent or empty for other roles): sales history per outlet (one entry each) with its SKUs, for the SR's own routes, quantities in BASE units (sticks / pieces; the phone converts to packets with the SKU's pack_factor), ADS in integer hundredths of a base unit per elapsed calendar day. Only pairs with a sale in the last 30 calendar days are listed. At most 400 outlets: beyond that the entries are cut in outlet id order and `outlet_sku_stats_truncated` is true. ADS elapsed days: 30, or the days since the outlet's first memo when younger; the first-memo lookback is bounded to 366 days before the bundle date (an outlet with no memo in that window counts 30). Versioned reference data: the bundle version changes when a row does; a delta carries the section whole when it differs from the phone's snapshot. */
             outlet_sku_stats?: components["schemas"]["OutletSkuStat"][];
+            /** @description Contract 1.57.0 (SR only; the key is ABSENT when no served offer names an audience, never null or empty): one entry per audience version a served offer names in its `scope`, with the member outlets that lie on the bundle's routes. An outlet that is in no entry of an audience is not a member; the phone adds the node `audience` / `audience_version_id` to an outlet's scope nodes only when the outlet id is listed. */
+            audiences?: components["schemas"]["BundleAudience"][];
             /** @description Contract 1.16.0: true when the SR holds more than 600 cluster rows and `clusters` was cut. Absent means false. */
             clusters_truncated?: boolean;
             /** @description Contract 1.16.0: true when more than 400 outlets have history and `outlet_sku_stats` was cut. Absent means false. */
@@ -10676,8 +10788,11 @@ export interface components {
             }[];
             /** @description Empty = everywhere. */
             scope: {
-                /** @enum {string} */
-                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel";
+                /**
+                 * @description `audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.
+                 * @enum {string}
+                 */
+                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
             /** @enum {string} */
@@ -10782,8 +10897,11 @@ export interface components {
                 product_id: components["schemas"]["Id"];
             }[];
             scope: {
-                /** @enum {string} */
-                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel";
+                /**
+                 * @description `audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.
+                 * @enum {string}
+                 */
+                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
             /** @enum {string} */
@@ -10851,8 +10969,11 @@ export interface components {
                 product_id: components["schemas"]["Id"];
             }[];
             scope: {
-                /** @enum {string} */
-                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel";
+                /**
+                 * @description `audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.
+                 * @enum {string}
+                 */
+                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
             /** @enum {string} */
@@ -10909,8 +11030,11 @@ export interface components {
                 product_id: components["schemas"]["Id"];
             }[];
             scope?: {
-                /** @enum {string} */
-                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel";
+                /**
+                 * @description `audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run is `complete`; at most one per offer.
+                 * @enum {string}
+                 */
+                node_type: "wing" | "division" | "territory" | "zone" | "route" | "channel" | "sub_channel" | "audience";
                 node_id: components["schemas"]["Id"];
             }[];
             change_reason: components["schemas"]["ChangeReason"];
@@ -10918,6 +11042,188 @@ export interface components {
         OfferPage: {
             items: components["schemas"]["Offer"][];
             next_cursor: components["schemas"]["PageCursor"] | null;
+        };
+        /** @description Stable key of an outlet audience (1.57.0). */
+        AudienceKey: string;
+        /** @description One measure of the fixed audience catalogue (1.57.0). */
+        AudienceMeasure: {
+            /** @enum {string} */
+            code: "brand_qty" | "sku_qty";
+            /**
+             * @description Base units (sticks / pieces) sold, summed over the outlet's routes.
+             * @enum {string}
+             */
+            unit: "base_qty";
+            /**
+             * @description What a leaf's `ids` name: product nodes of level brand, or SKUs.
+             * @enum {string}
+             */
+            id_kind: "brand" | "sku";
+            /** @description The modes the measure supports. */
+            modes: ("every_month" | "total")[];
+            label_en: string;
+            label_bn: string;
+        };
+        /** @description The measures and the limits of an audience rule (1.57.0). */
+        AudienceMeasureCatalogue: {
+            measures: components["schemas"]["AudienceMeasure"][];
+            /** @description Most leaves of a rule (4). */
+            max_leaves: number;
+            /** @description Most ids of a leaf (20). */
+            max_ids: number;
+            /** @description Largest `lookback_months` (6). */
+            max_lookback_months: number;
+        };
+        /** @description One condition of an audience rule (1.57.0): the measure, summed over `ids`, is at least `threshold` base units in EVERY month of the window (`every_month`) or over the whole window (`total`). */
+        AudienceLeaf: {
+            /** @enum {string} */
+            measure: "brand_qty" | "sku_qty";
+            /** @description Brand ids (`brand_qty`) or SKU ids (`sku_qty`); a sale counts under the brand the SKU had on the sale date. */
+            ids: components["schemas"]["Id"][];
+            /** @enum {string} */
+            mode: "every_month" | "total";
+            /**
+             * Format: int64
+             * @description Base units; the comparison is always "at least".
+             */
+            threshold: number;
+        };
+        /** @description The rule of an audience version (1.57.0): a flat list of leaves that must ALL hold. Unknown members are refused. */
+        AudienceTree: {
+            /** @enum {string} */
+            op: "all";
+            items: components["schemas"]["AudienceLeaf"][];
+        };
+        /** @description The figures that qualified one outlet (1.57.0), in base units: per leaf (by its position `i` in `tree.items`) the quantity of each month of the window, oldest first, and their sum. */
+        AudienceEvidence: {
+            /** @description The `lookback_months` of the version. */
+            n: number;
+            leaves: {
+                i: number;
+                months: number[];
+                /** Format: int64 */
+                total: number;
+            }[];
+        };
+        /** @description The one membership computation of an audience version (1.57.0), written once by the server job and never changed. `refused` is final for the version: publish a new one. */
+        AudienceRun: {
+            /** @enum {string} */
+            status: "complete" | "refused";
+            /** @description Null when `complete`. Today: `mixed_units` (the SKUs that sold under one leaf do not share a base unit), `aggregates_not_ready` (the sales summaries of the window were still being rebuilt 6 hours after the version was written) and `too_many_members` (more than 300000). A client shows an unknown code as it is. */
+            refusal_code: string | null;
+            /** @description First day of the Dhaka month the window ends before. */
+            as_of_month: components["schemas"]["BusinessDate"];
+            /** @description First day of the window (inclusive). */
+            window_from: components["schemas"]["BusinessDate"];
+            /** @description End of the window (exclusive; equals `as_of_month`). */
+            window_to: components["schemas"]["BusinessDate"];
+            /** @description 0 for a refused run. */
+            member_count: number;
+            /** @description The active outlets the rule was judged over. */
+            evaluated_outlets: number;
+            /** @description When the sales summaries the run read were last updated; null when the server holds no such stamp. */
+            watermark_at: components["schemas"]["Timestamp"] | null;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description An offer whose scope names an audience version (1.57.0). */
+        AudienceOfferRef: {
+            offer_id: components["schemas"]["Id"];
+            code: string;
+            title_en: string;
+            status: components["schemas"]["OfferStatus"];
+        };
+        /** @description One published version of an outlet audience (1.57.0). `audience_version_id` is the `node_id` an offer scope node of type `audience` carries. `offers` is present on `getAudience` only. */
+        AudienceVersion: {
+            audience_version_id: components["schemas"]["Id"];
+            key: components["schemas"]["AudienceKey"];
+            version: number;
+            label_en: string;
+            label_bn: string | null;
+            tree: components["schemas"]["AudienceTree"];
+            lookback_months: number;
+            change_reason: string;
+            /**
+             * Format: int64
+             * @description The maker.
+             */
+            created_by: number | null;
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * Format: int64
+             * @description The approval request whose final approval wrote the version; null for a direct write.
+             */
+            approval_request_id: number | null;
+            /** @description Null until the server job has computed the membership (it runs every few minutes). */
+            run: components["schemas"]["AudienceRun"] | null;
+            /** @description The offers that name this version, newest first (`getAudience` only). */
+            offers?: components["schemas"]["AudienceOfferRef"][];
+        };
+        AudienceListItem: {
+            key: components["schemas"]["AudienceKey"];
+            /** @description The value `If-Match` carries on the next write. */
+            latest_version: number;
+            /** @description The latest version; with the `version_id` filter, the version that id names. */
+            version: components["schemas"]["AudienceVersion"];
+            /** Format: int64 */
+            pending_approval_request_id: number | null;
+        };
+        AudiencePage: {
+            items: components["schemas"]["AudienceListItem"][];
+            next_cursor: components["schemas"]["PageCursor"] | null;
+            /** @description False while the approval policy of subject `audience_publish` is direct (a version is then published by its maker alone). */
+            approval_required: boolean;
+        };
+        AudienceDetail: {
+            key: components["schemas"]["AudienceKey"];
+            latest_version: number;
+            /** Format: int64 */
+            pending_approval_request_id: number | null;
+            /** @description As on `AudiencePage`. */
+            approval_required: boolean;
+            /** @description Newest first. */
+            versions: components["schemas"]["AudienceVersion"][];
+        };
+        AudiencePreviewRequest: {
+            tree: components["schemas"]["AudienceTree"];
+            lookback_months: number;
+        };
+        /** @description What a rule selects now (1.57.0). Nothing is stored; the run of a published version may count differently. */
+        AudiencePreview: {
+            /** @description First day of the Dhaka month the window ends before. */
+            as_of_month: components["schemas"]["BusinessDate"];
+            member_count: number;
+            evaluated_outlets: number;
+            watermark_at: components["schemas"]["Timestamp"] | null;
+            /** @description The first members by outlet id. */
+            sample: components["schemas"]["AudienceMember"][];
+        };
+        AudienceMember: {
+            outlet_id: components["schemas"]["Id"];
+            evidence: components["schemas"]["AudienceEvidence"];
+        };
+        AudienceMemberPage: {
+            items: components["schemas"]["AudienceMember"][];
+            next_cursor: components["schemas"]["PageCursor"] | null;
+        };
+        AudienceWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            label_en: string;
+            label_bn?: string | null;
+            tree: components["schemas"]["AudienceTree"];
+            /** @description The number of complete Dhaka months the rule reads. */
+            lookback_months: number;
+            change_reason: string;
+        };
+        /** @description The answer of `putAudience` (1.57.0). `version` and `audience_version_id` are set when `committed`, `approval_request_id` when `pending_approval` (and on a committed version an approval wrote); the others are null or absent. */
+        AudienceWriteResult: {
+            /** @enum {string} */
+            status: "committed" | "pending_approval";
+            version?: number | null;
+            /** Format: int64 */
+            audience_version_id?: number | null;
+            /** Format: int64 */
+            approval_request_id?: number | null;
+            replayed: boolean;
         };
         User: components["schemas"]["MasterAudit"] & {
             id: components["schemas"]["Id"];
@@ -13479,6 +13785,7 @@ export interface components {
                 /** @description True when the offer is live on the date and its scope matches the outlet or route (the other conditions are judged per line). */
                 eligible: boolean;
             }[];
+            /** @description Stable warning codes. From contract 1.57.0 `audience_offer_needs_outlet`: an offer limited to an audience was judged by `route_id` only, so it cannot apply; name an `outlet_id`. */
             warnings: string[];
         };
         /** @description The `202` body of a write that waits for approval (contract 1.55.0): the change is recorded as an approval request and not yet made. */
@@ -13490,7 +13797,7 @@ export interface components {
             /** @description True when the same `request_uuid` had already recorded this request. */
             replayed: boolean;
         };
-        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, from 1.55.0 `programme_activation` and `gift_change`, and from 1.56.0 `target_revision`. The target subject types of the portal are `route_target_commit` (route x SKU volume), `route_kpi_target_commit` (route KPI targets), `supervisor_target_commit` (AMO call targets), `sales_plan_change` (the SKU list of a zone), `astha_target_upload` (Astha quarter targets by outlet) and `target_revision` (wing, division, territory and zone targets, subject id = the batch uuid). */
+        /** @description Subject type key a module registered with the approval engine (contract 1.46.0). Today: `route_target_commit`, from 1.53.0 `campaign_publish` (the publication of a campaign: its subject id is the campaign id, its summary names the code, period and counts, its final approval publishes the campaign and activates its offers), from 1.54.0 `kpi_def_commit`, from 1.55.0 `programme_activation` and `gift_change`, from 1.56.0 `target_revision`, and from 1.57.0 `audience_publish` (the publication of an outlet audience version: its subject id is the audience key, its summary names `label_en`, `lookback_months`, `leaf_count`, `member_count_at_submit` and `as_of_month`; maker-checker is off until a `maker_checker` policy is saved for it). The target subject types of the portal are `route_target_commit` (route x SKU volume), `route_kpi_target_commit` (route KPI targets), `supervisor_target_commit` (AMO call targets), `sales_plan_change` (the SKU list of a zone), `astha_target_upload` (Astha quarter targets by outlet) and `target_revision` (wing, division, territory and zone targets, subject id = the batch uuid). */
         ApprovalSubjectType: string;
         /** @enum {string} */
         ApprovalStatus: "pending" | "approved" | "rejected" | "withdrawn" | "superseded" | "expired";
@@ -18432,6 +18739,183 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listAudienceMeasures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceMeasureCatalogue"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listAudiences: {
+        parameters: {
+            query?: {
+                /** @description An `audience_version_id` (the `node_id` of an offer scope node of type `audience`). */
+                version_id?: components["schemas"]["Id"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of audiences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiencePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    previewAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudiencePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The count and a sample of at most 50 members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiencePreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audience key. */
+                key: components["schemas"]["AudienceKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    /** @description The latest version, quoted. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAudience: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag (the row `version` as a quoted string) of the representation being changed; mismatch is 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description Audience key. */
+                key: components["schemas"]["AudienceKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceWrite"];
+            };
+        };
+        responses: {
+            /** @description Written (or the stored result of an earlier identical call, `replayed: true`), or waiting for approval. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceWriteResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listAudienceMembers: {
+        parameters: {
+            query?: {
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from `next_cursor` of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Audience key. */
+                key: components["schemas"]["AudienceKey"];
+                /** @description Version number of the key (not the `audience_version_id`). */
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceMemberPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listCampaigns: {

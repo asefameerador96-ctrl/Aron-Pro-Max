@@ -275,6 +275,13 @@ class ContractConformanceTest {
 
         private fun obj(n: com.fasterxml.jackson.databind.JsonNode?) = n as? com.fasterxml.jackson.databind.node.ObjectNode
 
+        /** The rule of the audience fixtures: at least 1 base unit of one seeded brand in the last complete month. */
+        private fun audienceRule(n: com.fasterxml.jackson.databind.node.ObjectNode, x: Ctx) {
+            val brand = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT id FROM app.product_node WHERE level = 'brand' ORDER BY id LIMIT 1").mapTo(Long::class.java).one() }
+            n.putObject("tree").apply { put("op", "all"); putArray("items").addObject().apply { put("measure", "brand_qty"); putArray("ids").add(brand); put("mode", "every_month"); put("threshold", 1) } }
+            n.put("lookback_months", 1)
+        }
+
         /**
          * What a generated call cannot get right, per operation: real credentials and codes, a future date, the id or
          * cursor an earlier answer created ([Fx.after] runs the producer first, [Fx.capture] keeps the value in [Ctx]).
@@ -353,6 +360,14 @@ class ContractConformanceTest {
                 n.put("period", "month"); n.putArray("roles").add("SR"); n.put("display_order", 5); n.put("active", false)
                 n.put("effective_month", java.time.LocalDate.parse(ApiWorld.BUSINESS_DATE).plusMonths(2).toString().substring(0, 7)); n.put("change_reason", "conformance run: an inactive category row")
             }),
+            // Audiences (lane audience-rules, contract 1.57.0): a rule over one seeded brand, one month back. The first writer creates the key (If-Match "0"), the next writer's call is the documented 412.
+            "POST /v1/admin/audiences/preview" to Fx(body = { n, _, x -> n.removeAll(); audienceRule(n, x) }),
+            "PUT /v1/admin/audiences/{}" to Fx(path = { _, _ -> mapOf("key" to "conformance_aud") }, headers = { _, _ -> mapOf("If-Match" to "\"0\"") }, body = { n, _, x ->
+                n.removeAll()
+                n.put("request_uuid", java.util.UUID.randomUUID().toString()); n.put("label_en", "Conformance"); audienceRule(n, x); n.put("change_reason", "conformance run: one brand, one month")
+            }),
+            "GET /v1/admin/audiences/{}" to Fx(after = listOf("PUT /v1/admin/audiences/{}"), path = { _, _ -> mapOf("key" to "conformance_aud") }),
+            "GET /v1/admin/audiences/{}/versions/{}/members" to Fx(after = listOf("PUT /v1/admin/audiences/{}"), path = { _, _ -> mapOf("key" to "conformance_aud", "version" to "1") }),
             "POST /v1/admin/outlets/import" to Fx(body = { n, _, x ->
                 val cluster = x.world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT c.name FROM app.cluster c JOIN app.zone z ON z.id = c.zone_id WHERE z.code = 'Z-MIR' ORDER BY c.id LIMIT 1").mapTo(String::class.java).one() }
                 n.put("dry_run", true); n.remove("change_reason")

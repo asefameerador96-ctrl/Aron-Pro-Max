@@ -1,0 +1,35 @@
+AudienceLeaf:
+  type: object
+  description: 'One condition of an audience rule (1.57.0): the measure, summed over `ids`, is at least `threshold`
+    base units in EVERY month of the window (`every_month`) or over the whole window (`total`).'
+  required:
+  - measure
+  - ids
+  - mode
+  - threshold
+  additionalProperties: false
+  properties:
+    measure:
+      type: string
+      enum:
+      - brand_qty
+      - sku_qty
+    ids:
+      type: array
+      minItems: 1
+      maxItems: 20
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Id'
+      description: Brand ids (`brand_qty`) or SKU ids (`sku_qty`); a sale counts under the brand the SKU had on
+        the sale date.
+    mode:
+      type: string
+      enum:
+      - every_month
+      - total
+    threshold:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Base units; the comparison is always "at least".

@@ -104,6 +104,8 @@ object AdminModules {
         p("/v1/admin/sales-plans/**") to "targets",
         // Loyalty programmes: the portal (roadmap item 2) has its own module since V0160; the field side is /v1/programmes/** below.
         p("/v1/admin/programmes/**") to "loyalty", // was `targets` until the loyalty portal (V0160); today's ADMIN access was carried over by the migration
+        p("/v1/admin/audiences/**") to "discounts", // lane audience-rules (contract 1.57.0): an audience narrows an offer, so it follows the offers' module
+        p("/v1/admin/audience-measures") to "discounts", // lane audience-rules (contract 1.57.0): the fixed catalogue of measures the audience form offers
         p("/v1/admin/campaigns/**") to "discounts", // promo-portal (V0305): a campaign groups offers, so it follows the offers' module
         p("/v1/admin/offers/**") to "discounts", // was `targets` until the discount portal (V0154); today's ADMIN access was carried over by the migration
         p("/v1/admin/gifts/**") to "loyalty", // was `targets` until the loyalty portal (V0160)
@@ -160,6 +162,8 @@ object AdminModules {
         // The national dashboard cards take their filter object as a POST body (as for NATIONAL, PortalLevels.NATIONAL_WRITES):
         // reads, so reports:r loads them (checker row 2 round 3, N4).
         PortalLevels.Pattern("POST", "/v1/dashboards/national/**"),
+        // Lane audience-rules (contract 1.57.0): the audience preview evaluates a rule and stores nothing, so discounts:r runs it.
+        PortalLevels.Pattern("POST", "/v1/admin/audiences/preview"),
     )
 
     /**

@@ -61,6 +61,8 @@ export const ADMIN_PATH_ROLES: readonly { prefix: string; roles: RoleList }[] = 
   { prefix: "/api/bff/admin/offers", roles: ["ADMIN", "SUPERADMIN"] },
   { prefix: "/admin/campaigns", roles: ["ADMIN", "SUPERADMIN"] }, // promo-portal (the discounts module, lib/admin/campaigns.ts)
   { prefix: "/api/bff/admin/campaigns", roles: ["ADMIN", "SUPERADMIN"] },
+  { prefix: "/admin/audiences", roles: ["ADMIN", "SUPERADMIN"] }, // audience-rules (the discounts module, lib/admin/audiences.ts)
+  { prefix: "/api/bff/admin/audiences", roles: ["ADMIN", "SUPERADMIN"] },
   { prefix: "/admin/loyalty", roles: ["ADMIN", "SUPERADMIN"] }, // portal-loyalty-web (loyalty-roles in lib/admin/loyalty.ts)
   { prefix: "/api/bff/admin/loyalty", roles: ["ADMIN", "SUPERADMIN"] },
   { prefix: "/api/bff/admin-export/audit", roles: AUDIT_READ_ROLES },

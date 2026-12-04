@@ -1,0 +1,33 @@
+AudienceWrite:
+  type: object
+  required:
+  - request_uuid
+  - label_en
+  - tree
+  - lookback_months
+  - change_reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    label_en:
+      type: string
+      minLength: 1
+      maxLength: 80
+    label_bn:
+      type:
+      - string
+      - 'null'
+      minLength: 1
+      maxLength: 80
+    tree:
+      $ref: '#/components/schemas/AudienceTree'
+    lookback_months:
+      type: integer
+      minimum: 1
+      maximum: 6
+      description: The number of complete Dhaka months the rule reads.
+    change_reason:
+      type: string
+      minLength: 10
+      maxLength: 500

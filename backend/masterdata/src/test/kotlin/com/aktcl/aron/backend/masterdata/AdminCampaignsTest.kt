@@ -639,4 +639,53 @@ class AdminCampaignsTest {
         // the clone is a normal draft: it can be edited and published like any other
         call(HttpMethod.Post, "/v1/admin/campaigns/${c.cid()}/submit", super3, transition("submit")).also { it.expect(HttpStatusCode.OK); assertEquals("scheduled", it.obj().str("phase")) }
     }
+
+    /**
+     * Lane audience-rules: an offer may name ONE audience version, and only one whose frozen run is complete (`audience_not_ready`, `one_audience_only`); the preview judges an
+     * audience offer by the outlet's membership, and a route-only preview, which has no outlet to judge, says so in a warning instead of a silent "not eligible".
+     */
+    @Test
+    fun anOfferNamesOneReadyAudienceAndThePreviewJudgesItByTheOutletsMembership() = env.app(approvals = true) {
+        fun audience(key: String, run: String?, member: Long?): Long {
+            sql("INSERT INTO app.audience_def (def_key) VALUES ('$key')")
+            sql(
+                "INSERT INTO app.audience_def_version (audience_def_id, version, label_en, tree, lookback_months, content_sha256, change_reason, request_uuid) " +
+                    "SELECT id, 1, 'Audience $key', CAST('{\"op\":\"all\",\"items\":[{\"measure\":\"sku_qty\",\"ids\":[${fx["s1"]}],\"mode\":\"total\",\"threshold\":1}]}' AS jsonb), 1, sha256(''::bytea), " +
+                    "'Seeded by the test', CAST('${uuid()}' AS uuid) FROM app.audience_def WHERE def_key = '$key'",
+            )
+            val vid = scalar("SELECT v.id FROM app.audience_def_version v JOIN app.audience_def d ON d.id = v.audience_def_id WHERE d.def_key = '$key'").toLong()
+            if (run != null) sql(
+                "INSERT INTO app.audience_run (audience_version_id, as_of_month, window_from, window_to, status, refusal_code, member_count, evaluated_outlets, members_sha256) " +
+                    "SELECT $vid, m, CAST(m - interval '1 month' AS date), m, '$run', ${if (run == "refused") "'mixed_units'" else "NULL"}, ${if (member == null) 0 else 1}, 1, sha256(''::bytea) " +
+                    "FROM (SELECT CAST(date_trunc('month', now()) AS date) AS m) x",
+            )
+            if (member != null) sql("INSERT INTO app.audience_member (run_id, outlet_id, evidence) SELECT id, $member, CAST('{\"n\":1,\"leaves\":[]}' AS jsonb) FROM app.audience_run WHERE audience_version_id = $vid")
+            return vid
+        }
+        val zone = s("zone", fx["zMir"]!!)
+        val member = fx["outletMir"]!!
+        val ready = audience("camp_ready", "complete", member); val second = audience("camp_second", "complete", null)
+        val noRun = audience("camp_norun", null, null); val refused = audience("camp_refused", "refused", null)
+        // the write: a version with no run, or with a refused one, cannot be named; neither can a second audience or an unknown one
+        for (v in listOf(noRun, refused)) {
+            val r = call(HttpMethod.Post, "/v1/admin/offers", super1, offerBody(scope = "[$zone,${s("audience", v)}]"))
+            assertEquals(HttpStatusCode.BadRequest, r.status, r.bodyAsText()); assertEquals("audience_not_ready", r.errorCode()); assertEquals("body.scope[0]", r.pointer())   // the stored scope is ordered by node type, so the audience node comes before the zone
+        }
+        val two = call(HttpMethod.Post, "/v1/admin/offers", super1, offerBody(scope = "[$zone,${s("audience", ready)},${s("audience", second)}]"))
+        assertEquals(HttpStatusCode.BadRequest, two.status, two.bodyAsText()); assertEquals("one_audience_only", two.errorCode()); assertEquals("body.scope[1]", two.pointer())
+        assertEquals(HttpStatusCode.BadRequest, call(HttpMethod.Post, "/v1/admin/offers", super1, offerBody(scope = "[$zone,${s("audience", 987_654_321L)}]")).status)
+        // the preview: the member outlet gets the discount, an outlet outside the audience does not, and a route has no outlet to judge
+        val offerId = offer(offerBody(scope = "[$zone,${s("audience", ready)}]"))
+        val c = campaign(super1, campBody(offers = listOf(offerId))).cid()
+        val byMember = call(HttpMethod.Post, "/v1/admin/campaigns/simulate", super2, simBody(campaign = c)).also { it.expect(HttpStatusCode.OK) }.obj()
+        assertEquals(listOf(offerId), byMember.getValue("applied").jsonArray.map { it.jsonObject.str("offer_id").toLong() })
+        assertTrue("audience_offer_needs_outlet" !in byMember.getValue("warnings").jsonArray.map { it.jsonPrimitive.content })
+        val other = scalar("SELECT id FROM app.outlet WHERE zone_id = ${fx["zMir"]} AND id <> $member AND route_id IS NOT NULL ORDER BY id LIMIT 1").toLong()
+        call(HttpMethod.Post, "/v1/admin/campaigns/simulate", super2, simBody(campaign = c, outlet = other)).also { it.expect(HttpStatusCode.OK); assertEquals(0, it.obj().getValue("applied").jsonArray.size) }
+        val route = scalar("SELECT route_id FROM app.outlet WHERE id = $member").toLong()
+        val byRoute = call(HttpMethod.Post, "/v1/admin/campaigns/simulate", super2, """{"date":"${plus(2)}","price_type":"outlet","route_id":$route,"lines":[{"sku_id":${fx["s1"]},"qty_base":100}],"campaign_id":$c}""")
+            .also { it.expect(HttpStatusCode.OK) }.obj()
+        assertEquals(0, byRoute.getValue("applied").jsonArray.size)
+        assertTrue("audience_offer_needs_outlet" in byRoute.getValue("warnings").jsonArray.map { it.jsonPrimitive.content })
+    }
 }

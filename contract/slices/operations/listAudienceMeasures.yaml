@@ -1,0 +1,21 @@
+path: /v1/admin/audience-measures
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listAudienceMeasures
+  summary: The fixed catalogue of measures an outlet audience rule may name (1.57.0).
+  description: 'The audience form offers only these. Nothing in a rule is an expression or SQL: a measure is a server
+    computation over the daily outlet x SKU aggregate, in BASE units, and the comparison is always "at least". Permission
+    module `discounts`: SUPERADMIN, or ADMIN with the `r` grant; every other role is `403`.'
+  responses:
+    '200':
+      description: The catalogue.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudienceMeasureCatalogue'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

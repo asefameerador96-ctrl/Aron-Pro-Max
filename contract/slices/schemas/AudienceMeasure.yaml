@@ -1,0 +1,42 @@
+AudienceMeasure:
+  type: object
+  description: One measure of the fixed audience catalogue (1.57.0).
+  required:
+  - code
+  - unit
+  - id_kind
+  - modes
+  - label_en
+  - label_bn
+  additionalProperties: false
+  properties:
+    code:
+      type: string
+      enum:
+      - brand_qty
+      - sku_qty
+    unit:
+      type: string
+      enum:
+      - base_qty
+      description: Base units (sticks / pieces) sold, summed over the outlet's routes.
+    id_kind:
+      type: string
+      enum:
+      - brand
+      - sku
+      description: 'What a leaf''s `ids` name: product nodes of level brand, or SKUs.'
+    modes:
+      type: array
+      items:
+        type: string
+        enum:
+        - every_month
+        - total
+      description: The modes the measure supports.
+    label_en:
+      type: string
+      maxLength: 160
+    label_bn:
+      type: string
+      maxLength: 200

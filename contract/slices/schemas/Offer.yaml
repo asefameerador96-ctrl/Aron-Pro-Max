@@ -159,6 +159,9 @@ Offer:
             - route
             - channel
             - sub_channel
+            - audience
+            description: '`audience` from contract 1.57.0: `node_id` is then an `audience_version_id` whose run
+              is `complete`; at most one per offer.'
           node_id:
             $ref: '#/components/schemas/Id'
     stacking:

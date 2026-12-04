@@ -1,0 +1,41 @@
+path: /v1/admin/audiences/{key}/versions/{version}/members
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listAudienceMembers
+  summary: The member outlets of one audience version with the figures that qualified each (1.57.0).
+  description: The frozen membership of the version's `complete` run, by `outlet_id` ascending; `limit` and `cursor`
+    page it. A version with no run yet, or a `refused` run, answers an empty page. Unknown key or version is 404.
+    Same permission as `listAudiences`.
+  parameters:
+  - name: key
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/AudienceKey'
+    description: Audience key.
+  - name: version
+    in: path
+    required: true
+    schema:
+      type: integer
+      minimum: 1
+    description: Version number of the key (not the `audience_version_id`).
+  - $ref: '#/components/parameters/Limit'
+  - $ref: '#/components/parameters/Cursor'
+  responses:
+    '200':
+      description: Page of members.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AudienceMemberPage'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
