@@ -23,7 +23,7 @@ Branch `lane/promo-engine-2`, from the green head of `lane/audience-rules` (`51f
 
 ## CI
 
-See the last section of this file, updated with each push.
+PART 1 code head `61c354321`: run 47410011297 green (third round). Shared, db and backend; backend app tests; backend analytics shards a and b; repository gates (secrets, migrations, contract); container images; web with e2e: success. The Android, release APK, web lint and infra jobs were skipped by the changes filter in that round; they were green on the same Android and web content in run 47406258824 (head `e4500b37a`). Round 1 (47402702696) and round 2 failed on the data dictionary, the dw contract version pins, the config registry, the report filter enum, a cross-scope leak of the offer group list and one vector case; all fixed without loosening a gate.
 
 ## NOT verified
 
