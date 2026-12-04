@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 204 | 3265 |
+| `app` | 208 | 3297 |
 | `dw` | 89 | 1422 |
 
 ## Index
@@ -39,6 +39,10 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.astha_target`](#appastha_target) | table | backend:masterdata | ONLINE | master | none | Astha monthly target of a route (outlet_id null), an outlet (brand_id null: the memo target "All Brand") or an outlet and brand; one row per (month, outlet, brand) for outlet rows (index astha_target_outlet_one), so a route change moves the row instead of doubling it. |
 | [`app.astha_target_batch`](#appastha_target_batch) | table | backend:masterdata | ONLINE | audit | none | Append-only ledger of Astha target upload batches (PUT /v1/programmes/astha/targets); the batch UUID makes a retried batch idempotent (the first counts are answered again). |
 | [`app.attendance_event`](#appattendance_event) | table | backend:sync | OFFLINE | transaction | personal | One check-in or check-out of a user with its on-demand location fix. |
+| [`app.audience_def`](#appaudience_def) | table | backend:masterdata | ONLINE | master | none | Identity of an audience (the key). An audience is a named rule that picks outlets by what they bought; its versions are in app.audience_def_version. A row is never changed or deleted (V0337). |
+| [`app.audience_def_version`](#appaudience_def_version) | table | backend:masterdata | ONLINE | master | none | One published version of an audience: labels, the condition tree over the fixed measure catalogue and the lookback in months. Written once, by a direct apply or by the final approval (subject audience_publish), and never edited. Its id is the node_id of an offer scope node of type audience; its outlets are frozen in app.audience_run and app.audience_member (V0337). |
+| [`app.audience_member`](#appaudience_member) | table | backend:sync | SERVER | master | none | The outlets of a complete audience run (app.audience_run), each with the figures that made it a member. Written once with the run and never changed; the bundle and the server re-check of an offer limited to the audience read these rows (V0338). |
+| [`app.audience_run`](#appaudience_run) | table | backend:sync | SERVER | master | none | The one evaluation of an audience version (app.audience_def_version): as-of month, window, outcome, counts and the freshness of the data read. Written once by the materialise job and never changed, so the membership of a version is frozen; a refused run is final and a new version is published instead (V0338). |
 | [`app.audit_log`](#appaudit_log) | table | backend:platform | SERVER | audit | personal | Append-only, hash-chained record of web and admin actions with before and after images and the actor. |
 | [`app.auth_lockout`](#appauth_lockout) | table | backend:auth | SERVER | session | none | Failed-login counter and lock state per lock key, shared by every API replica. |
 | [`app.bundle_snapshot`](#appbundle_snapshot) | table | backend:sync | SERVER | ops | none | One row is a distinct day-bundle content the server generated for a user and business date, numbered in order. |
@@ -719,6 +723,90 @@ One check-in or check-out of a user with its on-demand location fix.
 Keys: `UNIQUE (client_uuid)`; `UNIQUE (external_ref)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (acting_for_user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
+## app.audience_def
+
+Identity of an audience (the key). An audience is a named rule that picks outlets by what they bought; its versions are in app.audience_def_version. A row is never changed or deleted (V0337).
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `def_key` | text | not null |  | Stable key, lower case letters, digits and underscore, 2 to 40 characters; unique. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the key was first created. |
+| `created_by` | bigint | null |  | User (app.app_user) who created the key (the maker when the creation went through approval). |
+
+Keys: `UNIQUE (def_key)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`
+
+## app.audience_def_version
+
+One published version of an audience: labels, the condition tree over the fixed measure catalogue and the lookback in months. Written once, by a direct apply or by the final approval (subject audience_publish), and never edited. Its id is the node_id of an offer scope node of type audience; its outlets are frozen in app.audience_run and app.audience_member (V0337).
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key; the node_id of an app.offer_version_scope row with node_type audience. |
+| `audience_def_id` | bigint | not null |  | The audience (app.audience_def). |
+| `version` | integer | not null |  | Version number of the audience, 1 upwards; unique per audience. |
+| `label_en` | text | not null |  | English label, 1 to 80 characters. |
+| `label_bn` | text | null |  | Bangla label, 1 to 80 characters; null when none. |
+| `tree` | jsonb | not null |  | Condition tree as a JSON object {op: all, items: [leaf]}, 1 to 4 leaves, all of which must hold. A leaf is {measure, ids, mode, threshold}: a measure of the fixed catalogue (brand_qty, sku_qty), the brand or SKU ids, every_month or total, and the least quantity in base units. Never an expression. |
+| `lookback_months` | smallint | not null |  | Number of complete Asia/Dhaka months before the as-of month the rule looks at, 1 to 6. |
+| `content_sha256` | bytea | not null |  | SHA-256 of the canonical content of the request; the same request uuid with other content is a conflict. |
+| `change_reason` | text | not null |  | Why the version was made (10 to 500 characters), as the maker gave it. |
+| `request_uuid` | uuid | not null |  | Idempotency key: the client request uuid; unique, so a retried call returns this version instead of writing another. |
+| `approval_request_id` | bigint | null |  | Approval request (app.approval_request) whose final approval wrote the version; null for a direct commit. |
+| `created_by` | bigint | null |  | The maker (the user who submitted the version). |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the version was written. |
+
+Keys: `UNIQUE (audience_def_id, version)`; `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (audience_def_id) REFERENCES app.audience_def(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`
+
+## app.audience_member
+
+The outlets of a complete audience run (app.audience_run), each with the figures that made it a member. Written once with the run and never changed; the bundle and the server re-check of an offer limited to the audience read these rows (V0338).
+
+`owner: backend:sync | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `run_id` | bigint | not null |  | Run (app.audience_run) the outlet is a member of. |
+| `outlet_id` | bigint | not null |  | Member outlet (app.outlet). |
+| `evidence` | jsonb | not null |  | Figures behind the membership as JSON {n, leaves: [{i, months: [..], total}]}: the lookback n, and per leaf i of the tree the quantity in base units of each month of the window and their total. No personal text. |
+
+Keys: `PRIMARY KEY (run_id, outlet_id)`
+
+References: `FOREIGN KEY (outlet_id) REFERENCES app.outlet(id)`; `FOREIGN KEY (run_id) REFERENCES app.audience_run(id)`
+
+## app.audience_run
+
+The one evaluation of an audience version (app.audience_def_version): as-of month, window, outcome, counts and the freshness of the data read. Written once by the materialise job and never changed, so the membership of a version is frozen; a refused run is final and a new version is published instead (V0338).
+
+`owner: backend:sync | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Server surrogate key. |
+| `audience_version_id` | bigint | not null |  | Audience version (app.audience_def_version) the run evaluated; unique, one run per version. |
+| `as_of_month` | date | not null |  | First day of the Asia/Dhaka month the run was evaluated as of; the window is the complete months before it. |
+| `window_from` | date | not null |  | First business date (Asia/Dhaka) of the window: the first day of the earliest month looked at. |
+| `window_to` | date | not null |  | Business date (Asia/Dhaka) the window ends before (exclusive): the first day of the as-of month. |
+| `status` | text | not null |  | complete (the members are in app.audience_member; an offer may name the version) or refused (no members; see refusal_code). |
+| `refusal_code` | text | null |  | Why the run was refused, for example mixed_units, aggregates_not_ready or too_many_members; null for a complete run. |
+| `member_count` | integer | not null |  | Number of member outlets; 0 for a refused run. |
+| `evaluated_outlets` | integer | not null |  | Number of active outlets (app.outlet) the rule was evaluated over. |
+| `members_sha256` | bytea | not null |  | SHA-256 of the sorted member outlet ids (of the empty string when there are none). |
+| `watermark_at` | timestamp with time zone | null |  | Freshness of the aggregate read (dw.summary_freshness.last_updated_at of agg_daily_outlet_sku) at the run; null when no freshness row existed. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the run was written. |
+
+Keys: `UNIQUE (audience_version_id)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (audience_version_id) REFERENCES app.audience_def_version(id)`
 
 ## app.audit_log
 
@@ -3198,7 +3286,7 @@ Geography or channel node an offer version is limited to; no rows means everywhe
 | Column | Type | Null | PII | Description |
 |---|---|---|---|---|
 | `offer_version_id` | bigint | not null |  | Offer version (app.offer_version) applied. |
-| `node_type` | text | not null |  | Type of the scope node: wing, division, territory, zone, route, channel or sub_channel. |
+| `node_type` | text | not null |  | Type of the scope node: wing, division, territory, zone, route, channel, sub_channel or audience (V0339: node_id is an app.audience_def_version id). |
 | `node_id` | bigint | not null |  | Id of the scope node. |
 
 Keys: `PRIMARY KEY (offer_version_id, node_type, node_id)`
