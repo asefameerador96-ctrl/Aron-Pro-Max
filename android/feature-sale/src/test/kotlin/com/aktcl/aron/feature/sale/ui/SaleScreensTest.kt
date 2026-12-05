@@ -2,6 +2,8 @@ package com.aktcl.aron.feature.sale.ui
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.test.core.app.ApplicationProvider
 import com.aktcl.aron.core.ui.AppLocale
