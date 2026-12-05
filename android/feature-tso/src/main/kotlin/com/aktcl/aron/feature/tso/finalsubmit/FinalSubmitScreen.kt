@@ -100,7 +100,7 @@ fun FinalSubmitScreen(state: FinalSubmitState, onBack: () -> Unit, modifier: Mod
     LaunchedEffect(state) { if (!state.ui.value.cascadeTried) { state.loadCascade(); if (!state.ui.value.cascade) state.loadZones() } }
     val phase = ui.phase
     val onRoutes = phase is FsPhase.Review || phase is FsPhase.Submitting || phase is FsPhase.Done
-    // system back and the on-screen back do the same in every phase: from the routes to the pickers (Done: as OK), from the
+    // system back and the on-screen back do the same in every phase: from the routes to the pickers (Done: on to the next zone), from the
     // pickers (also with a failure line) out through onBack, so the next visit starts a fresh state (checker fix, D-A3-08)
     val back: () -> Unit = { if (phase is FsPhase.Review) state.retry() else if (phase is FsPhase.Done) state.nextZone() else onBack() }
     BackHandler(enabled = true) { back() }
@@ -129,8 +129,9 @@ private fun Dialogs(state: FinalSubmitState, phase: FsPhase) {
     if (phase is FsPhase.AlreadySubmitted) {
         TsoInfoDialog(stringResource(R.string.tso_fs_title), stringResource(R.string.tso_fs_already), stringResource(R.string.tso_fs_ok), onDismiss = { state.dismissAlready() })
     }
-    if (phase is FsPhase.Done) {
-        TsoInfoDialog(stringResource(R.string.tso_fs_success_title), stringResource(R.string.tso_fs_done_short), stringResource(R.string.tso_fs_ok), onDismiss = { state.nextZone() })
+    if (phase is FsPhase.Done && !phase.acknowledged) {
+        // M-21: OK closes the dialog only; the routes stay (screenshots 25, 26). Back from them goes to the pickers for the next zone.
+        TsoInfoDialog(stringResource(R.string.tso_fs_success_title), stringResource(R.string.tso_fs_done_short), stringResource(R.string.tso_fs_ok), onDismiss = { state.acknowledgeDone() })
     }
     if (phase is FsPhase.Review && phase.warning) {
         val names = phase.preview.warnRoutes.map { fsRouteTitle(it) }
@@ -183,7 +184,7 @@ private fun Pickers(state: FinalSubmitState, ui: FinalSubmitState.Ui, phase: FsP
 private fun Routes(ui: FinalSubmitState.Ui, phase: FsPhase) {
     val look = LocalAronLook.current
     val preview = when (phase) { is FsPhase.Review -> phase.preview; is FsPhase.Submitting -> phase.preview; is FsPhase.Done -> phase.preview; else -> return }
-    val done = phase is FsPhase.Done
+    val done = phase is FsPhase.Done && !phase.acknowledged // greyed only under the success dialog; after OK the list reads as before, Submit dimmed
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(AronTokens.Space.Screen).testTag(FsTags.ROUTES),
         verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),

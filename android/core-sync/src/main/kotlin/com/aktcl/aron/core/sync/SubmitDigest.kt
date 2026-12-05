@@ -18,6 +18,8 @@ data class SubmitDigest(
     val deviceReceived: Map<String, Int>?,
     val rejected: List<Rejected>,
     val truncated: Boolean,
+    /** M-13: the server's business figures for the login and date (`business_totals`, contract 1.14.0); null from an older server or when unreadable. */
+    val businessTotals: ServerBusinessTotals? = null,
 ) {
     /** `RejectedRecordView`: a row of this login and date the server did not store. */
     data class Rejected(
@@ -61,10 +63,41 @@ data class SubmitDigest(
                     memoNo = s("memo_no"), outletId = (o["outlet_id"] as? JsonPrimitive)?.content?.toLongOrNull(),
                 )
             }
-            SubmitDigest(device, rejected, (d["rejected_truncated"] as? JsonPrimitive)?.content == "true")
+            SubmitDigest(device, rejected, (d["rejected_truncated"] as? JsonPrimitive)?.content == "true", businessTotals(d["business_totals"] as? JsonObject))
         }.getOrNull()
+
+        /** `SubmitBusinessTotals`: every member is required by the contract, so one missing or unreadable member gives no figures at all (never half a column). */
+        private fun businessTotals(b: JsonObject?): ServerBusinessTotals? {
+            b ?: return null
+            fun long(o: JsonObject, k: String): Long? = (o[k] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()
+            fun perSku(k: String): Map<Long, Long>? {
+                val out = LinkedHashMap<Long, Long>()
+                for (e in (b[k] as? JsonArray ?: return null)) {
+                    val o = e as? JsonObject ?: return null
+                    out[long(o, "sku_id") ?: return null] = long(o, "qty_base") ?: return null
+                }
+                return out
+            }
+            return ServerBusinessTotals(
+                outletsVisited = long(b, "outlets_visited")?.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.toInt() ?: return null,
+                sold = perSku("sold") ?: return null, stockIssued = perSku("stock_issued") ?: return null, qc = perSku("qc") ?: return null,
+                promotionMtk = long(b, "promotion_mtk") ?: return null,
+            )
+        }
     }
 }
+
+/**
+ * M-13: `SalesSubmitDigest.business_totals` as the server sends it: quantities in base units per SKU id (the phone turns them into the
+ * category rows of its own column with its SKU master), the discount in integer milli-taka.
+ */
+data class ServerBusinessTotals(
+    val outletsVisited: Int,
+    val sold: Map<Long, Long>,
+    val stockIssued: Map<Long, Long>,
+    val qc: Map<Long, Long>,
+    val promotionMtk: Long,
+)
 
 /** `GET /v1/sync/totals?business_date=` read for its `digest` only (the Server column keeps the stored `server_totals`). */
 fun interface SubmitDigestApi {

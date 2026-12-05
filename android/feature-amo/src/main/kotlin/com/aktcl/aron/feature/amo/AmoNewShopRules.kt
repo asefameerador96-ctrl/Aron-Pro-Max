@@ -7,7 +7,9 @@ package com.aktcl.aron.feature.amo
  */
 object AmoNewShopRules {
     /** The classification fields still missing: a Sub-Channel and a known Geo Classification are both required. */
-    fun missing(subChannelId: Long?, geoClass: String?): Set<AmoFormError> = buildSet {
+    fun missing(subChannelId: Long?, geoClass: String?, required: Boolean = true): Set<AmoFormError> = buildSet {
+        // M-17: `cfg.amo.new_shop_classification_required` false = shown and optional (the web approver still sets Sub-Channel)
+        if (!required) return@buildSet
         if (subChannelId == null) add(AmoFormError.SUB_CHANNEL)
         if (geoClass == null || geoClass !in OutletVerify.GEO_CLASSES) add(AmoFormError.GEO_CLASS)
     }

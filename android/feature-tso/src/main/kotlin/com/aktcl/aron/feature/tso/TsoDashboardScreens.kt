@@ -79,6 +79,17 @@ enum class TsoFailure { NONE, OFFLINE, REFUSED }
 /** One card's answer: [value] (fresh, or a kept copy when [kept]) and why it is missing. */
 data class CardLoad<T>(val value: T?, val kept: Boolean = false, val failure: TsoFailure = TsoFailure.NONE)
 
+/**
+ * M-19: the Not Uploaded tab as the current app shows it, [own] (logged in, not submitted) joined with [notLoggedIn]
+ * ([LoginSubmitUsers.mergedWith]). When [own] has no rows to show it is returned as it is (its own offline or refused note); when
+ * only the other read is missing the list is [own]'s, marked as cut short, so a partial list never reads as complete.
+ */
+fun mergedNotUploaded(own: CardLoad<LoginSubmitUsers>, notLoggedIn: CardLoad<LoginSubmitUsers>): CardLoad<LoginSubmitUsers> {
+    val a = own.value ?: return own
+    val b = notLoggedIn.value ?: return own.copy(value = a.copy(truncated = true))
+    return own.copy(value = a.mergedWith(b), kept = own.kept || notLoggedIn.kept, failure = if (own.failure != TsoFailure.NONE) own.failure else notLoggedIn.failure)
+}
+
 /** What the Dashboard shows: one answer per card (s4.2), the channel card's mode, and the business day the figures are for. */
 data class TsoDashboardState(
     val sales: CardLoad<SalesCards> = CardLoad(null),

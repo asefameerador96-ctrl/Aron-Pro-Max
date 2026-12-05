@@ -486,8 +486,10 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
         day.userId, day::businessDate, RoomDaySource(db), com.aktcl.aron.feature.dayclose.DigestServerCounts(serverCounts, day.submitDigests, db),
         RoomDaySubmitWriter(db, day.capture, { day.metaProvider.meta(0L) }, { id -> skuCategory[id] ?: "other" }, stockSlipPrinted = { !day.slipNotPrinted() }),
         syncScheduler, online,
-        // SRM-B-25: the device figures are this phone's rows; the server column waits for the digest members of contract 1.14.0 (SV lane): until then it shows "—"
+        // SRM-B-25: the device figures are this phone's rows. M-13: the server column is `digest.business_totals` (contract 1.14.0), built by the same
+        // row builder; without it (offline, older server) the column is hidden. Display only: the gate never reads either.
         businessSource = com.aktcl.aron.feature.dayclose.BusinessSource { date -> prepare(); reads.businessTotals(date) },
+        serverBusiness = com.aktcl.aron.feature.dayclose.DigestServerBusiness(day.submitDigests) { perSku -> prepare(); reads.categoryRows(perSku) },
     )
 
     /** The sync response's `server_totals` as accepted + rejected + quarantined per record type; null before the first answer. */

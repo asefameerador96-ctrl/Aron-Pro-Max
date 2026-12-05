@@ -73,12 +73,14 @@ fun AmoReportHub(day: AmoDay, onBack: () -> Unit) {
                 val reportCards = loaded.data?.takeIf { !summaryCut }?.let { Reports.routeCards(it) }.orEmpty()
                 // the Memo column is the server's own per-category count (sales-summary `memos_<category>`, contract 1.11.2): a route's from its card, the zone's
                 // the sum of every route's; absent (older server, cut-off report) it is a dash and the note says pending
-                val zoneMemos = TeamReports.zoneMemos(reportCards)
-                fun routeMemos(id: Long) = TeamReports.cardFor(reportCards, id, members?.rows?.firstOrNull { it.routeId == id }?.routeCode)?.categoryMemos.orEmpty()
+                // M-15: a COMPLETE report that serves the memo columns and has no row for a route (or no rows at all) means zero memos, printed as 0, not "pending"
+                val served = TeamReports.memosServed(loaded.data)
+                val zoneMemos = TeamReports.zoneMemos(reportCards).ifEmpty { if (served && reportCards.isEmpty()) TeamReports.ZERO_MEMOS else emptyMap() }
+                fun routeMemos(id: Long) = TeamReports.cardFor(reportCards, id, members?.rows?.firstOrNull { it.routeId == id }?.routeCode)?.categoryMemos ?: if (served) TeamReports.ZERO_MEMOS else emptyMap()
                 val cards = listOfNotNull(nodes.zone?.let { TeamReports.tillCard(stringResource(AmoR.string.amo_team_perf_zone, it.name.orEmpty()), it, true, zoneMemos, l) }) +
                     nodes.routes.map { TeamReports.tillCard(stringResource(AmoR.string.amo_team_perf_route, it.name.orEmpty()), it, false, routeMemos(it.id), l) } +
                     nodes.outOfReach.map { TillCard(stringResource(AmoR.string.amo_team_perf_route, it.name.orEmpty()), false, it.routeId, emptyList(), outOfReach = true) }
-                val memoPending = zoneMemos.isEmpty() && nodes.routes.all { routeMemos(it.id).isEmpty() }
+                val memoPending = TeamReports.memoPending(served, zoneMemos, nodes.routes.map { routeMemos(it.id) })
                 if (leaf == ReportLeaf.ROUTE && openNode != null) {
                     val rc = TeamReports.cardFor(reportCards, openNode.id, members?.rows?.firstOrNull { it.routeId == openNode.id }?.routeCode)
                     val brands = openNode.rows.map { r -> TeamReports.brandLine(r, rc?.brands?.firstOrNull { it.name.equals(r.name, ignoreCase = true) }?.memos, l) }

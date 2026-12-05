@@ -32,6 +32,24 @@ class SubmitDigestTest {
         assertFalse(d.truncated)
     }
 
+    // M-13: the server's business figures (contract 1.14.0 `SubmitBusinessTotals`), base units per SKU
+    private fun withBusiness(b: String) = """{"digest": {"by_type": {}, "rejected": [], "rejected_truncated": false, "business_totals": $b}}"""
+
+    @Test fun theBusinessTotalsAreReadPerSku() {
+        val d = SubmitDigest.parse(withBusiness("""{"outlets_visited": 39, "sold": [{"sku_id": 11, "qty_base": 30540}, {"sku_id": 12, "qty_base": 24}],
+            "stock_issued": [{"sku_id": 11, "qty_base": 242960}], "qc": [], "promotion_mtk": 1234500, "future_member": 1}"""))!!
+        assertEquals(ServerBusinessTotals(39, mapOf(11L to 30540L, 12L to 24L), mapOf(11L to 242960L), emptyMap(), 1_234_500L), d.businessTotals)
+    }
+
+    @Test fun anOlderServerOrABrokenMemberGivesNoBusinessTotalsAndTheRestOfTheDigestStays() {
+        assertNull(SubmitDigest.parse(body)!!.businessTotals) // the member is absent: an older server
+        assertNull(SubmitDigest.parse(withBusiness("null"))!!.businessTotals)
+        // one unreadable member: no figures at all, never half a column
+        assertNull(SubmitDigest.parse(withBusiness("""{"outlets_visited": 39, "sold": [{"sku_id": 11}], "stock_issued": [], "qc": [], "promotion_mtk": 0}"""))!!.businessTotals)
+        assertNull(SubmitDigest.parse(withBusiness("""{"outlets_visited": 39, "sold": [], "stock_issued": [], "qc": []}"""))!!.businessTotals)
+        assertNull(SubmitDigest.parse(withBusiness("""{"outlets_visited": -1, "sold": [], "stock_issued": [], "qc": [], "promotion_mtk": 0}"""))!!.businessTotals)
+    }
+
     @Test fun anOlderServerOrAWebTokenGivesNoDeviceCounts() {
         assertNull(SubmitDigest.parse("""{"totals": {}, "day_states": []}"""))
         assertNull(SubmitDigest.parse("not json"))
