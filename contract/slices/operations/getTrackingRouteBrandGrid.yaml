@@ -1,0 +1,32 @@
+path: /v1/dashboards/tracking/route-brand-grid
+method: post
+operation:
+  tags:
+  - dashboards
+  operationId: getTrackingRouteBrandGrid
+  summary: Daily Tracking route-by-brand grid
+  description: 'Contract 1.69.0 (lane national-tracking). Per route and brand: Sales and Memo target, achievement
+    and achievement % for the window (pace target = monthly target x working days of the window / working days of
+    the month), the TOTAL row and the route counts of the four achievement bands. Scope from the token; cached a
+    few seconds per scope.'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/TrackingGridRequest'
+  responses:
+    '200':
+      description: Daily Tracking route-by-brand grid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TrackingGrid'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '429':
+      $ref: '#/components/responses/TooManyRequests'

@@ -1,54 +1,41 @@
-import { BucketCards, TrackingTable } from "@/components/dash/tracking";
-import { TileMeta } from "@/components/reports/tile-meta";
+import { Banner } from "@/components/kit/banner";
+import { RetryButton } from "@/components/dash/table-actions";
+import { BandRow } from "@/components/national/tracking-bands";
+import { TrackingBoard } from "@/components/national/tracking-board";
+import { TrackingFilter } from "@/components/national/tracking-filter";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
-import { canTakeAction, countBuckets } from "@/lib/dash/buckets";
-import { getDailyTracking, previousDate } from "@/lib/dash/server";
-import { defaultWorkDate, isCalendarDate } from "@/lib/dates";
-import { businessDate, formatBusinessDate, problemMessage, t } from "@/lib/i18n";
+import { defaultWorkDate } from "@/lib/dates";
+import { businessDate, problemMessage, t } from "@/lib/i18n";
+import { clock } from "@/lib/national/fmt";
+import { getFilters } from "@/lib/national/server";
+import { getTrackingGrid } from "@/lib/national/tracking-server";
+import { parseTracking, trackingSearch } from "@/lib/tracking/query";
 
-
-// Daily Tracking Dashboard (F-WEB-038): route buckets (100, 90-100, 80-90, below 80), the exception bucket distinct from not logged in,
-// and the same-time-yesterday comparator from the server (contract v1.2); when it is null the previous business day's figures are shown
-// and the page says so. From 17:00 Dhaka each route can take action.
+// Daily Tracking Dashboard of the national user (lane national-tracking): the vendor page rebuilt, with the same title, filter pill, eight
+// band cards (sales and memo) and the route-by-brand grid with a pinned TOTAL row and the Excel file. The date range opens on today
+// (Thursday on a Friday). Scope is cut on the server from the token; the page sends only the geography the user picked. The older
+// route-bucket page with the take-action notes is kept at /daily-tracking/routes.
 export default async function DailyTrackingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
   const today = businessDate();
-  const date = isCalendarDate(sp.date) ? sp.date : defaultWorkDate(today); // a Friday opens on Thursday (D-PORTAL-FAM-08)
-  const cur = await getDailyTracking(session.at, date);
-  // The same-time comparator comes from the server (v1.2); only when it is missing or null do we fall back to the full previous day.
-  const cmp = cur.ok ? cur.data.comparator : null;
-  const prev = cur.ok && !cmp ? await getDailyTracking(session.at, previousDate(date)) : null;
-  const canAct = canTakeAction(date, today);
+  const q = parseTracking(sp, defaultWorkDate(today), today);
+  const [filters, grid] = await Promise.all([getFilters(session.at), getTrackingGrid(session.at, q.from, q.to, { date: q.to, ...q.geo })]);
   return (
-    <div className="space-y-4" data-testid="daily-tracking">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-2xl font-bold">{t(locale, "menu.daily_tracking")}</h1>
-        <form method="get" className="flex items-end gap-2 text-sm">
-          <input type="date" name="date" defaultValue={date} max={today} aria-label={t(locale, "filter.date")} className="rounded border border-slate-300 bg-white px-2 py-1" />
-          <button type="submit" className="rounded border border-slate-300 bg-white px-3 py-1">
-            {t(locale, "common.filter")}
-          </button>
-        </form>
-      </div>
-      {cur.ok ? (
+    <div className="min-w-0 max-w-full space-y-4" data-testid="national-tracking">
+      <h1 className="text-2xl font-bold">{t(locale, "menu.daily_tracking")}</h1>
+      {filters.ok ? <TrackingFilter filters={filters.data} from={q.from} to={q.to} today={today} initial={q.geo} /> : null}
+      {grid.ok ? (
         <>
-          <TileMeta locale={locale} businessDate={cur.data.business_date} asOf={cur.data.as_of} today={today} />
-          <BucketCards locale={locale} items={cur.data.items} compare={cmp ? cmp.buckets : prev?.ok ? countBuckets(prev.data.items) : null} compareLabel={cmp ? t(locale, "tracking.same_time_yesterday", { date: formatBusinessDate(locale, cmp.business_date), time: cmp.as_of_time }) : t(locale, "tracking.previous_day", { date: formatBusinessDate(locale, previousDate(date)) })} />
-          {cmp ? null : (
-            <p className="text-xs text-slate-600" data-testid="comparator-note">
-              {t(locale, "tracking.comparator_note")}
-            </p>
-          )}
-          <p className="text-sm" data-testid="take-action-state">
-            {canAct ? t(locale, "tracking.action_open") : t(locale, "tracking.action_after")}
-          </p>
-          <TrackingTable locale={locale} items={cur.data.items} businessDate={date} canAct={canAct} />
+          <p className="text-caption text-secondary" data-testid="trk-stamp">{t(locale, "trk.as_of", { time: clock(locale, grid.data.as_of) })}</p>
+          <BandRow locale={locale} id="sales" title={t(locale, "trk.sales_section")} bands={grid.data.sales_bands} />
+          <BandRow locale={locale} id="memo" title={t(locale, "trk.memo_section")} bands={grid.data.memo_bands} />
+          <TrackingBoard grid={grid.data} excelQuery={trackingSearch(q.from, q.to, q.geo).toString()} />
         </>
       ) : (
-        <p role="alert" className="rounded bg-red-50 p-3 text-red-900">
-          {problemMessage(locale, cur.problem.code)}
-        </p>
+        <Banner tone="danger" role="alert" testId="trk-error">
+          <span className="flex flex-wrap items-center gap-3">{problemMessage(locale, grid.problem.code)}<RetryButton msg={t(locale, "nat.card_retry")} /></span>
+        </Banner>
       )}
     </div>
   );

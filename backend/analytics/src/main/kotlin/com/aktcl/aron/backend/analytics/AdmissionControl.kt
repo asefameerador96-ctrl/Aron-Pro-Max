@@ -53,6 +53,8 @@ class AdmissionControl(
             // D-SCALE-04 (scale audit finding 5): the national cards are reads sent as POST (the filter is the body); as OTHER they were never shed, so a
             // dashboard storm could take the write pool from the phones. Every POST under this prefix is a read (cards, breakdown, FF Geo pins, the users list).
             method == "POST" && path.startsWith("/v1/dashboards/national/") -> LoadClass.READ
+            // Lane national-tracking: the Daily Tracking grid and the Leaderboard are national-scope reads sent as POST.
+            method == "POST" && (path.startsWith("/v1/dashboards/tracking/") || path.startsWith("/v1/leaderboard/")) -> LoadClass.READ
             else -> LoadClass.OTHER
         }
     }

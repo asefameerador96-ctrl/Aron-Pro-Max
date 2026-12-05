@@ -1,0 +1,24 @@
+TrackingBands:
+  type: object
+  additionalProperties: false
+  required:
+  - counts
+  - shares
+  description: Route counts and shares (basis points of the routes listed) of the bands >=100 %, 90 to <100, 80
+    to <90 and below 80 (a route without a target is below 80), in that order.
+  properties:
+    counts:
+      type: array
+      minItems: 4
+      maxItems: 4
+      items:
+        type: integer
+    shares:
+      type: array
+      minItems: 4
+      maxItems: 4
+      items:
+        type:
+        - integer
+        - 'null'
+        format: int64

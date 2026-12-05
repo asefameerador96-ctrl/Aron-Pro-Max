@@ -1,0 +1,40 @@
+LeaderboardRequest:
+  type: object
+  additionalProperties: false
+  required:
+  - from
+  - to
+  properties:
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    product_level:
+      type: string
+      enum:
+      - category
+      - brand
+      - variant
+      - sku
+      default: category
+    product_code:
+      type:
+      - string
+      - 'null'
+      maxLength: 40
+      description: The product code of the pill; absent means the first product of the level.
+    level:
+      type: string
+      enum:
+      - national
+      - wing
+      - division
+      - territory
+      default: national
+    node_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+      description: Required unless level is national. A node outside the caller reach is 403.

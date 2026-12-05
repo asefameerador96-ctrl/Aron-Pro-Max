@@ -1,0 +1,26 @@
+TrackingGridRow:
+  type: object
+  additionalProperties: false
+  required:
+  - route_id
+  - territory
+  - route_name
+  - route_code
+  - v
+  description: '`v` holds six integers per brand in the order of `TrackingGrid.brands`: Sales target, Sales achievement,
+    Sales ach. % (basis points), Memo target, Memo achievement, Memo ach. % (basis points). -1 means no percentage
+    (the target is 0). Targets are the pace targets rounded half up.'
+  properties:
+    route_id:
+      $ref: '#/components/schemas/Id'
+    territory:
+      type: string
+    route_name:
+      type: string
+    route_code:
+      type: string
+    v:
+      type: array
+      items:
+        type: integer
+        format: int64

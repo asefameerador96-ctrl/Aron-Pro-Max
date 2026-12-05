@@ -29,7 +29,7 @@ const PRODUCTS: readonly Leaf[] = ["products-category", "products-segment", "pro
 /** The TSO sidebar of the vendor portal, in its order (Web User Manual p3). */
 export const TSO_TREE: readonly Branch[] = [
   { id: "dashboard", leaves: ["dashboard"] },
-  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-retailers", "admin-outlet-change"] },
+  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-browse-retailer", "admin-outlet-change"] },
   { id: "qc", labelKey: "pf.nav.qc", leaves: ["tso-qc-entry", "report-qc", "tso-wh-qc", "report-route-qc"] },
   { id: "sales-plan", leaves: ["admin-sales-plan"] },
   { id: "products", labelKey: "nav.products", leaves: PRODUCTS },
@@ -56,7 +56,7 @@ export const TSO_TREE: readonly Branch[] = [
  *  Entry are the entries the capture's read-only account did not have: they show only to the roles that hold them. */
 export const NATIONAL_TREE: readonly Branch[] = [
   { id: "dashboard", leaves: ["dashboard"] },
-  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-retailers", "admin-outlet-change"] },
+  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-browse-retailer", "admin-outlet-change"] },
   { id: "products", labelKey: "nav.products", leaves: PRODUCTS },
   { id: "route", labelKey: "nav.route_planning", leaves: ["routes"] },
   { id: "data-entry", labelKey: "pf.nav.data_entry", leaves: ["tso-web-entry", "tso-final-submit", "astha-web-entry", "tso-qc-entry", "tso-wh-qc"] },
@@ -65,8 +65,9 @@ export const NATIONAL_TREE: readonly Branch[] = [
     labelKey: "nav.reports",
     leaves: [
       "report-by-route-geo-capture", "report-task-planner", "report-std-memo-by-route", "report-sr-air-summary", "report-route-std", "report-download-upload-log", "report-final-submit-zone-log",
-      "report-cpr-bsr-by-route", "report-by-outlet-product", "report-astha-outlet", "report-gigo", "report-promotion", "report-by-outlet-by-day", "admin-kpi-payout",
-      "report-online-offline-sales", "report-free-sample", "report-tso-top-sheet", "tso-daily-tracking",
+      "report-cpr-bsr-by-route", "report-by-outlet-product", "report-astha-outlet", "report-trend-setter", "report-gigo", "report-campaign-gift-redemption", "report-promotion", "report-by-outlet-by-day", "admin-kpi-payout",
+      "report-online-offline-sales", "report-free-sample", "report-tso-top-sheet", "tso-daily-tracking", "report-match-box-lifting-star", "report-maxim-trend-setter",
+      "report-unique-memo", "report-outlet-reach",
     ],
   },
   { id: "target", labelKey: "pf.nav.target", leaves: ["target-set", "admin-territory-targets", "target-approve", "target-revise"] },
@@ -74,8 +75,10 @@ export const NATIONAL_TREE: readonly Branch[] = [
   { id: "credentials", leaves: ["credentials"] },
   { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["report-astha-gift-choice"] },
   { id: "tutorial", leaves: ["tutorial"] },
-  { id: "report-leaderboard", leaves: ["report-leaderboard"] },
+  { id: "leaderboard", leaves: ["leaderboard"] },
+  { id: "superstar", labelKey: "natrep.nav.superstar", leaves: ["report-superstar-reward", "report-superstar-campaign"] },
   { id: "daily-tracking", leaves: ["daily-tracking"] },
+  { id: "trimax", labelKey: "natrep.nav.trimax", leaves: ["report-tri-max-reward"] },
 ];
 
 /** Monitoring pages the vendor portal never had: under Administration, for the admin roles and the national user only. */

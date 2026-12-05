@@ -402,7 +402,7 @@ private val PURPOSE_MIME = mapOf(
     "content_av" to setOf("video/mp4"), "content_kv" to setOf("image/jpeg", "image/png"), "tutorial_video" to setOf("video/mp4"),
     "tutorial_manual" to setOf("application/pdf"), "sku_image" to setOf("image/jpeg", "image/png"), "gift_image" to setOf("image/jpeg", "image/png"),
 )
-private const val IMAGE_CAP_BYTES = 300L * 1024
+internal const val IMAGE_CAP_BYTES = 300L * 1024
 private const val SAS_TTL_S = 900L
 
 private fun extOf(mime: String) = when (mime) { "video/mp4" -> "mp4"; "image/jpeg" -> "jpg"; "image/png" -> "png"; else -> "pdf" }
@@ -428,17 +428,32 @@ private suspend fun requestAsset(call: ApplicationCall, d: AdminContentDeps): Ad
     }
     if (req.bytes > cap) throw ApiProblem(ProblemCode.ERR_PAYLOAD_TOO_LARGE, "the file is above ${cap / 1024} KB", errors = listOf(FieldError("body.bytes", "above_cap")))
     val sha = unhex(req.sha256)
-    val path = "assets/${req.purpose}/$id.${extOf(req.mime)}"
+    val path = adminAssetPath(req.purpose, id, req.mime)
     d.db.jdbi.inTransaction<Unit, Exception> { h ->
-        val inserted = h.createUpdate("INSERT INTO app.admin_asset (asset_id, purpose, mime, bytes, sha256, blob_path, uploaded_by) VALUES (:i, :p, :m, :b, :s, :path, :by) ON CONFLICT (asset_id) DO NOTHING")
-            .bind("i", id).bind("p", req.purpose).bind("m", req.mime).bind("b", req.bytes).bind("s", sha).bind("path", path).bind("by", p.userId).execute()
-        val row = h.createQuery("SELECT purpose, mime, bytes, sha256 FROM app.admin_asset WHERE asset_id = :i").bind("i", id).map { rs, _ -> arrayOf(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getBytes(4)) }.one()
-        // A repeat of the same request returns the same blob path; the same id for a different file is a conflict.
-        if (row[0] != req.purpose || row[1] != req.mime || row[2] != req.bytes || !(row[3] as ByteArray).contentEquals(sha)) throw ApiProblem(ProblemCode.ERR_CONFLICT, "asset_id already stores a different file")
-        if (inserted > 0) AuditWriter.write(h, p, "admin_asset", id.toString(), "create", null, buildJsonObject { put("purpose", req.purpose); put("bytes", req.bytes) }, null, call.requestId)
+        insertAdminAsset(h, id, req.purpose, req.mime, req.bytes, sha, p.userId) {
+            AuditWriter.write(h, p, "admin_asset", id.toString(), "create", null, buildJsonObject { put("purpose", req.purpose); put("bytes", req.bytes) }, null, call.requestId)
+        }
     }
     val expires = d.clock.now().plusSeconds(SAS_TTL_S)
     return AdminAssetOut(id.toString(), d.blob.writeSas(path, req.bytes, expires), path, expires.wire())
+}
+
+/** The blob path of an asset: `assets/<purpose>/<asset id>.<ext>` (the API's write link and the ops `packshot-load` use the same one). */
+internal fun adminAssetPath(purpose: String, id: UUID, mime: String) = "assets/$purpose/$id.${extOf(mime)}"
+
+/**
+ * The one place an `app.admin_asset` row is written (the API's `POST /v1/admin/assets` and the ops `packshot-load` both call it): idempotent by [id]; the same id
+ * for a different file is a conflict. [onCreated] runs only when the row is new (the caller's audit row), in the same transaction.
+ */
+internal fun insertAdminAsset(h: Handle, id: UUID, purpose: String, mime: String, bytes: Long, sha: ByteArray, uploadedBy: Long?, onCreated: () -> Unit): Boolean {
+    val path = adminAssetPath(purpose, id, mime)
+    val inserted = h.createUpdate("INSERT INTO app.admin_asset (asset_id, purpose, mime, bytes, sha256, blob_path, uploaded_by) VALUES (:i, :p, :m, :b, :s, :path, :by) ON CONFLICT (asset_id) DO NOTHING")
+        .bind("i", id).bind("p", purpose).bind("m", mime).bind("b", bytes).bind("s", sha).bind("path", path).bind("by", uploadedBy).execute()
+    val row = h.createQuery("SELECT purpose, mime, bytes, sha256 FROM app.admin_asset WHERE asset_id = :i").bind("i", id).map { rs, _ -> arrayOf(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getBytes(4)) }.one()
+    // A repeat of the same request returns the same blob path; the same id for a different file is a conflict.
+    if (row[0] != purpose || row[1] != mime || row[2] != bytes || !(row[3] as ByteArray).contentEquals(sha)) throw ApiProblem(ProblemCode.ERR_CONFLICT, "asset_id already stores a different file")
+    if (inserted > 0) onCreated()
+    return inserted > 0
 }
 
 private fun assetOf(h: Handle, id: UUID, pointer: String, purposes: Set<String>): Asset {

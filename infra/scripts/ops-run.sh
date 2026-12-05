@@ -28,8 +28,8 @@ territories="${OPS_TERRITORIES:-}" switches="${OPS_SWITCHES:-none}" business_dat
 execution="${OPS_EXECUTION:-}"
 
 # ------------------------------------------------------------------------------------------------ fixed lists and patterns
-case "$command" in bootstrap-admin|bootstrap-superadmin|final-config|master-load|roster-load|geo-radius-load|product-load|password-import|first-passwords|read-log) ;;
-  *) die "command must be bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, password-import, first-passwords or read-log" ;; esac
+case "$command" in bootstrap-admin|bootstrap-superadmin|final-config|master-load|roster-load|geo-radius-load|product-load|packshot-load|password-import|first-passwords|read-log) ;;
+  *) die "command must be bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, packshot-load, password-import, first-passwords or read-log" ;; esac
 case "$mode" in dry-run|apply) ;; *) die "mode must be dry-run or apply" ;; esac
 case "$roles" in none|SR|AMO|TSO|SR,AMO,TSO|DMO|WM|DMO,WM|NATIONAL|BRAND|ADMIN|ANALYST|SUPPORT|ADMIN,ANALYST,SUPPORT) ;; *) die "roles is not one of the fixed sets" ;; esac
 case "$split" in role|territory|none) ;; *) die "split must be role, territory or none" ;; esac
@@ -140,7 +140,7 @@ RUN_KEYS = ["ARON_OPS_COMMAND", "ARON_OPS_MODE", "ARON_OPS_INPUT_BLOB", "ARON_OP
             "ARON_OPS_TERRITORIES", "ARON_OPS_PILOT_ONLY", "ARON_OPS_REISSUE_EXPIRED", "ARON_OPS_COORDINATES_CONFIRMED",
             "ARON_OPS_HOLD_NO_VISIT_PLAN", "ARON_OPS_BUSINESS_DATE", "ARON_OPS_RUN_ID", "ARON_OPS_ALLOW_PROD", "ARON_OPS_REPLACE_UNUSED"]
 INPUT_OF = {"bootstrap-admin": "bootstrap-admin.csv", "master-load": "master.csv", "roster-load": "roster.csv",
-            "geo-radius-load": "geo-radius.csv", "product-load": "products.csv", "password-import": "passwords.csv"}
+            "geo-radius-load": "geo-radius.csv", "product-load": "products.csv", "packshot-load": "packshots.zip", "password-import": "passwords.csv"}
 
 
 def refuse(why):

@@ -131,8 +131,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const ls = loginSubmit.ok ? loginSubmit.data : null;
   const lsError = loginSubmit.ok ? undefined : loginSubmit.problem.code;
   const attention: { id: string; key: MessageKey; icon: IconName; count: number | null; href: string }[] = [
-    { id: "not-logged-in", key: "dashboard.not_logged_in", icon: "user", count: ls ? ls.not_logged_in.length : null, href: "/daily-tracking" },
-    { id: "not-submitted", key: "dashboard.not_submitted", icon: "clock", count: ls ? ls.logged_in_not_submitted.length : null, href: "/daily-tracking" },
+    { id: "not-logged-in", key: "dashboard.not_logged_in", icon: "user", count: ls ? ls.not_logged_in.length : null, href: "/daily-tracking/routes" },
+    { id: "not-submitted", key: "dashboard.not_submitted", icon: "clock", count: ls ? ls.logged_in_not_submitted.length : null, href: "/daily-tracking/routes" },
     { id: "suspicious", key: "dashboard.suspicious", icon: "location", count: k ? k.suspicious_visits : null, href: "/exceptions" },
     { id: "exceptions", key: "dashboard.exceptions", icon: "flag", count: ls ? (ls.exceptions?.length ?? 0) : null, href: "/exceptions" },
   ];

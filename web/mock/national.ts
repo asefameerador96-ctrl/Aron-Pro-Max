@@ -2,6 +2,7 @@
 // same figures; at "everything selected" they reproduce the owner's screenshot of 2026-10-22 (dashboard.md arithmetic checks).
 // A selection scales the national figures by the share of its zones (and products). The real slices arrive from backend-reports.
 import type { DashCtx } from "./dash";
+import { handleTracking } from "./tracking"; // lane national-tracking
 import { loginSubmitUsers } from "./tso-manual"; // tso-manual W1 (step 2)
 import type { Schemas } from "../src/contract/types"; // tso-manual W1 (step 2)
 
@@ -262,6 +263,7 @@ function targetsAnswer(x: DashCtx): boolean {
 /** The national dashboard operations of contract 1.4.0 (lane backend-reports): POST cards, GET filter options, route map, sale position. */
 export async function handleNational(x: DashCtx): Promise<boolean> {
   const { path, method, user, send, problem, url } = x;
+  if (path.startsWith("/v1/dashboards/tracking/") || path.startsWith("/v1/leaderboard/")) return handleTracking(x);
   if (path === "/v1/dashboards/targets" && method === "GET") return targetsAnswer(x);
   if (path === "/v1/dashboards/kpi" && method === "GET") return kpiAnswer(x);
   if (path === "/v1/dashboards/promotions" && method === "GET") return promotionsAnswer(x);

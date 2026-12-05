@@ -447,11 +447,11 @@ private fun imageAssetId(b: JsonObject): String? =
     b.str("image_asset_id", 36, 36, required = false, nullable = true)?.also { if (!UUID_V4.matches(it)) adminBad("body.image_asset_id", "not_a_uuid") }
 
 /** The asset must exist, be a pack image (purpose `sku_image`) and respect the 300 KB image cap the asset store enforces on upload. */
-private fun checkSkuImage(h: Handle, asset: String) {
+internal fun checkSkuImage(h: Handle, asset: String) {
     val row = h.createQuery("SELECT purpose, bytes FROM app.admin_asset WHERE asset_id = CAST(:a AS uuid)").bind("a", asset).map { rs, _ -> rs.getString(1) to rs.getLong(2) }.findOne().orElse(null)
         ?: adminBad("body.image_asset_id", "unknown_asset")
     if (row.first != "sku_image") adminBad("body.image_asset_id", "wrong_asset_purpose")
-    if (row.second > 300L * 1024) adminBad("body.image_asset_id", "above_cap")
+    if (row.second > IMAGE_CAP_BYTES) adminBad("body.image_asset_id", "above_cap")
 }
 
 /** Audit image of a SKU: the stable `image_asset_id`, never the signed `image_url` (a time-limited SAS signature must not be stored). */

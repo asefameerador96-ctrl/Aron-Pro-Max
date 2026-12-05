@@ -129,7 +129,9 @@ info:
     - 1.65.0 (lane kpi-payout, owner rulings 4 and 4a of 2026-12-04, D-KPI-PAY-01..10; migration V0400; additive; 1.64.0 belongs to another lane; request file `docs/requests/contract-1.65-kpi-payout.md`): the SR KPI PAYOUT. New tag `admin-kpi-plans` with `listKpiPlans`, `getKpiPlan`, `putKpiPlan` and `copyKpiPlan` (admin module `kpi`; ADMIN and SUPERADMIN): the plan of a KPI month, saved as a whole (rule settings, components, KPI amounts by scope), and the copy of a month into another with a multiplier in basis points. New dashboard reads `listKpiPayoutMonths`, `getKpiPayoutReport` and `exportKpiPayoutReport`: the KPI Report of a published month, one row per SR of a node of the caller's reach, as JSON and as the workbook of the current portal. Money is integer milli-taka and percentages integer basis points. No phone-facing schema changes.
     - 1.66.0 (lane reports-parity-2, D-REPORTS-PARITY-01..08; migration V0403; additive except TWO new values of the response enum `ReportKey`, see the request file `docs/requests/contract-1.66-reports-parity.md`): the reports of the previous system, as it hands them out. New report keys `sr-efficiency-workbook` (the 13 sheets of the SR Efficiency report in ONE xlsx file) and `online-offline-workbook` (the four Online Offline sheets in one file): a workbook key accepts only `output.format = xlsx`, has no screen form and always answers `202` with an `ExportJob`. `runReport` reads `cfg.ops.report_export_max_rows` and the personal-data export day budget for the caller's role. A BRAND user may run only a report whose rows are cut to the user's brands (`promotion`); every other key is `403`. No schema member is added, removed or changed.
     - 1.67.0 (lane portal-familiarity, D-PORTAL-FAM-01..12; no migration; additive; request file `docs/requests/contract-1.67-portal-familiarity.md`): the portal as the users know it. `ReportQuery.geo` gains `house` (the House level of the report filter: Wing, Division, Territory, House, Zone, Route), with the scope rule of the other selectors (403 `ERR_FORBIDDEN` for an unknown id and for a house outside the reach, alike). `putTerritoryTargetSet` no longer needs `change_reason` on the commit: without one the fixed text `Monthly target submitted for approval` is recorded; a reject still needs its reason. No schema is removed, no enum changes, no phone-facing schema changes.
-    - 1.70.0 (lane park-devices, owner instruction of 2026-12-05, D-OWNER-PARK-DEVICES-01; no migration; additive; 1.68.0 and 1.69.0 belong to other lanes): enrolment and device management are PARKED behind ONE server switch (`ARON_DEVICE_MGMT_ENABLED`, default off in every environment). `LoginResponse.device_management` and `Me.device_management` (boolean) say whether the switch is on. While it is off: a field app signs in with username and password alone on any phone (no `bind_required`, no 403 `ERR_DEVICE_NOT_ENROLLED`, `ERR_DEVICE_SUSPENDED` or `ERR_DEVICE_REVOKED`; an unknown phone is recorded at its first login), and these operations answer 404 `ERR_NOT_FOUND` before any other check: `enrolDevice`, the device nonce, policy, status and command operations under `/v1/devices` (not `registerPushToken`), `bindDevice`, everything under `/v1/admin/devices`, `/v1/admin/enrolment-tokens`, `/v1/admin/device-otps`, `/v1/supervisor/device-otps` and `/v1/admin/mdm`. No operation, schema or code is removed. See docs/parked-enrolment-device-management.md.
+    - 1.70.0 (lane park-devices, owner instruction of 2026-12-05, D-OWNER-PARK-DEVICES-01; no migration; additive; it adds to everything in 1.69.0; 1.68.0 and 1.69.0 belong to lanes national-reports and national-tracking): enrolment and device management are PARKED behind ONE server switch (`ARON_DEVICE_MGMT_ENABLED`, default off in every environment). `LoginResponse.device_management` and `Me.device_management` (boolean) say whether the switch is on. While it is off: a field app signs in with username and password alone on any phone (no `bind_required`, no 403 `ERR_DEVICE_NOT_ENROLLED`, `ERR_DEVICE_SUSPENDED` or `ERR_DEVICE_REVOKED`; an unknown phone is recorded at its first login), and these operations answer 404 `ERR_NOT_FOUND` before any other check: `enrolDevice`, the device nonce, policy, status and command operations under `/v1/devices` (not `registerPushToken`), `bindDevice`, everything under `/v1/admin/devices`, `/v1/admin/enrolment-tokens`, `/v1/admin/device-otps`, `/v1/supervisor/device-otps` and `/v1/admin/mdm`. No operation, schema or code is removed. See docs/parked-enrolment-device-management.md.
+    - 1.69.0 (lane national-tracking, D-NATTRACK-01..; migration V0417; additive; 1.68.0 belongs to lane national-reports; no request file): the Daily Tracking route-by-brand grid (`getTrackingRouteBrandGrid`, `exportTrackingRouteBrandGrid`) and the Performance Leaderboard (`getLeaderboardPerformance`, `getLeaderboardByProduct`) with their schemas. No schema is removed, no enum changes, no phone-facing schema changes.
+    - 1.68.0 (lane national-reports, D-NATIONAL-REPORTS-01..08; no migration; additive; request file `docs/requests/contract-1.68-national-reports.md`): the national portal's missing report pages. `ReportQuery` gains `programme` (one programme id of the report''s family), `pick_list` (the option list a pick-list request returns) and `column_filters` (a per-column header search: output column key to text, case-insensitive substring, at most 30 entries). `ReportKey` gains `report-pick-list`, `trend-setter`, `maxim-trend-setter`, `superstar-reward`, `tri-max-reward`, `outlet-reach`, `match-box-lifting-star`, `unique-memo` and `browse-retailer` (`superstar-campaign` and `campaign-gift-redemption` now have handlers). `ReportDefinition.filters` gains `programme`, `pick_list` and `column_filters`. A report may keep a personal column in place with null cells for a caller without the reveal (Browse Retailer). No schema is removed, no phone-facing schema changes.
     - 1.63.0 (lane web-admin-2, owner ruling 3 of 2026-12-04, D-WEBADMIN-01..08; migrations V0393 and V0394; additive except ONE response-enum widening, see the request file `docs/requests/contract-1.63-web-admin.md`; 1.62.0 belongs to another lane): ROLE PRESETS and the admin module `kpi`. `AdminModule` gains `kpi` (after `daily_tracking`): the KPI portal (`/v1/admin/kpi-defs`, `/v1/admin/kpi-measures`), moved off `targets` so the KPI Portal Owner does not also write every target; the migration gives every holder of `targets` the same access on `kpi` and bumps its scope version, so a token minted before it answers 401 `ERR_SCOPE_CHANGED` once and the refreshed token carries `kpi`. New tag `admin-role-presets` with `listRolePresets`, `createRolePreset`, `getRolePreset`, `updateRolePreset` and `listRolePresetUsers` (module `users`; writes SUPERADMIN only): a preset is a named bundle of module grants and account limits (`AdminLimits`: creatable roles, assignable presets, scope ceiling, accounts per day), seeded under the owner's names (Target, KPI, Promotion and Loyalty Portal Owner, Master Data Owner, User Manager, Report Viewer and five more). `UserAccess` gains the optional `profile` (`AdminProfile`); `UserAccessWrite` gains the optional `preset_code` and `limits`, and `putUserAccess` is open to an ADMIN for `preset_code` only, within the presets its own profile names. The limits are enforced by `createUser`, `updateUser`, `putUserScope` and `manageUserCredentials` (403 `ERR_AUTHZ_ROLE_ABOVE_GRANT`, 403 `ERR_OUT_OF_SCOPE` above the scope ceiling, 403 `ERR_FORBIDDEN` with field code `daily_create_limit`); an ADMIN without a profile keeps the reach it had. No phone-facing schema changes.
     - 1.61.0 (lane targets-parity, owner ruling 2 of 2026-12-04, D-TARGET-SET-01..08; additive; migrations V0380 to V0382; 1.60.0 belongs to another lane): the TERRITORY TARGET SET. Four new operations under the module `targets`: `listTerritoryTargetSets` (one row per territory in the caller's reach for a month: the approval panel and the rows of the Target Allocation Report, with the status cells `approved (yyyy-mm-dd hh:mm AM/PM)`, `rejected (...)`, `pending` or `-`), `getTerritoryTargetTemplate` (the semi-filled workbook of one territory and month: routes, SRs and variants with last month's target and sale, the new month target to type and a real Excel formula for growth %), `putTerritoryTargetSet` (`dry_run` preview or the submission of the rows read from the filled workbook; one submission is one territory-month named `Territory - <name>  - Route Wise Target of -  <Month>-<Year>`) and `getTargetAllocationReport` (the report as a workbook: Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status). A submission is a request of the approval engine under the new subject type `territory_target_set` (`ApprovalSubjectType` is an open string): by default the DMO of the division, then the Wing Manager of the wing, then the Target Portal Owner (an ADMIN with the approvals and targets write, or the SUPERADMIN) decide it through `decideApproval`; the SUPERADMIN can store another chain with `updateApprovalPolicy`. `ApprovalPolicy.version` and the request's `policy_version` may now be 0 (the built-in default policy of a subject type). Request file: `docs/requests/contract-1.61-territory-targets.md`.
     - 1.57.0 (lane audience-rules, D-AUDIENCE-01..06; migrations V0337 to V0340; additive except ONE response-enum widening, see the request file): outlet audiences, so an offer can be limited to the outlets whose own sales history qualifies (for example: at least X base units of brand Y in every one of the last N months). New operations `listAudienceMeasures`, `listAudiences`, `getAudience`, `previewAudience`, `putAudience` and `listAudienceMembers` (tag `admin-products`, module `discounts`; SUPERADMIN, or ADMIN with the `discounts` grant, `r` reads and `w` writes; every other role is `403`, the geography-scoped portal levels included, because members and their volumes are not reach-filtered) and the schemas `AudienceKey`, `AudienceMeasure`, `AudienceMeasureCatalogue`, `AudienceLeaf`, `AudienceTree`, `AudienceEvidence`, `AudienceRun`, `AudienceOfferRef`, `AudienceVersion`, `AudienceListItem`, `AudiencePage`, `AudienceDetail`, `AudiencePreviewRequest`, `AudiencePreview`, `AudienceMember`, `AudienceMemberPage`, `AudienceWrite`, `AudienceWriteResult` and `BundleAudience`. A definition is versioned and every stored version is published (new approval subject type `audience_publish`, default policy direct); its rule is a flat list of 1 to 4 whitelisted measure leaves (`brand_qty`, `sku_qty`), all of which must hold, over 1 to 6 complete Dhaka months, never an expression. The membership of a version is computed ONCE by a server job and frozen (`AudienceRun`, `complete` or `refused`); refreshing means a new version and a new offer. An offer names an audience as the scope node `{node_type: audience, node_id: <audience_version_id>}`: the inline `scope[].node_type` enum of `Offer`, `OfferVersion`, `OfferWrite` and `OfferPatch` gains `audience` (at most one per offer, `400` `one_audience_only`; the version must have a `complete` run at write and at activation, `400` `audience_not_ready`); `LoyaltyScopeNode` and `CampaignScopeNode` are unchanged. The SR bundle gains the optional `Bundle.audiences` (`BundleAudience`: the member outlets of each audience a served offer names, cut to the bundle's routes; the key is absent when no served offer names one, so `bundle_version` is unchanged for everyone else; a change of the section makes the delta answer a full fetch). The phone and the server re-check read the same frozen list; a phone build older than this release never holds an `audience` node and so never applies such an offer (fails closed). `simulateCampaign` adds the warning string `audience_offer_needs_outlet` when an audience offer is judged by route only. Request file for the breaking-change gate: `docs/requests/contract-1.57-audience-rules.md`.
@@ -2128,6 +2130,97 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/dashboards/tracking/route-brand-grid:
+    post:
+      tags: [dashboards]
+      operationId: getTrackingRouteBrandGrid
+      summary: Daily Tracking route-by-brand grid
+      description: 'Contract 1.69.0 (lane national-tracking). Per route and brand: Sales and Memo target, achievement and achievement % for the window (pace target = monthly target x working days of the window / working days of the month), the TOTAL row and the route counts of the four achievement bands. Scope from the token; cached a few seconds per scope.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackingGridRequest'
+      responses:
+        '200':
+          description: Daily Tracking route-by-brand grid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackingGrid'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/dashboards/tracking/route-brand-grid/xlsx:
+    post:
+      tags: [dashboards]
+      operationId: exportTrackingRouteBrandGrid
+      summary: Daily Tracking grid as an Excel file
+      description: 'Contract 1.69.0. The same figures as getTrackingRouteBrandGrid in the sheet layout of the page (three header rows, one row per route, a TOTAL row); brand_ids narrows the brand columns.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackingGridRequest'
+      responses:
+        '200':
+          description: The Excel file.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/leaderboard/performance:
+    post:
+      tags: [dashboards]
+      operationId: getLeaderboardPerformance
+      summary: Performance Leaderboard figures
+      description: 'Contract 1.69.0. Achievement of one product (category, brand, variant or SKU) per Wing, Division, Territory and Zone below the named node (national when level is national), with pace target, MTD actual, month projection (actual x calendar days of the month / elapsed days, today not counted) and volume share. The product pills and the bar colour cut-offs are in the answer.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaderboardRequest'
+      responses:
+        '200':
+          description: Performance Leaderboard figures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardView'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/leaderboard/by-product:
+    post:
+      tags: [dashboards]
+      operationId: getLeaderboardByProduct
+      summary: Leaderboard by product table
+      description: 'Contract 1.69.0. Volume and MTD achievement per Division or Territory for Cigarette, Bidi, Lighter and Match; the filter narrows the rows, total and selected feed the tab counter.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LbByProductRequest'
+      responses:
+        '200':
+          description: Leaderboard by product table
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LbByProduct'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /v1/dashboards/national/brand-cpr:
     post:
       tags:
@@ -9159,7 +9252,7 @@ components:
     ReportKey:
       type: string
       description: Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
-      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests, dss-by-route, sr-efficiency-workbook, online-offline-workbook]
+      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests, dss-by-route, sr-efficiency-workbook, online-offline-workbook, report-pick-list, trend-setter, maxim-trend-setter, superstar-reward, tri-max-reward, outlet-reach, match-box-lifting-star, unique-memo, browse-retailer]
 
     # ---------- problem details ----------
     Problem:
@@ -14089,6 +14182,161 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: 'Contract 1.11.1 (D-AMO-MAN-18): accepted memos with at least one sale line of this category in the window, each memo counted once per category (a memo spanning two brands of the category counts once). Null when the figure is not computed (the per-route rows of Daily Tracking).'
+    TrackingGridRequest:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      description: 'Contract 1.69.0. The window from..to (at most 93 days, Dhaka business dates), the geography of the filter (the product members of the filter are ignored) and, for the Excel file, the brands to keep.'
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        filter: { $ref: '#/components/schemas/NationalDashboardFilter' }
+        brand_ids: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Id' } }
+    TrackingBrandHead:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+    TrackingGridRow:
+      type: object
+      additionalProperties: false
+      required: [route_id, territory, route_name, route_code, v]
+      description: '`v` holds six integers per brand in the order of `TrackingGrid.brands`: Sales target, Sales achievement, Sales ach. % (basis points), Memo target, Memo achievement, Memo ach. % (basis points). -1 means no percentage (the target is 0). Targets are the pace targets rounded half up.'
+      properties:
+        route_id: { $ref: '#/components/schemas/Id' }
+        territory: { type: string }
+        route_name: { type: string }
+        route_code: { type: string }
+        v: { type: array, items: { type: integer, format: int64 } }
+    TrackingBands:
+      type: object
+      additionalProperties: false
+      required: [counts, shares]
+      description: 'Route counts and shares (basis points of the routes listed) of the bands >=100 %, 90 to <100, 80 to <90 and below 80 (a route without a target is below 80), in that order.'
+      properties:
+        counts: { type: array, minItems: 4, maxItems: 4, items: { type: integer } }
+        shares: { type: array, minItems: 4, maxItems: 4, items: { type: [integer, 'null'], format: int64 } }
+    TrackingGrid:
+      type: object
+      additionalProperties: false
+      required: [from, to, as_of, working_days, month_working_days, routes, brands, rows, total, sales_bands, memo_bands]
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        as_of: { $ref: '#/components/schemas/Timestamp' }
+        working_days: { type: integer, description: Working days inside the window. }
+        month_working_days: { type: integer, description: Working days of the month of `to`. }
+        routes: { type: integer }
+        brands: { type: array, items: { $ref: '#/components/schemas/TrackingBrandHead' } }
+        rows: { type: array, items: { $ref: '#/components/schemas/TrackingGridRow' } }
+        total: { type: array, items: { type: integer, format: int64 }, description: 'The pinned TOTAL row, laid out like `TrackingGridRow.v`.' }
+        sales_bands: { $ref: '#/components/schemas/TrackingBands' }
+        memo_bands: { $ref: '#/components/schemas/TrackingBands' }
+    LeaderboardRequest:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        product_level: { type: string, enum: [category, brand, variant, sku], default: category }
+        product_code: { type: [string, 'null'], maxLength: 40, description: 'The product code of the pill; absent means the first product of the level.' }
+        level: { type: string, enum: [national, wing, division, territory], default: national }
+        node_id: { type: [integer, 'null'], format: int64, minimum: 1, description: Required unless level is national. A node outside the caller reach is 403. }
+    LbNode:
+      type: object
+      additionalProperties: false
+      required: [id, name, parent, wing, division, territory, monthly_target, pace_target, actual, projection, mtd_bp, full_bp, share_bp]
+      description: 'Quantities in base units (sticks, pieces, dozens); percentages in basis points, null when the denominator is 0.'
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        parent: { type: [string, 'null'] }
+        wing: { type: [string, 'null'] }
+        division: { type: [string, 'null'] }
+        territory: { type: [string, 'null'] }
+        monthly_target: { type: integer, format: int64 }
+        pace_target: { type: integer, format: int64 }
+        actual: { type: integer, format: int64 }
+        projection: { type: [integer, 'null'], format: int64 }
+        mtd_bp: { type: [integer, 'null'], format: int64 }
+        full_bp: { type: [integer, 'null'], format: int64 }
+        share_bp: { type: [integer, 'null'], format: int64 }
+    LbLevel:
+      type: object
+      additionalProperties: false
+      required: [level, items]
+      properties:
+        level: { type: string, enum: [wing, division, territory, zone] }
+        items: { type: array, items: { $ref: '#/components/schemas/LbNode' } }
+    LbOption:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+    LeaderboardView:
+      type: object
+      additionalProperties: false
+      required: [from, to, product_level, product_code, level, node, levels, options, elapsed_days, days_in_month, working_days, month_working_days, amber_from, blue_from, as_of]
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        product_level: { type: string }
+        product_code: { type: string }
+        level: { type: string }
+        node: { $ref: '#/components/schemas/LbNode' }
+        levels: { type: array, items: { $ref: '#/components/schemas/LbLevel' } }
+        options: { type: array, items: { $ref: '#/components/schemas/LbOption' } }
+        elapsed_days: { type: integer, description: 'Calendar days of the window before today (today is not counted).' }
+        days_in_month: { type: integer }
+        working_days: { type: integer }
+        month_working_days: { type: integer }
+        amber_from: { type: integer, description: cfg.leaderboard.bar_amber_from }
+        blue_from: { type: integer, description: cfg.leaderboard.bar_blue_from }
+        as_of: { $ref: '#/components/schemas/Timestamp' }
+    LbByProductRequest:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        level: { type: string, enum: [division, territory], default: division }
+        filter: { $ref: '#/components/schemas/NationalDashboardFilter' }
+    LbCell:
+      type: object
+      additionalProperties: false
+      required: [actual, pace_target, mtd_bp]
+      properties:
+        actual: { type: integer, format: int64 }
+        pace_target: { type: integer, format: int64 }
+        mtd_bp: { type: [integer, 'null'], format: int64 }
+    LbProductRow:
+      type: object
+      additionalProperties: false
+      required: [id, name, parent, cells]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        parent: { type: [string, 'null'] }
+        cells: { type: array, items: { $ref: '#/components/schemas/LbCell' }, description: 'Cigarette, Bidi, Lighter, Match.' }
+    LbByProduct:
+      type: object
+      additionalProperties: false
+      required: [from, to, level, total, selected, categories, items, as_of]
+      properties:
+        from: { $ref: '#/components/schemas/BusinessDate' }
+        to: { $ref: '#/components/schemas/BusinessDate' }
+        level: { type: string }
+        total: { type: integer, description: Nodes of the level in the caller reach. }
+        selected: { type: integer, description: Ids of the level named in the filter. }
+        categories: { type: array, items: { type: string } }
+        items: { type: array, items: { $ref: '#/components/schemas/LbProductRow' } }
+        as_of: { $ref: '#/components/schemas/Timestamp' }
     NationalDashboardFilter:
       type: object
       additionalProperties: false
@@ -16283,7 +16531,7 @@ components:
         filters:
           type: array
           description: ReportQuery members this report honours.
-          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status, qc_source, gift_status, promotion] }
+          items: { type: string, enum: [period, date_grouping, location, geo, category, product_type, products, active_status, sub_channels, field_force_type, std_criteria, memo_criteria, outlet_code, submit_status, user_id, report_type, report_by, request_type, request_status, qc_source, gift_status, promotion, programme, pick_list, column_filters] }
         columns_known: { type: boolean, description: False until a real sample workbook fixed the column set. }
     ReportDefinitionList:
       type: object
@@ -16317,6 +16565,9 @@ components:
         date_grouping: { type: string, enum: [total, day, week, month], default: total }
         location: { type: string, enum: [wing, division, territory, zone, route, outlet, user, house], description: '`house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.' }
         promotion: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter).' }
+        programme: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.68.0: the national campaign pages only; one programme id of the report''s family (default: the first programme of the family by start date). A programme outside the family answers no rows.' }
+        pick_list: { type: string, enum: [category, promotion, trend_setter, maxim_trend_setter, superstar, tri_max, match_box_lifting_star, gift_redemption], description: 'Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows of `id` and `label`, in the vendor order (the first row is the page default).' }
+        column_filters: { type: object, maxProperties: 30, additionalProperties: { type: string, minLength: 1, maxLength: 80 }, description: 'Contract 1.68.0: a header search per output column (Browse Retailer): column key to text, matched as a case-insensitive substring. An unknown column, or a personal column the caller has not revealed, is 422 `ERR_VALIDATION`.' }
         geo:
           type: object
           additionalProperties: false

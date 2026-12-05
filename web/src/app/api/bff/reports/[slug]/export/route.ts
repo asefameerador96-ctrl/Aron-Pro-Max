@@ -1,4 +1,4 @@
-import { excelFileName } from "@/lib/reports/file-name";
+import { excelFileName, safeFileName } from "@/lib/reports/file-name";
 import { NextResponse, type NextRequest } from "next/server";
 import { businessDate } from "@/lib/i18n";
 import { authenticate, problemResponse } from "@/lib/api/guard";
@@ -24,6 +24,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const format = book ? "xlsx" : fmt === "print" && report.print ? "print" : fmt === "pdf" && report.pdf ? "pdf" : report.excel === false ? null : "xlsx";
   if (!format) return auth.finish(problemResponse(400, "ERR_VALIDATION"));
   const q = withFormat(buildReportQuery(report, sp, auth.session.scope), format);
+  // Excel-only pages (lane national-reports): an export with no rows is not handed out as an empty file; the page says "No data found on your selected Date".
+  if (report.excelOnly && format === "xlsx" && !book) {
+    const probe = await runReportRaw(auth.session.at, report.key, { ...buildReportQuery(report, sp, auth.session.scope), output: { format: "json", page: 1, page_size: 10 } });
+    if (probe.ok) {
+      const body = (await probe.response.json().catch(() => null)) as { total_rows?: number } | null;
+      if (body && body.total_rows === 0) {
+        const back = new URL(`/reports/${slug}`, "http://self.invalid");
+        for (const [k, v] of req.nextUrl.searchParams) if (k !== "format" && k !== "book") back.searchParams.append(k, v);
+        back.searchParams.set("empty", "1");
+        return auth.finish(new NextResponse(null, { status: 303, headers: { Location: back.pathname + back.search } }));
+      }
+    }
+  }
   const r = await runReportRaw(auth.session.at, book ?? report.key, q);
   if (!r.ok) return auth.finish(NextResponse.json(r.problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } }));
   const type = r.response.headers.get("content-type") ?? "";
@@ -37,7 +50,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   }
   const day = businessDate();
   const headers: Record<string, string> = { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  if (format === "xlsx") headers["Content-Disposition"] = `attachment; filename="${excelFileName(report, q, day, Boolean(book))}"`; // the vendor descriptive name (D-PORTAL-FAM-11)
+  // The vendor descriptive name (D-PORTAL-FAM-11); for the national pages whose sheet layout carries the campaign, location or promotion, the server's own name.
+  const served = report.serverFileName ? /filename="([^"]+)"/.exec(r.response.headers.get("content-disposition") ?? "")?.[1] : undefined;
+  if (format === "xlsx") headers["Content-Disposition"] = `attachment; filename="${served ? safeFileName(served) : excelFileName(report, q, day, Boolean(book))}"`;
   else headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
   return auth.finish(new NextResponse(r.response.body, { status: 200, headers }));
 }

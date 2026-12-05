@@ -1,0 +1,30 @@
+path: /v1/leaderboard/by-product
+method: post
+operation:
+  tags:
+  - dashboards
+  operationId: getLeaderboardByProduct
+  summary: Leaderboard by product table
+  description: Contract 1.69.0. Volume and MTD achievement per Division or Territory for Cigarette, Bidi, Lighter
+    and Match; the filter narrows the rows, total and selected feed the tab counter.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/LbByProductRequest'
+  responses:
+    '200':
+      description: Leaderboard by product table
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LbByProduct'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '429':
+      $ref: '#/components/responses/TooManyRequests'

@@ -46,7 +46,8 @@ export function toSearch(q: NationalQuery, extra: Record<string, string | undefi
 }
 
 export function parseBreakdown(sp: Params): { measure: BreakdownMeasure; by: BreakdownBy } {
-  const m = first(sp.bm) === "memo" ? "memo" : "std";
+  // The vendor portal opens on Memo by brand (portal re-capture N5, 2026-12-05); "std" is the explicit choice.
+  const m = first(sp.bm) === "std" ? "std" : "memo";
   const b = first(sp.bb);
   return { measure: m, by: b === "segment" || b === "variant" ? b : "brand" };
 }

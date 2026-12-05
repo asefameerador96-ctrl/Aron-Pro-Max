@@ -15,7 +15,7 @@
 #                           [--pe-subnet-id <id> --dns-zone-id <id>] [--log-workspace-id <id>]
 #       creates rg-aron-ops-landing and the account. The job's identity, snet-pe and the blob DNS zone are looked up in
 #       --env-group when not given (deploy the environment with ARON_OPS_RUNNER=true first).
-#   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|passwords.csv
+#   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|products.csv|packshots.zip|passwords.csv
 #   ops-landing.sh list G --account <name> [--execution <name>]          counts per container (or of one execution)
 #   ops-landing.sh download G --account <name> --execution <name> --to <new or empty folder outside any git tree>
 #   ops-landing.sh purge G --account <name> --what output|input|all      deletes the blobs (soft delete keeps them one day)
@@ -134,7 +134,7 @@ case "$cmd" in
     note "owner address removed from $account" ;;
   upload)
     require_landing_account
-    case "$as" in bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|passwords.csv) ;; *) die "--as must be bootstrap-admin.csv, master.csv, roster.csv, geo-radius.csv or passwords.csv" ;; esac
+    case "$as" in bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|products.csv|packshots.zip|passwords.csv) ;; *) die "--as must be bootstrap-admin.csv, master.csv, roster.csv, geo-radius.csv, products.csv, packshots.zip or passwords.csv" ;; esac
     [ -f "$file" ] || die "--file <path> is required"
     if inside_git_tree "$file"; then die "$as must not lie inside a git working tree (the repository is public); nothing was uploaded"; fi
     az storage blob upload --subscription "$final_sub" --auth-mode login --account-name "$account" --container-name ops-input \

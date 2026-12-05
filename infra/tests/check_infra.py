@@ -4635,14 +4635,17 @@ class OpsRunnerJob(unittest.TestCase):
         self.assertIn("-e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError'", flat, "and the job's JVM options")
         self.assertIn("-e ARON_OPS_WORK_DIR=/tmp/aron-ops", flat)
         self.assertNotIn("--user", flat[flat.index("ops runner self-check"):flat.index("per-app database logins")], "as the image's own user 10001")
-        self.assertIn("'ops: self-check commands=9 work_dir=writable'", smoke)
+        self.assertIn("'ops: self-check commands=10 work_dir=writable'", smoke)
         self.assertIn("'ops: done exit=0'", smoke)
 
     def test_environment_is_inert_states_the_target_and_sends_no_telemetry(self):
         env = {e["name"]: e for e in self.container()["env"]}
         self.assertEqual(set(env), {"JAVA_TOOL_OPTIONS", "ARON_ROLE", "ARON_ENV", "ARON_ENV_NAME", "ARON_BUILD", "ARON_DB_URL", "ARON_OPS_EXPECT_ENV",
                                     "ARON_OPS_EXPECT_DB_HOST", "ARON_OPS_INPUT_URL", "ARON_OPS_OUTPUT_URL", "ARON_OPS_WORK_DIR", "ARON_OPS_COMMAND",
-                                    "ARON_OPS_MODE", "AZURE_CLIENT_ID"})
+                                    "ARON_OPS_MODE", "AZURE_CLIENT_ID", "ARON_BLOB_ACCOUNT", "ARON_BLOB_CONTAINER_MEDIA"},
+                         "the two media variables are D-PACKSHOT-OPS-01: where packshot-load writes the pack pictures")
+        self.assertIn("storage", env["ARON_BLOB_ACCOUNT"]["value"], "the API's storage account, from the naming module")
+        self.assertEqual(env["ARON_BLOB_CONTAINER_MEDIA"]["value"], "media")
         self.assertEqual(env["ARON_OPS_COMMAND"]["value"], "none", "as deployed the runner exits 2")
         self.assertEqual(env["ARON_OPS_MODE"]["value"], "dry-run")
         self.assertNotIn("ARON_OPS_ALLOW_PROD", env, "only an approved run says it")
@@ -4674,7 +4677,14 @@ class OpsRunnerJob(unittest.TestCase):
         self.assertIn("keyVaultSecretsUser", res["opsKvRead"]["properties"]["roleDefinitionId"])
         self.assertIn("acrPull", res["opsAcrPull"]["properties"]["roleDefinitionId"])
         granted = [k for k, r in res.items() if r.get("type") == "Microsoft.Authorization/roleAssignments" and "idOps" in json.dumps(r["properties"]["principalId"])]
-        self.assertEqual(sorted(granted), ["opsAcrPull", "opsKvRead"], "no storage role in the environment's group: the two containers are granted by the owner")
+        self.assertEqual(sorted(granted), ["opsAcrPull", "opsKvRead", "opsMediaWrite"],
+                         "the two landing containers are granted by the owner; the only storage role in the environment's group is the media container (D-PACKSHOT-OPS-01)")
+        media = res["opsMediaWrite"]
+        self.assertIn("storageBlobDataContributor", media["properties"]["roleDefinitionId"], "write on the pack pictures, nothing wider")
+        self.assertIn("containers", media["scope"], "container scope only")
+        self.assertIn("'media'", media["scope"], "the media container, no other")
+        self.assertNotRegex(media["scope"], r"storageAccounts'[^/]*\)\]$", "never at account scope")
+        self.assertEqual(media["condition"], "[variables('opsRunnerOn')]")
         out = load("apps.json")["outputs"]
         self.assertIn("opsRunnerPrincipalId", out, "the owner needs it for runnerPrincipalIds of the landing template")
         self.assertIn("opsRunnerJobName", out)
@@ -4958,7 +4968,7 @@ class OpsRunWorkflow(unittest.TestCase):
         self.assertEqual(list(i), ["command", "mode", "confirm", "roles", "split", "territories", "switches", "business_date", "run_id", "execution"])
         self.assertLessEqual(len(i), 10)
         self.assertEqual(i["command"]["type"], "choice")
-        self.assertEqual(i["command"]["options"], "[bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, password-import, first-passwords, read-log]",
+        self.assertEqual(i["command"]["options"], "[bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, packshot-load, password-import, first-passwords, read-log]",
                          "the command allow-list (lane accounts-vendor added four commands on purpose, D-ACCOUNTS-VENDOR-01 to -07)")
         self.assertEqual(i["mode"]["type"], "choice")
         self.assertEqual(i["mode"]["options"], "[dry-run, apply]")
@@ -5160,7 +5170,7 @@ class OpsRunScript(unittest.TestCase):
 
     def test_the_commands_of_lane_accounts_vendor_get_their_file_or_none_and_their_switch(self):
         # D-ACCOUNTS-VENDOR-01 to -07: two commands read one fixed file each, two read none; replace-unused reaches password-import only.
-        for command, blob in (("geo-radius-load", "geo-radius.csv"), ("product-load", "products.csv"), ("password-import", "passwords.csv"), ("final-config", None), ("bootstrap-superadmin", None)):
+        for command, blob in (("geo-radius-load", "geo-radius.csv"), ("product-load", "products.csv"), ("packshot-load", "packshots.zip"), ("password-import", "passwords.csv"), ("final-config", None), ("bootstrap-superadmin", None)):
             r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run"}, lines=["ops: done exit=0"])
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
@@ -5172,7 +5182,7 @@ class OpsRunScript(unittest.TestCase):
         self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REPLACE_UNUSED"), "true")
         r, log, over = self.run_script("run", {"OPS_COMMAND": "bootstrap-superadmin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}, lines=["ops: done exit=0"])
         self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REISSUE_EXPIRED"), "true")
-        for command in ("master-load", "roster-load", "first-passwords", "final-config", "geo-radius-load", "product-load", "bootstrap-admin"):
+        for command in ("master-load", "roster-load", "first-passwords", "final-config", "geo-radius-load", "product-load", "packshot-load", "bootstrap-admin"):
             extra = {"OPS_ROLES": "SR"} if command == "first-passwords" else {}
             r, log, over = self.run_script("validate", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", "OPS_SWITCHES": "replace-unused", **extra})
             self.assertNotEqual(r.returncode, 0, f"replace-unused on {command}")

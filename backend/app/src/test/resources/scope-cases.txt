@@ -322,3 +322,7 @@ POST /v1/admin/kpi-plans/{month}/copy -> exempt: copies the company-wide plan of
 GET /v1/dashboards/kpi-payout/months -> exempt: the list of published KPI months, the same for every reach (BRAND only the months opened to it); KpiPayoutTest#aBrandUserIsRefusedUnlessThePlanOpensItAndThenSeesOnlyItsOwnBrands (lane kpi-payout)
 GET /v1/dashboards/kpi-payout -> case KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity
 GET /v1/dashboards/kpi-payout/xlsx -> case KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity
+POST /v1/dashboards/tracking/route-brand-grid -> case TrackingBoardsTest#scopeCasePostDashboardsTrackingRouteBrandGridAndLeaderboardAreCutToTheReach
+POST /v1/dashboards/tracking/route-brand-grid/xlsx -> case TrackingBoardsTest#scopeCasePostDashboardsTrackingRouteBrandGridAndLeaderboardAreCutToTheReach
+POST /v1/leaderboard/performance -> case TrackingBoardsTest#scopeCasePostDashboardsTrackingRouteBrandGridAndLeaderboardAreCutToTheReach
+POST /v1/leaderboard/by-product -> case TrackingBoardsTest#scopeCasePostDashboardsTrackingRouteBrandGridAndLeaderboardAreCutToTheReach

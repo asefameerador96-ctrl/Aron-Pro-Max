@@ -8,7 +8,7 @@
 # variable ARON_FINAL_REQUIRE_REVIEWER.
 #
 # What a run may say: `command` and `mode` come from fixed lists; so do the role sets, the split and the switches. The input
-# file of a command is fixed by the command (bootstrap-admin.csv, master.csv, roster.csv, products.csv ...); no file name is typed. The four
+# file of a command is fixed by the command (bootstrap-admin.csv, master.csv, roster.csv, products.csv, packshots.zip ...); no file name is typed. The four
 # free-text values (confirm, territories, business_date, run_id; execution for read-log) are checked against fixed patterns
 # BEFORE the Azure sign-in and reach the script only through environment variables, never inside a shell line.
 #
@@ -29,7 +29,7 @@ on:
       command:
         description: What to run (read-log starts nothing; it reads the outcome of an earlier execution again)
         type: choice
-        options: [bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, password-import, first-passwords, read-log]
+        options: [bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, packshot-load, password-import, first-passwords, read-log]
         required: true
       mode:
         description: dry-run changes nothing and prints the confirm token; apply needs that token

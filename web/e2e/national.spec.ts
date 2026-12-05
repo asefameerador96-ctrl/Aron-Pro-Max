@@ -48,14 +48,12 @@ test("the national dashboard shows the twelve cards with the screenshot's figure
   await shot(page, info, "national-dashboard-1600");
 });
 
-test("the 'i' button shows Daily Target, Sales so far and Remaining", async ({ page }) => {
+test("the 'i' button shows the Total Target (the one-day target of the date), portal re-capture N5", async ({ page }) => {
   await open(page);
   await page.getByTestId("sales-info-cigarette").click();
   const dlg = page.getByTestId("sales-info-cigarette-dialog");
   await expect(dlg).toBeVisible();
-  await expect(dlg).toContainText("Daily Target");
-  await expect(dlg).toContainText("Sales so far");
-  await expect(dlg).toContainText("Remaining");
+  await expect(dlg).toContainText("Total Target");
   await page.keyboard.press("Escape");
   await expect(dlg).toBeHidden();
 });
@@ -72,12 +70,15 @@ test("filters change the cards only when Apply Filter is pressed, and the House 
   await expect(page.getByTestId("sales-total-cigarette")).not.toHaveText(before);
 });
 
-test("the gear switches the breakdown to Memo by Brand and the choice shows in the title", async ({ page }) => {
+test("the breakdown opens on Memo by brand and the gear switches it to STD by segment, shown in the title", async ({ page }) => {
   await open(page);
-  await page.getByTestId("breakdown-gear").locator("summary").click();
-  await page.getByTestId("breakdown-memo-segment").click();
-  await expect(page).toHaveURL(/bm=memo/);
   await expect(page.getByTestId("breakdown-title")).toContainText("Memo");
+  await expect(page.getByTestId("breakdown-title").locator("span.font-bold")).toHaveText("Memo");
+  await page.getByTestId("breakdown-gear").locator("summary").click();
+  await page.getByTestId("breakdown-std-segment").click();
+  await expect(page).toHaveURL(/bm=std/);
+  await expect(page).toHaveURL(/bb=segment/);
+  await expect(page.getByTestId("breakdown-title").locator("span.font-bold")).toHaveText("STD");
 });
 
 test("FF Geo lists the routes with colours when no Maps key is set, and Filter by Color narrows them", async ({ page }) => {

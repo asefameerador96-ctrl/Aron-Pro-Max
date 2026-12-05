@@ -42,11 +42,8 @@ export function SalesCards({ slot, locale }: { slot: Slot<SalesSlice>; locale: L
                 // tso-manual W1 (D-TSO-MAN-10, s4.2): ring tenths(total x W, monthly target), rounded once; W = 0 or no target "—"
                 // (R-F-13). The bp at one decimal only for a server that does not send monthly_target_qty yet.
                 const ring = c.monthly_target_qty === undefined || d.working_days === undefined ? pctBp(locale, p) : pctText(locale, dailyRingTenths(c.total, c.monthly_target_qty, d.working_days), 1);
-                const rows = c.daily_target === null ? null : [
-                  { label: t(locale, "nat.info.daily_target"), value: qty(locale, c.daily_target) },
-                  { label: t(locale, "nat.info.sales_so_far"), value: qty(locale, c.total) },
-                  { label: t(locale, "nat.info.remaining"), value: qty(locale, c.remaining ?? Math.max(0, c.daily_target - c.total)) },
-                ];
+                // Portal re-capture N5 (2026-12-05): the "i" shows one more value and the label "Total Target" (the one-day target of the date).
+                const rows = c.daily_target === null ? null : [{ label: t(locale, "nat.info.daily_target"), value: qty(locale, c.daily_target) }];
                 return (
                   <>
                     <div className="flex items-center justify-between gap-3 pb-8">
@@ -249,8 +246,8 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
   );
   const title = (
     <span>
-      {t(locale, "nat.breakdown")} - <span className={measure === "std" ? "" : "text-cyan"}>{t(locale, "nat.std")}</span> /{" "}
-      <span className={measure === "memo" ? "" : "text-cyan"}>{t(locale, "nat.memo")}</span>
+      {t(locale, "nat.breakdown")} - <span className={measure === "std" ? "font-bold text-cyan" : ""}>{t(locale, "nat.std")}</span> /{" "}
+      <span className={measure === "memo" ? "font-bold text-cyan" : ""}>{t(locale, "nat.memo")}</span>
     </span>
   );
   return (
@@ -280,7 +277,7 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
 export function GeoCard({ slot, locale }: { slot: Slot<GeoFencingSlice>; locale: Locale }) {
   if (!visible(slot)) return null;
   return (
-    <NatCard id="geo" title={t(locale, "nat.geo")} className="min-h-80 md:col-span-1 xl:col-span-4">
+    <NatCard id="geo" title={t(locale, "nat.geo")} titleHref="/reports/geo-fencing" className="min-h-80 md:col-span-1 xl:col-span-4">
       <Body slot={slot} locale={locale}>
         {(d) => {
           const p = d.geo_pct_bp;

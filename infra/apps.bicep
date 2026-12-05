@@ -393,6 +393,25 @@ var opsRunnerCommand = ['java', '-Djava.io.tmpdir=/tmp/aron-ops/tmp', '-cp', '/o
 
 resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' existing = if (opsRunnerOn) { name: n.postgres }
 
+// The pack pictures the `packshot-load` command writes (D-PACKSHOT-OPS-01): the job's identity may write the ONE media container, no more (not the account).
+resource stBlobs 'Microsoft.Storage/storageAccounts/blobServices@2024-01-01' existing = if (opsRunnerOn) {
+  parent: st
+  name: 'default'
+}
+resource stMedia 'Microsoft.Storage/storageAccounts/blobServices/containers@2024-01-01' existing = if (opsRunnerOn) {
+  parent: stBlobs
+  name: 'media'
+}
+resource opsMediaWrite 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (opsRunnerOn) {
+  name: guid(stMedia.id, n.idOpsRunner, roles.storageBlobDataContributor)
+  scope: stMedia
+  properties: {
+    principalId: idOps!.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.storageBlobDataContributor)
+  }
+}
+
 resource idOps 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = if (opsRunnerOn) {
   name: n.idOpsRunner
   location: location
@@ -429,7 +448,7 @@ resource opsRunner 'Microsoft.App/jobs@2025-07-01' = if (opsRunnerOn) {
   name: n.opsRunnerJob
   location: location
   tags: allTags
-  dependsOn: [opsAcrPull, opsKvRead]
+  dependsOn: [opsAcrPull, opsKvRead, opsMediaWrite]
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${idOps!.id}': {} } }
   properties: {
     environmentId: env.id
@@ -464,6 +483,9 @@ resource opsRunner 'Microsoft.App/jobs@2025-07-01' = if (opsRunnerOn) {
             { name: 'ARON_OPS_EXPECT_DB_HOST', value: pg!.properties.fullyQualifiedDomainName }
             { name: 'ARON_OPS_INPUT_URL', value: opsInputContainerUrl }
             { name: 'ARON_OPS_OUTPUT_URL', value: opsOutputContainerUrl }
+            // The media container of the API's storage account, where `packshot-load` writes the pack pictures (the same two variables the API reads).
+            { name: 'ARON_BLOB_ACCOUNT', value: st.name }
+            { name: 'ARON_BLOB_CONTAINER_MEDIA', value: 'media' }
             // Scratch space of one execution (the downloaded input, the files before upload): the container's own ephemeral disk,
             // gone with the replica. Not a mounted volume: an execution started with a container override keeps only what the
             // override restates, and /tmp is writable by the image's user 10001 (the image smoke proves it; D-REAL-ACCOUNTS-17).

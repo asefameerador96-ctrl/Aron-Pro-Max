@@ -152,6 +152,18 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   // contract 1.66.0 (lane reports-parity-2): workbook keys, xlsx only (an export job); the mock lists them so the key list stays the contract's
   "sr-efficiency-workbook": { fields: ["route", "user", "success", "memos"], sum: ["success", "memos"] },
   "online-offline-workbook": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
+  // contract 1.68.0 (lane national-reports)
+  "superstar-campaign": { fields: ["route", "memos"], sum: ["memos"] },
+  "campaign-gift-redemption": { fields: ["route", "memos"], sum: ["memos"] },
+  "report-pick-list": { fields: ["route", "memos"], sum: ["memos"] },
+  "trend-setter": { fields: ["route", "memos"], sum: ["memos"] },
+  "maxim-trend-setter": { fields: ["route", "memos"], sum: ["memos"] },
+  "superstar-reward": { fields: ["route", "memos"], sum: ["memos"] },
+  "tri-max-reward": { fields: ["route", "memos"], sum: ["memos"] },
+  "outlet-reach": { fields: ["route", "memos"], sum: ["memos"] },
+  "match-box-lifting-star": { fields: ["route", "memos"], sum: ["memos"] },
+  "unique-memo": { fields: ["route", "memos"], sum: ["memos"] },
+  "browse-retailer": { fields: ["route", "memos"], sum: ["memos"] },
   "dss": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
   "ds-rrs": { fields: ["route", "memos", "gross", "net"], sum: ["memos", "gross", "net"] },
   "qc-report": { fields: ["source", "route", "visited", "success"], sum: ["visited", "success"] },

@@ -1,0 +1,48 @@
+TrackingGrid:
+  type: object
+  additionalProperties: false
+  required:
+  - from
+  - to
+  - as_of
+  - working_days
+  - month_working_days
+  - routes
+  - brands
+  - rows
+  - total
+  - sales_bands
+  - memo_bands
+  properties:
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    as_of:
+      $ref: '#/components/schemas/Timestamp'
+    working_days:
+      type: integer
+      description: Working days inside the window.
+    month_working_days:
+      type: integer
+      description: Working days of the month of `to`.
+    routes:
+      type: integer
+    brands:
+      type: array
+      items:
+        $ref: '#/components/schemas/TrackingBrandHead'
+    rows:
+      type: array
+      items:
+        $ref: '#/components/schemas/TrackingGridRow'
+    total:
+      type: array
+      items:
+        type: integer
+        format: int64
+      description: The pinned TOTAL row, laid out like `TrackingGridRow.v`.
+    sales_bands:
+      $ref: '#/components/schemas/TrackingBands'
+    memo_bands:
+      $ref: '#/components/schemas/TrackingBands'

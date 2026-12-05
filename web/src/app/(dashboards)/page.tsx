@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const productOnly = !cpr.ok && cpr.status === 403;
   // Refused even on the product cards: the token carries no dashboard grant (an ADMIN without the module). Nothing to draw, say so.
   const noAccess = productOnly && !sales.ok && sales.status === 403;
-  const hrefFor = (m: typeof measure, b: typeof by) => `/?${toSearch(q, { bm: m === "std" ? undefined : m, bb: b === "brand" ? undefined : b }).toString()}`;
+  const hrefFor = (m: typeof measure, b: typeof by) => `/?${toSearch(q, { bm: m === "memo" ? undefined : m, bb: b === "brand" ? undefined : b }).toString()}`;
 
   if (noAccess) {
     return (
