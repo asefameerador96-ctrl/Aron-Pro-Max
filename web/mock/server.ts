@@ -80,6 +80,9 @@ export interface Stub { method: string; path: string | RegExp; fn: (call: StubCa
 export interface State {
   /** Test knob: API paths starting with this answer 500 (screenshots of the error states). */
   failPrefix: string | null;
+  /** The server switch `ARON_DEVICE_MGMT_ENABLED` (contract 1.70.0). The mock starts with it ON so the parked enrolment, device, device-OTP and MDM pages
+   *  stay under test; POST /__mock/device-management {on:false} parks them as every deployed environment does (Me.device_management false, their routes 404). */
+  deviceManagement: boolean;
   stubs: Stub[];
   calls: StubCall[];
   users: Record<string, MockUser>;
@@ -139,7 +142,7 @@ export function createMock(opts: MockOptions = {}): { server: Server; state: Sta
 
 function freshState(accessTtlS = Number(process.env.MOCK_ACCESS_TTL_S ?? 900)): State {
   const tables = seedTables();
-  return { failPrefix: null, reauthFails: new Map(), piiWindowS: 900, stubs: [], calls: [], users: users(), tables, blobs: new Map(), custom: { tables, ...seedCustom() }, mdm: freshMdmStore(), codeLists: seedCodeLists(), bulkBatches: new Map(), clusters: tables.clusters as unknown as Cluster[], audit: [], access: new Map(), refresh: new Map(), mfaTokens: new Map(), mfaEnrolled: new Set(["mgrant1", "mdisc1", "mloy1", "admin1", "madmin1", "msuper1", "msupport1", "support1", "pwmfa1"]), pwcTokens: new Map(), refreshCount: 0, nextId: 100, accessTtlS, dash: freshDashStore(), cfg: freshConfigStore(), tickets: freshTicketStore(), offers: freshOfferStore(), campaigns: freshCampaignStore(), audiences: freshAudienceStore(), loyalty: freshLoyaltyStore(), tsoman: freshTsoManStore() }; // tso-manual W1: tsoman
+  return { failPrefix: null, deviceManagement: true, reauthFails: new Map(), piiWindowS: 900, stubs: [], calls: [], users: users(), tables, blobs: new Map(), custom: { tables, ...seedCustom() }, mdm: freshMdmStore(), codeLists: seedCodeLists(), bulkBatches: new Map(), clusters: tables.clusters as unknown as Cluster[], audit: [], access: new Map(), refresh: new Map(), mfaTokens: new Map(), mfaEnrolled: new Set(["mgrant1", "mdisc1", "mloy1", "admin1", "madmin1", "msuper1", "msupport1", "support1", "pwmfa1"]), pwcTokens: new Map(), refreshCount: 0, nextId: 100, accessTtlS, dash: freshDashStore(), cfg: freshConfigStore(), tickets: freshTicketStore(), offers: freshOfferStore(), campaigns: freshCampaignStore(), audiences: freshAudienceStore(), loyalty: freshLoyaltyStore(), tsoman: freshTsoManStore() }; // tso-manual W1: tsoman
 }
 
 function problem(status: number, code: ProblemCode, extra: Partial<Problem> = {}): Problem {
@@ -241,6 +244,8 @@ function hasDesk(user: MockUser): boolean {
 /** The desk routes also pass the ADMIN module guard: an ADMIN whose claim omits `support` (mgrant1) is no desk there. */
 const deskRoutes = (user: MockUser): boolean => hasDesk(user) && user.summary.username !== "mgrant1";
 
+const PARKED_API = ["/v1/devices/enrol", "/v1/devices/nonce", "/v1/devices/me/policy", "/v1/devices/me/status", "/v1/devices/me/commands", "/v1/admin/devices", "/v1/admin/enrolment-tokens", "/v1/admin/device-otps", "/v1/supervisor/device-otps", "/v1/admin/mdm", "/v1/auth/bind-device"];
+
 async function handle(state: State, reset: () => void, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://mock");
   const path = url.pathname;
@@ -288,6 +293,12 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
     state.failPrefix = ((await readJson(req)) as { prefix?: string | null } | undefined)?.prefix ?? null;
     return send(res, 204, undefined);
   }
+  if (path === "/__mock/device-management" && method === "POST") {
+    state.deviceManagement = ((await readJson(req)) as { on?: boolean } | undefined)?.on !== false;
+    return send(res, 204, undefined);
+  }
+  // Parked (the switch off): the backend answers these 404 before any other check (platform DeviceManagement.PARKED_PREFIXES).
+  if (!state.deviceManagement && PARKED_API.some((p) => path === p || path.startsWith(`${p}/`))) return send(res, 404, problem(404, "ERR_NOT_FOUND", { detail: "enrolment and device management are switched off" }));
   if (path === "/__mock/tutorial" && method === "POST") {
     state.dash.tutorialExtra.push((await readJson(req)) as DashStore["tutorialExtra"][number]);
     return send(res, 204, undefined);
@@ -403,7 +414,7 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
   if (path === "/v1/me") {
     const pii = revealer && a.piiUntil !== null;
     const perms = user.summary.role === "ADMIN" ? ["admin.master.write", "admin.audit.read"] : ["dashboards.read"];
-    const me: Me = { user: user.summary, permissions: revealer ? [...perms, "pii.reveal"] : perms, scope: user.scope, pii, pii_until: revealer && a.piiUntil !== null ? new Date(a.piiUntil).toISOString() : null, mfa_enabled: user.mfa, ...(user.summary.role === "TSO" ? { menus: [{ menu_id: "dashboard", actions: ["view"] as ("view")[] }] } : {}), ...(user.summary.username === "mgrant1" ? { modules: { targets: "r" as const, masterdata: "r" as const, outlets: "w" as const } } : user.summary.username === "mdisc1" ? { modules: { discounts: "r" as const } } : user.summary.username === "mloy1" ? { modules: { loyalty: "r" as const } } : {}), support_desk: hasDesk(user) }; // tso-manual W1: support_desk
+    const me: Me = { user: user.summary, permissions: revealer ? [...perms, "pii.reveal"] : perms, scope: user.scope, pii, pii_until: revealer && a.piiUntil !== null ? new Date(a.piiUntil).toISOString() : null, mfa_enabled: user.mfa, ...(user.summary.role === "TSO" ? { menus: [{ menu_id: "dashboard", actions: ["view"] as ("view")[] }] } : {}), ...(user.summary.username === "mgrant1" ? { modules: { targets: "r" as const, masterdata: "r" as const, outlets: "w" as const } } : user.summary.username === "mdisc1" ? { modules: { discounts: "r" as const } } : user.summary.username === "mloy1" ? { modules: { loyalty: "r" as const } } : {}), support_desk: hasDesk(user), device_management: state.deviceManagement }; // tso-manual W1: support_desk; contract 1.70.0: device_management
     return send(res, 200, me);
   }
 

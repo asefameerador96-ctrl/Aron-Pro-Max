@@ -24,7 +24,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // A portal owner (an ADMIN preset without the reports grant) opens on his own first page, never on a "no access" banner (D-PORTAL-FAM-10).
   if (session.user.role === "ADMIN") {
     const access = await loadMenuAccess(session.at, session.user.role);
-    const own = ownerLanding(session.user.role, access.grants, access.allowed);
+    const own = ownerLanding(session.user.role, access.grants, access.allowed, access.deviceManagement);
     if (own) redirect(own);
   }
   const today = businessDate();

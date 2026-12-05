@@ -10,9 +10,9 @@ import { getLocale } from "@/lib/auth/service";
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const [{ allowed, session }, locale] = await Promise.all([guard(), getLocale()]);
   if (!allowed) return <Forbidden locale={locale} />;
-  const { allowed: allowedMenus, grants } = await loadMenuAccess(session.at, session.user.role);
+  const { allowed: allowedMenus, grants, deviceManagement } = await loadMenuAccess(session.at, session.user.role);
   return (
-    <Shell session={session} locale={locale} allowedMenus={allowedMenus} grants={grants}>
+    <Shell session={session} locale={locale} allowedMenus={allowedMenus} grants={grants} deviceManagement={deviceManagement}>
       <ModuleReadOnlyNote grants={grants} />
       {children}
     </Shell>
