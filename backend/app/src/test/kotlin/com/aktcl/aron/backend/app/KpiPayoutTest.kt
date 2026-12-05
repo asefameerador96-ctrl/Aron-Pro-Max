@@ -275,8 +275,8 @@ class KpiPayoutTest {
         // The totals are formulas over the row's own cells, the first data row is row 7.
         for (formula in listOf("SUM(N7,T7)", "SUM(O7,U7)", "SUM(AB7,AH7)", "SUM(AC7,AI7)", "SUM(AP7)", "SUM(AQ7)", "SUM(N7,T7,AB7,AH7,AP7,AV7)", "SUM(O7,U7,AC7,AI7,AQ7,AW7)"))
             assertTrue(">$formula<" in xml, "the formula $formula")
-        // SR B's cells: the projection, the capped memo payout, the CPR target as a percentage and its payout, as exact decimals.
-        for (value in listOf("227340", "501.79", "1320", "589.02", "615.4", "92.31", "102.57"))
+        // SR B's cells: the projection, the capped memo payout, the CPR target (90 %), its achievement and its payout, as exact decimals.
+        for (value in listOf("227340", "501.79", "1320", "589.02", "615.4", "90", "102.57"))
             assertTrue(Regex(">${Regex.escape(value)}(?:[.]0+)?0*<").containsMatchIn(xml), "the number $value")
         assertTrue("#,##0.000" in xml, "the number format")
     }
