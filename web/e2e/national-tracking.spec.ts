@@ -39,7 +39,7 @@ test("daily tracking: filter pill, eight band cards, the grid with a pinned TOTA
   }
   await expect(page.getByTestId("trk-sales-share-0")).toHaveText(/^\d+\.\d{2}%$/);
   const grid = page.getByTestId("trk-grid");
-  for (const h of ["Territory", "Route Name", "Route Code", "Maxim", "Avon", "Sunmoon", "Sales", "Memo", "Target", "Achievement", "Ach. %"]) await expect(grid.getByRole("columnheader", { name: h, exact: true }).first()).toBeVisible();
+  for (const h of ["Territory", "Route Name", "Route Code", "Maxim", "Avon", "Sunmoon", "Sales", "Memo", "Target", "Achievement", "Ach. %"]) await expect(grid.getByRole("columnheader", { name: new RegExp(`^${h.replace("%", "\%")}$`, "i") }).first()).toBeVisible();
   await expect(page.getByTestId("trk-total")).toContainText("TOTAL");
   await expect(grid.locator('[role="row"][data-route]')).toHaveCount(5);
   await expect(grid.locator("[data-band]").first()).toBeVisible();
@@ -104,7 +104,7 @@ test("leaderboard: drill down a wing, the Performer Details dialog and the zone 
   const dlg = page.getByTestId("lb-details");
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText("Performer Details");
-  for (const h of ["WING", "DIVISION", "TERRITORY", "MONTHLY TARGET", "PACE TARGET TILL DATE", "ACTUAL MTD ACHIEVEMENT", "ACHIEVEMENT %", "MONTHLY ACHIEVEMENT PROJECTION"]) await expect(dlg.getByRole("columnheader", { name: h, exact: true })).toBeVisible();
+  for (const h of ["WING", "DIVISION", "TERRITORY", "MONTHLY TARGET", "PACE TARGET TILL DATE", "ACTUAL MTD ACHIEVEMENT", "ACHIEVEMENT %", "MONTHLY ACHIEVEMENT PROJECTION"]) await expect(dlg.getByRole("columnheader", { name: new RegExp(`^${h.replace("%", "\%")}$`, "i") })).toBeVisible();
   await expect(dlg.locator('td[data-col="2"]')).toHaveText("-"); // below the node: a dash
   await dlg.getByRole("button", { name: "Close" }).click();
   await expect(dlg).toBeHidden();

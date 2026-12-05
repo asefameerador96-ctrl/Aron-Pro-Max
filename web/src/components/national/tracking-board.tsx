@@ -69,7 +69,7 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
   );
 
   return (
-    <section aria-labelledby="trk-table-title" className="rounded-card bg-raised p-4 shadow-card" data-testid="trk-table-card">
+    <section aria-labelledby="trk-table-title" className="min-w-0 max-w-full rounded-card bg-raised p-4 shadow-card" data-testid="trk-table-card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="trk-table-title" className="text-body-strong text-primary">{t("trk.table_title")}</h2>
         <div className="no-print flex items-end gap-2">
@@ -87,13 +87,13 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
         <div className="relative overflow-auto rounded border border-input" style={{ height: VIEW_H }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} role="grid" aria-label={t("trk.grid_label")} aria-rowcount={grid.rows.length + 4} aria-colcount={3 + heads.length * 6} data-testid="trk-grid" tabIndex={0}>
           <div style={{ width, minWidth: width }}>
             <div className="sticky top-0 z-[3]" role="rowgroup" style={{ width }}>
-              <div role="row" className="flex" style={{ height: 3 * HEAD_H }}>
-                <div className="sticky left-0 z-[4] flex" style={{ width: FROZEN, minWidth: FROZEN, background: HEAD_BG }}>
+              <div role="presentation" className="flex" style={{ height: 3 * HEAD_H }}>
+                <div role="row" className="sticky left-0 z-[4] flex" style={{ width: FROZEN, minWidth: FROZEN, background: HEAD_BG }}>
                   {headCell(t("trk.col.territory"), W.territory, "h-t", "!h-[84px]")}
                   {headCell(t("trk.col.route_name"), W.name, "h-n", "!h-[84px]")}
                   {headCell(t("trk.col.route_code"), W.code, "h-c", "!h-[84px]")}
                 </div>
-                <div className="flex flex-col">
+                <div role="presentation" className="flex flex-col">
                   <div className="flex" role="row">{heads.map((h) => headCell(h.name, 6 * W.cell, `b-${h.id}`))}</div>
                   <div className="flex" role="row">{heads.flatMap((h) => [headCell(t("trk.sales"), 3 * W.cell, `s-${h.id}`), headCell(t("trk.memo"), 3 * W.cell, `m-${h.id}`)])}</div>
                   <div className="flex" role="row">{heads.flatMap((h) => ["st", "sa", "sp", "mt", "ma", "mp"].map((k) => headCell(t(k.endsWith("t") ? "trk.target" : k.endsWith("a") ? "trk.achievement" : "trk.ach_pct"), W.cell, `${h.id}-${k}`)))}</div>

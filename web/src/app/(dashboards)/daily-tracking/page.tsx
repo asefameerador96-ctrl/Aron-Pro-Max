@@ -22,7 +22,7 @@ export default async function DailyTrackingPage({ searchParams }: { searchParams
   const q = parseTracking(sp, defaultWorkDate(today), today);
   const [filters, grid] = await Promise.all([getFilters(session.at), getTrackingGrid(session.at, q.from, q.to, { date: q.to, ...q.geo })]);
   return (
-    <div className="space-y-4" data-testid="national-tracking">
+    <div className="min-w-0 max-w-full space-y-4" data-testid="national-tracking">
       <h1 className="text-2xl font-bold">{t(locale, "menu.daily_tracking")}</h1>
       {filters.ok ? <TrackingFilter filters={filters.data} from={q.from} to={q.to} today={today} initial={q.geo} /> : null}
       {grid.ok ? (
