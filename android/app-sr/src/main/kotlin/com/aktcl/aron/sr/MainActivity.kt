@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         SessionState.Restoring -> Unit // AUD-PERF-05: the background is the splash for the few ms of the restore
                         SessionState.LoggedOut -> com.aktcl.aron.feature.auth.EnrolmentGate(
                             // Enrolment (docs/24 s10.4) before the first login of a new install; never in a signed-in day.
-                            status = { com.aktcl.aron.feature.auth.EnrolStatus(deviceEnrolment.enrolled(), deviceEnrolment.pending(), deviceEnrolment.refusedCode()) },
+                            status = { com.aktcl.aron.feature.auth.EnrolStatus(deviceEnrolment.enrolled(), deviceEnrolment.pending(), deviceEnrolment.refusedCode(), components.session.deviceManagement()) },
                             submit = deviceEnrolment::submit,
                             appTitle = stringResource(R.string.app_name),
                             onLanguageSelect = onLanguageSelect,

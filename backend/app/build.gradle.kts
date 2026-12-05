@@ -51,7 +51,9 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     environment("ARON_TEST_PG_URL", System.getenv("ARON_TEST_PG_URL") ?: "")
-    environment("ARON_MDM_ENABLED", "1")   // lane mdm: the pending DDL is applied by FreshDb (see TestDatabases.kt)
+    // Enrolment and device management are parked by default (docs/parked-enrolment-device-management.md). The suite runs with the switch ON, so every
+    // test of enrolment, binding, device OTP and MDM keeps proving the parked code; DeviceManagementParkedTest and the other *Parked* tests pass "0" themselves.
+    environment("ARON_DEVICE_MGMT_ENABLED", "1")
     // AUD-TP-1: the sync convergence harness reads its seed and run count (SyncConvergenceFuzzTest).
     System.getenv("ARON_FUZZ_SEED")?.let { environment("ARON_FUZZ_SEED", it); inputs.property("ARON_FUZZ_SEED", it) }
     System.getenv("ARON_FUZZ_RUNS")?.let { environment("ARON_FUZZ_RUNS", it); inputs.property("ARON_FUZZ_RUNS", it) }

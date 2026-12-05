@@ -16,6 +16,8 @@ var envApsisDump = readEnvironmentVariable('ARON_APSIS_DUMP_URL', '')
 var envApsisReports = readEnvironmentVariable('ARON_APSIS_REPORTS_URL', '')
 
 param environmentName = 'final'
+// Enrolment and device management are PARKED (owner instruction 2026-12-05; docs/parked-enrolment-device-management.md): off in every profile.
+param deviceManagementEnabled = false
 param location = empty(envLocation) ? 'southeastasia' : envLocation
 param nameSuffix = envSuffix
 // The quickstart image only lets the file compile offline; deploy.sh always sets the real image.

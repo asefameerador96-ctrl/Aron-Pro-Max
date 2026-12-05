@@ -19,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -88,7 +89,9 @@ open class LoginTest {
             assertEquals("sr334001", b["user"]!!.jsonObject["username"]!!.jsonPrimitive.content)
             // Every LoginResponse member is present (required-nullable ones as null).
             assertEquals(setOf("status", "access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "upload_refresh_token",
-                "bind_token", "mfa_token", "user", "scope", "device", "config_version", "server_time", "min_app_version_code", "password_change_token"), b.keys)
+                "bind_token", "mfa_token", "user", "scope", "device", "config_version", "server_time", "min_app_version_code", "password_change_token", "device_management"), b.keys)
+            // Contract 1.70.0: this fixture runs with enrolment and device management ON; LoginParkedTest holds the parked answer.
+            assertEquals(true, b["device_management"]!!.jsonPrimitive.boolean)
         }
     }
 

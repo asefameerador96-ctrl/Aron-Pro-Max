@@ -23,6 +23,12 @@ interface ServerConfig {
     fun int(key: String): Int = value(key).jsonPrimitive.intOrNull ?: error("$key is not an int")
     fun bool(key: String): Boolean = value(key).jsonPrimitive.booleanOrNull ?: error("$key is not a bool")
     fun string(key: String): String = value(key).jsonPrimitive.content
+
+    /**
+     * THE switch of enrolment and device management (`ARON_DEVICE_MGMT_ENABLED`, [DeviceManagement]). False = parked: see
+     * docs/parked-enrolment-device-management.md. Every server-side check of the parked features asks this one property.
+     */
+    val deviceManagement: Boolean get() = true
 }
 
 /** The defaults of docs/24 s9.5 that the backend reads on Day 1, with environment overrides of s9.4 (dev database). */

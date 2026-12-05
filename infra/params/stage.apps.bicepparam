@@ -15,6 +15,8 @@ var envReadiness = readEnvironmentVariable('ARON_API_READINESS_PATH', '')
 var envWorkerMin = readEnvironmentVariable('ARON_WORKER_MIN_REPLICAS', '')
 
 param environmentName = 'stage'
+// Enrolment and device management are PARKED (owner instruction 2026-12-05; docs/parked-enrolment-device-management.md): off in every profile.
+param deviceManagementEnabled = false
 
 param frontDoorEnabled = true
 // D8ds_v5 behind PgBouncer: the app pools stay at their defaults (10 per replica).

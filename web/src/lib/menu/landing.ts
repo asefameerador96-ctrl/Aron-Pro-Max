@@ -14,9 +14,9 @@ const OWN_PAGE = [
 ] as const;
 
 /** The page to open instead of the dashboard, or null when the dashboard is the caller own home (or nothing at all is permitted). */
-export function ownerLanding(role: Role, grants: ModuleGrants | null, allowed: ReadonlySet<string> | null = null): string | null {
+export function ownerLanding(role: Role, grants: ModuleGrants | null, allowed: ReadonlySet<string> | null = null, deviceManagement = false): string | null {
   if (role !== "ADMIN" || grants === null || canSee(grants, "reports")) return null;
-  const hrefs = arrangeNav(menuFor(role, MENU, allowed, grants), role).flatMap((n) => n.items.map((i) => i.href)).filter((h) => h !== "/");
+  const hrefs = arrangeNav(menuFor(role, MENU, allowed, grants, deviceManagement), role).flatMap((n) => n.items.map((i) => i.href)).filter((h) => h !== "/");
   for (const [module, href] of OWN_PAGE) if (canSee(grants, module) && hrefs.includes(href)) return href;
   return hrefs[0] ?? null;
 }

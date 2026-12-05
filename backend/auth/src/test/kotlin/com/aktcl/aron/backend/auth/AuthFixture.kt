@@ -12,6 +12,7 @@ import com.aktcl.aron.backend.platform.ReachResolver
 import com.aktcl.aron.backend.platform.RegistryDefaults
 import com.aktcl.aron.backend.platform.ScopeVersionLookup
 import com.aktcl.aron.backend.platform.installAronPlatform
+import com.aktcl.aron.backend.platform.withDeviceManagement
 import com.aktcl.aron.contract.Role
 import io.ktor.server.application.Application
 import io.ktor.server.routing.route
@@ -53,6 +54,8 @@ class FakeDevices : DeviceStore {
     val bindings = ConcurrentHashMap<Pair<Long, Long>, Int>()
     override fun findByUuid(uuid: String) = byUuid[uuid]
     override fun bindOrdinal(userId: Long, deviceId: Long) = bindings[userId to deviceId]
+    override fun registerParked(uuid: String, flavour: String, appVersion: String?): DeviceRecord =
+        byUuid.computeIfAbsent(uuid) { DeviceRecord(9000L + byUuid.size, uuid, "active", flavour, null) }
 }
 
 class AuthFixture(
@@ -61,10 +64,13 @@ class AuthFixture(
     hashQueue: Int = 32,
     /** With a database, the JDBI stores of backend:auth are used instead of the in-memory ones. */
     val fresh: FreshDb? = null,
+    /** THE switch of enrolment and device management (platform `DeviceManagement`); false = parked, as production runs by default. */
+    deviceManagement: Boolean = true,
 ) {
     val clock = MutableClock()
     // Dev-database behaviour (docs/24 s9.4) unless a test overrides it: unenrolled test phones may log in.
-    val config = RegistryDefaults(overrides = mapOf<String, JsonElement>("cfg.device.require_enrolled" to JsonPrimitive(false)) + overrides)
+    val config: com.aktcl.aron.backend.platform.ServerConfig =
+        RegistryDefaults(overrides = mapOf<String, JsonElement>("cfg.device.require_enrolled" to JsonPrimitive(false)) + overrides).withDeviceManagement(deviceManagement)
     val keys = throwawayKeys()
     val hasher = PasswordHasher(memoryKiB = 19 * 1024)
     val limiter = HashLimiter(hashConcurrency, hashQueue)

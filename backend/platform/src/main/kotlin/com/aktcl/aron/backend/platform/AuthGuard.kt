@@ -92,7 +92,8 @@ private fun authenticate(call: ApplicationCall, cfg: AuthGuardConfig): AronPrinc
         }
         // AUD-SEC-01: a suspended or revoked phone loses API access within the gate cache (10 s), not at token expiry.
         // Only where the scope check runs: the upload paths (sync/batch, logout) keep taking captured rows.
-        if (p.audience == Audience.API && p.deviceId != null) {
+        // Device management parked (ServerConfig.deviceManagement false): no phone is refused for its state; nobody can manage phones then.
+        if (p.audience == Audience.API && p.deviceId != null && cfg.deps.config.deviceManagement) {
             when (cfg.deps.scopeVersions.deviceStatus(p.deviceId)) {
                 "suspended" -> throw ApiProblem(ProblemCode.ERR_DEVICE_SUSPENDED, "this phone is suspended")
                 "revoked", "replaced" -> throw ApiProblem(ProblemCode.ERR_DEVICE_REVOKED, "this phone is revoked")

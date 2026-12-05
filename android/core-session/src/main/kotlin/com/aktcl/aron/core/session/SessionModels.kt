@@ -78,6 +78,15 @@ enum class UnlockMode { ONLINE, OFFLINE }
 @Serializable
 data class ActiveSession(val userId: Long, val mode: String)
 
+/**
+ * What the server said about itself at the last answered login on this phone (kept across logout, one per phone).
+ * [deviceManagement] is `LoginResponse.device_management` (contract 1.70.0): false while enrolment and device management are
+ * PARKED on the server (docs/parked-enrolment-device-management.md). False is also the value before the first login and for an
+ * older server, so a new install opens on the login screen, never on the enrolment screen.
+ */
+@Serializable
+data class ServerFacts(val deviceManagement: Boolean = false)
+
 /** Session state seen by the app shell. Local work never waits on it: selling needs only [Active]. */
 sealed interface SessionState {
     /** Cold start: the stored session is being read off the main thread (AUD-PERF-05). The shells show the splash. */

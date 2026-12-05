@@ -56,6 +56,10 @@ fun TsoDeviceOtpHost(api: TsoApi, nav: TsoNav) {
     }
 }
 
-/** The Device OTP entry of the host map (reached from Settings). */
-fun deviceOtpScreens(api: TsoApi): Map<TsoScreen, TsoScreenContent> =
-    mapOf(TsoScreen.DEVICE_OTP to { nav, _ -> TsoDeviceOtpHost(api, nav) })
+/**
+ * The Device OTP entry of the host map (reached from Settings). PARKED with enrolment and device management
+ * (docs/parked-enrolment-device-management.md): while the server says `device_management` false ([deviceManagement], from the login
+ * answer) there is no entry, so Settings shows no Device OTP row and the screen cannot be opened; true brings it back unchanged.
+ */
+fun deviceOtpScreens(api: TsoApi, deviceManagement: Boolean): Map<TsoScreen, TsoScreenContent> =
+    if (deviceManagement) mapOf(TsoScreen.DEVICE_OTP to { nav, _ -> TsoDeviceOtpHost(api, nav) }) else emptyMap()

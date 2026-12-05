@@ -2,6 +2,8 @@ package com.aktcl.aron.backend.app
 
 import com.aktcl.aron.backend.analytics.AggregationWorker
 import com.aktcl.aron.backend.analytics.installAdmissionControl
+import com.aktcl.aron.backend.platform.installParkedDeviceRoutes
+import com.aktcl.aron.backend.platform.withDeviceManagement
 import com.aktcl.aron.backend.platform.ApiProblem
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.MigrationPreflight
@@ -76,20 +78,20 @@ fun main() {
             // No schedule starts before ONE successful SELECT 1 on the pool (D-LOY-API-21): a new replica cannot always reach PostgreSQL in its first seconds.
             startWorker({ com.aktcl.aron.backend.platform.WorkerReadiness().await(workerDb.write) }) {
             // The admin's cfg.geo.suspicious_score_threshold, as the dashboards and reports read it (data-architecture review finding 18).
-            AggregationWorker(workerDb, config = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env))).start()
+            AggregationWorker(workerDb, config = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)).start()
             run {
                 val workerClock = com.aktcl.aron.backend.platform.AronClock.SYSTEM
-                val workerConfig = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env))
+                val workerConfig = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)
                 val engine = com.aktcl.aron.backend.analytics.ReportEngine(workerDb, workerConfig, workerClock, com.aktcl.aron.backend.analytics.ReportHandlers.all)
                 val reach = com.aktcl.aron.backend.masterdata.SqlReachResolver(workerDb, com.aktcl.aron.backend.masterdata.GeoRepository(workerDb, workerClock), workerClock)
                 com.aktcl.aron.backend.analytics.ExportJobService(workerDb, engine, reach, com.aktcl.aron.backend.app.exportStoreFromEnvironment(), workerClock).start()
             }
-            com.aktcl.aron.backend.masterdata.RiskSignalJob(com.aktcl.aron.backend.masterdata.RiskSignalEvaluator(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)))).start()
-            com.aktcl.aron.backend.sync.RouteDayPlanningJob(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env))).start()
+            com.aktcl.aron.backend.masterdata.RiskSignalJob(com.aktcl.aron.backend.masterdata.RiskSignalEvaluator(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement))).start()
+            com.aktcl.aron.backend.sync.RouteDayPlanningJob(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)).start()
             run {
                 // F-SYS-067: D+1 bundles at 22:00, dirtied users at 03:30, coverage check at 04:30 (cfg.bundle.*).
                 val workerClock = com.aktcl.aron.backend.platform.AronClock.SYSTEM
-                val workerConfig = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env))
+                val workerConfig = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)
                 val geo = com.aktcl.aron.backend.masterdata.GeoRepository(workerDb, workerClock)
                 val bundles = com.aktcl.aron.backend.sync.BundleService(
                     workerDb, workerConfig, com.aktcl.aron.backend.masterdata.SqlRoutePlanner(workerDb, geo, workerConfig), workerClock,
@@ -102,8 +104,8 @@ fun main() {
             com.aktcl.aron.backend.masterdata.OutletRequestLapseJob(workerDb).start()
             com.aktcl.aron.backend.sync.LoyaltyLedgerJob(workerDb).start()   // push C: redemption posting and the replay-based expiry
             com.aktcl.aron.backend.sync.AudienceMaterializeJob(workerDb).start()   // lane audience-rules: one frozen membership run per audience version
-            com.aktcl.aron.backend.notify.InboxPruneJob(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env))).start() // tso-manual B1
-            com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).let { c -> com.aktcl.aron.backend.sync.AutoFinalSubmitJob(workerDb, c, com.aktcl.aron.backend.masterdata.SqlReachResolver(workerDb, com.aktcl.aron.backend.masterdata.GeoRepository(workerDb)), com.aktcl.aron.backend.notify.PushNotifier(workerDb, c, settings.fcmServiceAccountJson?.let { com.aktcl.aron.backend.notify.FcmPushSender(it) })).start() } // tso-manual B3: midnight auto Final Submit and start-up catch-up (D-TSO-MAN-30)
+            com.aktcl.aron.backend.notify.InboxPruneJob(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)).start() // tso-manual B1
+            com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement).let { c -> com.aktcl.aron.backend.sync.AutoFinalSubmitJob(workerDb, c, com.aktcl.aron.backend.masterdata.SqlReachResolver(workerDb, com.aktcl.aron.backend.masterdata.GeoRepository(workerDb)), com.aktcl.aron.backend.notify.PushNotifier(workerDb, c, settings.fcmServiceAccountJson?.let { com.aktcl.aron.backend.notify.FcmPushSender(it) })).start() } // tso-manual B3: midnight auto Final Submit and start-up catch-up (D-TSO-MAN-30)
             log.info("aron worker started (aggregation, risk signals, route-day planning, bundle pre-generation, geo re-check sweep, retention, outlet request lapse, loyalty ledger, audience materialisation)")
             }
             Thread.currentThread().join()
@@ -139,6 +141,8 @@ fun Application.aronApi(w: Wiring) {
     w.admission?.let { installAdmissionControl(it) }
     installDrain(w.drain)
     w.isolation?.let { installRequestIsolation(it) }
+    // Enrolment and device management parked (the default): their routes stay mounted and answer 404 (docs/parked-enrolment-device-management.md).
+    if (!w.config.deviceManagement) installParkedDeviceRoutes(ContractInfo.API_BASE_PATH)
     routing {
         route(ContractInfo.API_BASE_PATH) {
             healthRoutes(w)

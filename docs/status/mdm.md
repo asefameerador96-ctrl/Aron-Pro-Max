@@ -103,3 +103,7 @@ Branch `lane/mdm` (from INT + lead-directive docs). Brief: `docs/lanes/mdm.md`; 
 - `created_at` can tie under a fixed test clock: order by `seq`, never by time.
 - The search query parameter is `q` (the API also accepts `search`).
 - Active-only token lists use the database clock.
+
+## 2026-12-05: parked (lane park-devices)
+
+MDM, with enrolment and the rest of device management, is parked behind the one switch `ARON_DEVICE_MGMT_ENABLED` (off by default; D-OWNER-PARK-DEVICES-01). `ARON_MDM_ENABLED`, named above, is retired: the MDM routes answer 404 while parked and are served when the one switch is on. See `docs/parked-enrolment-device-management.md`.

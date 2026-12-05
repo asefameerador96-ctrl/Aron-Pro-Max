@@ -5916,6 +5916,8 @@ export interface components {
             config_version: components["schemas"]["ConfigVersionNumber"];
             server_time: components["schemas"]["Timestamp"];
             min_app_version_code?: number | null;
+            /** @description Contract 1.70.0. False while enrolment and device management are PARKED on this server (the server switch `ARON_DEVICE_MGMT_ENABLED`, default off; docs/parked-enrolment-device-management.md); absent reads as false. The field apps then show no enrolment, device-bind or device-OTP step and sign in with username and password alone; true = those steps are back and the login may again answer `bind_required` or 403 `ERR_DEVICE_NOT_ENROLLED`. */
+            device_management?: boolean;
         };
         LoginDevice: {
             device_id: components["schemas"]["Id"];
@@ -6033,6 +6035,8 @@ export interface components {
             brands?: components["schemas"]["Id"][] | null;
             /** @description Whether the caller holds the support-desk permission `support.ticket.manage` (seeded for ADMIN and SUPERADMIN; D-TSO-MAN-22): sees and works every support ticket. Drives the web "Tickets" menu. Absent means false (contract 1.10.0; no schema default, so a reader built before the server sends it keeps compiling). */
             support_desk?: boolean;
+            /** @description Contract 1.70.0. False while enrolment and device management are PARKED on this server (the server switch `ARON_DEVICE_MGMT_ENABLED`, default off; docs/parked-enrolment-device-management.md); absent reads as false. The portal then lists none of the enrolment, device, device-OTP and MDM pages and their routes answer 404. */
+            device_management?: boolean;
         };
         /** @description Device public key (Android Keystore, EC P-256). */
         JwkEcPublicDevice: {

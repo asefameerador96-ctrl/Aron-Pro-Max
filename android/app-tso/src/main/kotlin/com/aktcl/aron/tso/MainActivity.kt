@@ -158,7 +158,7 @@ class MainActivity : ComponentActivity() {
                         // tso-manual A1 (SH-17): the login form lives in the logged-out phase's own store (a fresh form after every logout)
                         SessionState.LoggedOut -> com.aktcl.aron.core.ui.SessionPhaseScope(signedInKey = null) { com.aktcl.aron.feature.auth.EnrolmentGate(
                             // Enrolment (docs/24 s10.4) before the first login of a new install; never in a signed-in day.
-                            status = { com.aktcl.aron.feature.auth.EnrolStatus(deviceEnrolment.enrolled(), deviceEnrolment.pending(), deviceEnrolment.refusedCode()) },
+                            status = { com.aktcl.aron.feature.auth.EnrolStatus(deviceEnrolment.enrolled(), deviceEnrolment.pending(), deviceEnrolment.refusedCode(), components.session.deviceManagement()) },
                             submit = deviceEnrolment::submit,
                             appTitle = stringResource(R.string.app_name),
                             onLanguageSelect = onLanguageSelect,
@@ -233,7 +233,11 @@ class MainActivity : ComponentActivity() {
                             val dashboard = remember(host) { dashboardScreens(host, api, inbox, readScope) }
                             val targets = remember(host) { targetScreens(host, api, readScope) }
                             val inboxScreen = remember(host) { inboxScreens(host, inbox) }
-                            val deviceOtp = remember(api) { deviceOtpScreens(api) } // SR manual 04: the codes an SR needs for a new phone
+                            // SR manual 04: the codes an SR needs for a new phone. Parked with device management: no entry until the server says it is on.
+                            val deviceManagement by androidx.compose.runtime.produceState(false, s.user.userId) {
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { components.session.deviceManagement() }
+                            }
+                            val deviceOtp = remember(api, deviceManagement) { deviceOtpScreens(api, deviceManagement) }
                             val openRequest by pushOpen.collectAsStateWithLifecycle()
                             val areas = remember(host) { areaScreens(AreasHostDeps(host)) }
                             val tickets = remember(host) { ticketScreens(TicketsHostDeps(host)) }

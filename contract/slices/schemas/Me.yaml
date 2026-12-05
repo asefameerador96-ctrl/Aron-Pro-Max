@@ -61,3 +61,9 @@ Me:
       description: 'Whether the caller holds the support-desk permission `support.ticket.manage` (seeded for ADMIN
         and SUPERADMIN; D-TSO-MAN-22): sees and works every support ticket. Drives the web "Tickets" menu. Absent
         means false (contract 1.10.0; no schema default, so a reader built before the server sends it keeps compiling).'
+    device_management:
+      type: boolean
+      description: Contract 1.70.0. False while enrolment and device management are PARKED on this server (the server
+        switch `ARON_DEVICE_MGMT_ENABLED`, default off; docs/parked-enrolment-device-management.md); absent reads
+        as false. The portal then lists none of the enrolment, device, device-OTP and MDM pages and their routes
+        answer 404.

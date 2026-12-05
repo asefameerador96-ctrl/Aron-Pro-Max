@@ -297,7 +297,7 @@ class ChangePasswordCheckerTest {
         val ok = client.change(t, temp, "Good-Password-99")
         assertEquals(HttpStatusCode.OK, ok.status)
         val allowed = setOf("status", "access_token", "access_expires_at", "refresh_token", "refresh_expires_at", "upload_refresh_token",
-            "bind_token", "mfa_token", "password_change_token", "user", "scope", "device", "config_version", "server_time", "min_app_version_code")
+            "bind_token", "mfa_token", "password_change_token", "user", "scope", "device", "config_version", "server_time", "min_app_version_code", "device_management")
         val body = json(ok.bodyAsText())
         assertTrue(allowed.containsAll(body.keys), (body.keys - allowed).toString())
         assertFalse("argon2" in ok.bodyAsText())

@@ -1333,6 +1333,9 @@ class IngestService(
         val deviceAccepted = ctx.overrides(RecordOutcomeCode.DEVICE_NOT_ENROLLED, RecordOutcomeCode.DEVICE_INTEGRITY_FAILED)
         if (deviceAccepted) {
             // A reviewer accepted a record the device checks held: neither the gate nor the signature applies again.
+        } else if (!config.deviceManagement) {
+            // Enrolment and device management parked: no phone is enrolled and none is asked to be, so nothing is flagged or held for it
+            // (a flag on every memo of every phone would bury the real signals). The record signature below needs a key and so stays off too.
         } else if (g.notEnrolled && (gated || (g.requireEnrolled && ctx.up.deviceKey == null && !rule.telemetry))) {
             flagDevice(h, ctx, r, bd, routeId, "device_not_enrolled")
             if (g.requireEnrolled) return quarantine(h, ctx, r, bd, RecordOutcomeCode.DEVICE_NOT_ENROLLED, "device not enrolled")

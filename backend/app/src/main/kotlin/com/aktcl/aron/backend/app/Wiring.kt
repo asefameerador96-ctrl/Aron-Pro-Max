@@ -158,6 +158,7 @@ import com.aktcl.aron.backend.platform.JwtKeys
 import com.aktcl.aron.backend.platform.RegistryDefaults
 import com.aktcl.aron.backend.platform.ServerConfig
 import com.aktcl.aron.backend.platform.Settings
+import com.aktcl.aron.backend.platform.withDeviceManagement
 import io.ktor.server.routing.Route
 import com.aktcl.aron.backend.masterdata.SqlRoutePlanner
 import com.aktcl.aron.backend.platform.RecordHandler
@@ -246,7 +247,9 @@ class Wiring(
             blobPorts: BlobPorts? = null,
         ): Wiring {
             val db = Database.fromSettings(s)
-            val config = DbServerConfig(db, RegistryDefaults(s.env), clock)
+            // THE switch of enrolment and device management (ARON_DEVICE_MGMT_ENABLED, default off = parked): every server-side read of it goes through
+            // this config (ServerConfig.deviceManagement), and the parked routes are refused in aronApi. docs/parked-enrolment-device-management.md.
+            val config = DbServerConfig(db, RegistryDefaults(s.env), clock).withDeviceManagement(s.deviceManagement)
             val keys = JwtKeys.fromSettings(s)
             val users = JdbiUserStore(db, clock)
             val piiReveals = com.aktcl.aron.backend.platform.JdbiPiiRevealLog(db)
@@ -382,7 +385,8 @@ class Wiring(
                 ingestCapacity = runCatching { config.int("cfg.api.inflight_batches_per_replica") }.getOrDefault(64),
                 dbWaiting = { hikari?.hikariPoolMXBean?.threadsAwaitingConnection ?: 0 },
             )
-            // D-MDM-01: the MDM section and the phone's command channel; off until the db migration for device_command lands (docs/requests/db-mdm-device-command.md).
+            // D-MDM-01: the MDM section and the phone's command channel. It follows the one device-management switch (its own ARON_MDM_ENABLED is retired:
+            // the device_command migration landed as V0102); while parked its routes answer 404 like the rest (DeviceManagement.PARKED_PREFIXES).
             val mdm = MdmDeps(
                 MdmService(db, keys, deviceEnrolment.service, clock, MdmPush { deviceId ->
                     val tokens = db.jdbi.withHandle<List<Pair<Long, String>>, Exception> { h ->
@@ -390,7 +394,7 @@ class Wiring(
                     }
                     push.broadcast(tokens) { mapOf("kind" to "mdm_nudge") }   // no business data; the phone pulls the command itself
                 }),
-                deviceEnrolment, guard, grants = com.aktcl.aron.backend.analytics.mdm.ModuleGrants, enabled = System.getenv("ARON_MDM_ENABLED") == "1",
+                deviceEnrolment, guard, grants = com.aktcl.aron.backend.analytics.mdm.ModuleGrants, enabled = config.deviceManagement,
             )
             return Wiring(clock, config, db, generation::current, s.build, mount = {
                 authRoutes(auth)

@@ -205,6 +205,24 @@ class StackIsComplete(unittest.TestCase):
                 or re.search(r"secretNames\.%s\b" % key, (ROOT / "infra" / "modules" / "keyvault.bicep").read_text(encoding="utf-8"))
             self.assertTrue(created, f"apps.bicep references Key Vault secret {name}, which nothing creates")
 
+    def test_device_management_is_parked_in_every_profile(self):
+        """Owner instruction of 2026-12-05 (docs/parked-enrolment-device-management.md): ONE switch, in the common environment of every
+        backend container that serves or works (api and worker), off by default and off in every profile, the final account included."""
+        apps = (ROOT / "infra" / "apps.bicep").read_text(encoding="utf-8")
+        self.assertIn("param deviceManagementEnabled bool = false", apps)
+        common = apps[apps.index("var commonEnv = ["):]
+        common = common[:common.index(chr(10) + "]")]
+        self.assertIn("{ name: 'ARON_DEVICE_MGMT_ENABLED', value: deviceManagementEnabled ? '1' : '0' }", common)
+        self.assertEqual(apps.count("ARON_DEVICE_MGMT_ENABLED"), 2, "one description, one place that sets it")
+        self.assertNotIn("ARON_MDM_ENABLED", apps, "the MDM flag is retired: MDM follows the one switch")
+        profiles = sorted((ROOT / "infra" / "params").glob("*.apps.bicepparam"))
+        self.assertIn("final.apps.bicepparam", [p.name for p in profiles])
+        for p in profiles:
+            text = p.read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"^param deviceManagementEnabled = (\S+)$", text, re.M), ["false"], f"{p.name}: parked, stated once")
+        for f in list((ROOT / "infra").rglob("*.sh")) + list((ROOT / ".github" / "workflows").glob("*.yml")):
+            self.assertNotIn("ARON_DEVICE_MGMT_ENABLED", f.read_text(encoding="utf-8"), f"{f}: the switch is set by the profile file only")
+
     def test_play_integrity_secret_is_api_only_and_never_turns_the_gate_on(self):
         """docs/requests/backend-core-play-integrity-secret.md: the API gets its own optional decode account; the
         placeholder is one space (read as absent, the API then uses the FCM account); infra never sets the gate."""

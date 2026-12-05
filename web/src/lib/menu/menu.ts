@@ -9,6 +9,7 @@ import { CALL_ROLES } from "@/lib/dash/calls";
 import { FLAGGED_MEMO_ROLES } from "@/lib/dash/flagged-memos";
 import { REPORT_ROLES, WEB_REPORTS } from "@/lib/reports/catalog";
 import { canSee, moduleOfPage, type ModuleGrants } from "@/lib/admin/modules";
+import { withoutParked } from "./parked";
 
 export type MenuGroup = "main" | "reports" | "products" | "admin" | "config";
 
@@ -60,7 +61,9 @@ const GROUP_LABEL: Record<MenuGroup, MessageKey> = { main: "menu.group.main", re
 
 /** `allowed`: menu ids the matrix grants this user (view); null = no matrix known, the static role lists decide alone. */
 /** `grants`: an ADMIN's module claim (D-WEB-ADMIN-MENU-01): an entry whose module has no grant is hidden, not greyed; null = no module filter. */
-export function menuFor(role: Role, menu: readonly MenuItem[] = MENU, allowed: ReadonlySet<string> | null = null, grants: ModuleGrants | null = null): MenuSection[] {
+/** `deviceManagement`: false drops the parked enrolment and device pages (./parked.ts); the shell passes what the server said, the default lists the whole menu. */
+export function menuFor(role: Role, menu: readonly MenuItem[] = MENU, allowed: ReadonlySet<string> | null = null, grants: ModuleGrants | null = null, deviceManagement = true): MenuSection[] {
+  menu = withoutParked(menu, deviceManagement);
   const sections: MenuSection[] = [];
   for (const group of ["main", "reports", "products", "admin", "config"] as const) {
     const items = menu.filter((m) => m.group === group && m.roles.includes(role) && (allowed === null || m.menuId === undefined || allowed.has(m.menuId)) && canSee(grants, moduleOfPage(m.href)));
