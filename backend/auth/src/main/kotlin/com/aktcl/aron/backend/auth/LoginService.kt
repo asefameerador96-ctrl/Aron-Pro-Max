@@ -104,11 +104,16 @@ class LoginService(
         perUsername.tryAcquire("u:$username").let { if (!it.allowed) throw it.toProblem("too many logins for this username") }
         req.device_uuid?.let { d -> perDevice.tryAcquire("d:$d").let { if (!it.allowed) throw it.toProblem("too many logins from this device") } }
 
-        val device = if (phone) checkDevice(req.device_uuid!!) else null
-        // Only a phone the server knows hashes in the phones' pool; everyone else in the small anonymous one.
-        val enrolled = phone && device != null
+        // Device management parked (ServerConfig.deviceManagement false, docs/parked-enrolment-device-management.md): username and password are enough on
+        // any phone. The phone is never refused for what it is; an unknown one is recorded once the password matched (below), never before.
+        val parked = !config.deviceManagement
+        var device = if (phone) checkDevice(req.device_uuid!!) else null
+        // Only a phone the server knows hashes in the phones' pool; everyone else in the small anonymous one. Parked, every phone is a phone of the
+        // fleet (none is enrolled), so all of them hash in the phones' pool; a phone not seen before still passes the anonymous backstop below.
+        val enrolled = phone && (device != null || parked)
+        val known = phone && device != null
         if (!phone) webPerIpClass.tryAcquire("ip:" + ipClass(ctx.clientIp)).let { if (!it.allowed) throw it.toProblem("too many logins from this address; retry later") }
-        if (!enrolled) anonGlobal.tryAcquire(if (phone) "phone" else "web").let { if (!it.allowed) throw it.toProblem("too many logins; retry later") }
+        if (!known) anonGlobal.tryAcquire(if (phone) "phone" else "web").let { if (!it.allowed) throw it.toProblem("too many logins; retry later") }
 
         val user = users.findByUsername(username)
         // V0353 (D-REAL-ACCOUNTS-07): a temporary password past its expiry is refused exactly like a wrong one (same code, same failure count, and the hash
@@ -136,6 +141,9 @@ class LoginService(
         // outsider which usernames are field reps.
         if (!phone && user.role in PortalLevels.NO_PORTAL) throw ApiProblem(ProblemCode.ERR_AUTH_PORTAL_NOT_ALLOWED, "this account uses the field app only")
 
+        // Parked: the phone's identifier is recorded now that the password matched (so an outsider cannot fill the device table), and the session, the
+        // refresh grant and the sync name that row. Nothing is asked of it.
+        if (parked && phone && device == null) device = devices.registerParked(req.device_uuid!!.lowercase(), flavour, ctx.appVersion)
         return complete(user, device, if (phone) req.device_uuid else null, flavour, minVersion, afterPasswordChange = false)
     }
 
@@ -415,7 +423,7 @@ class LoginService(
             status = status, access_token = null, access_expires_at = null, refresh_token = null, refresh_expires_at = null,
             upload_refresh_token = null, bind_token = null, mfa_token = null, user = summary, scope = scopeSummary,
             device = device?.let { LoginDevice(it.id, null, blockSize) }, config_version = config.configVersion(),
-            server_time = now.wire(), min_app_version_code = minVersion,
+            server_time = now.wire(), min_app_version_code = minVersion, device_management = config.deviceManagement,
         )
 
         if (!phone && user.mustChangePassword && !afterPasswordChange) {
@@ -442,7 +450,8 @@ class LoginService(
         if (device != null && ordinal == null && user.role != Role.TSO && binds != null) {
             // D-ACCOUNTS-VENDOR-04: the code is switched off (the branch above did not answer), so the phone is bound here without one and still gets
             // an ordinal of its own. Four taken ordinals leave it unbound, as before.
-            ordinal = (binds.bindDirect(user.id, device.id, now) as? BindResult.Bound)?.ordinal
+            // Parked: the same, and a full phone list gives way to the new phone (bindParked), so a changed phone is never left without its ordinal.
+            ordinal = ((if (config.deviceManagement) binds.bindDirect(user.id, device.id, now) else binds.bindParked(user.id, device.id, now)) as? BindResult.Bound)?.ordinal
         }
         if (user.mustChangePassword) {
             // Short access token only: enough for POST /v1/auth/change-password, no refresh grant (DECISIONS.md).
@@ -475,6 +484,8 @@ class LoginService(
             if (config.bool("cfg.device.require_enrolled")) throw ApiProblem(ProblemCode.ERR_DEVICE_NOT_ENROLLED, "this phone is not enrolled")
             return null
         }
+        // Parked: a phone suspended or revoked before the switch went off is not refused (nobody can manage phones while parked); its row is untouched.
+        if (!config.deviceManagement) return d
         when (d.state) {
             "suspended" -> throw ApiProblem(ProblemCode.ERR_DEVICE_SUSPENDED, "this phone is suspended")
             "revoked", "replaced" -> throw ApiProblem(ProblemCode.ERR_DEVICE_REVOKED, "this phone is revoked")

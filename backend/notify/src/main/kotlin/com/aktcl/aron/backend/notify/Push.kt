@@ -220,7 +220,8 @@ fun Route.pushRoutes(d: PushDeps) {
             val status = withContext(Dispatchers.IO) {
                 d.db.jdbi.withHandle<String?, Exception> { h -> h.createQuery("SELECT status FROM app.device WHERE id = :d").bind("d", p.deviceId).mapTo(String::class.java).findOne().orElse(null) }
             }
-            if (status != "active") throw ApiProblem(ProblemCode.ERR_DEVICE_REVOKED, "this phone is not active")
+            // Device management parked: a phone's state refuses nothing; a vanished row still does.
+            if (status == null || (status != "active" && d.config.deviceManagement)) throw ApiProblem(ProblemCode.ERR_DEVICE_REVOKED, "this phone is not active")
             if (req.app_flavour != p.flavour) throw ApiProblem(ProblemCode.ERR_VALIDATION, "app_flavour differs from the token's app")
             withContext(Dispatchers.IO) {
                 val key = d.db.jdbi.withHandle<String?, Exception> { h ->

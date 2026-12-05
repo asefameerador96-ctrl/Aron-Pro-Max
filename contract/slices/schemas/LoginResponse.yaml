@@ -86,3 +86,9 @@ LoginResponse:
       - integer
       - 'null'
       minimum: 1
+    device_management:
+      type: boolean
+      description: Contract 1.70.0. False while enrolment and device management are PARKED on this server (the server
+        switch `ARON_DEVICE_MGMT_ENABLED`, default off; docs/parked-enrolment-device-management.md); absent reads
+        as false. The field apps then show no enrolment, device-bind or device-OTP step and sign in with username
+        and password alone; true = those steps are back and the login may again answer `bind_required` or 403 `ERR_DEVICE_NOT_ENROLLED`.

@@ -291,6 +291,8 @@ class JdbiLockoutStore(private val db: Database) : LockoutStore {
     }
 }
 
+private val PARKED_APP_VERSION = Regex("^[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3}[+][0-9]{1,10}$")
+
 /** Enrolled phones (`app.device`, V0010) and their active bindings (`app.device_binding`). */
 class JdbiDeviceStore(private val db: Database) : DeviceStore {
     override fun findByUuid(uuid: String): DeviceRecord? = db.jdbi.withHandle<DeviceRecord?, Exception> { h ->
@@ -302,6 +304,26 @@ class JdbiDeviceStore(private val db: Database) : DeviceStore {
     override fun bindOrdinal(userId: Long, deviceId: Long): Int? = db.jdbi.withHandle<Int?, Exception> { h ->
         h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND device_id = :d AND status = 'active'")
             .bind("u", userId).bind("d", deviceId).mapTo(Int::class.javaObjectType).findOne().orElse(null)
+    }
+
+    override fun registerParked(uuid: String, flavour: String, appVersion: String?): DeviceRecord? {
+        val id = runCatching { java.util.UUID.fromString(uuid) }.getOrNull() ?: return null
+        if (flavour !in setOf("sr", "amo", "tso")) return null
+        val version = appVersion?.takeIf { PARKED_APP_VERSION.matches(it) }
+        db.jdbi.useHandle<Exception> { h ->
+            // The placeholder key is not a point of P-256, so it parses to no key: nothing can be proved with it and nothing is asked of it while parked.
+            h.createUpdate(
+                """
+                INSERT INTO app.device (device_uuid, flavour, app_package, status, device_owner, lockdown_level, trust_level, public_key_jwk, public_key_thumbprint,
+                                        attestation_summary, app_signing_cert_sha256, app_version, last_contact_at)
+                VALUES (:u, :f, :pkg, 'active', false, 'dev', 'normal', CAST(:jwk AS jsonb), :thumb, CAST(:att AS jsonb), decode(repeat('00', 32), 'hex'), :ver, now())
+                ON CONFLICT (device_uuid) DO NOTHING
+                """,
+            ).bind("u", id).bind("f", flavour).bind("pkg", "com.aktcl.aron.$flavour")
+                .bind("jwk", """{"kty": "EC", "crv": "P-256", "x": "parked-no-key", "y": "parked-no-key"}""").bind("thumb", "parked:$id")
+                .bind("att", """{"parked": true}""").bind("ver", version).execute()
+        }
+        return findByUuid(id.toString())
     }
 }
 

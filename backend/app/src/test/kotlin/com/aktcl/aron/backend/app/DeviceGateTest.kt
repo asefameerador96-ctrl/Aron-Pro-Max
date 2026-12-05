@@ -63,7 +63,8 @@ class DeviceGateTest {
     private lateinit var wiring: Wiring
     private lateinit var keys: KeyPair
     private val password = "throwaway-" + System.nanoTime()
-    private val devPhone = "00000000-0000-4000-8000-000000000001"
+    private var devPhone = "00000000-0000-4000-8000-000000000001"
+    private lateinit var settingsEnv: Map<String, String>
     private val day = "2027-01-03"
     private val now = AtomicReference(Instant.parse("2027-01-03T04:00:00Z"))
     private val seq = AtomicInteger(0)
@@ -93,7 +94,8 @@ class DeviceGateTest {
             val k = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair().private
             writeText("-----BEGIN " + "PRIVATE KEY-----\n" + Base64.getMimeEncoder().encodeToString(k.encoded) + "\n-----END PRIVATE KEY-----\n")
         }
-        wiring = Wiring.production(Settings.load(mapOf("ARON_ROLE" to "api", "ARON_DB_URL" to fresh.url, "ARON_JWT_SIGNING_KEY_FILE" to keyFile.absolutePath)), AronClock { now.get() })
+        settingsEnv = mapOf("ARON_ROLE" to "api", "ARON_DB_URL" to fresh.url, "ARON_JWT_SIGNING_KEY_FILE" to keyFile.absolutePath)
+        wiring = Wiring.production(Settings.load(settingsEnv), AronClock { now.get() })
     }
 
     @AfterAll
@@ -370,5 +372,44 @@ class DeviceGateTest {
         assertEquals(listOf("accepted:-"), client.send(listOf(held)), "the first copy, resent unchanged with the gate off, is released and stored")
         assertEquals(0L, open())
         assertEquals(1L, count("SELECT count(*) FROM app.attendance_event WHERE client_uuid = CAST('$id' AS uuid)"))
+    }
+
+    /**
+     * Enrolment and device management PARKED (owner, 2026-12-05; docs/parked-enrolment-device-management.md), on the same database with the stored gates
+     * left STRICT: a phone the server has never seen signs in with the password alone, is recorded without a key, gets an ordinal of its own, and its
+     * sale is stored like any other, neither held nor flagged. The tests above keep proving the gates with the switch on.
+     */
+    @Test
+    @Order(6)
+    fun parkedANewPhoneSignsInWithThePasswordAloneAndItsSaleIsStoredUnflagged() {
+        val parked = Wiring.production(Settings.load(settingsEnv + (com.aktcl.aron.backend.platform.DeviceManagement.ENV to "0")), AronClock { now.get() })
+        val seedPhone = devPhone
+        set("cfg.device.require_enrolled", true)
+        set("cfg.device.require_integrity", true)
+        try {
+            testApplication {
+                application { aronApi(parked) }
+                clearFlags()
+                devPhone = uuid(); token = null; proofKey = null
+                val records = sale()
+                assertEquals(List(5) { "accepted:-" }, client.send(records))
+                val memo = cu(records[1])
+                assertEquals(1, count("SELECT count(*) FROM app.memo WHERE client_uuid = '$memo'"))
+                assertEquals(0, count("SELECT count(*) FROM app.risk_signal WHERE code = 'DEVICE_INTEGRITY_FAIL'"), "nothing is flagged for a phone nobody asked to enrol")
+                assertEquals(1, count("SELECT count(*) FROM app.device WHERE device_uuid = '$devPhone' AND status = 'active' AND flavour = 'sr' AND enrolment_token_id IS NULL AND public_key_thumbprint = 'parked:$devPhone'"))
+                // The seed phone holds ordinal 0 of sr1001: the new phone gets the next one, bound without a code.
+                assertEquals(1, count("SELECT count(*) FROM app.device_binding b JOIN app.device d ON d.id = b.device_id WHERE d.device_uuid = '$devPhone' AND b.status = 'active' AND b.bind_ordinal = 1 AND b.bound_via = 'migration'"))
+                // A second login of the same phone records nothing twice.
+                token = null
+                assertEquals(List(5) { "accepted:-" }, client.send(sale()))
+                assertEquals(1, count("SELECT count(*) FROM app.device WHERE device_uuid = '$devPhone'"))
+                assertEquals(2, count("SELECT count(*) FROM app.device_binding WHERE user_id = (SELECT id FROM app.app_user WHERE username = 'sr1001') AND status = 'active'"))
+            }
+        } finally {
+            devPhone = seedPhone; token = null
+            set("cfg.device.require_enrolled", false)
+            set("cfg.device.require_integrity", false)
+            runCatching { parked.securityStore?.close() }; parked.database?.close()
+        }
     }
 }

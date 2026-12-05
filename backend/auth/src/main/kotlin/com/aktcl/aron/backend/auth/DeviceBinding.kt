@@ -38,6 +38,13 @@ interface BindStore {
      * system, where no code is asked). An existing binding answers with its ordinal; four taken ordinals answer [BindResult.NoFreeOrdinal].
      */
     fun bindDirect(userId: Long, deviceId: Long, now: Instant): BindResult = BindResult.NoFreeOrdinal
+
+    /**
+     * [bindDirect] for a login while device management is parked: it never leaves the phone without an ordinal. When the user's four ordinals are
+     * taken by other phones, the binding bound longest ago is ended (`revoked`) and its ordinal goes to this phone, so a rep who changes phone just
+     * signs in. The row says `bound_via = 'migration'` like every binding made without a code.
+     */
+    fun bindParked(userId: Long, deviceId: Long, now: Instant): BindResult = bindDirect(userId, deviceId, now)
 }
 
 /** F-SYS-003, F-API-003 on app.device_otp and app.device_binding (docs/24 s8.1, s8.7). */
@@ -71,6 +78,26 @@ class JdbiBindStore(private val db: Database) : BindStore {
             val taken = h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND status = 'active'")
                 .bind("u", userId).mapTo(Int::class.java).set()
             val free = (0..3).firstOrNull { it !in taken } ?: return@inTransaction BindResult.NoFreeOrdinal
+            h.createUpdate("INSERT INTO app.device_binding (device_id, user_id, bind_ordinal, bound_at, bound_via) VALUES (:d, :u, :o, :now, 'migration')")
+                .bind("d", deviceId).bind("u", userId).bind("o", free).bind("now", now.odt()).execute()
+            BindResult.Bound(free)
+        }
+
+    override fun bindParked(userId: Long, deviceId: Long, now: Instant): BindResult =
+        db.jdbi.inTransaction<BindResult, Exception> { h ->
+            lockUser(h, userId)
+            h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND device_id = :d AND status = 'active'")
+                .bind("u", userId).bind("d", deviceId).mapTo(Int::class.java).findOne().orElse(null)
+                ?.let { return@inTransaction BindResult.Bound(it) }
+            val taken = h.createQuery("SELECT bind_ordinal FROM app.device_binding WHERE user_id = :u AND status = 'active'")
+                .bind("u", userId).mapTo(Int::class.java).set()
+            var free = (0..3).firstOrNull { it !in taken }
+            if (free == null) {
+                val oldest = h.createQuery("SELECT id, bind_ordinal FROM app.device_binding WHERE user_id = :u AND status = 'active' ORDER BY bound_at, id LIMIT 1")
+                    .bind("u", userId).map { rs, _ -> rs.getLong(1) to rs.getInt(2) }.one()
+                h.createUpdate("UPDATE app.device_binding SET status = 'revoked', unbound_at = :now WHERE id = :id").bind("now", now.odt()).bind("id", oldest.first).execute()
+                free = oldest.second
+            }
             h.createUpdate("INSERT INTO app.device_binding (device_id, user_id, bind_ordinal, bound_at, bound_via) VALUES (:d, :u, :o, :now, 'migration')")
                 .bind("d", deviceId).bind("u", userId).bind("o", free).bind("now", now.odt()).execute()
             BindResult.Bound(free)

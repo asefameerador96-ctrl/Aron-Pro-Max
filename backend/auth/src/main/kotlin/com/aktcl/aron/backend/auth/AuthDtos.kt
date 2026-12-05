@@ -49,6 +49,8 @@ data class LoginResponse(
     val min_app_version_code: Int?,
     /** Web `password_change_required` only (R15): Bearer token for POST /v1/auth/change-password. */
     val password_change_token: String? = null,
+    /** Contract 1.70.0: false while enrolment and device management are parked (the server switch, `ServerConfig.deviceManagement`); the apps then show no enrolment, bind or device-OTP step. */
+    val device_management: Boolean = false,
 )
 
 @Serializable
@@ -86,6 +88,8 @@ data class Me(val user: UserSummary, val permissions: List<String>, val scope: S
     val brands: List<Long>? = null,
     /** tso-manual B1 (D-TSO-MAN-22): the caller works the support desk (permission `support.ticket.manage`; an ADMIN also needs module `support` at `w`, R-W-09). */
     val support_desk: Boolean = false,
+    /** Contract 1.70.0: false while enrolment and device management are parked; the portal then lists and serves none of their pages. */
+    val device_management: Boolean = false,
 )
 
 /** POST /v1/auth/reauth (contract ReauthRequest; never logged): the password, and a TOTP code for an MFA user. */

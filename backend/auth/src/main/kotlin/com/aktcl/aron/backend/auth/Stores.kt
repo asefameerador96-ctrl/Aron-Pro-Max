@@ -47,6 +47,14 @@ interface DeviceStore {
     fun findByUuid(uuid: String): DeviceRecord?
     /** The user's active binding ordinal on this device, or null when unbound. */
     fun bindOrdinal(userId: Long, deviceId: Long): Int?
+
+    /**
+     * Device management parked (`ServerConfig.deviceManagement` false): records the phone [uuid] of a login whose password matched, so the session,
+     * the sync and the audit trail have a device row to name. The row has NO key and no enrolment token (thumbprint `parked:<uuid>`): it is a record of
+     * the identifier, never a credential, and it counts as not enrolled once the switch is back on. An existing row is returned as it is. Null where
+     * the store has no device table (the phone then signs in without a refresh grant, as an unknown phone always did).
+     */
+    fun registerParked(uuid: String, flavour: String, appVersion: String?): DeviceRecord? = null
 }
 
 enum class Grant(val wire: String) { FULL("full"), UPLOAD("upload") }

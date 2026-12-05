@@ -40,8 +40,9 @@ data class LoginResponse(
     @SerialName("config_version") val configVersion: Long,
     @SerialName("server_time") val serverTime: String,
     @SerialName("min_app_version_code") val minAppVersionCode: Int? = null,
+    @SerialName("device_management") val deviceManagement: Boolean? = null,
 ) {
-    override fun toString(): String = "LoginResponse(status=${status}, accessToken=***, accessExpiresAt=${accessExpiresAt}, refreshToken=***, refreshExpiresAt=${refreshExpiresAt}, uploadRefreshToken=***, bindToken=***, mfaToken=***, passwordChangeToken=***, user=${user}, scope=${scope}, device=${device}, configVersion=${configVersion}, serverTime=${serverTime}, minAppVersionCode=${minAppVersionCode})"
+    override fun toString(): String = "LoginResponse(status=${status}, accessToken=***, accessExpiresAt=${accessExpiresAt}, refreshToken=***, refreshExpiresAt=${refreshExpiresAt}, uploadRefreshToken=***, bindToken=***, mfaToken=***, passwordChangeToken=***, user=${user}, scope=${scope}, device=${device}, configVersion=${configVersion}, serverTime=${serverTime}, minAppVersionCode=${minAppVersionCode}, deviceManagement=${deviceManagement})"
 }
 
 @Serializable
@@ -674,6 +675,7 @@ data class Me(
     @SerialName("modules") val modules: Map<String, String>? = null,
     @SerialName("brands") val brands: List<Long>? = null,
     @SerialName("support_desk") val supportDesk: Boolean? = null,
+    @SerialName("device_management") val deviceManagement: Boolean? = null,
 )
 
 @Serializable

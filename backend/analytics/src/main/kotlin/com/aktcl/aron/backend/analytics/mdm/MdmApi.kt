@@ -29,7 +29,7 @@ class MdmDeps(val service: MdmService, val devices: DeviceDeps, val guard: AuthG
 
 /**
  * `/v1/admin/mdm/...` (user token, the `mdm` module) and the phone's `GET /v1/devices/me/commands` and its `.../ack`
- * (X-Device-Proof, no user token). Mount only behind the flag `ARON_MDM_ENABLED=1` until the db migration lands.
+ * (X-Device-Proof, no user token). It follows the one device-management switch (`ARON_DEVICE_MGMT_ENABLED`, platform `DeviceManagement`); its own flag `ARON_MDM_ENABLED` is retired.
  */
 fun Route.mdmRoutes(d: MdmDeps) {
     val s = d.service

@@ -167,6 +167,7 @@ private fun me(call: ApplicationCall, d: AuthDeps): Me {
                 // write at the desk, the rule the ticket writes enforce: the desk permission, and for an ADMIN module
                 // `support` at `w` (a read grant, or no grant, leaves the desk's writes 403 at the module gate).
                 support_desk = "support.ticket.manage" in p.permissions && (p.role != Role.ADMIN || p.modules?.get("support") == "w"),
+                device_management = d.config.deviceManagement,
             )
 }
 
@@ -213,7 +214,8 @@ private fun refresh(call: ApplicationCall, req: RefreshRequest, d: AuthDeps, pro
         // Dev database (require_enrolled false): a phone with no usable key (none, or the seed's placeholder) is bound
         // by device_id and X-Device-Id only (DECISIONS.md).
         proven(fam.deviceId!!)
-        if (device != null && grant == Grant.FULL) {
+        // Device management parked: the phone's state refuses nothing (the login did not either).
+        if (device != null && grant == Grant.FULL && d.config.deviceManagement) {
             when (device.state) {
                 "suspended" -> throw ApiProblem(ProblemCode.ERR_DEVICE_SUSPENDED)
                 "revoked", "replaced" -> throw ApiProblem(ProblemCode.ERR_DEVICE_REVOKED)

@@ -63,6 +63,11 @@ data class Settings(
      * `tools/make-lab-grant-key.sh`). Never stored in the repository, never logged; without it no lab exemption can be granted (the portal action answers 409).
      */
     val labGrantKey: Secret? = null,
+    /**
+     * THE switch of enrolment and device management ([DeviceManagement], `ARON_DEVICE_MGMT_ENABLED=1` = on). Off (parked) is the default in
+     * every environment: field apps sign in with username and password alone and the enrolment, device, device-OTP and MDM routes answer 404.
+     */
+    val deviceManagement: Boolean = false,
 ) {
     /** Like the data-class form, with credentials in the database URLs redacted (secrets are never printed). */
     override fun toString(): String =
@@ -127,6 +132,9 @@ data class Settings(
                 mfaKeyPrevious = src.secret("ARON_MFA_KEY_PREVIOUS"),
                 playIntegrityServiceAccountJson = src.secret("ARON_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON"),
                 workerPaused = src.get("ARON_WORKER_PAUSED")?.trim()?.lowercase() == "true",
+                // A caller that passes its own map (tests, tools) and does not name the switch gets the process environment's, like every other
+                // process-wide switch read at wiring time; "1" is the only value that turns it on.
+                deviceManagement = (src.get(DeviceManagement.ENV) ?: System.getenv(DeviceManagement.ENV))?.trim() == "1",
                 labGrantKey = src.secret("ARON_LAB_GRANT_KEY"),
             )
         }
