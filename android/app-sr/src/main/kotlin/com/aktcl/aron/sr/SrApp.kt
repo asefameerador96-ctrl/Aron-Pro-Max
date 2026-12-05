@@ -376,6 +376,11 @@ fun SrApp(
     var enabledTiles by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(data, resumeTick) { enabledTiles = day.enabledProgrammeTiles(); day.loadGeoSettings(); try { day.enqueueOldClusters() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { /* closed gate or not checked in: tried again at the next start */ } }
     val onHome = screen == SrScreen.HOME
+    // after the SR's own Sales Submit the Stock and Sales tiles are locked for the day, as the vendor's are
+    var daySubmitted by remember { mutableStateOf(false) }
+    var submittedNotice by remember { mutableStateOf(false) }
+    if (submittedNotice) SrDaySubmittedDialog(onOk = { submittedNotice = false })
+    LaunchedEffect(data, resumeTick, onHome) { if (onHome) daySubmitted = runCatching { day.daySubmitted() }.getOrDefault(false) }
     LaunchedEffect(data, attendance, resumeTick, onHome, loaded) {
         if (loaded && onHome) homeSnap = runCatching { SrHomeReads.snapshot(day, attendance, locale, { categoryLabels[it] ?: it }, { unitLabels[it] ?: it }) }.getOrNull()
     }
@@ -442,10 +447,11 @@ fun SrApp(
             val header = HomeModel.header("SR", user.fullName, user.username, data.route?.name, data.route?.visitKind, data.businessDate)
             val snap = homeSnap
             HomeContent(
-                header, HomeTiles.resolve(enabledTiles, tasks.openCount, locked = when (dayGate) { null -> emptySet(); com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN -> HomeTiles.OPERATIONAL - HomeTile.SALE; else -> HomeTiles.OPERATIONAL }), data.freshness, user.offline, health ?: deviceHealth,
+                header, HomeTiles.resolve(enabledTiles, tasks.openCount, locked = srLockedTiles(dayGate, daySubmitted)), data.freshness, user.offline, health ?: deviceHealth,
                 onTile = { t ->
                     // check-in gate (rule 1): a locked tile leads straight to check-in, with the reason, never a dead end
                     // an earlier day's open call (EARLIER_CALL_OPEN) is not a check-in matter: the tile opens its screen, which names the reason
+                    if (daySubmitted && t in HomeTiles.OPERATIONAL) { submittedNotice = true; return@HomeContent }
                     if (dayGate != null && dayGate != com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN && t in HomeTiles.OPERATIONAL) { checkInNotice = true; screen = SrScreen.ATTENDANCE; return@HomeContent }
                     when (t) {
                         HomeTile.ATTENDANCE -> screen = SrScreen.ATTENDANCE
@@ -1031,4 +1037,15 @@ internal fun SrCheckInGate(
             stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_ok), onConfirm = { failed = false }, onDismiss = { failed = false },
         )
     }
+}
+
+
+/** The Home tiles shown locked: without an open check-in the operational tiles (Sales stays open for an earlier day's open call); after the SR's own Sales Submit, Stock and Sales for the day. */
+internal fun srLockedTiles(dayGate: com.aktcl.aron.core.database.repo.AttendanceRefusal?, submitted: Boolean): Set<HomeTile> {
+    val byGate = when (dayGate) {
+        null -> emptySet()
+        com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN -> HomeTiles.OPERATIONAL - HomeTile.SALE
+        else -> HomeTiles.OPERATIONAL
+    }
+    return if (submitted) byGate + HomeTiles.OPERATIONAL else byGate
 }

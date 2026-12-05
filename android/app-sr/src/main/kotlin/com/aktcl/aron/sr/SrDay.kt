@@ -379,6 +379,9 @@ class SrDay(
 
     fun isOnline(): Boolean = online()
 
+    /** The SR's own Sales Submit for today stands (vendor: after Bikroy Joma no more sales can be made for the day); read from the phone's own records. */
+    suspend fun daySubmitted(): Boolean = com.aktcl.aron.feature.dayclose.RoomDaySource(db).alreadySubmitted(businessDate())
+
     /** SRM-B-55: today has sales or visits on this phone and no Sales Submit yet (offline read). */
     suspend fun salesSubmitPending(): Boolean {
         val source = com.aktcl.aron.feature.dayclose.RoomDaySource(db)
@@ -738,6 +741,8 @@ class SrDay(
      * default on) show Astha and Loyalty Point, `cfg.flag.superstar_ui` (registry default on since D-OWNER-FOLLOW-APSIS-01) shows Match Program. A key absent from the
      * stored config falls back to the registry default; the tile keys are those of [com.aktcl.aron.feature.home.HomeTile].
      */
+    suspend fun noSaleButtonEnabled(): Boolean = ProgrammeFlags.noSaleButtonEnabled(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
+
     suspend fun skipShopEnabled(): Boolean = ProgrammeFlags.skipShopEnabled(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
 
     suspend fun enabledProgrammeTiles(): Set<String> = ProgrammeFlags.enabledTiles(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))

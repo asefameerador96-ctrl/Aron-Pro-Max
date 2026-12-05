@@ -10,10 +10,18 @@ import com.aktcl.aron.core.geo.TakenFix
  */
 class FixManagerSource(private val manager: FixManager, private val cycle: (purpose: String) -> String? = { null }) : LocationFixSource {
     override suspend fun readFix(purpose: String, refreshCount: Int): FixReading {
-        val p = FixPurpose.entries.firstOrNull { it.wire == purpose } ?: error("unknown fix purpose $purpose")
+        // never throws for a purpose string it does not know (a capture's MEDIA purpose reached here once and killed the app): a failed reading the screen already handles
+        val p = fixPurposeFor(purpose) ?: return FixReading(status = "provider_unavailable", lat = null, lng = null, accuracyM = null, isMock = false)
         return manager.take(p, cycle(purpose), refreshCount).toReading()
     }
 }
+
+/**
+ * The location-fix purpose (contract `FixPurpose`) for a capture's purpose string. Most captures use the fix purpose as their own name; the call
+ * photo's media purpose `outlet_call` is not a fix purpose, its fix is the visit's (`visit_open`). Null for a string that is neither.
+ */
+fun fixPurposeFor(purpose: String): FixPurpose? =
+    FixPurpose.entries.firstOrNull { it.wire == (if (purpose == "outlet_call") "visit_open" else purpose) }
 
 internal fun TakenFix.toReading() = FixReading(
     status = fixStatus.wire, lat = lat, lng = lng, accuracyM = accuracyM,
