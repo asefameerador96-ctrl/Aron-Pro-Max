@@ -114,7 +114,7 @@ class SrCallStartHostTest {
         val stats = runBlocking { f.day.sale.skuStats(v.outletId) }[105]!!
         assertEquals("SDLW is the memo seven days back", 3L, stats.sdlw)
         assertEquals("the previous day is the latest earlier sale day", 5L, stats.previousDay)
-        assertNull("ADS stays unknown until the bundle carries it", stats.adsHundredths)
+        assertNull("this bundle carries no outlet_sku_stats, so the ADS is unknown (with them it is the server's figure: ServerSkuStatsTest)", stats.adsHundredths)
         // Sale History keeps its seven days: the memo seven days back is not in it
         val dates = runBlocking { f.day.sale.saleHistory(v.outletId) }.days.map { it.businessDate }
         assertEquals(listOf(today.minusDays(3).toString()), dates)

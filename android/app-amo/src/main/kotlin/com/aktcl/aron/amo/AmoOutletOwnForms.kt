@@ -145,7 +145,7 @@ private fun NewShopForm(day: AmoDay, days: List<RouteDay>, onCleared: () -> Unit
                 scope.launch {
                     if (cap.fix?.isMock == true) { errors = setOf(RequestError.MOCK_FIX); busy = false; return@launch } // anti-spoofing: a fake fix is never queued
                     // D-OWNER-FOLLOW-APSIS-01 (item 14): the vendor's New Shop needs every field, Sub-Channel and Geo Classification included. Shown here, never queued.
-                    val missing = AmoNewShopRules.missing(subId, geo)
+                    val missing = AmoNewShopRules.missing(subId, geo, day.newShopClassificationRequired()) // M-17: the config can make the two optional
                     if (missing.isNotEmpty()) { requiredMissing = missing; busy = false; return@launch }
                     requiredMissing = emptySet()
                     val f = OutletRequestForm(

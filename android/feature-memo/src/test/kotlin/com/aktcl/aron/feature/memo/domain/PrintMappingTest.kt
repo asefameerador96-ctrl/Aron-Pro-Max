@@ -24,6 +24,19 @@ class PrintMappingTest {
         assertEquals("sr1-261005-000", p.supersedesMemoNo); assertEquals(2, p.reprintNo)
     }
 
+    // docs/requests/android-printing-promo-label.md item 2: a ladder's gift row carries the gift id only; the paper shows the gift's name and its pieces
+    @Test fun aPromotionGiftRowPrintsTheGiftsNameAndItsPieces() {
+        val withGift = names.copy(gift = { id -> if (id == 7L) "Gas Lighter" else "" })
+        val m = memo(offer = 8_000).copy(discounts = listOf(MemoDiscountItem(105, 0, 8_000, "offer"), MemoDiscountItem(null, 2, 0, "free_goods", giftId = 7), MemoDiscountItem(null, 1, 0, "free_goods", giftId = 9)))
+        val p = PrintMapping.memo(m, withGift)
+        assertEquals(listOf("SKU105", "Gas Lighter", ""), p.discounts.map { it.sku }) // an offer the bundle no longer serves: the pieces without a name, never another gift's
+        assertEquals(listOf(0L, 2L, 1L), p.discounts.map { it.qtyEntered }); assertEquals(listOf("", "piece", "piece"), p.discounts.map { it.unit })
+        assertEquals(listOf(8_000L, 0L, 0L), p.discounts.map { it.valueMtk }) // the money on the memo is the stored money: a gift adds nothing
+        assertEquals(84_000L - 8_000L, p.netMtk)
+        // without the lookup (the AMO app, an older caller) nothing changes for the other rows
+        assertEquals(listOf("SKU105", "", ""), PrintMapping.memo(m, names).discounts.map { it.sku })
+    }
+
     @Test fun creditMemoPrintsPaidAndDue() {
         val p = PrintMapping.memo(memo(due = 30_000), names)
         assertEquals(30_000, p.dueMtk); assertEquals(54_000, p.paidMtk); assertEquals(true, p.isCredit)

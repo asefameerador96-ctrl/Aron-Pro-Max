@@ -83,6 +83,22 @@ object TeamReports {
     fun zoneMemos(cards: List<RouteCard>): Map<String, Long> =
         if (cards.isEmpty()) emptyMap() else Reports.MEMO_CATEGORIES.filter { c -> cards.all { c in it.categoryMemos } }.associateWith { c -> cards.sumOf { it.categoryMemos.getValue(c) } }
 
+    /**
+     * M-15: true when the sales-summary answer is complete and carries the four `memos_<category>` columns (contract 1.11.2). Only then
+     * does "no row for this route" mean zero memos; a cut-off report, a failed read or an older server says nothing about the count.
+     */
+    fun memosServed(r: ReportData?): Boolean = r != null && !r.truncated && Reports.MEMO_CATEGORIES.all { c -> r.columns.any { it.key == "memos_$c" } }
+
+    /** M-15: the memo counts of a route (or zone) with no memo in a served, complete report: zero in every category. */
+    val ZERO_MEMOS: Map<String, Long> = Reports.MEMO_CATEGORIES.associateWith { 0L }
+
+    /**
+     * M-15: the "Memo: pending" note of the till-now page. Never over a served, complete report (its counts are real, zero included);
+     * otherwise, as before, only when no card has any memo figure.
+     */
+    fun memoPending(served: Boolean, zoneMemos: Map<String, Long>, routeMemos: List<Map<String, Long>>): Boolean =
+        !served && zoneMemos.isEmpty() && routeMemos.all { it.isEmpty() }
+
     private fun fmt(n: Long?, l: UiLocale) = TeamTargets.qty(n, l)
 
     /** A till-now card from a target node: target = the till-date target, sales = the achievement, percent with two decimals, memos when known. */

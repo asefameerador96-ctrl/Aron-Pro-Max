@@ -34,6 +34,13 @@ import com.aktcl.aron.feature.stock.StockTracker
  * The Room reads behind the sale-side screens (docs/status/android-sr-b.md "Production adapters"): the sale catalog from
  * bundle prices and the stock tracker, the day summary, the journey and the KPI strip. Only a database; no network, no clock.
  */
+/** Gift id to its printed name over every served ladder of the `offers` section; a gift two offers name alike keeps the first name read. */
+internal fun giftNamesOf(offersJson: String?): Map<Long, String> {
+    val out = LinkedHashMap<Long, String>()
+    PromoBundle.ladderTexts(offersJson).values.forEach { l -> l.gifts.forEach { (id, t) -> out.getOrPut(id) { t.bn?.takeIf { it.isNotBlank() } ?: t.en } } }
+    return out
+}
+
 class RoomSaleReads(private val db: AronDatabase, private val reference: ReferenceRepository) {
     private val dao get() = db.captureDao()
     private val store = RoomMemoStore(db)
@@ -116,22 +123,7 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
      */
     suspend fun businessTotals(date: String): BusinessTotals {
         val skus = reference.skus().associateBy { it.skuId }
-        fun rows(perSku: Map<Long, Long>): List<CategoryQty> {
-            // one row per category and unit word; the base total of a category is the sum of its rows (different units are never added)
-            val out = LinkedHashMap<Pair<String, String>, LongArray>()
-            val other = ArrayList<CategoryQty>()
-            for ((id, q) in perSku.toSortedMap()) {
-                val k = skus[id]
-                if (k == null) { // no master row: its own "other" row in base units (units unknown, so never added to another SKU), never dropped
-                    other += CategoryQty(OTHER_CATEGORY, q, q, "", 0L, id)
-                    continue
-                }
-                val spec = EntryUnits.resolve(k.baseUnit, k.basePerPack, k.entryUnitDefault)
-                val acc = out.getOrPut(k.categoryCode to EntryUnits.labelKey(k.categoryCode, spec.unit)) { LongArray(3) }
-                acc[0] += q; acc[1] += spec.fromBase(q); acc[2] += spec.remainderBase(q)
-            }
-            return out.map { (key, v) -> CategoryQty(key.first, v[0], v[1], key.second, v[2]) } + other
-        }
+        fun rows(perSku: Map<Long, Long>): List<CategoryQty> = categoryRows(skus, perSku)
         val stock = StockTracker.of(db, date)
         val memos = store.memos(date)
         val superseded = memos.mapNotNull { it.supersedesUuid }.toSet()
@@ -147,6 +139,29 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
             qc = rows(qc.filterValues { it != 0L }),
             promotionMtk = live.sumOf { m -> m.discounts.sumOf { it.valueMtk } },
         )
+    }
+
+    /** The names of the gifts of the served ladders by gift id, for the printed memo (Bangla first, as the paper is Bangla). Local rows only. */
+    suspend fun giftNames(): Map<Long, String> = giftNamesOf(reference.section("offers"))
+
+    /** M-13: the rows of one figure of the Sales Submit table from base units per SKU: the builder of the device column, also used for the server's (`business_totals`). */
+    suspend fun categoryRows(perSku: Map<Long, Long>): List<CategoryQty> = categoryRows(reference.skus().associateBy { it.skuId }, perSku)
+
+    private fun categoryRows(skus: Map<Long, com.aktcl.aron.core.database.entity.SkuEntity>, perSku: Map<Long, Long>): List<CategoryQty> {
+        // one row per category and unit word; the base total of a category is the sum of its rows (different units are never added)
+        val out = LinkedHashMap<Pair<String, String>, LongArray>()
+        val other = ArrayList<CategoryQty>()
+        for ((id, q) in perSku.toSortedMap()) {
+            val k = skus[id]
+            if (k == null) { // no master row: its own "other" row in base units (units unknown, so never added to another SKU), never dropped
+                other += CategoryQty(OTHER_CATEGORY, q, q, "", 0L, id)
+                continue
+            }
+            val spec = EntryUnits.resolve(k.baseUnit, k.basePerPack, k.entryUnitDefault)
+            val acc = out.getOrPut(k.categoryCode to EntryUnits.labelKey(k.categoryCode, spec.unit)) { LongArray(3) }
+            acc[0] += q; acc[1] += spec.fromBase(q); acc[2] += spec.remainderBase(q)
+        }
+        return out.map { (key, v) -> CategoryQty(key.first, v[0], v[1], key.second, v[2]) } + other
     }
 
     /** Route progress of the planned [outlets] from stored visits and closes (F-SR-067). */

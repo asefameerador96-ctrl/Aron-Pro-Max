@@ -34,7 +34,9 @@ data class StoredMemo(
  * is what the rep counted and what the screens and the paper show (docs/34 s4.2). A blank [unitEntered] means "base units".
  */
 data class MemoItem(val skuId: Long, val qtyBase: Long, val unitPriceMtk: Long, val grossMtk: Long, val qtyEntered: Long = qtyBase, val unitEntered: String = "", val lineKind: String = "sale")
-data class MemoDiscountItem(val skuId: Long?, val qtyBase: Long, val valueMtk: Long, val kind: String)
+data class MemoDiscountItem(val skuId: Long?, val qtyBase: Long, val valueMtk: Long, val kind: String,
+    /** A promotion gift row (lane promo-engine-2: `free_goods`, no SKU, value 0, [qtyBase] in pieces): the gift's id, else null. */
+    val giftId: Long? = null)
 data class MemoQcItem(val skuId: Long, val qtyBase: Long, val settlementMtk: Long)
 
 /** A recorded due collection against a memo (F-SR-032). */

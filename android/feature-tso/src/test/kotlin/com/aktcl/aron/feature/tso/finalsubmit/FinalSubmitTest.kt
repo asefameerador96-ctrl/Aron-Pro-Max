@@ -141,7 +141,12 @@ class FinalSubmitLogicTest {
         assertEquals(mapOf(0 to 1L, 1 to 11L, 2 to 21L, 3 to 31L), s.ui.value.picks) // Apsis Wing > Division > Territory > House preselected
         s.pickLevel(4, 41); s.getSalesData(); s.submit()
         assertTrue(s.ui.value.phase is FsPhase.Done)
-        s.nextZone() // the success dialog's OK (CR-5)
+        // M-21: the dialog's OK keeps the zone and its routes; Submit cannot be sent twice; only Back goes on to the next zone
+        s.acknowledgeDone()
+        assertTrue((s.ui.value.phase as FsPhase.Done).acknowledged); assertEquals(41L, s.ui.value.zoneId)
+        s.submit(); s.confirmSubmit(); s.pickLevel(4, 42); s.acknowledgeDone()
+        assertTrue((s.ui.value.phase as FsPhase.Done).acknowledged); assertEquals(41L, s.ui.value.zoneId); assertEquals(1, api.submits.size)
+        s.nextZone() // Back from the submitted routes (CR-5)
         assertEquals(FsPhase.Pick, s.ui.value.phase)
         assertNull(s.ui.value.zoneId)
         assertEquals(mapOf(0 to 1L, 1 to 11L, 2 to 21L, 3 to 31L), s.ui.value.picks) // the levels above stay
@@ -270,6 +275,12 @@ class FinalSubmitScreenTest {
         compose.onNodeWithText("Success").assertExists(); compose.onNodeWithText("Final Submit Done Successfully...").assertExists()
         compose.onNodeWithTag(FsTags.SUBMIT).assertIsNotEnabled() // greyed behind the dialog (screenshot 26)
         compose.onNodeWithText("OK").performClick(); compose.waitForIdle()
+        // M-21 (D-P2-05): OK closes the dialog only; the submitted routes stay and Submit stays off, as in the current app (screenshots 25, 26)
+        compose.onNodeWithText("Final Submit Done Successfully...").assertDoesNotExist()
+        compose.onNodeWithText("Sales Date:").assertExists(); compose.onNodeWithText("Apsis Route Daily").assertExists()
+        compose.onNodeWithTag(FsTags.SUBMIT).assertIsNotEnabled()
+        assertEquals(1, api.submits.size)
+        s.nextZone(); compose.waitForIdle() // Back from the submitted routes
         compose.onNodeWithText("Select Zone").assertExists() // back to the pickers, the zone cleared (CR-5)
         compose.onNodeWithText("Apsis House").assertExists()
         compose.onNodeWithTag(FsTags.GET).assertIsNotEnabled()

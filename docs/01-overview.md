@@ -6,7 +6,7 @@ AKTCL (Abul Khair Group) sells tobacco and related FMCG through a door-to-door f
 
 People hierarchy (each sees only their own patch):
 
-> SR → Area Marketing Officer (AMO) → Territory Sales Officer (TSO) → Divisional Marketing Officer (DMO) → Wing Manager (WM) → Top Management
+> SR → Assistant Marketing Officer (AMO) → Territory Sales Officer (TSO) → Divisional Marketing Officer (DMO) → Wing Manager (WM) → Top Management
 
 Geography (the spine of every query):
 

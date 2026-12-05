@@ -76,12 +76,16 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
 
     @Volatile private var skuNames: Map<Long, String> = emptyMap()
     @Volatile private var skuCategory: Map<Long, String> = emptyMap()
+    /** Promotion gift names by gift id, from the served ladders (the printed memo is Bangla: the Bangla name when the offer has one). */
+    @Volatile private var giftNames: Map<Long, String> = emptyMap()
 
     /** Loads the SKU names once per screen entry; the print and name lookups below are synchronous reads of it. */
     suspend fun prepare() {
         val skus = day.reference.skus()
         skuNames = skus.associate { it.skuId to it.shortName }
         skuCategory = skus.associate { it.skuId to it.categoryCode }
+        // a failed read of the offers leaves the last names: a memo still prints, the gift row then without its name
+        runCatching { reads.giftNames() }.onSuccess { giftNames = it }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     /**
@@ -99,7 +103,7 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
     /** The outlet pill of the call-start screen (digits are localised by the screen): the picker label `Name (code-phone-cluster)` when the day holds the outlet, else the bare outlet id (the day's outlets are not loaded). */
     fun callOutletLabel(outlet: com.aktcl.aron.core.database.entity.OutletEntity?, id: Long): String =
         outlet?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) } ?: outletName(id)
-    fun names() = PrintNames(::skuName, ::outletName, day.userDisplayName, day.dayData.value.route?.name.orEmpty(), category = { id -> com.aktcl.aron.feature.memo.ui.MemoCategories.label(context, skuCategory[id]) }, categoryCode = { id -> skuCategory[id].orEmpty() })
+    fun names() = PrintNames(::skuName, ::outletName, day.userDisplayName, day.dayData.value.route?.name.orEmpty(), category = { id -> com.aktcl.aron.feature.memo.ui.MemoCategories.label(context, skuCategory[id]) }, categoryCode = { id -> skuCategory[id].orEmpty() }, gift = { id -> giftNames[id].orEmpty() })
 
     /** Prices of the bundle and the day's stock (docs/24 s7.2, F-SYS-045). */
     val catalog = SaleCatalog { date, priceType -> reads.catalog(date, priceType) }
@@ -486,8 +490,10 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
         day.userId, day::businessDate, RoomDaySource(db), com.aktcl.aron.feature.dayclose.DigestServerCounts(serverCounts, day.submitDigests, db),
         RoomDaySubmitWriter(db, day.capture, { day.metaProvider.meta(0L) }, { id -> skuCategory[id] ?: "other" }, stockSlipPrinted = { !day.slipNotPrinted() }),
         syncScheduler, online,
-        // SRM-B-25: the device figures are this phone's rows; the server column waits for the digest members of contract 1.14.0 (SV lane): until then it shows "—"
+        // SRM-B-25: the device figures are this phone's rows. M-13: the server column is `digest.business_totals` (contract 1.14.0), built by the same
+        // row builder; without it (offline, older server) the column is hidden. Display only: the gate never reads either.
         businessSource = com.aktcl.aron.feature.dayclose.BusinessSource { date -> prepare(); reads.businessTotals(date) },
+        serverBusiness = com.aktcl.aron.feature.dayclose.DigestServerBusiness(day.submitDigests) { perSku -> reads.categoryRows(perSku) },
     )
 
     /** The sync response's `server_totals` as accepted + rejected + quarantined per record type; null before the first answer. */

@@ -73,7 +73,20 @@ data class LoginSubmitUser(
     /** The list key: the route and its user (the role for a vacant route's row). */
     val key: String get() = "$routeId:${username ?: userId?.toString() ?: role}"
 }
-data class LoginSubmitUsers(val asOf: String, val tab: String, val routeCount: Long, val truncated: Boolean, val items: List<LoginSubmitUser>)
+data class LoginSubmitUsers(val asOf: String, val tab: String, val routeCount: Long, val truncated: Boolean, val items: List<LoginSubmitUser>) {
+    /**
+     * M-19 (current app, screenshot 8): Not Uploaded lists EVERY target route with no sales submit, so a route that never logged in
+     * is in both tabs. The server's two tabs are disjoint (no login; login and no submit), so the phone joins them: rows by route and
+     * user (a row in both is kept once), ordered by route name, route id, the SR first, then the AMOs by username; the route count is
+     * the two counts less the routes seen in both.
+     */
+    fun mergedWith(other: LoginSubmitUsers): LoginSubmitUsers {
+        val rows = (items + other.items).distinctBy { it.key }
+            .sortedWith(compareBy<LoginSubmitUser>({ it.routeName }, { it.routeId }, { if (it.role == "SR") 0 else 1 }, { it.username.orEmpty() }))
+        val both = items.map { it.routeId }.toSet().intersect(other.items.map { it.routeId }.toSet()).size
+        return copy(routeCount = routeCount + other.routeCount - both, truncated = truncated || other.truncated, items = rows)
+    }
+}
 
 /** The two tabs of screenshot 8, in screen order. */
 enum class LoginSubmitTab(val wire: String) { NOT_LOGGED_IN("not_logged_in"), NOT_UPLOADED("not_uploaded") }

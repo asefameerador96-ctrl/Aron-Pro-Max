@@ -1,6 +1,6 @@
 # 07 — AMO App
 
-The Area Marketing Officer works one zone (login = the zone, e.g. `amo5001`). The AMO coaches SRs, verifies outlet requests, and can also sell. Same offline/sync/geo rules as the SR app (`docs/04`, `docs/05`).
+The Assistant Marketing Officer works one zone (login = the zone, e.g. `amo5001`). The AMO coaches SRs, verifies outlet requests, and can also sell. Same offline/sync/geo rules as the SR app (`docs/04`, `docs/05`).
 
 ## Home
 

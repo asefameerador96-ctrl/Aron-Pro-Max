@@ -14,6 +14,7 @@ import com.aktcl.aron.feature.tso.CardLoad
 import com.aktcl.aron.feature.tso.ChannelMode
 import com.aktcl.aron.feature.tso.LoginSubmitTab
 import com.aktcl.aron.feature.tso.LoginSubmitUsers
+import com.aktcl.aron.feature.tso.mergedNotUploaded
 import com.aktcl.aron.feature.tso.TsoDashCard
 import com.aktcl.aron.feature.tso.TsoDashboardContent
 import com.aktcl.aron.feature.tso.TsoDashboardState
@@ -76,6 +77,8 @@ class TsoDashboardModel(
     /** Trusted now (epoch ms), for the freshness window of [show]. */
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val freshForMs: Long = 60_000L,
+    /** M-19: true = Not Uploaded also lists the routes that never logged in, as the current app (`cfg.tso.not_uploaded_includes_not_logged_in`). */
+    private val notUploadedIncludesNotLoggedIn: suspend () -> Boolean = { false },
 ) {
     private val cards = TsoReadFlights<Unit>(scope)
     private val usersFlights = TsoReadFlights<LoginSubmitTab>(scope)
@@ -123,7 +126,11 @@ class TsoDashboardModel(
 
     /** Reads one tab (a tab switch while another tab reads starts its own read; the other answer still lands). */
     suspend fun loadUsers(tab: LoginSubmitTab) = usersFlights.run(tab) {
-        users[tab] = api.loginSubmitUsers(tab, today()).toLoad(TsoDashboards::users)
+        val own = api.loginSubmitUsers(tab, today()).toLoad(TsoDashboards::users)
+        // M-19: a second read only when there is a list to join it to; a failure of it never hides the tab's own rows
+        users[tab] = if (tab == LoginSubmitTab.NOT_UPLOADED && own.value != null && notUploadedIncludesNotLoggedIn())
+            mergedNotUploaded(own, api.loginSubmitUsers(LoginSubmitTab.NOT_LOGGED_IN, today()).toLoad(TsoDashboards::users))
+        else own
     }
 
     companion object {
@@ -165,7 +172,8 @@ fun TsoLoginStatusHost(model: TsoDashboardModel, nav: TsoNav) {
  * with the cards on open and pull-to-refresh; [scope] is the signed-in day's scope the reads run in.
  */
 fun dashboardScreens(host: TsoHost, api: TsoApi, inbox: TsoInboxModel?, scope: CoroutineScope): Map<TsoScreen, TsoScreenContent> {
-    val model = TsoDashboardModel(api, host.today, TsoDashboardModel.prefs(host.context, host.userId), scope, alsoOnLoad = { inbox?.refresh() }, nowMs = host.nowMs)
+    val model = TsoDashboardModel(api, host.today, TsoDashboardModel.prefs(host.context, host.userId), scope, alsoOnLoad = { inbox?.refresh() }, nowMs = host.nowMs,
+        notUploadedIncludesNotLoggedIn = { host.readModels.notUploadedIncludesNotLoggedIn(host.userId) })
     return mapOf(
         TsoScreen.DASHBOARD to { nav, _ -> TsoDashboardHost(model, nav) },
         TsoScreen.LOGIN_SUBMIT_STATUS to { nav, _ -> TsoLoginStatusHost(model, nav) },

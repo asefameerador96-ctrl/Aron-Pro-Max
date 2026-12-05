@@ -111,6 +111,17 @@ class TsoApiTest {
         assertFalse(s.anyKept)
     }
 
+    // M-19: with the setting on, Not Uploaded also reads Not Logged In and joins the two; Not Logged In itself stays one read
+    @Test fun notUploadedAlsoReadsNotLoggedInWhenTheSettingIsOn() = runBlocking {
+        val m = TsoDashboardModel(TsoApi(client(), tmp.newFolder("m19")), { "2026-10-29" }, null, this, notUploadedIncludesNotLoggedIn = { true })
+        m.loadUsers(LoginSubmitTab.NOT_UPLOADED)
+        assertEquals(listOf("tab=not_uploaded", "tab=not_logged_in"), seen.map { it.query })
+        assertNotNull(m.users[LoginSubmitTab.NOT_UPLOADED]?.value)
+        seen.clear()
+        m.loadUsers(LoginSubmitTab.NOT_LOGGED_IN)
+        assertEquals(listOf("tab=not_logged_in"), seen.map { it.query })
+    }
+
     @Test fun theUsersTabIsAQueryParameter() = runBlocking {
         val m = model(TsoApi(client(), tmp.newFolder("c")))
         m.loadUsers(LoginSubmitTab.NOT_UPLOADED)

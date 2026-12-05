@@ -205,8 +205,11 @@ sealed interface FsPhase {
     /** The routes; [warning] = the "not uploaded" dialog is open (Submit anyway / Cancel). */
     data class Review(val preview: FsPreview, val warning: Boolean = false, val notice: FsNotice? = null) : FsPhase
     data class Submitting(val preview: FsPreview) : FsPhase
-    /** The success dialog over the greyed routes (screenshot 26); its OK goes on to the next zone. */
-    data class Done(val result: FsResult, val preview: FsPreview) : FsPhase
+    /**
+     * The success dialog over the greyed routes (screenshot 26). Its OK closes the dialog and the route list STAYS, Submit dimmed
+     * ([acknowledged], M-21: as the current app, screenshots 25 and 26); Back then goes on to the next zone.
+     */
+    data class Done(val result: FsResult, val preview: FsPreview, val acknowledged: Boolean = false) : FsPhase
     data class Failed(val why: FsFailure) : FsPhase
 }
 
@@ -330,8 +333,11 @@ class FinalSubmitState(private val api: FinalSubmitApi, private val userId: Long
         } finally { busy = false }
     }
 
+    /** M-21: the success dialog's OK. The dialog closes; the submitted zone's routes stay on screen and Submit stays off. */
+    fun acknowledgeDone() { val p = _s.value.phase; if (p is FsPhase.Done && !p.acknowledged) _s.value = _s.value.copy(phase = p.copy(acknowledged = true)) }
+
     /**
-     * The success dialog's OK (CR-5): back to the selectors with the zone cleared, the levels above it kept, ready for the
+     * Back from the submitted routes (CR-5; until M-21 this was the dialog's OK): back to the selectors with the zone cleared, the levels above it kept, ready for the
      * next zone. The zone just submitted is not picked again even when it is the only one.
      */
     fun nextZone() {

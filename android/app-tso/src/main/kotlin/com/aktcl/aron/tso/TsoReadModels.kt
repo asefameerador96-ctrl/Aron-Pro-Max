@@ -59,6 +59,14 @@ class TsoReadModels(private val env: TsoEnv, private val databases: UserDatabase
         com.aktcl.aron.core.database.repo.ReferenceRepository(databases.of(userId)).config(key, java.time.Instant.ofEpochMilli(env.nowMs()).toString())
     }.getOrNull()
 
+    /**
+     * M-19: whether Not Uploaded lists every target route with no submit (the current app) or only the routes that logged in.
+     * `cfg.tso.not_uploaded_includes_not_logged_in` when the bundle carries it; absent (the key is not registered yet,
+     * docs/requests/field-parity-2-server.md) it is TRUE: the join is display only and is what the field knows (D-P2-03).
+     */
+    suspend fun notUploadedIncludesNotLoggedIn(userId: Long): Boolean =
+        configRaw(userId, "cfg.tso.not_uploaded_includes_not_logged_in")?.trim('"', ' ')?.toBooleanStrictOrNull() ?: true
+
     private suspend fun configInt(userId: Long, key: String): Int? = configRaw(userId, key)?.trim('"', ' ')?.toIntOrNull()
 
     /** "HH:mm" in Asia/Dhaka on trusted time: the "as of" of an answer worked out on the phone. */
