@@ -1,0 +1,18 @@
+LbLevel:
+  type: object
+  additionalProperties: false
+  required:
+  - level
+  - items
+  properties:
+    level:
+      type: string
+      enum:
+      - wing
+      - division
+      - territory
+      - zone
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/LbNode'

@@ -54,7 +54,7 @@ const API_ROUTES: readonly (readonly [string, GrantModule])[] = [
   ["/v1/support/**", "mdm"],
   ["/v1/admin/data-entry/**", "data_entry"], ["/v1/admin/data-void/**", "data_entry"], ["/v1/admin/entry-unlocks/**", "data_entry"], ["/v1/admin/dues-adjustments/**", "data_entry"], ["/v1/admin/quarantine/**", "data_entry"], ["/v1/web-entry/**", "data_entry"], ["/v1/day/**", "data_entry"],
   ["/v1/admin/indent/**", "indent"], ["/v1/indent/**", "indent"], ["/v1/leaderboard/**", "leaderboard"],
-  ["/v1/dashboards/daily-tracking/**", "daily_tracking"], ["/v1/tasks/**", "daily_tracking"], ["/v1/risk-signals/**", "daily_tracking"],
+  ["/v1/dashboards/daily-tracking/**", "daily_tracking"], ["/v1/dashboards/tracking/**", "daily_tracking"], ["/v1/tasks/**", "daily_tracking"], ["/v1/risk-signals/**", "daily_tracking"],
   ["/v1/dashboards/**", "reports"], ["/v1/reports/**", "reports"], ["/v1/report-exports/**", "reports"], ["/v1/team/**", "reports"], ["/v1/memos/**", "reports"], ["/v1/feedback/**", "reports"], ["/v1/media/**", "reports"],
 ];
 const API_COMPILED = API_ROUTES.map(([p, m]) => [compile(p), m] as const);

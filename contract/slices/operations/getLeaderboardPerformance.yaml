@@ -1,0 +1,32 @@
+path: /v1/leaderboard/performance
+method: post
+operation:
+  tags:
+  - dashboards
+  operationId: getLeaderboardPerformance
+  summary: Performance Leaderboard figures
+  description: Contract 1.69.0. Achievement of one product (category, brand, variant or SKU) per Wing, Division,
+    Territory and Zone below the named node (national when level is national), with pace target, MTD actual, month
+    projection (actual x calendar days of the month / elapsed days, today not counted) and volume share. The product
+    pills and the bar colour cut-offs are in the answer.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/LeaderboardRequest'
+  responses:
+    '200':
+      description: Performance Leaderboard figures
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LeaderboardView'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '429':
+      $ref: '#/components/responses/TooManyRequests'

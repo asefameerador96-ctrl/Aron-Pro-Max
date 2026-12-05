@@ -1387,6 +1387,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dashboards/tracking/route-brand-grid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Daily Tracking route-by-brand grid
+         * @description Contract 1.69.0 (lane national-tracking). Per route and brand: Sales and Memo target, achievement and achievement % for the window (pace target = monthly target x working days of the window / working days of the month), the TOTAL row and the route counts of the four achievement bands. Scope from the token; cached a few seconds per scope.
+         */
+        post: operations["getTrackingRouteBrandGrid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/tracking/route-brand-grid/xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Daily Tracking grid as an Excel file
+         * @description Contract 1.69.0. The same figures as getTrackingRouteBrandGrid in the sheet layout of the page (three header rows, one row per route, a TOTAL row); brand_ids narrows the brand columns.
+         */
+        post: operations["exportTrackingRouteBrandGrid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leaderboard/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Performance Leaderboard figures
+         * @description Contract 1.69.0. Achievement of one product (category, brand, variant or SKU) per Wing, Division, Territory and Zone below the named node (national when level is national), with pace target, MTD actual, month projection (actual x calendar days of the month / elapsed days, today not counted) and volume share. The product pills and the bar colour cut-offs are in the answer.
+         */
+        post: operations["getLeaderboardPerformance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/leaderboard/by-product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leaderboard by product table
+         * @description Contract 1.69.0. Volume and MTD achievement per Division or Territory for Cigarette, Bidi, Lighter and Match; the filter narrows the rows, total and selected feed the tab counter.
+         */
+        post: operations["getLeaderboardByProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboards/national/brand-cpr": {
         parameters: {
             query?: never;
@@ -9502,6 +9582,158 @@ export interface components {
             net_mtk: components["schemas"]["Mtk"];
             /** @description Contract 1.11.1 (D-AMO-MAN-18): accepted memos with at least one sale line of this category in the window, each memo counted once per category (a memo spanning two brands of the category counts once). Null when the figure is not computed (the per-route rows of Daily Tracking). */
             memos?: number | null;
+        };
+        /** @description Contract 1.69.0. The window from..to (at most 93 days, Dhaka business dates), the geography of the filter (the product members of the filter are ignored) and, for the Excel file, the brands to keep. */
+        TrackingGridRequest: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            filter?: components["schemas"]["NationalDashboardFilter"];
+            brand_ids?: components["schemas"]["Id"][];
+        };
+        TrackingBrandHead: {
+            id: components["schemas"]["Id"];
+            name: string;
+        };
+        /** @description `v` holds six integers per brand in the order of `TrackingGrid.brands`: Sales target, Sales achievement, Sales ach. % (basis points), Memo target, Memo achievement, Memo ach. % (basis points). -1 means no percentage (the target is 0). Targets are the pace targets rounded half up. */
+        TrackingGridRow: {
+            route_id: components["schemas"]["Id"];
+            territory: string;
+            route_name: string;
+            route_code: string;
+            v: number[];
+        };
+        /** @description Route counts and shares (basis points of the routes listed) of the bands >=100 %, 90 to <100, 80 to <90 and below 80 (a route without a target is below 80), in that order. */
+        TrackingBands: {
+            counts: number[];
+            share_bp: (number | null)[];
+        };
+        TrackingGrid: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            as_of: components["schemas"]["Timestamp"];
+            /** @description Working days inside the window. */
+            working_days: number;
+            /** @description Working days of the month of `to`. */
+            month_working_days: number;
+            routes: number;
+            brands: components["schemas"]["TrackingBrandHead"][];
+            rows: components["schemas"]["TrackingGridRow"][];
+            /** @description The pinned TOTAL row */
+            total: number[];
+            sales_bands: components["schemas"]["TrackingBands"];
+            memo_bands: components["schemas"]["TrackingBands"];
+        };
+        LeaderboardRequest: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            /**
+             * @default category
+             * @enum {string}
+             */
+            product_level: "category" | "brand" | "variant" | "sku";
+            /** @description The product code of the pill; absent means the first product of the level. */
+            product_code?: string | null;
+            /**
+             * @default national
+             * @enum {string}
+             */
+            level: "national" | "wing" | "division" | "territory";
+            /**
+             * Format: int64
+             * @description Required unless level is national. A node outside the caller reach is 403.
+             */
+            node_id?: number | null;
+        };
+        /** @description Quantities in base units (sticks, pieces, dozens); percentages in basis points, null when the denominator is 0. */
+        LbNode: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            parent: string | null;
+            wing: string | null;
+            division: string | null;
+            territory: string | null;
+            /** Format: int64 */
+            monthly_target: number;
+            /** Format: int64 */
+            pace_target: number;
+            /** Format: int64 */
+            actual: number;
+            /** Format: int64 */
+            projection: number | null;
+            /** Format: int64 */
+            mtd_bp: number | null;
+            /** Format: int64 */
+            full_bp: number | null;
+            /** Format: int64 */
+            share_bp: number | null;
+        };
+        LbLevel: {
+            /** @enum {string} */
+            level: "wing" | "division" | "territory" | "zone";
+            items: components["schemas"]["LbNode"][];
+        };
+        LbOption: {
+            code: string;
+            name: string;
+        };
+        LeaderboardView: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            product_level: string;
+            product_code: string;
+            level: string;
+            node: components["schemas"]["LbNode"];
+            levels: components["schemas"]["LbLevel"][];
+            options: components["schemas"]["LbOption"][];
+            /** @description Calendar days of the window before today (today is not counted). */
+            elapsed_days: number;
+            days_in_month: number;
+            working_days: number;
+            month_working_days: number;
+            /** @description cfg.leaderboard.bar_amber_from */
+            amber_from: number;
+            /** @description cfg.leaderboard.bar_blue_from */
+            blue_from: number;
+            as_of: components["schemas"]["Timestamp"];
+        };
+        LbByProductRequest: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            /**
+             * @default division
+             * @enum {string}
+             */
+            level: "division" | "territory";
+            filter?: components["schemas"]["NationalDashboardFilter"];
+        };
+        LbCell: {
+            /** Format: int64 */
+            actual: number;
+            /** Format: int64 */
+            pace_target: number;
+            /** Format: int64 */
+            mtd_bp: number | null;
+        };
+        LbProductRow: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            parent: string | null;
+            /** @description Cigarette, Bidi, Lighter, Match. */
+            cells: components["schemas"]["LbCell"][];
+        };
+        LbByProduct: {
+            from: components["schemas"]["BusinessDate"];
+            to: components["schemas"]["BusinessDate"];
+            level: string;
+            /** @description Nodes of the level in the caller reach. */
+            total: number;
+            /** @description Ids of the level named in the filter. */
+            selected: number;
+            categories: string[];
+            items: components["schemas"]["LbProductRow"][];
+            as_of: components["schemas"]["Timestamp"];
         };
         /** @description The dashboard filter object (docs/34 s2, brief s1). Every list is optional; omitted or empty means everything the caller may see. The server intersects each list with the scope derived from the token (docs/34 s1, BRAND users also with their brands) and never widens it: ids outside the scope are ignored, and a list that leaves nothing yields zeros. Location ids are server surrogate keys; product codes are the product master codes. */
         NationalDashboardFilter: {
@@ -17702,6 +17934,118 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getTrackingRouteBrandGrid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackingGridRequest"];
+            };
+        };
+        responses: {
+            /** @description Daily Tracking route-by-brand grid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackingGrid"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    exportTrackingRouteBrandGrid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackingGridRequest"];
+            };
+        };
+        responses: {
+            /** @description The Excel file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getLeaderboardPerformance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaderboardRequest"];
+            };
+        };
+        responses: {
+            /** @description Performance Leaderboard figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaderboardView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getLeaderboardByProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LbByProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Leaderboard by product table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LbByProduct"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     queryNationalBrandCpr: {

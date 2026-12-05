@@ -1,0 +1,35 @@
+LbByProduct:
+  type: object
+  additionalProperties: false
+  required:
+  - from
+  - to
+  - level
+  - total
+  - selected
+  - categories
+  - items
+  - as_of
+  properties:
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    level:
+      type: string
+    total:
+      type: integer
+      description: Nodes of the level in the caller reach.
+    selected:
+      type: integer
+      description: Ids of the level named in the filter.
+    categories:
+      type: array
+      items:
+        type: string
+    items:
+      type: array
+      items:
+        $ref: '#/components/schemas/LbProductRow'
+    as_of:
+      $ref: '#/components/schemas/Timestamp'

@@ -135,6 +135,8 @@ object AdminModules {
         p("/v1/indent/**") to "indent",
         p("/v1/leaderboard/**") to "leaderboard",
         p("/v1/dashboards/daily-tracking/**") to "daily_tracking",
+        p("/v1/dashboards/tracking/**") to "daily_tracking", // lane national-tracking: the route-by-brand grid
+
         p("/v1/tasks/**") to "daily_tracking",
         p("/v1/risk-signals/**") to "daily_tracking",
         p("/v1/dashboards/**") to "reports",

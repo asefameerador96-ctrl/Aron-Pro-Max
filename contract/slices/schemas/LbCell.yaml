@@ -1,0 +1,19 @@
+LbCell:
+  type: object
+  additionalProperties: false
+  required:
+  - actual
+  - pace_target
+  - mtd_bp
+  properties:
+    actual:
+      type: integer
+      format: int64
+    pace_target:
+      type: integer
+      format: int64
+    mtd_bp:
+      type:
+      - integer
+      - 'null'
+      format: int64

@@ -1,0 +1,20 @@
+TrackingGridRequest:
+  type: object
+  additionalProperties: false
+  required:
+  - from
+  - to
+  description: Contract 1.69.0. The window from..to (at most 93 days, Dhaka business dates), the geography of the
+    filter (the product members of the filter are ignored) and, for the Excel file, the brands to keep.
+  properties:
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    filter:
+      $ref: '#/components/schemas/NationalDashboardFilter'
+    brand_ids:
+      type: array
+      maxItems: 100
+      items:
+        $ref: '#/components/schemas/Id'
