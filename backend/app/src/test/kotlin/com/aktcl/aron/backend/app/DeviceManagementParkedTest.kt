@@ -238,11 +238,16 @@ class DeviceManagementParkedTest {
         val again = json(client.login(name, seen).bodyAsText())
         assertEquals("ok", again["status"]!!.jsonPrimitive.content)
         assertEquals(true, again["device_management"]!!.jsonPrimitive.boolean)
-        // The dev database does not demand enrolment (cfg.device.require_enrolled false), so an unknown phone gets a session with no device and no
-        // refresh grant, as before this lane; nothing is recorded for it.
+        // An unknown phone is judged by the stored gate again: refused "not enrolled" where cfg.device.require_enrolled holds (the registry
+        // default), a session with no refresh grant where the database turned the gate off. Either way nothing is recorded for it.
         val unknown = UUID.randomUUID().toString()
-        val u = json(client.login(name, unknown).bodyAsText())
-        assertEquals(JsonNull, u["refresh_token"])
+        val r = client.login(name, unknown)
+        if (live.config.bool("cfg.device.require_enrolled")) {
+            assertEquals(HttpStatusCode.Forbidden, r.status, r.bodyAsText())
+            assertEquals("ERR_DEVICE_NOT_ENROLLED", r.code())
+        } else {
+            assertEquals(JsonNull, json(r.bodyAsText())["refresh_token"])
+        }
         assertEquals(0, count("SELECT count(*) FROM app.device WHERE device_uuid = '$unknown'"))
     }
 

@@ -25,7 +25,8 @@ behaviour has its own tests, which set the switch off themselves (listed at the 
 
 ### Portal (web)
 
-Hidden from every role's menu, and a direct address gives the portal's ordinary "not found" page (HTTP 404):
+Hidden from every role's menu, and a direct address gives the portal's ordinary "not found" page inside the portal frame (the same
+page a wrong id gives; like that one it is sent with HTTP status 200, because the admin pages stream behind a loading state):
 
 | Page | Address | Menu row |
 |---|---|---|
