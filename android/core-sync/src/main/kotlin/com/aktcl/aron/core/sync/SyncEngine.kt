@@ -190,7 +190,9 @@ class SyncEngine(
             val state = meta.meta(KEY_EXHAUSTED_RELEASE)
             val rounds = state?.substringBefore(':')?.toIntOrNull() ?: 0
             when {
-                outbox.countRetryExhausted() == 0 -> if (state != null) meta.deleteMeta(KEY_EXHAUSTED_RELEASE)
+                // The episode ends on a later day than its last release or give-up: on the same day the released rows are still being sent,
+                // so none is given up at this moment and the rounds must not start again from zero.
+                outbox.countRetryExhausted() == 0 -> if (state != null && state.substringAfter(':') != today) meta.deleteMeta(KEY_EXHAUSTED_RELEASE)
                 rounds >= EXHAUSTED_RELEASE_ROUNDS || state?.substringAfter(':') == today -> Unit
                 else -> {
                     outbox.requeueAllRetryExhausted()
