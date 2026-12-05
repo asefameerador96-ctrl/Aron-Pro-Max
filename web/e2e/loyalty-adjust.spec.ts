@@ -7,7 +7,7 @@ test.beforeEach(async () => {
   await resetMock();
 });
 
-const english = async (page: Page) => { await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
+const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
 const superEnglish = async (page: Page) => { await loginOk(page, "super1", "super-pass-1", "123456"); await english(page); };
 const csv = (text: string) => ({ name: "points.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
 

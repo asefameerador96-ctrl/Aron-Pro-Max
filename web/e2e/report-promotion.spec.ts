@@ -10,7 +10,7 @@ test.beforeEach(async () => {
 async function start(page: Page, user: [string, string], english = true) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await loginOk(page, user[0], user[1]);
-  if (english) await page.getByRole("link", { name: "English" }).click();
+  if (english) { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); }
 }
 
 test("the promotion report shows the spec's columns, one row per promotion and discount type, with the export buttons", async ({ page }) => {
@@ -34,7 +34,7 @@ test("the category filter keeps only the rows of that category", async ({ page }
 test("a scope with no memo reads the empty state, and the title is in Bangla by default", async ({ page }) => {
   await start(page, ["tso999", "tso-pass-3"], false);
   await page.goto("/reports/promotion?run=1");
-  await expect(page.getByTestId("report-promotion").getByRole("heading", { level: 1 })).toContainText("প্রমোশন");
+  await expect(page.getByTestId("report-promotion").getByRole("heading", { level: 1 })).toContainText("ডিসকাউন্ট রিপোর্ট"); // the current portal's name (lane portal-familiarity)
   await expect(page.getByTestId("table-empty")).toBeVisible();
 });
 

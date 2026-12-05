@@ -6,7 +6,7 @@ import { MOCK, hydrated, loginOk, resetMock } from "./helpers";
 test.beforeEach(async () => {
   await resetMock();
 });
-const english = async (page: Page) => page.getByRole("link", { name: "English" }).click();
+const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); };
 const asAdmin = async (page: Page, user = "admin1") => {
   await loginOk(page, user, "admin-pass-1", "123456");
   await english(page);

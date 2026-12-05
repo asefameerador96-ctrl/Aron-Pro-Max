@@ -22,7 +22,7 @@ Records: D-PORTAL-FAM-01..12 in DECISIONS.md. Contract 1.67.0, no migration (V04
 - The House selector, the optional reason and every other Kotlin change were never compiled or run on the laptop; CI is their only proof.
 - The geography filter against real master data (the mock's national tree and its report rows use different ids, so a choice in the mock narrows to no rows).
 - The SR search for a KPI owner who holds no `users` grant: the API refuses the list, the id box is shown instead.
-- The Linux screenshot goldens were re-recorded in CI, not looked at on a Linux screen.
+- The Linux screenshot goldens were re-recorded in CI (workflow web-snapshots); the two phone-width admin shots changed and were looked at as images, the others compare within tolerance.
 
 ## Not built
 

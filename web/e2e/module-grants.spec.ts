@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loginOk, resetMock } from "./helpers";
+import { loginOk, resetMock, openNav } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -11,6 +11,7 @@ test("modules: the menu shows only granted modules; targets at read hides the up
   await page.goto("/admin");
   const nav = page.locator("nav").first();
   await expect(nav.locator('a[href="/admin/master-data"]').first()).toBeVisible();
+  await openNav(page, "outlet"); // a parent is closed until it is opened (lane portal-familiarity)
   await expect(nav.locator('a[href="/admin/outlet-requests"]').first()).toBeVisible();
   await expect(page.locator('a[href="/admin/mdm"]')).toHaveCount(0);
   await expect(page.locator('a[href="/admin/devices"]')).toHaveCount(0);

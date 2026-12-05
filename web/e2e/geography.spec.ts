@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { MOCK, loginOk, resetMock } from "./helpers";
+import { MOCK, loginOk, resetMock, openNav } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -7,7 +7,8 @@ test.beforeEach(async () => {
 
 test("geography: list levels, create a division under a wing with a reason, edit a zone, deactivate", async ({ page }) => {
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
-  await page.getByRole("link", { name: "মাস্টার ডেটা" }).click();
+  await openNav(page, "administration");
+  await page.getByTestId("sidebar").getByRole("link", { name: "মাস্টার ডেটা" }).click();
   await expect(page.getByTestId("group-geography")).toBeVisible();
   await page.getByTestId("group-geography").getByRole("link", { name: "বিভাগ", exact: true }).click();
   await expect(page.getByTestId("data-table")).toContainText("Dhaka North");

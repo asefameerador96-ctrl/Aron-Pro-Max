@@ -9,7 +9,7 @@ test.beforeEach(async () => {
 });
 
 // Login stores the user's own language (Bangla); the text assertions read English, so these switch after login.
-const english = async (page: Page) => { await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
+const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
 // msuper1 is the Super Admin of the master-data fixture: the mock answers its brand and SKU lists from mock/master-seed.ts (Max Royal is brand 5,
 // Value Gold brand 6), the ids the audience mock judges a rule on. For `super1` the dashboard mock answers those lists with its own demo brands.
 const superLogin = (page: Page) => loginOk(page, "msuper1", "super-pass-1", "123456");

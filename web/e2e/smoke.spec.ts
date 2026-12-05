@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { MOCK, login, loginOk, resetMock, hydrated } from "./helpers";
+import { MOCK, login, loginOk, resetMock, hydrated, openNav } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -15,7 +15,6 @@ test("login page is Bangla first and switches to English", async ({ page }) => {
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   await expect(page.getByRole("heading", { name: "স্বাগতম" })).toBeVisible();
-  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -95,7 +94,7 @@ test("TSO logs in and sees an empty dashboard scoped by the server, in Bangla th
   // Bengali digits in the business date (Dhaka).
   await expect(page.getByTestId("nat-date")).toHaveText(/[০-৯]/);
   // The TSO has no admin menu.
-  await expect(page.getByRole("link", { name: "মাস্টার ডেটা" })).toHaveCount(0);
+  await expect(page.locator('a[href="/admin/master-data"]')).toHaveCount(0); // by address: a closed parent must not hide it
   await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
@@ -160,7 +159,8 @@ test("admin needs the TOTP step; a wrong code is refused", async ({ page }) => {
   await page.getByTestId("mfa-form").locator('input[name="code"]').fill("123456");
   await page.getByTestId("mfa-form").locator('button[type="submit"]').click();
   await expect(page.getByTestId("who")).toContainText("Salma Akter");
-  await expect(page.getByRole("link", { name: "মাস্টার ডেটা" })).toBeVisible();
+  await openNav(page, "administration");
+  await expect(page.getByTestId("sidebar").getByRole("link", { name: "মাস্টার ডেটা" })).toBeVisible();
 });
 
 test("generated CRUD page: list, filter, edit with a mandatory reason, audit row with the reason", async ({ page }) => {
@@ -193,7 +193,8 @@ test("generated CRUD page: list, filter, edit with a mandatory reason, audit row
   expect(state.audit[0]).toMatchObject({ entity: "cluster", action: "cluster.update", reason: "Renamed after the market merged", actor_username: "madmin1" });
 
   // the audit page lists it
-  await page.getByRole("link", { name: "অডিট লগ" }).click();
+  await openNav(page, "administration");
+  await page.getByTestId("sidebar").getByRole("link", { name: "অডিট লগ" }).click();
   await expect(page.getByTestId("data-table")).toContainText("Renamed after the market merged");
 });
 

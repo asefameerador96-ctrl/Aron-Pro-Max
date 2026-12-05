@@ -1,16 +1,16 @@
 // Dashboard pages in a real browser against the seeded mock: login (F-WEB-043), credentials (F-WEB-033), tracking (F-WEB-038/039/028),
 // sync health (F-WEB-045), exceptions (F-WEB-057), leave (F-WEB-046), tutorial (F-WEB-035), routes (F-WEB-010), products, reports.
 import { expect, test, type Page } from "@playwright/test";
-import { MOCK, login, loginOk, resetMock, hydrated } from "./helpers";
+import { MOCK, login, loginOk, resetMock, hydrated, openNav } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
 });
-const english = async (page: Page) => page.getByRole("link", { name: "English" }).click();
+const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); };
 
 test("login: User ID is case-insensitive, show/hide works, Remember me is off, there is no forgot-password link", async ({ page }) => {
   await page.goto("/login");
-  await english(page);
+  await page.getByRole("link", { name: "English" }).click(); // the sign-in page has no user menu: its language link is on the page
   const form = page.getByTestId("login-form");
   await expect(form.getByText("User ID")).toBeVisible();
   await expect(page.getByTestId("remember-me")).not.toBeChecked();
@@ -204,7 +204,8 @@ test("products: brand lists 17 brands read-only and the tree expands to SKU", as
 test("reports: filters, Get Excel link, PII masked for a TSO and for an analyst (no pii.reveal; only an admin inside the reveal window sees it), menu lists the reports", async ({ page, context }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
-  await expect(page.getByRole("link", { name: "Browse Retailer" })).toBeVisible();
+  await openNav(page, "retailer");
+  await expect(page.getByTestId("sidebar").getByRole("link", { name: "Browse Retailer" })).toBeVisible();
   await page.goto("/reports/retailers?run=1");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveText("••••");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveAttribute("data-pii", "masked");

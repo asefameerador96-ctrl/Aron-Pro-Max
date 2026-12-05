@@ -8,7 +8,7 @@ test.beforeEach(async () => {
 });
 
 // Login stores the user's own language (Bangla); the text assertions read English, so these switch after login.
-const english = async (page: Page) => { await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
+const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
 const superLogin = (page: Page) => loginOk(page, "super1", "super-pass-1", "123456");
 const superEnglish = async (page: Page) => { await superLogin(page); await english(page); };
 const REASON = "Owner asked for this programme";

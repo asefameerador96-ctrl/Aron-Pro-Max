@@ -54,5 +54,13 @@ export async function hydrated(locator: Locator): Promise<void> {
   }));
 }
 
+/** Open a parent of the side menu (lane portal-familiarity: a parent is closed until it is opened or holds the page on screen). */
+export async function openNav(page: Page, group: string): Promise<void> {
+  const button = page.getByTestId("sidebar").getByTestId(`nav-group-${group}`).getByRole("button").first();
+  await hydrated(button);
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+}
+
 /** The one source of the dashboard performance budget (docs/31): JS on the wire (KB), LCP (ms) and CLS. Used by dash-perf and discounts-quality. */
 export const BUDGET = { jsKbGzip: 300, lcpMs: 3500, cls: 0.1 } as const;

@@ -12,6 +12,7 @@ for (const [scheme, w, h, lang] of [["light", 1366, 900, "English"], ["dark", 13
     await page.emulateMedia({ colorScheme: scheme === "dark" ? "dark" : "light", reducedMotion: "reduce" });
     await page.addInitScript((th) => { try { localStorage.setItem("aron.theme", th); } catch {} }, scheme);
     await loginOk(page, "tso334", "tso-pass-1"); // the helper expects the desktop shell
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: lang }).click();
     await page.goto("/overview");
     await page.setViewportSize({ width: w, height: h });
@@ -49,7 +50,8 @@ for (const [theme, who, pass, lang] of [["light", "tso334", "tso-pass-1", "Engli
       await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light", reducedMotion: "reduce" });
       await page.addInitScript((th) => { try { localStorage.setItem("aron.theme", th); } catch {} }, theme);
       await loginOk(page, who, pass);
-      await page.getByRole("link", { name: lang }).click();
+      await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
+    await page.getByRole("link", { name: lang }).click();
       for (const [size, w, h] of SIZES) {
         await page.setViewportSize({ width: w, height: h });
         await page.goto(path);

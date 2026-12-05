@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { MOCK, loginOk, resetMock, hydrated } from "./helpers";
+import { MOCK, loginOk, resetMock, hydrated, openNav } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -34,8 +34,9 @@ test("retailer detail: four sections, an audited edit, reopen a wrongly closed o
 
 test("outlet approval panel: a DMO sees only the panel, approves a closure and rejects a verified request", async ({ page }) => {
   await loginOk(page, "dmo1", "dmo-pass-1");
-  await expect(page.getByRole("link", { name: "আউটলেট অনুমোদন" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "মাস্টার ডেটা" })).toHaveCount(0);
+  await openNav(page, "outlet");
+  await expect(page.getByTestId("sidebar").getByRole("link", { name: "আউটলেট অ্যাপ্রুভাল প্যানেল" })).toBeVisible();
+  await expect(page.locator('a[href="/admin/master-data"]')).toHaveCount(0); // by address: a closed parent must not hide it
   expect((await page.goto("/admin/clusters"))?.status()).toBe(403);
   await page.goto("/admin/outlet-requests");
   await expect(page.getByTestId("data-table")).toContainText("New Corner Mart");

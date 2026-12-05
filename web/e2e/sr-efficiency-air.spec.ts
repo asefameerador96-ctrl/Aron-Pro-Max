@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
 const SHEETS: [string, string][] = [
-  ["sr-air-summary", "SR Efficiency: Summary"],
+  ["sr-air-summary", "SR Efficiency Report"],
   ["sr-air-top-division", "SR Efficiency: Top Division"],
   ["sr-air-top-territory", "SR Efficiency: Top Territory"],
   ["sr-air-top-zone", "SR Efficiency: Top Zone"],
