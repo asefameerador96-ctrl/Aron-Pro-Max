@@ -313,7 +313,9 @@ class SrDay(
      * refuses stores and queues nothing and says why (the screen shows the lock text; no slip is offered for it).
      */
     suspend fun saveStock(load: StockLoad): com.aktcl.aron.feature.stock.StockSaveResult =
-        com.aktcl.aron.feature.stock.StockSaving.save(load, ::currentMs, metaProvider.meta(0L), storedAlready = { ids -> ids.filter { db.captureDao().stockMovement(it) != null }.toSet() }) { capture.recordStock(it) }
+        // UAT 2026-12-06 (K2): after the SR's own Sales Submit a stock edit is refused with the submitted words, also when the Stock screen was already open
+        if (runCatching { daySubmitted() }.getOrDefault(false)) com.aktcl.aron.feature.stock.StockSaveResult(message = null, refused = DayRefusal.SALES_SUBMIT)
+        else com.aktcl.aron.feature.stock.StockSaving.save(load, ::currentMs, metaProvider.meta(0L), storedAlready = { ids -> ids.filter { db.captureDao().stockMovement(it) != null }.toSet() }) { capture.recordStock(it) }
 
     private val bundleRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private val _loaded = MutableStateFlow(false)
