@@ -189,6 +189,23 @@ class SaleScreensTest {
         compose.onAllNodesWithText("Quantity", useUnmergedTree = true).assertCountEquals(1) // the table header only
     }
 
+    /** Manual 20: the amber "Collect DRP Discount" button sits in the cart bar beside Proceed and opens the slide step; without a callback it is not drawn. */
+    @Test fun collectDrpButtonSitsBesideProceedAndOnlyWhenGiven() {
+        val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
+        var slide = 0
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(skus, review, { 0L }, { _, _ -> }, {}, {}, onCollectDrp = { slide++ }) } }
+        compose.onNodeWithText("Collect DRP Discount").assertIsDisplayed()
+        compose.onNodeWithTag(SaleTags.COLLECT_DRP).performClick()
+        assertEquals(1, slide)
+        compose.onNodeWithText("Proceed").assertIsDisplayed()
+    }
+
+    @Test fun collectDrpButtonIsAbsentWithoutTheCallback() {
+        val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(skus, review, { 0L }, { _, _ -> }, {}, {}) } }
+        compose.onAllNodesWithTag(SaleTags.COLLECT_DRP).assertCountEquals(0)
+    }
+
     /** D-PAR-AMO-07: a header card from the host replaces the retailer pill on the entry screen; without it the pill stays. */
     @Test fun entryHeaderCardReplacesThePillWhenGiven() {
         val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)

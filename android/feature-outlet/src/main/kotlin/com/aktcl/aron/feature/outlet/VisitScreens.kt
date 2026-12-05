@@ -609,6 +609,7 @@ object CallQuestionTags {
     const val YES = "call_q_yes"
     const val NO = "call_q_no"
     const val PROCEED = "call_q_proceed"
+    const val COLLECT_DRP = "call_q_collect_drp"
 }
 
 
@@ -618,13 +619,17 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     val c = LocalAronColors.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         q.outletLabel?.let { RetailerPickerField(value = it, placeholder = "", onClick = {}, modifier = Modifier.testTag(CallQuestionTags.OUTLET), readOnly = true, softCorners = true) }
+        // the vendor's top row (manual 19, 20): Sale History beside Points when loyalty is on, beside Today's target when it is not; with Points
+        // on the row our Today's target keeps a full-width row of its own under it, so nothing is lost
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
-            OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
+            val points = q.onPoints
+            if (points != null) OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Wallet, c.accentContainer, c.accentOnContainer, points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
+            else OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
         }
-        q.onPoints?.let { points ->
+        if (q.onPoints != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Wallet, c.accentContainer, c.accentOnContainer, points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
+                OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
             }
         }
         Column(Modifier.fillMaxWidth().padding(top = AronTokens.Space.S), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
@@ -661,6 +666,10 @@ private fun CallCartBar(onProceed: () -> Unit) {
     ) {
         Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
         Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp, modifier = Modifier.weight(1f))
+        // the vendor's amber button (manual 20): before the call it only answers "start the call first", like Proceed
+        com.aktcl.aron.core.ui.aron.AronSolidButton(
+            stringResource(R.string.out_collect_drp), onProceed, Modifier.testTag(CallQuestionTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
+        )
         com.aktcl.aron.core.ui.aron.AronPrimaryButton(
             stringResource(R.string.out_proceed), onProceed, Modifier.widthIn(min = 140.dp).testTag(CallQuestionTags.PROCEED), glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Arrow,
         )

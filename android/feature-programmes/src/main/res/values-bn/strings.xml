@@ -130,6 +130,7 @@
     <string name="pg_photo_campaign_title">Campaign Photo Capture</string>
     <string name="pg_photo_saved_done">Photo capture details saved successfully.</string>
     <string name="pg_campaign_saved_done">Campaign details saved successfully.</string>
+    <string name="pg_gift_distribute_image">Gift Distribute Image</string>
     <string name="pg_photo_need_gift">এই দোকানের জন্য এখনও কোনো উপহার নেই। উপহার নির্বাচনে উপহার বেছে একবার সিঙ্ক করুন, তারপর ছবি তুলুন।</string>
     <string name="pg_photo_already">হস্তান্তরের ছবি আগেই তোলা হয়েছে: %1$s</string>
     <string name="pg_photo_on_phone">ছবি এই ফোনে সংরক্ষিত, পরের সিঙ্কে যাবে: %1$s</string>

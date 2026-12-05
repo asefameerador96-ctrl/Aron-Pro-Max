@@ -237,7 +237,7 @@ internal fun DockChip(label: String, selected: Boolean, onClick: () -> Unit, mod
 }
 
 /** Test tags of the sale screens. */
-object SaleTags { const val QC_ONLY = "sale_qc_only"; const val STOCK_FIRST = "sale_stock_first"; const val PRINT_LATER = "sale_print_later"; const val NOTICE = "sale_notice" }
+object SaleTags { const val COLLECT_DRP = "sale_collect_drp"; const val QC_ONLY = "sale_qc_only"; const val STOCK_FIRST = "sale_stock_first"; const val PRINT_LATER = "sale_print_later"; const val NOTICE = "sale_notice" }
 
 /**
  * Sale, step 2: the product list (F-SR-023, sr/stock.webp layout with the sale quantity). One kit [PackCard] per SKU: packshot with the
@@ -282,6 +282,8 @@ fun SaleEntryScreen(
     headerCard: (@Composable () -> Unit)? = null,
     /** The AMO host (D-PAR-AMO-07): the old SKU card with the rate / discount / stock column and the round badge. SR passes false and keeps the PackCard. */
     amoSkuCard: Boolean = false,
+    /** The amber "Collect DRP Discount" button of the vendor's cart bar (manual 20, 33): opens the slide step; null hides it (AMO, tests, no SKU with an offer). */
+    onCollectDrp: (() -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
     var askZero by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -337,6 +339,9 @@ fun SaleEntryScreen(
         ) {
             Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
             MoneyText(moneyBare(review?.totals?.grossMtk ?: 0), style = MaterialTheme.typography.headlineMedium, color = look.onPanel, modifier = Modifier.weight(1f))
+            if (onCollectDrp != null) com.aktcl.aron.core.ui.aron.AronSolidButton(
+                stringResource(R.string.sale_collect_drp), onCollectDrp, Modifier.testTag(SaleTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
+            )
             if (amoRamp) AmoGreenButton(stringResource(R.string.sale_review), { if (hasLines) onReview() else askZero = true }, Modifier.widthIn(min = 140.dp), glyph = ButtonGlyph.Arrow)
             else AronPrimaryButton(
                 stringResource(R.string.sale_review), onClick = { if (hasLines) onReview() else askZero = true },

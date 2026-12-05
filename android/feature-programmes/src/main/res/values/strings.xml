@@ -130,6 +130,7 @@
     <string name="pg_photo_campaign_title">Campaign Photo Capture</string>
     <string name="pg_photo_saved_done">Photo capture details saved successfully.</string>
     <string name="pg_campaign_saved_done">Campaign details saved successfully.</string>
+    <string name="pg_gift_distribute_image">Gift Distribute Image</string>
     <string name="pg_photo_need_gift">No gift is held for this outlet yet. Choose a gift in Gift selection and sync once, then take the photo.</string>
     <string name="pg_photo_already">The hand-over photo is already captured: %1$s</string>
     <string name="pg_photo_on_phone">The photo is saved on this phone and goes out with the next sync: %1$s</string>

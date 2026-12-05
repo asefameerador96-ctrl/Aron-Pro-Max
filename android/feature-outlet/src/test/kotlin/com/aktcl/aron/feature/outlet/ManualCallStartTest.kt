@@ -50,6 +50,19 @@ class ManualCallStartTest {
         compose.onNodeWithTag(CallQuestionTags.YES).performClick(); assertEquals(1, yes)
     }
 
+    /** Manual 20: Sale History beside Points on the top row, the amber Collect DRP Discount beside Proceed; Today's target keeps its own row under them. */
+    @Test fun pointsSitBesideHistoryTargetMovesDownAndCollectDrpAnswersLikeProceed() {
+        var points = 0; var target = 0; var blocked = 0
+        val q = CallQuestion(outletLabel = "Ruku Store (1-2-3)", onSaleHistory = {}, onTodayTarget = { target++ }, onProceedBlocked = { blocked++ }, onPoints = { points++ })
+        show(AppLanguage.EN) { VisitCheckContent(open, {}, {}, {}, null, onStartCall = {}, callQuestion = q) }
+        compose.onNodeWithTag(CallQuestionTags.HISTORY).assertExists()
+        compose.onNodeWithTag(CallQuestionTags.POINTS).performClick()
+        compose.onNodeWithTag(CallQuestionTags.TARGET).performClick()
+        compose.onNodeWithText("Collect DRP Discount").assertExists()
+        compose.onNodeWithTag(CallQuestionTags.COLLECT_DRP).performClick()
+        assertEquals(listOf(1, 1, 1), listOf(points, target, blocked))
+    }
+
     @Test fun theBoxSaysStartTheCallFirstInEnglishAndBangla() {
         show(AppLanguage.EN) { StartCallFirstDialog {} }
         compose.onNodeWithText("Please start the call to continue.").assertExists()

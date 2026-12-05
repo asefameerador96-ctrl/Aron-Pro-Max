@@ -116,7 +116,9 @@ fun GiftPhotoScreen(
             is PhotoStatus.Locked -> Text(stringResource(R.string.pg_photo_locked, giftName(st.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
             is PhotoStatus.Captured -> Text(stringResource(if (st.onThisPhone) R.string.pg_photo_on_phone else R.string.pg_photo_already, giftName(st.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
             is PhotoStatus.Ready -> {
-                Text(stringResource(R.string.pg_gift_chosen, giftName(st.giftId)), style = TextStyle(fontSize = 15.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                // manual 57: the gift name in red, then the "Gift Distribute Image" caption, then the camera block
+                Text(giftName(st.giftId), style = TextStyle(fontSize = 17.sp, color = look.red, fontWeight = FontWeight.Bold))
+                Text(stringResource(R.string.pg_gift_distribute_image), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Bold))
                 photoBlock(chosen.outletId)
                 if (checking) Text(stringResource(R.string.pg_photo_checking), Modifier.testTag(PhotoTags.CHECKING), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
                 when (geoCheck) {
