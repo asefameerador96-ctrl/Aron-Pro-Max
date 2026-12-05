@@ -17,8 +17,27 @@ operation:
     schema:
       $ref: '#/components/schemas/RouteTargetMonth'
     description: A published KPI month as YYYY-MM.
-  - $ref: '#/components/parameters/GeoLevelQuery'
-  - $ref: '#/components/parameters/NodeIdQuery'
+  - name: area_level
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+      - wing
+      - division
+      - territory
+      - house
+      - zone
+      - route
+    description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.'
+  - name: area_id
+    in: query
+    required: false
+    schema:
+      type: integer
+      format: int64
+      minimum: 0
+    description: The id of the node of `area_level`.
   responses:
     '200':
       description: The workbook.

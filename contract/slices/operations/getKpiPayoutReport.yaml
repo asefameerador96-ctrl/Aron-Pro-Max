@@ -11,10 +11,10 @@ operation:
     from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected.
     `printed_bp` is what the report prints (0 or the capped value where the component''s display is `effective`).
     An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of
-    most of its routes. Without `level` and `node_id` the node is the caller''s top reach node; a node outside the
-    reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless
-    the plan is open to brand users, and then reads only the components of its own brands. Computed on read from
-    the daily aggregates.'
+    most of its routes. Without `area_level` and `area_id` the node is the caller''s top reach node; a node outside
+    the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403)
+    unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read
+    from the daily aggregates.'
   parameters:
   - name: month
     in: query
@@ -22,8 +22,27 @@ operation:
     schema:
       $ref: '#/components/schemas/RouteTargetMonth'
     description: A published KPI month as YYYY-MM.
-  - $ref: '#/components/parameters/GeoLevelQuery'
-  - $ref: '#/components/parameters/NodeIdQuery'
+  - name: area_level
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+      - wing
+      - division
+      - territory
+      - house
+      - zone
+      - route
+    description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.'
+  - name: area_id
+    in: query
+    required: false
+    schema:
+      type: integer
+      format: int64
+      minimum: 0
+    description: The id of the node of `area_level`.
   - name: limit
     in: query
     required: false

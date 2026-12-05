@@ -72,7 +72,8 @@ INSERT INTO app.db_role_grant (role, schema_name, object, privileges, note) VALU
   ('api_rw', 'app', 'kpi_plan_component', 'DELETE', 'V0400: a KPI plan is saved as a whole; its component rows are replaced (history in audit_log)'),
   ('api_rw', 'app', 'kpi_plan_amount', 'DELETE', 'V0400: a KPI plan is saved as a whole; its amount rows are replaced (history in audit_log)');
 
-COMMENT ON TABLE app.kpi_plan IS 'The SR KPI payout plan of one month: the rule settings the KPI Portal Owner chose for that month. One row per month; the components and amounts hang off it. Only a published plan is used by the KPI Report (V0400).';
+COMMENT ON TABLE app.kpi_plan IS 'The SR KPI payout plan of one month: the rule settings the KPI Portal Owner chose for that month. One row per month; the components and amounts hang off it. Only a published plan is used by the KPI Report (V0400).
+owner: backend:analytics | capture: ONLINE | retention: master | pii: none';
 COMMENT ON COLUMN app.kpi_plan.month IS 'First day of the Asia/Dhaka month the plan pays for (the period).';
 COMMENT ON COLUMN app.kpi_plan.name IS 'Name shown in the KPI Month List and in the report file name, for example SR KPI November 2026.';
 COMMENT ON COLUMN app.kpi_plan.audience_role IS 'Role the plan pays; only SR for now.';
@@ -91,7 +92,8 @@ COMMENT ON COLUMN app.kpi_plan.updated_at IS 'UTC instant of the last change.';
 COMMENT ON COLUMN app.kpi_plan.created_by IS 'User (app.app_user) who created the plan.';
 COMMENT ON COLUMN app.kpi_plan.updated_by IS 'User (app.app_user) who last wrote the plan.';
 
-COMMENT ON TABLE app.kpi_plan_component IS 'One earning component of a month''s KPI plan: a brand''s cigarette sales or memos, a category''s sales (bidi, lighter, match) or the CPR. The report prints one block per component, by section and order (V0400).';
+COMMENT ON TABLE app.kpi_plan_component IS 'One earning component of a month''s KPI plan: a brand''s cigarette sales or memos, a category''s sales (bidi, lighter, match) or the CPR. The report prints one block per component, by section and order (V0400).
+owner: backend:analytics | capture: ONLINE | retention: master | pii: none';
 COMMENT ON COLUMN app.kpi_plan_component.month IS 'Month of the plan (app.kpi_plan).';
 COMMENT ON COLUMN app.kpi_plan_component.component_key IS 'Stable key of the component inside the plan, lower case letters, digits and underscore.';
 COMMENT ON COLUMN app.kpi_plan_component.section IS 'Report section: cig_sales (Cigarette Sales), cig_memo (Cigarette Memo), blm (BLM) or cpr (CPR).';
@@ -107,7 +109,8 @@ COMMENT ON COLUMN app.kpi_plan_component.display IS 'What the Achievement cell p
 COMMENT ON COLUMN app.kpi_plan_component.display_order IS 'Order of the block inside its section.';
 COMMENT ON COLUMN app.kpi_plan_component.active IS 'False = kept in the plan but not computed or printed.';
 
-COMMENT ON TABLE app.kpi_plan_amount IS 'KPI amount (and, for a plan_upload component, the target) of a component by scope. The most specific row wins for an SR: sr, zone, territory, division, wing, default. No row = amount 0 (V0400).';
+COMMENT ON TABLE app.kpi_plan_amount IS 'KPI amount (and, for a plan_upload component, the target) of a component by scope. The most specific row wins for an SR: sr, zone, territory, division, wing, default. No row = amount 0 (V0400).
+owner: backend:analytics | capture: ONLINE | retention: master | pii: none';
 COMMENT ON COLUMN app.kpi_plan_amount.month IS 'Month of the plan (app.kpi_plan).';
 COMMENT ON COLUMN app.kpi_plan_amount.component_key IS 'Component of the plan (app.kpi_plan_component).';
 COMMENT ON COLUMN app.kpi_plan_amount.scope_type IS 'default (the whole company), wing, division, territory, zone or sr.';

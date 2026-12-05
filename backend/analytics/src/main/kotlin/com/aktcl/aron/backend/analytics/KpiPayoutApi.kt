@@ -49,8 +49,8 @@ private suspend fun respondPlan(call: ApplicationCall, plan: JsonObject) {
     call.respond(plan)
 }
 
-private fun nodeId(call: ApplicationCall): Long? = call.request.queryParameters["node_id"]?.let {
-    it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad node_id", errors = listOf(FieldError("query.node_id", "invalid_value")))
+private fun nodeId(call: ApplicationCall): Long? = call.request.queryParameters["area_id"]?.let {
+    it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad area_id", errors = listOf(FieldError("query.area_id", "invalid_value")))
 }
 
 /**
@@ -58,7 +58,7 @@ private fun nodeId(call: ApplicationCall): Long? = call.request.queryParameters[
  * - `GET /admin/kpi-plans`, `GET /admin/kpi-plans/{month}`, `PUT /admin/kpi-plans/{month}` (`If-Match` = the version read, `"0"` creates),
  *   `POST /admin/kpi-plans/{month}/copy`: the plan of a KPI month ([KpiPlans]); module `kpi`, ADMIN and SUPERADMIN.
  * - `GET /dashboards/kpi-payout/months`, `GET /dashboards/kpi-payout`, `GET /dashboards/kpi-payout/xlsx`: the KPI Report of a published month for a
- *   node of the caller's reach ([KpiPayoutService]); the dashboard readers by reach, BRAND only when the month's plan opens it.
+ *   node of the caller's reach (`area_level` and `area_id`; [KpiPayoutService]); the dashboard readers by reach, BRAND only when the month's plan opens it.
  */
 fun Route.kpiPayoutRoutes(d: KpiPayoutDeps) {
     authenticated(d.guard) {
@@ -95,14 +95,14 @@ fun Route.kpiPayoutRoutes(d: KpiPayoutDeps) {
                 it.toIntOrNull()?.takeIf { v -> v in 1..KpiPayoutService.MAX_ROWS } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad limit", errors = listOf(FieldError("query.limit", "invalid_value")))
             } ?: KpiPayoutService.DEFAULT_ROWS
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate())
-            call.respond(d.service.report(reach, p.role, p.brands, q["month"], q["level"], nodeId(call), limit))
+            call.respond(d.service.report(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call), limit))
         }
         get("/dashboards/kpi-payout/xlsx") {
             reportRole(call)
             val p = call.principal
             val q = call.request.queryParameters
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate())
-            val (name, bytes) = d.service.workbook(reach, p.role, p.brands, q["month"], q["level"], nodeId(call))
+            val (name, bytes) = d.service.workbook(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call))
             call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$name\"")
             call.respondBytes(bytes, XLSX)
         }

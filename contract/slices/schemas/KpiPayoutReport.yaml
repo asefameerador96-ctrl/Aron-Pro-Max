@@ -39,8 +39,12 @@ KpiPayoutReport:
       type: boolean
     threshold_bp:
       type: integer
+      minimum: 0
+      maximum: 20000
     cap_bp:
       type: integer
+      minimum: 10000
+      maximum: 100000
     through_date:
       type:
       - string

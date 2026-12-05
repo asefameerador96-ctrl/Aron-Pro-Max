@@ -1978,7 +1978,7 @@ export interface paths {
         };
         /**
          * The KPI Report of a published month, one row per SR of a node of the caller's reach (1.65.0).
-         * @description Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of most of its routes. Without `level` and `node_id` the node is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read from the daily aggregates.
+         * @description Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read from the daily aggregates.
          */
         get: operations["getKpiPayoutReport"];
         put?: never;
@@ -18551,10 +18551,10 @@ export interface operations {
             query: {
                 /** @description A published KPI month as YYYY-MM. */
                 month: components["schemas"]["RouteTargetMonth"];
-                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
-                level?: components["parameters"]["GeoLevelQuery"];
-                /** @description Id of the node at `level` (omit for national). */
-                node_id?: components["parameters"]["NodeIdQuery"];
+                /** @description With `area_id`: the node whose SRs are listed. Without both, the caller's top reach node. */
+                area_level?: "wing" | "division" | "territory" | "house" | "zone" | "route";
+                /** @description The id of the node of `area_level`. */
+                area_id?: number;
                 /** @description Rows returned; `truncated` says more exist (the workbook carries every row). */
                 limit?: number;
             };
@@ -18584,10 +18584,10 @@ export interface operations {
             query: {
                 /** @description A published KPI month as YYYY-MM. */
                 month: components["schemas"]["RouteTargetMonth"];
-                /** @description Level of the node the figures are for; default the caller's top level. The dashboards accept `national`, `wing`, `division`, `territory` and `zone`; `house` (a scope node level from contract 1.7.0) and `route` answer 400 `ERR_VALIDATION` (`query.level` invalid_value), except that `getTargetAchievement` also accepts `route` (contract 1.11.2). */
-                level?: components["parameters"]["GeoLevelQuery"];
-                /** @description Id of the node at `level` (omit for national). */
-                node_id?: components["parameters"]["NodeIdQuery"];
+                /** @description With `area_id`: the node whose SRs are listed. Without both, the caller's top reach node. */
+                area_level?: "wing" | "division" | "territory" | "house" | "zone" | "route";
+                /** @description The id of the node of `area_level`. */
+                area_id?: number;
             };
             header?: never;
             path?: never;

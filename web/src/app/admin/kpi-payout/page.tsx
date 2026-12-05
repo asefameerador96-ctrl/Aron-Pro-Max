@@ -40,7 +40,7 @@ export default async function KpiPayoutPage({ searchParams }: { searchParams: Pr
     );
   }
   const node = nodeId !== undefined ? { level, node_id: nodeId } : {};
-  const read = await apiGet<KpiPayoutReport>("/v1/dashboards/kpi-payout", session.at, { month, ...node });
+  const read = await apiGet<KpiPayoutReport>("/v1/dashboards/kpi-payout", session.at, { month, ...(nodeId !== undefined ? { area_level: level, area_id: nodeId } : {}) });
   if (!read.ok) return onApiFailure(read.status, read.problem, locale);
   const d = read.data;
   const mtk = (v: number) => formatMtkExact(locale, v);

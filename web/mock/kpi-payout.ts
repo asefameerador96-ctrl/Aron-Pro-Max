@@ -178,8 +178,8 @@ export async function handleKpiPayout(x: KpiPayoutCtx): Promise<boolean> {
   const plan = store.plans.get(month);
   if (!plan || plan.status !== "published") return send(404, problem(404, "ERR_NOT_FOUND")), true;
   if (user.role === "BRAND" && !plan.brand_visible) return forbidden();
-  const level = x.url.searchParams.get("level");
-  const node = x.url.searchParams.get("node_id");
+  const level = x.url.searchParams.get("area_level");
+  const node = x.url.searchParams.get("area_id");
   const r = reportOf(plan, user.scope, level, level === null ? null : Number(node));
   if (r === "out_of_scope") return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
   const fileName = `KPI Report List(${plan.name}).xlsx`;

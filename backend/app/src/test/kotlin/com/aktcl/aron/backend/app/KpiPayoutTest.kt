@@ -102,8 +102,8 @@ class KpiPayoutTest {
         }
         assertEquals(3, rows.size); rows.forEach { brands += it[0] }
         val bidiSku = q("SELECT min(id) FROM app.sku WHERE category_code = 'bidi'")
-        zoneA = q("SELECT min(zone_id) FROM app.route WHERE kind = 'sr'")
-        zoneB = q("SELECT min(id) FROM app.zone WHERE id <> $zoneA")
+        zoneA = q("SELECT id FROM app.zone WHERE code = 'Z-MIR'")
+        zoneB = q("INSERT INTO app.zone (code, name, name_bn, territory_id, house_id, dep_name) SELECT 'Z-KPI', 'KPI payout zone', 'কেপিআই জোন', territory_id, house_id, 'KPI DEP' FROM app.zone WHERE id = $zoneA RETURNING id")
         fun route(code: String, zone: Long, seq: Int) =
             q("INSERT INTO app.route (code, name, display_label, zone_id, kind, visit_kind, visit_days_mask, sequence_no) VALUES ('$code', 'KPI payout route $code', 'Daily', $zone, 'sr', 'daily', 127, $seq) RETURNING id")
         fun sr(username: String, name: String) = q("INSERT INTO app.app_user (username, full_name, role) VALUES ('$username', '$name', 'SR') RETURNING id")

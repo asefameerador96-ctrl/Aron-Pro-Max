@@ -3008,13 +3008,13 @@ paths:
         the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero
         below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the
         report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the
-        last counted day, listed under the zone of most of its routes. Without `level` and `node_id` the node is the caller's top reach node; a node outside
+        last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside
         the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users,
         and then reads only the components of its own brands. Computed on read from the daily aggregates.
       parameters:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
-        - $ref: '#/components/parameters/GeoLevelQuery'
-        - $ref: '#/components/parameters/NodeIdQuery'
+        - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
+        - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }, description: 'Rows returned; `truncated` says more exist (the workbook carries every row).' }
       responses:
         '200':
@@ -3038,8 +3038,8 @@ paths:
         Earned_Kpi; then Total KPI Amount and Total Earned KPI. Same rows, reach and refusals as `getKpiPayoutReport`, every SR of the node.
       parameters:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
-        - $ref: '#/components/parameters/GeoLevelQuery'
-        - $ref: '#/components/parameters/NodeIdQuery'
+        - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
+        - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
       responses:
         '200':
           description: The workbook.
@@ -20786,7 +20786,7 @@ components:
         cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
         brand_visible: { type: boolean }
         copied_from: { type: [string, 'null'], description: 'The month this plan was copied from (YYYY-MM).' }
-        multiplier_bp: { type: [integer, 'null'], description: 'The multiplier of that copy.' }
+        multiplier_bp: { type: [integer, 'null'], minimum: 1, maximum: 1000000, description: 'The multiplier of that copy.' }
         change_reason: { type: string }
         version: { type: integer, minimum: 1 }
         updated_at: { type: [string, 'null'] }
@@ -20806,7 +20806,7 @@ components:
         cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
         brand_visible: { type: boolean }
         copied_from: { type: [string, 'null'] }
-        multiplier_bp: { type: [integer, 'null'] }
+        multiplier_bp: { type: [integer, 'null'], minimum: 1, maximum: 1000000 }
         change_reason: { type: string }
         version: { type: integer, minimum: 1 }
         updated_at: { type: [string, 'null'] }
@@ -20889,8 +20889,8 @@ components:
         node: { $ref: '#/components/schemas/NodeRef' }
         projection_basis: { type: string, enum: [calendar_days, working_days] }
         include_today: { type: boolean }
-        threshold_bp: { type: integer }
-        cap_bp: { type: integer }
+        threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+        cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
         through_date: { type: [string, 'null'], description: 'The last counted Dhaka day; null before the first counted day.' }
         days_total: { type: integer, minimum: 0 }
         days_elapsed: { type: integer, minimum: 0 }

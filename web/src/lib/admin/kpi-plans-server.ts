@@ -54,8 +54,8 @@ export async function proxyKpiPayoutWorkbook(req: NextRequest): Promise<NextResp
   const node = sp.get("node_id");
   if (level !== null && level !== "") {
     if (!LEVELS.includes(level) || node === null || !/^[0-9]{1,15}$/.test(node)) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors: [{ pointer: "/node_id", code: "invalid_value" }] }));
-    url.searchParams.set("level", level);
-    url.searchParams.set("node_id", node);
+    url.searchParams.set("area_level", level);
+    url.searchParams.set("area_id", node);
   }
   let response: Response;
   try {

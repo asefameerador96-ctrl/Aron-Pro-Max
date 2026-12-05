@@ -158,8 +158,8 @@ describe("the mock endpoints", () => {
     expect(one.total_amount_mtk).toBe(2_500_000);
     const tso = (await call(store, { username: "mtso1", role: "TSO", scope: banani }, "GET", q)).body as KpiPayoutReport;
     expect(tso.rows.map((r) => r.username)).toEqual(["kpisr1", "kpisr2"]);
-    expect((await call(store, { username: "mtso1", role: "TSO", scope: banani }, "GET", `${q}&level=territory&node_id=99`)).status).toBe(403);
-    expect((await call(store, { username: "mtso1", role: "TSO", scope: banani }, "GET", `/v1/dashboards/kpi-payout/xlsx?month=${KPI_MOCK_MONTH}&level=territory&node_id=99`)).status).toBe(403);
+    expect((await call(store, { username: "mtso1", role: "TSO", scope: banani }, "GET", `${q}&area_level=territory&area_id=99`)).status).toBe(403);
+    expect((await call(store, { username: "mtso1", role: "TSO", scope: banani }, "GET", `/v1/dashboards/kpi-payout/xlsx?month=${KPI_MOCK_MONTH}&area_level=territory&area_id=99`)).status).toBe(403);
     expect((await call(store, { username: "sr1", role: "SR" }, "GET", q)).status).toBe(403);
     expect((await call(store, { username: "mbrand", role: "BRAND" }, "GET", q)).status).toBe(403);
     expect(((await call(store, { username: "mbrand", role: "BRAND" }, "GET", "/v1/dashboards/kpi-payout/months")).body as { items: unknown[] }).items).toHaveLength(0);
