@@ -285,6 +285,62 @@ per SKU and the run goes on with the others; the exit code is 1 and a rerun does
 > bundle carries that asset id and a phone gets a 404 for it (the lane's phone code remembers the failure until the app process restarts).
 > This is why the canary comes first: one SKU, not forty-two.
 
+## Loading the pictures from the ops job (`packshot-load`, no user account)
+
+**When:** in the final environment, where the only ADMIN and SUPERADMIN accounts are the owner's and must not be used by automation, so
+the laptop loader above cannot sign in (decision D-PACKSHOT-OPS-01). The command runs inside the ops-runner job with the job's own managed
+identity and does for each picture what the API path does: blob `assets/sku_image/<asset id>.jpg` in the `media` container, one
+`app.admin_asset` row (purpose `sku_image`), the bind `app.sku.image_asset_id`, audit rows with `via = job`. The asset id is derived from
+the file's SHA-256 exactly as the laptop loader derives it, so a picture the laptop loader bound earlier counts as unchanged. It needs the
+`final` deploy that gives the job write on the `media` container (`infra/apps.bicep`, `ARON_OPS_RUNNER=true`); until that deploy the apply
+fails with `ops: failed ...` and, because the database transaction rolls back, changes nothing.
+
+**The zip.** One file `packshots.zip`, flat, holding the already-processed JPEGs from `prepare_packshots.py` (the `processed` folder), each
+named `<SKU code>.jpg`, the database code (a space in the catalogue code is `_`: `BD 20s.jpg` is `BD_20s.jpg`). Make it on the laptop, outside
+every git tree, from the folder's files only:
+
+```powershell
+python -I -c "import sys, zipfile, pathlib; src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); z = zipfile.ZipFile(out, 'x', zipfile.ZIP_STORED); [z.write(p, p.name) for p in sorted(src.glob('*.jpg'))]; z.close()" assets/packshots/processed <new folder outside the repository>/packshots.zip
+```
+
+Caps and rules (all checked by the job, every entry is untrusted): the zip at most 24 MiB; at most 500 entries; at most 32 MiB inflated in
+total; one picture 1 byte to 300 KB, a JPEG that ends with its EOI marker, long edge at most 320 px, no metadata segment but the plain JFIF
+header. A directory entry, a nested folder, a name with `/`, `\`, `:` or `..`, a name that starts with a dot, a duplicate name, an encrypted
+or unreadable entry, no entries, or a count or size over the caps REFUSES the whole file (`ops: refused code=packshots_zip_...`, exit 2,
+nothing changed). A name that is not `<code>.jpg` (`not_jpg_name`, `bad_sku_code`) or a picture that breaks a rule (`empty`, `too_large`,
+`not_jpeg`, `bad_dimensions`, `has_metadata`) rejects that one entry; the others load.
+
+```
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/packshots.zip --as packshots.zip
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=packshot-load -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=packshot-load -f mode=apply -f confirm=<token>
+```
+
+The dry run prints (counts only: no file name, no SKU code, no byte), after the runner's usual `ops: input sha256=... bytes=...`:
+
+```
+ops: packshot-load mode=dry-run
+ops: entries read=<n> matched=<n> unknown_sku=<n> rejected=<n>
+ops: reject code=<code> entries=<n>            (one line per code, none when nothing was rejected)
+ops: images would_create=<n> would_replace=<n> unchanged=<n>
+ops: assets new=<n> existing=<n>
+ops: confirm token=<64 hex>
+```
+
+and the apply prints `ops: packshot-load mode=applied`, the same `entries`, `reject` and `assets` lines, and
+`ops: images created=<n> replaced=<n> unchanged=<n>`. The token is the file's SHA-256 hashed with the command's name: an apply for another
+file, or without a token, is refused (exit 2). `would_replace` above 0 on a first load means a SKU already has another picture (for example
+one the owner chose in the web admin): `--apply` overwrites it, as the laptop loader does, so read that number before approving. Expected
+on the 42 pictures of a fresh environment: `read=42 matched=42 unknown_sku=0 rejected=0`, `would_create=42` (fewer `assets new`
+where pictures share art, see "Duplicate pictures").
+
+How it decides: a SKU whose `image_asset_id` equals the picture's asset id is `unchanged` (nothing is written for it); a SKU without a
+picture is `created`; a SKU with another picture is `replaced` (the old asset row and blob stay: assets are append-only). A second apply
+of the same file reports `unchanged` for every picture and writes nothing. All or nothing per file: the valid pictures are bound in one
+transaction after their blobs were written and read back, so a failure leaves no half-bound set (an unreferenced blob may remain and is
+reused by the rerun). Undo: the laptop loader's `--unbind` needs an admin login, so in the final environment an unwanted picture is
+replaced by a new zip, or set by an administrator in the web form; the audit rows (`entity = sku`, `via = job`) hold the id each SKU had before.
+
 ## Rollback
 
 The binding is data, not a deploy: nothing else to roll back.

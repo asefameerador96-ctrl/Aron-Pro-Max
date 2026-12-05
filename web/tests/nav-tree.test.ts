@@ -47,13 +47,16 @@ describe("the head-office menu is the vendor's national tree, narrowed by role",
     const n = nav("NATIONAL");
     expect(parents(n)).toEqual([
       "Dashboard", "Retailer", "Products", "Route Planning", "Reports", "Target", "Outlet", "Credentials", "Astha Gift Panel", "Tutorial", "Performance Leaderboard",
-      "Daily Tracking Dashboard", "More reports", "More", "Administration",
+      "Superstar Program", "Daily Tracking Dashboard", "Tri-max Report", "More reports", "More", "Administration",
     ]);
     expect(under(n, "reports")).toEqual([
       "By Route Geo Capture", "Task Planner", "STD Memo Report", "SR Efficiency Report", "Route wise STD Report", "Data Entry Log", "Final Submit Log Report", "CPR & BSR Report",
-      "By Outlet Report", "Astha Report", "GIGO Report", "Discount Report", "By Outlet By Day Report", "KPI Report", "Online Offline Sales", "Free Sample Report",
-      "TSO Top Sheet Performance Report", "TSO Daily Tracking Report Dashboard",
+      "By Outlet Report", "Astha Report", "Trend Setter", "GIGO Report", "Campaign Gift Redemption", "Discount Report", "By Outlet By Day Report", "KPI Report", "Online Offline Sales",
+      "Free Sample Report", "TSO Top Sheet Performance Report", "TSO Daily Tracking Report Dashboard", "Match Box Lifting Star", "Maxim Trend Setter Campaign", "Unique Memo Report",
+      "Outlet Reach Report",
     ]);
+    expect(under(n, "superstar")).toEqual(["Superstar Reward", "Superstar Campaign Report"]);
+    expect(under(n, "trimax")).toEqual(["Reward Report (october)"]);
     expect(under(n, "target")).toEqual(["Target Allocation Report", "Target Revise List"]);
     expect(under(n, "administration")).toEqual(["Sync health", "Exceptions", "Flagged memos", "Calls"]);
   });
@@ -135,16 +138,7 @@ describe("docs/portal-menu-map.md", () => {
   const WITHOUT_PAGE = [
     ["Data Entry > Astha Web Entry", "the API (`getAsthaWebEntry`, `saveAsthaWebEntry`) is in the contract but not served by the backend yet"],
     ["Astha Gift Panel > Astha Gift Choice Panel", "the write (`putGiftChoices`) is in the contract but not served by the backend yet; the Astha Gift Choice Report is there"],
-    ["Reports > Loyalty Program - Diamond League Report", "programme report, next lane"],
-    ["Reports > Trend Setter", "programme report, next lane"],
-    ["Reports > Campaign Gift Redemption", "programme report, next lane"],
-    ["Reports > Match Box Lifting Star", "programme report, next lane"],
-    ["Reports > Maxim Trend Setter Campaign", "programme report, next lane"],
-    ["Reports > Unique Memo Report", "next lane"],
-    ["Reports > Outlet Reach Report", "next lane"],
-    ["Reports > Superstar Reward", "programme report, next lane"],
-    ["Reports > Superstar Campaign Report", "programme report, next lane"],
-    ["Reports > Tri-max Reward Report", "programme report, next lane"],
+    ["Reports > Loyalty Program - Diamond League Report", "not built: the owner left this report out of the national reports lane"],
   ] as const;
   const byId = new Map(MENU.map((m) => [m.id, m]));
   const rows = (tree: typeof TSO_TREE) =>

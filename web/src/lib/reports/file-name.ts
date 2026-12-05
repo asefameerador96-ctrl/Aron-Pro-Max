@@ -23,6 +23,12 @@ const VENDOR: Record<string, (from: string, to: string) => string> = {
 /** Characters a file name may not hold on Windows, quotes and anything outside printable ASCII become a space. */
 const clean = (s: string): string => s.replace(/[^\x20-\x7E]|["\\/:*?<>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
 
+/** A server-supplied name made safe for the header: the same character rule as every other download name, and an .xlsx ending. */
+export function safeFileName(name: string): string {
+  const base = clean(name.replace(/\.xlsx$/i, ""));
+  return `${base || "report"}.xlsx`;
+}
+
 export function excelFileName(report: WebReport, q: ReportQuery, today: string, book = false): string {
   const p = q.period;
   const from = p.from ?? p.date ?? p.month ?? today;

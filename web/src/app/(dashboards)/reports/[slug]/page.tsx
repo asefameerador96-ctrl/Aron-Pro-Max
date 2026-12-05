@@ -2,14 +2,16 @@ import { notFound } from "next/navigation";
 import { PiiRevealBar } from "@/components/dash/pii-reveal-bar";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
-import { ReportTable } from "@/components/reports/report-table";
+import { ReportTable, type TableExtras } from "@/components/reports/report-table";
+import { ReportPager } from "@/components/reports/report-pager";
+import { ClosableAlert } from "@/components/reports/closable-alert";
 import { TileMeta } from "@/components/reports/tile-meta";
 import { loadRefOptionsChecked } from "@/components/admin/crud/server";
 import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatNumber, problemMessage, t } from "@/lib/i18n";
-import { canSeeReport, reportBySlug, WEB_REPORTS } from "@/lib/reports/catalog";
+import { canSeeReport, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
 import { buildReportQuery } from "@/lib/reports/query";
 import { getExportJob, getMe, runReportJson, type GeoOption } from "@/lib/reports/server";
 import { getGeoValidation } from "@/lib/dash/server";
@@ -37,11 +39,23 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const token = session.at;
   // Lane portal-familiarity (D-PORTAL-FAM-07): a report opens with its filters and no data, as on the current portal. It is read once
   // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
-  const ran = Object.keys(sp).some((k) => sp[k] !== undefined);
+  // Excel-only pages (lane national-reports) never read the table (the Astha and Discount pages keep theirs); Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
+  const keepsTable = Boolean(report.astha || report.discount); // these two pages had a table before lane national-reports and keep it beside Get Excel
+  const ran = (!report.excelOnly || keepsTable) && Object.keys(sp).some((k) => sp[k] !== undefined);
+  const countOnly = Boolean(report.outletCount && sp.count);
+  const emptyExport = Boolean(report.excelOnly && sp.empty);
+  // The pick-lists of the national pages (campaign / programme, promotion): data-driven rows of the report engine, in the vendor's order (the first is the default).
+  const pickQuery = (list: PickListName) => ({ ...buildReportQuery({ ...report, filters: [] }, {}, null, "json", today), pick_list: list, output: { format: "json" as const, page: 1, page_size: 500 as const } });
+  const pickOptions = async (list: PickListName | undefined): Promise<GeoOption[]> => {
+    if (!list) return [];
+    const r = await runReportJson(session.at, "report-pick-list", pickQuery(list));
+    return r.ok ? r.data.rows.map((x) => ({ id: Number(x.id), label: String(x.label ?? x.id) })) : [];
+  };
 
   // The AMO picker lists the AMOs that have calls in the chosen period and geography: the options come from the report itself (summary by month, no AMO filter),
   // so they are exactly the AMOs inside the caller's reach, decided on the server.
   const amoQuery = report.filters.includes("user_id") ? { ...query, user_id: undefined, report_type: "summary" as const, report_by: "month" as const, output: { format: "json" as const, page: 1, page_size: 500 as const } } : null;
+  const [campaigns, promotions] = await Promise.all([pickOptions(report.campaign?.list), report.filters.includes("promotion") ? pickOptions("promotion") : Promise.resolve([] as GeoOption[])]);
   const [me, result, cats, skus, job, geo, amoRows, subs] = await Promise.all([
     getMe(token),
     ran ? runReportJson(token, report.key, query) : Promise.resolve(null),
@@ -70,11 +84,20 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const exportHref = (format: string) => `/api/bff/reports/${slug}/export${qs({ format }, ["page", "job"]).slice(`/reports/${slug}`.length)}`;
   const page = query.output.page ?? 1;
   const size = query.output.page_size ?? 50;
+  // The other params ride along as hidden inputs of the size changer and the header search (a plain GET form, so the link stays shareable).
+  const hiddenParams = (drop: string[]): [string, string][] => Object.entries(sp).flatMap(([k, v]) => (drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x): [string, string] => [k, x])));
+  const cfValues = Object.fromEntries(Object.entries(query.column_filters ?? {}));
+  const tableExtras: TableExtras | undefined = report.headerSearch || report.editAction
+    ? {
+        search: report.headerSearch ? { values: cfValues, hidden: hiddenParams(["page", "count"]), resetHref: (c) => link(`/reports/${slug}`, sp, { run: "1" }, ["page", "count", `cf_${c}`]) } : undefined,
+        action: report.editAction ? { column: "action", href: (row) => `/retailer/editretailer/${encodeURIComponent(String(row.action))}?code=${encodeURIComponent(String(row.outlet_code ?? ""))}` } : undefined,
+      }
+    : undefined;
 
   return (
     <div className="space-y-4" data-testid={`report-${report.key}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold">{t(locale, report.titleKey)}</h1>
+        <h1 className="text-2xl font-bold">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
         {result?.ok ? <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /> : null}
       </div>
       {report.family ? (
@@ -93,7 +116,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </nav>
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
-      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} />
+      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />
+      {emptyExport ? (
+        <p role="status" className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="export-empty">
+          {t(locale, "report.empty")}
+        </p>
+      ) : null}
       {job?.ok ? (
         <p role="status" className="rounded bg-sky-50 p-3 text-sm text-sky-900" data-testid="export-job">
           {job.data.status === "done" && job.data.download_url ? (
@@ -106,9 +134,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ) : null}
       {!result ? (
-        <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="report-waiting">
-          {t(locale, "pf.rep.press_get_data")}
-        </p>
+        report.excelOnly && !keepsTable ? null : (
+          <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="report-waiting">
+            {t(locale, "pf.rep.press_get_data")}
+          </p>
+        )
+      ) : countOnly && result.ok ? (
+        <ClosableAlert>{t(locale, "natrep.outlet_count.alert", { n: formatNumber(locale, result.data.total_rows) })}</ClosableAlert>
       ) : !result.ok ? (
         <p role="alert" className="rounded bg-red-50 p-3 text-red-900" data-testid="report-error">
           {/* While revealed, a 429 means the hourly personal-data read budget (cfg.pii.list_rows_per_hour) is spent: say so. */}
@@ -117,7 +149,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            {report.excel === false ? null : (
+            {report.excel === false || report.outletCount || report.excelOnly ? null : (
               <a href={exportHref("xlsx")} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-excel">
                 {t(locale, "report.get_excel")}
               </a>
@@ -174,9 +206,14 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               result={result.data}
               locale={locale}
               pii={pii}
+              noData={Boolean(report.pager)}
+              extras={tableExtras}
               drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
+          {report.pager ? (
+            <ReportPager locale={locale} mode={report.pager} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
+          ) : (
           <nav className="flex items-center gap-3 text-sm" aria-label={t(locale, "report.paging")}>
             {page > 1 ? (
               <a href={qs({ page: String(page - 1) })} data-testid="prev-page" className="underline">
@@ -190,6 +227,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               </a>
             ) : null}
           </nav>
+          )}
         </>
       )}
     </div>

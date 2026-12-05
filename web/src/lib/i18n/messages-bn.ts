@@ -16,6 +16,7 @@ import { promoBn } from "./messages-promo"; // portal-promo-report
 import { callsBn } from "./messages-calls"; // call-detail-web
 import { waBn } from "./messages-webadmin"; // web-admin-2
 import { pfBn } from "./messages-portal"; // portal-familiarity
+import { natBn } from "./messages-natrep"; // national-reports
 import { tpBn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 // Bangla catalogue (the default locale). Same keys as messages-en.ts; tests/i18n.test.ts enforces parity and that
 // no Bangla value is empty or equal to its English text.
@@ -477,6 +478,7 @@ export const bn: Record<MessageKey, string> = {
   ...callsBn, // call-detail-web
   ...waBn, // web-admin-2
   ...pfBn, // portal-familiarity
+  ...natBn, // national-reports
   "menu.admin.territory_targets": tpBn["menu.admin.territory_targets"], // targets-parity
   "appr.subject.territory_target_set": tpBn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "এসআর জীবনচক্র",

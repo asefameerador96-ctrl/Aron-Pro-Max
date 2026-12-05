@@ -1404,6 +1404,15 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `sr-efficiency-workbook` | SR Efficiency Report as ONE xlsx file (contract 1.66.0, lane reports-parity-2, docs/reports/04): the 13 sheets `Summary`, `Top Division`, `Top Territory`, `Top Zone`, `Top SR`, `First Call After 10am`, `Memo With 1 SKU(Cigarette)`, `Memo With 2 SKU(Cigarette)`, `Memo With No BLM`, `Memo With No Internet`, `Avg Call < 3 Min`, `Outside Geo > 10 Calls`, `Raw Data`, each the rows of its `sr-air-*` report; xlsx only, always an export job |
 | `online-offline-workbook` | Online Offline Sales Report as ONE xlsx file (contract 1.66.0, lane reports-parity-2, docs/reports/11): the sheets `Territory Sales(Cigarette)`, `Route Sales(Cigarette)`, `Territory Wise Call`, `Route Wise Call`; xlsx only, always an export job |
 | `dss-by-route` | DSS Report by route (WEB-S-23, D-WEBPORTAL-15): one row per route with a column per product (the vendor DSS layout), plus the Total row and the outlet-class rows; the date, category, product type and product filters apply |
+| `report-pick-list` | Data-driven pick-list of programmes or campaigns for the national report filters (contract 1.68.0, lane national-reports): id, label, order |
+| `trend-setter` | Trend Setter (contract 1.68.0): per outlet the Trend Setter programme target and achievement for the period |
+| `maxim-trend-setter` | Maxim Trend Setter Campaign (contract 1.68.0): per outlet of the chosen campaign the target, achieved quantity and memos |
+| `superstar-reward` | Superstar Reward (contract 1.68.0): per outlet of the Superstar campaign the reward sheet; columns the model has no data for stay empty |
+| `tri-max-reward` | Tri-max Reward Report (contract 1.68.0): per outlet the Tri-max reward sheet; columns the model has no data for stay empty |
+| `outlet-reach` | Outlet Reach Report (contract 1.68.0): per route target, visited, non visited, successful and zero memo outlets |
+| `match-box-lifting-star` | Match Box Lifting Star (contract 1.68.0): SR wise sheet with the geography and route; columns the model has no data for stay empty |
+| `unique-memo` | Unique Memo Report (contract 1.68.0): unique memos per location level for the period |
+| `browse-retailer` | Browse Retailer (contract 1.68.0): the outlet list with header search, outlet count and the edit action; personal identifiers stay empty |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.
 

@@ -47,7 +47,32 @@ export interface WebReport {
   workbook?: ReportKey;
   /** The location levels the report honours (the `location` filter offers only these; the server refuses any other). */
   locations?: readonly LocationLevel[];
+  // ---- lane national-reports (contract 1.68.0): the national pages as the vendor portal draws them ----
+  /** The heading of the page when it differs from the menu name (the vendor's menu and page titles are not always the same words). */
+  pageTitleKey?: MessageKey;
+  /** The campaign / programme pick-list: data-driven (`report-pick-list`), the first option is the default unless `none`. */
+  campaign?: { list: PickListName; label: MessageKey; none?: boolean };
+  /** Filters and "Get Excel" only: no on-screen table, no Get Data button. An empty export says so on the page instead of handing out an empty file. */
+  excelOnly?: boolean;
+  /** Footer of the table: "1-10 of N items" with a size changer, "1-10 of N" with a size changer, or page numbers only (10 a page). */
+  pager?: "items" | "count" | "pages";
+  /** The file name comes from the server (its sheet layout carries the vendor name with the campaign, location or promotion in it). */
+  serverFileName?: boolean;
+  /** The location filter has no "All": it opens on this level. */
+  locationDefault?: LocationLevel;
+  /** Discount Report controls: Category (first real category by default), Promotion pick-list, Location Type, Date Grouping (By Date / Total). */
+  discount?: boolean;
+  /** Astha Report controls: Year, Quarter, Month (multi-select) and Report Type; they set the period. */
+  astha?: boolean;
+  /** Browse Retailer: nothing loads until a button is pressed; "Outlet Count" draws a closable alert with the count and no table. */
+  outletCount?: boolean;
+  /** A header search on every column (not the action column): sent as `column_filters`. */
+  headerSearch?: boolean;
+  /** The last column is an action: a pencil that opens the Edit Retailer page of the row. */
+  editAction?: boolean;
 }
+
+export type PickListName = NonNullable<Schemas["ReportQuery"]["pick_list"]>;
 
 export type LocationLevel = NonNullable<Schemas["ReportQuery"]["location"]>;
 
@@ -64,7 +89,9 @@ const DAY = ["period", "geo"] as const satisfies readonly FilterId[];
 // Lane portal-familiarity (D-PORTAL-FAM-06): one menu entry per vendor report name. Where two layouts answered to one name, the layout built from the
 // owner's report documents carries the vendor name in the menu and the older one has `menu: false` (still reachable by its link, never deleted).
 export const WEB_REPORTS: readonly WebReport[] = [
-  { row: "F-WEB-002", slug: "retailers", key: "retailer-list", titleKey: "report.retailers", area: "outlet", filters: ["geo", "active_status", "sub_channels", "category", "outlet_code"] },
+  { row: "F-WEB-002", slug: "retailers", key: "retailer-list", titleKey: "report.retailers", area: "outlet", filters: ["geo", "active_status", "sub_channels", "category", "outlet_code"], menu: false },
+  // lane national-reports: Browse Retailer as the vendor draws it (Outlets: 25 columns, header search, Outlet Count, the pencil to Edit Retailer)
+  { row: "NAT-07", slug: "browse-retailer", key: "browse-retailer", titleKey: "natrep.browse_retailer", pageTitleKey: "natrep.browse_retailer.page", area: "outlet", filters: ["geo", "outlet_code", "column_filters"], roles: NO_BRAND, pager: "count", outletCount: true, headerSearch: true, editAction: true },
   { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: ["active_status", "category", "products"] },
   { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...RANGE, "outlet_code"] }, // tso-manual W1 (XA-03): the server's outlet code filter
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
@@ -126,10 +153,22 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "R-04-12", slug: "sr-air-short-calls", key: "sr-air-short-calls", titleKey: "report.sr_air.short_calls", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
   { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
   // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
-  { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", area: "sales", filters: [...RANGE, "category"], roles: REPORT_ROLES },
+  { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", pageTitleKey: "natrep.promotion.page", area: "sales", filters: [...RANGE, "category", "promotion", "location", "date_grouping"], roles: REPORT_ROLES, excelOnly: true, serverFileName: true, discount: true, grouping: "day", locations: ["wing", "division", "territory", "house", "route"], locationDefault: "wing" },
+  // lane national-reports (D-NATIONAL-REPORTS-01..08, contract 1.68.0): the programme and reach pages of the national menu. BRAND is refused by the server (not brand-cut reports).
+  { row: "NAT-01", slug: "trend-setter", key: "trend-setter", titleKey: "natrep.trend_setter", pageTitleKey: "natrep.trend_setter.page", area: "sales", filters: RANGE, roles: NO_BRAND },
+  { row: "NAT-02", slug: "maxim-trend-setter", key: "maxim-trend-setter", titleKey: "natrep.maxim_trend_setter", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "maxim_trend_setter", label: "natrep.filter.campaign_list" }, pager: "items" },
+  { row: "NAT-03", slug: "superstar-campaign", key: "superstar-campaign", titleKey: "natrep.superstar_campaign", pageTitleKey: "natrep.superstar_campaign.page", area: "sales", filters: ["period", "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, pager: "items" },
+  { row: "NAT-04", slug: "outlet-reach", key: "outlet-reach", titleKey: "natrep.outlet_reach", pageTitleKey: "natrep.outlet_reach.page", area: "field_force", filters: RANGE, roles: NO_BRAND, pager: "pages" },
+  { row: "NAT-05A", slug: "campaign-gift-redemption", key: "campaign-gift-redemption", titleKey: "natrep.gift_redemption", pageTitleKey: "natrep.gift_redemption.page", area: "outlet", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "gift_redemption", label: "natrep.filter.campaign", none: true }, excelOnly: true, serverFileName: true },
+  { row: "NAT-05B", slug: "match-box-lifting-star", key: "match-box-lifting-star", titleKey: "natrep.match_box", pageTitleKey: "natrep.match_box.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "match_box_lifting_star", label: "natrep.filter.program_list" }, excelOnly: true, serverFileName: true },
+  { row: "NAT-05C", slug: "unique-memo", key: "unique-memo", titleKey: "natrep.unique_memo", area: "sales", filters: [...RANGE, "location"], roles: NO_BRAND, excelOnly: true, serverFileName: true, locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "wing" },
+  { row: "NAT-05D", slug: "superstar-reward", key: "superstar-reward", titleKey: "natrep.superstar_reward", pageTitleKey: "natrep.superstar_reward.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, excelOnly: true, serverFileName: true },
+  { row: "NAT-05E", slug: "tri-max-reward", key: "tri-max-reward", titleKey: "natrep.trimax_reward", pageTitleKey: "natrep.trimax_reward.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "tri_max", label: "natrep.filter.promotion" }, excelOnly: true, serverFileName: true },
+  // The Dashboard's Geo Fencing card opens this page: the same workbook as By Route Geo Capture (unverified), Excel only.
+  { row: "NAT-08", slug: "geo-fencing", key: "geo-fencing-progression", titleKey: "natrep.geo_fencing", area: "geo", filters: RANGE, roles: GEO_ROLES, excelOnly: true, menu: false },
   // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
-  { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", area: "outlet", filters: RANGE, roles: NO_BRAND },
+  { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
   { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },

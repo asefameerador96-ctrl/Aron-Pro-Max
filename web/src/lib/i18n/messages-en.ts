@@ -16,6 +16,7 @@ import { promoEn } from "./messages-promo"; // portal-promo-report
 import { callsEn } from "./messages-calls"; // call-detail-web
 import { waEn } from "./messages-webadmin"; // web-admin-2
 import { pfEn } from "./messages-portal"; // portal-familiarity
+import { natEn } from "./messages-natrep"; // national-reports
 import { tpEn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 import { dashEn } from "./messages-dash-en";
 import { cfgEn } from "./messages-config";
@@ -474,6 +475,7 @@ export const en = {
   ...callsEn, // call-detail-web
   ...waEn, // web-admin-2
   ...pfEn, // portal-familiarity
+  ...natEn, // national-reports
   "menu.admin.territory_targets": tpEn["menu.admin.territory_targets"], // targets-parity
   "appr.subject.territory_target_set": tpEn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "SR lifecycle",

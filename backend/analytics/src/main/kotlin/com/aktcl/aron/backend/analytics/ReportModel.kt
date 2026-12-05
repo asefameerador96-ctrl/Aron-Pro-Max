@@ -68,6 +68,12 @@ data class ReportQuery(
     val location: String? = null,
     /** Contract 1.59.0 (`promotion` report): one offer id, the vendor's single-select Promotion filter. */
     val promotion: Long? = null,
+    /** Contract 1.68.0 (lane national-reports): one programme by `app.programme.id` (the Campaign List / Program List / Promotion pick-list of the campaign reports). */
+    val programme: Long? = null,
+    /** Contract 1.68.0: the list the `report-pick-list` report returns (category, promotion, or a programme family). */
+    val pick_list: String? = null,
+    /** Contract 1.68.0: a header search per column (Browse Retailer): output column key to text, matched as a case-insensitive substring; at most 30 entries. */
+    val column_filters: Map<String, String> = emptyMap(),
     val geo: GeoDto? = null,
     val category: List<Long> = emptyList(),
     val product_type: String? = null,
