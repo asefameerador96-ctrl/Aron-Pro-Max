@@ -369,6 +369,48 @@ class SessionRepositoryTest {
         assertTrue((phone.session.state.value as SessionState.Active).updateRequired)
     }
 
+    private fun loginAnswer(vararg fields: Pair<String, String>): String =
+        kotlinx.serialization.json.JsonObject(Json.parseToJsonElement(loginOk).jsonObject.toMutableMap().apply { fields.forEach { (k, v) -> put(k, Json.parseToJsonElement(v)) } }).toString()
+
+    // Enrolment and device management PARKED (contract 1.70.0, LoginResponse.device_management): the phone learns the state from the server.
+    @Test
+    fun aNewInstallAndAnAnswerWithoutTheFieldBothReadAsParked() = runTest {
+        val phone = Phone()
+        assertFalse("before the first login", phone.session.deviceManagement())
+        assertTrue(phone.loginOnline() is LoginOutcome.LoggedIn) // the contract example of an older server: no device_management
+        assertFalse(phone.session.deviceManagement())
+        server.enqueue(api(200, loginAnswer("device_management" to "false")))
+        assertTrue(phone.session.login("sr334001", "secret-1") is LoginOutcome.LoggedIn)
+        assertFalse(phone.session.deviceManagement())
+    }
+
+    @Test
+    fun theServersDeviceManagementStateIsKeptAcrossLogoutAndRestartAndFollowsTheNextLogin() = runTest {
+        val phone = Phone()
+        server.enqueue(api(200, loginAnswer("device_management" to "true")))
+        assertTrue(phone.session.login("sr334001", "secret-1") is LoginOutcome.LoggedIn)
+        assertTrue(phone.session.deviceManagement())
+        phone.logoutOnline()
+        assertTrue("the logged-out entry still knows", phone.session.deviceManagement())
+        assertTrue("a restart reads it from the store", Phone().session.deviceManagement())
+        // The switch is turned off on the server: the next answered login parks the phone again.
+        server.enqueue(api(200, loginAnswer("device_management" to "false")))
+        assertTrue(phone.session.login("sr334001", "secret-1") is LoginOutcome.LoggedIn)
+        assertFalse(phone.session.deviceManagement())
+        assertFalse(Phone().session.deviceManagement())
+    }
+
+    @Test
+    fun aBindRequiredAnswerAlsoSaysTheSwitchIsOnAndARefusalChangesNothing() = runTest {
+        val phone = Phone()
+        server.enqueue(api(200, loginAnswer("status" to "\"bind_required\"", "access_token" to "null", "refresh_token" to "null", "bind_token" to "\"bind.jwt\"", "device_management" to "true")))
+        assertEquals(LoginOutcome.BindRequired("bind.jwt"), phone.session.login("sr334001", "x"))
+        assertTrue(phone.session.deviceManagement())
+        server.enqueue(api(403, problem(403, "ERR_DEVICE_NOT_ENROLLED")))
+        assertTrue(phone.session.login("sr334001", "x") is LoginOutcome.Refused)
+        assertTrue("a refusal carries no state", phone.session.deviceManagement())
+    }
+
     @Test
     fun bindAndPasswordChangeOutcomesOpenNoSession() = runTest {
         val phone = Phone()

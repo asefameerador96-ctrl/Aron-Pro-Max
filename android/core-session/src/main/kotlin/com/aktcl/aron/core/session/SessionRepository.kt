@@ -222,7 +222,20 @@ class SessionRepository(
         }
     }
 
-    private fun onLoginAnswer(answer: LoginResponse, password: String): LoginOutcome = when (answer.status) {
+    /**
+     * Whether the server runs enrolment and device management (`LoginResponse.device_management` of the last answered login on
+     * this phone; false = PARKED, also before the first login). The logged-out entry shows the enrolment screen first only when
+     * this is true; a parked server never asks for enrolment, a bind code or a device approval. Reads a file: call off the main thread.
+     */
+    fun deviceManagement(): Boolean = runCatching { store.serverFacts().deviceManagement }.getOrDefault(false)
+
+    private fun onLoginAnswer(answer: LoginResponse, password: String): LoginOutcome {
+        // Every answered login says where the server stands, whatever its status; a failed write never fails the login.
+        runCatching { store.saveServerFacts(ServerFacts(deviceManagement = answer.deviceManagement == true)) }
+        return onLoginStatus(answer, password)
+    }
+
+    private fun onLoginStatus(answer: LoginResponse, password: String): LoginOutcome = when (answer.status) {
         LoginStatus.OK -> {
             val access = answer.accessToken
             val refresh = answer.refreshToken

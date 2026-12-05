@@ -143,11 +143,23 @@ private fun messageText(m: EnrolMessage): String = when (m) {
     }
 }
 
-/** Where enrolment stands, read off the main thread when the logged-out screens open. */
-data class EnrolStatus(val enrolled: Boolean, val pending: Boolean, val refusedCode: String?)
+/**
+ * Where enrolment stands, read off the main thread when the logged-out screens open. [deviceManagement] is what the server said
+ * at the last answered login (`LoginResponse.device_management`, contract 1.70.0; `SessionRepository.deviceManagement()`): false
+ * while enrolment and device management are PARKED there, and before the first login.
+ */
+data class EnrolStatus(val enrolled: Boolean, val pending: Boolean, val refusedCode: String?, val deviceManagement: Boolean = false)
 
 /**
- * The logged-out entry of every field app: the enrolment screen while the phone is not enrolled (a new install), then
+ * Whether the logged-out entry opens on the enrolment screen: only for a phone that is not enrolled AND a server known to run
+ * device management. Parked (or not known yet), the entry is the login screen: username and password, then home. The screen
+ * itself is not removed: the login still offers it when the server answers "this phone is not enrolled" (see [EnrolmentGate]).
+ */
+fun opensOnEnrolment(s: EnrolStatus): Boolean = !s.enrolled && s.deviceManagement
+
+/**
+ * The logged-out entry of every field app: the enrolment screen while the phone is not enrolled (a new install) and the server
+ * runs device management ([opensOnEnrolment]; parked, [login] comes first), then
  * [login]. [login] gets an "enrol this phone" action while the phone is still not enrolled (after a skip), null after.
  * [sunlight] and [onSunlight] reach the enrolment screen's sun switch (the login screen takes its own through [login]).
  */
@@ -169,7 +181,7 @@ fun EnrolmentGate(
         // An unreadable state counts as not enrolled: the screen (with its skip) is shown rather than hiding enrolment.
         val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(status).getOrNull() } ?: EnrolStatus(false, false, null)
         current = s
-        if (show == null) show = !s.enrolled
+        if (show == null) show = opensOnEnrolment(s)
     }
     val s = current ?: return // a few ms: the background is the splash
     if (show == true) {

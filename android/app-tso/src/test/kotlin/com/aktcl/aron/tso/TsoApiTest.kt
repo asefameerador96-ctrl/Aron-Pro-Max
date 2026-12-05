@@ -122,6 +122,14 @@ class TsoApiTest {
         assertEquals(listOf("tab=not_logged_in"), seen.map { it.query })
     }
 
+    // Parked with enrolment and device management: the Device OTP screen has a host entry only when the server says the switch is on.
+    @Test fun theDeviceOtpScreenIsHostedOnlyWhileDeviceManagementIsOn() {
+        val api = TsoApi(client(), tmp.newFolder("otp"))
+        assertTrue(deviceOtpScreens(api, deviceManagement = false).isEmpty())
+        assertEquals(setOf(com.aktcl.aron.feature.tso.TsoScreen.DEVICE_OTP), deviceOtpScreens(api, deviceManagement = true).keys)
+        assertTrue("nothing was read to decide", seen.isEmpty())
+    }
+
     @Test fun theUsersTabIsAQueryParameter() = runBlocking {
         val m = model(TsoApi(client(), tmp.newFolder("c")))
         m.loadUsers(LoginSubmitTab.NOT_UPLOADED)

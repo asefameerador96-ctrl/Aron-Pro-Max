@@ -40,6 +40,13 @@ class SessionStore(private val root: File, private val cipher: SecretCipher) {
         if (active == null) f.delete() else write(f, ActiveSession.serializer(), active)
     }
 
+    /** The server's own facts from the last answered login ([ServerFacts]); the parked defaults when none was stored. */
+    fun serverFacts(): ServerFacts = read(File(root, "server.bin"), ServerFacts.serializer()) ?: ServerFacts()
+
+    fun saveServerFacts(facts: ServerFacts) {
+        if (serverFacts() != facts || !File(root, "server.bin").isFile) write(File(root, "server.bin"), ServerFacts.serializer(), facts)
+    }
+
     private fun profileFile(username: String) = File(File(root, "profiles"), sha256(normalize(username)) + ".bin")
     private fun tokenFile(userId: Long) = File(File(root, "tokens"), "u$userId.bin")
 
