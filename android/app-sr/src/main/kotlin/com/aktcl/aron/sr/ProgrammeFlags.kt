@@ -14,6 +14,11 @@ internal object ProgrammeFlags {
     const val LOYALTY = "cfg.flag.loyalty_ui"
     const val SUPERSTAR = "cfg.flag.superstar_ui"
 
+    /** The vendor Sale page has no skip control (a shop with no sale is a zero sale); ours is an extra, kept in code and OFF unless the server turns it on. */
+    const val SKIP_SHOP = "cfg.sr.skip_shop_enabled"
+
+    suspend fun skipShopEnabled(reference: ReferenceRepository, nowIso: String): Boolean = on(orNullKeepingCancellation { reference.config(SKIP_SHOP, nowIso) }, default = false)
+
     fun on(raw: String?, default: Boolean): Boolean = when (raw?.trim()?.trim('"')?.trim()?.lowercase()) { "true" -> true; "false" -> false; else -> default }
 
     /** The tile keys of [com.aktcl.aron.feature.home.HomeTile] to show, from the stored texts of the three flags (null = absent). */

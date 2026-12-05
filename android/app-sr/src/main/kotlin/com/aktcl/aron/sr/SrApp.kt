@@ -554,18 +554,21 @@ fun SrApp(
                 var chip by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
                 var opening by remember { mutableStateOf(false) }
                 var skipping by rememberSaveable { mutableStateOf(false) }
+                // the vendor Sale page has no skip control: shown only when cfg.sr.skip_shop_enabled is true (default off)
+                var skipShopOn by remember { mutableStateOf(false) }
+                LaunchedEffect(data) { skipShopOn = day.skipShopEnabled() }
                 // tso-manual X4a: no new call on a route-day closed by Final Submit; follow-up (R-W-23): nor after the SR's own Sales Submit
                 var lockNotice by remember { mutableStateOf<com.aktcl.aron.core.database.repo.DayRefusal?>(null) }
                 lockNotice?.let { SrRefusalDialog(it, onOk = { lockNotice = null }) }
                 val all = OutletPicker.rows(data.outlets)
                 Column {
                     // Skip: an outlet marked not reached from the list, no fix, no geo gate, not a visit (F-SR-057).
-                    AronSecondaryButton(
+                    if (skipShopOn) AronSecondaryButton(
                         stringResource(if (skipping) R.string.sr_skip_cancel else R.string.sr_skip_outlet), { skipping = !skipping },
                         Modifier.padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S),
                     )
                     OutletPickerContent(OutletPicker.rows(data.outlets, chip), OutletPicker.chips(all), chip, { chip = it }, { r ->
-                        if (skipping) { skipOutlet = r.outlet; skipping = false; screen = SrScreen.SKIP }
+                        if (skipping && skipShopOn) { skipOutlet = r.outlet; skipping = false; screen = SrScreen.SKIP }
                         else if (!opening) {
                             opening = true
                             scope.launch {

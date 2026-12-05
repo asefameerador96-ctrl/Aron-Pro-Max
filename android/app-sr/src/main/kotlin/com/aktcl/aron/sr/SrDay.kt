@@ -738,6 +738,8 @@ class SrDay(
      * default on) show Astha and Loyalty Point, `cfg.flag.superstar_ui` (registry default on since D-OWNER-FOLLOW-APSIS-01) shows Match Program. A key absent from the
      * stored config falls back to the registry default; the tile keys are those of [com.aktcl.aron.feature.home.HomeTile].
      */
+    suspend fun skipShopEnabled(): Boolean = ProgrammeFlags.skipShopEnabled(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
+
     suspend fun enabledProgrammeTiles(): Set<String> = ProgrammeFlags.enabledTiles(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
 
     /** The last `cfg.memo.reprint_max` and `cfg.print.confirm_after_print` read from the stored config (contract defaults until the first read). */

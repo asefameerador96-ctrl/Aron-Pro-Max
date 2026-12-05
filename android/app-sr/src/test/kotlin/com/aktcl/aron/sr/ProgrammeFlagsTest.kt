@@ -38,4 +38,14 @@ class ProgrammeFlagsTest {
         assertEquals(setOf("astha", "loyalty_point", "match_program"), ProgrammeFlags.tiles("true", "TRUE", "true"))
         assertEquals(setOf("astha", "loyalty_point"), ProgrammeFlags.tiles(null, null, "false")) // an explicit false still hides it
     }
+
+    /** Vendor parity: the Sale page has no skip-a-shop control, so it is off unless the server turns it on. */
+    @Test fun skipShopIsOffByDefaultAndOnlyAnExplicitTrueShowsIt() = runTest {
+        val ref = ReferenceRepository(db)
+        assertEquals(false, ProgrammeFlags.skipShopEnabled(ref, now))
+        db.referenceDao().insertConfig(listOf(cfg(ProgrammeFlags.SKIP_SHOP, "\"maybe\"")))
+        assertEquals(false, ProgrammeFlags.skipShopEnabled(ref, now))
+        db.referenceDao().insertConfig(listOf(cfg(ProgrammeFlags.SKIP_SHOP, "true")))
+        assertEquals(true, ProgrammeFlags.skipShopEnabled(ref, now))
+    }
 }

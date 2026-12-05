@@ -28,11 +28,18 @@ class LocationNotice(
     private val scheduler: SyncScheduler,
     /** Live connectivity at capture (the envelope's `captured_offline`), not the login mode. */
     private val offline: () -> Boolean,
+    /**
+     * An app-specific on/off key (SR: `cfg.sr.location_notice_enabled`), or null for always on (AMO, TSO). The vendor SR flow has no such screen,
+     * so the SR passes [enabledDefault] = false: no notice, no acceptance needed, until the server switches the key on. The code stays.
+     */
+    private val enabledKey: String? = null,
+    private val enabledDefault: Boolean = true,
 ) {
     suspend fun state(userId: Long): NoticeState {
         val database = db(userId)
         val consents = ConsentRepository(database)
         // Accepted here, or already on the server (bundle user.consents, BC-55: a wipe or reinstall does not ask again).
+        if (!enabled(ReferenceRepository(database))) return NoticeState(needed = false, required = false)
         val accepted = consents.acceptedAt(POLICY_VERSION) != null || consents.acceptedOnServer(POLICY_VERSION)
         return NoticeState(needed = !accepted, required = required(ReferenceRepository(database)))
     }
@@ -62,6 +69,11 @@ class LocationNotice(
         val queued = ConsentRepository(database).accept(POLICY_VERSION, locale, ConsentStamp(ClientIds.newUuid(), meta, SyncEngine.iso(minOf(shownAtMs, now))))
         if (queued) runCatching { scheduler.requestSync(userId) }
         return queued
+    }
+
+    private suspend fun enabled(ref: ReferenceRepository): Boolean {
+        val key = enabledKey ?: return true
+        return when (ref.config(key, SyncEngine.iso(clock.nowMs()))?.trim()?.removeSurrounding("\"")?.lowercase()) { "true" -> true; "false" -> false; else -> enabledDefault }
     }
 
     private suspend fun required(ref: ReferenceRepository): Boolean =
