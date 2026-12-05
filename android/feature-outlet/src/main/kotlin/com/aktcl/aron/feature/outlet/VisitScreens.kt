@@ -660,19 +660,24 @@ private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color,
 @Composable
 private fun CallCartBar(onProceed: () -> Unit) {
     val look = LocalAronLook.current
-    Row(
+    // Vendor layout (manual 20): the cart and the total on the right of the first line, then two equal buttons (amber Collect DRP Discount, Proceed).
+    Column(
         Modifier.fillMaxWidth().background(look.panel).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
-        Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp, modifier = Modifier.weight(1f))
-        // the vendor's amber button (manual 20): before the call it only answers "start the call first", like Proceed
-        com.aktcl.aron.core.ui.aron.AronSolidButton(
-            stringResource(R.string.out_collect_drp), onProceed, Modifier.testTag(CallQuestionTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
-        )
-        com.aktcl.aron.core.ui.aron.AronPrimaryButton(
-            stringResource(R.string.out_proceed), onProceed, Modifier.widthIn(min = 140.dp).testTag(CallQuestionTags.PROCEED), glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Arrow,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
+            Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // before the call the amber button only answers "start the call first", like Proceed
+            com.aktcl.aron.core.ui.aron.AronSolidButton(
+                stringResource(R.string.out_collect_drp), onProceed, Modifier.weight(1f).testTag(CallQuestionTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
+            )
+            com.aktcl.aron.core.ui.aron.AronPrimaryButton(
+                stringResource(R.string.out_proceed), onProceed, Modifier.weight(1f).testTag(CallQuestionTags.PROCEED), glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Arrow,
+            )
+        }
     }
 }
 
