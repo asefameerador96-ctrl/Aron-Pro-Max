@@ -200,7 +200,7 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
      * phone just closed as abandoned). A memo EDIT is a new memo on an old call and is not refused for a closed call. The print step that follows runs outside the lock.
      */
     private suspend fun commitUnderCloseLock(): com.aktcl.aron.core.printing.flow.CommittedMemo = day.closeLock.withLock {
-        commitStep() // the closed-call refusal is the flow's own (isCallClosed), after its "already committed" answer
+        commitStep().also { runCatching { day.requestSyncSoon() } } // the closed-call refusal is the flow's own (isCallClosed), after its "already committed" answer; a saved memo goes up now, before any print or close
     }
 
     /** The Save as the sale screen runs it (also the entry the retry test uses). */

@@ -168,6 +168,13 @@ class SrDay(
     )
     /** The sync sheet's "sync now" (screens-sr s19): a manual trigger, scheduled, never awaited. */
     fun requestSyncNow() = scheduler.requestSync(userId, SyncTrigger.MANUAL)
+
+    /**
+     * Field finding 2026-12-06: a saved memo is asked to go to the server at once (the pending job, no debounce, nothing replaced or
+     * waited for), not with whichever later write happens to ask: before, a sale that then waited on the printer reached the
+     * server only when the visit closed, minutes later.
+     */
+    fun requestSyncSoon() = scheduler.requestSync(userId, SyncTrigger.FOREGROUND)
     fun businessDate(): String = BusinessDate.of(clock.nowMs()).toString()
     /**
      * The business date of an open call's VISIT (the date every record of the call carries, D-LEAD-PREREQ-03 ruling 2, also after Dhaka midnight):
