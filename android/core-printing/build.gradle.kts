@@ -8,6 +8,7 @@ android {
     namespace = "com.aktcl.aron.core.printing"
     // Printer icon, banner, picker and the sale print dialogs (F-SR-013, F-SR-028); themed by the host app.
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     sourceSets {
         // Print samples and the PBM codec are shared by the JVM goldens and the on-phone golden test.
         getByName("test").kotlin.directories.add("src/test/shared/kotlin")
@@ -27,6 +28,12 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.bundles.compose)
     testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.runner)
