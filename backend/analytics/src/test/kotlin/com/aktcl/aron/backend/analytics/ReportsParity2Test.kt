@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -75,11 +75,14 @@ class ReportRoleLimitsTest : ReportFixture() {
         val now = Instant.parse("2026-10-04T12:00:00Z")
         val cfg = RegistryDefaults()
         fun v(key: String, role: Role) = fresh.db.jdbi.withHandle<Int, Exception> { ReportLimits.int(it, cfg, key, role, now, -1) }
+        fun roleValue(key: String, role: String) = fresh.db.jdbi.withHandle<Int, Exception> {
+            it.createQuery("SELECT count(*) FROM app.cfg_value v JOIN app.role_def r ON r.ordinal = v.scope_id WHERE v.scope_type = 'role' AND v.key = :k AND r.role = :r").bind("k", key).bind("r", role).mapTo(Int::class.java).one()
+        }
         assertEquals(1_000_000, v("cfg.ops.report_export_max_rows", Role.NATIONAL)); assertEquals(1_000_000, v("cfg.ops.report_export_max_rows", Role.SUPERADMIN))
-        assertEquals(200_000, v("cfg.ops.report_export_max_rows", Role.TSO), "no role value: the global default")
+        assertEquals(0, roleValue("cfg.ops.report_export_max_rows", "TSO"), "no role value: the global value decides")
         assertEquals(2_000_000, v("cfg.pii.export_rows_per_day", Role.NATIONAL)); assertEquals(400_000, v("cfg.pii.export_rows_per_day", Role.WM))
         assertEquals(100_000, v("cfg.pii.export_rows_per_day", Role.DMO)); assertEquals(20_000, v("cfg.pii.export_rows_per_day", Role.TSO))
-        assertEquals(5_000, v("cfg.pii.export_rows_per_day", Role.AMO), "no role value: the global default")
+        assertEquals(0, roleValue("cfg.pii.export_rows_per_day", "AMO"), "no role value: the global value decides")
     }
 }
 
@@ -129,10 +132,14 @@ class GeoProgressionVendorLayoutTest : ReportFixture() {
 /** SR Efficiency and Online Offline Sales as ONE file each (contract 1.66.0). */
 class WorkbookExportTest : ReportFixture() {
     private fun sheetNames(bytes: ByteArray): String {
-        ZipInputStream(bytes.inputStream()).use { z ->
-            while (true) { val e = z.nextEntry ?: break; if (e.name == "xl/workbook.xml") return z.readBytes().toString(Charsets.UTF_8) }
+        // Read through the central directory (a streamed xlsx carries its entry sizes after the data, which a ZipInputStream refuses).
+        val f = java.nio.file.Files.createTempFile("aron-test-", ".xlsx")
+        try {
+            java.nio.file.Files.write(f, bytes)
+            ZipFile(f.toFile()).use { z -> return z.getInputStream(z.getEntry("xl/workbook.xml")).readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            java.nio.file.Files.deleteIfExists(f)
         }
-        return ""
     }
 
     private suspend fun io.ktor.server.testing.ApplicationTestBuilder.export(key: String): ByteArray {

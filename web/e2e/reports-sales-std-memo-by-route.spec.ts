@@ -24,7 +24,7 @@ test("the page shows the rows of the caller's reach with the filters, the totals
 test("in Bangla the title and the digits are Bangla", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await page.goto(PATH);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("রুট অনুযায়ী এসটিডি ও মেমো");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("এসটিডি মেমো রিপোর্ট");
   await expect(page.getByTestId("row-count")).toContainText(/[০-৯]/);
 });
 

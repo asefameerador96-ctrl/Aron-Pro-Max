@@ -56,7 +56,10 @@ class OwnerDirectiveV0087Test {
         assertEquals("0", c.scalar("SELECT count(*) FROM app.role_grant_map WHERE role = 'TOP'"))
         // NATIONAL inherits TOP's role values; BRAND gets the two web-role defaults.
         val roleValues = { r: String -> c.scalar("SELECT string_agg(v.key || '=' || v.value::text, ',' ORDER BY v.key) FROM app.cfg_value v JOIN app.role_def d ON d.ordinal = v.scope_id WHERE v.scope_type = 'role' AND d.role = '$r' AND v.superseded_in_version IS NULL") }
-        assertEquals(roleValues("TOP"), roleValues("NATIONAL"))
+        // V0403 (lane reports-parity-2, D-REPORTS-PARITY-01) adds the national export limits to NATIONAL, so the comparison is
+        // of the keys V0087 copied (the keys TOP holds); TOP is held by no user and gets no later value.
+        val topKeys = "(SELECT v2.key FROM app.cfg_value v2 JOIN app.role_def d2 ON d2.ordinal = v2.scope_id WHERE v2.scope_type = 'role' AND d2.role = 'TOP')"
+        assertEquals(roleValues("TOP"), c.scalar("SELECT string_agg(v.key || '=' || v.value::text, ',' ORDER BY v.key) FROM app.cfg_value v JOIN app.role_def d ON d.ordinal = v.scope_id WHERE v.scope_type = 'role' AND d.role = 'NATIONAL' AND v.superseded_in_version IS NULL AND v.key IN $topKeys"))
         assertEquals("cfg.auth.access_ttl_min=15,cfg.auth.password_min_len=12", roleValues("BRAND"))
         val menu = "(SELECT default_value FROM app.cfg_key WHERE key = 'cfg.web.menu_by_role')"
         assertEquals("t", c.scalar("SELECT ($menu -> 'NATIONAL' = $menu -> 'TOP')::text::char"))

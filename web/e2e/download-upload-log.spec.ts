@@ -29,7 +29,7 @@ test("Download and Upload Log in Bangla on a phone-width screen does not scroll 
   await loginOk(page, "tso334", "tso-pass-1"); // the signed-in marker is a desktop element, so narrow the screen after it
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/reports/download-upload-log");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ডাউনলোড ও আপলোড লগ");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ডেটা এন্ট্রি লগ");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
 });

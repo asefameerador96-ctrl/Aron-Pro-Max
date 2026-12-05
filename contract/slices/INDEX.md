@@ -911,7 +911,7 @@ Source: contract/openapi.yaml, version 1.66.0.
 - `operations/listRiskSignals.yaml`  GET /v1/risk-signals (1178 B)
 - `operations/reviewRiskSignal.yaml`  POST /v1/risk-signals/{signal_id}/review (872 B)
 - `operations/listReports.yaml`  GET /v1/reports (444 B)
-- `operations/runReport.yaml`  POST /v1/reports/{report_key}/query (2525 B)
+- `operations/runReport.yaml`  POST /v1/reports/{report_key}/query (2502 B)
 - `operations/getExportJob.yaml`  GET /v1/report-exports/{export_id} (634 B)
 - `operations/listQuarantine.yaml`  GET /v1/admin/quarantine (949 B)
 - `operations/resolveQuarantine.yaml`  POST /v1/admin/quarantine/{quarantine_id}/resolve (1156 B)

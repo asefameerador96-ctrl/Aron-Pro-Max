@@ -122,7 +122,9 @@ class ReportEngine(
         if (!mayRun(p.role, key)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this report is not available to your role")
         fun bad(field: String, why: String = "invalid_value"): Nothing =
             throw ApiProblem(ProblemCode.ERR_REPORT_INVALID_QUERY, "invalid $field", errors = listOf(FieldError("body.$field", why)))
-        if (q.output.format !in def.formats) bad("output.format", "not_supported")
+        // A workbook key (xlsx only) refuses another format only after the scope checks below, so a selector outside the reach is 403 whatever the format (authz audit).
+        val formatRefused = q.output.format !in def.formats
+        if (formatRefused && handler(key) !is WorkbookHandler) bad("output.format", "not_supported")
         if (q.output.page_size !in setOf(10, 25, 50, 100, 500)) bad("output.page_size")
         if (q.output.page < 1) bad("output.page")
         if (q.date_grouping !in setOf("total", "day", "week", "month")) bad("date_grouping")
@@ -194,6 +196,7 @@ class ReportEngine(
         // The AMO picker (contract 1.48.0, honoured by the reports that list `user_id` among their filters): the user must be an AMO whose own scope covers a zone the caller can read
         // (a national caller: any AMO). Unknown, not an AMO and out of reach all answer the same 403, so the picker leaks no existence; the rows are zone-clamped on top of this.
         if (q.user_id != null && "user_id" in def.filters && !amoInReach(h, q.user_id, zones, from, to)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a selected AMO is outside your reach")
+        if (formatRefused) bad("output.format", "not_supported")
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
             repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false),
