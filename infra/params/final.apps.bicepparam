@@ -1,6 +1,8 @@
-// final apps = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02): apps in the VNet-injected environment
-// behind Front Door Standard (see final.bicepparam), kept small. Same sizes as dev. No dev seed, no synthetic data: the database starts
-// empty and the migrations build it. The server runs with ARON_ENV=prod semantics (apps.bicep serverEnv); its name stays `final`.
+// final apps = the ONE environment of the final account (D-OWNER-FINAL-AZURE-02), FLEET-SIZED since D-OWNER-FINAL-PROD-SIZE-01
+// (2026-12-05, "Full size now"): apps in the VNet-injected environment behind Front Door Standard (see final.bicepparam). api 1 vCPU /
+// 2 GiB, 3 to 30 replicas, 8 pre-scaled for the morning and evening windows; worker 1 vCPU / 2 GiB, 3 replicas; web 2 to 6. No dev seed,
+// no synthetic data: a new database starts empty and the migrations build it. The server runs with ARON_ENV=prod semantics (apps.bicep
+// serverEnv); its name stays `final`.
 using '../apps.bicep'
 
 // Values from the deploy environment (infra/deploy.sh); unset or empty takes the default.
@@ -45,20 +47,27 @@ param deployServices = empty(envServices) ? true : bool(envServices)
 param frontDoorPrivateLink = false
 param frontDoorEnabled = true
 
-// Front Door probes the api every 60 s, so it stays warm anyway: one replica, up to two.
-param apiCpu = '0.5'
-param apiMemory = '1Gi'
-param apiMinReplicas = 1
-param apiMaxReplicas = 2
-param apiPrescaleReplicas = 0
+// docs/18 s3.1 full fleet, the prod figures: api 3..30, 8 pre-scaled for 06:15-10:00 and 16:45-20:00 Asia/Dhaka (apps.bicep cron rules).
+param apiCpu = '1.0'
+param apiMemory = '2Gi'
+param apiMinReplicas = 3
+param apiMaxReplicas = 30
+param apiPrescaleReplicas = 8
+// One replica runs at most 9 requests at a time (write pool 10 minus one, RequestIsolation), so the HTTP rule adds a replica at 12
+// concurrent requests, not at the template's 50 (J-scale-audit finding 8). Its partner, cfg.api.inflight_batches_per_replica = 16, is a
+// database config key: the lead sets it through the ops runner, nothing here seeds it.
+param apiConcurrentRequests = 12
 param apiReadinessPath = empty(envReadiness) ? '/v1/health/ready' : envReadiness
 
-param workerCpu = '0.25'
-param workerMemory = '0.5Gi'
-param workerMinReplicas = int(empty(envWorkerMin) ? '1' : envWorkerMin)
-param workerMaxReplicas = 1
+// Three fixed replicas (J-scale-audit finding 3): every worker job is written for several replicas (dirty-key drain FOR UPDATE SKIP LOCKED,
+// run-once markers, advisory locks, idempotent inserts). The worker app has no scale rule, so min = max.
+param workerCpu = '1.0'
+param workerMemory = '2Gi'
+param workerMinReplicas = int(empty(envWorkerMin) ? '3' : envWorkerMin)
+param workerMaxReplicas = 3
 
+// Size unchanged (0.25 vCPU / 0.5 GiB a replica; the owner's order named only the counts): 2 always on, up to 6.
 param webCpu = '0.25'
 param webMemory = '0.5Gi'
-param webMinReplicas = 0
-param webMaxReplicas = 1
+param webMinReplicas = 2
+param webMaxReplicas = 6

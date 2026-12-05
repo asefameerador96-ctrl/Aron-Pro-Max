@@ -5,9 +5,9 @@
 #             comparison of every app table on both, and the temporary server is deleted in the same run, also on
 #             failure (infra/scripts/drill.sh). The live server is only read: it is the restore source and the count
 #             query. Phrase: "owner approved restore drill" (a temporary server costs money; the owner decides).
-#   failover  REFUSED. A forced failover is an outage for the users, and the final profile has no standby to fail over
-#             to (infra/params/final.bicepparam: postgresHaMode Disabled). It returns with a new decision when the
-#             environment is sized with zone-redundant HA.
+#   failover  REFUSED. A forced failover is an outage for the users. The final profile has a zone-redundant standby
+#             since D-OWNER-FINAL-PROD-SIZE-01 (infra/params/final.bicepparam: postgresHaMode ZoneRedundant), but the
+#             drill stays refused until the owner orders a failover drill (a new decision, a Friday window).
 # Manual only, integration branch only, environment azure-final (and its reviewer when ARON_FINAL_REQUIRE_REVIEWER is
 # true). The lane never types the phrase on its own. Owner: infra lane.
 # Actions are pinned by commit SHA (release tag in the comment).
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: pitr (point-in-time restore into a temporary server, deleted in the same run). failover is refused on final (no standby, and it is an outage).
+        description: pitr (point-in-time restore into a temporary server, deleted in the same run). failover is refused on final (it is an outage; needs a new owner decision).
         type: choice
         options: [pitr, failover]
         default: pitr
@@ -52,7 +52,7 @@ jobs:
         run: |
           [ "${GITHUB_REF}" = "refs/heads/claude/wonderful-thompson-k6ejnf" ] || { echo "::error::integration branch only"; exit 1; }
           case "${MODE}" in
-            failover) echo "::error::the failover drill is refused on the final environment: a forced failover is an outage for its users and the final profile has no standby (postgresHaMode Disabled). Only pitr (restore into a temporary copy) runs here (D-OWNER-FINAL-ONLY-01)"; exit 1 ;;
+            failover) echo "::error::the failover drill is refused on the final environment: a forced failover is an outage for its users, refused until the owner orders a failover drill. Only pitr (restore into a temporary copy) runs here (D-OWNER-FINAL-ONLY-01)"; exit 1 ;;
             pitr) want="owner approved restore drill" ;;
             *) echo "::error::unknown mode"; exit 1 ;;
           esac

@@ -3,12 +3,12 @@
 > **Update 2026-12-04 (owner, D-OWNER-FINAL-ONLY-01): the test account is retired; the final account is the home.** The owner:
 > "as long as it's the final product we are building in final azure, i don't think we need the aron pro max live on my other azure
 > account" and "do everything in the final azure account, i don't want to keep shifting again and again". Consequences:
-> the only cloud environment is `final` (`rg-aron-final`, GitHub environment `azure-final`, pilot size, section at the end of this page);
+> the only cloud environment is `final` (`rg-aron-final`, GitHub environment `azure-final`; fleet size since 2026-12-05, sections at the end of this page);
 > nothing deploys to, reads from or depends on `rg-aron-dev`, the GitHub environment `azure-dev` or the repository-level `AZURE_*`
 > values; the profiles `dev` and `dev-lite` are no longer deploy targets (their parameter files stay for the template tests, marked
 > retired); the "hold it" exception below is closed; the deletion of the old resources is the owner's step in
 > `docs/runbooks/retire-dev-account.md`. The TEST column and the exception section below are history. The rules that still hold are the
-> ones about size: pilot size until the owner orders fleet sizing, and a zone-redundant, geo-redundant or Premium choice needs the
+> ones about size: pilot size until the owner orders fleet sizing (ordered 2026-12-05, D-OWNER-FINAL-PROD-SIZE-01), and a zone-redundant, geo-redundant or Premium choice needs the
 > sponsor's written yes. How local, dev, qa, pre-prod and prod map to this: `docs/30` section 1a.
 
 **Sponsor decision (stated more than once).** The Azure subscription and the Google account we use now are **temporary test accounts**. We build a full-featured system, but we run it at **pilot size: 5 to 10 users**. The sponsor will later give a **final** Azure account (and Google project) and we **move** everything there and size it for 8,500 users. Nothing fleet-sized is created in the test account.
@@ -68,4 +68,25 @@ A points-adjustment file takes one advisory pair lock per DEBIT row (credits tak
 Profile `final` (`infra/params/final*.bicepparam`, group `rg-aron-final`, GitHub environment `azure-final`): the shape of dev (VNet, private PostgreSQL,
 Front Door Standard) minus every redundancy and fleet-size item: no zone or geo redundancy, no replica, no Premium, no WAF, 5 to 10 users, budget cap
 USD 5,000 a month. Stage and prod stay as parameter files and are not deployed until the owner asks for fleet sizing. The move is `tools/final-move.ps1`;
-see `docs/setup/move-to-final-account.md`.
+see `docs/setup/move-to-final-account.md`. **Superseded for size on 2026-12-05 by the next section; the environment, its names and its pipeline are the same.**
+
+## `final` is fleet-sized (owner, 2026-12-05, D-OWNER-FINAL-PROD-SIZE-01)
+
+The owner: "go to production sizing now"; geo backup "Yes"; and, told it costs roughly USD 3,000 to 4,500 a month, "Full size now". The SAME environment
+(profile `final`, `rg-aron-final`, Southeast Asia, same resource names, same Front Door address, same `deploy.yml` -> `infra/deploy.sh final`) carries the
+fleet: 7,000+ SRs, 1,050 AMOs, 291 TSOs. No separate `prod` environment is created; the `stage` and `prod` parameter files stay dormant.
+
+| Part | Pilot (until 2026-12-05) | Now |
+|---|---|---|
+| PostgreSQL | D2ds_v5, SSD v2 128 GiB (3,000 IOPS, 125 MB/s), no HA, 14-day restore, no geo backup, no replica, PgBouncer pool 20 | D8ds_v5, SSD v2 1,024 GiB (12,000 IOPS, 300 MB/s), zone-redundant HA, 35-day restore, geo-redundant backup, in-region read replica (second deploy), PgBouncer pool 40 |
+| api | 0.5 vCPU / 1 GiB, 1 to 2 replicas, no pre-scale, a replica added at 50 concurrent requests | 1 vCPU / 2 GiB, 3 to 30 replicas, 8 pre-scaled 06:15 to 10:00 and 16:45 to 20:00 Dhaka, a replica added at 12 concurrent requests |
+| worker | 0.25 vCPU / 0.5 GiB, 1 replica | 1 vCPU / 2 GiB, 3 replicas |
+| web | 0 to 1 replica | 2 to 6 replicas (size per replica unchanged) |
+| Log Analytics daily cap | 1 GB | 8 GB |
+| Budget (alerts only) | USD 5,000 | USD 7,000 |
+
+**Unchanged, each a later owner decision:** Front Door Standard (no Premium, no WAF, no Private Link); the Container Apps environment is not zone
+redundant (creation-only: it would have to be rebuilt); Basic registry; LRS storage and lake; no Key Vault purge protection; no log-search alert rules;
+the real-accounts ops-runner job; per-app database logins. `cfg.api.inflight_batches_per_replica` (16 at this size) is a database config key, set by the
+lead, not by the deploy. Geo backup is creation-only, so the pilot server is deleted and created anew: the ordered steps are in
+`docs/status/infra-final.md` section 9.

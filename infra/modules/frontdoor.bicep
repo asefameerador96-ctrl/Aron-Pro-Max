@@ -6,7 +6,7 @@ param tags object
 param profileName string
 param endpointName string
 param wafPolicyName string
-@description('false = no WAF policy and no security policy (the pilot-size final environment, D-FINAL-INFRA-16: WAF is a later owner decision). The per-device rate limit in the API is unaffected.')
+@description('false = no WAF policy and no security policy (the final environment, D-FINAL-INFRA-16: WAF is a later owner decision, also after D-OWNER-FINAL-PROD-SIZE-01). The per-device rate limit in the API is unaffected.')
 param wafEnabled bool = true
 param logAnalyticsId string
 @allowed(['Standard_AzureFrontDoor', 'Premium_AzureFrontDoor'])

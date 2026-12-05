@@ -341,14 +341,14 @@ if [ -n "$pg_live" ]; then
   fi
 fi
 # <<< pg-live-zones
-# Read replica gate (stage and prod only; docs/33 B13.2 row 37). Premium SSD v2 must finish its first automatic backup
+# Read replica gate (final, stage and prod; docs/33 B13.2 row 37; final since D-OWNER-FINAL-PROD-SIZE-01). Premium SSD v2 must finish its first automatic backup
 # before an in-region replica can be created (Learn: "Premium SSD v2 storage option in Azure Database for PostgreSQL
 # flexible server"), so the replica is asked for only when it already exists or the primary has a completed backup;
 # otherwise this deploy runs without it and a later one adds it. Exported BEFORE the parameter comparison, so the
 # change re-runs the infra stage. dev and dev-lite take no part: their parameter files have no replica.
 # >>> pg-replica-gate (run in isolation by infra/tests/check_infra.py)
 unset ARON_PG_READ_REPLICA
-if [ -z "$ROLLBACK_SHA" ] && [[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]; then
+if [ -z "$ROLLBACK_SHA" ] && [[ "$ENV_NAME" == final || "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]; then
   pg_primary="$(printf '%s\n' "${pg_live:-}" | tr -d '\r' | awk -F'\t' 'NF { print $1; exit }')"
   if [ -z "$pg_primary" ]; then
     export ARON_PG_READ_REPLICA=false
@@ -439,7 +439,7 @@ else
   az deployment group what-if -g "$RG" --template-file infra/main.bicep \
     --parameters "infra/params/${PROFILE}.bicepparam" --no-pretty-print -o json > "$whatif_file" \
     || die "what-if of main.bicep failed (nothing was changed)"
-  ARON_ALLOW_REPLICA="$([[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]] && echo true || echo false)" \
+  ARON_ALLOW_REPLICA="$([[ "$ENV_NAME" == final || "$ENV_NAME" == stage || "$ENV_NAME" == prod ]] && echo true || echo false)" \
   EXISTING_POSTGRES_IDS="$(az postgres flexible-server list -g "$RG" --query "[].id" -o tsv | tr '\n' ' ')" \
     infra/scripts/whatif-guard.py "$whatif_file" || die "what-if shows a change the guard refuses (nothing was changed)"
   note "main.bicep (budget start $ARON_BUDGET_START_DATE)"

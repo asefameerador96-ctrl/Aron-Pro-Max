@@ -137,7 +137,11 @@ PY
   done
   summary "- row-count comparison job $execution: $status (output in Log Analytics, ContainerAppConsoleLogs, ContainerGroupName startswith $execution)"
   hours=$(( ( $(now) - t0 + 3599 ) / 3600 ))
-  summary "- cost estimate: about USD $(python3 -c "print(round($hours * 0.244 + 0.05, 2))") (D2ds_v5 at USD 0.244 per hour, $hours h billed, no HA on the copy, plus storage)"
+  # The copy takes the source's SKU: about USD 0.122 per vCore-hour (D2ds_v5 0.244, D8ds_v5 0.976; Southeast Asia list price).
+  sku="$(az postgres flexible-server show -g "$RG" -n "$server" --query sku.name -o tsv 2>/dev/null || true)"
+  summary "- cost estimate: $(python3 -c 'import re, sys
+m = re.search(r"_D(\d+)", sys.argv[1]); h = int(sys.argv[2])
+print(f"about USD {round(h * 0.122 * int(m.group(1)) + 0.05, 2)} compute ({sys.argv[1]} at USD {round(0.122 * int(m.group(1)), 3)} per hour, {h} h billed, no HA on the copy), plus its storage" if m else f"not computed (SKU {sys.argv[1] or chr(63)}, {h} h billed)")' "$sku" "$hours")"
   [ "$status" = Succeeded ] || exit 1
   ;;
 *) die "mode must be failover or pitr" ;;

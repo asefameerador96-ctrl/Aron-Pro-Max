@@ -45,7 +45,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Profile (infra/params/<profile>*.bicepparam). final = the ONE pilot-size environment of the FINAL account and the only live one (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1). stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs the azure-stage environment with its reviewer; not built yet, docs/30 s1a). prod is never offered here (it deploys only through promote-prod.yml). dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01).
+        description: Profile (infra/params/<profile>*.bicepparam). final = the ONE environment of the FINAL account, fleet-sized (D-OWNER-FINAL-PROD-SIZE-01), and the only live one (integration branch; needs ARON_FINAL_ACCOUNT=true and the azure-final environment from infra/bootstrap-azure.ps1). stage = staging in the FINAL account (stage-lite = its cheaper parameter set; run from main; needs the azure-stage environment with its reviewer; not built yet, docs/30 s1a). prod is never offered here (it deploys only through promote-prod.yml). dev and dev-lite are retired (D-OWNER-FINAL-ONLY-01).
         type: choice
         options: [final, stage, stage-lite]
         default: final

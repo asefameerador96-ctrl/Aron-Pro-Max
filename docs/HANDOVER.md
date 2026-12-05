@@ -160,6 +160,7 @@ All are in `DECISIONS.md` unless marked. Search by id.
 | 2026-11-18 | D-OWNER-FINAL-AZURE-01, D-OWNER-AZURE-MOVE-01/02 | Final account ready; redeploy and copy, since the accounts are in different tenants; old account untouched until the owner confirms. |
 | 2026-11-18 | D-OWNER-APSIS-FTP-01/02 | The dump is copied only from inside the office network, on the owner's laptop. |
 | 2026-11-30 | D-OWNER-FINAL-AZURE-02 | Southeast Asia; ONE pilot-size environment; budget USD 5,000 a month; access only on the owner's laptop with MFA. |
+| 2026-12-05 | D-OWNER-FINAL-PROD-SIZE-01 | "Full size now": the `final` environment is fleet-sized (D8ds_v5, zone-redundant HA, geo backup, read replica; api 3 to 30); budget USD 7,000; Front Door Standard and no WAF stay. |
 | 2026-11-30 | D-OWNER-PROMO-01 | Target, KPI and promotion portals are built; a promotion changes the memo price. |
 | 2026-11-30 | D-OWNER-APSIS-DUMP-02 | Read the dump's STRUCTURE only. No row enters the repository, CI, a log or a cloud session. |
 | 2026-11-30 | D-OWNER-ECC-01 | An external agent toolkit may be used in lane containers after review. |
@@ -548,7 +549,7 @@ Honest limits: spoofing is made hard and visible, not impossible. A rooted phone
 
 **Names of secrets and variables.** Azure: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`. Optional: `FCM_SERVICE_ACCOUNT_JSON`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON`, `MAPS_WEB_KEY`. Variables: `AZURE_RESOURCE_GROUP`, `AZURE_LOCATION`, `ARON_ALERT_EMAILS`, `ARON_BUDGET_AMOUNT`, `ARON_NAME_SUFFIX`, `ARON_DEPLOY_FREEZE_DHAKA`, `ARON_FINAL_ACCOUNT`, `ARON_FINAL_REQUIRE_REVIEWER`, `ARON_PROD_API_BASE_URL` (CI APKs and release APKs both read it; `ARON_DEV_API_BASE_URL` is no longer read since 2026-12-04).
 
-**Final profile** (`infra/params/final.bicepparam`, D-FINAL-INFRA-16): group `rg-aron-final`, Southeast Asia, VNet-injected Container Apps, private PostgreSQL (general purpose, no HA, no replica, no geo backup, 14-day point-in-time restore), Front Door Standard without WAF, Basic registry, LRS storage. Budget alert USD 5,000 a month; it alerts, it does not stop spend. Design pack: `docs/33-final-azure-architecture`, `docs/35-final-azure-design-pack`.
+**Final profile** (`infra/params/final.bicepparam`, D-FINAL-INFRA-16): group `rg-aron-final`, Southeast Asia, VNet-injected Container Apps, private PostgreSQL (general purpose D8ds_v5, 1,024 GiB SSD v2, zone-redundant HA, geo-redundant backup, read replica, 35-day point-in-time restore; fleet size since D-OWNER-FINAL-PROD-SIZE-01, 2026-12-05), api 3 to 30 replicas, worker 3, web 2 to 6, Front Door Standard without WAF, Basic registry, LRS storage. Budget alert USD 7,000 a month; it alerts, it does not stop spend. Design pack: `docs/33-final-azure-architecture`, `docs/35-final-azure-design-pack`.
 
 **Local build commands:**
 

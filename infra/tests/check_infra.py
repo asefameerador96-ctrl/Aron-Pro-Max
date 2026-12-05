@@ -2204,7 +2204,7 @@ class Drills(unittest.TestCase):
         w = (WORKFLOWS / "drill.yml").read_text(encoding="utf-8")
         self.assertNotRegex(w, r"(?m)^\s*(push|pull_request|schedule|workflow_call):", "manual dispatch only")
         # D-OWNER-FINAL-ONLY-01: the drill now runs against the final environment, so only the restore into a temporary COPY is
-        # left; a forced failover (an outage, and final has no standby) is refused by the workflow and by the script.
+        # left; a forced failover (an outage for the users) is refused by the workflow and by the script.
         self.assertNotIn('want="lead approved failover drill"', w, "no phrase can start a failover on final")
         self.assertIn('failover) echo "::error::the failover drill is refused on the final environment', w)
         self.assertIn('pitr) want="owner approved restore drill" ;;', w)
@@ -2213,8 +2213,9 @@ class Drills(unittest.TestCase):
         self.assertIn('infra/scripts/drill.sh "${AZURE_RESOURCE_GROUP}" pitr\n', w, "the mode is a literal: no input reaches the script")
         self.assertNotIn('drill.sh "${AZURE_RESOURCE_GROUP}" "${MODE}"', w)
         self.assertLess(w.index("final-account-guard.sh final"), w.index("azure/login@"))
-        self.assertIn("param postgresHaMode = 'Disabled'", (ROOT / "infra" / "params" / "final.bicepparam").read_text(encoding="utf-8"),
-                      "the reason in the refusal: final has no standby; revisit the refusal when this changes")
+        self.assertIn("param postgresHaMode = 'ZoneRedundant'", (ROOT / "infra" / "params" / "final.bicepparam").read_text(encoding="utf-8"),
+                      "final has a standby since D-OWNER-FINAL-PROD-SIZE-01; the failover drill stays refused until the owner orders one (an outage)")
+        self.assertIn("until the owner orders a failover drill", w, "the refusal names what lifts it")
         d = (ROOT / "infra" / "scripts" / "drill.sh").read_text(encoding="utf-8")
         self.assertIn("trap cleanup EXIT", d, "the restored server is deleted on every exit")
         refusal = 'if [ "$RG" = rg-aron-final ] && [ "$MODE" != pitr ]; then'
@@ -3516,6 +3517,10 @@ class FinalAccountStage(unittest.TestCase):
             ("one completed backup", "stage", row, row, "1", "0", "", "R=true"),
             ("replica already exists: kept without asking", "prod", row + f"{srv}-r1\\t3\\tDisabled\\t-\\n", row, "", "1", "", "R=true"),
             ("a drill server is not the replica", "prod", row + f"{srv}-drill-1\\t1\\tDisabled\\t-\\n", row, "0", "0", "", "R=false"),
+            ("final: first deploy after the pilot server was deleted", "final", "", "", "", "0", "", "R=false"),
+            ("final: new server without a completed backup", "final", row, row, "0", "0", "", "R=false"),
+            ("final: one completed backup", "final", row, row, "1", "0", "", "R=true"),
+            ("final: rollback takes no part", "final", row, row, "1", "0", "b" * 40, "R=unset"),
             ("dev takes no part", "dev", row, row, "1", "0", "", "R=unset"),
             ("dev-lite takes no part", "dev", "", "", "", "0", "", "R=unset"),
             ("rollback takes no part", "prod", row, row, "1", "0", "a" * 40, "R=unset"),
@@ -3525,9 +3530,10 @@ class FinalAccountStage(unittest.TestCase):
                        ROLLBACK_SHA=rollback, ENV_NAME=env_name)
             r = subprocess.run(["bash", "-c", harness], env=env, capture_output=True, text=True, cwd=ROOT)
             self.assertIn(want, r.stdout, f"{name}: {r.stdout!r} {r.stderr!r}")
-        for f in ("stage", "prod"):
+        for f in ("final", "stage", "prod"):
             src = (ROOT / "infra" / "params" / f"{f}.bicepparam").read_text(encoding="utf-8")
             self.assertIn("param postgresReadReplica = empty(envReplica) ? true : bool(envReplica)", src, f)
+            self.assertIn("var envReplica = readEnvironmentVariable('ARON_PG_READ_REPLICA', '')", src, f)
 
     def test_what_if_guard_allows_only_the_declared_replica_next_to_the_primary(self):
         import subprocess, tempfile
@@ -3543,8 +3549,8 @@ class FinalAccountStage(unittest.TestCase):
             return r.returncode
         self.assertEqual(run(primary + "-r1", "Create", primary), 0, "the declared replica may be created")
         self.assertEqual(run(primary + "-r1", "Create", primary.upper()), 0, "case-insensitive ids")
-        self.assertEqual(run(primary + "-r1", "Create", primary, allow="false"), 1, "dev profiles have no replica: the exemption is stage and prod only")
-        self.assertIn('ARON_ALLOW_REPLICA="$([[ "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]', (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8"))
+        self.assertEqual(run(primary + "-r1", "Create", primary, allow="false"), 1, "dev profiles have no replica: the exemption is final, stage and prod only")
+        self.assertIn('ARON_ALLOW_REPLICA="$([[ "$ENV_NAME" == final || "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]', (ROOT / "infra" / "deploy.sh").read_text(encoding="utf-8"))
         self.assertEqual(run(base + "psql-aron-prod-abc123-r2", "Create", primary), 1, "only -r1")
         self.assertEqual(run(base + "psql-aron-prod-other-r1", "Create", primary), 1, "only the replica OF the existing server")
         self.assertEqual(run(base + "psql-aron-prod-xyz789", "Create", primary), 1, "a stray second server is still refused")
@@ -3979,35 +3985,61 @@ class DevApplicationsAreUntouchedByTheLoader(unittest.TestCase):
 
 
 class FinalPilotEnvironment(unittest.TestCase):
-    """D-OWNER-FINAL-AZURE-02 / D-FINAL-INFRA-15..21: the ONE pilot-size environment `final` of the final account."""
+    """D-OWNER-FINAL-AZURE-02 / D-FINAL-INFRA-15..21: the ONE environment `final` of the final account; fleet-sized since
+    D-OWNER-FINAL-PROD-SIZE-01 (2026-12-05, "Full size now"). The class keeps its name: the environment is the same one."""
 
     GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 
     def text(self, rel):
         return (ROOT / rel).read_text(encoding="utf-8").replace("\r\n", "\n")
 
-    def test_final_profile_is_pilot_sized_not_redundant_and_capped_at_5000(self):
+    def test_final_profile_is_fleet_sized_with_geo_backup_and_capped_at_7000(self):
         p = params("final.parameters.json")
         self.assertEqual(p["environmentName"], "final")
         self.assertEqual(p["location"], "southeastasia")
+        # Kept as they were (D-OWNER-FINAL-PROD-SIZE-01, "stays deferred"): Front Door Standard without WAF or Private Link, no zone-redundant
+        # Container Apps environment, LRS storage and lake, Basic registry, no purge protection, no log-search alert rules.
         for k, v in (("privateNetworking", True), ("deployFrontDoor", True), ("frontDoorSku", "Standard_AzureFrontDoor"), ("wafEnabled", False),
-                     ("frontDoorPrivateLink", False), ("postgresHaMode", "Disabled"), ("postgresGeoRedundantBackup", False),
-                     ("postgresReadReplica", False), ("containerEnvZoneRedundant", False), ("storageSku", "Standard_LRS"),
-                     ("lakeStorageSku", "Standard_LRS"), ("registrySku", "Basic"), ("enableLogAlerts", False), ("budgetAmount", 5000),
-                     ("deployBudget", True)):
+                     ("frontDoorPrivateLink", False), ("containerEnvZoneRedundant", False), ("storageSku", "Standard_LRS"),
+                     ("lakeStorageSku", "Standard_LRS"), ("registrySku", "Basic"), ("enableLogAlerts", False),
+                     ("keyVaultPurgeProtection", False), ("deployBudget", True)):
             self.assertEqual(p[k], v, k)
-        self.assertEqual(p["postgresSkuName"], "Standard_D2ds_v5")
-        self.assertEqual(p["postgresStorageSizeGb"], 128)
+        # The fleet database: the prod profile's values, key by key, plus the audit's PgBouncer pool.
+        prod = params("prod.parameters.json")
+        for k in ("postgresSkuTier", "postgresSkuName", "postgresStorageType", "postgresStorageSizeGb", "postgresStorageIops",
+                  "postgresStorageThroughputMBps", "postgresHaMode", "postgresBackupRetentionDays", "postgresGeoRedundantBackup",
+                  "postgresReadReplica", "budgetAmount", "logDailyQuotaGb"):
+            self.assertEqual(p[k], prod[k], f"{k}: final carries the fleet, so it takes the prod value")
+        for k, v in (("postgresSkuName", "Standard_D8ds_v5"), ("postgresStorageType", "PremiumV2_LRS"), ("postgresStorageSizeGb", 1024),
+                     ("postgresStorageIops", 12000), ("postgresStorageThroughputMBps", 300), ("postgresHaMode", "ZoneRedundant"),
+                     ("postgresBackupRetentionDays", 35), ("postgresPgbouncerPoolSize", 40), ("budgetAmount", 7000), ("logDailyQuotaGb", "8")):
+            self.assertEqual(p[k], v, k)
+        self.assertIs(p["postgresGeoRedundantBackup"], True, "geo backup can only be set at creation: the new server is created with it")
+        self.assertIs(p["postgresReadReplica"], True, "the default; deploy.sh's gate turns it off until the first backup exists")
         self.assertTrue(p["privateEndpointSubnetPrefix"], "the Apsis landing endpoint needs its subnet")
         ap = params("final.apps.parameters.json")
         self.assertEqual(ap["environmentName"], "final")
         self.assertEqual(ap["frontDoorEnabled"], True)
         self.assertEqual(ap["labGrantEnabled"], True)
         self.assertTrue(ap["dbPerAppLogins"])
-        self.assertLessEqual(ap["apiMaxReplicas"], 2)
+        self.assertEqual((ap["apiCpu"], ap["apiMemory"]), ("1.0", "2Gi"))
+        self.assertEqual((ap["apiMinReplicas"], ap["apiPrescaleReplicas"], ap["apiMaxReplicas"]), (3, 8, 30))
+        self.assertEqual(ap["apiConcurrentRequests"], 12, "one replica runs 9 requests at a time; scale out at 12, not 50")
+        self.assertEqual((ap["workerCpu"], ap["workerMemory"]), ("1.0", "2Gi"))
+        self.assertEqual((ap["workerMinReplicas"], ap["workerMaxReplicas"]), (3, 3), "no scale rule on the worker: min = max")
+        self.assertEqual((ap["webMinReplicas"], ap["webMaxReplicas"]), (2, 6))
+        self.assertNotIn("apiRevisionsMode", ap, "final stays Single")
+        # The PgBouncer pool reaches the server (and, through the same list, the replica).
+        self.assertEqual(module("main.json", "postgres")[1]["pgbouncerPoolSize"]["value"], "[parameters('postgresPgbouncerPoolSize')]")
+        self.assertEqual(param_default("main.json", "postgresPgbouncerPoolSize"), 20, "every other profile keeps 20")
         src = self.text("infra/params/final.apps.bicepparam")
         self.assertNotIn("param devSeed = true", src, "no dev seed in the final account (deploy.sh reads exactly this line)")
-        self.assertNotIn("ARON_PG_READ_REPLICA", self.text("infra/params/final.bicepparam"))
+        # The replica follows the prod rule: off on the deploy that creates the server, on once a backup exists (deploy.sh pg-replica-gate).
+        d = self.text("infra/deploy.sh")
+        self.assertIn('if [ -z "$ROLLBACK_SHA" ] && [[ "$ENV_NAME" == final || "$ENV_NAME" == stage || "$ENV_NAME" == prod ]]; then', d)
+        # The api and the worker read ARON_DB_READ_URL from the vault's read URL, which follows the replica when it exists.
+        self.assertIn("{ name: 'ARON_DB_READ_URL', secretRef: 'db-read-url' }", self.text("infra/apps.bicep"))
+        self.assertIn("postgresReadHost: postgres.outputs.readHost", self.text("infra/main.bicep"))
 
     def test_waf_is_optional_and_every_other_profile_keeps_it(self):
         main = load("main.json")

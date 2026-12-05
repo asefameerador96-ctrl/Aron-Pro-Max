@@ -6,6 +6,8 @@ size** (the shape of today's dev: 5 to 10 users, cheap, no zone or geo redundanc
 stage plus prod; **budget cap USD 5,000 a month**; the owner signs in on their laptop (`az login` with MFA); GitHub Actions deploys
 through OIDC federation with **no stored secret**; the database starts **empty** and is built by the migrations; the test account stays
 untouched and dev keeps working until the owner confirms the new one. Rewritten 2026-11-30 (D-FINAL-INFRA-15 to -21) by lane F-INFRA2.
+**Size superseded 2026-12-05 (D-OWNER-FINAL-PROD-SIZE-01, "Full size now"):** the same environment is fleet-sized and its budget is USD 7,000;
+the table and the steps are in `docs/28` (last section) and `docs/status/infra-final.md` section 9.
 The earlier two-environment runbook (stage then prod) is in git history (`git log -- docs/setup/move-to-final-account.md`); its design
 is kept dormant, see the last section. Nothing here ran against a live final subscription: **"live-only" marks what only the final account can
 prove**, and `docs/status/infra-final.md` section 8 lists it.
@@ -60,6 +62,12 @@ no Premium, no Private Link), Key Vault, Basic registry, LRS storage, Log Analyt
 alert rules. Expected about **USD 250 to 330 a month**; Front Door Standard's base fee (about USD 35) is part of it. The budget is
 **USD 5,000** with e-mails at 50, 90 and 100 % of actual and 100 % forecast (to the address typed at the start); it is a cap that alerts,
 not a limit that stops. WAF, Premium Front Door, zone-redundant HA and a replica are **later owner decisions**.
+
+**Since 2026-12-05 (D-OWNER-FINAL-PROD-SIZE-01) the paragraph above is the PILOT shape, kept as history.** The live shape: PostgreSQL D8ds_v5 on
+1,024 GiB Premium SSD v2 with zone-redundant HA, geo-redundant backup, 35-day point-in-time restore and an in-region read replica; api 3 to 30
+replicas of 1 vCPU / 2 GiB (8 pre-scaled morning and evening); worker 3 replicas of 1 vCPU / 2 GiB; web 2 to 6; Log Analytics cap 8 GB a day;
+budget **USD 7,000**. The owner was told about **USD 3,000 to 4,500 a month**. Still later owner decisions: WAF, Premium Front Door, Private Link,
+a zone-redundant Container Apps environment, log-search alert rules.
 
 ## What `ARON_ENV=prod` changes versus dev (the audit the lead asked for)
 

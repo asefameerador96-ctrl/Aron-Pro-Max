@@ -16,7 +16,7 @@ import { names, suffixFor, secretNames } from 'lib/naming.bicep'
 @minLength(2)
 @maxLength(8)
 param namePrefix string = 'aron'
-@description('dev = test account; final = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02); stage and prod = the dormant two-environment design (docs/30 s1).')
+@description('dev = test account; final = the ONE environment of the final account (D-OWNER-FINAL-AZURE-02), fleet-sized since D-OWNER-FINAL-PROD-SIZE-01; stage and prod = the dormant two-environment design (docs/30 s1).')
 @allowed(['dev', 'stage', 'prod', 'final'])
 param environmentName string
 @description('Azure region. Defaults to the resource group region (bootstrap: AZURE_LOCATION, southeastasia).')
@@ -84,6 +84,9 @@ param postgresStandbyZone string = '2'
 param postgresBackupRetentionDays int
 param postgresGeoRedundantBackup bool = true
 param postgresReadReplica bool
+@description('PgBouncer pool size per (user, database) pair on the primary and the replica. 20 = the docs/18 s2.6 figure; final uses 40 on its 8-vCPU server (J-scale-audit finding 8, D-OWNER-FINAL-PROD-SIZE-01).')
+@minValue(1)
+param postgresPgbouncerPoolSize int = 20
 param postgresAdminLogin string = 'aronadmin'
 @secure()
 @minLength(16)
@@ -177,6 +180,7 @@ module postgres 'modules/postgres.bicep' = {
     backupRetentionDays: postgresBackupRetentionDays
     geoRedundantBackup: postgresGeoRedundantBackup
     enableReadReplica: postgresReadReplica
+    pgbouncerPoolSize: postgresPgbouncerPoolSize
   }
 }
 

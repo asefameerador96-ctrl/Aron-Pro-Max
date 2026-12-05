@@ -12,7 +12,7 @@ targetScope = 'resourceGroup'
 import { names, suffixFor, secretNames, roles } from 'lib/naming.bicep'
 
 param namePrefix string = 'aron'
-@description('dev = test account; final = the ONE pilot-size environment of the final account (D-OWNER-FINAL-AZURE-02); stage and prod = the dormant two-environment design (docs/30 s1).')
+@description('dev = test account; final = the ONE environment of the final account (D-OWNER-FINAL-AZURE-02), fleet-sized since D-OWNER-FINAL-PROD-SIZE-01; stage and prod = the dormant two-environment design (docs/30 s1).')
 @allowed(['dev', 'stage', 'prod', 'final'])
 param environmentName string
 @description('Per-environment lab grant key pair (D-OWNER-MDM-02): the api reads the private half as ARON_LAB_GRANT_KEY from Key Vault. Off in dev (its key is made by tools/make-lab-grant-key.sh); on in stage and prod, where infra/scripts/seed-secrets.sh creates the vault secret once.')

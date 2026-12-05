@@ -313,3 +313,64 @@ Apsis landing deploy and its private endpoint; `tools/final-move.ps1` itself (wr
 syntax-checked by a parser; the CI job that lints PowerShell, if any, is the only check); the release APK build against the host; quotas (none requested
 for the pilot). Offline, this lane proves: the templates compile and lint, the compiled parameters have the pilot shape, every guard refuses what it must (tests run the
 real scripts with a faked `az`/`gh`), no real identifier is in the files, and the test account's workflows and values are untouched.
+
+## 9. `final` at fleet size (lane/final-prod-size, 2026-12-05, D-OWNER-FINAL-PROD-SIZE-01)
+
+Section 8 describes the pilot shape and its cost; it is history since the owner's "Full size now". The new values and what stays are in `docs/28`
+(last section) and `DECISIONS.md` (D-OWNER-FINAL-PROD-SIZE-01, D-FINAL-PROD-SIZE-02 to -05). **Nothing in this lane touched Azure**: the parameter files, the
+deploy script's replica gate and the template checks changed; the lead applies them.
+
+### 9.1 Why the server is deleted first
+
+Geo-redundant backup can only be chosen when a PostgreSQL server is created. The deploy never recreates a server: with the pilot server still present,
+`infra/scripts/reset-to-profile.sh` (CHECK_ONLY, run by `deploy.sh` before `main.bicep`) stops the deploy because the geo setting differs, and
+`whatif-guard.py` refuses the SKU, storage, HA and backup changes; nothing is changed in either case. So the lead deletes the pilot server by hand and the
+next deploy creates the fleet server under the SAME name (`psql-aron-final-<suffix>`), in the same subnet and private DNS zone. **The new server is
+empty**: every row of the pilot database is gone unless it was exported first, and the migrations rebuild the schema.
+
+### 9.2 Ordered steps (the lead; owner sign-in for the Azure commands)
+
+0. **Before anything is deleted (reads only).**
+   - This lane is merged into the integration branch (`deploy.yml` runs only from it).
+   - Southeast Asia offers the combination, and the quota holds it: `az postgres flexible-server list-skus -l southeastasia` (Standard_D8ds_v5 with
+     Premium SSD v2, zone-redundant HA, geo-redundant backup) and the Ddsv5 vCore quota of the subscription: 16 for the primary and its standby, 8 more for
+     the replica, 8 more while a restore drill runs (`docs/setup/azure-quota-request.md`). If either is missing, STOP: after the delete there is no database.
+   - Whatever must survive from the pilot database is exported (accounts, master data, Apsis history): the new server starts empty.
+   - The repository variable `ARON_BUDGET_AMOUNT`, if set, wins over the file's 7,000: clear it or set it to 7000.
+1. **Delete the pilot server** (users see "service busy" from here to the end of step 2):
+   `az postgres flexible-server delete -g rg-aron-final -n <psql-aron-final-suffix> --yes`. Delete NOTHING else: the VNet, the private DNS zone and its
+   link, the Key Vault (it holds the admin password and the per-app login passwords the new server reuses) and the apps stay. Wait until
+   `az postgres flexible-server list -g rg-aron-final -o table` shows no server.
+2. **First deploy**: GitHub > Actions > deploy > environment `final`, integration branch, migrations ON. The replica gate prints
+   "read replica: not requested (the primary server does not exist yet)". `main.bicep` creates the server (zone-redundant HA and 1 TB: expect tens of
+   minutes), the database `aron`, the server parameters (PgBouncer pool 40, extensions list, timeouts) and rewrites the three admin URLs in Key Vault;
+   then the migrate job builds the schema from V0001, the `dblogins` job creates `app_api`, `app_jobs` and the read-only logins with the passwords
+   already in Key Vault, and the apps are deployed at the new sizes.
+3. **Hand-set server parameter, lost with the old server**: `az postgres flexible-server parameter set -g rg-aron-final -s <server> --name
+   log_error_verbosity --value terse` (D-REAL-ACCOUNTS-19, `docs/runbooks/real-accounts-final.md`), before any real-account load.
+4. **Wait for the first backup**: `az postgres flexible-server backup list -g rg-aron-final -n <server> --query "length(@)" -o tsv` prints 1 or more
+   (Premium SSD v2 cannot seed a replica before it).
+5. **Second deploy** (same dispatch). The gate prints "read replica: requested (the primary has N completed backup(s))"; the changed parameter re-runs
+   `main.bicep`, which creates `<server>-r1` (zone 3, its own PgBouncer) and points `aron-db-read-url` at it; `db-login-secrets.sh` rewrites the per-app
+   read URLs. Then check that the api and the worker really read from the replica (9.3).
+6. **Data, through the ops runner** (`ops-run.yml`, each a dry run and then an apply with its token; `docs/runbooks/real-accounts-final.md`):
+   `bootstrap-superadmin` / `bootstrap-admin`, `final-config`, `master-load`, `roster-load`, `geo-radius-load`, `password-import`; the Apsis loader if
+   its history is wanted on the new server.
+7. **Config key**: `cfg.api.inflight_batches_per_replica` = 16 (registry default 64, bounds 16 to 256). It is a database config key, not an infra
+   parameter, and `final-config`'s fixed list does not carry it: set it in the admin config portal as one audited change, or add it to that list in a
+   backend lane.
+8. **Afterwards**: run the restore drill once on the fleet-size server (`drill.yml`, `pitr`); a failover drill needs a new owner decision.
+
+### 9.3 Only provable in Azure (nothing below ran)
+
+- That Southeast Asia accepts D8ds_v5 + Premium SSD v2 1,024 GiB (12,000 IOPS, 300 MB/s) + zone-redundant HA + geo-redundant backup in one create, and
+  that the vCore quota is there. The `prod` profile with these values has never been deployed anywhere.
+- That the server name can be reused at once after the delete, and that the private DNS zone takes the new server's record without a hand step.
+- That the migrations build an empty database end to end on the new server within the migrate job's 20-minute limit (they did on the pilot server).
+- The replica: created on the second deploy, in zone 3, in the delegated /28 subnet next to the primary and its standby (and a drill copy).
+- That the running api and worker replicas pick up the changed read URL after step 5. Key Vault references are resolved when a revision starts; if the
+  second deploy ships the same image, no new revision may start. Check the read host in use, and restart the active api and worker revisions if they
+  still read from the primary.
+- 30 api replicas + 3 workers + 6 web in the /24 Container Apps subnet, and the environment's core quota (about 35 vCPU at the maximum).
+- Real cost. The owner was told about USD 3,000 to 4,500 a month; the budget e-mails at 50 % of 7,000 (USD 3,500), so an ordinary month may send the
+  50 % mail.
