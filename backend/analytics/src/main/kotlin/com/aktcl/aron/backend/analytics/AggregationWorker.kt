@@ -192,7 +192,7 @@ class AggregationWorker(
              WHERE (d.kind, d.subject_id, d.business_date) IN (
                SELECT kind, subject_id, business_date FROM app.dirty_key
                 WHERE kind = :k AND (claimed_at IS NULL OR claimed_at < :stale) AND dead_at IS NULL AND (not_before IS NULL OR not_before <= :now)
-                ORDER BY last_dirtied_at LIMIT :l FOR UPDATE SKIP LOCKED)
+                ORDER BY (coalesce(reason, '') IN ('stale_scan', 'final_submit')), last_dirtied_at LIMIT :l FOR UPDATE SKIP LOCKED)
             RETURNING d.subject_id, d.business_date, d.dirty_count, d.reason
             """,
         ).bind("now", clock.now()).bind("w", workerId).bind("k", kind).bind("stale", clock.now().minus(lease)).bind("l", limit)

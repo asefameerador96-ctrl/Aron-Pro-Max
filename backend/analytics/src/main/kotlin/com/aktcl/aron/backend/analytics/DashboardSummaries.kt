@@ -112,7 +112,9 @@ internal object DashboardSummaries {
             """
             UPDATE dw.agg_daily_route a SET target_outlets = (
                 SELECT count(*) FROM app.outlet o
-                 WHERE CASE WHEN EXISTS (SELECT 1 FROM app.outlet_placement_history x WHERE x.outlet_id = o.id)
+                 WHERE o.id IN (SELECT c.id FROM app.outlet c WHERE c.route_id = :r
+                                UNION SELECT pl.outlet_id FROM app.outlet_placement_history pl WHERE pl.route_id = :r AND pl.valid_from <= :d)
+                   AND CASE WHEN EXISTS (SELECT 1 FROM app.outlet_placement_history x WHERE x.outlet_id = o.id)
                             THEN (SELECT pl.route_id FROM app.outlet_placement_history pl WHERE pl.outlet_id = o.id AND pl.valid_from <= :d AND (pl.valid_to IS NULL OR pl.valid_to > :d))
                             ELSE o.route_id END = :r
                    AND CASE WHEN EXISTS (SELECT 1 FROM app.outlet_class_history x WHERE x.outlet_id = o.id)
