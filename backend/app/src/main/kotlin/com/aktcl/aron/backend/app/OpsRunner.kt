@@ -10,6 +10,8 @@ import com.aktcl.aron.backend.masterdata.AccountsException
 import com.aktcl.aron.backend.masterdata.AccountsTarget
 import com.aktcl.aron.backend.masterdata.loader.LoaderException
 import com.aktcl.aron.backend.masterdata.loader.MasterLoadCommand
+import com.aktcl.aron.backend.masterdata.product.PackshotLoader
+import com.aktcl.aron.backend.masterdata.product.PackshotStore
 import com.aktcl.aron.backend.masterdata.product.ProductLoader
 import com.aktcl.aron.backend.masterdata.roster.RosterLoader
 import com.aktcl.aron.backend.platform.ApiProblem
@@ -44,7 +46,8 @@ import kotlin.system.exitProcess
  *
  * It reads ONLY the process environment:
  *  - `ARON_OPS_COMMAND` = `bootstrap-admin` | `bootstrap-superadmin` | `final-config` | `master-load` | `roster-load` | `geo-radius-load` |
- *    `product-load` | `password-import` | `first-passwords` (`product-load` loads the product tree, the SKUs and their current prices from `products.csv`
+ *    `product-load` | `packshot-load` | `password-import` | `first-passwords` (`packshot-load` binds the SKU pack pictures of `packshots.zip` ([PackshotLoader]; the
+ *    job's identity writes the media container, D-PACKSHOT-OPS-01); `product-load` loads the product tree, the SKUs and their current prices from `products.csv`
  *    ([ProductLoader]); `ARON_OPS_BUSINESS_DATE` is the day the prices take effect) (`none`, the value the job is deployed with, exits 2). The four added by lane accounts-vendor
  *    (D-ACCOUNTS-VENDOR-01 to -06): `bootstrap-superadmin` makes the generic first administrator `superadmin` and reads no file; `final-config` writes the
  *    day-one settings of the final account ([FINAL_CONFIG]); `geo-radius-load` writes the vendor's geofence distances (`geo-radius.csv`); `password-import`
@@ -76,6 +79,8 @@ class OpsRunner(
     private val settings: (Map<String, String>) -> Settings = { Settings.load(it + ("ARON_ROLE" to "migrate")) },
     private val clock: AronClock = AronClock.SYSTEM,
     private val uploadBudget: Duration = Duration.ofMinutes(15),
+    /** The media container pack pictures are written to (apply of `packshot-load` only; built on first use). */
+    private val media: () -> PackshotStore = { azureMediaStore(env) },
 ) {
     private val store: OpsBlobs by lazy(blobs)
     private val passwordBlobs = ArrayList<String>()
@@ -161,6 +166,7 @@ class OpsRunner(
                 "roster-load" -> return rosterLoad(odb.db, input!!, apply)
                 "geo-radius-load" -> geoRadiusLoad(odb.db, input!!, apply)
                 "product-load" -> productLoad(odb.db, input!!, apply)
+                "packshot-load" -> packshotLoad(odb.db, input!!, apply)
                 "password-import" -> passwordImport(odb.db, input!!, apply)
                 else -> firstPasswords(odb.db, apply)
             }
@@ -273,6 +279,21 @@ class OpsRunner(
         r.entities.forEach { (k, c) -> emit("entity", "name" to k, "created" to c.created, "updated" to c.updated, "unchanged" to c.unchanged) }
         emit("price-batches", "count" to r.priceBatches)
         r.notes.forEach { (k, n) -> emit("note", "code" to k, "count" to n) }
+        if (r.dryRun) emit("confirm", "token" to r.token)
+    }
+
+    /**
+     * The SKU pack pictures of `packshots.zip` ([PackshotLoader]). Entries with a problem are rejected one by one and counted by code; a zip that is hostile or
+     * over the caps is refused whole. Only counts are printed: no file name, no SKU code, no byte. The confirm token binds the file's SHA-256.
+     */
+    private fun packshotLoad(db: Database, input: Path, apply: Boolean) {
+        val r = PackshotLoader(db, media).run(PackshotLoader.Args(file = input, apply = apply, confirm = env["ARON_OPS_CONFIRM"]?.trim()?.takeIf { it.isNotEmpty() }))
+        emit("packshot-load", "mode" to if (r.dryRun) "dry-run" else "applied")
+        emit("entries", "read" to r.entries, "matched" to r.matched, "unknown_sku" to r.unknownSku, "rejected" to r.rejected)
+        r.rejects.forEach { (k, n) -> emit("reject", "code" to k, "entries" to n) }
+        if (r.dryRun) emit("images", "would_create" to r.created, "would_replace" to r.replaced, "unchanged" to r.unchanged)
+        else emit("images", "created" to r.created, "replaced" to r.replaced, "unchanged" to r.unchanged)
+        emit("assets", "new" to r.assetsNew, "existing" to r.assetsExisting)
         if (r.dryRun) emit("confirm", "token" to r.token)
     }
 
@@ -414,16 +435,16 @@ class OpsRunner(
     private fun emit(key: String, vararg kv: Pair<String, Any>) = emitLine(line(key, *kv))
 
     companion object {
-        val COMMANDS = setOf("bootstrap-admin", "bootstrap-superadmin", "final-config", "master-load", "roster-load", "geo-radius-load", "product-load", "password-import", "first-passwords")
+        val COMMANDS = setOf("bootstrap-admin", "bootstrap-superadmin", "final-config", "master-load", "roster-load", "geo-radius-load", "product-load", "packshot-load", "password-import", "first-passwords")
 
         /** The ONE blob each command reads; `first-passwords`, `bootstrap-superadmin` and `final-config` read none. */
         val INPUT_OF = mapOf(
             "bootstrap-admin" to "bootstrap-admin.csv", "master-load" to "master.csv", "roster-load" to "roster.csv", "geo-radius-load" to "geo-radius.csv",
-            "product-load" to "products.csv", "password-import" to "passwords.csv",
+            "product-load" to "products.csv", "packshot-load" to "packshots.zip", "password-import" to "passwords.csv",
         )
         private val MAX_INPUT_BYTES = mapOf(
             "bootstrap-admin" to 4096L, "master-load" to 1024L * 1024 * 1024, "roster-load" to 32L * 1024 * 1024, "geo-radius-load" to 8L * 1024 * 1024,
-            "product-load" to 4L * 1024 * 1024, "password-import" to PasswordImport.MAX_BYTES,
+            "product-load" to 4L * 1024 * 1024, "packshot-load" to PackshotLoader.MAX_ZIP_BYTES, "password-import" to PasswordImport.MAX_BYTES,
         )
         private const val MAX_RADIUS_ROWS = 20_000
 
@@ -511,7 +532,7 @@ class OpsRunner(
                 val probe = Files.createTempFile(tmp, "self-check", ".txt")
                 Files.writeString(probe, "ok")
                 Files.delete(probe)
-                listOf(MasterLoadCommand::class, RosterLoader::class, ProductLoader::class,BootstrapAdmin::class, FirstPasswordBatch::class, PasswordImport::class, ConfigService::class, AzureOpsBlobs::class)
+                listOf(MasterLoadCommand::class, RosterLoader::class, ProductLoader::class, PackshotLoader::class, BootstrapAdmin::class, FirstPasswordBatch::class, PasswordImport::class, ConfigService::class, AzureOpsBlobs::class)
                     .forEach { it.java.name }
                 emitLine(line("self-check", "commands" to COMMANDS.size, "work_dir" to "writable"))
                 0
@@ -561,6 +582,18 @@ interface OpsBlobs {
 
     /** Deletes the output blob [name] if it exists. */
     fun delete(name: String)
+}
+
+/**
+ * The media container of the API's storage account with the job's managed identity (role Storage Blob Data Contributor on that container, infra/apps.bicep):
+ * `ARON_BLOB_ACCOUNT` and `ARON_BLOB_CONTAINER_MEDIA` come from the deployment, the same variables the API reads. The writes and reads are the API's own ([AzureBlobSasIssuer]).
+ */
+fun azureMediaStore(env: Map<String, String>): PackshotStore {
+    val az = AzureBlobSasIssuer.fromEnvironment(env = { env[it] }) ?: throw OpsFailure("media_store_missing")
+    return object : PackshotStore {
+        override fun put(blobPath: String, bytes: ByteArray) = az.putBytes(blobPath, bytes)
+        override fun read(blobPath: String, maxBytes: Long): ByteArray? = az.readBytes(blobPath, maxBytes)
+    }
 }
 
 /** [OpsBlobs] on Azure Blob Storage with the job's managed identity (no key, no SAS). Every call has a time limit. */
