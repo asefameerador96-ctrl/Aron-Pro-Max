@@ -1,3 +1,4 @@
+import { defaultWorkDate } from "@/lib/dates";
 import { NextResponse, type NextRequest } from "next/server";
 import { authenticate } from "@/lib/api/guard";
 import { businessDate } from "@/lib/i18n";
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   if (auth instanceof NextResponse) return auth;
   const sp: Record<string, string> = {};
   for (const [k, v] of req.nextUrl.searchParams) sp[k] = v;
-  const r = await getFfGeo(auth.session.at, parseQuery(sp, businessDate()));
+  const r = await getFfGeo(auth.session.at, parseQuery(sp, defaultWorkDate(businessDate())));
   const headers = { "Cache-Control": "no-store", ...(r.ok ? {} : { "Content-Type": "application/problem+json" }) };
   return auth.finish(NextResponse.json(r.ok ? packPins(r.data) : r.problem, { status: r.ok ? 200 : r.status, headers }));
 }

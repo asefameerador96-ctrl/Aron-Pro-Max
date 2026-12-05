@@ -12,6 +12,7 @@ for (const [name, path] of [["content", "/admin/content"], ["tutorials", "/admin
     test(`admin ${name} in Bangla light at ${size} width`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
       await loginOk(page, "msuper1", "super-pass-1", "123456");
+      await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
       await page.getByRole("link", { name: "বাংলা" }).click();
       await page.setViewportSize({ width: w, height: h });
       await page.goto(path);

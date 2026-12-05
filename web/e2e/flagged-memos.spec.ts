@@ -9,6 +9,7 @@ test.beforeEach(async () => {
 });
 const DAY = "/flagged-memos?from=2026-10-07&to=2026-10-07";
 const english = async (page: Page) => {
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
 };
 

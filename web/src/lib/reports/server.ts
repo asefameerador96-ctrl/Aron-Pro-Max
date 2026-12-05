@@ -3,6 +3,7 @@ import type { Me, Problem, Schemas } from "@/contract/types";
 import { apiBase, transportProblem, type ApiOutcome } from "@/lib/api/client";
 import { rawRequest } from "@/lib/api/raw";
 import type { ReportKey } from "./catalog";
+import type { GeoTree } from "./geo-cascade";
 import type { GeoLevel, ReportQuery } from "./query";
 
 export type ReportResult = Schemas["ReportResult"];
@@ -48,4 +49,24 @@ export async function runReportRaw(token: string, key: ReportKey, q: ReportQuery
   if (response.ok) return { ok: true, response };
   const p = (await response.json().catch(() => null)) as Partial<Problem> | null;
   return { ok: false, status: response.status, problem: p && typeof p.code === "string" ? (p as Problem) : { ...transportProblem(response.status), code: "ERR_INTERNAL" } };
+}
+
+/** The whole geography in the caller reach in one read, for the cascading report filter (lane portal-familiarity): wings to zones with
+ *  their parents and each zone house, as the national filter panel lists them. A caller the dashboard read refuses gets `ok: false`
+ *  and the page falls back to the one-level-at-a-time filter. */
+export async function geoTree(token: string): Promise<ApiOutcome<GeoTree>> {
+  const r = await rawRequest<Schemas["NationalFilterOptions"]>({ method: "GET", path: "/v1/dashboards/national/filter-options", token });
+  if (!r.ok) return r;
+  const w = r.data;
+  const node = (n: Schemas["FilterNode"], parent: number | null | undefined) => ({ id: n.id, name: n.name ?? n.code, parent: parent ?? null });
+  return {
+    ...r,
+    data: {
+      wing: w.wings.map((n) => node(n, null)),
+      division: w.divisions.map((n) => node(n, n.wing_id)),
+      territory: w.territories.map((n) => node(n, n.division_id)),
+      house: w.houses.map((n) => node(n, n.territory_id)),
+      zone: w.zones.map((n) => ({ ...node(n, n.territory_id), house: n.house_id ?? null })),
+    },
+  };
 }

@@ -10,6 +10,8 @@ export type OutputFormat = ReportQuery["output"]["format"];
 
 export const GEO_LEVELS = ["wing", "division", "territory", "zone", "route"] as const;
 export type GeoLevel = (typeof GEO_LEVELS)[number];
+/** The levels a report query can name: the five of the scope plus House (contract 1.67.0), which sits between territory and zone. */
+export type GeoPick = Partial<Record<GeoLevel | "house", number[]>>;
 export const PAGE_SIZES = [10, 25, 50, 100, 500] as const;
 
 type Params = Record<string, string | string[] | undefined>;
@@ -67,9 +69,11 @@ export function bindGeo(scope: ScopeSummary | null): GeoBinding {
 }
 
 /** Apply the binding to requested geo ids: drop locked levels and anything outside the user's own nodes. */
-export function boundGeo(scope: ScopeSummary | null, requested: Partial<Record<GeoLevel, number[]>>): NonNullable<ReportQuery["geo"]> | undefined {
+export function boundGeo(scope: ScopeSummary | null, requested: GeoPick): NonNullable<ReportQuery["geo"]> | undefined {
   const b = bindGeo(scope);
-  const out: Partial<Record<GeoLevel, number[]>> = {};
+  const out: GeoPick = {};
+  // A house is fixed with the zone: a caller bound to one zone (or to routes) has nothing to choose there.
+  if (requested.house?.length && !b.locked.includes("zone")) out.house = requested.house;
   for (const lvl of GEO_LEVELS) {
     if (b.locked.includes(lvl)) continue;
     let v = requested[lvl];
@@ -80,8 +84,10 @@ export function boundGeo(scope: ScopeSummary | null, requested: Partial<Record<G
   return Object.keys(out).length ? out : undefined;
 }
 
-export function geoFromParams(params: Params): Partial<Record<GeoLevel, number[]>> {
-  const out: Partial<Record<GeoLevel, number[]>> = {};
+export function geoFromParams(params: Params): GeoPick {
+  const out: GeoPick = {};
+  const house = ids(params.house, 1100);
+  if (house) out.house = house;
   const max: Record<GeoLevel, number> = { wing: 50, division: 100, territory: 300, zone: 1100, route: 2000 };
   for (const lvl of GEO_LEVELS) {
     const v = ids(params[lvl], max[lvl]);

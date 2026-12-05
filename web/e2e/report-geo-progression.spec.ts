@@ -8,13 +8,14 @@ test.beforeEach(async () => {
 });
 const start = async (page: Page, user = "tso334", pw = "tso-pass-1") => {
   await loginOk(page, user, pw);
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
 };
 const longNames = (on: boolean) => fetch(`${MOCK}/__mock/long-names`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) });
 
 test("geo-progression: columns in the spec's order and only the caller's own routes; the territory layout is the same report", async ({ page }) => {
   await start(page);
-  await page.goto("/reports/geo-progression");
+  await page.goto("/reports/geo-progression?run=1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Geo Fencing Progression");
   await expect(page.getByTestId("report-geo-fencing-progression")).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(3);
@@ -27,14 +28,14 @@ test("geo-progression: columns in the spec's order and only the caller's own rou
   await expect(page.locator('th[data-col="flag"]')).toBeVisible();
   await expect(page.getByTestId("get-excel")).toBeVisible();
   await expect(page.getByText("Gulshan")).toHaveCount(0);
-  await page.goto("/reports/geo-progression?location=territory");
+  await page.goto("/reports/geo-progression?run=1&location=territory");
   await expect(page.locator("tbody tr")).toHaveCount(1);
   await expect(page.locator('th[data-col="route_code"]')).toHaveCount(0);
 });
 
 test("geo-progression: a user with nothing in scope sees the empty state, not an error", async ({ page }) => {
   await start(page, "tso999", "tso-pass-3");
-  await page.goto("/reports/geo-progression");
+  await page.goto("/reports/geo-progression?run=1");
   await expect(page.getByTestId("table-empty")).toBeVisible();
   await expect(page.getByTestId("report-error")).toHaveCount(0);
 });
@@ -43,9 +44,10 @@ test("geo-progression: Bangla title with Bengali digits, long Bangla names keep 
   await longNames(true);
   try {
     await loginOk(page, "tso334", "tso-pass-1");
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "বাংলা" }).click();
     await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto("/reports/geo-progression");
+    await page.goto("/reports/geo-progression?run=1");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("জিও ফেন্সিং অগ্রগতি");
     await expect(page.getByTestId("row-count")).toContainText(/[০-৯]/);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

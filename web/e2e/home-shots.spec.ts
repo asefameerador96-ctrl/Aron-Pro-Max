@@ -23,11 +23,12 @@ for (const [scheme, w, h, lang] of [["light", 1366, 900, "English"], ["dark", 13
   });
 }
 
-for (const [path, name] of [["/daily-tracking", "tracking"], ["/sync-health", "sync"], ["/reports/retailers", "report"], ["/exceptions", "exceptions"], ["/routes", "routes"]] as const) {
+for (const [path, name] of [["/daily-tracking", "tracking"], ["/sync-health", "sync"], ["/reports/retailers?run=1", "report"], ["/exceptions", "exceptions"], ["/routes", "routes"]] as const) {
   test(`page screenshot ${name} dark`, async ({ page }, info) => {
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.addInitScript(() => { try { localStorage.setItem("aron.theme", "dark"); } catch {} });
     await loginOk(page, "tso334", "tso-pass-1");
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
     await page.goto(path);
@@ -73,6 +74,7 @@ for (const [state, w, h] of [["empty", 360, 740], ["empty", 1366, 900], ["error"
     if (state === "error") await fetch(`${MOCK}/__mock/fail`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prefix: "/v1/dashboards/" }) });
     const [who, pass] = state === "empty" ? ["tso999", "tso-pass-3"] : ["tso334", "tso-pass-1"];
     await loginOk(page, who, pass);
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
     await page.setViewportSize({ width: w, height: h });

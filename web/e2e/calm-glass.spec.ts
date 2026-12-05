@@ -107,7 +107,8 @@ test.describe("coarse pointer", () => {
     await page.getByTestId("top-bar").getByRole("button").first().click();
     const drawer = page.locator("dialog[open]");
     await expect(drawer).toBeVisible();
-    const items = await drawer.locator(".nv").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    // Lane portal-familiarity: a parent is closed until it is opened, so its entries are not on screen; the parent rows and the entries shown are the targets.
+    const items = await drawer.locator(".nv, .rail-group").evaluateAll((els) => els.filter((el) => (el as HTMLElement).offsetParent !== null).map((el) => el.getBoundingClientRect().height));
     expect(items.length).toBeGreaterThan(0);
     for (const h of items) expect(h).toBeGreaterThanOrEqual(48);
   });

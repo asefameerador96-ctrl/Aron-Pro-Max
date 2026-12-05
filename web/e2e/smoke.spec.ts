@@ -15,6 +15,7 @@ test("login page is Bangla first and switches to English", async ({ page }) => {
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   await expect(page.getByRole("heading", { name: "স্বাগতম" })).toBeVisible();
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -95,6 +96,7 @@ test("TSO logs in and sees an empty dashboard scoped by the server, in Bangla th
   await expect(page.getByTestId("nat-date")).toHaveText(/[০-৯]/);
   // The TSO has no admin menu.
   await expect(page.getByRole("link", { name: "মাস্টার ডেটা" })).toHaveCount(0);
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();

@@ -18,6 +18,7 @@ test.beforeEach(async () => {
 for (const [user, pass] of USERS) {
   test(`${user}: every dashboard route renders without an error page`, async ({ page }) => {
     await loginOk(page, user, pass);
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
     for (const path of ROUTES) {

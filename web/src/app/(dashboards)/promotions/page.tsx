@@ -1,3 +1,4 @@
+import { defaultWorkDate } from "@/lib/dates";
 import Link from "next/link";
 import { Banner } from "@/components/kit/banner";
 import { Forbidden } from "@/components/forbidden";
@@ -13,13 +14,23 @@ import { drillChoices } from "@/lib/targets/view";
 // token on the server; this page only passes the level and node id the user clicked (403 outside the reach), never a scope list.
 export default async function PromotionsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
-  const q = parsePromoQuery(sp, businessDate());
+  const q = parsePromoQuery(sp, defaultWorkDate(businessDate())); // a Friday opens on Thursday (D-PORTAL-FAM-08)
+  // The offer is chosen by name (lane portal-familiarity, D-PORTAL-FAM-09): the list is the offers applied in the chosen period, category and
+  // node, read from the same report grouped by offer, so it holds exactly what the caller may see.
+  const offers = q.rangeError ? null : await getPromotionReport(session.at, { ...q, group: "offer", offerId: null, cursor: undefined });
+  const offerOptions = offers?.ok ? offers.data.items.flatMap((r) => (r.offer_id ? [{ id: r.offer_id, label: `${(locale === "bn" ? r.offer_title_bn : null) ?? r.offer_title_en ?? r.offer_code ?? r.offer_id}${r.offer_code ? ` (${r.offer_code})` : ""}` }] : [])) : [];
+  if (q.offerId !== null && !offerOptions.some((o) => o.id === q.offerId)) offerOptions.unshift({ id: q.offerId, label: String(q.offerId) });
   const heading = <h1 className="text-title text-accent">{t(locale, "promo.title")}</h1>;
   const form = (
     <form method="get" className="flex flex-wrap items-end gap-3" data-testid="promo-form">
       <label className="text-caption text-secondary">{t(locale, "promo.from")}<input type="date" name="from" defaultValue={q.from} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
       <label className="text-caption text-secondary">{t(locale, "promo.to")}<input type="date" name="to" defaultValue={q.to} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
-      <label className="text-caption text-secondary">{t(locale, "promo.offer")}<input type="number" min={1} name="offer_id" defaultValue={q.offerId ?? ""} className="ms-2 w-28 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" /></label>
+      <label className="text-caption text-secondary">{t(locale, "promo.offer")}
+        <select name="offer_id" defaultValue={q.offerId ?? ""} className="ms-2 max-w-64 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" data-testid="promo-offer">
+          <option value="">{t(locale, "common.all")}</option>
+          {offerOptions.map((o) => (<option key={o.id} value={o.id}>{o.label}</option>))}
+        </select>
+      </label>
       <label className="text-caption text-secondary">{t(locale, "promo.category")}
         <select name="category" defaultValue={q.category ?? ""} className="ms-2 rounded-card border border-divider bg-raised px-2 py-1 text-body text-primary" data-testid="promo-category">
           <option value="">{t(locale, "promo.category.all")}</option>

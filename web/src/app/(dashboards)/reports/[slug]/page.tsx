@@ -4,6 +4,7 @@ import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
 import { ReportTable } from "@/components/reports/report-table";
 import { TileMeta } from "@/components/reports/tile-meta";
+import { loadRefOptionsChecked } from "@/components/admin/crud/server";
 import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
@@ -34,20 +35,25 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const today = businessDate();
   const query = buildReportQuery(report, sp, session.scope, "json", today);
   const token = session.at;
+  // Lane portal-familiarity (D-PORTAL-FAM-07): a report opens with its filters and no data, as on the current portal. It is read once
+  // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
+  const ran = Object.keys(sp).some((k) => sp[k] !== undefined);
 
   // The AMO picker lists the AMOs that have calls in the chosen period and geography: the options come from the report itself (summary by month, no AMO filter),
   // so they are exactly the AMOs inside the caller's reach, decided on the server.
   const amoQuery = report.filters.includes("user_id") ? { ...query, user_id: undefined, report_type: "summary" as const, report_by: "month" as const, output: { format: "json" as const, page: 1, page_size: 500 as const } } : null;
-  const [me, result, cats, skus, job, geo, amoRows] = await Promise.all([
+  const [me, result, cats, skus, job, geo, amoRows, subs] = await Promise.all([
     getMe(token),
-    runReportJson(token, report.key, query),
+    ran ? runReportJson(token, report.key, query) : Promise.resolve(null),
     report.filters.includes("category")
       ? rawRequest<{ items: Schemas["ProductNode"][] }>({ method: "GET", path: "/v1/admin/product-nodes/category", token, query: { status: "active", limit: 100 } })
       : Promise.resolve(null),
     report.filters.includes("products") ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
     typeof sp.job === "string" && /^[0-9a-f-]{36}$/.test(sp.job) ? getExportJob(token, sp.job) : Promise.resolve(null),
-    report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
-    amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
+    ran && report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
+    ran && amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
+    // The sub channels by name (lane portal-familiarity, D-PORTAL-FAM-09): no typed id. A caller who may not read the list gets no such filter.
+    report.filters.includes("sub_channels") ? loadRefOptionsChecked({ path: "/v1/admin/code-lists", codeList: "sub_channel", label: [locale === "bn" ? "label_bn" : "label_en"] }, token) : Promise.resolve(null),
   ]);
   const amoOptions: GeoOption[] = [];
   if (amoRows?.ok) {
@@ -69,7 +75,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     <div className="space-y-4" data-testid={`report-${report.key}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-bold">{t(locale, report.titleKey)}</h1>
-        {result.ok ? <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /> : null}
+        {result?.ok ? <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /> : null}
       </div>
       {report.family ? (
         <nav aria-label={t(locale, "report.sheets")} className="flex flex-wrap gap-1 text-sm" data-testid="report-sheets">
@@ -87,7 +93,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </nav>
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
-      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} today={today} />
+      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} />
       {job?.ok ? (
         <p role="status" className="rounded bg-sky-50 p-3 text-sm text-sky-900" data-testid="export-job">
           {job.data.status === "done" && job.data.download_url ? (
@@ -99,7 +105,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           )}
         </p>
       ) : null}
-      {!result.ok ? (
+      {!result ? (
+        <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="report-waiting">
+          {t(locale, "pf.rep.press_get_data")}
+        </p>
+      ) : !result.ok ? (
         <p role="alert" className="rounded bg-red-50 p-3 text-red-900" data-testid="report-error">
           {/* While revealed, a 429 means the hourly personal-data read budget (cfg.pii.list_rows_per_hour) is spent: say so. */}
           {pii && result.problem.code === "ERR_RATE_LIMITED" ? t(locale, "pii.limited") : problemMessage(locale, result.problem.code)}
@@ -164,7 +174,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               result={result.data}
               locale={locale}
               pii={pii}
-              drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
+              drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
           <nav className="flex items-center gap-3 text-sm" aria-label={t(locale, "report.paging")}>

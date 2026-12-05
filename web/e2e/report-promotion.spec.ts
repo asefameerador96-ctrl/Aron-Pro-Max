@@ -15,7 +15,7 @@ async function start(page: Page, user: [string, string], english = true) {
 
 test("the promotion report shows the spec's columns, one row per promotion and discount type, with the export buttons", async ({ page }) => {
   await start(page, ["tso334", "tso-pass-1"]);
-  await page.goto("/reports/promotion");
+  await page.goto("/reports/promotion?run=1");
   await expect(page.getByTestId("report-promotion")).toBeVisible();
   for (const col of ["business_date", "route_code", "brand", "discount_type", "volume", "value_mtk"]) await expect(page.locator(`th[data-col="${col}"]`)).toBeVisible();
   await expect(page.locator('tbody td[data-col="discount_type"]', { hasText: "Absolute Cash" }).first()).toBeVisible();
@@ -26,14 +26,14 @@ test("the promotion report shows the spec's columns, one row per promotion and d
 
 test("the category filter keeps only the rows of that category", async ({ page }) => {
   await start(page, ["tso334", "tso-pass-1"]);
-  await page.goto("/reports/promotion?category=2");
+  await page.goto("/reports/promotion?run=1&category=2");
   await expect(page.locator('tbody td[data-col="category"]', { hasText: "lighter" }).first()).toBeVisible();
   await expect(page.locator('tbody td[data-col="category"]', { hasText: "cigarette" })).toHaveCount(0);
 });
 
 test("a scope with no memo reads the empty state, and the title is in Bangla by default", async ({ page }) => {
   await start(page, ["tso999", "tso-pass-3"], false);
-  await page.goto("/reports/promotion");
+  await page.goto("/reports/promotion?run=1");
   await expect(page.getByTestId("report-promotion").getByRole("heading", { level: 1 })).toContainText("প্রমোশন");
   await expect(page.getByTestId("table-empty")).toBeVisible();
 });

@@ -5,9 +5,10 @@ import { loginOk, resetMock } from "./helpers";
 test.beforeEach(async () => {
   await resetMock();
 });
-const PATH = "/reports/std-memo-by-route";
+const PATH = "/reports/std-memo-by-route?run=1";
 const start = async (page: Page, user = "tso334", pw = "tso-pass-1") => {
   await loginOk(page, user, pw);
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
 };
 

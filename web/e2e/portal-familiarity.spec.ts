@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+import { hydrated, loginOk, resetMock } from "./helpers";
+
+// Lane portal-familiarity: the steps a user of the current portal expects. A report shows nothing until Get Data; the geography
+// filter cascades without loading the page; ids are picked by name; language, search and theme sit in the user menu.
+test.beforeEach(async () => {
+  await resetMock();
+});
+
+async function english(page: Page) {
+  await page.getByTestId("user-menu").locator("summary").click();
+  await page.getByRole("link", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+}
+
+test("a report opens with its filters and no data until Get Data is pressed", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1");
+  await english(page);
+  await page.goto("/reports/route-std");
+  await expect(page.getByTestId("report-filters")).toBeVisible();
+  await expect(page.getByTestId("report-waiting")).toBeVisible();
+  await expect(page.getByTestId("report-table")).toHaveCount(0);
+  await expect(page.getByTestId("get-excel")).toHaveCount(0);
+  await page.getByTestId("get-data").click();
+  await expect(page).toHaveURL(/run=1/);
+  await expect(page.getByTestId("report-waiting")).toHaveCount(0);
+  await expect(page.getByTestId("get-excel")).toBeVisible();
+});
+
+test("the geography filter cascades in the browser and Get Data carries the choice", async ({ page }) => {
+  await loginOk(page, "analyst1", "analyst-pass-1");
+  await english(page);
+  await page.goto("/reports/route-std");
+  const filter = page.getByTestId("geo-filter");
+  await expect(filter).toBeVisible();
+  for (const lvl of ["wing", "division", "territory", "house", "zone", "route"]) await expect(page.getByTestId(`geo-${lvl}`)).toBeVisible();
+  const before = page.url();
+  const wing = page.getByTestId("geo-wing");
+  await hydrated(wing.getByRole("button").first());
+  const options = async (lvl: string) => {
+    const box = page.getByTestId(`geo-${lvl}`);
+    await box.getByRole("button").first().click();
+    const n = await box.getByRole("option").count();
+    await page.keyboard.press("Escape");
+    return n;
+  };
+  const allDivisions = await options("division");
+  await wing.getByRole("button").first().click();
+  await wing.getByRole("option").first().getByRole("checkbox").check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("geo-value-wing")).toHaveCount(1);
+  const underWing = await options("division");
+  expect(underWing).toBeGreaterThan(0);
+  expect(underWing).toBeLessThan(allDivisions);
+  expect(page.url()).toBe(before); // no page load per level
+  await page.getByTestId("get-data").click();
+  await expect(page).toHaveURL(/wing=\d+/);
+  await expect(page.getByTestId("geo-wing-text")).toContainText("1"); // the choice is kept after the page comes back
+});
+
+test("a TSO sees his own territory filled in and locked", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1");
+  await english(page);
+  await page.goto("/reports/retailers");
+  await expect(page.getByTestId("geo-locked-territory")).toContainText("Banani");
+  await expect(page.getByTestId("geo-locked-wing")).toBeVisible();
+  await expect(page.getByTestId("geo-locked-division")).toBeVisible();
+  await expect(page.getByTestId("geo-territory")).toHaveCount(0);
+  await expect(page.getByTestId("geo-zone")).toBeVisible();
+});
+
+test("the promotions offer and the KPI Report area are chosen by name", async ({ page }) => {
+  await loginOk(page, "analyst1", "analyst-pass-1");
+  await english(page);
+  await page.goto("/promotions");
+  const offer = page.getByTestId("promo-offer");
+  await expect(offer).toBeVisible();
+  await expect(offer.locator("option", { hasText: "Five percent off" })).toHaveCount(1);
+  await offer.selectOption({ label: "Five percent off (PCT-5)" });
+  await page.getByTestId("promo-form").getByRole("button").click();
+  await expect(page).toHaveURL(/offer_id=11/);
+});
+
+test("language, search and theme are in the user menu, not in the bar", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1");
+  const bar = page.getByTestId("top-bar");
+  await expect(bar.getByRole("link", { name: "English" })).toHaveCount(0);
+  await bar.getByTestId("user-menu").locator("summary").click();
+  const panel = page.getByTestId("user-menu-panel");
+  await expect(panel.getByRole("link", { name: "English" })).toBeVisible();
+  await expect(panel.getByRole("search")).toBeVisible();
+  await expect(panel.getByRole("radiogroup").first()).toBeVisible();
+  await panel.getByRole("link", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});

@@ -8,6 +8,7 @@ test.beforeEach(async () => {
 });
 
 async function english(page: Page) {
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
 }

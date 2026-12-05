@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { BUCKETS } from "@/lib/dash/buckets";
 import { getDailyTracking } from "@/lib/dash/server";
-import { isCalendarDate } from "@/lib/dates";
+import { defaultWorkDate, isCalendarDate } from "@/lib/dates";
 import { businessDate, problemMessage, t } from "@/lib/i18n";
 import { tillDatePctText } from "@/lib/national/fmt"; // tso-manual X3 (R-W-13 (4)): the till-date % from the bp at 2 dp
 
@@ -15,7 +15,7 @@ import { tillDatePctText } from "@/lib/national/fmt"; // tso-manual X3 (R-W-13 (
 export default async function TsoDailyTrackingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
   const today = businessDate();
-  const date = isCalendarDate(sp.date) ? sp.date : today;
+  const date = isCalendarDate(sp.date) ? sp.date : defaultWorkDate(today); // a Friday opens on Thursday (D-PORTAL-FAM-08)
   const r = await getDailyTracking(session.at, date);
   if (!r.ok)
     return (

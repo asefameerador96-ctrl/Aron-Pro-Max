@@ -10,6 +10,7 @@ test("phone card order: before and after comparison", async ({ page }, info) => 
   await resetMock();
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await loginOk(page, "tso334", "tso-pass-1"); // the helper expects the desktop shell
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await page.setViewportSize({ width: 360, height: 740 });

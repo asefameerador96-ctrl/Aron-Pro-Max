@@ -3,7 +3,7 @@ import { t, type Locale } from "@/lib/i18n";
 import type { WebReport } from "@/lib/reports/catalog";
 import { PAGE_SIZES } from "@/lib/reports/query";
 import type { GeoOption } from "@/lib/reports/server";
-import { ScopeFilter } from "./scope-filter";
+import { ReportGeoFilter } from "./scope-filter";
 
 type Params = Record<string, string | string[] | undefined>;
 const val = (p: Params, k: string): string => {
@@ -13,11 +13,12 @@ const val = (p: Params, k: string): string => {
 const input = "rounded border border-slate-300 bg-white px-2 py-1 text-sm";
 
 /** The filter bar of a report page: a plain GET form, so a filtered report is a shareable link and works without client JS. */
-export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], today }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; amos?: GeoOption[]; today: string }) {
+export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string }) {
   const has = (f: string) => report.filters.includes(f as never);
   const picked = (k: string) => new Set((Array.isArray(params[k]) ? (params[k] as string[]) : String(params[k] ?? "").split(",")).filter(Boolean));
   return (
     <form method="get" className="space-y-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm" data-testid="report-filters">
+      <input type="hidden" name="run" value="1" />
       <div className="flex flex-wrap items-end gap-3">
         {has("period") && report.singleDate ? (
           <label className="text-sm">
@@ -191,12 +192,6 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
-        {has("sub_channels") ? (
-          <label className="text-sm">
-            <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>
-            <input type="text" name="sub_channels" inputMode="numeric" defaultValue={val(params, "sub_channels")} className={`${input} w-32`} />
-          </label>
-        ) : null}
         {has("outlet_code") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.outlet_code")}</span>
@@ -243,7 +238,19 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </select>
         </label>
       ) : null}
-      {has("geo") ? <ScopeFilter token={token} scope={scope} locale={locale} params={params} /> : null}
+      {has("sub_channels") && subChannels.length > 0 ? (
+        <label className="block text-sm">
+          <span className="block text-xs text-slate-500">{t(locale, "filter.sub_channels")}</span>
+          <select name="sub_channels" multiple size={Math.min(4, subChannels.length)} defaultValue={[...picked("sub_channels")]} className={`${input} w-full max-w-md`} data-testid="filter-sub-channels">
+            {subChannels.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} /> : null}
       <div className="flex gap-2">
         <button type="submit" className="rounded bg-brand-700 px-4 py-1.5 text-sm font-semibold text-white" data-testid="get-data">
           {t(locale, "report.get_data")}

@@ -10,6 +10,7 @@ import { hasRole } from "@/lib/auth/roles";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { formatNumber } from "@/lib/i18n";
+import { geoTree } from "@/lib/reports/server";
 import { tk } from "@/lib/i18n/messages-kpi-payout";
 
 const LEVELS = ["wing", "division", "territory", "zone"] as const;
@@ -27,8 +28,11 @@ export default async function KpiPayoutPage({ searchParams }: { searchParams: Pr
   if (!months.ok) return onApiFailure(months.status, months.problem, locale);
   const asked = one(sp.month, 7);
   const month = isMonth(asked) && months.data.items.some((m) => m.month === asked) ? asked : months.data.items[0]?.month;
-  const level = LEVELS.find((l) => l === one(sp.level, 12));
-  const nodeRaw = one(sp.node_id, 15);
+  // The area is chosen by name (lane portal-familiarity, D-PORTAL-FAM-09): one list of the wings, divisions, territories and zones in the
+  // caller reach, sent as `area=<level>:<id>`. The older `level` and `node_id` of a saved link still work. The API checks the reach.
+  const [areaLevel, areaId] = (one(sp.area, 30) ?? "").split(":");
+  const level = LEVELS.find((l) => l === (areaLevel || one(sp.level, 12)));
+  const nodeRaw = areaId || one(sp.node_id, 15);
   const nodeId = level && nodeRaw && /^[0-9]{1,15}$/.test(nodeRaw) ? Number(nodeRaw) : undefined;
   const heading = <PageHeading title={t("kr.title")} intro={t("kr.intro")} />;
   if (!month) {
@@ -40,6 +44,10 @@ export default async function KpiPayoutPage({ searchParams }: { searchParams: Pr
     );
   }
   const node = nodeId !== undefined ? { level, node_id: nodeId } : {};
+  const tree = await geoTree(session.at);
+  const areas = tree.ok ? LEVELS.flatMap((l) => tree.data[l].map((n) => ({ value: `${l}:${n.id}`, label: `${tk(locale, `kp.scope.${l}`)}: ${n.name}` }))) : [];
+  const area = nodeId !== undefined ? `${level}:${nodeId}` : "";
+  if (area && !areas.some((a) => a.value === area)) areas.unshift({ value: area, label: `${tk(locale, `kp.scope.${level!}`)}: ${nodeId}` });
   const read = await apiGet<KpiPayoutReport>("/v1/dashboards/kpi-payout", session.at, { month, ...(nodeId !== undefined ? { area_level: level, area_id: nodeId } : {}) });
   if (!read.ok) return onApiFailure(read.status, read.problem, locale);
   const d = read.data;
@@ -48,7 +56,9 @@ export default async function KpiPayoutPage({ searchParams }: { searchParams: Pr
   const columns: Column<KpiPayoutRow>[] = [
     { key: "wing", header: "Wing", render: (r) => r.wing },
     { key: "division", header: "Division", render: (r) => r.division },
+    { key: "territory_code", header: "Territory_Code", render: (r) => r.territory_code },
     { key: "territory", header: "Territory", render: (r) => r.territory },
+    { key: "zone_code", header: "Zone_Code", render: (r) => r.zone_code },
     { key: "zone", header: "Zone", render: (r) => r.zone },
     { key: "username", header: "Username", render: (r) => r.username },
     { key: "fullname", header: "Fullname", render: (r) => r.fullname },
@@ -78,8 +88,7 @@ export default async function KpiPayoutPage({ searchParams }: { searchParams: Pr
         <FilterBar
           controls={[
             { param: "month", label: t("kr.month"), kind: "enum", value: month, options: months.data.items.map((m) => ({ value: m.month, label: m.name })) },
-            { param: "level", label: t("kr.level"), kind: "enum", value: level ?? "", options: LEVELS.map((l) => ({ value: l, label: tk(locale, `kp.scope.${l}`) })) },
-            { param: "node_id", label: t("kr.node"), kind: "int", value: nodeId !== undefined ? String(nodeId) : "" },
+            ...(areas.length > 0 ? [{ param: "area", label: t("kr.node"), kind: "enum" as const, value: area, options: areas }] : []),
           ]}
           applyLabel={t("kr.apply")}
           clearLabel={t("kr.all")}

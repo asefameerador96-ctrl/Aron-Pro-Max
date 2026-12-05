@@ -28,6 +28,7 @@ for (const path of PAGES) {
     test.setTimeout(90_000);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await loginOk(page, "msuper1", "super-pass-1", "123456");
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "বাংলা" }).click();
     for (const [size, w, h] of SIZES) {
       await page.setViewportSize({ width: w, height: h });
@@ -60,6 +61,7 @@ for (const path of PAGES) {
 
 test("states: the offline chip says so in Bangla", async ({ page, context }) => {
   await loginOk(page, "msuper1", "super-pass-1", "123456");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "বাংলা" }).click();
   await page.goto("/admin/master-data");
   await context.setOffline(true);

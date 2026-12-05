@@ -8,8 +8,9 @@ test.beforeEach(async () => {
 
 test("Final Submit Log: title, Submit status filter, table and Excel", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
-  await page.goto("/reports/final-submit-zone-log");
+  await page.goto("/reports/final-submit-zone-log?run=1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Final Submit Log Report");
   await expect(page.getByTestId("filter-submit-status")).toBeVisible();
   await expect(page.getByTestId("filter-submit-status").locator("option")).toHaveText(["All", "Done", "Not Done"]);
@@ -19,16 +20,18 @@ test("Final Submit Log: title, Submit status filter, table and Excel", async ({ 
 
 test("Final Submit Log: the chosen status is kept in the page address and the Excel link", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
-  await page.goto("/reports/final-submit-zone-log?submit=not_done");
+  await page.goto("/reports/final-submit-zone-log?run=1&submit=not_done");
   await expect(page.getByTestId("filter-submit-status")).toHaveValue("not_done");
   await expect(page.getByTestId("get-excel")).toHaveAttribute("href", /submit=not_done/);
 });
 
 test("Final Submit Log: a user with no data in reach gets the empty state", async ({ page }) => {
   await loginOk(page, "tso999", "tso-pass-3");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
-  await page.goto("/reports/final-submit-zone-log");
+  await page.goto("/reports/final-submit-zone-log?run=1");
   await expect(page.getByTestId("table-empty")).toBeVisible();
   await expect(page.getByTestId("report-error")).toHaveCount(0);
 });

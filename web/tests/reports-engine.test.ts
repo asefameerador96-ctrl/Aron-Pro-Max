@@ -154,7 +154,7 @@ describe("export route", () => {
     const res = await call(me.cookie, "/api/bff/reports/route-std/export?from=2026-10-07&to=2026-10-07&zone=3341&format=xlsx&page=2");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("spreadsheetml");
-    expect(res.headers.get("content-disposition")).toMatch(/aron-route-std-.*\.xlsx/);
+    expect(res.headers.get("content-disposition")).toBe(`attachment; filename="${en["report.route_std"]} (2026-10-07).xlsx"`); // the descriptive name of the current portal (D-PORTAL-FAM-11)
     const text = await res.text();
     expect(text.split("\n")[0]).toContain("WATERMARK");
     const log = (await (await fetch(`${base}/__mock/state`)).json()) as { exports: { reportKey: string; format: string; query: { geo?: unknown } }[] };

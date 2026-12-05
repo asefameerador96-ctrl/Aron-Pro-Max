@@ -9,6 +9,7 @@ test.beforeEach(async () => {
 test("SUPPORT lands on /sync-health, sees no report menu, and is refused the other dashboard pages", async ({ page }) => {
   await loginOk(page, "support1", "support-pass-1", "123456");
   await expect(page).toHaveURL(/\/sync-health/); // the login lands on "/", which sends SUPPORT to sync health
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/sync-health/);
   await expect(page.locator("h1").first()).toBeVisible();

@@ -12,6 +12,7 @@ test("home on Fast 3G with 4x CPU: JS, LCP and layout shift stay in budget", asy
   test.setTimeout(180_000);
   await page.clock.install();
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await page.setViewportSize({ width: 360, height: 740 });

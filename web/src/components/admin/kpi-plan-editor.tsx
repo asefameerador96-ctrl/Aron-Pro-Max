@@ -4,6 +4,7 @@
 // becomes integer milli-taka and a percentage integer basis points by digits, never through floating point. The BFF and the API judge again.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SrPicker } from "@/components/admin/sr-picker";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
 import { BLM_CATEGORIES, bpText, kpiTakaToMtk, percentToBp, planRules, SCOPES, SECTION_MEASURE, SECTION_SOURCES, SECTIONS, type KpiPlan, type KpiPlanWrite, type Section } from "@/lib/admin/kpi-plans";
@@ -69,7 +70,7 @@ function failureText(t: (key: TkKey, vars?: Record<string, string | number>) => 
   return t("kp.failed", { code: p.code ?? "ERR_INTERNAL" });
 }
 
-export function KpiPlanEditor({ plan, canWrite }: { plan: KpiPlan; canWrite: boolean }) {
+export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWrite: boolean; /** The wings, divisions, territories and zones by name, for the scope pick-list; absent when they could not be read. */ areas?: Record<string, { id: number; name: string }[]> }) {
   const { locale, t } = useMessages();
   const router = useRouter();
   const [name, setName] = useState(plan.name);
@@ -276,7 +277,19 @@ export function KpiPlanEditor({ plan, canWrite }: { plan: KpiPlan; canWrite: boo
                         {SCOPES.map((s) => (<option key={s} value={s}>{t(`kp.scope.${s}`)}</option>))}
                       </select>
                     </td>
-                    <td className="px-1 py-1"><input value={r.scope_type === "default" ? "" : r.scope_id} onChange={(e) => patchRow(i, { scope_id: digitsOnly(e.target.value) })} disabled={r.scope_type === "default"} inputMode="numeric" className={`${input} w-24`} aria-label={t("kp.a.scope_id")} data-testid={`kp-a-scope-id-${i}`} /></td>
+                    <td className="px-1 py-1">
+                      {r.scope_type === "default" ? null : r.scope_type === "sr" ? (
+                        <SrPicker value={r.scope_id} onChange={(id) => patchRow(i, { scope_id: id })} className={`${input} w-48`} testId={`kp-a-sr-${i}`} labels={{ search: t("kp.a.sr_search"), none: t("kp.a.sr_none"), chosen: (id) => t("kp.a.sr_chosen", { id }), change: t("kp.a.sr_change"), id: t("kp.a.scope_id") }} />
+                      ) : areas?.[r.scope_type]?.length ? (
+                        <select value={r.scope_id} onChange={(e) => patchRow(i, { scope_id: e.target.value })} className={`${input} w-48`} aria-label={t("kp.a.scope_id")} data-testid={`kp-a-scope-id-${i}`}>
+                          <option value="" />
+                          {r.scope_id !== "" && !areas[r.scope_type]!.some((a) => String(a.id) === r.scope_id) ? <option value={r.scope_id}>{r.scope_id}</option> : null}
+                          {areas[r.scope_type]!.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
+                        </select>
+                      ) : (
+                        <input value={r.scope_id} onChange={(e) => patchRow(i, { scope_id: digitsOnly(e.target.value) })} inputMode="numeric" className={`${input} w-24`} aria-label={t("kp.a.scope_id")} data-testid={`kp-a-scope-id-${i}`} />
+                      )}
+                    </td>
                     <td className="px-1 py-1"><input value={r.taka} onChange={(e) => patchRow(i, { taka: e.target.value })} inputMode="decimal" className={`${input} w-28`} aria-label={t("kp.a.amount")} data-testid={`kp-a-taka-${i}`} /></td>
                     <td className="px-1 py-1"><input value={r.target} onChange={(e) => patchRow(i, { target: digitsOnly(e.target.value) })} inputMode="numeric" className={`${input} w-28`} aria-label={t("kp.a.target")} /></td>
                     <td className="px-1 py-1"><button type="button" className="underline" onClick={() => setRows((rs) => rs.filter((_r, j) => j !== i))}>{t("kp.c.remove")}</button></td>

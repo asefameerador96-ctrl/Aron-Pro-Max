@@ -9,6 +9,7 @@ test.beforeEach(async () => {
 
 test("the TSO dashboard loads without a button press and shows every tile with its date and as-of stamp (F-WEB-001, F-WEB-068)", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.getByTestId("dashboard-tiles")).toBeVisible();
@@ -33,9 +34,10 @@ test("the TSO dashboard loads without a button press and shows every tile with i
 test("the live strike rate of one route: 1 of 43 is 2.3 percent", async ({ page }) => {
   // The figure is proven through the TSO's route report (SRs have no web access).
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
-  await page.goto("/reports/route-std");
+  await page.goto("/reports/route-std?run=1");
   const row = page.locator("tbody tr", { hasText: "RouteDaily" });
   await expect(row.locator('[data-col="visited"]')).toHaveText("43");
   await expect(row.locator('[data-col="successful"]')).toHaveText("1");
@@ -50,6 +52,7 @@ test("a date that is not today carries a reason chip on every tile", async ({ pa
 
 test("final-submit panel: zones submitted versus remaining, Submit %, Day completion % and a badge per zone (F-WEB-047)", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   const panel = page.getByTestId("tile-finalsubmit");
@@ -63,6 +66,7 @@ test("final-submit panel: zones submitted versus remaining, Submit %, Day comple
 
 test("map: without a Maps key the pins are listed; the BFF counts every load and refuses above the cap (N-047)", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   // Calm Glass (screens-web s1): the map loads only on "Show map", so a dashboard visit costs no Maps load.
@@ -82,15 +86,17 @@ test("map: without a Maps key the pins are listed; the BFF counts every load and
 
 test("reports: filters, Get Excel and a user outside the scope sees no rows", async ({ page }) => {
   await loginOk(page, "tso999", "tso-pass-3");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
-  await page.goto("/reports/route-std");
+  await page.goto("/reports/route-std?run=1");
   await expect(page.getByTestId("table-empty")).toBeVisible();
   void MOCK;
 });
 
 test("home follows the portal layout: four category cards, Live CPR, channel donuts, brand chart with the STD/Memo toggle, geo ring (completion pass)", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   for (const c of ["cigarette", "bidi", "lighter", "match"]) {
@@ -111,6 +117,7 @@ test("home follows the portal layout: four category cards, Live CPR, channel don
 
 test("the orange Filter narrows the home to a zone: bound levels are read-only, the choice cascades and is kept in the links", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await hydrated(page.getByTestId("home-filter").locator("summary")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
@@ -124,6 +131,7 @@ test("the orange Filter narrows the home to a zone: bound levels are read-only, 
 
 test("the Filter popover works from the keyboard: Enter opens it, Escape closes it and returns focus", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
   await expect(page.getByTestId("home-filter")).toHaveAttribute("data-ready", ""); // a key pressed before React attaches is lost

@@ -20,6 +20,7 @@ test.beforeEach(async () => {
 test("ADMIN reveals with password and code, sees the countdown, and the page re-masks when the window ends", async ({ page }) => {
   await post("/__mock/pii-window", { seconds: 4 });
   await loginOk(page, "admin1", "admin-pass-1", "123456");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/admin/audit");
   await reveal(page, "123456");
@@ -29,6 +30,7 @@ test("ADMIN reveals with password and code, sees the countdown, and the page re-
 
 test("a wrong code says so; three wrong tries lock the reveal", async ({ page }) => {
   await loginOk(page, "admin1", "admin-pass-1", "123456");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/admin/audit");
   await reveal(page, "000000");

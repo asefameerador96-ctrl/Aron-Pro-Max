@@ -1,3 +1,4 @@
+import { excelFileName } from "@/lib/reports/file-name";
 import { NextResponse, type NextRequest } from "next/server";
 import { businessDate } from "@/lib/i18n";
 import { authenticate, problemResponse } from "@/lib/api/guard";
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   }
   const day = businessDate();
   const headers: Record<string, string> = { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  if (format === "xlsx") headers["Content-Disposition"] = `attachment; filename="aron-${slug}-${day}.xlsx"`;
+  if (format === "xlsx") headers["Content-Disposition"] = `attachment; filename="${excelFileName(report, q, day, Boolean(book))}"`; // the vendor descriptive name (D-PORTAL-FAM-11)
   else headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
   return auth.finish(new NextResponse(r.response.body, { status: 200, headers }));
 }

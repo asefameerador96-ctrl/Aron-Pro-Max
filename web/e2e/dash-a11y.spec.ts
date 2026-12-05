@@ -4,13 +4,14 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
-export const DASH_PAGES = ["/", "/daily-tracking", "/tso-daily-tracking", "/final-submit", "/sync-health", "/exceptions", "/leave", "/routes", "/tutorial", "/credentials", "/products/category", "/products/tree", "/reports/retailers", "/reports/route-std", "/drill/category?code=cigarette", "/drill/channel?code=grocery", "/drill/calls", "/drill/login"];
+export const DASH_PAGES = ["/", "/daily-tracking", "/tso-daily-tracking", "/final-submit", "/sync-health", "/exceptions", "/leave", "/routes", "/tutorial", "/credentials", "/products/category", "/products/tree", "/reports/retailers?run=1", "/reports/route-std?run=1", "/drill/category?code=cigarette", "/drill/channel?code=grocery", "/drill/calls", "/drill/login"];
 
 test.beforeEach(async () => {
   await resetMock();
 });
 
 async function english(page: Page) {
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/overview");
 }
@@ -84,6 +85,7 @@ test("keyboard only: Filter opens, a zone is chosen, Escape closes; tables are r
 
 test("Bangla home: digits are Bengali in every key figure", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "বাংলা" }).click();
   await page.goto("/overview");
   await expect(page.getByTestId("dashboard-tiles")).toBeVisible();

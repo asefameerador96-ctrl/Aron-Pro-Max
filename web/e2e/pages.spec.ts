@@ -69,6 +69,7 @@ test("credentials: the guideline, authored field errors and a successful change"
   await f.locator("button[type=submit]").click();
   await expect(page.getByTestId("pw-done")).toBeVisible();
   // Bangla errors too.
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "বাংলা" }).click();
   await page.getByTestId("pw-old").fill("x");
   await page.getByTestId("pw-next").fill("a");
@@ -204,26 +205,26 @@ test("reports: filters, Get Excel link, PII masked for a TSO and for an analyst 
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
   await expect(page.getByRole("link", { name: "Browse Retailer" })).toBeVisible();
-  await page.goto("/reports/retailers");
+  await page.goto("/reports/retailers?run=1");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveText("••••");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveAttribute("data-pii", "masked");
   await expect(page.getByTestId("get-excel")).toHaveAttribute("href", /\/api\/bff\/reports\/retailers\/export\?.*format=xlsx/);
   // The scope filter shows territory 334 as fixed and offers its zones only.
-  await expect(page.getByTestId("scope-locked-territory")).toContainText("Banani");
-  await expect(page.getByTestId("scope-select-zone").locator("option")).toHaveCount(3); // All + two zones
+  await expect(page.getByTestId("geo-locked-territory")).toContainText("Banani");
+  await expect(page.getByTestId("geo-zone")).toBeVisible(); // the zones of his territory, as a multi-select (lane portal-familiarity)
   await context.clearCookies();
   await loginOk(page, "analyst1", "analyst-pass-1");
   await english(page);
-  await page.goto("/reports/retailers");
+  await page.goto("/reports/retailers?run=1");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveText("••••");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveAttribute("data-pii", "masked");
-  await expect(page.getByTestId("scope-select-wing")).toBeVisible();
+  await expect(page.getByTestId("geo-wing")).toBeVisible();
 });
 
 test("reports: the Excel download is the screen's filter and is logged by the server", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
-  await page.goto("/reports/route-std?from=2026-10-01&to=2026-10-05&zone=3341");
+  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-05&zone=3341");
   const href = await page.getByTestId("get-excel").getAttribute("href");
   const res = await page.request.get(href!);
   expect(res.status()).toBe(200);

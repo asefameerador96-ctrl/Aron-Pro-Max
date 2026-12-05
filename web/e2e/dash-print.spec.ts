@@ -12,6 +12,7 @@ const A4_PORTRAIT_PX = { width: 794, height: 1123 }; // 210 x 297 mm at 96 dpi
 for (const path of ["/", "/drill/calls", "/drill/category?code=cigarette", "/drill/channel", "/drill/login"]) {
   test(`print ${path}: A4 portrait, no clipped column, no sidebar or top bar`, async ({ page }) => {
     await loginOk(page, "tso334", "tso-pass-1");
+    await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
     await page.getByRole("link", { name: "English" }).click();
     await page.goto(path);
     await expect(page.locator("h1").first()).toBeVisible();
@@ -35,6 +36,7 @@ for (const path of ["/", "/drill/calls", "/drill/category?code=cigarette", "/dri
 
 test("CSV amount equals the on-screen amount to the paisa; Bangla export is UTF-8 with a BOM", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/drill/category?code=cigarette");
   const rows = page.getByTestId("rows-cat-routes").locator("tbody tr");
@@ -51,6 +53,7 @@ test("CSV amount equals the on-screen amount to the paisa; Bangla export is UTF-
     expect((cents / 100).toFixed(2)).toBe(screen[i]);
   });
   // Bangla: same file, Bengali digits and header
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "বাংলা" }).click();
   await page.goto("/drill/category?code=cigarette");
   const [dl2] = await Promise.all([page.waitForEvent("download"), page.getByTestId("csv-category-routes").click()]);

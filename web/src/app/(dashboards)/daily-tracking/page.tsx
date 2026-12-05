@@ -4,7 +4,7 @@ import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { canTakeAction, countBuckets } from "@/lib/dash/buckets";
 import { getDailyTracking, previousDate } from "@/lib/dash/server";
-import { isCalendarDate } from "@/lib/dates";
+import { defaultWorkDate, isCalendarDate } from "@/lib/dates";
 import { businessDate, formatBusinessDate, problemMessage, t } from "@/lib/i18n";
 
 
@@ -14,7 +14,7 @@ import { businessDate, formatBusinessDate, problemMessage, t } from "@/lib/i18n"
 export default async function DailyTrackingPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
   const today = businessDate();
-  const date = isCalendarDate(sp.date) ? sp.date : today;
+  const date = isCalendarDate(sp.date) ? sp.date : defaultWorkDate(today); // a Friday opens on Thursday (D-PORTAL-FAM-08)
   const cur = await getDailyTracking(session.at, date);
   // The same-time comparator comes from the server (v1.2); only when it is missing or null do we fall back to the full previous day.
   const cmp = cur.ok ? cur.data.comparator : null;

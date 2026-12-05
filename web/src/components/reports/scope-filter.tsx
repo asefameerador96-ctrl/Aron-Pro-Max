@@ -1,7 +1,9 @@
 import type { ScopeSummary } from "@/contract/types";
 import { t, type Locale, type MessageKey } from "@/lib/i18n";
 import { GEO_LEVELS, bindGeo, geoFromParams, type GeoLevel } from "@/lib/reports/query";
-import { geoOptions } from "@/lib/reports/server";
+import { FILTER_LEVELS, type FilterLevel, type GeoSelection } from "@/lib/reports/geo-cascade";
+import { geoOptions, geoTree } from "@/lib/reports/server";
+import { GeoFilter, type LockedLevel } from "./geo-filter";
 
 const LABEL: Record<GeoLevel, MessageKey> = { wing: "scope.wing", division: "scope.division", territory: "scope.territory", zone: "scope.zone", route: "scope.route" };
 
@@ -59,4 +61,39 @@ function scopeParent(scope: ScopeSummary | null, lvl: GeoLevel): number | undefi
   const above = GEO_LEVELS[idx - 1]!;
   const n = nodes.length === 1 && nodes[0]!.type === above ? nodes[0]! : undefined;
   return n?.id;
+}
+
+type Params = Record<string, string | string[] | undefined>;
+
+/** The geography filter of a report page (lane portal-familiarity, D-PORTAL-FAM-06): the whole tree in reach is read once and the five
+ *  levels (Wing, Division, Territory, House, Zone) cascade in the browser as multi-selects, then Route. The levels the caller own scope
+ *  fixes are shown filled in and locked. When the tree cannot be read for this caller the one-level-at-a-time filter is shown instead. */
+export async function ReportGeoFilter({ token, scope, locale, params }: { token: string; scope: ScopeSummary | null; locale: Locale; params: Params }) {
+  const tree = await geoTree(token);
+  if (!tree.ok) return <ScopeFilter token={token} scope={scope} locale={locale} params={params} />;
+  const bound = bindGeo(scope);
+  const nodes = scope?.nodes ?? [];
+  const chosen = geoFromParams(params);
+  const isLocked = (lvl: FilterLevel) => bound.locked.includes(lvl === "house" ? "zone" : lvl);
+  const names = (lvl: FilterLevel) => {
+    const own = nodes.filter((n) => n.type === lvl).map((n) => n.name ?? n.code ?? "").filter(Boolean);
+    return (own.length ? own : tree.data[lvl].map((o) => o.name)).join(", ");
+  };
+  const locked: LockedLevel[] = FILTER_LEVELS.filter(isLocked).map((lvl) => ({ level: lvl, text: names(lvl) || t(locale, "filter.scope.fixed") }));
+  const routeBound = bound.locked.includes("route");
+  if (routeBound) locked.push({ level: "route", text: nodes.filter((n) => n.type === "route").map((n) => n.name ?? n.code ?? "").filter(Boolean).join(", ") || t(locale, "filter.scope.fixed") });
+  const free = FILTER_LEVELS.filter((lvl) => !isLocked(lvl));
+  const initial: GeoSelection = { wing: [], division: [], territory: [], house: [], zone: [] };
+  for (const lvl of free) {
+    const own = lvl === "house" ? undefined : bound.ownIds[lvl];
+    initial[lvl] = (chosen[lvl] ?? []).filter((id) => !own || own.includes(id));
+  }
+  // A level that holds own nodes offers those only (a user of two zones chooses between his two zones).
+  const data = { ...tree.data };
+  for (const lvl of FILTER_LEVELS) {
+    const own = lvl === "house" ? undefined : bound.ownIds[lvl];
+    if (own) data[lvl] = data[lvl].filter((o) => own.includes(o.id));
+  }
+  const ownZones = nodes.filter((n) => n.type === "zone").map((n) => n.id);
+  return <GeoFilter tree={data} locked={locked} free={free} initial={initial} initialRoutes={routeBound ? [] : (chosen.route ?? [])} routes={!routeBound} ownZones={ownZones} />;
 }

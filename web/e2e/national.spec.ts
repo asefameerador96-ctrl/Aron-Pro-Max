@@ -11,6 +11,7 @@ test.beforeEach(async () => {
 async function open(page: Page, path = "/", user: [string, string] = ["analyst1", "analyst-pass-1"]) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await loginOk(page, user[0], user[1]);
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto(path);
   await expect(page.getByTestId("national-dashboard")).toBeVisible();
@@ -123,6 +124,7 @@ test("a brand user sees the product cards only", async ({ page }, info) => {
 test("Bangla mode uses Bengali digits and words on the cards", async ({ page }, info) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await loginOk(page, "analyst1", "analyst-pass-1");
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "বাংলা" }).click();
   await page.goto("/");
   await expect(page.getByTestId("sales-total-cigarette")).toHaveText("৩.৬৪ কোটি");

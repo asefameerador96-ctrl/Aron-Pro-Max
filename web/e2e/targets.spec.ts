@@ -9,6 +9,7 @@ test.beforeEach(async () => {
 async function open(page: Page, user: [string, string], path = "/targets?month=2026-10", totp?: string) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await loginOk(page, user[0], user[1], totp);
+  await page.getByTestId("user-menu").locator("summary").click(); // the language is in the user menu (lane portal-familiarity)
   await page.getByRole("link", { name: "English" }).click();
   await page.goto(path);
 }

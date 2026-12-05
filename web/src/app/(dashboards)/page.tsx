@@ -1,3 +1,4 @@
+import { defaultWorkDate } from "@/lib/dates";
 import { redirect } from "next/navigation";
 import { Banner } from "@/components/kit/banner";
 import { AutoRefresh, RetryButton } from "@/components/dash/table-actions";
@@ -7,6 +8,8 @@ import { FilterPanel } from "@/components/national/filter-panel";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { mapsKey } from "@/lib/maps/guard";
+import { ownerLanding } from "@/lib/menu/landing";
+import { loadMenuAccess } from "@/lib/menu/matrix";
 import { businessDate, formatBusinessDate, problemMessage, t } from "@/lib/i18n";
 import { clock } from "@/lib/national/fmt";
 import { parseBreakdown, parseQuery, toSearch } from "@/lib/national/query";
@@ -18,8 +21,14 @@ import { getBreakdown, getChannelCalls, getChannelStd, getCpr, getFilters, getFi
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
   if (session.user.role === "SUPPORT") redirect("/sync-health"); // SUPPORT has no dashboard home (docs/24 s8.5: sync health only)
+  // A portal owner (an ADMIN preset without the reports grant) opens on his own first page, never on a "no access" banner (D-PORTAL-FAM-10).
+  if (session.user.role === "ADMIN") {
+    const access = await loadMenuAccess(session.at, session.user.role);
+    const own = ownerLanding(session.user.role, access.grants, access.allowed);
+    if (own) redirect(own);
+  }
   const today = businessDate();
-  const q = parseQuery(sp, today);
+  const q = parseQuery(sp, defaultWorkDate(today)); // a Friday opens on Thursday (D-PORTAL-FAM-08)
   const { measure, by } = parseBreakdown(sp);
   const token = session.at;
   const [filters, sales, cpr, chCalls, final, login, chStd, breakdown, geo] = await Promise.all([
