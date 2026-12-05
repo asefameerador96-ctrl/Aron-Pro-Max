@@ -18,11 +18,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
-import java.io.ByteArrayInputStream
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -245,15 +244,19 @@ class KpiPayoutTest {
         assertEquals(106_679L, june.rowOf("kpisrb").cell("sales_a").long("actual"), "the 16th is inside the month once it is over; May is not")
     }
 
+    /** Every entry of the workbook as text. Read through the central directory: the writer streams, so its local headers carry no sizes. */
     private fun unzip(bytes: ByteArray): String {
-        val out = StringBuilder()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            while (true) {
-                val e = zip.nextEntry ?: break
-                out.append("\n<!-- ").append(e.name).append(" -->\n").append(zip.readBytes().decodeToString())
+        val file = File.createTempFile("kpi-report", ".xlsx")
+        try {
+            file.writeBytes(bytes)
+            val out = StringBuilder()
+            ZipFile(file).use { zip ->
+                for (e in zip.entries()) out.append(" [").append(e.name).append("] ").append(zip.getInputStream(e).use { it.readBytes().decodeToString() })
             }
+            return out.toString()
+        } finally {
+            file.delete()
         }
-        return out.toString()
     }
 
     @Test
@@ -274,7 +277,7 @@ class KpiPayoutTest {
             assertTrue(">$formula<" in xml, "the formula $formula")
         // SR B's cells: the projection, the capped memo payout, the CPR target as a percentage and its payout, as exact decimals.
         for (value in listOf("227340", "501.79", "1320", "589.02", "615.4", "92.31", "102.57"))
-            assertTrue(Regex(">${Regex.escape(value)}0*<").containsMatchIn(xml), "the number $value")
+            assertTrue(Regex(">${Regex.escape(value)}(?:[.]0+)?0*<").containsMatchIn(xml), "the number $value")
         assertTrue("#,##0.000" in xml, "the number format")
     }
 }

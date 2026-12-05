@@ -22,7 +22,7 @@ V0402 unused). Source: owner rulings 4 and 4a of 2026-12-04. Decisions: D-KPI-PA
 
 ## CI
 
-See the final report of the lane run for the run id and each job's result.
+Round 1 (run 47448769488) and round 2 (run 47451160686) failed on this lane only: table metadata lines, a basis-point bound, the data dictionary and the test reading of the workbook; every other job was green in both. The last run is named in the final report of the lane run.
 
 ## What is NOT verified or not built
 

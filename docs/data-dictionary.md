@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 212 | 3359 |
+| `app` | 215 | 3396 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -112,6 +112,9 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.ingest_registry`](#appingest_registry) | partitioned table | backend:sync | SERVER | ops | none | Global register of every device record's client_uuid and payload hash; the uniqueness point for idempotent sync. |
 | [`app.kpi_def`](#appkpi_def) | table | backend:admin | ONLINE | master | none | Identity of a KPI definition (the registry key). Versions are in app.kpi_def_version; a KPI is never deleted, it is retired by a version with active = false (D-KPI-REG-01). |
 | [`app.kpi_def_version`](#appkpi_def_version) | table | backend:admin | ONLINE | master | none | One version of a KPI definition: labels, whitelisted source measure, filters, role visibility, order and active flag, effective from the first day of a month. A reader takes the version with the greatest effective_from not after the business date (D-KPI-REG-01). |
+| [`app.kpi_plan`](#appkpi_plan) | table | backend:analytics | ONLINE | master | none | The SR KPI payout plan of one month: the rule settings the KPI Portal Owner chose for that month. One row per month; the components and amounts hang off it. Only a published plan is used by the KPI Report (V0400). |
+| [`app.kpi_plan_amount`](#appkpi_plan_amount) | table | backend:analytics | ONLINE | master | none | KPI amount (and, for a plan_upload component, the target) of a component by scope. The most specific row wins for an SR: sr, zone, territory, division, wing, default. No row = amount 0 (V0400). |
+| [`app.kpi_plan_component`](#appkpi_plan_component) | table | backend:analytics | ONLINE | master | none | One earning component of a month's KPI plan: a brand's cigarette sales or memos, a category's sales (bidi, lighter, match) or the CPR. The report prints one block per component, by section and order (V0400). |
 | [`app.late_row_fact`](#applate_row_fact) | table | backend:sync | ONLINE | ops | none | One row per memo or due collection that was stored while its route-day was Final Submitted (absence = stored while the day was open): written once, never changed (api_rw has no UPDATE or DELETE), so a replay or a recount cannot move a row from one late-row counter to the other. Rows stored before this table existed were reconstructed by the V0191 backfill (best available: received_at inside a [final_submit.submitted_at, reopened_at) window of the zone-day). |
 | [`app.leave_application`](#appleave_application) | table | backend:masterdata | OFFLINE | transaction | personal | A TSO leave application with dates and reason, decided on the web. |
 | [`app.loyalty_ledger`](#apployalty_ledger) | table | backend:analytics | SERVER | transaction | none | Append-only points ledger derived on the server, idempotent per source record. |
@@ -2749,6 +2752,82 @@ One version of a KPI definition: labels, whitelisted source measure, filters, ro
 Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (kpi_def_id, version)`
 
 References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (kpi_def_id) REFERENCES app.kpi_def(id)`
+
+## app.kpi_plan
+
+The SR KPI payout plan of one month: the rule settings the KPI Portal Owner chose for that month. One row per month; the components and amounts hang off it. Only a published plan is used by the KPI Report (V0400).
+
+`owner: backend:analytics | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `month` | date | not null |  | First day of the Asia/Dhaka month the plan pays for (the period). |
+| `name` | text | not null |  | Name shown in the KPI Month List and in the report file name, for example SR KPI November 2026. |
+| `audience_role` | text | not null |  | Role the plan pays; only SR for now. |
+| `status` | text | not null |  | draft (being prepared, not used) or published (used by the KPI Report). |
+| `projection_basis` | text | not null |  | Day basis of Monthly_Projection: calendar_days (default) or working_days (Friday and the marked days off). |
+| `include_today` | boolean | not null |  | Whether today counts as an elapsed day; false by default (elapsed days stop at yesterday). |
+| `threshold_bp` | integer | not null |  | Qualifying threshold in basis points: a component whose achievement is below it earns nothing. Default 8000 (80 percent). |
+| `cap_bp` | integer | not null |  | Cap in basis points: the achievement that is paid is limited to it. Default 12000 (120 percent). |
+| `brand_visible` | boolean | not null |  | Whether BRAND users may read the report of this month (cut to the components of their brands); false by default. |
+| `copied_from` | date | null |  | Month this plan was copied from; null when it was typed. |
+| `multiplier_bp` | integer | null |  | Multiplier in basis points applied to every amount when the plan was copied (20000 doubles); null when it was typed. |
+| `change_reason` | text | not null |  | Why the plan was last written, 10 to 500 characters. |
+| `version` | integer | not null |  | Optimistic-concurrency version (If-Match); the touch trigger increases it with every change. |
+| `created_at` | timestamp with time zone | not null |  | UTC instant the plan was created. |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last change. |
+| `created_by` | bigint | null |  | User (app.app_user) who created the plan. |
+| `updated_by` | bigint | null |  | User (app.app_user) who last wrote the plan. |
+
+Keys: `PRIMARY KEY (month)`
+
+References: `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`
+
+## app.kpi_plan_amount
+
+KPI amount (and, for a plan_upload component, the target) of a component by scope. The most specific row wins for an SR: sr, zone, territory, division, wing, default. No row = amount 0 (V0400).
+
+`owner: backend:analytics | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `month` | date | not null |  | Month of the plan (app.kpi_plan). |
+| `component_key` | text | not null |  | Component of the plan (app.kpi_plan_component). |
+| `scope_type` | text | not null |  | default (the whole company), wing, division, territory, zone or sr. |
+| `scope_id` | bigint | not null |  | Id of the wing, division, territory, zone or SR user by scope_type; 0 for default. |
+| `amount_mtk` | bigint | null |  | KPI amount in integer milli-taka (a multiple of 10: two decimals of a taka); null = this row sets only a target. |
+| `target_value` | bigint | null |  | Target of a plan_upload component in the measure's unit (base units, memos, or basis points for CPR); null = this row sets only an amount. |
+
+Keys: `PRIMARY KEY (month, component_key, scope_type, scope_id)`
+
+References: `FOREIGN KEY (month, component_key) REFERENCES app.kpi_plan_component(month, component_key)`
+
+## app.kpi_plan_component
+
+One earning component of a month's KPI plan: a brand's cigarette sales or memos, a category's sales (bidi, lighter, match) or the CPR. The report prints one block per component, by section and order (V0400).
+
+`owner: backend:analytics | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `month` | date | not null |  | Month of the plan (app.kpi_plan). |
+| `component_key` | text | not null |  | Stable key of the component inside the plan, lower case letters, digits and underscore. |
+| `section` | text | not null |  | Report section: cig_sales (Cigarette Sales), cig_memo (Cigarette Memo), blm (BLM) or cpr (CPR). |
+| `label_en` | text | not null |  | English label printed above the block, for example the brand name. |
+| `label_bn` | text | null |  | Bangla label; null when none. |
+| `measure` | text | not null |  | What is measured: sales_volume_brand, memo_count_brand, sales_volume_category or cpr (a fixed catalogue; nothing is an expression). |
+| `brand_id` | bigint | null |  | Brand (app.product_node) of a brand measure; null otherwise. |
+| `category_code` | text | null |  | Category of a category measure (cigarette, bidi, lighter, match); null otherwise. |
+| `target_source` | text | not null |  | Where the target comes from: route_targets (the route sales targets), route_kpi_upload (the KPI targets upload: memo target, CPR target) or plan_upload (typed in this plan's amount rows). |
+| `threshold_bp` | integer | null |  | The component's own qualifying threshold in basis points; null = the plan's. |
+| `cap_bp` | integer | null |  | The component's own cap in basis points; null = the plan's. |
+| `display` | text | not null |  | What the Achievement cell prints: effective (0 when nothing is earned, else limited to the cap) or raw (the real percentage). |
+| `display_order` | integer | not null |  | Order of the block inside its section. |
+| `active` | boolean | not null |  | False = kept in the plan but not computed or printed. |
+
+Keys: `PRIMARY KEY (month, component_key)`
+
+References: `FOREIGN KEY (brand_id) REFERENCES app.product_node(id)`; `FOREIGN KEY (month) REFERENCES app.kpi_plan(month)`
 
 ## app.late_row_fact
 
