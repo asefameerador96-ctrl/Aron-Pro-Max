@@ -60,7 +60,7 @@ on:
         options: [none, pilot-only, reissue-expired, pilot-only+reissue-expired, coordinates-confirmed, hold-no-visit-plan, coordinates-confirmed+hold-no-visit-plan, replace-unused]
         default: none
       business_date:
-        description: master-load and product-load only, the Dhaka business date (2026-12-05); required with apply, the same as the dry run printed (product-load: the day the prices take effect)
+        description: master-load and product-load only, the Dhaka business date (2026-12-05); required with apply, the same as the dry run printed (for product-load, the day the prices take effect)
         type: string
         default: ""
       run_id:
