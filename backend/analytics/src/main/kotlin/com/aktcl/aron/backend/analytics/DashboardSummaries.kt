@@ -247,7 +247,10 @@ internal object DashboardSummaries {
             // its back-off: re-marking it would reset the attempts (mark_dirty) and retry a failing key every pass for ever.
             h.execute(
                 "SELECT app.mark_dirty('route_day_agg', ?, ?, 'stale_scan') WHERE NOT EXISTS (SELECT 1 FROM app.dirty_key k WHERE k.kind = 'route_day_agg' " +
-                    "AND k.subject_id = ? AND k.business_date = ? AND (k.reason LIKE 'rebuild%' OR k.reason = 'reconcile' OR k.dead_at IS NOT NULL OR k.not_before IS NOT NULL))", r, d, r, d,
+                    "AND k.subject_id = ? AND k.business_date = ? AND (k.reason LIKE 'rebuild%' OR k.reason = 'reconcile' OR k.dead_at IS NOT NULL OR k.not_before IS NOT NULL " +
+                    // A key already waiting in the queue is rebuilt from the current rows anyway: re-marking it on every pass moved it to the back, reset its
+                    // dirty count under a running rebuild and overwrote an event's reason, so a busy queue never finished it (pre-prod, 2026-12-06).
+                    "OR k.claimed_at IS NULL))", r, d, r, d,
             )
         }.size
 
