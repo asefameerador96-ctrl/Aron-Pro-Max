@@ -4617,7 +4617,7 @@ class OpsRunnerJob(unittest.TestCase):
         self.assertIn("-e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError'", flat, "and the job's JVM options")
         self.assertIn("-e ARON_OPS_WORK_DIR=/tmp/aron-ops", flat)
         self.assertNotIn("--user", flat[flat.index("ops runner self-check"):flat.index("per-app database logins")], "as the image's own user 10001")
-        self.assertIn("'ops: self-check commands=8 work_dir=writable'", smoke)
+        self.assertIn("'ops: self-check commands=9 work_dir=writable'", smoke)
         self.assertIn("'ops: done exit=0'", smoke)
 
     def test_environment_is_inert_states_the_target_and_sends_no_telemetry(self):
@@ -4940,7 +4940,7 @@ class OpsRunWorkflow(unittest.TestCase):
         self.assertEqual(list(i), ["command", "mode", "confirm", "roles", "split", "territories", "switches", "business_date", "run_id", "execution"])
         self.assertLessEqual(len(i), 10)
         self.assertEqual(i["command"]["type"], "choice")
-        self.assertEqual(i["command"]["options"], "[bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords, read-log]",
+        self.assertEqual(i["command"]["options"], "[bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, password-import, first-passwords, read-log]",
                          "the command allow-list (lane accounts-vendor added four commands on purpose, D-ACCOUNTS-VENDOR-01 to -07)")
         self.assertEqual(i["mode"]["type"], "choice")
         self.assertEqual(i["mode"]["options"], "[dry-run, apply]")
@@ -5075,6 +5075,7 @@ class OpsRunScript(unittest.TestCase):
             ("a business date on roster-load", {"OPS_COMMAND": "roster-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "2026-12-05"}),
             ("a business date that is not a date", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_BUSINESS_DATE": "tomorrow"}),
             ("master-load apply without a business date", {"OPS_COMMAND": "master-load", "OPS_MODE": "apply", "OPS_CONFIRM": self.token}),
+            ("product-load apply without a business date", {"OPS_COMMAND": "product-load", "OPS_MODE": "apply", "OPS_CONFIRM": self.token}),
             ("a run id that is not a UUID", {"OPS_COMMAND": "master-load", "OPS_MODE": "dry-run", "OPS_RUN_ID": "1"}),
             ("read-log without an execution", {"OPS_COMMAND": "read-log", "OPS_MODE": "dry-run"}),
             ("read-log with apply", {"OPS_COMMAND": "read-log", "OPS_MODE": "apply", "OPS_EXECUTION": self.execution, "OPS_CONFIRM": self.token}),
@@ -5141,7 +5142,7 @@ class OpsRunScript(unittest.TestCase):
 
     def test_the_commands_of_lane_accounts_vendor_get_their_file_or_none_and_their_switch(self):
         # D-ACCOUNTS-VENDOR-01 to -07: two commands read one fixed file each, two read none; replace-unused reaches password-import only.
-        for command, blob in (("geo-radius-load", "geo-radius.csv"), ("password-import", "passwords.csv"), ("final-config", None), ("bootstrap-superadmin", None)):
+        for command, blob in (("geo-radius-load", "geo-radius.csv"), ("product-load", "products.csv"), ("password-import", "passwords.csv"), ("final-config", None), ("bootstrap-superadmin", None)):
             r, log, over = self.run_script("run", {"OPS_COMMAND": command, "OPS_MODE": "dry-run"}, lines=["ops: done exit=0"])
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             env = {e["name"]: e.get("value") for e in over["containers"][0]["env"]}
@@ -5153,7 +5154,7 @@ class OpsRunScript(unittest.TestCase):
         self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REPLACE_UNUSED"), "true")
         r, log, over = self.run_script("run", {"OPS_COMMAND": "bootstrap-superadmin", "OPS_MODE": "dry-run", "OPS_SWITCHES": "reissue-expired"}, lines=["ops: done exit=0"])
         self.assertEqual({e["name"]: e.get("value") for e in over["containers"][0]["env"]}.get("ARON_OPS_REISSUE_EXPIRED"), "true")
-        for command in ("master-load", "roster-load", "first-passwords", "final-config", "geo-radius-load", "bootstrap-admin"):
+        for command in ("master-load", "roster-load", "first-passwords", "final-config", "geo-radius-load", "product-load", "bootstrap-admin"):
             extra = {"OPS_ROLES": "SR"} if command == "first-passwords" else {}
             r, log, over = self.run_script("validate", {"OPS_COMMAND": command, "OPS_MODE": "dry-run", "OPS_SWITCHES": "replace-unused", **extra})
             self.assertNotEqual(r.returncode, 0, f"replace-unused on {command}")

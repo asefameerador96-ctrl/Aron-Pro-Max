@@ -10,6 +10,7 @@ import com.aktcl.aron.backend.masterdata.AccountsException
 import com.aktcl.aron.backend.masterdata.AccountsTarget
 import com.aktcl.aron.backend.masterdata.loader.LoaderException
 import com.aktcl.aron.backend.masterdata.loader.MasterLoadCommand
+import com.aktcl.aron.backend.masterdata.product.ProductLoader
 import com.aktcl.aron.backend.masterdata.roster.RosterLoader
 import com.aktcl.aron.backend.platform.ApiProblem
 import com.aktcl.aron.backend.platform.AronClock
@@ -43,7 +44,8 @@ import kotlin.system.exitProcess
  *
  * It reads ONLY the process environment:
  *  - `ARON_OPS_COMMAND` = `bootstrap-admin` | `bootstrap-superadmin` | `final-config` | `master-load` | `roster-load` | `geo-radius-load` |
- *    `password-import` | `first-passwords` (`none`, the value the job is deployed with, exits 2). The four added by lane accounts-vendor
+ *    `product-load` | `password-import` | `first-passwords` (`product-load` loads the product tree, the SKUs and their current prices from `products.csv`
+ *    ([ProductLoader]); `ARON_OPS_BUSINESS_DATE` is the day the prices take effect) (`none`, the value the job is deployed with, exits 2). The four added by lane accounts-vendor
  *    (D-ACCOUNTS-VENDOR-01 to -06): `bootstrap-superadmin` makes the generic first administrator `superadmin` and reads no file; `final-config` writes the
  *    day-one settings of the final account ([FINAL_CONFIG]); `geo-radius-load` writes the vendor's geofence distances (`geo-radius.csv`); `password-import`
  *    hashes and stores the passwords the SR and AMO users have today (`passwords.csv`, [PasswordImport]), with `ARON_OPS_REPLACE_UNUSED` for a fresher file;
@@ -158,6 +160,7 @@ class OpsRunner(
                 "master-load" -> masterLoad(odb.db, input!!, apply)
                 "roster-load" -> return rosterLoad(odb.db, input!!, apply)
                 "geo-radius-load" -> geoRadiusLoad(odb.db, input!!, apply)
+                "product-load" -> productLoad(odb.db, input!!, apply)
                 "password-import" -> passwordImport(odb.db, input!!, apply)
                 else -> firstPasswords(odb.db, apply)
             }
@@ -253,6 +256,24 @@ class OpsRunner(
         emit("values", "changed" to (r?.changed ?: 0), "unchanged" to (r?.unchanged ?: 0))
         emit("config-version", "value" to (r?.version ?: service.currentVersion()))
         if (!apply) emit("confirm", "token" to token)
+    }
+
+    /**
+     * The product tree, the SKUs and their current prices from `products.csv` ([ProductLoader]). Rows with a problem are rejected one by one and counted by code;
+     * no value of the file is printed. The confirm token binds the file and the business date.
+     */
+    private fun productLoad(db: Database, input: Path, apply: Boolean) {
+        val r = ProductLoader(db, clock).run(
+            ProductLoader.Args(file = input, apply = apply, confirm = env["ARON_OPS_CONFIRM"]?.trim()?.takeIf { it.isNotEmpty() }, businessDate = date("ARON_OPS_BUSINESS_DATE")),
+        )
+        emit("product-load", "mode" to if (r.dryRun) "dry-run" else "applied")
+        emit("business-date", "value" to r.businessDate)
+        emit("rows", "read" to r.rows, "rejected" to r.rowsRejected)
+        r.rejects.forEach { (k, n) -> emit("reject", "code" to k, "rows" to n) }
+        r.entities.forEach { (k, c) -> emit("entity", "name" to k, "created" to c.created, "updated" to c.updated, "unchanged" to c.unchanged) }
+        emit("price-batches", "count" to r.priceBatches)
+        r.notes.forEach { (k, n) -> emit("note", "code" to k, "count" to n) }
+        if (r.dryRun) emit("confirm", "token" to r.token)
     }
 
     /**
@@ -393,16 +414,16 @@ class OpsRunner(
     private fun emit(key: String, vararg kv: Pair<String, Any>) = emitLine(line(key, *kv))
 
     companion object {
-        val COMMANDS = setOf("bootstrap-admin", "bootstrap-superadmin", "final-config", "master-load", "roster-load", "geo-radius-load", "password-import", "first-passwords")
+        val COMMANDS = setOf("bootstrap-admin", "bootstrap-superadmin", "final-config", "master-load", "roster-load", "geo-radius-load", "product-load", "password-import", "first-passwords")
 
         /** The ONE blob each command reads; `first-passwords`, `bootstrap-superadmin` and `final-config` read none. */
         val INPUT_OF = mapOf(
             "bootstrap-admin" to "bootstrap-admin.csv", "master-load" to "master.csv", "roster-load" to "roster.csv", "geo-radius-load" to "geo-radius.csv",
-            "password-import" to "passwords.csv",
+            "product-load" to "products.csv", "password-import" to "passwords.csv",
         )
         private val MAX_INPUT_BYTES = mapOf(
             "bootstrap-admin" to 4096L, "master-load" to 1024L * 1024 * 1024, "roster-load" to 32L * 1024 * 1024, "geo-radius-load" to 8L * 1024 * 1024,
-            "password-import" to PasswordImport.MAX_BYTES,
+            "product-load" to 4L * 1024 * 1024, "password-import" to PasswordImport.MAX_BYTES,
         )
         private const val MAX_RADIUS_ROWS = 20_000
 
@@ -490,7 +511,7 @@ class OpsRunner(
                 val probe = Files.createTempFile(tmp, "self-check", ".txt")
                 Files.writeString(probe, "ok")
                 Files.delete(probe)
-                listOf(MasterLoadCommand::class, RosterLoader::class, BootstrapAdmin::class, FirstPasswordBatch::class, PasswordImport::class, ConfigService::class, AzureOpsBlobs::class)
+                listOf(MasterLoadCommand::class, RosterLoader::class, ProductLoader::class,BootstrapAdmin::class, FirstPasswordBatch::class, PasswordImport::class, ConfigService::class, AzureOpsBlobs::class)
                     .forEach { it.java.name }
                 emitLine(line("self-check", "commands" to COMMANDS.size, "work_dir" to "writable"))
                 0

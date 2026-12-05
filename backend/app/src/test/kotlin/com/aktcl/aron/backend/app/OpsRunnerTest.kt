@@ -543,12 +543,44 @@ class OpsRunnerTest {
     }
 
     @Test
+    fun theProductLoadPrintsCountsOnlyAndNeedsItsTokenForApply() = env().use { e ->
+        val base = mapOf("ARON_OPS_COMMAND" to "product-load")
+        val header = "sku_code,short_name,category,segment,brand,variant,pack_size,pack_type,sort,status,outlet_price_mtk,cc_price_mtk,distributor_price_mtk,reporting_price_mtk"
+        e.blobs.input["products.csv"] = "kind,code\nx,y\n".toByteArray()
+        val bad = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(2, bad.exit, bad.lines.toString())
+        e.blobs.input["products.csv"] = (
+            "$header\nZQ-A20,ZQ-A20,Cigarette,Zq Mid,Zq Brand,Zq Variant,20,HLP,1,active,9200,9200,7935,9200\n" +
+                "ZQ-X1,ZQ-X1,Gadget,Zq Mid,Zq Brand,Zq Variant,20,HLP,1,active,9200,,,\n"
+            ).toByteArray()
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: rows read=2 rejected=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: reject code=category_unknown rows=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: entity name=sku created=1 updated=0 unchanged=0" in dry.lines, dry.lines.toString())
+        assertTrue("ops: entity name=price created=4 updated=0 unchanged=0" in dry.lines, dry.lines.toString())
+        assertNoValue(dry, "ZQ-A20", "Zq Brand", "Zq Mid")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.sku"))
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64))).exit)
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to dry.value("ops: confirm token=")))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: product-load mode=applied" in r.lines, r.lines.toString())
+        assertTrue("ops: price-batches count=1" in r.lines, r.lines.toString())
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.sku"))
+        assertEquals("4", e.scalar("SELECT count(*) FROM app.sku_price"))
+        val again = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertTrue("ops: entity name=sku created=0 updated=0 unchanged=1" in again.lines, again.lines.toString())
+        assertTrue("ops: price-batches count=0" in again.lines, again.lines.toString())
+    }
+
+    @Test
     fun theSelfCheckNeedsNoDatabaseAndNoBlob() {
         val work = Files.createTempDirectory("aron-ops-self-")
         try {
             val lines = ArrayList<String>()
             assertEquals(0, OpsRunner.selfCheck(work.resolve("work"), { lines += it }))
-            assertEquals(listOf("ops: self-check commands=8 work_dir=writable", "ops: done exit=0"), lines)
+            assertEquals(listOf("ops: self-check commands=9 work_dir=writable", "ops: done exit=0"), lines)
             assertTrue(Files.isDirectory(work.resolve("work/tmp")), "the job's work directory is made at the start")
         } finally {
             work.toFile().deleteRecursively()
