@@ -193,7 +193,7 @@ internal object WorkingCalendar {
 class NationalDashboardService(
     internal val db: Database,
     internal val clock: AronClock = AronClock.SYSTEM,
-    private val config: ServerConfig? = null,
+    internal val config: ServerConfig? = null,
 ) {
     /**
      * The global `cfg.calendar.weekend_days` (the national figure has no zone; zone-scoped overrides are ignored, D-DASH-06). The registry

@@ -80,7 +80,7 @@ test("credentials: the guideline, authored field errors and a successful change"
 test("daily tracking: buckets with the exception bucket distinct, yesterday comparator, and take-action stores a note after 17:00", async ({ page }) => {
   await loginOk(page, "tso335", "tso-pass-2");
   await english(page);
-  await page.goto("/daily-tracking?date=2026-10-06"); // an earlier business date: take action is open
+  await page.goto("/daily-tracking/routes?date=2026-10-06"); // an earlier business date: take action is open
   await expect(page.getByTestId("bucket-count-exception")).toHaveText("1");
   await expect(page.getByTestId("bucket-count-not_logged_in")).toHaveText("0");
   await expect(page.getByTestId("bucket-compare-exception")).toContainText("Same time yesterday");
@@ -99,7 +99,7 @@ test("daily tracking: buckets with the exception bucket distinct, yesterday comp
 test("daily tracking: take action is not offered for a future date", async ({ page }) => {
   await loginOk(page, "tso335", "tso-pass-2");
   await english(page);
-  await page.goto("/daily-tracking?date=2999-01-01");
+  await page.goto("/daily-tracking/routes?date=2999-01-01");
   await expect(page.getByTestId("take-action-state")).toContainText("opens at 17:00");
   await expect(page.getByText("Take action", { exact: true })).toHaveCount(0);
 });

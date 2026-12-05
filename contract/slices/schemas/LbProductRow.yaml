@@ -1,0 +1,23 @@
+LbProductRow:
+  type: object
+  additionalProperties: false
+  required:
+  - id
+  - name
+  - parent
+  - cells
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    parent:
+      type:
+      - string
+      - 'null'
+    cells:
+      type: array
+      items:
+        $ref: '#/components/schemas/LbCell'
+      description: Cigarette, Bidi, Lighter, Match.

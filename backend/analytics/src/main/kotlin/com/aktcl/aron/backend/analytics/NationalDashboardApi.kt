@@ -10,7 +10,11 @@ import com.aktcl.aron.backend.platform.principal
 import com.aktcl.aron.backend.platform.receiveStrict
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.response.header
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -24,7 +28,10 @@ class NationalDeps(
     val brands: BrandScopeResolver = BrandScopeResolver { _, _ -> null }, val clock: AronClock = AronClock.SYSTEM,
     /** D-SCALE-04: the short answer cache of the national cards; off unless the wiring turns it on. */
     val cards: NationalCardCache = NationalCardCache(0),
-)
+) {
+    /** Lane national-tracking: the Daily Tracking grid and the Leaderboard (same reach, same short cache, same admission class as the cards). */
+    val boards: TrackingBoards = TrackingBoards(service)
+}
 
 /**
  * D-SCALE-04 (scale audit finding 5): a short server-side cache of the national cards. Every open dashboard tab refetches each card on a timer, and every
@@ -112,6 +119,29 @@ fun Route.nationalDashboardRoutes(d: NationalDeps) {
             val caller = d.caller(call)
             val tab = call.request.queryParameters["tab"]
             call.respond(d.service.loginSubmitUsers(caller, tab, call.receiveStrict(NationalDashboardFilter.serializer())))
+        }
+        // Lane national-tracking (contract 1.69.0): reads sent as POST (the filter is the body), cached like the cards; the Excel file is never cached.
+        post("/dashboards/tracking/route-brand-grid") {
+            val caller = d.caller(call)
+            val req = call.receiveStrict(TrackingGridRequest.serializer())
+            call.respond(d.cards.get("tracking-grid", caller, req) { d.boards.grid(caller, req) })
+        }
+        post("/dashboards/tracking/route-brand-grid/xlsx") {
+            val caller = d.caller(call)
+            val req = call.receiveStrict(TrackingGridRequest.serializer())
+            val grid = d.boards.grid(caller, req)
+            call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"Daily-Tracking-Dashboard-(${grid.from}-to-${grid.to}).xlsx\"")
+            call.respondBytes(d.boards.gridXlsx(grid), ContentType.parse("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+        }
+        post("/leaderboard/performance") {
+            val caller = d.caller(call)
+            val req = call.receiveStrict(LeaderboardRequest.serializer())
+            call.respond(d.cards.get("leaderboard", caller, req) { d.boards.performance(caller, req) })
+        }
+        post("/leaderboard/by-product") {
+            val caller = d.caller(call)
+            val req = call.receiveStrict(LbByProductRequest.serializer())
+            call.respond(d.cards.get("leaderboard-by-product", caller, req) { d.boards.byProduct(caller, req) })
         }
         get("/dashboards/national/filter-options") { call.respond(d.service.filterOptions(d.caller(call))) }
         get("/dashboards/national/freshness") { d.caller(call); call.respond(d.service.freshness()) }

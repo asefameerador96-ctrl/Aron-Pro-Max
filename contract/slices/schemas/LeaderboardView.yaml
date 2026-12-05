@@ -1,0 +1,57 @@
+LeaderboardView:
+  type: object
+  additionalProperties: false
+  required:
+  - from
+  - to
+  - product_level
+  - product_code
+  - level
+  - node
+  - levels
+  - options
+  - elapsed_days
+  - days_in_month
+  - working_days
+  - month_working_days
+  - amber_from
+  - blue_from
+  - as_of
+  properties:
+    from:
+      $ref: '#/components/schemas/BusinessDate'
+    to:
+      $ref: '#/components/schemas/BusinessDate'
+    product_level:
+      type: string
+    product_code:
+      type: string
+    level:
+      type: string
+    node:
+      $ref: '#/components/schemas/LbNode'
+    levels:
+      type: array
+      items:
+        $ref: '#/components/schemas/LbLevel'
+    options:
+      type: array
+      items:
+        $ref: '#/components/schemas/LbOption'
+    elapsed_days:
+      type: integer
+      description: Calendar days of the window before today (today is not counted).
+    days_in_month:
+      type: integer
+    working_days:
+      type: integer
+    month_working_days:
+      type: integer
+    amber_from:
+      type: integer
+      description: cfg.leaderboard.bar_amber_from
+    blue_from:
+      type: integer
+      description: cfg.leaderboard.bar_blue_from
+    as_of:
+      $ref: '#/components/schemas/Timestamp'

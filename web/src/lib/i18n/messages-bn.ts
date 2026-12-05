@@ -1,4 +1,5 @@
 import { nationalBn } from "./messages-national-bn";
+import { trackingBn } from "./messages-tracking-bn";
 import { w4Bn } from "./messages-wave4";
 import { tsomanBn } from "./messages-tsoman"; // tso-manual W1
 import { discBn } from "./messages-discounts"; // portal-discount-web
@@ -458,6 +459,7 @@ export const bn: Record<MessageKey, string> = {
   "error.ERR_READ_ONLY_MODE": "সিস্টেম এখন শুধু পড়ার অবস্থায় আছে। পরে চেষ্টা করুন।",
   ...dashBn,
   ...nationalBn,
+  ...trackingBn, // lane national-tracking
   ...cfgBn,
   ...mdmBn,
   ...w4Bn,

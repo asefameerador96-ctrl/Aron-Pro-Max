@@ -60,7 +60,7 @@ const BY_ID: Record<string, NavIconName> = {
   routes: "route", tutorial: "cap", credentials: "key", "products-tree": "layers", "products-category": "layers", "products-segment": "list", "products-brand": "tag", "products-variant": "box",
   "report-retailers": "store", "report-skus": "box", "report-task-planner": "clipboard", "report-geo-capture": "pin", "report-by-route-geo-capture": "pin", "report-std-memo": "receipt", "report-sr-efficiency": "gauge", "report-sr-air-summary": "gauge",
   "report-route-std": "route", "report-data-entry-log": "edit", "report-final-submit-log": "check", "report-cpr-bsr": "target", "report-by-outlet": "store", "report-gigo": "swap",
-  "report-by-outlet-by-day": "calendar", "report-online-offline": "wifi", "report-free-sample": "gift", "report-tso-top-sheet": "table", "report-sr-outlets": "users", "report-leaderboard": "trophy",
+  "report-by-outlet-by-day": "calendar", "report-online-offline": "wifi", "report-free-sample": "gift", "report-tso-top-sheet": "table", "report-sr-outlets": "users", "report-leaderboard": "trophy", leaderboard: "trophy",
   "report-suspicious-location": "alert", "report-ds-rrs": "trend", "report-amo-call": "phone", "report-dss": "layers", "report-route-memo": "receipt", "report-qc": "shieldCheck",
   "report-route-qc": "check", "report-memo-number-gaps": "hash", "report-geofence-calibration": "radius",
   "tso-final-submit": "check", "tso-web-entry": "edit", "tso-qc-entry": "shieldCheck", "tso-wh-qc": "box", "tso-device-otp": "device",

@@ -100,7 +100,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Credentials | `/credentials` |
 | Astha Gift Panel > Astha Gift Choice Report | `/reports/astha-gift-choice` |
 | Tutorial | `/tutorial` |
-| Performance Leaderboard | `/reports/leaderboard` |
+| Performance Leaderboard | `/leaderboard` |
 | Superstar Program > Superstar Reward | `/reports/superstar-reward` |
 | Superstar Program > Superstar Campaign Report | `/reports/superstar-campaign` |
 | Daily Tracking Dashboard | `/daily-tracking` |

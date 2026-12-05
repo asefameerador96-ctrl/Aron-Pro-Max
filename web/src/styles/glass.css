@@ -519,6 +519,10 @@ dialog.sheet-start::backdrop {
   .overflow-x-auto {
     overflow: visible !important;
   }
+  /* The breakdown opens on Memo by brand (14 bars): on paper the bars share the page width instead of keeping 64 px each. */
+  [data-testid="breakdown-chart"] [style*="min-width"] {
+    min-width: 0 !important;
+  }
   table {
     font-size: 10pt;
   }

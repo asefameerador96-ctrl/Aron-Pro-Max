@@ -1,0 +1,31 @@
+path: /v1/dashboards/tracking/route-brand-grid/xlsx
+method: post
+operation:
+  tags:
+  - dashboards
+  operationId: exportTrackingRouteBrandGrid
+  summary: Daily Tracking grid as an Excel file
+  description: Contract 1.69.0. The same figures as getTrackingRouteBrandGrid in the sheet layout of the page (three
+    header rows, one row per route, a TOTAL row); brand_ids narrows the brand columns.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/TrackingGridRequest'
+  responses:
+    '200':
+      description: The Excel file.
+      content:
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            format: binary
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '429':
+      $ref: '#/components/responses/TooManyRequests'
