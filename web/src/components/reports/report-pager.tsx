@@ -18,14 +18,14 @@ export function pageWindow(page: number, pages: number): (number | "gap")[] {
  * The footer of a national report table, in the vendor's three styles: "1-10 of 46 items" with page numbers and a size changer (`items`), "1-10 of 660" with
  * page numbers and a size changer (`count`), or page numbers only (`pages`, 10 a page, no "x-y of N" text and no size changer).
  */
-export function ReportPager({ locale, mode, page, size, total, href, hidden }: { locale: Locale; mode: "items" | "count" | "pages"; page: number; size: number; total: number; href: (page: number) => string; hidden: [string, string][] }) {
-  const pages = Math.max(1, Math.ceil(total / size));
-  const from = total === 0 ? 0 : (page - 1) * size + 1;
-  const to = Math.min(total, page * size);
+export function ReportPager({ locale, mode, page, size, total: rows, href, hidden }: { locale: Locale; mode: "items" | "count" | "pages"; page: number; size: number; total: number; href: (page: number) => string; hidden: [string, string][] }) {
+  const pages = Math.max(1, Math.trunc((rows + size - 1) / size));
+  const from = rows === 0 ? 0 : (page - 1) * size + 1;
+  const to = Math.min(rows, page * size);
   return (
     <nav className="flex flex-wrap items-center gap-3 text-sm" aria-label={t(locale, "report.paging")} data-testid="report-pager" data-mode={mode}>
       {mode === "pages" ? null : (
-        <span data-testid="pager-text">{t(locale, mode === "items" ? "natrep.pager.items" : "natrep.pager.count", { from: formatNumber(locale, from), to: formatNumber(locale, to), total: formatNumber(locale, total) })}</span>
+        <span data-testid="pager-text">{t(locale, mode === "items" ? "natrep.pager.items" : "natrep.pager.count", { from: formatNumber(locale, from), to: formatNumber(locale, to), total: formatNumber(locale, rows) })}</span>
       )}
       <ul className="flex items-center gap-1">
         {page > 1 ? (
