@@ -1,24 +1,23 @@
 import Link from "next/link";
-import { TerritoryTargetUpload } from "@/components/admin/territory-target-upload";
 import { DataTable, type Column } from "@/components/admin/kit/data-table";
 import { FilterBar } from "@/components/admin/kit/filter-bar";
 import { apiGet, Card, one, PageHeading, qs, type SearchParams } from "@/components/admin/kit/page";
 import { onApiFailure } from "@/components/admin/crud/pages";
 import { Forbidden } from "@/components/forbidden";
-import { canSee, canWriteModule, loadGrants } from "@/lib/admin/modules";
-import { idOf, monthOr, statusTone, TERRITORY_TARGET_ROLES, TERRITORY_TARGET_SUBMIT_ROLES, type AllocationList, type AllocationRow } from "@/lib/admin/territory-targets";
+import { canSee, loadGrants } from "@/lib/admin/modules";
+import { idOf, monthOr, statusTone, TARGET_APPROVE_ROLES, TERRITORY_TARGET_ROLES, type AllocationList, type AllocationRow } from "@/lib/admin/territory-targets";
 import { hasRole } from "@/lib/auth/roles";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
-import { businessDate, formatNumber } from "@/lib/i18n";
+import { businessDate, formatNumber, t as tm } from "@/lib/i18n";
 import { tp } from "@/lib/i18n/messages-targets-parity";
 
 const TONE = { ok: "text-success-on-container", bad: "text-danger-on-container", wait: "text-slate-800", none: "text-slate-500" } as const;
 
-// Territory target set (lane targets-parity, owner ruling 2 of 2026-12-04): the Target Allocation Report of a month, the workbook
-// download and upload for the TSO, and the way into the approval of each submission for the DMO, the Wing Manager and the
-// Target Portal Owner. The API gives one row per territory in the caller's reach; the page only filters and shows them.
-export default async function TerritoryTargetsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+// Target > Target Allocation Report (lanes targets-parity and portal-familiarity, owner ruling 2 of 2026-12-04): one row per
+// territory in the caller's reach for the month, with the status of each approval level, and the same rows as Excel. Setting a
+// target is Target > Set Target; deciding one is Target > Target Approve List. The API gives the rows; the page filters and shows them.
+export default async function TargetAllocationReportPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const [session, locale, sp] = await Promise.all([requireSession(), getLocale(), searchParams]);
   const role = session.user.role;
   if (!hasRole(role, TERRITORY_TARGET_ROLES)) return <Forbidden locale={locale} />;
@@ -35,8 +34,7 @@ export default async function TerritoryTargetsPage({ searchParams }: { searchPar
   const all = list.data.items;
   const rows = all.filter((r) => (!wingId || r.wing.id === wingId) && (!divisionId || r.division.id === divisionId) && (!territoryId || r.territory.id === territoryId));
   const options = (pick: (r: AllocationRow) => { id: number; name: string }) => [...new Map(all.map((r) => [pick(r).id, pick(r).name])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => ({ value: String(id), label: name }));
-  const canSubmit = hasRole(role, TERRITORY_TARGET_SUBMIT_ROLES) && canWriteModule(grants, "targets");
-  const mine = canSubmit ? all.filter((r) => r.can_submit).map((r) => r.territory) : [];
+  const approves = hasRole(role, TARGET_APPROVE_ROLES);
   const status = (cell: string) => <span className={TONE[statusTone(cell)]}>{cell}</span>;
   const columns: Column<AllocationRow>[] = [
     { key: "wing", header: "Wing", render: (r) => r.wing.name },
@@ -64,13 +62,13 @@ export default async function TerritoryTargetsPage({ searchParams }: { searchPar
       header: t("tts.col.action"),
       render: (r) => (
         <span className="flex flex-col gap-1">
-          {r.approval_request_id !== null ? (
-            <Link href={`/admin/approvals/${r.approval_request_id}`} className="underline" data-testid={`tts-review-${r.territory.id}`}>
-              {r.can_decide ? t("tts.review_decide") : t("tts.review")}
+          {r.approval_request_id !== null && approves ? (
+            <Link href={`/admin/territory-targets/approve${qs({ month, view: r.territory.id })}`} className="underline" data-testid={`tts-review-${r.territory.id}`} data-request-id={r.approval_request_id}>
+              {tm(locale, "pf.tgt.view")}
             </Link>
           ) : null}
           <a href={`/api/bff/territory-targets/template${qs({ territory_id: r.territory.id, month })}`} className="underline" data-testid={`tts-template-${r.territory.id}`} download>
-            {t("tts.download")}
+            {tm(locale, "pf.tgt.download")}
           </a>
         </span>
       ),
@@ -79,21 +77,14 @@ export default async function TerritoryTargetsPage({ searchParams }: { searchPar
   const exportHref = `/api/bff/territory-targets/report${qs({ month, wing_id: wingId, division_id: divisionId, territory_id: territoryId })}`;
   return (
     <div className="space-y-4">
-      <PageHeading title={t("tts.title")} intro={t("tts.intro")} />
-      {mine.length > 0 ? (
-        <Card>
-          <TerritoryTargetUpload territories={mine} month={month} />
-        </Card>
-      ) : (
-        <p className="text-sm text-slate-600" data-testid="tts-read-only">{t("tts.read_only")}</p>
-      )}
-      <Card title={t("tts.report_title")} data>
+      <PageHeading title={t("tts.report_title")} intro={tm(locale, "pf.tgt.report_intro")} />
+      <Card data>
         <FilterBar
           controls={[
-            { param: "month", label: t("tts.month"), kind: "search", value: month },
             { param: "wing_id", label: t("tts.wing"), kind: "enum", value: wingId ? String(wingId) : "", options: options((r) => r.wing) },
             { param: "division_id", label: t("tts.division"), kind: "enum", value: divisionId ? String(divisionId) : "", options: options((r) => r.division) },
             { param: "territory_id", label: t("tts.territory"), kind: "enum", value: territoryId ? String(territoryId) : "", options: options((r) => r.territory) },
+            { param: "month", label: tm(locale, "pf.tgt.month"), kind: "month", value: month },
           ]}
           applyLabel={t("tts.apply")}
           clearLabel={t("tts.all")}
@@ -101,7 +92,7 @@ export default async function TerritoryTargetsPage({ searchParams }: { searchPar
           clearHref="/admin/territory-targets"
         >
           <a href={exportHref} className="rounded border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-800" data-testid="tts-export" download>
-            {t("tts.export")}
+            {tm(locale, "pf.tgt.get_excel")}
           </a>
         </FilterBar>
         <DataTable columns={columns} rows={rows} rowKey={(r) => String(r.territory.id)} empty={t("tts.empty")} caption={t("tts.report_title")} />

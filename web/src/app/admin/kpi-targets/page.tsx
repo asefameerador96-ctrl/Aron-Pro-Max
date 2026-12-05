@@ -82,7 +82,7 @@ export default async function KpiTargetsPage({ searchParams }: { searchParams: P
         <FilterBar
           controls={[
             { param: "route_code", label: t(locale, "kt.route"), kind: "search", value: route ?? "" },
-            { param: "month", label: t(locale, "kt.month"), kind: "search", value: month },
+            { param: "month", label: t(locale, "kt.month"), kind: "month", value: month },
           ]}
           applyLabel={t(locale, "common.filter")}
           clearLabel={t(locale, "common.clear")}

@@ -62,7 +62,7 @@ export default async function RouteTargetsPage({ searchParams }: { searchParams:
         </Card>
       ) : null}
       <Card title={t(locale, "rt.list_title")} data>
-        <FilterBar controls={[{ param: "month", label: t(locale, "rt.month"), kind: "search", value: month }]} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/route-targets" />
+        <FilterBar controls={[{ param: "month", label: t(locale, "rt.month"), kind: "month", value: month }]} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/route-targets" />
         <DataTable columns={columns} rows={list.data.items} rowKey={(r) => `${r.route_code}|${r.sku_code}|${r.month}`} empty={t(locale, "rt.list_empty")} caption={t(locale, "rt.list_title")} />
         <NextLink href={next} label={t(locale, "common.next")} />
       </Card>

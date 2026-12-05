@@ -52,9 +52,14 @@ interface SubmitRequest {
   op?: unknown;
   body?: unknown;
   reason?: unknown;
+  source?: unknown;
 }
 
-/** POST: `validate` (dry run, no reason) or `commit` (the submission, with its reason) of one territory-month. */
+/**
+ * POST: `validate` (dry run) or `commit` (the submission) of one territory-month. `source` says how the rows were entered
+ * (`excel`, the default, or `grid`, the on-screen grid of Set Target). A reason is optional (lane portal-familiarity: the
+ * current portal asks none on upload); when one is sent it must be 10 to 500 characters, and the API stores a standard line otherwise.
+ */
 export async function handleTerritoryTargetSubmit(req: NextRequest): Promise<NextResponse> {
   const auth = await authenticate(req, req.nextUrl.pathname);
   if (auth instanceof NextResponse) return auth;
@@ -63,8 +68,9 @@ export async function handleTerritoryTargetSubmit(req: NextRequest): Promise<Nex
   if (!hasRole(auth.session.user.role, TERRITORY_TARGET_SUBMIT_ROLES)) return auth.finish(problemResponse(403, "ERR_FORBIDDEN"));
   const op = input.op;
   const errors = territoryTargetRules(op, input.body);
-  const body: Record<string, unknown> = { ...input.body, dry_run: op === "validate", source: "excel" };
-  if (op === "commit") {
+  if (input.source !== undefined && input.source !== "excel" && input.source !== "grid") errors.push({ pointer: "/source", code: "invalid" });
+  const body: Record<string, unknown> = { ...input.body, dry_run: op === "validate", source: input.source === "grid" ? "grid" : "excel" };
+  if (op === "commit" && input.reason !== undefined) {
     const reason = typeof input.reason === "string" ? input.reason.trim() : "";
     const n = codePoints(reason);
     if (n < REASON_MIN) errors.push({ pointer: "/reason", code: "too_short" });

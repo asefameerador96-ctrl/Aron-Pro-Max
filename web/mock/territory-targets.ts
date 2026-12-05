@@ -156,6 +156,14 @@ export async function handleTerritoryTargets(x: TerritoryTargetCtx): Promise<boo
     return send(200, { request_id: s.request_id, status: s.status === "pending_approval" ? "pending" : s.status, row_version: s.row_version, current_level: s.level }), true;
   }
 
+  // Target Revise List (lane portal-familiarity): the revisions of the level targets of a month. One fixed revision in the current month, synthetic.
+  if (path === "/v1/admin/target-revisions" && method === "GET") {
+    if (!READERS.includes(user.role)) return send(403, problem(403, "ERR_FORBIDDEN")), true;
+    const m = x.url.searchParams.get("month") ?? thisMonth();
+    const items: Schemas["TargetRevision"][] = m === thisMonth() ? [{ revision_id: 7001, batch_uuid: "7c0f2f0e-6f0e-4d53-9d0b-2f6f6f1a7001", month: m, status: "approved", level: 1, rows: 4, scope_summary: "wing: Dhaka Wing", created_by_user_id: 1, created_at: `${m}-02T04:00:00Z`, approval_request_id: null, change_reason: "Monthly wing target of the month" }] : [];
+    return send(200, { items, next_cursor: null }), true;
+  }
+
   if (!path.startsWith("/v1/admin/territory-target-sets")) return false;
   if (!READERS.includes(user.role)) return send(403, problem(403, "ERR_FORBIDDEN")), true;
   const rawMonth = x.url.searchParams.get("month");
@@ -189,7 +197,8 @@ export async function handleTerritoryTargets(x: TerritoryTargetCtx): Promise<boo
     const g = TERRITORIES.find((t) => t.id === b.territory_id);
     if (!g) return send(404, problem(404, "ERR_NOT_FOUND")), true;
     if (!inReach(user.scope, g)) return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
-    if (!b.dry_run && Array.from(b.change_reason ?? "").length < 10) return send(400, problem(400, "ERR_VALIDATION", { errors: [{ pointer: "body.change_reason", code: "too_short" }] })), true;
+    // portal-familiarity (contract 1.67.0): the reason is optional; one that is sent must still be 10 characters or more.
+    if (!b.dry_run && b.change_reason !== undefined && Array.from(b.change_reason).length < 10) return send(400, problem(400, "ERR_VALIDATION", { errors: [{ pointer: "body.change_reason", code: "too_short" }] })), true;
     const errors: { row: number; column: string; code: string }[] = [];
     const seen = new Set<string>();
     if (b.month < thisMonth()) errors.push({ row: 0, column: "month", code: "past_month" });

@@ -124,7 +124,7 @@ export default async function LevelTargetsPage({ searchParams }: { searchParams:
     <div className="space-y-4">
       <PageHeading title={t(locale, "ltg.title")} intro={t(locale, "ltg.intro")} />
       <Card>
-        <FilterBar controls={[{ param: "month", label: t(locale, "ltg.month"), kind: "search", value: month }]} applyLabel={t(locale, "ltg.show")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref={`/admin/level-targets${qs({})}`} />
+        <FilterBar controls={[{ param: "month", label: t(locale, "ltg.month"), kind: "month", value: month }]} applyLabel={t(locale, "ltg.show")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref={`/admin/level-targets${qs({})}`} />
       </Card>
       {canWrite ? (
         <Card>

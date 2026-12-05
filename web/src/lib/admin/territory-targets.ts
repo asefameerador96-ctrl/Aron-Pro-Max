@@ -15,6 +15,11 @@ export const TERRITORY_TARGET_ROLES = ["TSO", "DMO", "WM", "NATIONAL", "SUPPORT"
 /** Who may upload and submit (a TSO for his territory; the portal admins for any). */
 export const TERRITORY_TARGET_SUBMIT_ROLES = ["TSO", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
+/** Who has Target Approve List in the menu: the TSO follows his own set, the DMO, the Wing Manager and the Target Portal Owner decide (the API judges each row). */
+export const TARGET_APPROVE_ROLES = ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+/** Who has Target Revise List in the menu: the head-office levels, as in the vendor portal (the TSO menu there has no revise list). */
+export const TARGET_REVISE_ROLES = ["DMO", "WM", "NATIONAL", "SUPPORT", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+
 export const MAX_SET_ROWS = 20_000;
 export const MAX_QTY_BASE = 1_000_000_000;
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -145,4 +150,15 @@ export function statusTone(cell: string): "ok" | "bad" | "wait" | "none" {
   if (cell.startsWith("rejected")) return "bad";
   if (cell === "pending") return "wait";
   return "none";
+}
+
+/** The Approval Status of a row as the current portal words it: the level a pending set waits at ("WMO approval pending"), or how it ended. */
+export function approvalStatusKey(r: Pick<AllocationRow, "status" | "current_level">): "pending_1" | "pending_2" | "pending_3" | "pending_n" | "approved" | "rejected" | "superseded" | "not_uploaded" {
+  if (r.status !== "pending_approval") return r.status;
+  return r.current_level === 1 ? "pending_1" : r.current_level === 2 ? "pending_2" : r.current_level === 3 ? "pending_3" : "pending_n";
+}
+
+/** Growth of a new target over last month in hundredths of a percent, or null when there was no target last month. */
+export function growthBp(newQty: number, lastQty: number): number | null {
+  return lastQty > 0 ? Math.round(((newQty - lastQty) * 10000) / lastQty) : null;
 }
