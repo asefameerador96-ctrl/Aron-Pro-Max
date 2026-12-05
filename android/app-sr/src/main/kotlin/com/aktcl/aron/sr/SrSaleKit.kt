@@ -472,7 +472,12 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
         return com.aktcl.aron.rules.JourneyTimeline.build(calls.map { it.input }).map { it to byId[it.input.visitUuid] }
     }
     suspend fun packetsSold(): Long { prepare(); return reads.packetsSold(day.businessDate()) }
-    suspend fun kpi(): Pair<KpiStrip, HomeMoney> { prepare(); return reads.kpi(day.businessDate(), day.dayData.value.outlets) }
+    suspend fun kpi(): Pair<KpiStrip, HomeMoney> {
+        prepare()
+        val d = day.dayData.value
+        // Outlets visited / Strike rate / Non-visit count the outlets of today's planned route(s), as the vendor's "route outlets" do, not every route the SR holds
+        return reads.kpi(d.businessDate, plannedRouteScope(d.routes.map { it.routeId to it.plannedToday }, d.outlets) { it.routeId })
+    }
 
     /** One stable v4 UUID per user and business date, so every print of the day is one document (docs/requests/android-print-integration.md). */
     private fun summaryUuid(date: String): String {
@@ -505,4 +510,11 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
             }.getOrDefault(0)
         }
     }
+}
+
+
+/** The items of the routes planned today; when no route is planned (or none is known) every item, so the card never shows 0 planned by mistake. */
+internal fun <T> plannedRouteScope(routes: List<Pair<Long, Boolean>>, items: List<T>, routeOf: (T) -> Long): List<T> {
+    val planned = routes.filter { it.second }.map { it.first }.toSet()
+    return if (planned.isEmpty()) items else items.filter { routeOf(it) in planned }
 }
