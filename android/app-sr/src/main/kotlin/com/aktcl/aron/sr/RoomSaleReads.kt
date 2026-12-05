@@ -34,6 +34,13 @@ import com.aktcl.aron.feature.stock.StockTracker
  * The Room reads behind the sale-side screens (docs/status/android-sr-b.md "Production adapters"): the sale catalog from
  * bundle prices and the stock tracker, the day summary, the journey and the KPI strip. Only a database; no network, no clock.
  */
+/** Gift id to its printed name over every served ladder of the `offers` section; a gift two offers name alike keeps the first name read. */
+internal fun giftNamesOf(offersJson: String?): Map<Long, String> {
+    val out = LinkedHashMap<Long, String>()
+    PromoBundle.ladderTexts(offersJson).values.forEach { l -> l.gifts.forEach { (id, t) -> out.getOrPut(id) { t.bn?.takeIf { it.isNotBlank() } ?: t.en } } }
+    return out
+}
+
 class RoomSaleReads(private val db: AronDatabase, private val reference: ReferenceRepository) {
     private val dao get() = db.captureDao()
     private val store = RoomMemoStore(db)
@@ -133,6 +140,9 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
             promotionMtk = live.sumOf { m -> m.discounts.sumOf { it.valueMtk } },
         )
     }
+
+    /** The names of the gifts of the served ladders by gift id, for the printed memo (Bangla first, as the paper is Bangla). Local rows only. */
+    suspend fun giftNames(): Map<Long, String> = giftNamesOf(reference.section("offers"))
 
     /** M-13: the rows of one figure of the Sales Submit table from base units per SKU: the builder of the device column, also used for the server's (`business_totals`). */
     suspend fun categoryRows(perSku: Map<Long, Long>): List<CategoryQty> = categoryRows(reference.skus().associateBy { it.skuId }, perSku)

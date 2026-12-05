@@ -63,11 +63,11 @@ data class SubmitDigest(
                     memoNo = s("memo_no"), outletId = (o["outlet_id"] as? JsonPrimitive)?.content?.toLongOrNull(),
                 )
             }
-            SubmitDigest(device, rejected, (d["rejected_truncated"] as? JsonPrimitive)?.content == "true", businessTotals(d["business_totals"] as? JsonObject))
+            SubmitDigest(device, rejected, (d["rejected_truncated"] as? JsonPrimitive)?.content == "true", parseBusinessTotals(d["business_totals"] as? JsonObject))
         }.getOrNull()
 
         /** `SubmitBusinessTotals`: every member is required by the contract, so one missing or unreadable member gives no figures at all (never half a column). */
-        private fun businessTotals(b: JsonObject?): ServerBusinessTotals? {
+        private fun parseBusinessTotals(b: JsonObject?): ServerBusinessTotals? {
             b ?: return null
             fun long(o: JsonObject, k: String): Long? = (o[k] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()
             fun perSku(k: String): Map<Long, Long>? {

@@ -261,7 +261,8 @@ private fun LanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> Unit, 
     val bn = stringResource(CoreR.string.core_ui_language_bangla)
     val en = stringResource(CoreR.string.core_ui_language_english)
     Box(modifier) {
-        AronTile(if (current == AppLanguage.BN) bn else en, null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language)
+        // L4: the tile shows "en" as the current app does (SR shot 63); the menu below keeps "English"
+        AronTile(if (current == AppLanguage.BN) bn else stringResource(CoreR.string.core_ui_language_english_short), null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(AppLanguage.BN to bn, AppLanguage.EN to en).forEach { (l, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (l != current) onSelect(l) })

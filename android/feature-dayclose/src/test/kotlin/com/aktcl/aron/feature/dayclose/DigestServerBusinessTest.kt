@@ -48,8 +48,8 @@ class DigestServerBusinessTest {
     @Test fun aLadderGiftAndFreeGoodsChangeNeitherSideAndPieceUnitsStayTheirOwnRow() = runTest {
         // lane D: a ladder's gift row is a free-goods discount row with no SKU and value 0, and free packets are `promo_free` lines: neither is in
         // "sold" on the phone (sale lines only) or on the server, and a gift adds 0 to the promotion value. A ladder discount of 40 taka is in both.
-        val dev = device.copy(sold = device.sold + CategoryQty("lighter", 25, 25, "piece"), promotionMtk = 1_234_500 + 40_000)
-        val srv = server.copy(sold = server.sold + (31L to 25L), promotionMtk = 1_234_500L + 40_000L)
+        val dev = device.copy(sold = device.sold + CategoryQty("lighter", 25, 25, "piece"), promotionMtk = 1_274_500L)
+        val srv = server.copy(sold = server.sold + (31L to 25L), promotionMtk = 1_274_500L)
         val s = DigestServerBusiness(digest(srv), rows).totals("2026-12-05")!!
         assertEquals(dev, s)
         assertEquals(listOf("cigarette" to 30_540L, "lighter" to 25L), s.sold.map { it.categoryCode to it.qtyBase }) // lighter pieces are never added to cigarette sticks
