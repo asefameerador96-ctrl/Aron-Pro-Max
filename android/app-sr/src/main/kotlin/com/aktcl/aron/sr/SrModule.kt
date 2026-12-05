@@ -23,7 +23,7 @@ object SrModule {
     @Singleton
     fun printerManager(@ApplicationContext context: Context): PrinterManager = PrinterManager(
         BluetoothSppTransport.factory(context), PrefsSavedPrinterStore(context), CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        idleDisconnectMs = 120_000,
+        idleDisconnectMs = 120_000, probeIntervalMs = 8_000,
     )
 
     // The FixManager is built by core-sync's DeviceRuntime (SessionModule): cfg.geo.* from the bundle, integrity_ref.

@@ -47,7 +47,7 @@ class SppConnectorTest {
     private val io = TestIo()
 
     /** A socket whose connect fails with [error], succeeds, or (hang) blocks until closed, like BluetoothSocket. */
-    private class FakeSocket(val method: SppMethod, val error: String? = null, val hang: Boolean = false) : SppSocket {
+    private class FakeSocket(val method: SppMethod, val error: String? = null, val hang: Boolean = false, val deaf: Boolean = false) : SppSocket {
         val released = CountDownLatch(1)
         /** Counted down at the start of a hanging connect: the test waits for it, so the timeout is only advanced once the thread is really blocked. */
         val entered = CountDownLatch(1)
@@ -55,6 +55,8 @@ class SppConnectorTest {
         override fun connect() {
             if (hang) {
                 entered.countDown()
+                // deaf: the Honor behaviour, close() does not let go of the blocked connect (only the test's shutdown does)
+                if (deaf) { try { Thread.sleep(60_000) } catch (_: InterruptedException) {}; throw IOException("late") }
                 released.await(30, TimeUnit.SECONDS)
                 throw IOException("socket closed")
             }
@@ -119,6 +121,29 @@ class SppConnectorTest {
         assertTrue(made[0].closed)
         assertEquals("timeout after 300 ms", r.attempts[0].error)
         assertEquals(SppMethod.INSECURE, (r.socket as FakeSocket).method)
+    }
+
+    /** Field finding 2026-12-06: a connect the OS never lets go of (close() does not unblock it) no longer holds the caller for the OS timeout. */
+    @Test fun aConnectThatIgnoresCloseStillEndsAtTheTimeoutOfEveryMethod() = runTest {
+        val made = ArrayList<FakeSocket>()
+        val t0 = System.nanoTime()
+        val call = async { connector.connect("AA:BB:CC:DD:EE:0A") { m -> FakeSocket(m, hang = true, deaf = true).also { made.add(it); io.plan(true) } } }
+        runCurrent()
+        assertTrue("the first connect started", made[0].entered.await(10, TimeUnit.SECONDS))
+        for (i in 1..2) {
+            advanceTimeBy(301) // this attempt's bound passes: it is given up on although its thread is still stuck
+            advanceTimeBy(5) // the pause before the next method
+            runCurrent()
+            assertTrue("connect ${i + 1} started", made[i].entered.await(10, TimeUnit.SECONDS))
+        }
+        advanceTimeBy(301)
+        val r = call.await()
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("took $ms ms", ms < 5_000)
+        assertNull(r.socket)
+        assertEquals(3, r.attempts.size)
+        assertTrue(r.attempts.all { it.error == "timeout after 300 ms" })
+        assertTrue(made.all { it.closed })
     }
 
     @Test fun cancellingTheCallerClosesTheSocketAtOnce() = runTest {

@@ -279,6 +279,38 @@ class PrinterManagerTest {
         assertWhole(sim.sessions.last(), memo)
     }
 
+    /** Field finding 2026-12-06: a switched-off printer held "Printing..." for 230 s. A connect that never answers ends at the bound, the print fails as unreachable ("print later"). */
+    @Test fun aPrintToAPrinterWhoseConnectNeverAnswersFailsWithinTenSeconds() = runTest {
+        val silent = PrinterTransportFactory {
+            object : PrinterTransport {
+                override suspend fun connect() = kotlinx.coroutines.awaitCancellation()
+                override suspend fun write(bytes: ByteArray) = Unit
+                override suspend fun read(): Int = kotlinx.coroutines.awaitCancellation()
+                override fun close() = Unit
+            }
+        }
+        val m = PrinterManager(silent, Store(), backgroundScope, nowMs = { testScheduler.currentTime })
+        val start = testScheduler.currentTime
+        assertEquals(PrintOutcome.Failed(PrintFailure.UNREACHABLE), m.print(PrintJob("m1", memo)))
+        assertTrue("took ${testScheduler.currentTime - start} ms", testScheduler.currentTime - start <= 10_000)
+        assertEquals(PrinterState.Off, m.state.value)
+    }
+
+    /** Field finding 2026-12-06: the header said "Printer connected" with the printer switched off. A held link is probed, so the state follows the printer. */
+    @Test fun aHeldLinkWhosePrinterWentSilentTurnsOffWithoutAPrint() = runTest {
+        val sim = SimPrinter({ testScheduler.currentTime })
+        val m = PrinterManager(sim.factory(), Store(), backgroundScope, nowMs = { testScheduler.currentTime }, probeIntervalMs = 1_000)
+        val release = m.hold()
+        runCurrent()
+        assertEquals(PrinterState.Connected, m.state.value)
+        sim.on = false // switched off, and the link did not report it
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(PrinterState.Off, m.state.value)
+        assertFalse(m.canPrint)
+        release()
+    }
+
     /** #5: a print cancelled mid-job closes the link and, while a screen holds it, reconnects by itself. */
     @Test fun aCancelledPrintReconnectsWhileAScreenHoldsTheLink() = runTest {
         val (sim, m) = setup()
