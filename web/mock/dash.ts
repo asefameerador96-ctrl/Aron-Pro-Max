@@ -152,6 +152,16 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   // contract 1.66.0 (lane reports-parity-2): workbook keys, xlsx only (an export job); the mock lists them so the key list stays the contract's
   "sr-efficiency-workbook": { fields: ["route", "user", "success", "memos"], sum: ["success", "memos"] },
   "online-offline-workbook": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
+  // contract 1.68.0 (lane national-reports)
+  "report-pick-list": { fields: ["outlet"], sum: [] },
+  "trend-setter": { fields: ["outlet"], sum: [] },
+  "maxim-trend-setter": { fields: ["outlet"], sum: [] },
+  "superstar-reward": { fields: ["outlet"], sum: [] },
+  "tri-max-reward": { fields: ["outlet"], sum: [] },
+  "outlet-reach": { fields: ["outlet"], sum: [] },
+  "match-box-lifting-star": { fields: ["outlet"], sum: [] },
+  "unique-memo": { fields: ["outlet"], sum: [] },
+  "browse-retailer": { fields: ["outlet"], sum: [] },
   "dss": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
   "ds-rrs": { fields: ["route", "memos", "gross", "net"], sum: ["memos", "gross", "net"] },
   "qc-report": { fields: ["source", "route", "visited", "success"], sum: ["visited", "success"] },

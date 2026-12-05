@@ -45,6 +45,34 @@ ReportQuery:
       allOf:
       - $ref: '#/components/schemas/Id'
       description: 'Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter).'
+    programme:
+      allOf:
+      - $ref: '#/components/schemas/Id'
+      description: 'Contract 1.68.0: the national campaign pages only; one programme id of the report''s family
+        (default: the first programme of the family by start date). A programme outside the family answers no rows.'
+    pick_list:
+      type: string
+      enum:
+      - category
+      - promotion
+      - trend_setter
+      - maxim_trend_setter
+      - superstar
+      - tri_max
+      - match_box_lifting_star
+      - gift_redemption
+      description: 'Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows
+        of `id` and `label`, in the vendor order (the first row is the page default).'
+    column_filters:
+      type: object
+      maxProperties: 30
+      additionalProperties:
+        type: string
+        minLength: 1
+        maxLength: 80
+      description: 'Contract 1.68.0: a header search per output column (Browse Retailer): column key to text, matched
+        as a case-insensitive substring. An unknown column, or a personal column the caller has not revealed, is
+        422 `ERR_VALIDATION`.'
     geo:
       type: object
       additionalProperties: false

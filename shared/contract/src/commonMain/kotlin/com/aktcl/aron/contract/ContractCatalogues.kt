@@ -209,6 +209,16 @@ enum class ReportKey(val wire: String) {
     // contract 1.66.0 (lane reports-parity-2): the SR Efficiency and the Online Offline reports as ONE xlsx file each (13 and 4 sheets)
     @SerialName("sr-efficiency-workbook") SR_EFFICIENCY_WORKBOOK("sr-efficiency-workbook"),
     @SerialName("online-offline-workbook") ONLINE_OFFLINE_WORKBOOK("online-offline-workbook"),
+    // contract 1.68.0 (lane national-reports): the national portal pages
+    @SerialName("report-pick-list") REPORT_PICK_LIST("report-pick-list"),
+    @SerialName("trend-setter") TREND_SETTER("trend-setter"),
+    @SerialName("maxim-trend-setter") MAXIM_TREND_SETTER("maxim-trend-setter"),
+    @SerialName("superstar-reward") SUPERSTAR_REWARD("superstar-reward"),
+    @SerialName("tri-max-reward") TRI_MAX_REWARD("tri-max-reward"),
+    @SerialName("outlet-reach") OUTLET_REACH("outlet-reach"),
+    @SerialName("match-box-lifting-star") MATCH_BOX_LIFTING_STAR("match-box-lifting-star"),
+    @SerialName("unique-memo") UNIQUE_MEMO("unique-memo"),
+    @SerialName("browse-retailer") BROWSE_RETAILER("browse-retailer"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

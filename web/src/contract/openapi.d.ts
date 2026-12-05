@@ -5730,7 +5730,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "outlet-requests" | "dss-by-route" | "sr-efficiency-workbook" | "online-offline-workbook";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "outlet-requests" | "dss-by-route" | "sr-efficiency-workbook" | "online-offline-workbook" | "report-pick-list" | "trend-setter" | "maxim-trend-setter" | "superstar-reward" | "tri-max-reward" | "outlet-reach" | "match-box-lifting-star" | "unique-memo" | "browse-retailer";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -10490,7 +10490,7 @@ export interface components {
             formats: ("json" | "xlsx" | "pdf" | "print")[];
             columns: components["schemas"]["ReportColumn"][];
             /** @description ReportQuery members this report honours. */
-            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status" | "promotion")[];
+            filters: ("period" | "date_grouping" | "location" | "geo" | "category" | "product_type" | "products" | "active_status" | "sub_channels" | "field_force_type" | "std_criteria" | "memo_criteria" | "outlet_code" | "submit_status" | "user_id" | "report_type" | "report_by" | "request_type" | "request_status" | "qc_source" | "gift_status" | "promotion" | "programme" | "pick_list" | "column_filters")[];
             /** @description False until a real sample workbook fixed the column set. */
             columns_known?: boolean;
         };
@@ -10522,6 +10522,17 @@ export interface components {
             location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user" | "house";
             /** @description Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter). */
             promotion?: components["schemas"]["Id"];
+            /** @description Contract 1.68.0: the national campaign pages only; one programme id of the report's family (default: the first programme of the family by start date). A programme outside the family answers no rows. */
+            programme?: components["schemas"]["Id"];
+            /**
+             * @description Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows of `id` and `label`, in the vendor order (the first row is the page default).
+             * @enum {string}
+             */
+            pick_list?: "category" | "promotion" | "trend_setter" | "maxim_trend_setter" | "superstar" | "tri_max" | "match_box_lifting_star" | "gift_redemption";
+            /** @description Contract 1.68.0: a header search per output column (Browse Retailer): column key to text, matched as a case-insensitive substring. An unknown column, or a personal column the caller has not revealed, is 422 `ERR_VALIDATION`. */
+            column_filters?: {
+                [key: string]: string;
+            };
             geo?: {
                 wing?: components["schemas"]["Id"][];
                 division?: components["schemas"]["Id"][];

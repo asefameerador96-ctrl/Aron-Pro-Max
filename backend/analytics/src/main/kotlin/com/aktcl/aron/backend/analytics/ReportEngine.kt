@@ -69,6 +69,13 @@ interface ReportHandler {
      * report (owner ruling 2026-12-04 s3: a brand team's reports and downloads carry its brands only); every other report is refused for that role by the engine.
      */
     val brandCut: Boolean get() = false
+
+    /**
+     * True when a personal (`pii`) column keeps its place in the result for a caller who has not revealed personal data: the column is listed and its cells are null
+     * (nothing is read for it). Default false: the column is left out, as every report written before contract 1.68.0 does. Browse Retailer keeps the vendor's 25 column
+     * positions with it (lane national-reports).
+     */
+    val maskedColumnsStay: Boolean get() = false
 }
 
 /**
@@ -141,6 +148,11 @@ class ReportEngine(
         // `house` (contract 1.59.0) is a location of the Promotion Report only (the vendor's Location Type list)
         q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user") && !(key == "promotion" && it == "house")) bad("location") }
         q.promotion?.let { if (it < 1) bad("promotion") }
+        // Contract 1.68.0 (lane national-reports): one programme, the pick-list the pick-list report serves, and a header search per column.
+        q.programme?.let { if (it < 1) bad("programme") }
+        q.pick_list?.let { if (it !in PICK_LISTS) bad("pick_list") }
+        if (q.column_filters.size > 30) bad("column_filters", "out_of_range")
+        for ((k, v) in q.column_filters) if (!COLUMN_KEY.matches(k) || v.isBlank() || v.length > 80) bad("column_filters.$k")
         q.product_type?.let { if (it !in setOf("category", "segment", "brand", "variant", "sku")) bad("product_type") }
         for ((n, c) in listOf("std_criteria" to q.std_criteria, "memo_criteria" to q.memo_criteria)) if (c != null && c.op !in setOf(">", ">=", "=", "<=", "<")) bad("$n.op")
         q.outlet_code?.let { if (it.length > 32) bad("outlet_code") }
@@ -217,6 +229,11 @@ class ReportEngine(
         val handler = handler(key)
         handler.check(base)
         val ctx = handler.prepare(h, base)
+        // A header search names a column this run has, and never a personal one the caller has not revealed (the match would reveal what the mask hides).
+        if (q.column_filters.isNotEmpty()) {
+            val cols = handler.columns(ctx)
+            for (k in q.column_filters.keys) if (cols.none { it.key == k && (p.pii || !it.pii) }) bad("column_filters.$k", "unknown_column")
+        }
         if (handler.dynamicColumns) {
             val cols = handler.columns(ctx)
             for (s in q.output.sort) if (cols.none { it.key == s.col && (p.pii || !it.pii) }) bad("output.sort.col", "unknown_column")
@@ -261,7 +278,17 @@ class ReportEngine(
 
     private fun wrapped(handler: ReportHandler, ctx: ReportContext): Pair<String, SqlSpec> {
         val spec = handler.spec(ctx)
-        return "(${spec.sql}) r" to spec
+        val searches = ctx.query.column_filters.entries.toList()
+        if (searches.isEmpty()) return "(${spec.sql}) r" to spec
+        // Header search (contract 1.68.0): a case-insensitive "contains" on the output column, as text. The key is checked against COLUMN_KEY and against the run's columns in
+        // [context]; the value is a bind, with the LIKE wildcards escaped, so it is never part of the SQL text.
+        val cols = handler.columns(ctx).map { it.key }.toSet()
+        val where = searches.mapIndexed { i, e ->
+            require(COLUMN_KEY.matches(e.key) && e.key in cols) { "bad column filter" }
+            "r.\"${e.key}\"::text ILIKE :cf$i"
+        }.joinToString(" AND ")
+        val binds = spec.binds + searches.mapIndexed { i, e -> "cf$i" to "%" + e.value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
+        return "(${spec.sql}) r WHERE $where" to SqlSpec(spec.sql, binds, spec.totalColumns)
     }
 
     private fun query(h: Handle, sql: String, ctx: ReportContext, spec: SqlSpec): Query {
@@ -286,7 +313,7 @@ class ReportEngine(
         val total = count(h, key, ctx)
         val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, q)} LIMIT :lim OFFSET :off", ctx, spec)
             .bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size)
-            .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.list()
+            .map { rs, _ -> rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay) }.list()
         val totalCols = spec.totalColumns.filter { k -> cols.any { it.key == k && (ctx.pii || !it.pii) } }
         val totals = if (totalCols.isEmpty()) null else
             query(h, "SELECT " + totalCols.joinToString(", ") { "coalesce(sum(\"$it\"), 0) AS \"$it\"" } + " FROM $from", ctx, spec)
@@ -303,7 +330,7 @@ class ReportEngine(
         // through a server cursor, 1,000 at a time, so a national monthly file costs the file and not the heap (D-REPORTS-PARITY-02).
         fun read(hh: Handle) {
             query(hh, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
-                .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
+                .map { rs, _ -> rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
         }
         if (h.isInTransaction) read(h) else h.useTransaction<Exception> { read(it) }
         return n
@@ -311,15 +338,15 @@ class ReportEngine(
 
     fun visibleColumns(def: ReportDefinition, pii: Boolean) = if (pii) def.columns else def.columns.filter { !it.pii }
     /** The columns this run returns: the handler's [ReportHandler.columns] for the prepared context, personal ones only with the pii claim. */
-    fun visibleColumns(key: String, ctx: ReportContext): List<ReportColumn> = handler(key).columns(ctx).let { cs -> if (ctx.pii) cs else cs.filter { !it.pii } }
+    fun visibleColumns(key: String, ctx: ReportContext): List<ReportColumn> = handler(key).let { hd -> hd.columns(ctx).let { cs -> if (ctx.pii || hd.maskedColumnsStay) cs else cs.filter { !it.pii } } }
 
     /** Registry defaults of docs/24 s9.5 when the server config does not carry the key yet. */
     /** Both limits are read for the caller's role (a role value of `app.cfg_value` effective now, else the global value, else the registry default). */
     fun syncMaxRows(h: Handle, role: com.aktcl.aron.contract.Role): Int = ReportLimits.int(h, config, "cfg.ops.report_sync_max_rows", role, clock.now(), 10_000)
     fun exportMaxRows(h: Handle, role: com.aktcl.aron.contract.Role): Int = ReportLimits.int(h, config, "cfg.ops.report_export_max_rows", role, clock.now(), 200_000)
 
-    private fun rowOf(rs: ResultSet, columns: List<ReportColumn>, pii: Boolean): Map<String, JsonElement> =
-        buildMap { for (c in columns) if (pii || !c.pii) put(c.key, scalar(rs.getObject(c.key))) }
+    private fun rowOf(rs: ResultSet, columns: List<ReportColumn>, pii: Boolean, maskedStay: Boolean = false): Map<String, JsonElement> =
+        buildMap { for (c in columns) if (pii || !c.pii) put(c.key, scalar(rs.getObject(c.key))) else if (maskedStay) put(c.key, JsonNull) }
 
     /** Database value to JSON scalar: dates ISO, timestamps RFC 3339 UTC, numerics as numbers (money stays integer milli-taka). */
     private fun scalar(v: Any?): JsonElement = when (v) {
@@ -427,3 +454,9 @@ class ReportEngine(
  * task or QC line with no route in the caller's zones would come back).
  */
 private val NO_ROUTE = listOf(-2L)
+
+/** The key of an output column: what a header search may name. */
+private val COLUMN_KEY = Regex("[a-z][a-z0-9_]{0,63}")
+
+/** The lists the pick-list report serves (contract 1.68.0): product categories, promotions (offers) and the programme families of the national campaign reports. */
+internal val PICK_LISTS = setOf("category", "promotion", "trend_setter", "maxim_trend_setter", "superstar", "tri_max", "match_box_lifting_star", "gift_redemption")
