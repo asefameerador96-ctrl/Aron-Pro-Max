@@ -76,7 +76,7 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
           {GEO.map((g) => (
             <MultiSelect key={g.key} testId={`${inline ? "lb-geo" : "trk-filter"}-${g.key}`} label={t(`nat.f.${g.key}` as never)} options={options[g.key].map((o) => ({ id: String(o.id), name: o.name }))} value={geo[g.key]} onChange={(v) => setLevel(g.key, v)} allText={t("nat.f.all_selected", { n: options[g.key].length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
           ))}
-          <fieldset className={inline ? "hidden" : "block"}>
+          <fieldset className={inline ? "hidden" : "block min-w-0"}>
             <legend className="mb-1 block text-label font-semibold text-accent">{t("trk.range")}</legend>
             <div className="flex items-center gap-1">
               <input type="date" aria-label={t("trk.range_from")} value={a} max={today} onChange={(e) => setA(e.target.value)} data-testid="trk-filter-from" className="min-h-(--ctl-h) w-full min-w-0 rounded-chip border border-input bg-raised px-2 text-body text-primary focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" />
