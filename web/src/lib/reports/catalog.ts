@@ -43,6 +43,8 @@ export interface WebReport {
   chart?: { label: string; value: string };
   /** The geo-validation summary strip (mock, suspicious and force-sale counts) above the table. */
   geoStrip?: boolean;
+  /** The one-file workbook this sheet belongs to (contract 1.66.0): the page offers it as a second Excel download, always an export job. */
+  workbook?: ReportKey;
   /** The location levels the report honours (the `location` filter offers only these; the server refuses any other). */
   locations?: readonly LocationLevel[];
 }
@@ -93,8 +95,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total" },
   { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"] },
   { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, "location", "category", "product_type", "products"] },
-  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"] },
-  { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"] },
+  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"], workbook: "online-offline-workbook" },
+  { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], workbook: "online-offline-workbook" },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
   // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
@@ -108,19 +110,19 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "R-05", slug: "download-upload-log", key: "download-upload-log", titleKey: "report.download_upload_log", area: "ops", filters: DAY, singleDate: true },
   { row: "R-06", slug: "final-submit-zone-log", key: "final-submit-zone-log", titleKey: "report.final_submit_zone_log", area: "day_control", filters: [...DAY, "submit_status"], singleDate: true },
   // lane reports-sr (D-REPORTS-SRAIR-01): the vendor SR Efficiency (AIR) workbook, one page per sheet, tabs between them; only the Summary is a menu entry
-  { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, family: "sr-air" },
-  { row: "R-04-02", slug: "sr-air-top-division", key: "sr-air-top-division", titleKey: "report.sr_air.top_division", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-03", slug: "sr-air-top-territory", key: "sr-air-top-territory", titleKey: "report.sr_air.top_territory", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-04", slug: "sr-air-top-zone", key: "sr-air-top-zone", titleKey: "report.sr_air.top_zone", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-05", slug: "sr-air-top-sr", key: "sr-air-top-sr", titleKey: "report.sr_air.top_sr", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-06", slug: "sr-air-raw", key: "sr-air-raw", titleKey: "report.sr_air.raw", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-07", slug: "sr-air-first-call", key: "sr-air-first-call", titleKey: "report.sr_air.first_call", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-08", slug: "sr-air-memo-one-sku", key: "sr-air-memo-one-sku", titleKey: "report.sr_air.memo_one_sku", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-09", slug: "sr-air-memo-two-sku", key: "sr-air-memo-two-sku", titleKey: "report.sr_air.memo_two_sku", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-10", slug: "sr-air-memo-no-blm", key: "sr-air-memo-no-blm", titleKey: "report.sr_air.memo_no_blm", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-11", slug: "sr-air-memo-no-internet", key: "sr-air-memo-no-internet", titleKey: "report.sr_air.memo_no_internet", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-12", slug: "sr-air-short-calls", key: "sr-air-short-calls", titleKey: "report.sr_air.short_calls", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
-  { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", menu: false },
+  { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook" },
+  { row: "R-04-02", slug: "sr-air-top-division", key: "sr-air-top-division", titleKey: "report.sr_air.top_division", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-03", slug: "sr-air-top-territory", key: "sr-air-top-territory", titleKey: "report.sr_air.top_territory", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-04", slug: "sr-air-top-zone", key: "sr-air-top-zone", titleKey: "report.sr_air.top_zone", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-05", slug: "sr-air-top-sr", key: "sr-air-top-sr", titleKey: "report.sr_air.top_sr", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-06", slug: "sr-air-raw", key: "sr-air-raw", titleKey: "report.sr_air.raw", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-07", slug: "sr-air-first-call", key: "sr-air-first-call", titleKey: "report.sr_air.first_call", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-08", slug: "sr-air-memo-one-sku", key: "sr-air-memo-one-sku", titleKey: "report.sr_air.memo_one_sku", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-09", slug: "sr-air-memo-two-sku", key: "sr-air-memo-two-sku", titleKey: "report.sr_air.memo_two_sku", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-10", slug: "sr-air-memo-no-blm", key: "sr-air-memo-no-blm", titleKey: "report.sr_air.memo_no_blm", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-11", slug: "sr-air-memo-no-internet", key: "sr-air-memo-no-internet", titleKey: "report.sr_air.memo_no_internet", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-12", slug: "sr-air-short-calls", key: "sr-air-short-calls", titleKey: "report.sr_air.short_calls", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
+  { row: "R-04-13", slug: "sr-air-outside-geo", key: "sr-air-outside-geo", titleKey: "report.sr_air.outside_geo", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
   // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
   { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", area: "sales", filters: [...RANGE, "category"], roles: REPORT_ROLES },
   // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".

@@ -55,7 +55,7 @@ fun Route.reportRoutes(d: ReportDeps) {
     authenticated(d.guard) {
         get("/reports") {
             val p = call.principal
-            call.respond(ReportDefinitionList(d.engine.definitions().filter { p.role in d.engine.handler(it.report_key).roles }))
+            call.respond(ReportDefinitionList(d.engine.definitions().filter { d.engine.mayRun(p.role, it.report_key) }))
         }
 
         post("/reports/{report_key}/query") {
@@ -63,7 +63,7 @@ fun Route.reportRoutes(d: ReportDeps) {
             val key = call.parameters["report_key"].orEmpty()
             val handler = d.engine.handler(key)
             // Role first, then the body: a caller who may not run the report learns nothing about its filters.
-            if (p.role !in handler.roles) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this report is not available to your role")
+            if (!d.engine.mayRun(p.role, key)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this report is not available to your role")
             val q = call.receiveStrict(ReportQuery.serializer())
             val today = BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate()
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, today)
@@ -71,14 +71,16 @@ fun Route.reportRoutes(d: ReportDeps) {
             val result = d.db.readJdbi.withHandle<Any, Exception> { h ->
                 val ctx = d.engine.context(h, key, q, reach, p, today)
                 if (format == "json") return@withHandle d.engine.json(h, key, ctx)
+                if (handler is WorkbookHandler) return@withHandle workbookJob(d, h, handler, q, reach, p, today, ctx, call.requestId)
                 val rows = d.engine.count(h, key, ctx)
-                if (rows > d.engine.exportMaxRows()) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the report has $rows rows; narrow the filters")
+                val syncMax = d.engine.syncMaxRows(h, p.role)
+                if (rows > d.engine.exportMaxRows(h, p.role)) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the report has $rows rows; narrow the filters")
                 val exportId = UUID.randomUUID().toString()
                 val def = handler.definition
                 val cols = d.engine.visibleColumns(key, ctx)
                 val watermark = "Exported by ${p.username} (${p.role.wire}) at ${d.clock.now().wire()} · export $exportId"
                 when {
-                    format == "pdf" || (format == "xlsx" && rows > d.engine.syncMaxRows()) -> {
+                    format == "pdf" || (format == "xlsx" && rows > syncMax) -> {
                         val job = d.jobs.enqueue(key, format, ctx, rows)
                         d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, job.export_id, key, format, ctx, rows, call.requestId) }
                         job
@@ -90,10 +92,10 @@ fun Route.reportRoutes(d: ReportDeps) {
                         d.engine.finishExport(exportId, all.size)
                         d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, exportId, key, format, ctx, all.size, call.requestId) }
                         val layout = d.engine.handler(key).xlsxLayout(h, ctx)
-                        XlsxBody(ReportOutputs.xlsxBytes(def, cols, all, watermark, layout), layout?.fileName ?: "$key-${ctx.from}_${ctx.to}.xlsx")
+                        XlsxBody(ReportOutputs.xlsxBytes(def, cols, all, watermark, layout, d.engine.handler(key).xlsxSubtotals(ctx)), layout?.fileName ?: "$key-${ctx.from}_${ctx.to}.xlsx")
                     }
                     else -> {   // print: a screen-sized view; bigger sets are xlsx
-                        if (rows > d.engine.syncMaxRows()) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the print view is limited to ${d.engine.syncMaxRows()} rows; narrow the filters or export xlsx")
+                        if (rows > syncMax) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the print view is limited to $syncMax rows; narrow the filters or export xlsx")
                         d.engine.beginExport(exportId, key, format, ctx, rows, "running")
                         val all = ArrayList<Map<String, JsonElement>>(rows)
                         try { d.engine.stream(h, key, ctx) { all += it } } catch (e: Exception) { d.engine.failExport(exportId, "export failed (${e.javaClass.simpleName})"); throw e }
@@ -153,4 +155,25 @@ fun Route.reportRoutes(d: ReportDeps) {
 }
 
 private class XlsxBody(val bytes: ByteArray, val name: String)
+
+/**
+ * A workbook report (several sheets in one file, D-REPORTS-PARITY-06) is always an export job: every sheet's row count is checked against the role's export limit,
+ * then ONE job is queued under the workbook key and logged; the job re-derives scope and masking per sheet from the sheet's own report.
+ */
+private fun workbookJob(
+    d: ReportDeps, h: org.jdbi.v3.core.Handle, wb: WorkbookHandler, q: ReportQuery, reach: com.aktcl.aron.backend.platform.Reach,
+    p: com.aktcl.aron.backend.platform.AronPrincipal, today: java.time.LocalDate, ctx: ReportContext, requestId: String?,
+): ExportJob {
+    val key = wb.definition.report_key
+    val max = d.engine.exportMaxRows(h, p.role)
+    var rows = 0
+    for (s in wb.sheets) {
+        val n = d.engine.count(h, s.reportKey, d.engine.context(h, s.reportKey, s.query(q).let { it.copy(output = it.output.copy(format = "json", sort = emptyList())) }, reach, p, today))
+        if (n > max) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "a sheet of the workbook has $n rows; narrow the filters")
+        rows += n
+    }
+    val job = d.jobs.enqueue(key, "xlsx", ctx, rows)
+    d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, job.export_id, key, "xlsx", ctx, rows, requestId) }
+    return job
+}
 private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()

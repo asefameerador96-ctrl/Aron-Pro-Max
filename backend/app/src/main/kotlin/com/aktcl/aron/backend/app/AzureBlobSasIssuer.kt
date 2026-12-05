@@ -73,6 +73,18 @@ class AzureBlobSasIssuer internal constructor(
     }
 
     /**
+     * Uploads a finished export file from disk (lane reports-parity-2): streamed by the SDK, so a national monthly workbook is never held in the heap. The content type
+     * is the caller's and the timeout is 15 minutes ([putBytes] is for a photo: `image/jpeg` in 30 seconds). Proven only in the final account; CI uses the in-memory store.
+     */
+    fun putFile(blobPath: String, file: java.nio.file.Path, contentType: String) {
+        require(blobPath.isNotBlank() && !blobPath.startsWith("/") && ".." !in blobPath.split('/')) { "invalid blob path" }
+        val blob = service.getBlobContainerClient(container).getBlobClient(blobPath)
+        val options = com.azure.storage.blob.options.BlobParallelUploadOptions(com.azure.core.util.BinaryData.fromFile(file))
+            .setHeaders(com.azure.storage.blob.models.BlobHttpHeaders().setContentType(contentType))
+        blob.uploadWithResponse(options, Duration.ofMinutes(15), com.azure.core.util.Context.NONE)
+    }
+
+    /**
      * The bytes of one small blob read with the api's managed identity (GET /v1/sku-images/{asset_id}, PARITY-SPEC
      * s2.6); null when the blob is missing or larger than [maxBytes] (checked on the properties before any download).
      */

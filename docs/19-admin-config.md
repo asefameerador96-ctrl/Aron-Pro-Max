@@ -847,7 +847,7 @@ Restrictive direction (D-432) is registered for every key where a direction exis
 | `cfg.pii.reauth_min` | S | int | 15 | 1 to 15 | G | S | S | srv | C2 | Minutes a `POST /v1/auth/reauth` step-up keeps a web session's PII revealed. Built by V0086 with range 1 to 15 and scope G (the web access token lives 15 minutes and a refresh drops the reveal; D-AUTHZ-PII). Added at the editorial merge from doc 21 s4 | D-121 | 4c |
 | `cfg.pii.export_allowed_roles` | S | list<role> | [tso, dmo, wm, admin] (A) | subset | G | S | S | srv | C2 | Exports containing PII columns; every export is logged | D-108, D-121 | 4b |
 | `cfg.pii.log_scrub_patterns` | S | list<regex> | NID, phone, TIN and SAS `sig=` patterns | valid regex | G | S | S | srv | C1 | | G-fraud-15 | 0c |
-| `cfg.pii.export_rows_per_day` | S | int | 5000 | 100 to 100000 | G ROLE | S | S | srv | C2 | | D-121 | 4c |
+| `cfg.pii.export_rows_per_day` | S | int | 5000 | 100 to 2000000 (V0403: per-role tiers up to 2,000,000 for the national levels) | G ROLE | S | S | srv | C2 | | D-121 | 4c |
 | `cfg.pii.list_rows_per_hour` | S | int | 2000 | 100 to 50000 | G ROLE | S | S | srv | C2 | Masked lists, logged reveal | D-121 | 4c |
 | `cfg.pii.export_approval_threshold_rows` | S | int | 1000 (A) | 100 to 100000 | G | S | S | srv | C2 | Above it an export needs approval | D-121 | 4c |
 | `cfg.pii.export_watermark` | S | bool | true | n/a | G | S | S | srv | C2 | Watermark sheet identifies the exporter | D-121 | 4c |

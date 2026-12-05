@@ -149,6 +149,9 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "memo-number-gaps": { fields: ["user", "memos", "offline"], sum: ["memos"] },
     "amo-call": { fields: ["user", "visited", "success", "memos"], sum: ["visited", "success", "memos"] },
   "dss-by-route": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
+  // contract 1.66.0 (lane reports-parity-2): workbook keys, xlsx only (an export job); the mock lists them so the key list stays the contract's
+  "sr-efficiency-workbook": { fields: ["route", "user", "success", "memos"], sum: ["success", "memos"] },
+  "online-offline-workbook": { fields: ["route", "memos", "net"], sum: ["memos", "net"] },
   "dss": { fields: ["route", "memos", "net", "gross"], sum: ["memos", "net", "gross"] },
   "ds-rrs": { fields: ["route", "memos", "gross", "net"], sum: ["memos", "gross", "net"] },
   "qc-report": { fields: ["source", "route", "visited", "success"], sum: ["visited", "success"] },

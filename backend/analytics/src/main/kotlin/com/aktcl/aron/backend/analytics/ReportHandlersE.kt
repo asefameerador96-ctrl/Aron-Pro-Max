@@ -69,7 +69,12 @@ private val PROGRESSION_TOTAL_COLS = listOf(
  *    Cover % = covered / total; "At any time" counts closed outlets too and is shown apart. Territory = the sum of its routes' counts, percentages recomputed from the sums.
  *  - Routes: SR routes of the reach, normal and manual (dummy BR and Institutional routes never download and have no outlets of their own). Route view `flag`: `no_outlets`, `manual_route` (Web Entry),
  *    `never_geo_fenced` (outlets and no geo-fenced call all period: the TSO and DMO exception list).
- * Not built, said plainly: the `AMO Visit` column (empty and undefined in the source) and the old daily % beside the new one (open question).
+ * Layout (lane reports-parity-2, G-38, D-REPORTS-PARITY-07), chosen by `cfg.report.geo_progression_layout`:
+ *  - `vendor`: per day Total Outlets, Geo-Fencing Covered Outlets, Geo-Fencing Cover % (the OLD daily %: covered / Total Outlets, an unrounded fraction of 1), the Total block the same three
+ *    (covered = distinct outlets geo-fenced at any time in the period), then the empty `AMO Visit` column of the source file (route view).
+ *  - `both` (default): the vendor three, then Scheduled Outlets and Scheduled Cover % (covered / scheduled, in percent); the Total block adds Covered (Active On Last Day); AMO Visit and Flag.
+ *  - `new`: the layout before this lane, unchanged (four columns per day, Cover % on the scheduled basis under the name Geo-Fencing Cover %).
+ * Total Outlets stays historical in every layout (the count of each date, owner question 3 of the lane spec); the previous system prints today's count on every day.
  */
 object GeoFencingProgressionReport : ReportHandler {
     override val roles: Set<Role> = GEO_REPORT_ROLES
@@ -91,15 +96,34 @@ object GeoFencingProgressionReport : ReportHandler {
 
     override fun columns(ctx: ReportContext): List<ReportColumn> {
         val ids = if (territoryView(ctx)) PROGRESSION_ID_COLS.take(6) else PROGRESSION_ID_COLS
+        val layout = ctx.settings.geoLayout
         val perDay = WideLayout.days(ctx).flatMap { d ->
-            listOf(
-                col(WideLayout.key(d, "total_outlets"), WideLayout.label(d, "Total Outlets"), "integer"),
-                col(WideLayout.key(d, "scheduled_outlets"), WideLayout.label(d, "Scheduled Outlets"), "integer"),
-                col(WideLayout.key(d, "covered_outlets"), WideLayout.label(d, "Geo-Fencing Covered Outlets"), "integer"),
-                col(WideLayout.key(d, "cover_pct"), WideLayout.label(d, "Geo-Fencing Cover %"), "pct", unit = "%"),
-            )
+            val total = col(WideLayout.key(d, "total_outlets"), WideLayout.label(d, "Total Outlets"), "integer")
+            val sched = col(WideLayout.key(d, "scheduled_outlets"), WideLayout.label(d, "Scheduled Outlets"), "integer")
+            val covered = col(WideLayout.key(d, "covered_outlets"), WideLayout.label(d, "Geo-Fencing Covered Outlets"), "integer")
+            val old = col(WideLayout.key(d, "total_cover_pct"), WideLayout.label(d, "Geo-Fencing Cover %"), "decimal", unit = "fraction")
+            when (layout) {
+                "new" -> listOf(total, sched, covered, col(WideLayout.key(d, "cover_pct"), WideLayout.label(d, "Geo-Fencing Cover %"), "pct", unit = "%"))
+                "vendor" -> listOf(total, covered, old)
+                else -> listOf(total, covered, old, sched, col(WideLayout.key(d, "cover_pct"), WideLayout.label(d, "Scheduled Cover %"), "pct", unit = "%"))
+            }
         }
-        return ids + perDay + PROGRESSION_TOTAL_COLS + (if (territoryView(ctx)) emptyList() else listOf(col("flag", "Flag", "string")))
+        val vendorTotals = listOf(
+            col("tot_total_outlets", "Total: Total Outlets", "integer"), col("tot_any_time", "Total: Geo-Fencing Covered Outlets", "integer"),
+            col("tot_any_cover_pct", "Total: Geo-Fencing Cover %", "decimal", unit = "fraction"),
+        )
+        val totals = when (layout) {
+            "new" -> PROGRESSION_TOTAL_COLS
+            "vendor" -> vendorTotals
+            else -> vendorTotals + col("tot_covered", "Total: Covered (Active On Last Day)", "integer")
+        }
+        val tail = when {
+            territoryView(ctx) -> emptyList()
+            layout == "new" -> listOf(col("flag", "Flag", "string"))
+            layout == "vendor" -> listOf(col("amo_visit", "AMO Visit", "string"))
+            else -> listOf(col("amo_visit", "AMO Visit", "string"), col("flag", "Flag", "string"))
+        }
+        return ids + perDay + totals + tail
     }
 
     override fun spec(ctx: ReportContext): SqlSpec {
@@ -157,25 +181,39 @@ object GeoFencingProgressionReport : ReportHandler {
                       r.territory_code, r.division_code, r.wing_code, mc.total_n, mc.cov_n, an.n
         """.trimIndent()
         val pct = { cov: String, base: String -> "round(100.0 * $cov / nullif($base, 0), 2)" }
-        val routeOut = days.joinToString(", ") { d ->
-            val t = "q.\"${WideLayout.key(d, "total_outlets")}\""; val s = "q.\"${WideLayout.key(d, "scheduled_outlets")}\""; val c = "q.\"${WideLayout.key(d, "covered_outlets")}\""
-            "$t, $s, $c, ${pct(c, s)} AS \"${WideLayout.key(d, "cover_pct")}\""
+        // The old daily %: covered / Total Outlets as an unrounded fraction of 1 (numeric division; null when there is no outlet).
+        val frac = { cov: String, base: String -> "(($cov)::numeric / nullif($base, 0))" }
+        val layout = ctx.settings.geoLayout
+        val terr = territoryView(ctx)
+        // One day block and the Total block in the order of [columns]; [v] turns a count column of the route rows into the expression of this view (the column itself, or its sum).
+        val v = { name: String -> if (terr) "sum(q.\"$name\")::int" else "q.\"$name\"" }
+        val dayOut = days.flatMap { d ->
+            val tk = WideLayout.key(d, "total_outlets"); val sk = WideLayout.key(d, "scheduled_outlets"); val ck = WideLayout.key(d, "covered_outlets")
+            val total = "${v(tk)} AS \"$tk\""; val sched = "${v(sk)} AS \"$sk\""; val covered = "${v(ck)} AS \"$ck\""
+            val old = "${frac(v(ck), v(tk))} AS \"${WideLayout.key(d, "total_cover_pct")}\""
+            val new = "${pct(v(ck), v(sk))} AS \"${WideLayout.key(d, "cover_pct")}\""
+            when (layout) { "new" -> listOf(total, sched, covered, new); "vendor" -> listOf(total, covered, old); else -> listOf(total, covered, old, sched, new) }
         }
-        val sql = if (!territoryView(ctx)) {
+        val vendorTotals = listOf("${v("tot_total_outlets")} AS tot_total_outlets", "${v("tot_any_time")} AS tot_any_time", "${frac(v("tot_any_time"), v("tot_total_outlets"))} AS tot_any_cover_pct")
+        val totalOut = when (layout) {
+            "new" -> listOf("${v("tot_total_outlets")} AS tot_total_outlets", "${v("tot_covered")} AS tot_covered", "${pct(v("tot_covered"), v("tot_total_outlets"))} AS tot_cover_pct", "${v("tot_any_time")} AS tot_any_time")
+            "vendor" -> vendorTotals
+            else -> vendorTotals + "${v("tot_covered")} AS tot_covered"
+        }
+        val tailOut = when {
+            terr -> emptyList()
+            layout == "new" -> listOf("q.flag")
+            layout == "vendor" -> listOf("NULL::text AS amo_visit")
+            else -> listOf("NULL::text AS amo_visit", "q.flag")
+        }
+        val sql = if (!terr) {
             """
-            SELECT q.wing_code, q.wing, q.division_code, q.division, q.territory_code, q.territory, q.house_code, q.house, q.zone_code, q.zone, q.route_code, q.route,
-                   ${if (routeOut.isEmpty()) "" else "$routeOut,"} q.tot_total_outlets, q.tot_covered, ${pct("q.tot_covered", "q.tot_total_outlets")} AS tot_cover_pct, q.tot_any_time, q.flag
+            SELECT ${(listOf("q.wing_code", "q.wing", "q.division_code", "q.division", "q.territory_code", "q.territory", "q.house_code", "q.house", "q.zone_code", "q.zone", "q.route_code", "q.route") + dayOut + totalOut + tailOut).joinToString(", ")}
               FROM ($inner) q
             """.trimIndent()
         } else {
-            val terrOut = days.joinToString(", ") { d ->
-                val t = "sum(q.\"${WideLayout.key(d, "total_outlets")}\")"; val s = "sum(q.\"${WideLayout.key(d, "scheduled_outlets")}\")"; val c = "sum(q.\"${WideLayout.key(d, "covered_outlets")}\")"
-                "$t::int AS \"${WideLayout.key(d, "total_outlets")}\", $s::int AS \"${WideLayout.key(d, "scheduled_outlets")}\", $c::int AS \"${WideLayout.key(d, "covered_outlets")}\", ${pct(c, s)} AS \"${WideLayout.key(d, "cover_pct")}\""
-            }
             """
-            SELECT q.wing_code, q.wing, q.division_code, q.division, q.territory_code, q.territory,
-                   ${if (terrOut.isEmpty()) "" else "$terrOut,"} sum(q.tot_total_outlets)::int AS tot_total_outlets, sum(q.tot_covered)::int AS tot_covered,
-                   ${pct("sum(q.tot_covered)", "sum(q.tot_total_outlets)")} AS tot_cover_pct, sum(q.tot_any_time)::int AS tot_any_time
+            SELECT ${(listOf("q.wing_code", "q.wing", "q.division_code", "q.division", "q.territory_code", "q.territory") + dayOut + totalOut).joinToString(", ")}
               FROM ($inner) q
              GROUP BY q.wing_code, q.wing, q.division_code, q.division, q.territory_code, q.territory
             """.trimIndent()

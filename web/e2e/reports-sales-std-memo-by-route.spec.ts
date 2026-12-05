@@ -14,7 +14,7 @@ const start = async (page: Page, user = "tso334", pw = "tso-pass-1") => {
 test("the page shows the rows of the caller's reach with the filters, the totals and Get Excel", async ({ page }) => {
   await start(page);
   await page.goto(PATH);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("STD and Memo by Route");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("STD Memo Report");
   await expect(page.getByTestId("report-filters")).toBeVisible();
   await expect(page.getByTestId("report-table")).toBeVisible();
   await expect(page.getByTestId("row-count")).toBeVisible();

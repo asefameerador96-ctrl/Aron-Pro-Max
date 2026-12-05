@@ -130,10 +130,10 @@ object RouteStdReport : ReportHandler {
     }
 }
 
-/** `route-bsr-cpr`: call productivity (CPR) per route and brand strike (BSR), docs/24 s12.4. */
+/** `route-bsr-cpr`: call productivity (CPR) per route and brand strike (BSR = memos with the brand / Target Outlets, the current portal's definition; D-REPORTS-PARITY-03), docs/24 s12.4. */
 object RouteBsrCprReport : ReportHandler {
     override val definition = definition(
-        "route-bsr-cpr", "CPR and BSR", "sales", "route x brand",
+        "route-bsr-cpr", "CPR and BSR by Brand", "sales", "route x brand",
         listOf(
             col("route_code", "Route", "string"), col("route_name", "Route name", "string"), col("brand_name", "Brand", "string"), col("target_outlets", "Target outlets", "integer"),
             col("successful_calls", "Successful calls", "integer"), col("cpr_pct", "CPR %", "pct", unit = "%"), col("active_memos", "Active memos", "integer"),
@@ -162,7 +162,7 @@ object RouteBsrCprReport : ReportHandler {
                     WHERE ${ctx.dateClause("b.business_date")} $brandFilter GROUP BY 1, 2)
             SELECT g.route_code, g.route_name, p.brand_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls,
                    round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct, rt.memos::int AS active_memos, br.bm::int AS brand_memos,
-                   CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.memos, 0), 2) END AS bsr_pct
+                   CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.t, 0), 2) END AS bsr_pct
               FROM rt JOIN br ON br.route_id = rt.route_id JOIN dw.dim_geo g ON g.route_id = rt.route_id
               JOIN LATERAL (SELECT coalesce((SELECT name FROM app.product_node WHERE id = br.brand_id), 'n' || br.brand_id) AS brand_name) p ON true
             """,
@@ -333,5 +333,5 @@ object ReportHandlers {
         PromotionSpecReport, AsthaOutletReport, // lane reports-master (docs/reports/09, 08)
         DssByRouteReport, // lane web-portal-pages (WEB-S-23, D-WEBPORTAL-15)
         AsthaGiftChoiceReport, // lane money-offers-programmes (WEB-S-46, D-MONEY-06)
-    ) + SrAirReports.all + LogReports.all + OutletRequestsReport + PRODUCT_MASTER_REPORTS // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
+    ) + SrAirReports.all + LogReports.all + OutletRequestsReport + PRODUCT_MASTER_REPORTS + ReportWorkbooks.all // contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
 }

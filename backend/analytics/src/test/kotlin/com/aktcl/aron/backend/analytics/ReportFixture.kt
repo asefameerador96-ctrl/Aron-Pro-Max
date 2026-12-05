@@ -60,6 +60,12 @@ abstract class ReportFixture {
     /** Extra route groups mounted under /v1 next to the report routes. */
     protected open fun mount(r: io.ktor.server.routing.Route, clock: AronClock, reach: ReachResolver, guard: AuthGuardDeps) {}
 
+    /**
+     * V0403 seeds per-role export limits (D-REPORTS-PARITY-01). The classes written before it set their limits through [configOverrides] (the global value), so the
+     * fixture closes the seeded role values and the global value decides, as it did; a class that tests the role values keeps them.
+     */
+    protected open val keepRoleLimits: Boolean = false
+
     /** Config values a test overrides on top of the registry defaults. */
     protected open val configOverrides: Map<String, JsonElement> = emptyMap()
 
@@ -91,6 +97,7 @@ abstract class ReportFixture {
         }
         AggregationWorker(fresh.db).also { w -> fresh.db.jdbi.useHandle<Exception> { Aggregator.refreshDimensions(it) }; w.requestRebuild(day); w.runUntilIdle() }
         fresh.db.jdbi.useHandle<Exception> { h ->
+            if (!keepRoleLimits) h.execute("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2026-01-02T00:00:00Z' WHERE scope_type = 'role' AND key IN ('cfg.ops.report_export_max_rows', 'cfg.pii.export_rows_per_day')")
             z1 = h.createQuery("SELECT id FROM app.zone WHERE code='Z1'").mapTo(Long::class.java).one(); z2 = h.createQuery("SELECT id FROM app.zone WHERE code='Z2'").mapTo(Long::class.java).one()
             for ((id, role) in listOf(10 to "ANALYST", 11 to "TSO", 12 to "AMO", 13 to "ADMIN", 14 to "TSO"))
                 h.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES ($id, 'user$id', 'User $id', '$role', false)")

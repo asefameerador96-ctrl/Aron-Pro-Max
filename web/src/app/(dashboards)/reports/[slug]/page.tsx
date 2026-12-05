@@ -112,6 +112,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                 {t(locale, "report.get_excel")}
               </a>
             )}
+            {report.workbook && report.excel !== false ? (
+              <a href={`/api/bff/reports/${slug}/export${qs({ format: "xlsx", book: "1" }, ["page", "job"]).slice(`/reports/${slug}`.length)}`} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-workbook">
+                {t(locale, "report.get_workbook")}
+              </a>
+            ) : null}
             {report.pdf ? (
               <a href={exportHref("pdf")} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="download-pdf">
                 {t(locale, "report.pdf")}

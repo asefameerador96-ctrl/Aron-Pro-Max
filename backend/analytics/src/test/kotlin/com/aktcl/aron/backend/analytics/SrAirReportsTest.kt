@@ -18,7 +18,13 @@ import kotlin.test.assertTrue
  * AIR: sr001 = (0.5 + 1)/5 = 30 %; sr002 = (1 + 0 + 1)/5 = 40 %; sr003 = (1 + 1 + 1 + 1)/5 = 80 %; zone 1 = (2/3 + 2/3 + 1/2)/5 = 36.67 %; company = (2/3 + 3/4 + 3/4 + 1/3 + 0)/5 = 50 %.
  */
 class SrAirReportsTest : ReportFixture() {
-    override val extraSql = """
+    // D-REPORTS-PARITY-04: the defaults are now the previous system's (flag at 14 days, every calendar day). This class keeps pinning the other value of both settings
+    // (more than half of the days worked, working days only) on its one-day fixture; the defaults are pinned by SrAirFlagRuleTest.
+    override val configOverrides: Map<String, kotlinx.serialization.json.JsonElement> = mapOf(
+        "cfg.report.air_flag_rule" to kotlinx.serialization.json.JsonPrimitive("share_of_days"),
+        "cfg.report.air_working_days_only" to kotlinx.serialization.json.JsonPrimitive(true),
+    )
+    public override val extraSql = """
 INSERT INTO app.product_node (level, code, name) VALUES ('category','CATB','Bidi');
 INSERT INTO app.product_node (level, code, name, parent_id) VALUES ('segment','SEGB','BidiSeg',(SELECT id FROM app.product_node WHERE code='CATB'));
 INSERT INTO app.product_node (level, code, name, parent_id) VALUES ('brand','BB','BidiBrand',(SELECT id FROM app.product_node WHERE code='SEGB'));

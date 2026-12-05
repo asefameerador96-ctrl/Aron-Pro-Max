@@ -30,6 +30,8 @@ import org.jdbi.v3.core.Handle
  *    "Promotion report", the title "Promotion Report ( from to to )" merged over B2:F3, the header on row 6 from column B, and the vendor's file name.
  */
 object PromotionSpecReport : ReportHandler {
+    /** The SQL cuts every row to `app.user_brand_scope` of a BRAND caller, so this is the one report (and export) that role may run (owner ruling 2026-12-04 s3). */
+    override val brandCut: Boolean get() = true
     override val definition = definition(
         "promotion", "Promotion", "sales", "date x route x promotion x discount type",
         listOf(

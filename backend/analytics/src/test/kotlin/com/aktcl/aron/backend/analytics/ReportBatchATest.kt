@@ -86,7 +86,7 @@ class ReportBatchATest : ReportFixture() {
         fresh.db.jdbi.useHandle<Exception> { h -> h.execute("SET session_replication_role = replica"); h.execute("DELETE FROM app.product_node WHERE id = $b1"); h.execute("SET session_replication_role = DEFAULT") }
         val o = run(10, Role.ANALYST, "route-bsr-cpr").result()
         assertEquals(4, o.rows().size, "no route x brand row dropped")
-        assertEquals(100.0, o.rows().single { it.str("route_code") == "R1" && it.str("brand_name") == "n$b1" }.num("bsr_pct"))
+        assertEquals(66.67, o.rows().single { it.str("route_code") == "R1" && it.str("brand_name") == "n$b1" }.num("bsr_pct")) // D-REPORTS-PARITY-03: 2 brand memos / 3 Target Outlets
     }
 
     private fun nodeId(sql: String) = fresh.db.jdbi.withHandle<Long, Exception> { it.createQuery(sql).mapTo(Long::class.java).one() }
@@ -134,8 +134,9 @@ class ReportBatchATest : ReportFixture() {
         val o = run(10, Role.ANALYST, "route-bsr-cpr").result()
         assertEquals(4, o.rows().size)
         val r1b1 = o.rows().single { it.str("route_code") == "R1" && it.str("brand_name") == "BrandOne" }
-        assertEquals(66.67, r1b1.num("cpr_pct")); assertEquals(100.0, r1b1.num("bsr_pct")); assertEquals(2, r1b1.num("brand_memos").toInt())
-        assertEquals(50.0, o.rows().single { it.str("route_code") == "R1" && it.str("brand_name") == "BrandTwo" }.num("bsr_pct"))
+        assertEquals(66.67, r1b1.num("cpr_pct")); assertEquals(66.67, r1b1.num("bsr_pct")); assertEquals(2, r1b1.num("brand_memos").toInt())
+        // D-REPORTS-PARITY-03 (G-37): BSR = memos with the brand / Target Outlets (3), as the current portal; it was / the route's 2 active memos (100 and 50).
+        assertEquals(33.33, o.rows().single { it.str("route_code") == "R1" && it.str("brand_name") == "BrandTwo" }.num("bsr_pct"))
         assertEquals(100.0, o.rows().single { it.str("route_code") == "R2" }.num("cpr_pct"))
     }
 

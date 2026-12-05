@@ -10,7 +10,7 @@ test("Final Submit Log: title, Submit status filter, table and Excel", async ({ 
   await loginOk(page, "tso334", "tso-pass-1");
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/reports/final-submit-zone-log");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Final Submit Log");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Final Submit Log Report");
   await expect(page.getByTestId("filter-submit-status")).toBeVisible();
   await expect(page.getByTestId("filter-submit-status").locator("option")).toHaveText(["All", "Done", "Not Done"]);
   await expect(page.getByTestId("report-table")).toBeVisible();

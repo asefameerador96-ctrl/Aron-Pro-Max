@@ -18,7 +18,6 @@ import kotlinx.datetime.toJavaLocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.jdbi.v3.core.Handle
-import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -31,6 +30,8 @@ class ExportRefused(message: String) : RuntimeException(message)
 /** Where finished export files live (Azure Blob in production, a map in tests). The link handed to the user is short-lived and read-only. */
 interface ExportStore {
     fun put(path: String, bytes: ByteArray)
+    /** Stores a finished file from disk. The default reads it into memory (the test stores); the Azure store uploads the file itself. */
+    fun put(path: String, file: java.nio.file.Path) = put(path, java.nio.file.Files.readAllBytes(file))
     fun readUrl(path: String, expiresAt: Instant): String
 
     /** No store configured: jobs finish as failed with a clear error instead of pretending (infra: ARON_BLOB_* environment). */
@@ -75,10 +76,12 @@ class ExportJobService(
                 .bind("w", workerId).bind("n", now).bind("id", c.id).execute()
             c
         } ?: return false
+        var file: java.nio.file.Path? = null
         try {
             val out = produce(job)
+            file = out.file
             val expires = clock.now().plus(linkTtl)
-            store.put(out.path, out.bytes)
+            store.put(out.path, out.file)
             // Only the worker that still holds the lease may finish the job; one whose lease was swept (a takeover is running or done) drops its result.
             db.jdbi.useHandle<Exception> { h ->
                 h.createUpdate("UPDATE app.report_export SET status = 'done', row_count = :n, blob_path = :p, finished_at = :f, expires_at = :e WHERE export_id = CAST(:id AS uuid) AND status = 'running' AND claimed_by = :w")
@@ -95,6 +98,8 @@ class ExportJobService(
                         .bind("err", why).bind("f", OffsetDateTime.ofInstant(clock.now(), ZoneOffset.UTC)).bind("id", job.id).bind("w", workerId).execute()
                 }
             }
+        } finally {
+            file?.let { f -> runCatching { java.nio.file.Files.deleteIfExists(f) } }
         }
         return true
     }
@@ -109,7 +114,19 @@ class ExportJobService(
     }
 
     private class Claimed(val id: String, val key: String, val userId: Long, val format: String, val filters: String, val pii: Boolean)
-    private class Produced(val bytes: ByteArray, val path: String, val rows: Int)
+    private class Produced(val file: java.nio.file.Path, val path: String, val rows: Int)
+
+    /** Rows between two lease renewals: a national file takes longer than the lease, and without the renewal another worker would take the job over and produce it twice. */
+    private val heartbeatEvery = 20_000
+
+    private fun heartbeat(id: String) {
+        runCatching {
+            db.jdbi.useHandle<Exception> { h ->
+                h.createUpdate("UPDATE app.report_export SET claimed_at = :n WHERE export_id = CAST(:id AS uuid) AND status = 'running' AND claimed_by = :w")
+                    .bind("n", OffsetDateTime.ofInstant(clock.now(), ZoneOffset.UTC)).bind("id", id).bind("w", workerId).execute()
+            }
+        }
+    }
 
     private fun produce(job: Claimed): Produced {
         if (job.format != "xlsx") throw ExportRefused("format ${job.format} is not produced by the export job yet")
@@ -119,17 +136,33 @@ class ExportJobService(
             val (username, role, sv) = h.createQuery("SELECT username, role, scope_version FROM app.app_user WHERE id = :u AND status = 'active'").bind("u", job.userId)
                 .map { rs, _ -> Triple(rs.getString(1), Role.entries.first { it.wire == rs.getString(2) }, rs.getLong(3)) }.findOne().orElse(null) ?: throw ExportRefused("the requesting user is no longer active")
             val principal = AronPrincipal(job.userId, username, role, sv, "aron-api", null, null, "web", emptyList(), job.pii, listOf("job"), "export-" + job.id, clock.now().plusSeconds(3600))
-            val ctx = engine.context(h, job.key, query, reach.reach(job.userId, role, sv, today), principal, today)
-            val def = engine.handler(job.key).definition
-            val rows = engine.count(h, job.key, ctx)
-            if (rows > engine.exportMaxRows()) throw ExportRefused("the report has $rows rows; narrow the filters")
-            val cols = engine.visibleColumns(job.key, ctx)
+            val userReach = reach.reach(job.userId, role, sv, today)
+            val ctx = engine.context(h, job.key, query, userReach, principal, today)
+            val handler = engine.handler(job.key)
+            val def = handler.definition
+            val max = engine.exportMaxRows(h, role)
             val watermark = "Exported by $username (${role.wire}) at ${clock.now().wire()} · export ${job.id}"
-            // Rows go straight from the cursor into the workbook (compressed on the fly): no list of rows is held, so 200,000 rows cost the file, not the heap.
-            val out = ByteArrayOutputStream()
-            var n = 0
-            ReportOutputs.XlsxWriter(out, def, cols, watermark, engine.handler(job.key).xlsxLayout(h, ctx)).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it) } }
-            Produced(out.toByteArray(), "exports/$today/${job.id}.xlsx", n)
+            // Rows go straight from the cursor into the workbook on disk (compressed on the fly, flushed as it goes): neither the rows nor the file are held in the heap.
+            val file = java.nio.file.Files.createTempFile("aron-export-", ".xlsx")
+            try {
+                var n = 0
+                var seen = 0
+                val beat = { seen++; if (seen % heartbeatEvery == 0) heartbeat(job.id) }
+                java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(file)).use { out ->
+                    if (handler is WorkbookHandler) {
+                        ReportOutputs.WorkbookWriter(out, def.title_en, watermark).use { w -> n = ReportWorkbooks.produce(h, engine, handler, query, userReach, principal, today, max, w, beat) }
+                    } else {
+                        val rows = engine.count(h, job.key, ctx)
+                        if (rows > max) throw ExportRefused("the report has $rows rows; narrow the filters")
+                        val cols = engine.visibleColumns(job.key, ctx)
+                        ReportOutputs.XlsxWriter(out, def, cols, watermark, handler.xlsxLayout(h, ctx), handler.xlsxSubtotals(ctx)).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it); beat() } }
+                    }
+                }
+                Produced(file, "exports/$today/${job.id}.xlsx", n)
+            } catch (e: Exception) {
+                runCatching { java.nio.file.Files.deleteIfExists(file) }
+                throw e
+            }
         }
     }
 

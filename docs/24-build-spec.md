@@ -1074,6 +1074,11 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.loyalty.redemption_roles` | list<role> | [SR, AMO] | subset of roles | G | P | B | both | C1 |
 | `cfg.programme.star_max_slabs` | int | 6 (the slabs of a Lifting Star ladder the server reads) | 1..30 | G | P | S | srv | C2 |
 | `cfg.programme.star_max_status_bands` | int | 4 (the status lines of a Lifting Star ladder the server reads) | 1..12 | G | P | S | srv | C2 |
+| `cfg.report.air_flag_rule` (lane reports-parity-2, V0403) | enum(min_days, share_of_days) | min_days (SR Efficiency: an SR is flagged when the issue happened on at least `air_flag_min_days` days; share_of_days = on more than half of the days worked) | — | G | S | B | srv | C2 |
+| `cfg.report.air_flag_min_days` | int | 14 (the Top SR threshold of the previous system) | 1..31 | G | S | B | srv | C2 |
+| `cfg.report.air_working_days_only` | bool | false (every calendar day counts, as the previous system; true leaves Fridays and holidays out) | — | G | S | B | srv | C2 |
+| `cfg.report.geo_progression_layout` | enum(vendor, both, new) | both (the old daily % beside the scheduled-basis one) | — | G | S | B | srv | C1 |
+| `cfg.report.std_memo_subtotals` | bool | true (zone, territory, division, wing and grand total rows in the STD Memo Excel file) | — | G | S | B | srv | C1 |
 | `cfg.loyalty.negative_balance_policy` | enum(accept_and_flag) (reject refused until built, V0192) | accept_and_flag | — | G | P | B | srv | C2 |
 | `cfg.astha.program_active` | bool | true | — | G W | P | B | both | C2 |
 | `cfg.astha.quarter_start_month` | int | 1 | 1..12 | G | P | S, FD | both | C3 |
@@ -1393,6 +1398,8 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `product-price-types` | Product Master sheet Price Types: SKUs above zero, at zero and equal to the outlet price per price type |
 | `product-data-issues` | Product Master sheet Data Issues: the master-data problems found in the data (no outlet price, negative distributor gap, missing price types, duplicate short names, inactive levels, placeholder levels) |
 | `outlet-requests` | Outlet requests by category (vendor WEB-S-38 SR Outlets Reports, contract 1.49.0): one row per New, Close or Info request in the date range with request date, type, status, geography codes, route, cluster, outlet, owner and phone (personal data, pii claim only), position and decided-at time; filters `request_type` (all, new, close, info) and `request_status`; scope is the request's own zone; the Brand User level is refused |
+| `sr-efficiency-workbook` | SR Efficiency Report as ONE xlsx file (contract 1.66.0, lane reports-parity-2, docs/reports/04): the 13 sheets `Summary`, `Top Division`, `Top Territory`, `Top Zone`, `Top SR`, `First Call After 10am`, `Memo With 1 SKU(Cigarette)`, `Memo With 2 SKU(Cigarette)`, `Memo With No BLM`, `Memo With No Internet`, `Avg Call < 3 Min`, `Outside Geo > 10 Calls`, `Raw Data`, each the rows of its `sr-air-*` report; xlsx only, always an export job |
+| `online-offline-workbook` | Online Offline Sales Report as ONE xlsx file (contract 1.66.0, lane reports-parity-2, docs/reports/11): the sheets `Territory Sales(Cigarette)`, `Route Sales(Cigarette)`, `Territory Wise Call`, `Route Wise Call`; xlsx only, always an export job |
 | `dss-by-route` | DSS Report by route (WEB-S-23, D-WEBPORTAL-15): one row per route with a column per product (the vendor DSS layout), plus the Total row and the outlet-class rows; the date, category, product type and product filters apply |
 
 Every export (xlsx, pdf, print) is listed in the export log `GET /v1/report-exports` with its filters, row count and PII flag. Column sets whose sample workbook is not yet seen carry `columns_known: false` in `GET /v1/reports` and are fixed when the sponsor provides the sample.

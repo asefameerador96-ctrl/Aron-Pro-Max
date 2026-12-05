@@ -10,7 +10,7 @@ test("Download and Upload Log: title, one-date filter, table and Excel", async (
   await loginOk(page, "tso334", "tso-pass-1");
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/reports/download-upload-log");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Download and Upload Log");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Data Entry Log");
   await expect(page.getByTestId("report-table")).toBeVisible();
   await expect(page.getByTestId("row-count")).toBeVisible();
   await expect(page.getByTestId("get-excel")).toBeVisible();

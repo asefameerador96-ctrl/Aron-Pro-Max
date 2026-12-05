@@ -60,6 +60,15 @@ interface ReportHandler {
 
     /** Order used when the request names no sort (column key, asc|desc); the engine still appends every column by position, so the order stays total. Default: none. */
     val defaultSort: List<Pair<String, String>> get() = emptyList()
+
+    /** Subtotal rows an xlsx export of this run carries (STD Memo Report: zone, territory, division, wing and grand totals); null = none. JSON never carries them. */
+    fun xlsxSubtotals(ctx: ReportContext): ReportOutputs.SubtotalSpec? = null
+
+    /**
+     * True when the SQL of this report cuts every row to the brands of a BRAND caller (`app.user_brand_scope`, read live). A BRAND user may run and export only such a
+     * report (owner ruling 2026-12-04 s3: a brand team's reports and downloads carry its brands only); every other report is refused for that role by the engine.
+     */
+    val brandCut: Boolean get() = false
 }
 
 /**
@@ -75,9 +84,10 @@ class ReportContext(
     /** cfg.sale.journey_repeat_sale_enabled: when off, a `repeat_sale` of `dw.v_sr_call` is reported as `new_sale` (the phone's Sales Journey rule, D-GEOREP-04). */ val repeatSaleEnabled: Boolean = false,
     /** cfg.astha.quarter_start_month (default 1): the quarters a period touches (the Astha gift choice report, D-MONEY-06). */ val asthaStartMonth: Int = 1,
     /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
+    /** The `cfg.report.*` settings of this run (V0403). */ val settings: ReportSettings = ReportSettings(),
 ) {
     /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w)
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -100,10 +110,16 @@ class ReportEngine(
     fun definitions(): List<ReportDefinition> = byKey.values.sortedBy { it.definition.report_key }.map { it.definition }
     fun handler(key: String): ReportHandler = byKey[key] ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "unknown report")
 
+    /** The role may run the report: it is among the handler's roles, and a BRAND user only when the report cuts its rows to the caller's brands ([ReportHandler.brandCut]). */
+    fun mayRun(role: com.aktcl.aron.contract.Role, key: String): Boolean =
+        handler(key).let { role in it.roles && (role != com.aktcl.aron.contract.Role.BRAND || it.brandCut) }
+
     // ---------------- query validation and scope ----------------
 
     fun context(h: Handle, key: String, q: ReportQuery, reach: Reach, p: AronPrincipal, today: LocalDate): ReportContext {
         val def = handler(key).definition
+        // Second lock behind the route (the export job re-derives its context here): a role outside the report's roles, or a BRAND user on a report with no brand cut, reads nothing.
+        if (!mayRun(p.role, key)) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "this report is not available to your role")
         fun bad(field: String, why: String = "invalid_value"): Nothing =
             throw ApiProblem(ProblemCode.ERR_REPORT_INVALID_QUERY, "invalid $field", errors = listOf(FieldError("body.$field", why)))
         if (q.output.format !in def.formats) bad("output.format", "not_supported")
@@ -181,7 +197,8 @@ class ReportEngine(
         if (routes != null && routes.isEmpty()) routes = NO_ROUTE
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
             repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false),
-            asthaStartMonth = runCatching { config.int("cfg.astha.quarter_start_month") }.getOrNull()?.takeIf { it in 1..12 } ?: 1)
+            asthaStartMonth = runCatching { config.int("cfg.astha.quarter_start_month") }.getOrNull()?.takeIf { it in 1..12 } ?: 1,
+            settings = ReportSettings.read(config))
         val handler = handler(key)
         handler.check(base)
         val ctx = handler.prepare(h, base)
@@ -267,8 +284,13 @@ class ReportEngine(
         val handler = handler(key); val cols = handler.columns(ctx)
         val (from, spec) = wrapped(handler, ctx)
         var n = 0
-        query(h, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
-            .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
+        // Inside a transaction: in autocommit the PostgreSQL driver ignores the fetch size and loads the whole result into the heap. With a transaction the rows come
+        // through a server cursor, 1,000 at a time, so a national monthly file costs the file and not the heap (D-REPORTS-PARITY-02).
+        fun read(hh: Handle) {
+            query(hh, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
+                .map { rs, _ -> rowOf(rs, cols, ctx.pii) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
+        }
+        if (h.isInTransaction) read(h) else h.useTransaction<Exception> { read(it) }
         return n
     }
 
@@ -277,8 +299,9 @@ class ReportEngine(
     fun visibleColumns(key: String, ctx: ReportContext): List<ReportColumn> = handler(key).columns(ctx).let { cs -> if (ctx.pii) cs else cs.filter { !it.pii } }
 
     /** Registry defaults of docs/24 s9.5 when the server config does not carry the key yet. */
-    fun syncMaxRows(): Int = runCatching { config.int("cfg.ops.report_sync_max_rows") }.getOrDefault(10_000)
-    fun exportMaxRows(): Int = runCatching { config.int("cfg.ops.report_export_max_rows") }.getOrDefault(200_000)
+    /** Both limits are read for the caller's role (a role value of `app.cfg_value` effective now, else the global value, else the registry default). */
+    fun syncMaxRows(h: Handle, role: com.aktcl.aron.contract.Role): Int = ReportLimits.int(h, config, "cfg.ops.report_sync_max_rows", role, clock.now(), 10_000)
+    fun exportMaxRows(h: Handle, role: com.aktcl.aron.contract.Role): Int = ReportLimits.int(h, config, "cfg.ops.report_export_max_rows", role, clock.now(), 200_000)
 
     private fun rowOf(rs: ResultSet, columns: List<ReportColumn>, pii: Boolean): Map<String, JsonElement> =
         buildMap { for (c in columns) if (pii || !c.pii) put(c.key, scalar(rs.getObject(c.key))) }
@@ -309,7 +332,9 @@ class ReportEngine(
     }
 
     /** True when the result would carry unmasked personal columns to this caller. */
-    fun readsPii(key: String, ctx: ReportContext): Boolean = ctx.pii && handler(key).definition.columns.any { it.pii }
+    fun readsPii(key: String, ctx: ReportContext): Boolean = ctx.pii && handler(key).let { hd ->
+        if (hd is WorkbookHandler) hd.sheets.any { s -> handler(s.reportKey).definition.columns.any { it.pii } } else hd.definition.columns.any { it.pii }
+    }
 
     private fun scopeHash(ctx: ReportContext): String = java.security.MessageDigest.getInstance("SHA-256")
         .digest("${ctx.zoneIds?.sorted()}|${ctx.routeIds?.sorted()}".toByteArray()).joinToString("") { "%02x".format(it) }
@@ -370,8 +395,8 @@ class ReportEngine(
 
     /** `cfg.pii.export_rows_per_day`: rows exported with personal columns by this user since the Dhaka midnight, plus [rows], must stay within the limit. */
     private fun checkExportBudget(h: Handle, ctx: ReportContext, rows: Int) {
-        val limit = runCatching { config.int("cfg.pii.export_rows_per_day") }.getOrDefault(5000)
         val now = clock.now()
+        val limit = ReportLimits.int(h, config, "cfg.pii.export_rows_per_day", ctx.principal.role, now, 5000)
         val dhakaDay = now.atZone(java.time.ZoneId.of("Asia/Dhaka")).toLocalDate()
         val startOfDay = dhakaDay.atStartOfDay(java.time.ZoneId.of("Asia/Dhaka")).toInstant()
         val used = h.createQuery("SELECT coalesce(sum(coalesce(row_count, 0)), 0)::bigint FROM app.report_export WHERE user_id = :u AND pii_included AND status <> 'failed' AND created_at >= :s")

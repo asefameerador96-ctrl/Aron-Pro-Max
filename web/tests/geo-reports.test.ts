@@ -57,8 +57,9 @@ describe("the reports as the mock serves them", () => {
     const d = await run("geo-fencing-progression");
     const keys = d.columns.map((c) => c.key);
     expect(keys.slice(0, 12)).toEqual(["wing_code", "wing", "division_code", "division", "territory_code", "territory", "house_code", "house", "zone_code", "zone", "route_code", "route"]);
-    expect(keys.slice(12, 16)).toEqual(["d20261007_total_outlets", "d20261007_scheduled_outlets", "d20261007_covered_outlets", "d20261007_cover_pct"]);
-    expect(keys.slice(16)).toEqual(["tot_total_outlets", "tot_covered", "tot_cover_pct", "tot_any_time", "flag"]);
+    // D-REPORTS-PARITY-07: the default layout `both` (the old daily % beside the scheduled-basis one, the vendor Total block, AMO Visit)
+    expect(keys.slice(12, 17)).toEqual(["d20261007_total_outlets", "d20261007_covered_outlets", "d20261007_total_cover_pct", "d20261007_scheduled_outlets", "d20261007_cover_pct"]);
+    expect(keys.slice(17)).toEqual(["tot_total_outlets", "tot_any_time", "tot_any_cover_pct", "tot_covered", "amo_visit", "flag"]);
     expect(d.total_rows).toBe(3);
     expect(JSON.stringify(d.rows)).not.toContain("Gulshan");
     expect((await run("geo-fencing-progression", {}, ["tso999", "tso-pass-3"])).rows).toEqual([]);

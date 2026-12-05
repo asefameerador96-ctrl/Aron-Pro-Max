@@ -9,7 +9,7 @@ import org.jdbi.v3.core.Handle
  * Wide reports (D-REPORTS-SALES-01): the sales reports of docs/reports/02, 03 and 07 have one column pair per product, so the column list is a
  * function of the run. The handler's `prepare` resolves the products once ([resolveWide]); `columns` and `spec` read them from the context.
  */
-class WideProduct(val id: Long, val name: String)
+class WideProduct(val id: Long, val name: String, /** The category the product belongs to (its first SKU's), for the place of the category totals. */ val categoryId: Long = 0)
 
 class WideCategory(val id: Long, val code: String, val name: String)
 
@@ -46,6 +46,10 @@ private fun levelName(level: String, alias: String): String = when (level) {
  * The products a wide run shows: the selected `products` of the chosen `product_type` level (default sku), else every product of the level inside
  * the selected `category` ids, else the whole level. Names are today's product tree; the figures under them are as was (the aggregates carry the
  * tree of their day). At most [WIDE_MAX_PRODUCTS].
+ *
+ * Column order (M-31, D-REPORTS-PARITY-05): the product master's, as the current portal prints it: category (Cigarette, Bidi, Lighter, Match), then the SKU's `Sort`
+ * (`app.sku.sort`, read from the master itself so it cannot drift; 0 = not set), ties by the SKU id of the previous system (a numeric `app.sku.external_ref`), then
+ * our id. A level above the SKU takes the position of its first SKU.
  */
 internal fun resolveWide(h: Handle, ctx: ReportContext): WideSet {
     val level = ctx.query.product_type ?: "sku"
@@ -57,8 +61,10 @@ internal fun resolveWide(h: Handle, ctx: ReportContext): WideSet {
     }
     val idCol = levelKey(level, "p")
     val products = run(
-        "SELECT $idCol AS id, min(${levelName(level, "p")}) AS name FROM dw.dim_product p WHERE $prod GROUP BY $idCol ORDER BY min(p.category_code), min(p.sku_code), $idCol",
-    ) { WideProduct(it.getLong("id"), it.getString("name")) }
+        "SELECT $idCol AS id, min(${levelName(level, "p")}) AS name, min(p.category_id) AS category_id FROM dw.dim_product p LEFT JOIN app.sku sk ON sk.id = p.sku_id WHERE $prod GROUP BY $idCol " +
+            "ORDER BY min(CASE p.category_code WHEN 'cigarette' THEN 1 WHEN 'bidi' THEN 2 WHEN 'lighter' THEN 3 WHEN 'match' THEN 4 ELSE 5 END), " +
+            "min(coalesce(nullif(sk.sort, 0), 2147483647)), min(CASE WHEN sk.external_ref ~ '^[0-9]{1,18}$' THEN sk.external_ref::bigint ELSE 9223372036854775807 END), min(p.sku_id), $idCol",
+    ) { WideProduct(it.getLong("id"), it.getString("name"), it.getLong("category_id")) }
     if (products.size > WIDE_MAX_PRODUCTS) invalidQuery("products", "too_many")
     val categories = run(
         "SELECT p.category_id AS id, min(p.category_code) AS code, min(p.category_name) AS name FROM dw.dim_product p WHERE $prod GROUP BY p.category_id " +

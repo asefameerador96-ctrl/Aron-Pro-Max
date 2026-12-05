@@ -458,7 +458,7 @@ object SalesSummaryReport : ReportHandler {
                 WHERE ${ctx.dateClause("l.business_date")} AND l.line_kind = 'sale' AND NOT l.voided AND l.memo_status = 'active' AND (l.route_id, l.business_date) IN (SELECT d.route_id, d.business_date FROM dw.agg_daily_route d WHERE ${ctx.dateClause("d.business_date")} AND ${ctx.zoneClause("d.zone_id")} AND ${ctx.routeClause("d.route_id")}) GROUP BY 1),
         bb AS (SELECT route_id, brand_id FROM br UNION SELECT route_id, brand_id FROM tg)
         SELECT g.route_code, rt.route_id, g.route_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls, round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct,
-               rt.memos::int AS memos, rt.net::bigint AS net_mtk, p.brand_name, br.bm::int AS brand_memos, CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.memos, 0), 2) END AS bsr_pct,
+               rt.memos::int AS memos, rt.net::bigint AS net_mtk, p.brand_name, br.bm::int AS brand_memos, CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.t, 0), 2) END AS bsr_pct,
                tg.q AS target_qty_base, tg.v AS target_value_mtk, tr.q AS route_target_qty_base, tr.v AS route_target_value_mtk,
                coalesce(cm.m_cig, 0) AS memos_cigarette, coalesce(cm.m_bidi, 0) AS memos_bidi, coalesce(cm.m_match, 0) AS memos_match, coalesce(cm.m_lighter, 0) AS memos_lighter
           FROM rt JOIN dw.dim_geo g ON g.route_id = rt.route_id LEFT JOIN cm ON cm.route_id = rt.route_id LEFT JOIN bb ON bb.route_id = rt.route_id

@@ -24,16 +24,19 @@ export function geoReport(key: string, routes: SeedRoute[], q: Schemas["ReportQu
   const sr = routes.filter((x) => x.kind === "sr");
   if (key === "geo-fencing-progression") {
     const block = [
-      col(`d${DK}_total_outlets`, `${DL} Total Outlets`, "integer"), col(`d${DK}_scheduled_outlets`, `${DL} Scheduled Outlets`, "integer"),
-      col(`d${DK}_covered_outlets`, `${DL} Geo-Fencing Covered Outlets`, "integer"), col(`d${DK}_cover_pct`, `${DL} Geo-Fencing Cover %`, "pct", { unit: "%" }),
+      col(`d${DK}_total_outlets`, `${DL} Total Outlets`, "integer"), col(`d${DK}_covered_outlets`, `${DL} Geo-Fencing Covered Outlets`, "integer"),
+      col(`d${DK}_total_cover_pct`, `${DL} Geo-Fencing Cover %`, "decimal", { unit: "fraction" }),
+      col(`d${DK}_scheduled_outlets`, `${DL} Scheduled Outlets`, "integer"), col(`d${DK}_cover_pct`, `${DL} Scheduled Cover %`, "pct", { unit: "%" }),
     ];
+    // lane reports-parity-2 (D-REPORTS-PARITY-07): the default layout `both`, the old daily % (covered / Total Outlets, a fraction of 1) beside the scheduled-basis one
     const total = [
-      col("tot_total_outlets", "Total: Total Outlets", "integer"), col("tot_covered", "Total: Geo-Fencing Covered Outlets", "integer"),
-      col("tot_cover_pct", "Total: Geo-Fencing Cover %", "pct", { unit: "%" }), col("tot_any_time", "Total: Geo-Fenced At Any Time In Period", "integer"),
+      col("tot_total_outlets", "Total: Total Outlets", "integer"), col("tot_any_time", "Total: Geo-Fencing Covered Outlets", "integer"),
+      col("tot_any_cover_pct", "Total: Geo-Fencing Cover %", "decimal", { unit: "fraction" }), col("tot_covered", "Total: Covered (Active On Last Day)", "integer"),
     ];
+    const frac = (n: number, d: number): number | null => (d > 0 ? n / d : null);
     const cells = (tot: number, cov: number): Row => ({
-      [`d${DK}_total_outlets`]: tot, [`d${DK}_scheduled_outlets`]: tot, [`d${DK}_covered_outlets`]: cov, [`d${DK}_cover_pct`]: ratio(cov, tot),
-      tot_total_outlets: tot, tot_covered: cov, tot_cover_pct: ratio(cov, tot), tot_any_time: cov,
+      [`d${DK}_total_outlets`]: tot, [`d${DK}_covered_outlets`]: cov, [`d${DK}_total_cover_pct`]: frac(cov, tot), [`d${DK}_scheduled_outlets`]: tot, [`d${DK}_cover_pct`]: ratio(cov, tot),
+      tot_total_outlets: tot, tot_any_time: cov, tot_any_cover_pct: frac(cov, tot), tot_covered: cov,
     });
     if (q.location === "territory") {
       const ids = [...new Set(sr.map((x) => x.territory_id))];
@@ -49,9 +52,9 @@ export function geoReport(key: string, routes: SeedRoute[], q: Schemas["ReportQu
     ];
     const rows = sr.map((x): Row => ({
       ...geoOf(x), house_code: "H1", house: "House 1", zone_code: `Z${x.zone_id}`, zone: `Z-${x.zone_id}`, route_code: `R${x.route_id}`, route: x.route_name,
-      ...cells(x.target_outlets, x.geo_valid), flag: x.geo_valid === 0 ? "never_geo_fenced" : null,
+      ...cells(x.target_outlets, x.geo_valid), amo_visit: null, flag: x.geo_valid === 0 ? "never_geo_fenced" : null,
     }));
-    return { columns: [...ID_COLS, ...route, ...block, ...total, col("flag", "Flag", "string")], rows, totals: rows.length ? { tot_total_outlets: sumOf(rows, "tot_total_outlets"), tot_covered: sumOf(rows, "tot_covered") } : null };
+    return { columns: [...ID_COLS, ...route, ...block, ...total, col("amo_visit", "AMO Visit", "string"), col("flag", "Flag", "string")], rows, totals: rows.length ? { tot_total_outlets: sumOf(rows, "tot_total_outlets"), tot_covered: sumOf(rows, "tot_covered") } : null };
   }
   const reach = new Set(sr.map((x) => x.route_id));
   const outlets = OUTLETS.filter((o) => reach.has(o.route_id));

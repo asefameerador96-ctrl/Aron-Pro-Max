@@ -1,0 +1,169 @@
+package com.aktcl.aron.backend.analytics
+
+import com.aktcl.aron.backend.platform.Reach
+import com.aktcl.aron.backend.platform.RegistryDefaults
+import com.aktcl.aron.contract.Role
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.http.HttpStatusCode
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.util.zip.ZipInputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Lane reports-parity-2 (D-REPORTS-PARITY-01..08) on SYNTHETIC data only: the seeded day of [ReportFixture] (2026-10-04, a Sunday). The older classes keep pinning
+ * the setting values they were written for; the classes here pin the new defaults, the per-role limits, the subtotal rows and the one-file workbooks.
+ */
+class SubtotalRowsTest {
+    private fun row(zone: String, route: Int, day: Int): Map<String, JsonElement> = mapOf(
+        "wing_code" to JsonPrimitive("W1"), "wing" to JsonPrimitive("Wing"), "division_code" to JsonPrimitive("D1"), "division" to JsonPrimitive("Div"),
+        "territory_code" to JsonPrimitive("T1"), "territory" to JsonPrimitive("Terr"), "zone_code" to JsonPrimitive(zone), "zone" to JsonPrimitive("Zone $zone"),
+        "route_code" to JsonPrimitive("R$route"), "day" to JsonPrimitive(day), "p1_std" to JsonPrimitive(1), "p1_memo" to JsonPrimitive(2),
+    )
+
+    /** The spec's example (M-32): 2 zones x 11 routes x 30 days with the header on sheet row 9 give `ZONE (...) TOTAL` on sheet rows 340 and 671, then the upper totals. */
+    @Test
+    fun zoneTotalsFollowTheZonesLastRowAndTheUpperLevelsCloseAtTheEnd() {
+        val spec = ReportOutputs.SubtotalSpec(
+            listOf(
+                ReportOutputs.SubtotalLevel("WING", "wing_code", "wing"), ReportOutputs.SubtotalLevel("DIVISION", "division_code", "division"),
+                ReportOutputs.SubtotalLevel("TERRITORY", "territory_code", "territory"), ReportOutputs.SubtotalLevel("ZONE", "zone_code", "zone"),
+            ),
+            listOf("p1_std", "p1_memo"), "wing_code",
+        )
+        val t = ReportOutputs.SubtotalRows(spec)
+        val out = mutableListOf<Map<String, JsonElement>>()
+        for (z in listOf("Z1", "Z2")) for (r in 1..11) for (d in 1..30) { val x = row(z, r, d); out += t.before(x); out += x }
+        out += t.end()
+        fun label(i: Int) = out[i].getValue("wing_code").jsonPrimitive.content
+        fun sheetRow(i: Int) = i + 10                                                        // data starts on sheet row 10
+        assertEquals(660 + 6, out.size)
+        assertEquals("ZONE (ZONE Z1) TOTAL", label(330)); assertEquals(340, sheetRow(330))
+        assertEquals("ZONE (ZONE Z2) TOTAL", label(661)); assertEquals(671, sheetRow(661))
+        assertEquals(listOf("TERRITORY (TERR) TOTAL", "DIVISION (DIV) TOTAL", "WING (WING) TOTAL", "GRAND TOTAL"), (662..665).map { label(it) })
+        assertEquals(330L, out[330].getValue("p1_std").jsonPrimitive.content.toLong()); assertEquals(660L, out[661].getValue("p1_memo").jsonPrimitive.content.toLong())
+        assertEquals(660L, out[665].getValue("p1_std").jsonPrimitive.content.toLong()); assertEquals(1320L, out[665].getValue("p1_memo").jsonPrimitive.content.toLong())
+        assertFalse(out[330].containsKey("route_code"), "a total row carries its text and the sums only")
+    }
+}
+
+/** V0403: the export row limit and the personal-data day budget are read for the caller's role. */
+class ReportRoleLimitsTest : ReportFixture() {
+    override val keepRoleLimits = true
+    override val configOverrides: Map<String, JsonElement> = mapOf("cfg.ops.report_sync_max_rows" to JsonPrimitive(1), "cfg.ops.report_export_max_rows" to JsonPrimitive(1))
+
+    @Test
+    fun aNationalRoleExportsAboveTheGlobalLimitAndATerritoryRoleIsHeldToIt() = app {
+        val q = """{"period":{"date":"2026-10-04"},"output":{"format":"xlsx","page_size":500}}"""
+        // ANALYST: three route rows, the global limit is 1, the role's own value (1,000,000) decides: an export job.
+        assertEquals(HttpStatusCode.Accepted, run(10, Role.ANALYST, "std-memo-by-route", q).status)
+        // TSO of zone 1: two route rows, no value for the role on this key, so the global limit (1) refuses it.
+        val tso = run(11, Role.TSO, "std-memo-by-route", q)
+        assertEquals(HttpStatusCode.PayloadTooLarge, tso.status); assertTrue(tso.result().toString().contains("ERR_REPORT_TOO_LARGE"))
+    }
+
+    @Test
+    fun theSeededRoleValuesAreTheOwnersTiers() {
+        val now = Instant.parse("2026-10-04T12:00:00Z")
+        val cfg = RegistryDefaults()
+        fun v(key: String, role: Role) = fresh.db.jdbi.withHandle<Int, Exception> { ReportLimits.int(it, cfg, key, role, now, -1) }
+        assertEquals(1_000_000, v("cfg.ops.report_export_max_rows", Role.NATIONAL)); assertEquals(1_000_000, v("cfg.ops.report_export_max_rows", Role.SUPERADMIN))
+        assertEquals(200_000, v("cfg.ops.report_export_max_rows", Role.TSO), "no role value: the global default")
+        assertEquals(2_000_000, v("cfg.pii.export_rows_per_day", Role.NATIONAL)); assertEquals(400_000, v("cfg.pii.export_rows_per_day", Role.WM))
+        assertEquals(100_000, v("cfg.pii.export_rows_per_day", Role.DMO)); assertEquals(20_000, v("cfg.pii.export_rows_per_day", Role.TSO))
+        assertEquals(5_000, v("cfg.pii.export_rows_per_day", Role.AMO), "no role value: the global default")
+    }
+}
+
+/** The SR Efficiency defaults of the previous system (G-39): a flag needs 14 days of the period; on the one-day fixture of [SrAirReportsTest] no SR is flagged. */
+class SrAirFlagRuleTest : ReportFixture() {
+    override val extraSql = SrAirReportsTest().extraSql
+
+    @Test
+    fun withTheDefaultRuleADayOfLateStartFlagsNoSr() = app {
+        val sr = run(10, Role.ANALYST, "sr-air-top-sr").result().rows()
+        // share_of_days gives 30, 40 and 80 on the same data (SrAirReportsTest); min_days = 14 drops the SR-basis flags (late start: sr002, sr003; short calls: sr003).
+        assertEquals(listOf("sr001" to 30.0, "sr002" to 20.0, "sr003" to 40.0), sr.map { it.str("username")!! to it.num("air_pct") }.sortedBy { it.first })
+    }
+}
+
+/** Geo Fencing Progression, default layout `both` (G-38): the old daily % (covered / Total Outlets, a fraction of 1) beside the scheduled-basis percentage. */
+class GeoProgressionLayoutTest : ReportFixture() {
+    override val extraSql = GeoCallReportsTest().extraSql
+    private val d = "d20261004"
+
+    @Test
+    fun theDefaultLayoutCarriesBothPercentages() = app {
+        val res = run(10, Role.ANALYST, "geo-fencing-progression").result()
+        val keys = res["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
+        assertEquals(listOf("${d}_total_outlets", "${d}_covered_outlets", "${d}_total_cover_pct", "${d}_scheduled_outlets", "${d}_cover_pct"), keys.subList(12, 17))
+        assertEquals(listOf("tot_total_outlets", "tot_any_time", "tot_any_cover_pct", "tot_covered", "amo_visit", "flag"), keys.drop(17))
+        val r1 = res.rows().by("route_code", "R1")                                           // 3 outlets, 2 geo-fenced
+        assertEquals(2.0 / 3.0, r1.num("${d}_total_cover_pct"), 0.0001); assertEquals(66.67, r1.num("${d}_cover_pct"), 0.001)
+        assertEquals(2.0 / 3.0, r1.num("tot_any_cover_pct"), 0.0001); assertEquals(null, r1.str("amo_visit"))
+        assertEquals(1.0, res.rows().by("route_code", "R2").num("${d}_total_cover_pct"), 0.0001)
+    }
+}
+
+/** The same report in the `vendor` layout: exactly the previous system's columns. */
+class GeoProgressionVendorLayoutTest : ReportFixture() {
+    override val extraSql = GeoCallReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf("cfg.report.geo_progression_layout" to JsonPrimitive("vendor"))
+
+    @Test
+    fun theVendorLayoutHasThreeColumnsPerDayTheTotalBlockAndAmoVisit() = app {
+        val res = run(10, Role.ANALYST, "geo-fencing-progression").result()
+        val keys = res["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
+        assertEquals(listOf("d20261004_total_outlets", "d20261004_covered_outlets", "d20261004_total_cover_pct", "tot_total_outlets", "tot_any_time", "tot_any_cover_pct", "amo_visit"), keys.drop(12))
+    }
+}
+
+/** SR Efficiency and Online Offline Sales as ONE file each (contract 1.66.0). */
+class WorkbookExportTest : ReportFixture() {
+    private fun sheetNames(bytes: ByteArray): String {
+        ZipInputStream(bytes.inputStream()).use { z ->
+            while (true) { val e = z.nextEntry ?: break; if (e.name == "xl/workbook.xml") return z.readBytes().toString(Charsets.UTF_8) }
+        }
+        return ""
+    }
+
+    private suspend fun io.ktor.server.testing.ApplicationTestBuilder.export(key: String): ByteArray {
+        storedExports.clear()
+        val r = run(10, Role.ANALYST, key, body(format = "xlsx"))
+        assertEquals(HttpStatusCode.Accepted, r.status, key)
+        val id = r.result()["export_id"]!!.jsonPrimitive.content
+        exports.runUntilIdle()
+        val job = client.get("/v1/report-exports/$id") { bearerAuth(TestTokens.web(10, Role.ANALYST)) }.result()
+        assertEquals("done", job["status"]!!.jsonPrimitive.content, job.toString())
+        return storedExports.values.single()
+    }
+
+    @Test
+    fun srEfficiencyIsOneFileOfThirteenSheetsInTheVendorsOrder() = app {
+        val xml = sheetNames(export("sr-efficiency-workbook"))
+        val order = listOf("Summary", "Top Division", "Top Territory", "Top Zone", "Top SR", "First Call After 10am", "Memo With No BLM", "Memo With No Internet", "Raw Data").map { xml.indexOf("name=\"$it\"") }
+        assertTrue(order.all { it >= 0 }, xml); assertEquals(order.sorted(), order)
+    }
+
+    @Test
+    fun onlineOfflineIsOneFileOfFourSheets() = app {
+        val xml = sheetNames(export("online-offline-workbook"))
+        for (n in listOf("Territory Sales(Cigarette)", "Route Sales(Cigarette)", "Territory Wise Call", "Route Wise Call")) assertTrue(xml.contains("name=\"$n\""), "$n in $xml")
+    }
+
+    @Test
+    fun aWorkbookIsExcelOnlyAndABrandUserIsRefused() = app {
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "sr-efficiency-workbook").status)
+        fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES (16, 'user16', 'User 16', 'BRAND', false)") }
+        reaches[16] = Reach(16, Role.BRAND, day, true, emptySet(), emptySet(), false, emptyList())
+        for (k in listOf("sr-efficiency-workbook", "online-offline-workbook", "std-memo", "route-bsr-cpr")) assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, k, body(format = "xlsx")).status, k)
+    }
+}

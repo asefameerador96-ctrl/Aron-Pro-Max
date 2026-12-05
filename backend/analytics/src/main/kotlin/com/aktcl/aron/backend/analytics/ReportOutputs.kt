@@ -27,32 +27,135 @@ object ReportOutputs {
      */
     class XlsxLayout(val sheet: String, val title: String, val headerRow: Int, val firstCol: Int, val fileName: String)
 
+    /** One level of the subtotal rows: its word in the row text (`ZONE`), the column that identifies the unit and the column that names it. */
+    class SubtotalLevel(val word: String, val idKey: String, val nameKey: String)
+
+    /**
+     * Subtotal rows of an xlsx export (D-REPORTS-PARITY-05, the vendor's STD Memo file): [levels] shallowest first (wing, division, territory, zone), [sumKeys] the summed
+     * columns, [labelKey] the column that carries the row text. The rows must arrive ordered by the level columns.
+     */
+    class SubtotalSpec(val levels: List<SubtotalLevel>, val sumKeys: List<String>, val labelKey: String)
+
+    /**
+     * Running sums per level in constant memory. [before] returns the total rows that close the units the previous row belonged to and the next row leaves, deepest first
+     * (`ZONE (NAME) TOTAL` directly after the zone's last row, then its territory's when that changes too, and so on); [end] closes every level and adds `GRAND TOTAL`.
+     * A total row carries the text in [SubtotalSpec.labelKey], the sums, and nothing in the other cells.
+     */
+    class SubtotalRows(private val spec: SubtotalSpec) {
+        private val sums = Array(spec.levels.size) { LongArray(spec.sumKeys.size) }
+        private val grand = LongArray(spec.sumKeys.size)
+        private var last: Map<String, JsonElement>? = null
+
+        private fun text(row: Map<String, JsonElement>, key: String): String = (row[key] as? JsonPrimitive)?.takeIf { row[key] !is JsonNull }?.content.orEmpty()
+
+        private fun total(label: String, values: LongArray): Map<String, JsonElement> = buildMap {
+            put(spec.labelKey, JsonPrimitive(label))
+            spec.sumKeys.forEachIndexed { i, k -> put(k, JsonPrimitive(values[i])) }
+        }
+
+        private fun closeFrom(level: Int, row: Map<String, JsonElement>): List<Map<String, JsonElement>> = (spec.levels.lastIndex downTo level).map { l ->
+            val lv = spec.levels[l]
+            total("${lv.word} (${text(row, lv.nameKey).uppercase()}) TOTAL", sums[l].copyOf()).also { sums[l].fill(0) }
+        }
+
+        fun before(row: Map<String, JsonElement>): List<Map<String, JsonElement>> {
+            val prev = last
+            val out = if (prev == null) emptyList() else {
+                val changed = spec.levels.indexOfFirst { text(prev, it.idKey) != text(row, it.idKey) }
+                if (changed < 0) emptyList() else closeFrom(changed, prev)
+            }
+            spec.sumKeys.forEachIndexed { i, k ->
+                val v = (row[k] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                for (s in sums) s[i] += v
+                grand[i] += v
+            }
+            last = row
+            return out
+        }
+
+        fun end(): List<Map<String, JsonElement>> = (last?.let { closeFrom(0, it) } ?: emptyList()) + total("GRAND TOTAL", grand.copyOf())
+    }
+
+    /** Rows between two flushes: fastexcel keeps every cell in memory until a flush, so the writer flushes as it goes and the heap holds at most this many rows. */
+    private const val FLUSH_EVERY = 1000
+
     class XlsxWriter(
         out: OutputStream, private val def: ReportDefinition, private val columns: List<ReportColumn>, private val watermark: String, layout: XlsxLayout? = null,
+        subtotals: SubtotalSpec? = null,
     ) : AutoCloseable {
         private val wb = Workbook(out, "Aron", "1.0")
         private val ws = wb.newWorksheet(layout?.sheet ?: "Report")
         private val r0 = layout?.headerRow ?: 0
         private val c0 = layout?.firstCol ?: 0
+        private val totals = subtotals?.let { SubtotalRows(it) }
         private var n = 0
+        private var line = 0
 
         init {
             if (layout != null) { ws.value(1, 1, sanitize(layout.title)); ws.range(1, 1, 2, 5).merge() }
             columns.forEachIndexed { c, col -> ws.value(r0, c0 + c, sanitize(col.label_en)) }
         }
 
-        fun row(row: Map<String, JsonElement>) { n++; columns.forEachIndexed { c, col -> cell(ws, r0 + n, c0 + c, row[col.key], col.type) } }
+        private fun put(row: Map<String, JsonElement>) {
+            line++
+            columns.forEachIndexed { c, col -> cell(ws, r0 + line, c0 + c, row[col.key], col.type) }
+            if (line % FLUSH_EVERY == 0) ws.flush()
+        }
+
+        fun row(row: Map<String, JsonElement>) {
+            totals?.before(row)?.forEach { put(it) }
+            n++
+            put(row)
+        }
 
         override fun close() {
+            if (n > 0) totals?.end()?.forEach { put(it) }
             val info = wb.newWorksheet("Info")
             info.value(0, 0, sanitize(def.title_en)); info.value(1, 0, sanitize(watermark)); info.value(2, 0, "rows: $n")
             wb.close()
         }
     }
 
-    fun xlsx(out: OutputStream, def: ReportDefinition, columns: List<ReportColumn>, rows: Iterator<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null): Int {
+    /** Where one sheet of a workbook puts its table: the sheet [name], the 0-based [headerRow] and [firstCol], fixed text [cells] (row, column, text) and [footer] lines under the table. */
+    class SheetLayout(val name: String, val headerRow: Int, val firstCol: Int, val cells: List<Triple<Int, Int, String>> = emptyList(), val footer: List<String> = emptyList())
+
+    /**
+     * Several report sheets in one workbook (D-REPORTS-PARITY-06: the vendor's SR Efficiency and Online Offline files). Sheets are written one after the other, each
+     * flushed every [FLUSH_EVERY] rows and finished before the next one starts, so the heap never holds a whole sheet; the `Info` sheet is last.
+     */
+    class WorkbookWriter(out: OutputStream, private val title: String, private val watermark: String) : AutoCloseable {
+        private val wb = Workbook(out, "Aron", "1.0")
+        private var total = 0
+
+        fun sheet(layout: SheetLayout, columns: List<ReportColumn>, rows: ((Map<String, JsonElement>) -> Unit) -> Unit): Int {
+            val ws = wb.newWorksheet(layout.name)
+            for ((r, c, text) in layout.cells) ws.value(r, c, sanitize(text))
+            columns.forEachIndexed { c, col -> ws.value(layout.headerRow, layout.firstCol + c, sanitize(col.label_en)) }
+            var n = 0
+            rows { row ->
+                n++
+                columns.forEachIndexed { c, col -> cell(ws, layout.headerRow + n, layout.firstCol + c, row[col.key], col.type) }
+                if (n % FLUSH_EVERY == 0) ws.flush()
+            }
+            layout.footer.forEachIndexed { i, text -> ws.value(layout.headerRow + n + 2 + i, layout.firstCol, sanitize(text)) }
+            ws.finish()
+            total += n
+            return n
+        }
+
+        override fun close() {
+            val info = wb.newWorksheet("Info")
+            info.value(0, 0, sanitize(title)); info.value(1, 0, sanitize(watermark)); info.value(2, 0, "rows: $total")
+            wb.close()
+        }
+    }
+
+    fun xlsx(
+        out: OutputStream, def: ReportDefinition, columns: List<ReportColumn>, rows: Iterator<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null,
+        subtotals: SubtotalSpec? = null,
+    ): Int {
         var n = 0
-        XlsxWriter(out, def, columns, watermark, layout).use { w -> while (rows.hasNext()) { w.row(rows.next()); n++ } }
+        XlsxWriter(out, def, columns, watermark, layout, subtotals).use { w -> while (rows.hasNext()) { w.row(rows.next()); n++ } }
         return n
     }
 
@@ -71,8 +174,9 @@ object ReportOutputs {
         }
     }
 
-    fun xlsxBytes(def: ReportDefinition, columns: List<ReportColumn>, rows: List<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null): ByteArray =
-        ByteArrayOutputStream().also { xlsx(it, def, columns, rows.iterator(), watermark, layout) }.toByteArray()
+    fun xlsxBytes(
+        def: ReportDefinition, columns: List<ReportColumn>, rows: List<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null, subtotals: SubtotalSpec? = null,
+    ): ByteArray = ByteArrayOutputStream().also { xlsx(it, def, columns, rows.iterator(), watermark, layout, subtotals) }.toByteArray()
 
     private fun esc(s: String) = buildString { for (ch in s) when (ch) { '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;"); '"' -> append("&quot;"); '\'' -> append("&#39;"); else -> append(ch) } }
 

@@ -206,6 +206,9 @@ enum class ReportKey(val wire: String) {
     @SerialName("outlet-requests") OUTLET_REQUESTS("outlet-requests"),
     // contract 1.50.0 (lane web-portal-pages, WEB-S-23)
     @SerialName("dss-by-route") DSS_BY_ROUTE("dss-by-route"),
+    // contract 1.66.0 (lane reports-parity-2): the SR Efficiency and the Online Offline reports as ONE xlsx file each (13 and 4 sheets)
+    @SerialName("sr-efficiency-workbook") SR_EFFICIENCY_WORKBOOK("sr-efficiency-workbook"),
+    @SerialName("online-offline-workbook") ONLINE_OFFLINE_WORKBOOK("online-offline-workbook"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

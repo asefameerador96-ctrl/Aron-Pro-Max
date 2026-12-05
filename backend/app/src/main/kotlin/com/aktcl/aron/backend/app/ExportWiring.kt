@@ -8,6 +8,8 @@ fun exportStoreFromEnvironment(): ExportStore =
     AzureBlobSasIssuer.fromEnvironment(containerVar = "ARON_BLOB_CONTAINER_EXPORTS", defaultContainer = "exports")?.let { az ->
         object : ExportStore {
             override fun put(path: String, bytes: ByteArray) = az.putBytes(path, bytes)
+            override fun put(path: String, file: java.nio.file.Path) =
+                az.putFile(path, file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
             override fun readUrl(path: String, expiresAt: Instant): String = az.readSas(path, expiresAt)
         }
     } ?: ExportStore.Unconfigured

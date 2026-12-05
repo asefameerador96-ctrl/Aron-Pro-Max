@@ -17,17 +17,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const sp: Record<string, string | string[]> = {};
   for (const k of new Set(req.nextUrl.searchParams.keys())) sp[k] = req.nextUrl.searchParams.getAll(k);
   const fmt = req.nextUrl.searchParams.get("format");
-  const format = fmt === "print" && report.print ? "print" : fmt === "pdf" && report.pdf ? "pdf" : report.excel === false ? null : "xlsx";
+  // book=1: the whole vendor workbook this sheet belongs to (contract 1.66.0), one xlsx file, always an export job on the server.
+  const book = req.nextUrl.searchParams.get("book") === "1" ? report.workbook : undefined;
+  if (req.nextUrl.searchParams.get("book") === "1" && !book) return auth.finish(problemResponse(400, "ERR_VALIDATION"));
+  const format = book ? "xlsx" : fmt === "print" && report.print ? "print" : fmt === "pdf" && report.pdf ? "pdf" : report.excel === false ? null : "xlsx";
   if (!format) return auth.finish(problemResponse(400, "ERR_VALIDATION"));
   const q = withFormat(buildReportQuery(report, sp, auth.session.scope), format);
-  const r = await runReportRaw(auth.session.at, report.key, q);
+  const r = await runReportRaw(auth.session.at, book ?? report.key, q);
   if (!r.ok) return auth.finish(NextResponse.json(r.problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } }));
   const type = r.response.headers.get("content-type") ?? "";
   if (r.response.status === 202) {
     const job = (await r.response.json().catch(() => null)) as { export_id?: string } | null;
     // A relative Location: the browser stays on its own host, so a spoofed X-Forwarded-Host cannot steer it.
     const back = new URL(`/reports/${slug}`, "http://self.invalid");
-    for (const [k, v] of req.nextUrl.searchParams) if (k !== "format") back.searchParams.append(k, v);
+    for (const [k, v] of req.nextUrl.searchParams) if (k !== "format" && k !== "book") back.searchParams.append(k, v);
     if (job?.export_id && /^[0-9a-f-]{36}$/.test(job.export_id)) back.searchParams.set("job", job.export_id);
     return auth.finish(new NextResponse(null, { status: 303, headers: { Location: back.pathname + back.search } }));
   }

@@ -1,6 +1,7 @@
 // Admin portal menu entries, contributed to the shared menu (src/lib/menu/menu.ts). Master-data tables are NOT listed one
 // by one: they live on the master-data hub (/admin/master-data), grouped by section, so the menu stays short as entities grow.
 import type { MenuItem } from "@/lib/menu/menu";
+import { KPI_PAYOUT_ROLES, KPI_PLAN_ROLES } from "@/lib/admin/kpi-plans";
 import { TERRITORY_TARGET_ROLES } from "@/lib/admin/territory-targets";
 import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES, WHOLESALE_MARK_ROLES } from "@/lib/auth/roles";
 
@@ -28,6 +29,9 @@ export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-level-targets", labelKey: "menu.admin.level_targets", href: "/admin/level-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-kpi-targets", labelKey: "menu.admin.kpi_targets", href: "/admin/kpi-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-kpi-registry", labelKey: "menu.admin.kpi_registry", href: "/admin/kpi-registry", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
+  // lane reports-parity-2 for lane kpi-payout (docs/requests/menu-kpi-payout.md): the SR KPI plan (module `kpi`) and the KPI Report (module `reports`, as modules.ts maps the page)
+  { id: "admin-kpi-plans", labelKey: "menu.admin.kpi_plans", href: "/admin/kpi-plans", roles: KPI_PLAN_ROLES, group: "admin" },
+  { id: "admin-kpi-payout", labelKey: "menu.admin.kpi_payout", href: "/admin/kpi-payout", roles: KPI_PAYOUT_ROLES, group: "admin" },
   { id: "admin-prices", labelKey: "menu.admin.prices", href: "/admin/prices", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-approvals", labelKey: "menu.admin.approvals", href: "/admin/approvals", roles: APPROVAL_PAGE_ROLES, group: "admin" }, // approval-core: approver levels, NATIONAL (read) and the portal admins; an ADMIN needs the `approvals` grant (module filter in menuFor)
   { id: "admin-audit", labelKey: "menu.admin.audit", href: "/admin/audit", roles: AUDIT_READ_ROLES, group: "admin" },

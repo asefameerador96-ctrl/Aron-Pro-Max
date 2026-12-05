@@ -19,7 +19,10 @@ test("geo-progression: columns in the spec's order and only the caller's own rou
   await expect(page.getByTestId("report-geo-fencing-progression")).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(3);
   await expect(page.locator('th[data-col="route_code"]')).toBeVisible();
-  await expect(page.locator('th[data-col="d20261007_cover_pct"]')).toContainText("Geo-Fencing Cover %");
+  // D-REPORTS-PARITY-07: the default layout carries the old daily % (over Total Outlets) and the scheduled-basis one side by side
+  await expect(page.locator('th[data-col="d20261007_total_cover_pct"]')).toContainText("Geo-Fencing Cover %");
+  await expect(page.locator('th[data-col="d20261007_cover_pct"]')).toContainText("Scheduled Cover %");
+  await expect(page.locator('th[data-col="amo_visit"]')).toBeVisible();
   await expect(page.locator('th[data-col="tot_any_time"]')).toBeVisible();
   await expect(page.locator('th[data-col="flag"]')).toBeVisible();
   await expect(page.getByTestId("get-excel")).toBeVisible();

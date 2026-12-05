@@ -9,9 +9,11 @@ import com.aktcl.aron.contract.Role
  * carry the vendor's name) stays reachable under its own key; its title is now "SR Productivity by Route".
  *
  * Rules (spec "Business rules"; the open points are in DECISIONS.md D-REPORTS-SRAIR-*):
- *  - Working days only: a day that is not `dw.v_working_day.working` (Fridays, national holidays) is in NO sheet, so every count, threshold and total reconciles.
+ *  - Days: every calendar day by default, as the previous system counts (lane reports-parity-2, D-REPORTS-PARITY-04); `cfg.report.air_working_days_only` = true leaves
+ *    a day that is not `dw.v_working_day.working` (Fridays, national holidays) out of EVERY sheet, so every count, threshold and total still reconciles.
  *  - Five indicators: first call after 10:00 (SR), memo with one cigarette SKU (call), memo with no bidi, lighter or match (call), average call under 3 minutes (SR), more than 10 calls outside the geo-fence (SR).
- *  - One flag rule at every level: an SR is flagged for an SR-basis indicator when the issue happened on MORE THAN HALF of the days the SR worked in the unit in the period.
+ *  - One flag rule at every level, a setting (`cfg.report.air_flag_rule`): `min_days` (default) flags an SR for an SR-basis indicator when the issue happened on at least
+ *    `cfg.report.air_flag_min_days` (14) days of the period; `share_of_days` flags it on MORE THAN HALF of the days the SR worked in the unit in the period (the earlier rule).
  *  - Unit AIR = (P2 + P3 + F) / 5 with P2 and P3 pooled over the unit (memos / successful calls) and F = (flagged SRs for first call + average call + outside geo) / SRs of the unit.
  *    For one SR this is (P2 + P3 + F1 + F4 + F5) / 5; for the company it is (P1 + P2 + P3 + P4 + P5) / 5. The SR sheet has one row per SR and zone worked (flags and ratios are the SR's own days in that zone).
  *  - Grade: A when AIR <= 20 %, B when <= 40 %, C above (the proposed bands; the business's own text leaves the edges open).
@@ -40,9 +42,12 @@ private fun hms(c: String) = "CASE WHEN $c IS NULL THEN NULL ELSE lpad(floor($c:
 
 private fun gradeExpr(air: String) = "CASE WHEN $air <= ${SrAirSettings.GRADE_A_MAX} THEN 'A' WHEN $air <= ${SrAirSettings.GRADE_B_MAX} THEN 'B' ELSE 'C' END"
 
-/** The route-days of the period on working days, placed as they were (as-was geography) and scoped to the caller's reach. */
-private fun rawFrom(): String =
-    "dw.v_sr_efficiency_day x JOIN dw.v_working_day wd ON wd.day = x.business_date AND wd.working " +
+/**
+ * The route-days of the period, placed as they were (as-was geography) and scoped to the caller's reach. Every calendar day counts, as in the previous system
+ * (Fridays too); `cfg.report.air_working_days_only` narrows them to working days (D-REPORTS-PARITY-04).
+ */
+private fun rawFrom(ctx: ReportContext): String =
+    "dw.v_sr_efficiency_day x " + (if (ctx.settings.airWorkingDaysOnly) "JOIN dw.v_working_day wd ON wd.day = x.business_date AND wd.working " else "") +
         AsWasSql.geo("g", "x.route_id", "x.business_date", "JOIN", lo = ":from", hi = ":to") + " JOIN app.app_user u ON u.id = x.user_id"
 
 private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("x.route_id")}"
@@ -50,6 +55,13 @@ private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")}
 private val LATE = "((x.first_call_at AT TIME ZONE '$DASH')::time > time '${SrAirSettings.FIRST_CALL_CUTOFF}')"
 private val SHORT_AVG = "(x.avg_call_s IS NOT NULL AND x.avg_call_s < ${SrAirSettings.SHORT_AVG_SECONDS})"
 private val GEO_BAD = "(x.outside_geo_calls > ${SrAirSettings.OUTSIDE_GEO_LIMIT})"
+
+/**
+ * The SR flag of one indicator over [d] (days the issue happened) and `days` (days worked): `min_days` (default, the previous system's Top SR rule: on at least
+ * `cfg.report.air_flag_min_days` days of the period, 14) or `share_of_days` (on more than half of the days worked). The number is an integer the server validated.
+ */
+private fun flagged(ctx: ReportContext, d: String): String =
+    if (ctx.settings.airFlagRule == "share_of_days") "$d * 2 > days" else "$d >= ${ctx.settings.airFlagMinDays}"
 
 // ---------------- Raw Data and the seven exception sheets ----------------
 
@@ -84,7 +96,7 @@ private class SrAirRawSheet(key: String, title: String, private val condition: S
                x.memo_no_blm AS memo_with_no_blm, x.memo_no_internet AS memo_with_no_internet, x.calls_under_1_min AS call_done_under_1_min,
                x.memo_9_11 AS memo_9_11_am, x.memo_11_13 AS memo_11_01_pm, x.memo_13_15 AS memo_01_03_pm, x.memo_15_17 AS memo_03_05_pm,
                CASE WHEN x.inactive_over_2h THEN 'Yes' ELSE 'No' END AS sr_inactive_more_than_2_hour, x.outside_geo_calls AS outside_geo_sales
-          FROM ${rawFrom()}
+          FROM ${rawFrom(ctx)}
           JOIN app.zone zc ON zc.id = g.zone_id JOIN app.territory tc ON tc.id = g.territory_id JOIN app.division dc ON dc.id = g.division_id JOIN app.wing wc ON wc.id = g.wing_id
           LEFT JOIN app.house hc ON hc.id = g.house_id
          WHERE ${rawWhere(ctx)}${if (condition != null) " AND $condition" else ""}
@@ -110,13 +122,13 @@ private class SrAirRank(
             WITH raw AS (
               SELECT g.wing_id, g.wing_name, g.division_id, g.division_name, g.territory_id, g.territory_name, g.zone_id, g.zone_name, x.user_id, u.username, u.full_name AS sr_name,
                      x.successful_calls, x.memo_1_sku_cigarette AS m1, x.memo_no_blm AS nb, $LATE AS late, $SHORT_AVG AS short_avg, $GEO_BAD AS geo_bad
-                FROM ${rawFrom()} WHERE ${rawWhere(ctx)}),
+                FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
             srd AS (
               SELECT $unit, user_id, username, sr_name, sum(successful_calls)::bigint AS succ, sum(m1)::bigint AS m1, sum(nb)::bigint AS nb, count(*) AS days,
                      count(*) FILTER (WHERE late) AS d1, count(*) FILTER (WHERE short_avg) AS d4, count(*) FILTER (WHERE geo_bad) AS d5
                 FROM raw GROUP BY $unit, user_id, username, sr_name),
             srf AS (
-              SELECT *, CASE WHEN d1 * 2 > days THEN 1 ELSE 0 END AS f1, CASE WHEN d4 * 2 > days THEN 1 ELSE 0 END AS f4, CASE WHEN d5 * 2 > days THEN 1 ELSE 0 END AS f5 FROM srd)
+              SELECT *, CASE WHEN ${flagged(ctx, "d1")} THEN 1 ELSE 0 END AS f1, CASE WHEN ${flagged(ctx, "d4")} THEN 1 ELSE 0 END AS f4, CASE WHEN ${flagged(ctx, "d5")} THEN 1 ELSE 0 END AS f5 FROM srd)
             SELECT $select,
                    round(100.0 * ((CASE WHEN sum(succ) > 0 THEN sum(m1)::numeric / sum(succ) ELSE 0 END) + (CASE WHEN sum(succ) > 0 THEN sum(nb)::numeric / sum(succ) ELSE 0 END)
                                   + (sum(f1) + sum(f4) + sum(f5))::numeric / count(*)) / 5, 2) AS air_pct${if (sr) ", username" else ""}
@@ -152,7 +164,7 @@ object SrAirSummaryReport : ReportHandler {
         WITH raw AS (
           SELECT x.user_id, x.successful_calls AS succ, x.memo_1_sku_cigarette AS m1, x.memo_2_sku_cigarette AS m2, x.memo_no_blm AS nb, x.memo_no_internet AS ni, x.calls_under_1_min AS u1,
                  $LATE AS late, $SHORT_AVG AS short_avg, $GEO_BAD AS geo_bad
-            FROM ${rawFrom()} WHERE ${rawWhere(ctx)}),
+            FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
         sr AS (
           SELECT user_id, count(*) AS days, sum(succ) AS succ, sum(m1) AS m1, sum(m2) AS m2, sum(nb) AS nb, sum(ni) AS ni, sum(u1) AS u1,
                  count(*) FILTER (WHERE late) AS d1, count(*) FILTER (WHERE short_avg) AS d4, count(*) FILTER (WHERE geo_bad) AS d5
@@ -160,7 +172,7 @@ object SrAirSummaryReport : ReportHandler {
         t AS (
           SELECT count(*)::bigint AS n, coalesce(sum(succ), 0)::bigint AS succ, coalesce(sum(m1), 0)::bigint AS m1, coalesce(sum(m2), 0)::bigint AS m2, coalesce(sum(nb), 0)::bigint AS nb,
                  coalesce(sum(ni), 0)::bigint AS ni, coalesce(sum(u1), 0)::bigint AS u1,
-                 (count(*) FILTER (WHERE d1 * 2 > days))::bigint AS n1, (count(*) FILTER (WHERE d4 * 2 > days))::bigint AS n4, (count(*) FILTER (WHERE d5 * 2 > days))::bigint AS n5 FROM sr),
+                 (count(*) FILTER (WHERE ${flagged(ctx, "d1")}))::bigint AS n1, (count(*) FILTER (WHERE ${flagged(ctx, "d4")}))::bigint AS n4, (count(*) FILTER (WHERE ${flagged(ctx, "d5")}))::bigint AS n5 FROM sr),
         p AS (
           SELECT t.*, CASE WHEN n > 0 THEN n1::numeric / n ELSE 0 END AS p1, CASE WHEN succ > 0 THEN m1::numeric / succ ELSE 0 END AS p2, CASE WHEN succ > 0 THEN nb::numeric / succ ELSE 0 END AS p3,
                  CASE WHEN n > 0 THEN n4::numeric / n ELSE 0 END AS p4, CASE WHEN n > 0 THEN n5::numeric / n ELSE 0 END AS p5 FROM t),

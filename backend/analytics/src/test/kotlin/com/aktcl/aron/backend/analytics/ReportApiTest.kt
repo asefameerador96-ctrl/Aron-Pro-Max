@@ -71,6 +71,8 @@ class ReportApiTest {
             z1 = h.createQuery("SELECT id FROM app.zone WHERE code='Z1'").mapTo(Long::class.java).one(); z2 = h.createQuery("SELECT id FROM app.zone WHERE code='Z2'").mapTo(Long::class.java).one()
         }
         fresh.db.jdbi.useHandle<Exception> { h ->
+            // D-REPORTS-PARITY-01: this class sets the limits through the global value; the per-role values V0403 seeds are closed so the global one decides, as before.
+            h.execute("UPDATE app.cfg_value SET effective_to = TIMESTAMPTZ '2026-01-02T00:00:00Z' WHERE scope_type = 'role' AND key IN ('cfg.ops.report_export_max_rows', 'cfg.pii.export_rows_per_day')")
             for ((id, role) in listOf(10 to "ANALYST", 11 to "TSO", 12 to "AMO", 13 to "ADMIN"))
                 h.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES ($id, 'u$id', 'User $id', '$role', false)".replace("'u$id'", "'user$id'"))
         }
