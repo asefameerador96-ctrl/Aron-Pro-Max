@@ -479,6 +479,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-06 21:00 | see git log | train: row for train 172 (INT fc3c9e40 + lane/national-tracking 7f486ed4, merge commit because the lane head predates the train 171 row (docs only): Daily Tracking board, Leaderboard (MTD, Target vs Achievement, Volume Contribution, by product), dashboard breakdown opens on memo by brand; contract 1.69.0, migration V0417; CI run 47546967346 green on the lane head) |
 | 2026-12-07 00:00 | see git log | train: row for train 173 (INT 8928102c + lane/park-devices 01b0b79e, fast-forward: enrolment and device management parked behind ARON_DEVICE_MGMT_ENABLED (default off): portal pages hidden, routes answer not found, app login by username and password on any phone, nothing removed; contract 1.70.0, no migration; CI run 47551195361 green) |
 | 2026-12-07 03:00 | see git log | train: row for train 174 (INT f80b6a21 + lane/agg-speed 0c5d0514, merge: aggregation worker counts target outlets from the route's own outlets instead of scanning every outlet, and rebuilds event-driven route-days before bulk keys; no contract change, no migration; CI run 47571808505 green) |
+| 2026-12-07 04:00 | see git log | train: row for train 175 (INT d1ba32a9 + lane/agg-speed 3a2d370a, merge: the stale scan no longer re-marks a route-day that is already waiting; routes with a logged-in day are rebuilt first, newest business date first; no contract change, no migration; CI run 47575850138 green on the backend jobs) |
 
 ## Open reds
 
