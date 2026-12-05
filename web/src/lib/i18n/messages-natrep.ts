@@ -23,7 +23,7 @@ const pairs = {
   "natrep.nav.trimax": ["Tri-max Report", "ট্রাই-ম্যাক্স রিপোর্ট"],
   "natrep.browse_retailer": ["Browse Retailer", "ব্রাউজ রিটেইলার"],
   "natrep.browse_retailer.page": ["Outlets", "আউটলেট"],
-  "natrep.promotion.page": ["Promotion Report", "প্রমোশন রিপোর্ট"],
+  "natrep.promotion.page": ["Promotion Report", "ডিসকাউন্ট রিপোর্ট"],
   "natrep.astha.page": ["Astha Reports", "আস্থা রিপোর্ট"],
   "natrep.geo_fencing": ["Geo Fencing Report", "জিও ফেন্সিং রিপোর্ট"],
   // filters
@@ -92,6 +92,16 @@ const pairs = {
   "natrep.edit.fixed_here": ["This value is changed through the outlet change request page.", "এই তথ্য আউটলেট পরিবর্তনের আবেদন পাতা থেকে বদলাতে হয়।"],
   "natrep.edit.reason": ["Updated from the Edit Retailer page", "রিটেইলার সম্পাদনা পাতা থেকে হালনাগাদ"],
   "natrep.edit.not_found": ["Outlet not found in your reach.", "আপনার আওতায় আউটলেটটি পাওয়া যায়নি।"],
+  // Target Revise Panel (national)
+  "natrep.revise.title": ["Target Revise Panel", "টার্গেট রিভাইজ প্যানেল"],
+  "natrep.revise.view": ["View", "দেখুন"],
+  "natrep.revise.empty": ["Target Revise List is empty.", "টার্গেট রিভাইজ তালিকা খালি।"],
+  "natrep.revise.region": ["Region", "অঞ্চল"],
+  "natrep.revise.area": ["Area", "এলাকা"],
+  "natrep.revise.territory": ["Territory", "টেরিটরি"],
+  "natrep.revise.approval": ["Approval Status", "অনুমোদনের অবস্থা"],
+  "natrep.revise.status": ["Status", "অবস্থা"],
+  "natrep.revise.action": ["Action", "অ্যাকশন"],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type NatrepMessageKey = keyof typeof pairs;
