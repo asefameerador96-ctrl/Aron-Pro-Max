@@ -17,6 +17,8 @@ param namePrefix string = 'aron'
 param environmentName string
 @description('Per-environment lab grant key pair (D-OWNER-MDM-02): the api reads the private half as ARON_LAB_GRANT_KEY from Key Vault. Off in dev (its key is made by tools/make-lab-grant-key.sh); on in stage and prod, where infra/scripts/seed-secrets.sh creates the vault secret once.')
 param labGrantEnabled bool = false
+@description('The ONE switch of enrolment and device management (owner instruction 2026-12-05, D-OWNER-PARK-DEVICES-01; docs/parked-enrolment-device-management.md). false = PARKED: the api and the worker get ARON_DEVICE_MGMT_ENABLED=0, the field apps sign in with username and password alone, and the enrolment, device, device-OTP and MDM routes answer 404. Off in every profile; turning it on is an owner decision made in the profile file.')
+param deviceManagementEnabled bool = false
 param location string = resourceGroup().location
 param nameSuffix string = ''
 param tags object = {}
@@ -158,6 +160,8 @@ var serverEnv = environmentName == 'dev' ? 'dev' : 'prod'
 
 var commonEnv = [
   { name: 'ARON_ENV', value: serverEnv }
+  // Enrolment and device management: parked unless the profile turns the switch on (Settings.deviceManagement reads exactly `1` as on).
+  { name: 'ARON_DEVICE_MGMT_ENABLED', value: deviceManagementEnabled ? '1' : '0' }
   // The real environment name (dev, stage, prod, final): the server ignores it today (it knows dev and prod only); it makes a replica's
   // environment readable in `az containerapp show` and is there for the backend to echo in /v1/health and logs (D-FINAL-INFRA-19).
   { name: 'ARON_ENV_NAME', value: environmentName }

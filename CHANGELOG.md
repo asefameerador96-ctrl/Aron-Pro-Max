@@ -35,6 +35,10 @@ person who runs or uses the system, not for the person who wrote the code. Earli
 
 ### Changed
 
+- Field app sign-in is username and password only. Enrolment, device approval, device codes (OTP), the Devices, Enrolment, Device OTP
+  and MDM pages of the portal and the TSO app's Device OTP screen are parked behind one server switch, `ARON_DEVICE_MGMT_ENABLED`
+  (off by default in every environment). Nothing is deleted; `docs/parked-enrolment-device-management.md` says how to bring it back.
+  A user who changes phone just signs in. Contract 1.70.0, no migration (D-OWNER-PARK-DEVICES-01).
 - The final Azure account is the only cloud target (D-OWNER-FINAL-ONLY-01). The cost report, the registry purge, the diagnostics, the
   what-if and the restore drill now run against the final environment, each behind the same guard as a final deploy.
 - A deploy is always started by a person. A green CI run no longer deploys anything.
