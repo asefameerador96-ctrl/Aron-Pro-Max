@@ -41,7 +41,7 @@ describe("catalog", () => {
     expect(new Set(WEB_REPORTS.map((r) => r.slug)).size).toBe(WEB_REPORTS.length);
     expect(new Set(WEB_REPORTS.map((r) => r.row)).size).toBe(WEB_REPORTS.length);
     for (const r of WEB_REPORTS) expect(en[r.titleKey]).toBeTruthy();
-    const banned = /diamond|superstar|campaign|target-allocation|discount/; // astha left this list: the owner put the Astha outlet report in scope (D-OWNER-GAPS-01, lane reports-master)
+    const banned = /diamond|target-allocation|discount/; // the owner ruled the Superstar, Trend Setter and campaign pages into the national menu (lane national-reports); Diamond League stays out // astha left this list: the owner put the Astha outlet report in scope (D-OWNER-GAPS-01, lane reports-master)
     for (const r of WEB_REPORTS) expect(`${r.key} ${r.slug}`).not.toMatch(banned);
   });
 });

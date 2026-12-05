@@ -96,6 +96,45 @@ export function geoFromParams(params: Params): GeoPick {
   return out;
 }
 
+/** The quarters of the Astha Report, by the start month of each (cfg.astha.quarter_start_month defaults to January: Q-1 is Jan-Mar). */
+export const ASTHA_QUARTERS = [
+  { id: 1, label: "Q-1 (Jan-Mar)", months: [1, 2, 3] },
+  { id: 2, label: "Q-2 (Apr-Jun)", months: [4, 5, 6] },
+  { id: 3, label: "Q-3 (Jul-Sep)", months: [7, 8, 9] },
+  { id: 4, label: "Q-4 (Oct-Dec)", months: [10, 11, 12] },
+] as const;
+export const ASTHA_YEARS = [2026, 2027, 2028, 2029, 2030] as const;
+export const ASTHA_TYPES = ["all", "day", "brand"] as const;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Year, Quarter and the chosen months as the period of the query: the first day of the earliest month to the last day of the latest one. */
+export function asthaPeriod(params: Params): { from: string; to: string; year: number; quarter: number; months: number[] } {
+  const y = Number(first(params.year));
+  const year = (ASTHA_YEARS as readonly number[]).includes(y) ? y : ASTHA_YEARS[0];
+  const qn = Number(first(params.quarter));
+  const quarter = ASTHA_QUARTERS.find((q) => q.id === qn) ?? ASTHA_QUARTERS[0];
+  const raw = (Array.isArray(params.months) ? params.months : [params.months ?? ""]).flatMap((m) => String(m).split(",")).map(Number);
+  const chosen = quarter.months.filter((m) => raw.includes(m));
+  const months = chosen.length ? chosen : [...quarter.months];
+  const lo = Math.min(...months);
+  const hi = Math.max(...months);
+  const last = new Date(Date.UTC(year, hi, 0)).getUTCDate();
+  return { from: `${year}-${pad(lo)}-01`, to: `${year}-${pad(hi)}-${pad(last)}`, year, quarter: quarter.id, months };
+}
+
+/** `cf_<column>` search params of the header search (Browse Retailer) as the contract's `column_filters`: at most 30 entries, text up to 80 characters. */
+export function columnFiltersFromParams(params: Params): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (!k.startsWith("cf_")) continue;
+    const key = k.slice(3);
+    const text = (first(v) ?? "").trim();
+    if (/^[a-z][a-z0-9_]{0,63}$/.test(key) && text && text.length <= 80 && Object.keys(out).length < 30) out[key] = text;
+  }
+  return out;
+}
+
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
   const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
@@ -114,6 +153,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   } else {
     q.period = { date: today };
   }
+  if (report.astha) {
+    const a = asthaPeriod(params);
+    q.period = { from: a.from, to: a.to };
+  }
   if (has("geo")) {
     const g = boundGeo(scope, geoFromParams(params));
     if (g) q.geo = g;
@@ -123,8 +166,22 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     q.date_grouping = g === "day" || g === "week" || g === "month" || g === "total" ? g : (report.grouping ?? "total");
   }
   if (has("location")) {
+    const levels = report.locations ?? ["wing", "division", "territory", "zone", "route", "outlet", "user"];
     const l = first(params.location);
-    if (l && (report.locations ?? ["wing", "division", "territory", "zone", "route", "outlet", "user"]).includes(l as never)) q.location = l as NonNullable<ReportQuery["location"]>;
+    if (l && levels.includes(l as never)) q.location = l as NonNullable<ReportQuery["location"]>;
+    else if (report.locationDefault) q.location = report.locationDefault;
+  }
+  if (has("promotion")) {
+    const p = first(params.promotion);
+    if (p && /^[1-9][0-9]{0,17}$/.test(p)) q.promotion = Number(p);
+  }
+  if (has("programme")) {
+    const p = first(params.programme);
+    if (p && /^[1-9][0-9]{0,17}$/.test(p)) q.programme = Number(p);
+  }
+  if (has("column_filters")) {
+    const cf = columnFiltersFromParams(params);
+    if (Object.keys(cf).length) q.column_filters = cf;
   }
   if (has("category")) {
     const c = ids(params.category, 10);
@@ -187,7 +244,9 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     if (c && CODE.test(c)) q.outlet_code = c;
   }
   const ps = Number(first(params.size));
-  q.output.page_size = (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : 50;
+  // The national pages with a footer open on 10 a page (the vendor's "10 / page"); the page-numbers-only pager is fixed at 10.
+  const dflt = report.pager ? 10 : 50;
+  q.output.page_size = report.pager === "pages" ? 10 : (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : dflt;
   const page = Number(first(params.page));
   q.output.page = Number.isInteger(page) && page >= 1 && page <= 100_000 ? page : 1;
   return q;

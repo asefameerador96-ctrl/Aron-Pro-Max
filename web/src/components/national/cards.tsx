@@ -280,7 +280,7 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
 export function GeoCard({ slot, locale }: { slot: Slot<GeoFencingSlice>; locale: Locale }) {
   if (!visible(slot)) return null;
   return (
-    <NatCard id="geo" title={t(locale, "nat.geo")} className="min-h-80 md:col-span-1 xl:col-span-4">
+    <NatCard id="geo" title={t(locale, "nat.geo")} titleHref="/reports/geo-fencing" className="min-h-80 md:col-span-1 xl:col-span-4">
       <Body slot={slot} locale={locale}>
         {(d) => {
           const p = d.geo_pct_bp;

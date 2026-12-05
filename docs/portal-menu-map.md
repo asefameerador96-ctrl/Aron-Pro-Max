@@ -9,7 +9,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Entry of the current portal | Our page |
 |---|---|
 | Dashboard | `/` |
-| Retailer > Browse Retailer | `/reports/retailers` |
+| Retailer > Browse Retailer | `/reports/browse-retailer` |
 | Retailer > Propose outlet change | `/admin/outlet-change` |
 | QC > QC Entry | `/entry/qc` |
 | QC > QC Report (Market & Warehouse) | `/reports/qc` |
@@ -54,7 +54,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Entry of the current portal | Our page |
 |---|---|
 | Dashboard | `/` |
-| Retailer > Browse Retailer | `/reports/retailers` |
+| Retailer > Browse Retailer | `/reports/browse-retailer` |
 | Retailer > Propose outlet change | `/admin/outlet-change` |
 | Products > Browse Category | `/products/category` |
 | Products > Browse Segment | `/products/segment` |
@@ -77,7 +77,9 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Reports > CPR & BSR Report | `/reports/cpr-bsr-by-route` |
 | Reports > By Outlet Report | `/reports/by-outlet-product` |
 | Reports > Astha Report | `/reports/astha-outlet` |
+| Reports > Trend Setter | `/reports/trend-setter` |
 | Reports > GIGO Report | `/reports/gigo` |
+| Reports > Campaign Gift Redemption | `/reports/campaign-gift-redemption` |
 | Reports > Discount Report | `/reports/promotion` |
 | Reports > By Outlet By Day Report | `/reports/by-outlet-by-day` |
 | Reports > KPI Report | `/admin/kpi-payout` |
@@ -85,6 +87,10 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Reports > Free Sample Report | `/reports/free-sample` |
 | Reports > TSO Top Sheet Performance Report | `/reports/tso-top-sheet` |
 | Reports > TSO Daily Tracking Report Dashboard | `/tso-daily-tracking` |
+| Reports > Match Box Lifting Star | `/reports/match-box-lifting-star` |
+| Reports > Maxim Trend Setter Campaign | `/reports/maxim-trend-setter` |
+| Reports > Unique Memo Report | `/reports/unique-memo` |
+| Reports > Outlet Reach Report | `/reports/outlet-reach` |
 | Target > Set Target | `/admin/territory-targets/set` |
 | Target > Target Allocation Report | `/admin/territory-targets` |
 | Target > Target Approve List | `/admin/territory-targets/approve` |
@@ -95,7 +101,10 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Astha Gift Panel > Astha Gift Choice Report | `/reports/astha-gift-choice` |
 | Tutorial | `/tutorial` |
 | Performance Leaderboard | `/reports/leaderboard` |
+| Superstar Program > Superstar Reward | `/reports/superstar-reward` |
+| Superstar Program > Superstar Campaign Report | `/reports/superstar-campaign` |
 | Daily Tracking Dashboard | `/daily-tracking` |
+| Tri-max Report > Reward Report (october) | `/reports/tri-max-reward` |
 
 ## Entries of the current portal that have no page yet (not shown in the menu)
 
@@ -103,16 +112,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 |---|---|
 | Data Entry > Astha Web Entry | the API (`getAsthaWebEntry`, `saveAsthaWebEntry`) is in the contract but not served by the backend yet |
 | Astha Gift Panel > Astha Gift Choice Panel | the write (`putGiftChoices`) is in the contract but not served by the backend yet; the Astha Gift Choice Report is there |
-| Reports > Loyalty Program - Diamond League Report | programme report, next lane |
-| Reports > Trend Setter | programme report, next lane |
-| Reports > Campaign Gift Redemption | programme report, next lane |
-| Reports > Match Box Lifting Star | programme report, next lane |
-| Reports > Maxim Trend Setter Campaign | programme report, next lane |
-| Reports > Unique Memo Report | next lane |
-| Reports > Outlet Reach Report | next lane |
-| Reports > Superstar Reward | programme report, next lane |
-| Reports > Superstar Campaign Report | programme report, next lane |
-| Reports > Tri-max Reward Report | programme report, next lane |
+| Reports > Loyalty Program - Diamond League Report | not built: the owner left this report out of the national reports lane |
 
 ## Ours, not in the current portal
 

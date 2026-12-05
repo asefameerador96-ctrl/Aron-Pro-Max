@@ -43,7 +43,7 @@ internal object ProgrammeFamilies {
     }
 }
 
-internal object NationalSql {
+internal object NatReportSql {
     /** The geography joins of an outlet (alias `o` already in the FROM): zone, territory, division, wing, the zone's house and the route. */
     const val OUTLET_JOINS = """JOIN app.zone z ON z.id = o.zone_id JOIN app.territory t ON t.id = z.territory_id JOIN app.division dv ON dv.id = t.division_id
         JOIN app.wing w ON w.id = dv.wing_id LEFT JOIN app.house hs ON hs.id = z.house_id LEFT JOIN app.route r ON r.id = o.route_id"""
@@ -135,11 +135,11 @@ abstract class ProgrammeOutletReport(
     override val definition = definition(key, title, area, "outlet", columns, listOf("geo", "period", "programme", "pick_list"))
     override val defaultSort get() = listOf("territory_code" to "asc", "route_code" to "asc", "outlet_code" to "asc")
 
-    /** The SELECT list over [NationalSql.MEMBER_JOINS] (aliases w dv t hs z r o enr su tsum ach cl). */
+    /** The SELECT list over [NatReportSql.MEMBER_JOINS] (aliases w dv t hs z r o enr su tsum ach cl). */
     protected abstract fun select(): String
 
     override fun spec(ctx: ReportContext) = SqlSpec(
-        "WITH ${NationalSql.campaignCtes(ctx, family, single, rewardPeriod)} SELECT ${select()} ${NationalSql.MEMBER_JOINS} LEFT JOIN app.cluster cl ON cl.id = o.cluster_id WHERE ${NationalSql.scope(ctx)}",
+        "WITH ${NatReportSql.campaignCtes(ctx, family, single, rewardPeriod)} SELECT ${select()} ${NatReportSql.MEMBER_JOINS} LEFT JOIN app.cluster cl ON cl.id = o.cluster_id WHERE ${NatReportSql.scope(ctx)}",
     )
 }
 
@@ -208,6 +208,11 @@ object SuperstarRewardReport : ProgrammeOutletReport(
         round(100::numeric * coalesce(ach.std_ach, 0) / nullif(tsum.std_target, 0), 2) AS std_achieve_percentage,
         round(100::numeric * coalesce(ach.memo_ach, 0) / nullif(tsum.memo_target, 0), 2) AS memo_achieve_percentage,
         NULL::text AS eligible_40, NULL::text AS final_slab, NULL::text AS reward_eligible, NULL::text AS reward_amount, NULL::text AS is_delivered, NULL::text AS signature"""
+
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
+        val name = NatReportSql.programmeName(h, ctx, "superstar", true) ?: return null
+        return ReportOutputs.XlsxLayout("Superstar Reward", "Superstar Reward ( $name )", 4, 1, "Superstar Reward-($name).xlsx")
+    }
 }
 
 /** `tri-max-reward`: the Tri-max Reward Report sheet. Total Reward Amount has no rule in the evidence (null); Frequency Day carries the route's visit kind. */
@@ -225,7 +230,7 @@ object TriMaxRewardReport : ProgrammeOutletReport(
         r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, r.visit_kind AS frequency_day, NULL::text AS total_reward_amount"""
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
-        val name = NationalSql.programmeName(h, ctx, "tri_max", true) ?: "Tri-max"
+        val name = NatReportSql.programmeName(h, ctx, "tri_max", true) ?: "Tri-max"
         return ReportOutputs.XlsxLayout("Reward Report", "Tri-max Reward Report ( $name )", 4, 1, "Reward Report-($name).xlsx")
     }
 }
@@ -255,14 +260,14 @@ object CampaignGiftRedemptionReport : ReportHandler {
           FROM app.redemption_line rl
           JOIN app.redemption rd ON rd.client_uuid = rl.redemption_client_uuid AND rd.voided_at IS NULL
           JOIN app.gift g ON g.id = rl.gift_id
-          JOIN app.outlet o ON o.id = rd.outlet_id ${NationalSql.OUTLET_JOINS}
-         WHERE rd.programme_id IN (${ProgrammeFamilies.ids("gift_redemption", ctx.query.programme, false)}) AND ${NationalSql.scope(ctx)}
+          JOIN app.outlet o ON o.id = rd.outlet_id ${NatReportSql.OUTLET_JOINS}
+         WHERE rd.programme_id IN (${ProgrammeFamilies.ids("gift_redemption", ctx.query.programme, false)}) AND ${NatReportSql.scope(ctx)}
          GROUP BY w.code, w.name, dv.code, dv.name, t.code, t.name, hs.code, hs.name, z.code, z.name, r.code, r.name, o.code, o.name, o.owner_name, o.contact_number, g.id, g.name_bn, g.name_en
         """,
     )
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
-        val name = NationalSql.programmeName(h, ctx, "gift_redemption", false) ?: return null
+        val name = NatReportSql.programmeName(h, ctx, "gift_redemption", false) ?: return null
         return ReportOutputs.XlsxLayout("Gift Redemption", "Gift Redemption Report ( $name )", 4, 1, "Gift Redemption Report $name.xlsx")
     }
 }
@@ -332,8 +337,8 @@ object UniqueMemoReport : ReportHandler {
         return SqlSpec(
             """
             SELECT $name AS location_name, count(DISTINCT l.memo_client_uuid)::bigint AS unique_memo
-              FROM dw.v_memo_line l JOIN app.outlet o ON o.id = l.outlet_id ${NationalSql.OUTLET_JOINS}
-             WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")} AND ${NationalSql.scope(ctx)} AND $id IS NOT NULL
+              FROM dw.v_memo_line l JOIN app.outlet o ON o.id = l.outlet_id ${NatReportSql.OUTLET_JOINS}
+             WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")} AND ${NatReportSql.scope(ctx)} AND $id IS NOT NULL
              GROUP BY $id, $name
             """,
         )
@@ -381,8 +386,8 @@ object MatchBoxLiftingStarReport : ReportHandler {
     )
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
-        val name = NationalSql.programmeName(h, ctx, "match_box_lifting_star", true) ?: return null
-        val month = NationalSql.inParens(name)
+        val name = NatReportSql.programmeName(h, ctx, "match_box_lifting_star", true) ?: return null
+        val month = NatReportSql.inParens(name)
         return ReportOutputs.XlsxLayout("Match Box Lifting Star", "Match Box Lifting Star Program ( $month )", 4, 1, "SR Wise Match Box Lifting Star ($month).xlsx")
     }
 }
@@ -425,8 +430,8 @@ object BrowseRetailerReport : ReportHandler {
                    coalesce(o.lat, o.provisional_lat) AS latitude, coalesce(o.lng, o.provisional_lng) AS longitude, o.geo_class AS geo_classification, sc.name AS sub_channel,
                    to_char(o.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD HH24:MI:SS') AS created_at, to_char(o.updated_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD HH24:MI:SS') AS updated_at,
                    o.id AS action
-              FROM app.outlet o ${NationalSql.OUTLET_JOINS} LEFT JOIN app.cluster cl ON cl.id = o.cluster_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
-             WHERE ${NationalSql.scope(ctx)}${if (code != null) " AND o.code = :oc" else ""}
+              FROM app.outlet o ${NatReportSql.OUTLET_JOINS} LEFT JOIN app.cluster cl ON cl.id = o.cluster_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
+             WHERE ${NatReportSql.scope(ctx)}${if (code != null) " AND o.code = :oc" else ""}
             """,
             binds,
         )

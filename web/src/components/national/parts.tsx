@@ -18,12 +18,18 @@ export const channelOrder = (c: string): number => {
 };
 
 /** One white card: blue title, a thin rule under it, the body, and room for the round "i" at the bottom right. */
-export function NatCard({ id, title, className = "", children, titleRight }: { id: string; title: string; className?: string; children: ReactNode; titleRight?: ReactNode }) {
+export function NatCard({ id, title, className = "", children, titleRight, titleHref }: { id: string; title: string; className?: string; children: ReactNode; titleRight?: ReactNode; titleHref?: string }) {
   return (
     <section data-testid={`nat-${id}`} aria-labelledby={`nat-${id}-h`} className={`glass-data relative flex min-h-64 flex-col gap-2 p-(--card-pad) text-primary ${className}`}>
       <div className="flex items-center justify-between gap-2 border-b border-accent-graphic/40 pb-2">
         <h2 id={`nat-${id}-h`} className="min-w-0 flex-1 truncate text-body-strong text-accent" title={title}>
-          {title}
+          {titleHref ? (
+            <a href={titleHref} className="underline-offset-2 hover:underline" data-testid={`nat-${id}-link`}>
+              {title}
+            </a>
+          ) : (
+            title
+          )}
         </h2>
         {titleRight}
       </div>

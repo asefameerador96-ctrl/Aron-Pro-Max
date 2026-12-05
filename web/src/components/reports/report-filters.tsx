@@ -1,7 +1,8 @@
 import type { ScopeSummary } from "@/contract/types";
 import { t, type Locale } from "@/lib/i18n";
 import type { WebReport } from "@/lib/reports/catalog";
-import { PAGE_SIZES } from "@/lib/reports/query";
+import { asthaPeriod, PAGE_SIZES } from "@/lib/reports/query";
+import { AsthaFilter } from "./astha-filter";
 import type { GeoOption } from "@/lib/reports/server";
 import { ReportGeoFilter } from "./scope-filter";
 
@@ -13,7 +14,7 @@ const val = (p: Params, k: string): string => {
 const input = "rounded border border-slate-300 bg-white px-2 py-1 text-sm";
 
 /** The filter bar of a report page: a plain GET form, so a filtered report is a shareable link and works without client JS. */
-export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string }) {
+export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today, campaigns = [], promotions = [] }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string; campaigns?: GeoOption[]; promotions?: GeoOption[] }) {
   const has = (f: string) => report.filters.includes(f as never);
   const picked = (k: string) => new Set((Array.isArray(params[k]) ? (params[k] as string[]) : String(params[k] ?? "").split(",")).filter(Boolean));
   return (
@@ -40,11 +41,11 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null}
         {has("date_grouping") ? (
           <label className="text-sm">
-            <span className="block text-xs text-slate-500">{t(locale, "filter.grouping")}</span>
+            <span className="block text-xs text-slate-500">{t(locale, report.discount ? "natrep.filter.date_grouping" : "filter.grouping")}</span>
             <select name="group" defaultValue={val(params, "group") || report.grouping || "total"} className={input}>
-              {(["total", "day", "week", "month"] as const).map((g) => (
+              {(report.discount ? (["day", "total"] as const) : (["total", "day", "week", "month"] as const)).map((g) => (
                 <option key={g} value={g}>
-                  {t(locale, `filter.grouping.${g}`)}
+                  {report.discount ? t(locale, g === "day" ? "natrep.filter.by_date" : "natrep.filter.total") : t(locale, `filter.grouping.${g}`)}
                 </option>
               ))}
             </select>
@@ -52,9 +53,9 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null}
         {has("location") ? (
           <label className="text-sm">
-            <span className="block text-xs text-slate-500">{t(locale, "filter.location")}</span>
-            <select name="location" defaultValue={val(params, "location")} className={input}>
-              <option value="">{t(locale, "common.all")}</option>
+            <span className="block text-xs text-slate-500">{t(locale, report.discount ? "natrep.filter.location_type" : report.locationDefault ? "natrep.filter.location_plain" : "filter.location")}</span>
+            <select name="location" defaultValue={val(params, "location") || report.locationDefault || ""} className={input} data-testid="filter-location">
+              {report.locationDefault ? null : <option value="">{t(locale, "common.all")}</option>}
               {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
                 <option key={l} value={l}>
                   {t(locale, `filter.location.${l}`)}
@@ -66,8 +67,8 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {has("category") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.category")}</span>
-            <select name="category" defaultValue={val(params, "category")} className={input}>
-              <option value="">{t(locale, "common.all")}</option>
+            <select name="category" defaultValue={val(params, "category") || (report.discount ? String(categories.find((c) => /cigarette/i.test(c.label))?.id ?? categories[0]?.id ?? "") : "")} className={input} data-testid="filter-category">
+              {report.discount ? null : <option value="">{t(locale, "common.all")}</option>}
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
@@ -192,6 +193,33 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null}
+        {has("promotion") ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, "natrep.filter.promotion")}</span>
+            <select name="promotion" defaultValue={val(params, "promotion") || String(promotions[0]?.id ?? "")} className={`${input} max-w-xs`} data-testid="filter-promotion">
+              {promotions.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {has("programme") && report.campaign ? (
+          <label className="text-sm">
+            <span className="block text-xs text-slate-500">{t(locale, report.campaign.label)}</span>
+            <select name="programme" defaultValue={val(params, "programme") || (report.campaign.none ? "" : String(campaigns[0]?.id ?? ""))} className={`${input} max-w-xs`} data-testid="filter-programme">
+              {report.campaign.none ? <option value="">{t(locale, "natrep.filter.select")}</option> : null}
+              {campaigns.map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {report.astha
+          ? (() => {
+              const a = asthaPeriod(params);
+              return <AsthaFilter year={a.year} quarter={a.quarter} months={a.months} type={val(params, "atype") || "all"} />;
+            })()
+          : null}
         {has("outlet_code") ? (
           <label className="text-sm">
             <span className="block text-xs text-slate-500">{t(locale, "filter.outlet_code")}</span>
@@ -215,6 +243,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </div>
           ) : null,
         )}
+        {report.pager || report.excelOnly ? null : (
         <label className="text-sm">
           <span className="block text-xs text-slate-500">{t(locale, "filter.page_size")}</span>
           <select name="size" defaultValue={val(params, "size") || "50"} className={input}>
@@ -225,6 +254,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             ))}
           </select>
         </label>
+        )}
       </div>
       {has("products") ? (
         <label className="block text-sm">
@@ -252,9 +282,21 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
       ) : null}
       {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} /> : null}
       <div className="flex gap-2">
-        <button type="submit" className="rounded bg-brand-700 px-4 py-1.5 text-sm font-semibold text-white" data-testid="get-data">
-          {t(locale, "report.get_data")}
-        </button>
+        {report.outletCount ? (
+          <button type="submit" name="count" value="1" className="rounded bg-green-600 px-4 py-1.5 text-sm text-white" data-testid="outlet-count">
+            {t(locale, "natrep.outlet_count")}
+          </button>
+        ) : null}
+        {report.excelOnly ? null : (
+          <button type="submit" className={`rounded px-4 py-1.5 text-sm text-white ${report.outletCount ? "bg-green-600 font-bold" : "bg-brand-700 font-semibold"}`} data-testid="get-data">
+            {t(locale, "report.get_data")}
+          </button>
+        )}
+        {report.excelOnly || report.outletCount ? (
+          <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className="rounded bg-blue-600 px-4 py-1.5 text-sm font-bold text-white" data-testid="get-excel">
+            {t(locale, "natrep.get_excel")}
+          </button>
+        ) : null}
       </div>
     </form>
   );
