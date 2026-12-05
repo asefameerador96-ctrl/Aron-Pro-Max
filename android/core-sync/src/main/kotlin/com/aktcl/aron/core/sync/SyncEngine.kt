@@ -175,6 +175,31 @@ class SyncEngine(
         }
     }
 
+    /**
+     * D-SCALE-01: rows the phone gave up on (`rejected(retry_exhausted)`) go back to pending by themselves, once per business date and at
+     * most [EXHAUSTED_RELEASE_ROUNDS] times per episode (an episode ends when no such row is left). Builds before this one counted server
+     * faults as failures of the row, so a short server stall parked healthy sales that only the rep's "Send again" could free; the first
+     * run of a day (app start, the periodic job, a save) now frees them. A row the server keeps refusing is given up again after
+     * `row_max_retries` definite failures and, after the rounds, waits for "Send again" as before. Same uuid, payload and sig as
+     * [com.aktcl.aron.core.database.dao.OutboxDao.requeueRetryExhausted] (the server's registry keeps each once); a child whose parent the
+     * server refused stays parked. Meta: `<rounds>:<date>`.
+     */
+    private suspend fun releaseRetryExhausted() {
+        val today = BusinessDate.of(clock.nowMs()).toString()
+        db.withTransaction {
+            val state = meta.meta(KEY_EXHAUSTED_RELEASE)
+            val rounds = state?.substringBefore(':')?.toIntOrNull() ?: 0
+            when {
+                outbox.countRetryExhausted() == 0 -> if (state != null) meta.deleteMeta(KEY_EXHAUSTED_RELEASE)
+                rounds >= EXHAUSTED_RELEASE_ROUNDS || state?.substringAfter(':') == today -> Unit
+                else -> {
+                    outbox.requeueAllRetryExhausted()
+                    meta.putMeta(SyncMetaEntity(KEY_EXHAUSTED_RELEASE, "${rounds + 1}:$today"))
+                }
+            }
+        }
+    }
+
     /** `cfg.sec.record_signature_mode` as the phone's config holds it (default record); an unreadable value is not enforce. */
     private suspend fun signatureModeEnforced(): Boolean = try {
         com.aktcl.aron.core.database.repo.ReferenceRepository(db).config(KEY_SIGNATURE_MODE, iso(clock.nowMs()))
@@ -199,6 +224,12 @@ class SyncEngine(
         /** Families held back for the rest of this run: retryable rejects and isolated 500s. */
         val excludedFamilies = linkedSetOf<String>()
 
+        /**
+         * D-SCALE-01: this run met a fault of the server or of the path to it (a `server_error` ack, a 5xx the batch got alone, an unreadable
+         * or mismatched answer). Rows it sends back are not counted against `row_max_retries`, and the run's report carries the growing delay.
+         */
+        var serverFault = false
+
         var resyncRequested = false
         /** The batch body's `trigger`: `resync` once this run put rows back after a server restore. */
         var batchTrigger = trigger
@@ -207,12 +238,36 @@ class SyncEngine(
             device = deviceUuid() ?: return report(SyncStop.NO_DEVICE)
             noteDigestFrom()
             releaseIntegrityQuarantine()
+            releaseRetryExhausted()
             handleGeneration()
             val first = upload()
             // F-SYS-080: a drained run may send the digest; rows it puts back go in this same run (trigger digest_resend).
             // Only with nothing unsent: a pending row the server holds would differ from the acked rows (checker).
-            if (first.stop != SyncStop.DRAINED || outbox.unsentCount() > 0 || !digestDue()) return first
-            return if (digest() > 0) upload() else first
+            if (first.stop != SyncStop.DRAINED || outbox.unsentCount() > 0 || !digestDue()) return settle(first)
+            return settle(if (digest() > 0) upload() else first)
+        }
+
+        /**
+         * D-SCALE-01 (docs/24 s4.7): the delay after a run that sent rows back grows with the number of such runs in a row
+         * ([KEY_TROUBLE_STREAK]): min(cap, base x 2^(streak-1)) x U(0.5, 1.0), 2 s up to 300 s by default. It was a constant 1 to 2 s, so
+         * a one-minute server stall used a row's ten tries in under half a minute. A run that reached the server with nothing sent back ends
+         * the streak. A run that used all its batches while rows were being sent back waits the same delay (it restarted at once before).
+         * A manual run or a Sales Submit is never delayed by it (the scheduler runs those at once).
+         */
+        suspend fun settle(r: SyncReport): SyncReport {
+            val troubled = serverFault || r.deferred > 0
+            if (!troubled) {
+                if (r.batches > 0 && (r.stop == SyncStop.DRAINED || r.stop == SyncStop.RUN_LIMIT)) meta.deleteMeta(KEY_TROUBLE_STREAK)
+                return r
+            }
+            val streak = ((meta.meta(KEY_TROUBLE_STREAK)?.toIntOrNull() ?: 0) + 1).coerceAtMost(MAX_TROUBLE_STREAK)
+            meta.putMeta(SyncMetaEntity(KEY_TROUBLE_STREAK, streak.toString()))
+            val delay = Backoff.delayMs(streak, policy, random)
+            return when (r.stop) {
+                SyncStop.RUN_LIMIT -> r.copy(stop = SyncStop.RETRY_LATER, retryAfterMs = delay)
+                SyncStop.RETRY_LATER, SyncStop.FAILED -> r.copy(retryAfterMs = maxOf(r.retryAfterMs ?: 0L, delay))
+                else -> r
+            }
         }
 
         suspend fun upload(): SyncReport {
@@ -262,7 +317,7 @@ class SyncEngine(
                 }
             }
             return if (excludedFamilies.isNotEmpty()) {
-                report(SyncStop.RETRY_LATER, retryAfterMs = Backoff.delayMs(1, policy, random))
+                report(SyncStop.RETRY_LATER) // settle() sets the delay: it grows with the runs in a row that sent rows back
             } else {
                 report(SyncStop.DRAINED)
             }
@@ -351,13 +406,15 @@ class SyncEngine(
                     }
                 }
                 // A failure the batch itself caused: 500 (s4.7), 413. Bisect: halves get new batch_uuids until the failing
-                // family is alone; that family then takes one failure and is held back, so the families behind it still go.
+                // family is alone; that family is then held back for the run, so the families behind it still go. A 413 is the
+                // family's own size: one failure counted. A 5xx is the server's fault (D-SCALE-01): held back, nothing counted, so a
+                // server that fails for a minute or an evening never makes the phone give a healthy sale up.
                 f.httpStatus >= 500 || f.httpStatus == 413 -> {
                     if (rows.map { it.familyUuid }.distinct().size > 1) {
                         release(batchUuid, code)
                         Step.Split((rows.size / 2).coerceAtLeast(1))
                     } else {
-                        isolate(batchUuid, rows, code)
+                        isolate(batchUuid, rows, code, counts = f.httpStatus == 413)
                         Step.Isolate
                     }
                 }
@@ -368,17 +425,31 @@ class SyncEngine(
             }
         }
 
-        /** One definitive failure for each of [rows]: back to pending (held for the run) or rejected(retry_exhausted). */
-        suspend fun isolate(batchUuid: String, rows: List<OutboxEntity>, code: String) = db.withTransaction {
+        /**
+         * [rows] go back to pending, held for the run. With [counts] each takes one definitive failure and is rejected(retry_exhausted)
+         * at the limit; without it (D-SCALE-01: a server fault, an unreadable answer) nothing is counted and no row is ever given up.
+         */
+        suspend fun isolate(batchUuid: String, rows: List<OutboxEntity>, code: String, counts: Boolean = true) = db.withTransaction {
+            if (!counts) serverFault = true
             for (row in rows) {
-                val t = AckRules.retry(code, row.attempts + 1, policy.rowMaxRetries)
-                outbox.countFailure(row.clientUuid)
+                val t = if (counts) AckRules.retry(code, row.attempts + 1, policy.rowMaxRetries) else AckTarget(OutboxState.PENDING, code, transient = true)
+                if (counts) outbox.countFailure(row.clientUuid)
+                if (t.code == AckRules.RETRY_EXHAUSTED) noteGivenUp()
                 outbox.applyAck(row.clientUuid, t.state, t.code, null, iso(clock.nowMs()))
                 if (t.state == OutboxState.REJECTED) rejected++ else deferred++
             }
             excludedFamilies += rows.map { it.familyUuid }
             meta.deleteMeta(attemptKey(batchUuid))
             meta.putMeta(SyncMetaEntity(KEY_LAST_ERROR, code))
+        }
+
+        /**
+         * A row given up now is not released by [releaseRetryExhausted] on the same business date: it has just had its definite failures,
+         * and the release is for rows parked on an earlier day (or by a build that counted server faults). The rounds are kept.
+         */
+        suspend fun noteGivenUp() {
+            val rounds = meta.meta(KEY_EXHAUSTED_RELEASE)?.substringBefore(':')?.toIntOrNull() ?: 0
+            meta.putMeta(SyncMetaEntity(KEY_EXHAUSTED_RELEASE, "$rounds:${BusinessDate.of(clock.nowMs())}"))
         }
 
         /** [culprits] take one failure each; the other rows of the batch go back to pending untouched. */
@@ -391,8 +462,9 @@ class SyncEngine(
             val code = "transport_${failure.name.lowercase()}"
             if (failure == TransportFailure.MALFORMED) {
                 // The server may have stored the batch and would replay the same unreadable answer: re-batch under a new
-                // uuid, and count it as a failure so a server that keeps answering badly cannot loop the rows forever.
-                isolate(batchUuid, rows, code)
+                // uuid. Not a failure of the rows (D-SCALE-01: a proxy that mangles answers must not make the phone give up
+                // healthy sales); the growing delay of settle() keeps a server that answers badly from being hammered.
+                isolate(batchUuid, rows, code, counts = false)
                 return Step.Stop(report(SyncStop.FAILED, code = code))
             }
             meta.putMeta(SyncMetaEntity(KEY_LAST_ERROR, code))
@@ -403,15 +475,19 @@ class SyncEngine(
             val matches = r.batchUuid == batchUuid && r.acks.size == rows.size &&
                 r.acks.indices.all { r.acks[it].clientUuid == rows[it].clientUuid }
             if (!matches) {
-                isolate(batchUuid, rows, "ack_mismatch")
+                isolate(batchUuid, rows, "ack_mismatch", counts = false)
                 return Step.Stop(report(SyncStop.FAILED, code = "ack_mismatch"))
             }
             val now = iso(clock.nowMs())
+            // D-SCALE-01: a `server_error` ack anywhere in the answer (or a fault earlier in the run) marks a server fault; a
+            // `parent_missing` beside it is its echo (the parent's family was the one that failed) and is not counted either.
+            if (r.acks.any { AckRules.isServerFault(it) }) serverFault = true
             db.withTransaction {
                 rows.forEachIndexed { i, row ->
                     val ack = r.acks[i]
-                    val t = AckRules.target(ack, row.attempts, policy.rowMaxRetries, AckRules.isPhoneClose(row.recordType, row.payloadJson))
+                    val t = AckRules.target(ack, row.attempts, policy.rowMaxRetries, AckRules.isPhoneClose(row.recordType, row.payloadJson), serverFault)
                     if (AckRules.isFailure(t)) outbox.countFailure(row.clientUuid)
+                    if (t.code == AckRules.RETRY_EXHAUSTED) noteGivenUp()
                     outbox.applyAck(row.clientUuid, t.state, t.code, ack.serverId, now, ack.messageKey)
                     when (t.state) {
                         OutboxState.ACKED -> acked++
@@ -842,6 +918,13 @@ class SyncEngine(
         /** F-SYS-072: rounds of device_integrity_failed releases in this episode (`<rounds>:<business date>`). */
         const val KEY_INTEGRITY_RELEASE = "sync.integrity_release.v1"
         const val KEY_SIGNATURE_MODE = "cfg.sec.record_signature_mode"
+        /** D-SCALE-01: runs in a row that sent rows back (a retryable reject, a server fault); the exponent of the delay after such a run. */
+        const val KEY_TROUBLE_STREAK = "sync.trouble_streak.v1"
+        /** Past this the delay is at `cfg.sync.retry_cap_s` for any allowed base; the stored number stays small. */
+        const val MAX_TROUBLE_STREAK = 16
+        /** D-SCALE-01: automatic releases of retry_exhausted rows in this episode (`<rounds>:<business date>`). */
+        const val KEY_EXHAUSTED_RELEASE = "sync.exhausted_release.v1"
+        const val EXHAUSTED_RELEASE_ROUNDS = 3
         /** F-SYS-047: `<generation>|<due ms>` of a new server generation not yet handled. */
         const val KEY_GENERATION_SEEN = "sync.server_generation_seen"
         /** F-SYS-047: the last re-send, `<generation>|<kind>|<rows>|<at>` (support file). */

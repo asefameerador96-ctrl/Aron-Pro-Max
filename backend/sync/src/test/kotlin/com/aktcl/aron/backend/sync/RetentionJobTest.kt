@@ -91,6 +91,16 @@ class RetentionJobTest {
                         "SELECT gen_random_uuid(), 'visit', sha256('x'::bytea), 'accepted', (SELECT id FROM app.app_user WHERE username = 'aron.system'), gen_random_uuid(), " +
                         "TIMESTAMPTZ '2026-08-01 00:00:00+00', TIMESTAMPTZ '2026-08-01 00:00:00+00'",
                 )
+                // D-SCALE-05: one replay-store row past the telemetry keep window, to be purged with the worker's grants.
+                h.execute(
+                    "INSERT INTO app.device (device_uuid, flavour, app_package, status, device_owner, lockdown_level, public_key_jwk, public_key_thumbprint, app_signing_cert_sha256, app_version) " +
+                        "VALUES (gen_random_uuid(), 'sr', 'com.aktcl.aron.sr', 'active', true, 'dev', '{}'::jsonb, 'thumb-jobs', decode(repeat('ab', 32), 'hex'), '1.0.0+1')",
+                )
+                h.execute(
+                    "INSERT INTO app.sync_batch (device_id, batch_uuid, user_id, fingerprint, record_count, received_at, expires_at) " +
+                        "SELECT (SELECT id FROM app.device WHERE public_key_thumbprint = 'thumb-jobs'), gen_random_uuid(), (SELECT id FROM app.app_user WHERE username = 'aron.system'), " +
+                        "decode(repeat('cd', 32), 'hex'), 1, TIMESTAMPTZ '2025-08-01 00:00:00+00', TIMESTAMPTZ '2025-08-03 00:00:00+00'",
+                )
             }
             val url = fresh.url.replace(Regex("([?&])user=[^&]*"), "$1user=$login").replace(Regex("([?&])password=[^&]*"), "$1password=$pw")
             Database.pool(url, login, Secret(pw), 2, "rt-jobs").use { ds ->
@@ -99,6 +109,7 @@ class RetentionJobTest {
                 assertTrue(r.manifestsPlanned >= 1, "planned ${r.manifestsPlanned} as jobs_rw")
                 assertEquals(1L, r.defaultRows["app.geo_breadcrumb"])
                 assertEquals(1L, r.registryRowsPruned, "registry pruned as jobs_rw")
+                assertEquals(1L, r.syncBatchesPurged, "sync batches purged as jobs_rw")
             }
         } finally {
             fresh.db.jdbi.useHandle<Exception> { h -> h.execute("DROP OWNED BY $login"); h.execute("DROP ROLE $login") }
@@ -183,6 +194,47 @@ class RetentionJobTest {
     }
 
     /** db V0069 note: web error reports past the telemetry keep window (12 months) are deleted; younger ones stay. */
+    /**
+     * D-SCALE-05 (scale audit finding 6): replay-store rows whose replay window ended before the telemetry keep window (12 months before the job's
+     * clock, 2026-10-07) are deleted in bounded chunks; an expired row inside the keep window (the sync log report still counts it) and a live row stay;
+     * a second run deletes nothing; while another session holds the purge, a run skips the step and deletes nothing.
+     */
+    @Test
+    @Order(98)
+    fun syncBatchesPastTheTelemetryKeepWindowArePurgedInChunksByOneReplicaAtATime() {
+        fun count(where: String = "true") = one("SELECT count(*) FROM app.sync_batch WHERE $where")
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute(
+                "INSERT INTO app.device (device_uuid, flavour, app_package, status, device_owner, lockdown_level, public_key_jwk, public_key_thumbprint, app_signing_cert_sha256, app_version) " +
+                    "VALUES (gen_random_uuid(), 'sr', 'com.aktcl.aron.sr', 'active', true, 'dev', '{}'::jsonb, 'thumb-purge', decode(repeat('ab', 32), 'hex'), '1.0.0+1')",
+            )
+            // Five rows long past the window, one expired but inside it, one still replayable.
+            h.execute(
+                "INSERT INTO app.sync_batch (device_id, batch_uuid, user_id, fingerprint, record_count, received_at, expires_at) " +
+                    "SELECT (SELECT id FROM app.device WHERE public_key_thumbprint = 'thumb-purge'), gen_random_uuid(), (SELECT id FROM app.app_user WHERE username = 'aron.system'), " +
+                    "decode(repeat('cd', 32), 'hex'), 1, e - interval '48 hours', e " +
+                    "FROM unnest(ARRAY[TIMESTAMPTZ '2025-09-01 05:00Z', TIMESTAMPTZ '2025-09-02 05:00Z', TIMESTAMPTZ '2025-09-03 05:00Z', TIMESTAMPTZ '2025-09-06 05:00Z', " +
+                    "TIMESTAMPTZ '2025-09-07 05:00Z', TIMESTAMPTZ '2026-09-01 05:00Z', TIMESTAMPTZ '2026-10-08 05:00Z']) e",
+            )
+        }
+        val clock = AronClock { Instant.parse("2026-10-07T06:00:00Z") }
+        // Another replica is purging: this run leaves the step alone.
+        fresh.dataSource.connection.use { other ->
+            other.autoCommit = false
+            other.createStatement().use { it.execute("SELECT pg_advisory_xact_lock(${0x41726F6E_5342_0006L})") }
+            assertEquals(0L, RetentionJob(fresh.db, clock, batchChunk = 2).tick().syncBatchesPurged)
+            assertEquals("7", count())
+            other.rollback()
+        }
+        // Chunks of two, at most two chunks a run: four rows go, the oldest first.
+        assertEquals(4L, RetentionJob(fresh.db, clock, batchChunk = 2, batchMaxChunks = 2).tick().syncBatchesPurged)
+        assertEquals("1", count("expires_at < TIMESTAMPTZ '2025-10-01 00:00Z'"))
+        assertEquals(1L, RetentionJob(fresh.db, clock, batchChunk = 2).tick().syncBatchesPurged)
+        assertEquals("2", count())
+        assertEquals("2026-09-01,2026-10-08", one("SELECT string_agg(to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), ',' ORDER BY expires_at) FROM app.sync_batch"))
+        assertEquals(0L, job.tick().syncBatchesPurged, "a second run deletes nothing")
+    }
+
     @Test
     @Order(99)
     fun clientErrorsPastTheTelemetryWindowAreDeleted() {

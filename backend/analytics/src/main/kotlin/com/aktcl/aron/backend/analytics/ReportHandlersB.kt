@@ -442,7 +442,7 @@ object SalesSummaryReport : ReportHandler {
                            sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE) AS sc, sum(a.active_memo_count) AS memos, sum(a.net_mtk) AS net, bool_or($VENDOR_CPR_ROUTE) AS cls
                       FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
                      WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")} GROUP BY a.route_id),
-        br AS (SELECT route_id, brand_id, sum(memo_count) AS bm FROM dw.agg_daily_route_brand WHERE ${ctx.dateClause("business_date")} GROUP BY 1, 2),
+        br AS (SELECT route_id, brand_id, sum(memo_count) AS bm FROM dw.agg_daily_route_brand WHERE ${ctx.dateClause("business_date")}${ctx.reachInCte("route_id", "business_date", byDay = false)} GROUP BY 1, 2),
         tg AS (SELECT t.route_id, p.brand_id, sum(t.qty_base)::bigint AS q,
                       sum((t.qty_base * pr.amount_mtk * 2 + pr.per_base_qty) / (2 * pr.per_base_qty)) FILTER (WHERE pr.amount_mtk IS NOT NULL)::bigint AS v
                  FROM app.route_monthly_target t JOIN rt ON rt.route_id = t.route_id JOIN dw.dim_product p ON p.sku_id = t.sku_id

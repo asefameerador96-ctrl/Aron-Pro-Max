@@ -107,7 +107,9 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
         }
     }
 
-    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): KpiPayoutSheet = db.jdbi.withHandle<KpiPayoutSheet, Exception> { h ->
+    // D-SCALE-04 (scale audit finding 5): the sheet is a read-only report over the month's facts, so it runs on the read pool like every other report
+    // (it ran on the write pool, the one the phones' uploads use). The plan editor's reads above stay on the write pool: they follow a save.
+    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): KpiPayoutSheet = db.readJdbi.withHandle<KpiPayoutSheet, Exception> { h ->
         val month = KpiPlans.month(monthRaw, "query.month")
         val plan = KpiPlans.load(h, month)?.takeIf { it.status == "published" } ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no published KPI plan for ${YearMonth.from(month)}")
         if (role == Role.BRAND && !plan.brandVisible) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the KPI report of this month is not open to brand users")

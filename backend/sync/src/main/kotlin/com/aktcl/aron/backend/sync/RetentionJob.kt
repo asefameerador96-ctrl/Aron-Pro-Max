@@ -26,6 +26,13 @@ import java.util.concurrent.TimeUnit
  *    ago are deleted in chunks of [registryChunk], each in its own transaction under a 60 s statement timeout, until a
  *    chunk comes back short, one fails, or [registryBudgetMs] is spent; tombstones, rows under review and matched memo
  *    uuids are kept (V0120 header). Idempotent: a second run deletes nothing new.
+ * 6. `app.sync_batch` (D-SCALE-05, scale audit finding 6): the replay store had a DELETE grant "for expiry" since V0014 and no code that deleted.
+ *    Rows whose replay window (`expires_at`) ended before the telemetry keep window (`app.retention_policy`, class `telemetry`, 12 months: the
+ *    class V0051 names for this table) are deleted in chunks of [batchChunk], each in its own transaction under a 60 s statement timeout, at most
+ *    [batchMaxChunks] chunks a run. The window is the policy's and not a few days, because the sync log report and the device-day facts count
+ *    uploads from these rows by day: a shorter window would change the figures of past days. A row ingest can still replay is never touched
+ *    (`expires_at` is far in the past), so ingest behaves as before. Safe with several worker replicas: a chunk runs under a transaction-level
+ *    advisory lock taken without waiting, so one replica purges at a time and the others skip the step. Idempotent.
  *
  * Needs `jobs_rw` (EXECUTE on ensure_partitions, the manifest INSERT): the worker's `app_jobs` login when infra turns on
  * per-app logins (`dbPerAppLogins`, infra/sql/runtime-logins.sql); until then the worker runs as the admin login, which
@@ -37,6 +44,8 @@ class RetentionJob(
     private val everyHours: Long = 6,
     private val registryChunk: Int = 1000,
     private val registryBudgetMs: Long = 10 * 60 * 1000,
+    private val batchChunk: Int = 10_000,
+    private val batchMaxChunks: Int = 50,
 ) {
     private val log = LoggerFactory.getLogger("aron.retention")
 
@@ -44,6 +53,7 @@ class RetentionJob(
         val partitionsCreated: Int, val failedParents: Map<String, String>, val defaultRows: Map<String, Long>, val manifestsPlanned: Int,
         val clientErrorsDeleted: Int = 0,
         val registryRowsPruned: Long = 0,
+        val syncBatchesPurged: Long = 0,
     )
 
     /** Each step on its own: a failure in one is logged and never skips the others. */
@@ -114,12 +124,40 @@ class RetentionJob(
             if (n < registryChunk || (System.nanoTime() - started) / 1_000_000 > registryBudgetMs) break
         }
         if (pruned > 0) log.info("retention: {} ingest registry row(s) past cfg.retention.ingest_registry_days pruned", pruned)
-        return Report(created, failed, defaults, planned, clientErrors, pruned)
+        // 6. The batch replay store. -1 = the step failed, -2 = another replica holds the purge; both end this run's loop.
+        var batches = 0L
+        for (i in 1..batchMaxChunks) {
+            val n = step("sync batches", -1) {
+                db.jdbi.inTransaction<Int, Exception> { h ->
+                    val keep = h.createQuery("SELECT keep_months FROM app.retention_policy WHERE retention_class = 'telemetry'").mapTo(Int::class.javaObjectType).findOne().orElse(null)
+                        ?: return@inTransaction 0
+                    if (!h.createQuery("SELECT pg_try_advisory_xact_lock(:k)").bind("k", SYNC_BATCH_PURGE_LOCK).mapTo(Boolean::class.java).one()) return@inTransaction -2
+                    h.execute("SET LOCAL statement_timeout = '60s'")
+                    h.createUpdate(
+                        """
+                        DELETE FROM app.sync_batch
+                         WHERE (device_id, batch_uuid) IN (SELECT device_id, batch_uuid FROM app.sync_batch WHERE expires_at < :cutoff ORDER BY expires_at LIMIT :limit)
+                           AND expires_at < :cutoff
+                        """.trimIndent(),
+                    ).bind("cutoff", today.minusMonths(keep.toLong())).bind("limit", batchChunk).execute()
+                }
+            }
+            if (n < 0) break
+            batches += n
+            if (n < batchChunk) break
+        }
+        if (batches > 0) log.info("retention: {} sync batch row(s) past the telemetry keep window deleted", batches)
+        return Report(created, failed, defaults, planned, clientErrors, pruned, batches)
     }
 
     private fun <T> step(name: String, fallback: T, body: () -> T): T = runCatching(body).getOrElse { e ->
         log.error("retention step '{}' failed", name, e)
         fallback
+    }
+
+    private companion object {
+        /** The advisory lock of the sync batch purge (one purger at a time across replicas); an arbitrary constant, used nowhere else. */
+        const val SYNC_BATCH_PURGE_LOCK = 0x41726F6E_5342_0006L
     }
 
     fun start() {

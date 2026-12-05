@@ -126,10 +126,18 @@ object Aggregator {
     /** cfg.geo.suspicious_score_threshold default (docs/24 s9.5, s11.4). */
     const val DEFAULT_SUSPICIOUS_THRESHOLD = 50
 
+    /**
+     * The visit and memo facts of the route-day. D-SCALE-03 (scale audit finding 3): an existing fact row is written only when one of its
+     * columns differs from the source (or its origin differs from its source row's, which the fact's origin trigger copies on a write). A rebuild
+     * used to rewrite every visit and memo of the route-day, changed or not: a dead row and a WAL record each, many times a day, on the server
+     * the phones write to. `last_event_id` and `updated_at` therefore say when the row last CHANGED, not when its route-day was last rebuilt.
+     * A memo fact is also written when its lines differ from `dw.fact_memo_line` (a line that arrived after its memo, a voided line): the
+     * line facts follow their memo through the fact's AFTER trigger (V0121), which only runs on a write of the memo fact.
+     */
     private fun rebuildFacts(h: Handle, routeId: Long, zoneId: Long, date: LocalDate, wm: Long) {
         h.createUpdate(
             """
-            INSERT INTO dw.fact_visit (business_date, visit_client_uuid, user_id, route_id, zone_id, outlet_id, visit_kind, opened_at, ended_at, outcome_code,
+            INSERT INTO dw.fact_visit AS f (business_date, visit_client_uuid, user_id, route_id, zone_id, outlet_id, visit_kind, opened_at, ended_at, outcome_code,
                                        call_declined, device_verdict, server_verdict, geo_action, distance_m, is_mock, planned, voided, entry_source, entered_by_user_id, last_event_id, updated_at,
                                        geo_key, outlet_key, user_key)
             SELECT v.business_date, v.client_uuid, v.user_id, v.route_id, :z, v.outlet_id, v.visit_kind, v.opened_at, v.ended_at, v.outcome_code,
@@ -143,11 +151,17 @@ object Aggregator {
               server_verdict = excluded.server_verdict, geo_action = excluded.geo_action, distance_m = excluded.distance_m, is_mock = excluded.is_mock,
               planned = excluded.planned, voided = excluded.voided, entry_source = excluded.entry_source, entered_by_user_id = excluded.entered_by_user_id, last_event_id = excluded.last_event_id, updated_at = now(),
               geo_key = excluded.geo_key, outlet_key = excluded.outlet_key, user_key = excluded.user_key
+            WHERE (f.user_id, f.route_id, f.zone_id, f.outlet_id, f.visit_kind, f.opened_at, f.ended_at, f.outcome_code, f.call_declined, f.device_verdict,
+                   f.server_verdict, f.geo_action, f.distance_m, f.is_mock, f.planned, f.voided, f.entry_source, f.entered_by_user_id, f.geo_key, f.outlet_key, f.user_key)
+                  IS DISTINCT FROM
+                  (excluded.user_id, excluded.route_id, excluded.zone_id, excluded.outlet_id, excluded.visit_kind, excluded.opened_at, excluded.ended_at, excluded.outcome_code, excluded.call_declined, excluded.device_verdict,
+                   excluded.server_verdict, excluded.geo_action, excluded.distance_m, excluded.is_mock, excluded.planned, excluded.voided, excluded.entry_source, excluded.entered_by_user_id, excluded.geo_key, excluded.outlet_key, excluded.user_key)
+               OR f.data_origin IS DISTINCT FROM (SELECT s.data_origin FROM app.visit s WHERE s.client_uuid = excluded.visit_client_uuid AND s.business_date = excluded.business_date)
             """,
         ).bind("r", routeId).bind("z", zoneId).bind("d", date).bind("wm", wm).execute()
         h.createUpdate(
             """
-            INSERT INTO dw.fact_memo (business_date, memo_client_uuid, memo_no, user_id, route_id, zone_id, outlet_id, status, committed_at, line_count,
+            INSERT INTO dw.fact_memo AS f (business_date, memo_client_uuid, memo_no, user_id, route_id, zone_id, outlet_id, status, committed_at, line_count,
                                       gross_mtk, offer_discount_mtk, drp_discount_mtk, qc_deduction_mtk, net_mtk, paid_mtk, due_mtk, is_credit,
                                       captured_offline, received_at, entry_source, entered_by_user_id, last_event_id, updated_at, geo_key, outlet_key, user_key)
             SELECT m.business_date, m.client_uuid, m.memo_no, m.user_id, m.route_id, :z, m.outlet_id,
@@ -163,6 +177,26 @@ object Aggregator {
               paid_mtk = excluded.paid_mtk, due_mtk = excluded.due_mtk, is_credit = excluded.is_credit, captured_offline = excluded.captured_offline,
               received_at = excluded.received_at, entry_source = excluded.entry_source, entered_by_user_id = excluded.entered_by_user_id, last_event_id = excluded.last_event_id, updated_at = now(),
               geo_key = excluded.geo_key, outlet_key = excluded.outlet_key, user_key = excluded.user_key
+            WHERE (f.memo_no, f.user_id, f.route_id, f.zone_id, f.outlet_id, f.status, f.committed_at, f.line_count, f.gross_mtk, f.offer_discount_mtk, f.drp_discount_mtk,
+                   f.qc_deduction_mtk, f.net_mtk, f.paid_mtk, f.due_mtk, f.is_credit, f.captured_offline, f.received_at, f.entry_source, f.entered_by_user_id, f.geo_key, f.outlet_key, f.user_key)
+                  IS DISTINCT FROM
+                  (excluded.memo_no, excluded.user_id, excluded.route_id, excluded.zone_id, excluded.outlet_id, excluded.status, excluded.committed_at, excluded.line_count, excluded.gross_mtk, excluded.offer_discount_mtk, excluded.drp_discount_mtk,
+                   excluded.qc_deduction_mtk, excluded.net_mtk, excluded.paid_mtk, excluded.due_mtk, excluded.is_credit, excluded.captured_offline, excluded.received_at, excluded.entry_source, excluded.entered_by_user_id, excluded.geo_key, excluded.outlet_key, excluded.user_key)
+               OR f.data_origin IS DISTINCT FROM (SELECT s.data_origin FROM app.memo s WHERE s.client_uuid = excluded.memo_client_uuid AND s.business_date = excluded.business_date)
+               -- a source line with no identical line fact (new or changed), or a line fact whose source line is gone, makes the memo fact a write, so its trigger brings the lines in step
+               OR EXISTS (SELECT 1 FROM app.memo_line l
+                           WHERE l.memo_client_uuid = excluded.memo_client_uuid AND l.business_date = excluded.business_date
+                             AND NOT EXISTS (SELECT 1 FROM dw.fact_memo_line x
+                                              WHERE x.line_client_uuid = l.client_uuid AND x.business_date = l.business_date
+                                                AND (x.memo_client_uuid, x.line_no, x.sku_id, x.line_kind, x.qty_entered, x.unit_entered, x.pack_factor, x.qty_base, x.price_type,
+                                                     x.base_price_mtk, x.price_per_qty, x.gross_mtk, x.offer_id, x.voided, x.data_origin)
+                                                    IS NOT DISTINCT FROM
+                                                    (l.memo_client_uuid, l.line_no, l.sku_id, l.line_kind, l.qty_entered, l.unit_entered, l.pack_factor, l.qty_base, l.price_type,
+                                                     l.base_price_mtk, l.price_per_qty, l.gross_mtk, l.offer_id, l.voided_at IS NOT NULL, l.data_origin)))
+               OR EXISTS (SELECT 1 FROM dw.fact_memo_line x
+                           WHERE x.memo_client_uuid = excluded.memo_client_uuid AND x.business_date = excluded.business_date
+                             AND NOT EXISTS (SELECT 1 FROM app.memo_line l WHERE l.client_uuid = x.line_client_uuid AND l.business_date = x.business_date
+                                                AND l.memo_client_uuid = excluded.memo_client_uuid))
             """,
         ).bind("r", routeId).bind("z", zoneId).bind("d", date).bind("wm", wm).execute()
     }
@@ -343,12 +377,16 @@ object Aggregator {
     private fun rebuildGeoFixes(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
         h.createUpdate(
             """
-            INSERT INTO dw.fact_geo_fix (business_date, source_client_uuid, slot, user_id, route_id, purpose, captured_at, lat, lng, accuracy_m, provider, is_mock, satellites_used, last_event_id)
+            INSERT INTO dw.fact_geo_fix AS g (business_date, source_client_uuid, slot, user_id, route_id, purpose, captured_at, lat, lng, accuracy_m, provider, is_mock, satellites_used, last_event_id)
             SELECT f.business_date, f.source_client_uuid, f.slot, f.user_id, f.route_id, f.purpose, f.captured_at, f.lat, f.lng, f.accuracy_m, f.provider, f.is_mock, f.satellites_used, :wm
               FROM app.geo_fix f WHERE f.route_id = :r AND f.business_date = :d AND f.voided_at IS NULL
             ON CONFLICT (source_client_uuid, slot, business_date) DO UPDATE SET user_id = excluded.user_id, route_id = excluded.route_id, purpose = excluded.purpose, captured_at = excluded.captured_at,
               lat = excluded.lat, lng = excluded.lng, accuracy_m = excluded.accuracy_m, provider = excluded.provider, is_mock = excluded.is_mock, satellites_used = excluded.satellites_used,
               last_event_id = excluded.last_event_id
+            -- D-SCALE-03 a fix never changes at the source, so an existing fact row is written only when a column differs (never on a plain rebuild)
+            WHERE (g.user_id, g.route_id, g.purpose, g.captured_at, g.lat, g.lng, g.accuracy_m, g.provider, g.is_mock, g.satellites_used)
+                  IS DISTINCT FROM
+                  (excluded.user_id, excluded.route_id, excluded.purpose, excluded.captured_at, excluded.lat, excluded.lng, excluded.accuracy_m, excluded.provider, excluded.is_mock, excluded.satellites_used)
             """,
         ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
     }

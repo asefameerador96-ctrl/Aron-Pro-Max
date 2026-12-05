@@ -68,6 +68,18 @@ object StdMemoReport : ReportHandler {
     )
 }
 
+/**
+ * D-SCALE-02 (scale audit finding 4): the caller's reach inside a report CTE that reads a fact or a route aggregate by date alone. Such a CTE read the
+ * whole country for the period and was cut to the caller's routes only afterwards, in the join. The filter is the route-days (or, with [byDay] false,
+ * the routes) the report's own main query keeps (`dw.agg_daily_route` by date, zone and route), so no figure changes; a national caller, whose reach
+ * cuts nothing, gets no extra clause.
+ */
+internal fun ReportContext.reachInCte(routeCol: String, dateCol: String, byDay: Boolean = true): String {
+    if (zoneClause("z") == "true" && routeClause("r") == "true") return ""
+    val inReach = "FROM dw.agg_daily_route sc WHERE ${dateClause("sc.business_date")} AND ${zoneClause("sc.zone_id")} AND ${routeClause("sc.route_id")}"
+    return if (byDay) " AND ($routeCol, $dateCol) IN (SELECT sc.route_id, sc.business_date $inReach)" else " AND $routeCol IN (SELECT sc.route_id $inReach)"
+}
+
 /** `sr-efficiency`: per SR and route, over the period (hours in field = first visit opened to last visit ended, summed over days). */
 object SrEfficiencyReport : ReportHandler {
     override val definition = definition(
@@ -83,7 +95,7 @@ object SrEfficiencyReport : ReportHandler {
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
         WITH hrs AS (SELECT route_id, business_date, extract(epoch FROM max(coalesce(ended_at, opened_at)) - min(opened_at)) / 3600.0 AS h
-                       FROM dw.fact_visit WHERE ${ctx.dateClause("business_date")} AND NOT voided AND visit_kind = 'sr_call' GROUP BY 1, 2)
+                       FROM dw.fact_visit WHERE ${ctx.dateClause("business_date")} AND NOT voided AND visit_kind = 'sr_call'${ctx.reachInCte("route_id", "business_date")} GROUP BY 1, 2)
         SELECT u.username, u.full_name, g.route_code,
                coalesce(sum(a.target_outlets) FILTER (WHERE a.planned AND NOT a.exception_approved AND $VENDOR_CPR_ROUTE), 0)::int AS target_outlets,
                coalesce(sum(a.visited_outlets), 0)::int AS visited_outlets, coalesce(sum(a.successful_calls) FILTER (WHERE $VENDOR_CPR_ROUTE), 0)::int AS successful_calls,
@@ -159,7 +171,7 @@ object RouteBsrCprReport : ReportHandler {
                           FROM dw.agg_daily_route a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
                          WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("a.zone_id")} AND ${ctx.routeClause("a.route_id")} GROUP BY a.route_id),
             br AS (SELECT b.route_id, b.brand_id, sum(b.memo_count) AS bm FROM dw.agg_daily_route_brand b
-                    WHERE ${ctx.dateClause("b.business_date")} $brandFilter GROUP BY 1, 2)
+                    WHERE ${ctx.dateClause("b.business_date")} $brandFilter${ctx.reachInCte("b.route_id", "b.business_date", byDay = false)} GROUP BY 1, 2)
             SELECT g.route_code, g.route_name, p.brand_name, coalesce(rt.t, 0)::int AS target_outlets, rt.sc::int AS successful_calls,
                    round(100.0 * rt.sc / nullif(rt.t, 0), 2) AS cpr_pct, rt.memos::int AS active_memos, br.bm::int AS brand_memos,
                    CASE WHEN rt.cls THEN round(100.0 * br.bm / nullif(rt.t, 0), 2) END AS bsr_pct

@@ -50,6 +50,9 @@ class AdmissionControl(
             // Reads: dashboards, report queries and exports, app home, team views. A write under them (a take-action note) is not a read and is never shed.
             (method == "GET" || method == "HEAD") && (path.startsWith("/v1/dashboards") || path.startsWith("/v1/reports") || path.startsWith("/v1/report-exports") || path == "/v1/app/home" || path.startsWith("/v1/team/")) -> LoadClass.READ
             method == "POST" && path.startsWith("/v1/reports/") -> LoadClass.READ
+            // D-SCALE-04 (scale audit finding 5): the national cards are reads sent as POST (the filter is the body); as OTHER they were never shed, so a
+            // dashboard storm could take the write pool from the phones. Every POST under this prefix is a read (cards, breakdown, FF Geo pins, the users list).
+            method == "POST" && path.startsWith("/v1/dashboards/national/") -> LoadClass.READ
             else -> LoadClass.OTHER
         }
     }

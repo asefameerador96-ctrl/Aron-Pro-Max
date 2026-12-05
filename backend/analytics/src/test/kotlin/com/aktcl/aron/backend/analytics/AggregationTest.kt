@@ -112,6 +112,63 @@ class AggregationTest {
         assertEquals(first, snapshot())
     }
 
+    /** The physical version (ctid and xmin) of every row of a fact table: it moves on any write of the row, a no-change write included. */
+    private fun versions(table: String, where: String = "true"): String = conn.createStatement().use { s ->
+        s.executeQuery("SELECT coalesce(string_agg(x.tableoid::regclass::text || x.ctid::text || ':' || x.xmin::text, '|' ORDER BY x.tableoid, x.ctid), '') FROM dw.$table x WHERE $where")
+            .use { rs -> rs.next(); rs.getString(1) }
+    }
+
+    /** D-SCALE-03 (scale audit finding 3): a rebuild of an unchanged route-day writes no visit, memo or memo line fact (it used to rewrite every one). */
+    @Test
+    fun aRebuildOfAnUnchangedDayWritesNoFactRow() {
+        val w = worker()
+        w.runUntilIdle()
+        val facts = listOf("fact_visit", "fact_memo", "fact_memo_line")
+        val before = facts.associateWith { versions(it) }
+        facts.forEach { assertTrue(before.getValue(it).isNotEmpty(), "$it has rows") }
+        val numbers = snapshot()
+        assertEquals(3, w.requestRebuild(day))
+        w.runUntilIdle()
+        facts.forEach { assertEquals(before.getValue(it), versions(it), "$it was written by a rebuild that changed nothing") }
+        assertEquals(numbers, snapshot())
+    }
+
+    /** D-SCALE-03: a changed source row is still written, and only it: the voided memo's fact moves, the other memos' facts of the route-day do not. */
+    @Test
+    fun aRebuildWritesOnlyTheFactRowsThatChanged() {
+        val w = worker()
+        w.runUntilIdle()
+        val a1 = "memo_client_uuid = '00000000-0000-4000-8000-0000000000a1'"
+        val changedBefore = versions("fact_memo", a1)
+        val othersBefore = versions("fact_memo", "NOT ($a1)")
+        val visitsBefore = versions("fact_visit")
+        conn.createStatement().use {
+            it.execute("UPDATE app.memo SET status = 'voided', status_changed_at = now(), voided_by_client_uuid = gen_random_uuid() WHERE client_uuid = '00000000-0000-4000-8000-0000000000a1'")
+        }
+        w.requestRebuild(day)
+        w.runUntilIdle()
+        assertTrue(versions("fact_memo", a1) != changedBefore, "the voided memo's fact is written")
+        assertEquals("voided", conn.createStatement().use { s -> s.executeQuery("SELECT status FROM dw.fact_memo WHERE $a1").use { rs -> rs.next(); rs.getString(1) } })
+        assertEquals(othersBefore, versions("fact_memo", "NOT ($a1)"), "the unchanged memos are not")
+        assertEquals(visitsBefore, versions("fact_visit"), "nor the visits")
+        assertEquals(18_000, route("R1", "net_mtk"))
+    }
+
+    /** D-SCALE-03: the line facts follow their memo through the memo fact's trigger, so a line that arrives after its (unchanged) memo must still reach `dw.fact_memo_line`. */
+    @Test
+    fun aLineThatArrivesAfterItsMemoStillReachesTheLineFacts() {
+        val w = worker()
+        w.runUntilIdle()
+        val a5 = "00000000-0000-4000-8000-0000000000a5"
+        val linesBefore = long("SELECT count(*) FROM dw.fact_memo_line WHERE memo_client_uuid = '$a5'")
+        assertEquals(long("SELECT count(*) FROM app.memo_line WHERE memo_client_uuid = '$a5'"), linesBefore)
+        conn.createStatement().use { it.execute("SELECT pg_temp.line('$a5', 9, 'SKU2', 2, 1000, 'sale')") }
+        w.requestRebuild(day)
+        w.runUntilIdle()
+        assertEquals(linesBefore + 1, long("SELECT count(*) FROM dw.fact_memo_line WHERE memo_client_uuid = '$a5'"))
+        assertEquals(1, long("SELECT count(*) FROM dw.fact_memo_line WHERE memo_client_uuid = '$a5' AND line_no = 9 AND qty_base = 2"))
+    }
+
     @Test
     fun aLateBatchReaggregatesItsOwnBusinessDateOnly() {
         val w = worker()

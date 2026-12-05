@@ -178,13 +178,21 @@ internal object DashboardSummaries {
         val forceReason = h.createQuery("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'dw' AND table_name = 'fact_visit' AND column_name = 'force_sale_reason')").mapTo(Boolean::class.java).one()
         // V0175 (contract 1.8) adds zero_sale_reason_code and call_photo_uuid; probed the same way.
         val srCols = h.createQuery("SELECT count(*) = 2 FROM information_schema.columns WHERE table_schema = 'dw' AND table_name = 'fact_visit' AND column_name IN ('zero_sale_reason_code', 'call_photo_uuid')").mapTo(Boolean::class.java).one()
+        // D-SCALE-03 (scale audit finding 3): only a visit fact whose copied columns differ from its visit is written; this statement used to rewrite every visit of the route-day at every rebuild.
+        val completed = "(v.visit_kind = 'sr_call' AND v.voided_at IS NULL AND v.outcome_code IS NOT NULL AND v.outcome_code NOT IN ('abandoned', 'not_reached'))"
+        val copied = buildList {
+            add("radius_m" to "v.radius_m_used"); add("outlet_lat" to "v.outlet_lat"); add("outlet_lng" to "v.outlet_lng"); add("fix_lat" to "v.fix_lat")
+            add("fix_lng" to "v.fix_lng"); add("force_photo_uuid" to "v.force_photo_uuid")
+            if (forceReason) add("force_sale_reason" to "v.force_sale_reason")
+            if (srCols) { add("zero_sale_reason_code" to "v.zero_sale_reason_code"); add("call_photo_uuid" to "v.call_photo_uuid") }
+            add("completed" to completed)
+        }
         h.createUpdate(
             """
-            UPDATE dw.fact_visit f SET radius_m = v.radius_m_used, outlet_lat = v.outlet_lat, outlet_lng = v.outlet_lng, fix_lat = v.fix_lat,
-                   fix_lng = v.fix_lng, force_photo_uuid = v.force_photo_uuid, ${if (forceReason) "force_sale_reason = v.force_sale_reason," else ""} ${if (srCols) "zero_sale_reason_code = v.zero_sale_reason_code, call_photo_uuid = v.call_photo_uuid," else ""}
-                   completed = (v.visit_kind = 'sr_call' AND v.voided_at IS NULL AND v.outcome_code IS NOT NULL AND v.outcome_code NOT IN ('abandoned', 'not_reached'))
+            UPDATE dw.fact_visit f SET ${copied.joinToString(", ") { (c, e) -> "$c = $e" }}
               FROM app.visit v
              WHERE f.visit_client_uuid = v.client_uuid AND f.business_date = v.business_date AND v.route_id = :r AND v.business_date = :d
+               AND (${copied.joinToString(", ") { (c, _) -> "f.$c" }}) IS DISTINCT FROM (${copied.joinToString(", ") { (_, e) -> e }})
             """,
         ).bind("r", routeId).bind("d", date).execute()
     }

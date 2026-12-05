@@ -31,12 +31,18 @@ data class SyncPolicy(
     }
 }
 
-/** What one ack does to its outbox row (docs/24 s4.5, s4.6). */
-data class AckTarget(val state: String, val code: String?)
+/**
+ * What one ack does to its outbox row (docs/24 s4.5, s4.6). [transient] (D-SCALE-01): the row goes back to `pending` for a fault of the
+ * SERVER (a `server_error` ack, or a `parent_missing` answered while that fault lasts); it is not a failure of the row and never counts
+ * toward `row_max_retries`.
+ */
+data class AckTarget(val state: String, val code: String?, val transient: Boolean = false)
 
 object AckRules {
     const val RETRY_EXHAUSTED = "retry_exhausted"
     const val ATTENDANCE_DUPLICATE = "attendance_duplicate"
+    val SERVER_ERROR = RecordOutcomeCode.SERVER_ERROR.wire
+    val PARENT_MISSING = RecordOutcomeCode.PARENT_MISSING.wire
 
     /** True for an `attendance_event` row whose payload says `closed_by = "phone"` (the phone closed a forgotten day). */
     fun isPhoneClose(recordType: String, payloadJson: String): Boolean = recordType == "attendance_event" && runCatching {
@@ -45,23 +51,33 @@ object AckRules {
 
     /**
      * Maps the server's ack of a row that has already failed [failures] times (`outbox.attempts`). `accepted` and `duplicate` are stored; a
+     * server fault ([isServerFault]; a `parent_missing` while [serverFault] says the run met one: the parent was held back by it) goes back
+     * to `pending` uncounted; any other
      * retryable reject goes back to `pending` until [rowMaxRetries], then is `rejected(retry_exhausted)` locally (still
      * counted in reconciliation); a final reject and a quarantine are terminal for the phone. A status this build does
      * not know keeps the row pending: it is never marked stored on a guess, and it is never dropped.
      */
-    fun target(ack: RecordAck, failures: Int, rowMaxRetries: Int, phoneClose: Boolean = false): AckTarget = when (ack.status) {
+    fun target(ack: RecordAck, failures: Int, rowMaxRetries: Int, phoneClose: Boolean = false, serverFault: Boolean = false): AckTarget = when (ack.status) {
         "accepted", "duplicate" -> AckTarget(OutboxState.ACKED, null)
         // contract 1.19.0: the server already holds a check-out for that day (the rep's own, or another phone's close): the phone's close is DONE, never an error shown to the rep
         // D-AGATE-24 (item 10): the row is kept with `last_code = attendance_duplicate` on its ACKED state, so the phone's sync digest can leave it out (the server's registry does not count it: it
         // holds another close, not this row); no refusal is shown for an acked row
         "rejected" -> if (phoneClose && ack.code == ATTENDANCE_DUPLICATE) AckTarget(OutboxState.ACKED, ATTENDANCE_DUPLICATE)
+            // D-SCALE-01: a fault of the server is not a failure of the row: kept pending, nothing counted, never parked by it
+            else if (isServerFault(ack) || (serverFault && ack.code == PARENT_MISSING && isRetryable(ack))) AckTarget(OutboxState.PENDING, ack.code, transient = true)
             else if (isRetryable(ack)) retry(ack.code, failures + 1, rowMaxRetries) else AckTarget(OutboxState.REJECTED, ack.code)
         "quarantined" -> AckTarget(OutboxState.QUARANTINED, ack.code)
         else -> retry("unknown_status:${ack.status}".take(60), failures + 1, rowMaxRetries)
     }
 
-    /** True when [target] counts as one more definitive failure of the row (it goes back, or is exhausted). */
-    fun isFailure(t: AckTarget): Boolean = t.state == OutboxState.PENDING || t.code == RETRY_EXHAUSTED
+    /** True when [target] counts as one more definitive failure of the row (it goes back, or is exhausted); a server fault never does. */
+    fun isFailure(t: AckTarget): Boolean = !t.transient && (t.state == OutboxState.PENDING || t.code == RETRY_EXHAUSTED)
+
+    /**
+     * D-SCALE-01: a retryable `server_error` ack: the record's family failed on the server with an unexpected error (a database stall, a
+     * lock pile-up). The record itself is healthy, so the answer says nothing about the row.
+     */
+    fun isServerFault(ack: RecordAck): Boolean = ack.status == "rejected" && ack.code == SERVER_ERROR && isRetryable(ack)
 
     /** `retryable` as sent; when absent, the code catalogue decides; an unknown code is retried (it is never lost). */
     fun isRetryable(ack: RecordAck): Boolean =

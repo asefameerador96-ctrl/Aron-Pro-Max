@@ -299,6 +299,30 @@ abstract class OutboxDao {
     abstract suspend fun requeueRetryExhausted(clientUuid: String): Int
 
     /**
+     * D-SCALE-01: [requeueRetryExhausted] for EVERY row the phone gave up on, with the same parent rule (a child whose parent the server
+     * refused stays parked): the engine's automatic release, once per business date in bounded rounds (SyncEngine.releaseRetryExhausted).
+     * Same client_uuid, payload and sig; `last_code` is kept, so the signer never signs a row that already went out. Returns the rows re-queued.
+     */
+    @Query(
+        """UPDATE outbox SET state = 'pending', batch_uuid = NULL, attempts = 0, seen_at = NULL
+           WHERE state = 'rejected' AND last_code = 'retry_exhausted'
+           AND NOT EXISTS (SELECT 1 FROM outbox p WHERE p.state = 'rejected' AND IFNULL(p.last_code, '') != 'retry_exhausted' AND (
+               (p.family_uuid = outbox.family_uuid AND outbox.`rank` >= 1 AND p.client_uuid = outbox.family_uuid)
+               OR p.client_uuid IN (SELECT memo_client_uuid FROM memo_line WHERE client_uuid = outbox.client_uuid
+                                    UNION SELECT memo_client_uuid FROM memo_discount WHERE client_uuid = outbox.client_uuid
+                                    UNION SELECT memo_client_uuid FROM qc_line WHERE client_uuid = outbox.client_uuid
+                                    UNION SELECT memo_client_uuid FROM print_event WHERE client_uuid = outbox.client_uuid
+                                    UNION SELECT against_memo_client_uuid FROM due_collection WHERE client_uuid = outbox.client_uuid
+                                    UNION SELECT supersedes_client_uuid FROM memo WHERE client_uuid = outbox.client_uuid)
+               OR p.client_uuid = outbox.parent_uuid))""",
+    )
+    abstract suspend fun requeueAllRetryExhausted(): Int
+
+    /** D-SCALE-01: rows the phone gave up on (`rejected(retry_exhausted)`). */
+    @Query("SELECT COUNT(*) FROM outbox WHERE state = 'rejected' AND last_code = 'retry_exhausted'")
+    abstract suspend fun countRetryExhausted(): Int
+
+    /**
      * D-AGATE-04: the outcome code of every refused, held or answered-and-requeued row (state, `last_code`, `message_key`, attempts, date),
      * for the support file. No payload and no personal data: ids, a type, a state and a code.
      */
