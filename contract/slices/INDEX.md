@@ -366,7 +366,7 @@ Source: contract/openapi.yaml, version 1.69.0.
 - `schemas/TrackingGridRequest.yaml` (617 B)
 - `schemas/TrackingBrandHead.yaml` (181 B)
 - `schemas/TrackingGridRow.yaml` (695 B)
-- `schemas/TrackingBands.yaml` (554 B)
+- `schemas/TrackingBands.yaml` (550 B)
 - `schemas/TrackingGrid.yaml` (1097 B)
 - `schemas/LeaderboardRequest.yaml` (846 B)
 - `schemas/LbNode.yaml` (1142 B)

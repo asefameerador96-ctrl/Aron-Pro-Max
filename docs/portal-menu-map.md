@@ -94,7 +94,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Credentials | `/credentials` |
 | Astha Gift Panel > Astha Gift Choice Report | `/reports/astha-gift-choice` |
 | Tutorial | `/tutorial` |
-| Performance Leaderboard | `/reports/leaderboard` |
+| Performance Leaderboard | `/leaderboard` |
 | Daily Tracking Dashboard | `/daily-tracking` |
 
 ## Entries of the current portal that have no page yet (not shown in the menu)

@@ -74,7 +74,7 @@ export const NATIONAL_TREE: readonly Branch[] = [
   { id: "credentials", leaves: ["credentials"] },
   { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["report-astha-gift-choice"] },
   { id: "tutorial", leaves: ["tutorial"] },
-  { id: "report-leaderboard", leaves: ["report-leaderboard"] },
+  { id: "leaderboard", leaves: ["leaderboard"] },
   { id: "daily-tracking", leaves: ["daily-tracking"] },
 ];
 

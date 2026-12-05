@@ -28,8 +28,9 @@ describe("national filter", () => {
   it("pin colours: red below 70, amber 70 to 90 inclusive, green above 90", () => {
     expect([69.99, 70, 90, 90.01].map(pinColor)).toEqual(["red", "amber", "amber", "green"]);
   });
-  it("breakdown setting defaults to STD by brand; ring is null without a target", () => {
-    expect(parseBreakdown({})).toEqual({ measure: "std", by: "brand" });
+  it("breakdown setting defaults to Memo by brand (portal re-capture N5); std is the explicit choice", () => {
+    expect(parseBreakdown({})).toEqual({ measure: "memo", by: "brand" });
+    expect(parseBreakdown({ bm: "std" })).toEqual({ measure: "std", by: "brand" });
     expect(parseBreakdown({ bm: "memo", bb: "variant" })).toEqual({ measure: "memo", by: "variant" });
   });
   it("basis points are divided only at display, with integer maths, half up", () => {

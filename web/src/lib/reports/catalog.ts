@@ -81,7 +81,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", area: "sales", filters: [...RANGE, "products"] },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", area: "field_force", filters: RANGE },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
-  { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"] },
+  { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
   { row: "F-WEB-044", slug: "suspicious-location", key: "suspicious-location", titleKey: "report.suspicious_location", area: "geo", filters: [...RANGE, "date_grouping"], grouping: "day", geoStrip: true, chart: { label: "business_date", value: "suspicious" } },
   { row: "F-WEB-053", slug: "ds-rrs", key: "ds-rrs", titleKey: "report.ds_rrs", area: "finance", filters: DAY, singleDate: true, print: true },
   { row: "F-WEB-054", slug: "amo-call", key: "amo-call", titleKey: "report.amo_call", area: "field_force", filters: [...RANGE, "field_force_type", "user_id", "report_type", "report_by"] },

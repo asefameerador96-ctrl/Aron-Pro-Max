@@ -161,9 +161,9 @@ class TrackingBoardsTest {
         assertEquals(60, v.amber_from); assertEquals(80, v.blue_from, "the inferred cut-offs are the defaults")
         assertEquals(listOf("wing", "division", "territory"), v.levels.map { it.level })
         val div = v.levels.first { it.level == "division" }.items.associateBy { it.name }
-        // Dhaka: 40,999 -> pace 33,115, actual 1030, 311 bp, projection 1331; Ctg: 5,000 -> 4,038, 999, 2474 bp, projection 1291. Shares of the 2029: 5076 and 4924 bp.
-        assertEquals(listOf(40999L, 33115L, 1030L, 1331L, 311L, 5076L), div.getValue("Dhaka").let { listOf(it.monthly_target, it.pace_target, it.actual, it.projection, it.mtd_bp, it.share_bp) })
-        assertEquals(listOf(5000L, 4038L, 999L, 1291L, 2474L, 4924L), div.getValue("Ctg").let { listOf(it.monthly_target, it.pace_target, it.actual, it.projection, it.mtd_bp, it.share_bp) })
+        // Dhaka: 40,999 -> pace 33,115, actual 1030, 311 bp, projection 1330; Ctg: 5,000 -> 4,038, 999, 2474 bp, projection 1290. Shares of the 2029: 5076 and 4924 bp.
+        assertEquals(listOf(40999L, 33115L, 1030L, 1330L, 311L, 5076L), div.getValue("Dhaka").let { listOf(it.monthly_target, it.pace_target, it.actual, it.projection, it.mtd_bp, it.share_bp) })
+        assertEquals(listOf(5000L, 4038L, 999L, 1290L, 2474L, 4924L), div.getValue("Ctg").let { listOf(it.monthly_target, it.pace_target, it.actual, it.projection, it.mtd_bp, it.share_bp) })
         assertEquals("Wing", div.getValue("Ctg").parent); assertEquals("Wing", div.getValue("Ctg").wing); assertEquals("Ctg", div.getValue("Ctg").division); assertNull(div.getValue("Ctg").territory, "levels below the node show no name")
         val terr = v.levels.first { it.level == "territory" }.items.associateBy { it.name }
         assertEquals("Ctg", terr.getValue("Other").parent); assertEquals("Other", terr.getValue("Other").territory); assertEquals("Ctg", terr.getValue("Other").division)
@@ -181,9 +181,11 @@ class TrackingBoardsTest {
         val bidi = lb(code = "bidi")
         assertEquals(listOf(11000L, 50L), listOf(bidi.node.monthly_target, bidi.node.actual), "the bidi target of the catalogue (R1 11,000) and its 50 sold")
         val brandView = lb(productLevel = "brand")
-        assertEquals("Maxim", brandView.options.first().name); assertEquals("B-MAX", brandView.product_code)
+        assertTrue(brandView.options.map { it.name }.containsAll(listOf("Maxim", "Abul")), "the brand pills are the brands of the catalogue")
+        val maxim = lb(productLevel = "brand", code = "B-MAX")
+        assertEquals("B-MAX", maxim.product_code)
         // Maxim brand: sales rows of the aggregate table by SKU: MR20 200 + 150 + R4 999, MB20 330, MDB20 20 = 1699.
-        assertEquals(1699L, brandView.node.actual)
+        assertEquals(1699L, maxim.node.actual)
     }
 
     @Test

@@ -40,9 +40,9 @@ data class TrackingBrandHead(val id: Long, val name: String)
 @Serializable
 data class TrackingGridRow(val route_id: Long, val territory: String, val route_name: String, val route_code: String, val v: List<Long>)
 
-/** [counts] and [share_bp] in the order >=100, 90 to <100, 80 to <90, below 80. */
+/** [counts] and [shares] (basis points) in the order >=100, 90 to <100, 80 to <90, below 80. */
 @Serializable
-data class TrackingBands(val counts: List<Int>, val share_bp: List<Long?>)
+data class TrackingBands(val counts: List<Int>, val shares: List<Long?>)
 
 @Serializable
 data class TrackingGrid(

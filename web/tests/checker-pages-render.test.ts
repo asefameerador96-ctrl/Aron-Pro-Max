@@ -14,7 +14,7 @@ vi.mock("@/lib/dash/server", async (orig) => {
   return { ...real, getDailyTracking: stub.tracking, listRoutes: stub.routes, listAssignments: stub.assignments, listTutorials: stub.tutorials };
 });
 
-import DailyTracking from "@/app/(dashboards)/daily-tracking/page";
+import DailyTracking from "@/app/(dashboards)/daily-tracking/routes/page";
 import RoutesPage from "@/app/(dashboards)/routes/page";
 import Tutorial from "@/app/(dashboards)/tutorial/page";
 import { businessDate } from "@/lib/i18n";

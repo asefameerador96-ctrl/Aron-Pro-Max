@@ -1,4 +1,5 @@
 import { nationalEn } from "./messages-national-en";
+import { trackingEn } from "./messages-tracking-en";
 import { w4En } from "./messages-wave4";
 import { tsomanEn } from "./messages-tsoman"; // tso-manual W1
 import { discEn } from "./messages-discounts"; // portal-discount-web
@@ -454,6 +455,7 @@ export const en = {
   "error.ERR_READ_ONLY_MODE": "The system is read-only right now. Try again later.",
   ...dashEn,
   ...nationalEn,
+  ...trackingEn, // lane national-tracking
   ...cfgEn,
   ...mdmEn,
   ...w4En,

@@ -57,7 +57,7 @@ export const getLoginSubmit = (token: string, q: NationalQuery) => post<Wire<"Na
 export const getGeoFencing = (token: string, q: NationalQuery) => post<Wire<"NationalGeoFencing">, GeoFencingSlice>(token, "national/geo-fencing", toFilter(q), (w) => ({ ...stamp(w), total_calls: w.total_calls, geo_validation: w.geo_validated, geo_pct_bp: w.geo_pct_bp }));
 export const getBreakdown = (token: string, q: NationalQuery, measure: BreakdownMeasure, by: BreakdownBy) =>
   post<Wire<"NationalBreakdown">, BreakdownSlice>(token, "national/breakdown", { filter: toFilter(q), measure, dimension: by, ...(q.category?.length === 1 && { category_code: q.category[0] }) }, (w) => ({
-    ...stamp(w), measure: w.measure, by: w.dimension, rows: w.items.map((i) => ({ key: i.code, label: i.name ?? i.code, value: i.value, unit: w.unit ?? null })),
+    ...stamp(w), measure: w.measure, by: w.dimension, rows: w.items.filter((i) => measure !== "memo" || i.value > 0).map((i) => ({ key: i.code, label: i.name ?? i.code, value: i.value, unit: w.unit ?? null })),
   }));
 export const getFfGeo = (token: string, q: NationalQuery) =>
   post<Wire<"FfGeoPins">, FfGeoSlice>(token, "national/ff-geo/pins", { filter: toFilter(q) }, (w) => ({ ...stamp(w), pins: w.pins.map((p) => ({ route_id: p.route_id, lat: p.lat, lng: p.lng, geo_pct_bp: p.geo_pct_bp, color: p.color, at: p.position_at })) }));

@@ -77,7 +77,7 @@ const PAGES: readonly (readonly [string, GrantModule])[] = [
   ["/admin/master-data", "masterdata"], ["/admin/calendar", "masterdata"], ["/admin/house-dedupe", "masterdata"], ["/admin/code-lists", "masterdata"], ["/admin/print-templates", "masterdata"], ["/admin/tutorials", "masterdata"], ["/admin/surveys", "masterdata"], ["/admin/rubrics", "masterdata"], ["/admin/content", "masterdata"], ["/admin/clusters", "masterdata"],
   ["/admin/export-log", "reports"], ["/reports", "reports"],
   ["/admin/tickets", "support"], // tso-manual W1 (R-F-11)
-  ["/daily-tracking", "daily_tracking"], ["/tso-daily-tracking", "daily_tracking"], ["/leave", "users"],
+  ["/daily-tracking", "daily_tracking"], ["/leaderboard", "leaderboard"], ["/tso-daily-tracking", "daily_tracking"], ["/leave", "users"],
   ["/targets", "reports"], ["/kpi", "reports"], ["/promotions", "reports"], ["/", "reports"], ["/exceptions", "reports"], ["/flagged-memos", "reports"], ["/calls", "reports"], ["/sync-health", "reports"], ["/final-submit", "reports"],
 ];
 const PAGES_SORTED = [...PAGES].sort((a, b) => b[0].length - a[0].length);

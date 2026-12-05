@@ -9605,7 +9605,7 @@ export interface components {
         /** @description Route counts and shares (basis points of the routes listed) of the bands >=100 %, 90 to <100, 80 to <90 and below 80 (a route without a target is below 80), in that order. */
         TrackingBands: {
             counts: number[];
-            share_bp: (number | null)[];
+            shares: (number | null)[];
         };
         TrackingGrid: {
             from: components["schemas"]["BusinessDate"];
@@ -9618,7 +9618,7 @@ export interface components {
             routes: number;
             brands: components["schemas"]["TrackingBrandHead"][];
             rows: components["schemas"]["TrackingGridRow"][];
-            /** @description The pinned TOTAL row */
+            /** @description The pinned TOTAL row, laid out like `TrackingGridRow.v`. */
             total: number[];
             sales_bands: components["schemas"]["TrackingBands"];
             memo_bands: components["schemas"]["TrackingBands"];
