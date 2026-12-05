@@ -328,6 +328,9 @@ class ServerFaultSyncTest {
         assertEquals(1, fake.storedOf("memo").size)
         assertEquals("same records as captured", before, all().associate { it.clientUuid to it.payloadSha256 })
         engine().run(SyncTrigger.PERIODIC)
+        assertTrue("the rounds are kept through the day of the release", db.referenceDao().meta(SyncEngine.KEY_EXHAUSTED_RELEASE) != null)
+        clock.now = MONDAY + DAY_MS // Tuesday
+        engine().run(SyncTrigger.PERIODIC)
         assertNull("no parked row is left: the episode is over", db.referenceDao().meta(SyncEngine.KEY_EXHAUSTED_RELEASE))
     }
 
