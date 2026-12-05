@@ -64,6 +64,14 @@ ReportQuery:
           maxItems: 300
           items:
             $ref: '#/components/schemas/Id'
+        house:
+          type: array
+          maxItems: 1100
+          items:
+            $ref: '#/components/schemas/Id'
+          description: 'Contract 1.67.0: distribution houses, by the ids `getNationalFilterOptions` lists (one id
+            per house name of a territory). Narrows to the zones the houses serve in the current structure. An unknown
+            id, or a house with no zone inside the caller reach, is 403 `ERR_FORBIDDEN` (the same answer for both).'
         zone:
           type: array
           maxItems: 1100

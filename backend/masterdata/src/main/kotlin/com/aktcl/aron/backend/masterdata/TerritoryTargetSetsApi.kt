@@ -90,6 +90,9 @@ private val SET_MONTH_RE = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
 private val SET_INT_RE = Regex("^(0|[1-9][0-9]{0,17})$")
 private val SET_SELLING_KINDS = listOf("sr", "normal", "manual")
 
+/** The reason stored for a submission that names none (contract 1.67.0). */
+internal const val SET_DEFAULT_REASON = "Monthly target submitted for approval"
+
 /** Sheet and column names of the workbook; the portal's upload reader looks the columns up by these headers. */
 internal object TerritoryTargetSheet {
     const val SHEET = "Target"
@@ -241,7 +244,10 @@ private suspend fun setPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
         answer(t, all, true, emptyMap())
     }
     if (month.isBefore(today.withDayOfMonth(1))) bad("body.month", "past_month")
-    val reason = AdminSupport.reason((body["change_reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+    // Lane portal-familiarity (contract 1.67.0, D-PORTAL-FAM-04): the current portal asks no reason on upload, so a submission may come without one and the
+    // standard line is stored (the column, the approval request and the change log keep a reason). A reason that is sent is judged as before (10 to 500 characters).
+    val reasonRaw = body["change_reason"]?.takeIf { it !is JsonNull }
+    val reason = if (reasonRaw == null) SET_DEFAULT_REASON else AdminSupport.reason((reasonRaw as? JsonPrimitive)?.takeIf { it.isString }?.content)
     AdminSupport.noNul("body.change_reason", reason)
     val approvals = d.approvals ?: throw ApiProblem(ProblemCode.ERR_SERVICE_UNAVAILABLE, "the approval engine is not available in this environment")
     return admWrite {

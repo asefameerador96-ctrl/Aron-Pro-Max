@@ -6,19 +6,22 @@ operation:
   operationId: putTerritoryTargetSet
   summary: Validate (dry_run) or submit the route-wise monthly target of one territory (1.61.0).
   description: 'The portal reads the filled workbook of `getTerritoryTargetTemplate` in the browser and sends its
-    rows. `dry_run: true` validates and writes nothing (no reason needed) and answers every row error. `dry_run:
-    false` needs `change_reason`; any row error refuses the whole submission with 400 `ERR_VALIDATION` (`errors[].pointer`
-    `body.rows/<0-based index>/<member>`). The caller is the TSO of the territory (his reach must cover it: 403
-    `ERR_OUT_OF_SCOPE` otherwise), an ADMIN with the targets write or the SUPERADMIN. A route must be an active
-    selling route of the territory, a variant an active variant with an active SKU; quantities are base units, integers
-    0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`); a month
-    before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine
-    (subject type `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with
-    `approval_request_id`, or `approved` when a direct policy is stored. A new submission by the same maker supersedes
-    his pending one; a pending one of another maker is 409. The final approval writes the lines to the route targets
-    the dashboards read (a variant target on the variant''s first active SKU) as a full snapshot of the territory
-    and month. Idempotent by `batch_uuid` (the same content replays with `replayed: true`, other content under the
-    same uuid is 409). A commit that names `preview_sha256` must carry exactly the previewed content (409).'
+    rows. `dry_run: true` validates and writes nothing (no reason needed) and answers every row error. From 1.67.0
+    `change_reason` is optional on the commit too (the current portal asks for none on upload): when it is absent
+    or null the set and its approval request record the fixed text `Monthly target submitted for approval`; a reason
+    that is sent must still be 10 to 500 characters. Any row error refuses the whole submission with 400 `ERR_VALIDATION`
+    (`errors[].pointer` `body.rows/<0-based index>/<member>`). The caller is the TSO of the territory (his reach
+    must cover it: 403 `ERR_OUT_OF_SCOPE` otherwise), an ADMIN with the targets write or the SUPERADMIN. A route
+    must be an active selling route of the territory, a variant an active variant with an active SKU; quantities
+    are base units, integers 0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused
+    (`empty_set`); a month before the current Dhaka month is refused (`past_month`). The submission is one request
+    of the approval engine (subject type `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status`
+    `pending_approval` with `approval_request_id`, or `approved` when a direct policy is stored. A new submission
+    by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes
+    the lines to the route targets the dashboards read (a variant target on the variant''s first active SKU) as
+    a full snapshot of the territory and month. Idempotent by `batch_uuid` (the same content replays with `replayed:
+    true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry exactly the
+    previewed content (409).'
   requestBody:
     required: true
     content:

@@ -47,6 +47,8 @@ data class PeriodDto(val from: String? = null, val to: String? = null, val date:
 data class GeoDto(
     val wing: List<Long> = emptyList(), val division: List<Long> = emptyList(), val territory: List<Long> = emptyList(),
     val zone: List<Long> = emptyList(), val route: List<Long> = emptyList(),
+    /** Distribution houses (contract 1.67.0): the level between territory and zone in the portal filter. */
+    val house: List<Long> = emptyList(),
 )
 
 @Serializable

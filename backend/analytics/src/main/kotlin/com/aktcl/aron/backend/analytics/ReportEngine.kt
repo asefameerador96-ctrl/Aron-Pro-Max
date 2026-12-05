@@ -167,6 +167,18 @@ class ReportEngine(
                 val sel = members.zones
                 zones = if (zones == null) sel else zones.intersect(sel.toSet()).toList()
             }
+            if (geo.house.isNotEmpty()) {
+                // The House level of the portal filter (contract 1.67.0, D-PORTAL-FAM-06): the zones a house serves in the current structure (a zone carries no
+                // house history), by the canonical house id the national filter lists. An unknown id and a house with no zone in the caller reach answer the same 403.
+                val ids = geo.house.distinct()
+                val served = h.createQuery("SELECT ${NationalSql.CANON_HOUSE} AS house_id, z.id FROM ${NationalSql.ZONE_TABLE_FROM} WHERE z.house_id IS NOT NULL AND ${NationalSql.CANON_HOUSE} = ANY(:ids)")
+                    .bindArray("ids", Long::class.javaObjectType, ids).map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.list().groupBy({ it.first }, { it.second })
+                val knownHouses = h.createQuery("SELECT id FROM app.house WHERE id = ANY(:ids)").bindArray("ids", Long::class.javaObjectType, ids).mapTo(Long::class.javaObjectType).set()
+                val reachZones = if (reach.national) null else reach.zoneIds
+                if (ids.any { id -> id !in knownHouses || (reachZones != null && served[id].orEmpty().none { it in reachZones }) }) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "a selected geography is outside your reach")
+                val sel = ids.flatMap { served[it].orEmpty() }
+                zones = if (zones == null) sel else zones.intersect(sel.toSet()).toList()
+            }
             if (geo.route.isNotEmpty()) {
                 // D-REPORTS-NODEASWAS-05/-06, ruling D-LEAD-REPORT-SELECTOR-01. A refusal is for SCOPE only: an unknown id or a route outside the caller's reach
                 // (today's reach: one of the zones it has or had in the period, or the zone it has today, is in the reach; an assignment in reach.routeIds does not widen the zones) is 403, the same answer for both.

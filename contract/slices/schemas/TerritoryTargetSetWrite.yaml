@@ -31,4 +31,7 @@ TerritoryTargetSetWrite:
     preview_sha256:
       $ref: '#/components/schemas/ContentHash'
     change_reason:
-      $ref: '#/components/schemas/ChangeReason'
+      oneOf:
+      - $ref: '#/components/schemas/ChangeReason'
+      - type: 'null'
+      description: Optional from 1.67.0; absent or null records the fixed text `Monthly target submitted for approval`.

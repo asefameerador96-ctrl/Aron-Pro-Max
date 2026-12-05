@@ -142,11 +142,17 @@ class TerritoryTargetSetsTest {
         val refused = put(body(terDhk, m, bad, false))
         assertEquals(HttpStatusCode.BadRequest, refused.status, refused.bodyAsText()); assertTrue(refused.bodyAsText().contains("route_not_in_territory"))
         assertEquals(0, env.count("SELECT count(*) FROM app.territory_target_set WHERE month = date '${m.atDay(1)}'"))
-        // A month that has passed, a set of zeros and a commit without a reason are refused.
+        // A month that has passed, a set of zeros and a commit with a reason that is too short are refused.
         assertEquals(HttpStatusCode.BadRequest, put(body(terDhk, thisMonth.minusMonths(1), rows, false)).status)
         val zeros = put(body(terDhk, m, listOf(row("MIR-SR-D", variant, 0)), false))
         assertEquals(HttpStatusCode.BadRequest, zeros.status, zeros.bodyAsText()); assertTrue(zeros.bodyAsText().contains("empty_set"))
-        assertEquals(HttpStatusCode.BadRequest, put(body(terDhk, m, rows, false, why = null)).status)
+        assertEquals(HttpStatusCode.BadRequest, put(body(terDhk, m, rows, false, why = "too short")).status)
+        assertEquals(0, env.count("SELECT count(*) FROM app.territory_target_set WHERE month = date '${m.atDay(1)}'"))
+        // Contract 1.67.0 (lane portal-familiarity): a submission needs no written reason; the standard line is stored on the set and on its approval request.
+        val plain = put(body(terDhk, m, rows, false, why = null))
+        assertEquals(HttpStatusCode.OK, plain.status, plain.bodyAsText())
+        assertEquals(SET_DEFAULT_REASON, env.scalar("SELECT change_reason FROM app.territory_target_set WHERE id = ${plain.objA3().strA3("set_id")}"))
+        assertEquals(SET_DEFAULT_REASON, env.scalar("SELECT reason FROM app.approval_request WHERE id = ${plain.objA3().strA3("approval_request_id")}"))
         // The list of GET /v1/admin/territory-target-sets is cut to the reach: the far TSO sees his territory only, the DMO of Dhaka no far territory.
         val far = sendA3(HttpMethod.Get, "$base?month=$m", env.tok("tso3001")).objA3().itemsA3().map { it.getValue("territory").jsonObject.strA3("code") }
         assertEquals(listOf("T-FAR"), far)
