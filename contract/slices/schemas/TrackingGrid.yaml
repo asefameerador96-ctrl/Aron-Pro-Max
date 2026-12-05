@@ -41,8 +41,7 @@ TrackingGrid:
       items:
         type: integer
         format: int64
-      description: The pinned TOTAL row
-      laid out like `TrackingGridRow.v`.: null
+      description: The pinned TOTAL row, laid out like `TrackingGridRow.v`.
     sales_bands:
       $ref: '#/components/schemas/TrackingBands'
     memo_bands:

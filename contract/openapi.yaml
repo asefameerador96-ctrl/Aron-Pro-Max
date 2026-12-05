@@ -14223,7 +14223,7 @@ components:
         routes: { type: integer }
         brands: { type: array, items: { $ref: '#/components/schemas/TrackingBrandHead' } }
         rows: { type: array, items: { $ref: '#/components/schemas/TrackingGridRow' } }
-        total: { type: array, items: { type: integer, format: int64 }, description: The pinned TOTAL row, laid out like `TrackingGridRow.v`. }
+        total: { type: array, items: { type: integer, format: int64 }, description: 'The pinned TOTAL row, laid out like `TrackingGridRow.v`.' }
         sales_bands: { $ref: '#/components/schemas/TrackingBands' }
         memo_bands: { $ref: '#/components/schemas/TrackingBands' }
     LeaderboardRequest:
