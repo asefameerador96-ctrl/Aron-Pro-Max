@@ -93,6 +93,21 @@ class SalesSubmitScreenTest {
         compose.onNodeWithText("You still have 125.00 ৳ due with 1 retailer(s). Do you want to submit your sales?").assertExists()
     }
 
+    // manual 40: the SR's screen is ONE table (Item, Device, Server) and no "Records: ..." line, also before the server's figures have arrived
+    @Test fun theSrSeesOneThreeColumnTableAndNoSendStateLineBeforeTheServerAnswers() {
+        val counts = listOf(CountRow("memo", 6, null))
+        val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(0, 0), false)
+        val device = BusinessTotals(1, emptyList(), emptyList(), emptyList(), 0)
+        compose.setContent {
+            AronTheme(AppLanguage.EN) {
+                SalesSubmitScreen(true, counts, gate, SubmitProgress.Idle, { it }, {}, {}, vendorDialogs = true, srDuesInDialog = true, business = device, serverBusiness = null, outbox = OutboxStates(0, 0, 16, 0, 0))
+            }
+        }
+        compose.onNodeWithText("Server").assertExists()
+        compose.onAllNodesWithText("Item").assertCountEquals(1)
+        compose.onNodeWithText("Records: 16 sent, 0 waiting, 0 not accepted.").assertDoesNotExist()
+    }
+
     @Test fun vendorSuccessIsADialogOverTheTableWithOneOkAndOnlyForASubmitMadeHere() {
         val counts = listOf(CountRow("memo", 6, 6))
         val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(0, 0), true)
