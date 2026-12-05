@@ -180,19 +180,19 @@ describe("rendered labels", () => {
     expect(h.match(/>Routes</g)?.length).toBe(4);
   });
   it("grid: three-level header, frozen columns, dash for no target, D dot with its hint, pinned TOTAL, legend", () => {
-    const h = html(<TrackingBoard grid={grid} excelHref={(ids) => `/x?b=${ids.join(",")}`} />);
-    for (const s of ["Territory", "Route Name", "Route Code", "Maxim", "Avon", "Sales", "Memo", "Target", "Achievement", "Ach. %", "TOTAL", "ROUTE WISE SALES &amp; MEMO PERFORMANCE", "All Brands", "81.3%", "150.0%", "6.3%", "Below 80% achievement: needs improvement", "(Excellent)", "(Needs Improvement)", 'href="/x?b="']) expect(h, s).toContain(s);
+    const h = html(<TrackingBoard grid={grid} excelQuery="from=2026-11-29&to=2026-11-30" />);
+    for (const s of ["Territory", "Route Name", "Route Code", "Maxim", "Avon", "Sales", "Memo", "Target", "Achievement", "Ach. %", "TOTAL", "ROUTE WISE SALES &amp; MEMO PERFORMANCE", "All Brands", "81.3%", "150.0%", "6.3%", "Below 80% achievement: needs improvement", "(Excellent)", "(Needs Improvement)", 'href="/api/bff/tracking/xlsx?from=2026-11-29&amp;to=2026-11-30"']) expect(h, s).toContain(s);
     expect(h).toContain(">-<"); // a cell without a target
     expect(h).toContain('data-testid="trk-total"');
     expect(h.match(/role="row"/g)?.length).toBeGreaterThanOrEqual(6);
   });
   it("grid in Bangla keeps the numbers readable and uses the Bangla labels", () => {
-    const h = html(<TrackingBoard grid={grid} excelHref={() => "/x"} />, "bn");
+    const h = html(<TrackingBoard grid={grid} excelQuery="x=1" />, "bn");
     expect(h).toContain("রুট কোড");
     expect(h).toContain("মোট");
   });
   it("grid with no routes says so and still shows the legend", () => {
-    const h = html(<TrackingBoard grid={{ ...grid, rows: [], routes: 0 }} excelHref={() => "/x"} />);
+    const h = html(<TrackingBoard grid={{ ...grid, rows: [], routes: 0 }} excelQuery="x=1" />);
     expect(h).toContain('data-testid="trk-empty"');
     expect(h).toContain('data-testid="trk-legend"');
   });

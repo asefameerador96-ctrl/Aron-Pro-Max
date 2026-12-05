@@ -9,7 +9,7 @@ const KEYS = ["trk.band.a", "trk.band.b", "trk.band.c", "trk.band.d"] as const;
 export function BandRow({ locale, id, title, bands }: { locale: Locale; id: "sales" | "memo"; title: string; bands: Schemas["TrackingBands"] }) {
   return (
     <section aria-labelledby={`trk-${id}-title`} data-testid={`trk-${id}-bands`} className="space-y-2">
-      <h2 id={`trk-${id}-title`} className="text-label font-bold tracking-wide text-secondary">{title}</h2>
+      <h2 id={`trk-${id}-title`} title={title} className="truncate text-label font-bold tracking-wide text-secondary">{title}</h2>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {KEYS.map((key, i) => {
           const colour = BAND_CARD[i]!;
@@ -19,9 +19,9 @@ export function BandRow({ locale, id, title, bands }: { locale: Locale; id: "sal
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <span aria-hidden="true" className="inline-flex h-10 w-10 items-center justify-center rounded-full border-2 text-lg" style={{ borderColor: colour, color: colour }}>{i < 3 ? "↗" : "↘"}</span>
-                  <p className="text-caption font-semibold" style={{ color: colour }}>{t(locale, key)}</p>
+                  <p className="text-caption font-semibold text-primary">{t(locale, key)}</p>
                 </div>
-                <span className="rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums" style={{ background: BAND_TINT[i], color: colour }} data-testid={`trk-${id}-share-${i}`}>{shareText(locale, share)}</span>
+                <span className="rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums text-primary" style={{ background: BAND_TINT[i] }} data-testid={`trk-${id}-share-${i}`}>{shareText(locale, share)}</span>
               </div>
               <p className="mt-3 text-3xl font-bold tabular-nums text-primary" data-testid={`trk-${id}-count-${i}`}>{whole(locale, bands.counts[i] ?? 0)}</p>
               <p className="text-caption text-secondary">{t(locale, "trk.routes")}</p>

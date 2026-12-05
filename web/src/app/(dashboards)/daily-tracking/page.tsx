@@ -21,7 +21,6 @@ export default async function DailyTrackingPage({ searchParams }: { searchParams
   const today = businessDate();
   const q = parseTracking(sp, defaultWorkDate(today), today);
   const [filters, grid] = await Promise.all([getFilters(session.at), getTrackingGrid(session.at, q.from, q.to, { date: q.to, ...q.geo })]);
-  const excelHref = (brandIds: number[]) => `/api/bff/tracking/xlsx?${trackingSearch(q.from, q.to, q.geo, { brands: brandIds.join(",") }).toString()}`;
   return (
     <div className="space-y-4" data-testid="national-tracking">
       <h1 className="text-2xl font-bold">{t(locale, "menu.daily_tracking")}</h1>
@@ -31,7 +30,7 @@ export default async function DailyTrackingPage({ searchParams }: { searchParams
           <p className="text-caption text-secondary" data-testid="trk-stamp">{t(locale, "trk.as_of", { time: clock(locale, grid.data.as_of) })}</p>
           <BandRow locale={locale} id="sales" title={t(locale, "trk.sales_section")} bands={grid.data.sales_bands} />
           <BandRow locale={locale} id="memo" title={t(locale, "trk.memo_section")} bands={grid.data.memo_bands} />
-          <TrackingBoard grid={grid.data} excelHref={excelHref} />
+          <TrackingBoard grid={grid.data} excelQuery={trackingSearch(q.from, q.to, q.geo).toString()} />
         </>
       ) : (
         <Banner tone="danger" role="alert" testId="trk-error">

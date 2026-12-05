@@ -28,7 +28,7 @@ function Dot({ band, label }: { band: Band; label: string }) {
   );
 }
 
-export function TrackingBoard({ grid, excelHref }: { grid: Schemas["TrackingGrid"]; excelHref: (brandIds: number[]) => string }) {
+export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGrid"]; excelQuery: string }) {
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<string[]>([]);
   const [top, setTop] = useState(0);
@@ -57,9 +57,9 @@ export function TrackingBoard({ grid, excelHref }: { grid: Schemas["TrackingGrid
     heads.flatMap((h, b) => [cell(v[b * 6]!, `${h.id}-st`, bold), cell(v[b * 6 + 1]!, `${h.id}-sa`, bold), pct(v[b * 6 + 2]!, `${h.id}-sp`, bold), cell(v[b * 6 + 3]!, `${h.id}-mt`, bold), cell(v[b * 6 + 4]!, `${h.id}-ma`, bold), pct(v[b * 6 + 5]!, `${h.id}-mp`, bold)]);
   const frozen = (bg: string, a: string, b: string, c: string, bold = false) => (
     <>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: 0, width: W.territory, minWidth: W.territory, background: bg, height: "100%" }}>{a}</div>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: W.territory, width: W.name, minWidth: W.name, background: bg, height: "100%" }}>{b}</div>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption tabular-nums ${bold ? "font-bold" : ""}`} style={{ left: W.territory + W.name, width: W.code, minWidth: W.code, background: bg, height: "100%" }}>{c}</div>
+      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: 0, width: W.territory, minWidth: W.territory, background: bg, height: "100%" }} title={a}>{a}</div>
+      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: W.territory, width: W.name, minWidth: W.name, background: bg, height: "100%" }} title={b}>{b}</div>
+      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption tabular-nums ${bold ? "font-bold" : ""}`} style={{ left: W.territory + W.name, width: W.code, minWidth: W.code, background: bg, height: "100%" }} title={c}>{c}</div>
     </>
   );
   const headCell = (text: string, w: number, key: string, extra = "") => (
@@ -76,7 +76,7 @@ export function TrackingBoard({ grid, excelHref }: { grid: Schemas["TrackingGrid
           <div className="w-56">
             <MultiSelect testId="trk-brand-select" label={t("trk.brand")} options={grid.brands.map((b) => ({ id: String(b.id), name: b.name }))} value={picked} onChange={setPicked} allText={t("trk.all_brands")} someText={(n) => t("trk.n_brands", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
           </div>
-          <a href={excelHref(brandIds)} download data-testid="trk-download" aria-label={t("trk.download")} title={t("trk.download")} className="inline-flex h-(--ctl-h) w-(--ctl-h) items-center justify-center rounded-chip text-white hover:brightness-110 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" style={{ background: HEAD_BG }}>
+          <a href={`/api/bff/tracking/xlsx?${excelQuery}${brandIds.length > 0 ? `&brands=${brandIds.join(",")}` : ""}`} download data-testid="trk-download" aria-label={t("trk.download")} title={t("trk.download")} className="inline-flex h-(--ctl-h) w-(--ctl-h) items-center justify-center rounded-chip text-white hover:brightness-110 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" style={{ background: HEAD_BG }}>
             <Icon name="download" size={20} />
           </a>
         </div>
@@ -111,7 +111,7 @@ export function TrackingBoard({ grid, excelHref }: { grid: Schemas["TrackingGrid
               </div>
             </div>
             <div role="rowgroup" className="sticky bottom-0 z-[3]" style={{ width }}>
-              <div role="row" data-testid="trk-total" className="flex border-t-2 border-input" style={{ height: ROW_H, background: TOTAL_BG }}>
+              <div role="row" data-testid="trk-total" className="flex border-t-2 border-input" style={{ height: ROW_H, background: TOTAL_BG, color: "rgb(20,20,20)" }}>
                 {frozen(TOTAL_BG, t("trk.total"), "", "", true)}
                 {values(grand, true)}
               </div>
