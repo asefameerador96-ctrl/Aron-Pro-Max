@@ -144,7 +144,8 @@ fun GiftPhotoScreen(
         if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
-                title = { Text(stringResource(R.string.pg_photo_saved), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                title = { Text(stringResource(R.string.pg_photo_saved_done), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                text = { Text(stringResource(R.string.pg_photo_saved)) },
                 confirmButton = { AronSolidButton(stringResource(R.string.pg_ok), { saved = false }, Modifier.testTag(PhotoTags.SAVED_OK)) },
             )
         }
@@ -215,7 +216,8 @@ fun CampaignPhotoScreen(
         if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
-                title = { Text(stringResource(R.string.pg_photo_saved), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                title = { Text(stringResource(R.string.pg_campaign_saved_done), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                text = { Text(stringResource(R.string.pg_photo_saved)) },
                 confirmButton = { AronSolidButton(stringResource(R.string.pg_ok), { saved = false }, Modifier.testTag(CampaignTags.SAVED_OK)) },
             )
         }

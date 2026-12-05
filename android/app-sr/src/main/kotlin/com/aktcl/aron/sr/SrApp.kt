@@ -622,7 +622,7 @@ fun SrApp(
                 }
             }
         }
-        SrScreen.OUTLET_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_ot_title), goBack, sync, openSync) {
+        SrScreen.OUTLET_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_ot_tab), goBack, sync, openSync) {
             targetOutlet?.let { OutletTargetHost(day, locale, it, offline = !day.isOnline()) } ?: LaunchedEffect(Unit) { screen = SrScreen.VISIT }
         }
         SrScreen.NO_SALE -> SrFrame(stringResource(R.string.sr_no_sale), goBack, sync, openSync) { NoSaleHost(day, onDone = { screen = SrScreen.HOME }) }
@@ -648,15 +648,15 @@ fun SrApp(
             com.aktcl.aron.feature.programmes.LoyaltyMenuScreen(onPoints = { pointsOutlet = null; pointsFromVisit = false; screen = SrScreen.LOYALTY_POINTS }, onRedeem = { pointsOutlet = null; screen = SrScreen.LOYALTY_REDEEM })
         }
         SrScreen.LOYALTY_POINTS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_points), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { OutletPointsHost(day, locale, pointsOutlet) { id -> pointsOutlet = id; screen = SrScreen.LOYALTY_REDEEM } }
-        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_redeem), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
+        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_redeem_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
         SrScreen.ASTHA_GIFT -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_tile_gift), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftSelectionHost(day, locale) }
         SrScreen.SKU_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_tgt_title), goBack, sync, openSync) { SkuTargetHost(day, locale, offline = !day.isOnline()) }
         SrScreen.ASTHA_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { AsthaHost(day, locale) }
         SrScreen.PHOTO_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_photo_capture), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) {
             com.aktcl.aron.feature.programmes.PhotoMenuScreen(onAstha = { screen = SrScreen.PHOTO_ASTHA }, onCampaign = { screen = SrScreen.PHOTO_CAMPAIGN })
         }
-        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftPhotoHost(day, locale) }
-        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { CampaignPhotoHost(day, locale) }
+        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftPhotoHost(day, locale) }
+        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { CampaignPhotoHost(day, locale) }
         SrScreen.COMING_SOON -> SrFrame(stringResource(soonTitle(soonTile)), goBack, sync, openSync) { ComingSoonContent(onBack = goBack) }
         SrScreen.FORCE -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sale) {
             val st by day.visitFlow.state.collectAsState()

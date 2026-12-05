@@ -97,6 +97,7 @@ class RedemptionScreenTest {
         compose.onNodeWithTag(RedemptionTags.CONFIRM).performScrollTo().performClick(); compose.waitForIdle()
         compose.onNodeWithTag(RedemptionTags.DIALOG_OK).performClick(); compose.waitForIdle()
         assertEquals(1, confirmed.size); assertEquals(1, confirmed[0].second)
+        compose.onNodeWithText("Redemption successful").assertExists() // the vendor dialog line (manual 54), then our own note
         compose.onNodeWithText("Redemption saved on this phone; points are deducted when it syncs.").assertExists()
         compose.onNodeWithTag(RedemptionTags.SUCCESS_OK).performClick(); compose.waitForIdle()
         compose.onNodeWithText("220 Pts Remaining").assertExists() // basket emptied

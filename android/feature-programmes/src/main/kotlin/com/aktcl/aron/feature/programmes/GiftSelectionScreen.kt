@@ -102,7 +102,7 @@ fun GiftSelectionScreen(
         Column(Modifier.fillMaxWidth().testTag(GiftTags.DETAIL).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Detail(R.string.pg_shop_code, Formats.digits(chosen.code, locale))
             if (chosen.routeName.isNotBlank()) Detail(R.string.pg_gift_route, chosen.routeName)
-            Detail(R.string.pg_shop_sub, chosen.subChannel ?: "—")
+            Detail(R.string.pg_gift_category, chosen.subChannel ?: "—")
             if (chosen.clusterName.isNotBlank()) Detail(R.string.pg_gift_cluster, chosen.clusterName)
         }
         val state = data.stateOf(chosen.outletId, quarter, local, ackedBeforeRequest)
