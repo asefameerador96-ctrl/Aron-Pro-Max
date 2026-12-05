@@ -1,7 +1,7 @@
 "use client";
 // Theme (system, light, dark, high contrast) and density (web-glass s6, s8.2). The choice is saved per browser and stamped on
 // <html> at once; the pre-paint script applies it on the next load. Built on <details> so it needs no positioning script.
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { DENSITIES, DENSITY_KEY, GLASS_KEY, NAV_KEY, THEMES, THEME_KEY, resolveGlass, resolveTheme, type Density, type Theme } from "@/lib/ui/theme";
 import { useI18n } from "./i18n-provider";
 import { Icon, type IconName } from "./kit/icons";
@@ -65,7 +65,10 @@ const getDensity = (): Density => {
   return isDensity(v) ? v : "regular";
 };
 
-export function ThemeMenu() {
+/** The user menu of the top bar (lane portal-familiarity, D-PORTAL-FAM-12): the avatar and name open one menu that holds what used to sit
+ *  in the bar itself: the language, the search box (passed as children) and the theme and density choices. The bar keeps the page title,
+ *  the scope and the connection state, as the current portal's bar does. */
+export function UserMenu({ initial, who, children }: { initial: string; who: string; children?: ReactNode }) {
   const { t } = useI18n();
   const theme = useSyncExternalStore(subscribe, getTheme, () => "light" as Theme);
   const density = useSyncExternalStore(subscribe, getDensity, () => "regular" as Density);
@@ -101,11 +104,19 @@ export function ThemeMenu() {
 
   const option = "flex min-h-(--ctl-h) w-full items-center gap-2 rounded-chip px-3 text-body text-secondary hover:bg-pressed aria-[checked=true]:bg-accent-container aria-[checked=true]:text-accent-on-container aria-[checked=true]:font-semibold";
   return (
-    <details ref={details} className="relative" data-testid="theme-menu">
-      <summary className="flex size-(--ctl-h) cursor-pointer list-none items-center justify-center rounded-full text-secondary hover:bg-pressed [&::-webkit-details-marker]:hidden" title={t("theme.label")} aria-label={t("theme.label")}>
-        <Icon name={THEME_ICON[theme]} />
+    <details ref={details} className="relative" data-testid="user-menu">
+      <summary className="flex min-h-(--ctl-h) cursor-pointer list-none items-center gap-2 rounded-full px-1 text-secondary hover:bg-pressed [&::-webkit-details-marker]:hidden" title={who} aria-label={t("pf.user_menu", { who })}>
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-container text-body-strong text-accent-on-container" aria-hidden="true">
+          {initial}
+        </span>
+        <span className="hidden max-w-56 truncate text-caption text-primary lg:inline" data-testid="who" title={who}>
+          {who}
+        </span>
+        <Icon name="chevron-down" size={16} className="hidden text-secondary lg:inline" />
       </summary>
-      <div className="glass-pop absolute end-0 top-[calc(var(--ctl-h)+8px)] z-40 w-64 p-2" role="group" aria-label={t("theme.label")}>
+      <div className="glass-pop absolute end-0 top-[calc(var(--ctl-h)+8px)] z-40 w-72 p-2" role="group" aria-label={t("pf.user_menu", { who })} data-testid="user-menu-panel">
+        <p className="truncate px-3 pb-2 pt-2 text-caption text-primary lg:hidden">{who}</p>
+        {children ? <div className="space-y-2 px-3 pb-2">{children}</div> : null}
         <p className="px-3 pb-1 pt-2 text-label text-secondary">{t("theme.label")}</p>
         <div role="radiogroup" aria-label={t("theme.label")}>
           {THEMES.map((v) => (

@@ -6,7 +6,7 @@
 import type { Locale } from "./types";
 
 const pairs = {
-  "menu.admin.territory_targets": ["Territory targets and approval", "টেরিটরি টার্গেট ও অনুমোদন"],
+  "menu.admin.territory_targets": ["Target Allocation Report", "টার্গেট অ্যালোকেশন রিপোর্ট"],
   "appr.subject.territory_target_set": ["Territory route-wise target", "টেরিটরির রুটভিত্তিক টার্গেট"],
   "tts.title": ["Territory targets", "টেরিটরি টার্গেট"],
   "tts.intro": [

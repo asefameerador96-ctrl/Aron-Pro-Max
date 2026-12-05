@@ -11,15 +11,15 @@ import { LogoutButton } from "./logout-button";
 import { ScopeBadge } from "./scope-badge";
 import { SearchField } from "./search-field";
 import { NavDrawer, Sidebar, type NavSection } from "./sidebar";
-import { ThemeMenu } from "./theme-menu";
+import { UserMenu } from "./theme-menu";
 import { TopBarSentinel } from "./top-bar-sentinel";
 import { TopBarTitle } from "./top-bar-title";
 
 /** The Aron shell (PARITY-SPEC s4, owner directive 2026-10-18): crimson-purple gradient sidebar with the red Logout at its foot, a solid white top bar
- *  (page title in blue, scope, search, connection, language, theme, avatar and name), white cards on a light grey page. Shared by the dashboards and the admin portal.
+ *  (page title in blue, scope, connection, and the avatar and name that open the user menu: language, search, theme; lane portal-familiarity), white cards on a light grey page. Shared by the dashboards and the admin portal.
  *  Below md the scope badge wraps to a second line of the same bar (one node, so tests and screen readers see it once). */
 export function Shell({ session, locale, children, allowedMenus = null, grants = null }: { session: SessionData; locale: Locale; children: ReactNode; allowedMenus?: ReadonlySet<string> | null; grants?: ModuleGrants | null }) {
-  const sections: NavSection[] = arrangeNav(menuFor(session.user.role, undefined, allowedMenus, grants)).map((n) => ({ id: n.id, label: n.labelKey ? t(locale, n.labelKey) : null, items: n.items.map((i) => ({ id: i.id, href: i.href, label: t(locale, i.labelKey) })) }));
+  const sections: NavSection[] = arrangeNav(menuFor(session.user.role, undefined, allowedMenus, grants), session.user.role).map((n) => ({ id: n.id, label: n.labelKey ? t(locale, n.labelKey) : null, items: n.items.map((i) => ({ id: i.id, href: i.href, label: t(locale, i.labelKey) })) }));
   const appName = t(locale, "app.name");
   const who = `${session.user.full_name} · ${t(locale, `role.${session.user.role}`)}`;
   return (
@@ -39,21 +39,12 @@ export function Shell({ session, locale, children, allowedMenus = null, grants =
           <div className="order-last min-w-0 basis-full pb-1 md:order-none md:basis-auto md:pb-0">
             <ScopeBadge scope={session.scope} locale={locale} />
           </div>
-          <SearchField />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <ConnectionChip />
-            <div className="hidden sm:block">
+            <UserMenu initial={Array.from(session.user.full_name.trim())[0]?.toUpperCase() ?? "?"} who={who}>
               <LocaleSwitch />
-            </div>
-            <ThemeMenu />
-            <span className="flex items-center gap-2">
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-container text-body-strong text-accent-on-container" aria-hidden="true">
-                {Array.from(session.user.full_name.trim())[0]?.toUpperCase() ?? "?"}
-              </span>
-              <span className="hidden max-w-56 truncate text-caption text-primary lg:inline" data-testid="who" title={who}>
-                {who}
-              </span>
-            </span>
+              <SearchField />
+            </UserMenu>
             <div className="md:hidden">
               <LogoutButton />
             </div>

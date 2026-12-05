@@ -254,6 +254,21 @@ html[data-overlay] .table-scroll thead th {
   }
 }
 
+/* A closed menu parent hides its entries (lane portal-familiarity); the icon rail has no parent names, so it shows every entry. */
+.nav-items[data-open="false"] {
+  display: none;
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .shell-rail .nav-items[data-open="false"] {
+    display: block;
+  }
+}
+@media (min-width: 64rem) {
+  :root[data-nav="rail"] .shell-rail .nav-items[data-open="false"] {
+    display: block;
+  }
+}
+
 /* Nav item (web-glass s7.1 recipe), shared by the sidebar, the rail and the drawer. */
 .nv {
   display: flex;

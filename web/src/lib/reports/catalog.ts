@@ -61,21 +61,23 @@ const NO_BRAND: RoleList = REPORT_ROLES.filter((r) => r !== "BRAND");
 const RANGE = ["period", "geo"] as const satisfies readonly FilterId[];
 const DAY = ["period", "geo"] as const satisfies readonly FilterId[];
 
+// Lane portal-familiarity (D-PORTAL-FAM-06): one menu entry per vendor report name. Where two layouts answered to one name, the layout built from the
+// owner's report documents carries the vendor name in the menu and the older one has `menu: false` (still reachable by its link, never deleted).
 export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-002", slug: "retailers", key: "retailer-list", titleKey: "report.retailers", area: "outlet", filters: ["geo", "active_status", "sub_channels", "category", "outlet_code"] },
   { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: ["active_status", "category", "products"] },
   { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...RANGE, "outlet_code"] }, // tso-manual W1 (XA-03): the server's outlet code filter
-  { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"] },
-  { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total" },
-  { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"] },
+  { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
+  { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
+  { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
   { row: "F-WEB-015", slug: "route-std", key: "route-std", titleKey: "report.route_std", area: "sales", filters: [...RANGE, "category", "product_type", "products"] },
-  { row: "F-WEB-016", slug: "data-entry-log", key: "data-entry-log", titleKey: "report.data_entry_log", area: "ops", filters: DAY, singleDate: true },
-  { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true },
-  { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"] },
-  { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"] },
+  { row: "F-WEB-016", slug: "data-entry-log", key: "data-entry-log", titleKey: "report.data_entry_log", area: "ops", filters: DAY, singleDate: true, menu: false },
+  { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true, menu: false },
+  { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
+  { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"], menu: false },
   { row: "F-WEB-021", slug: "gigo", key: "gigo", titleKey: "report.gigo", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"] },
-  { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE },
+  { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
   { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", area: "sales", filters: [...RANGE, "products"] },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", area: "field_force", filters: RANGE },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
@@ -85,7 +87,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-054", slug: "amo-call", key: "amo-call", titleKey: "report.amo_call", area: "field_force", filters: [...RANGE, "field_force_type", "user_id", "report_type", "report_by"] },
   // WEB-S-23 (D-WEBPORTAL-15): the vendor DSS layout, one row per route with a column per product and the Total and outlet-class rows, under the DSS menu name.
   { row: "WEB-S-23", slug: "dss-by-route", key: "dss-by-route", titleKey: "report.dss_by_route", area: "sales", filters: [...DAY, "category", "product_type", "products"], singleDate: true },
-  { row: "F-WEB-055", slug: "dss", key: "dss", titleKey: "report.dss", area: "sales", filters: [...RANGE, "category", "products", "sub_channels", "location"] },
+  { row: "F-WEB-055", slug: "dss", key: "dss", titleKey: "report.dss", area: "sales", filters: [...RANGE, "category", "products", "sub_channels", "location"], menu: false },
   { row: "F-WEB-056", slug: "route-memo", key: "route-memo", titleKey: "report.route_memo", area: "sales", filters: [...RANGE, "category", "products"] },
   { row: "F-WEB-061", slug: "qc", key: "qc-report", titleKey: "report.qc", area: "ops", filters: [...RANGE, "qc_source"], pdf: true, splitBy: "source" },
   { row: "F-WEB-062", slug: "route-qc", key: "route-qc", titleKey: "report.route_qc", area: "ops", filters: [...RANGE, "qc_source"] },
@@ -95,14 +97,14 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total" },
   { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"] },
   { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, "location", "category", "product_type", "products"] },
-  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"], workbook: "online-offline-workbook" },
-  { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], workbook: "online-offline-workbook" },
+  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"], family: "online-offline", workbook: "online-offline-workbook" },
+  { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], family: "online-offline", menu: false, workbook: "online-offline-workbook" },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
   // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
-  { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES },
+  { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES, family: "geo-progression", menu: false },
   // The vendor's "By Route Geo Capture" is the route view of Geo Fencing Progression (outlets called inside the radius / outlets per route and day; D-OWNER-FOLLOW-APSIS-01 row 71).
-  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES },
+  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES, family: "geo-progression" },
   { row: "GEO-10", slug: "by-outlet-geo-capture", key: "by-outlet-geo-capture", titleKey: "report.by_outlet_geo_capture", area: "geo", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12A", slug: "zero-memo-reasoning", key: "by-outlet-zero-memo-reasoning", titleKey: "report.zero_memo_reasoning", area: "field_force", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12B", slug: "no-internet-memo", key: "by-outlet-no-internet-memo", titleKey: "report.no_internet_memo", area: "field_force", filters: RANGE, roles: GEO_ROLES },

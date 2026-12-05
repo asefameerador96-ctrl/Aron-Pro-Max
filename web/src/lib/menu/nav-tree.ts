@@ -1,8 +1,10 @@
-// The sidebar tree of the existing Aron dashboard (PARITY-SPEC s4, owner reference): Dashboard, Retailer, Products, Route Planning,
-// Reports and Outlet as expandable parents, then Credentials, Tutorial, Performance Leaderboard and Daily Tracking Dashboard as
-// single entries. Entries the old portal did not have (Sync health, Exceptions, Final Submit, Leave approval ...) sit under the
-// parent they belong to. Administration and Configuration stay their own parents after the owner's list. This only arranges
-// the role-filtered items from `menuFor`; which items a role sees is still decided there. Target, Astha and Superstar stay out (docs/27).
+// The sidebar as the vendor portal has it (lane portal-familiarity, D-PORTAL-FAM-01): two trees, the TSO's fifteen top entries and
+// the head-office fourteen, with the vendor's parents, order and names. Which entries a user may see is still decided by `menuFor`
+// (role lists, the role x menu matrix and an ADMIN's module grants); this file only places them. A vendor entry that has no page
+// in ours is not in a tree at all, so the menu never holds a dead link (docs/portal-menu-map.md lists them).
+// What the vendor menu does not have keeps a place after the vendor entries: "More reports" (our other report layouts), "More"
+// (our other pages) and "Administration" (the admin tools, and the monitoring pages for ADMIN, SUPERADMIN, SUPPORT and NATIONAL).
+import type { Role } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
 import type { MenuItem, MenuSection } from "./menu";
 
@@ -13,39 +15,108 @@ export interface NavNode {
   items: MenuItem[];
 }
 
-type Parent = "retailer" | "products" | "route" | "reports" | "outlet";
-const TOP: readonly string[] = ["dashboard", "credentials", "tutorial", "report-leaderboard", "daily-tracking"];
-const PARENT_OF: Record<string, Parent> = {
-  "report-retailers": "retailer", "admin-outlet-requests": "retailer", "admin-outlet-change": "retailer", "admin-wholesale": "retailer",
-  "report-skus": "products", "products-tree": "products", "products-category": "products", "products-segment": "products", "products-brand": "products", "products-variant": "products",
-  "report-product-guide": "products", "report-product-master": "products", "report-product-categories": "products", "report-product-segments": "products", "report-product-brands": "products", "report-product-variants": "products", "report-product-tree": "products", "report-product-price-types": "products", "report-product-data-issues": "products",
-  routes: "route", leave: "route", "report-task-planner": "route", "report-route-std": "route", "report-geo-capture": "route", "report-geo-progression": "route", "report-by-route-geo-capture": "route",
-  "report-by-outlet": "outlet", "report-by-outlet-by-day": "outlet", "report-sr-outlets": "outlet", "report-outlet-requests": "outlet", "admin-radius": "outlet", "report-geofence-calibration": "outlet",
-  "report-by-outlet-geo-capture": "outlet", "report-zero-memo-reasoning": "outlet", "report-no-internet-memo": "outlet",
-};
-const PARENT_LABEL: Record<Parent, MessageKey> = { retailer: "nav.retailer", products: "nav.products", route: "nav.route_planning", reports: "nav.reports", outlet: "nav.outlet" };
-const PARENT_ORDER: readonly Parent[] = ["retailer", "products", "route", "reports", "outlet"];
+/** A menu item id, or the id with the vendor name it carries in this tree when that differs from the item's own label. */
+type Leaf = string | readonly [id: string, labelKey: MessageKey];
+interface Branch {
+  id: string;
+  /** Parent label; absent = a direct link (the first permitted leaf). */
+  labelKey?: MessageKey;
+  leaves: readonly Leaf[];
+}
 
-export function arrangeNav(sections: readonly MenuSection[]): NavNode[] {
-  const items = sections.flatMap((s) => s.items.map((i) => ({ i, group: s.group })));
-  const buckets = new Map<Parent, MenuItem[]>(PARENT_ORDER.map((p) => [p, []]));
-  const extra = new Map<string, { labelKey: MessageKey; items: MenuItem[] }>();
-  for (const { i, group } of items) {
-    if (TOP.includes(i.id)) continue;
-    if (group === "admin" || group === "config") {
-      const e = extra.get(group) ?? { labelKey: sections.find((s) => s.group === group)!.labelKey, items: [] };
-      e.items.push(i);
-      extra.set(group, e);
-      continue;
+const PRODUCTS: readonly Leaf[] = ["products-category", "products-segment", "products-brand", "products-variant", "report-skus", "products-tree"];
+
+/** The TSO sidebar of the vendor portal, in its order (Web User Manual p3). */
+export const TSO_TREE: readonly Branch[] = [
+  { id: "dashboard", leaves: ["dashboard"] },
+  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-retailers", "admin-outlet-change"] },
+  { id: "qc", labelKey: "pf.nav.qc", leaves: ["tso-qc-entry", "report-qc", "tso-wh-qc", "report-route-qc"] },
+  { id: "sales-plan", leaves: ["admin-sales-plan"] },
+  { id: "products", labelKey: "nav.products", leaves: PRODUCTS },
+  { id: "route", labelKey: "nav.route_planning", leaves: ["routes"] },
+  { id: "data-entry", labelKey: "pf.nav.data_entry", leaves: ["tso-web-entry", "tso-final-submit", "astha-web-entry"] },
+  {
+    id: "reports",
+    labelKey: "nav.reports",
+    leaves: [
+      "report-std-memo-by-route", "report-sr-air-summary", "report-dss-by-route", "report-ds-rrs", "report-route-std", "report-download-upload-log", "report-final-submit-zone-log",
+      "report-route-memo", ["report-cpr-bsr-by-route", "pf.nav.route_bsr_cpr"], "report-by-outlet-product", "report-astha-outlet", "report-gigo", "admin-kpi-payout",
+    ],
+  },
+  { id: "target", labelKey: "pf.nav.target", leaves: ["target-set", "admin-territory-targets", "target-approve"] },
+  { id: "supervisory", labelKey: "pf.nav.supervisory", leaves: ["report-amo-call"] },
+  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "admin-outlet-requests"] },
+  { id: "wholesale", leaves: ["admin-wholesale"] },
+  { id: "credentials", leaves: ["credentials"] },
+  { id: "device-otp", leaves: ["tso-device-otp"] },
+  { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["astha-gift-panel", "report-astha-gift-choice"] },
+];
+
+/** The head-office sidebar of the vendor portal, in its order (portal capture 2026-12-04). Set Target, Target Approve List and Data
+ *  Entry are the entries the capture's read-only account did not have: they show only to the roles that hold them. */
+export const NATIONAL_TREE: readonly Branch[] = [
+  { id: "dashboard", leaves: ["dashboard"] },
+  { id: "retailer", labelKey: "nav.retailer", leaves: ["report-retailers", "admin-outlet-change"] },
+  { id: "products", labelKey: "nav.products", leaves: PRODUCTS },
+  { id: "route", labelKey: "nav.route_planning", leaves: ["routes"] },
+  { id: "data-entry", labelKey: "pf.nav.data_entry", leaves: ["tso-web-entry", "tso-final-submit", "astha-web-entry", "tso-qc-entry", "tso-wh-qc"] },
+  {
+    id: "reports",
+    labelKey: "nav.reports",
+    leaves: [
+      "report-by-route-geo-capture", "report-task-planner", "report-std-memo-by-route", "report-sr-air-summary", "report-route-std", "report-download-upload-log", "report-final-submit-zone-log",
+      "report-cpr-bsr-by-route", "report-by-outlet-product", "report-astha-outlet", "report-gigo", "report-promotion", "report-by-outlet-by-day", "admin-kpi-payout",
+      "report-online-offline-sales", "report-free-sample", "report-tso-top-sheet", "tso-daily-tracking",
+    ],
+  },
+  { id: "target", labelKey: "pf.nav.target", leaves: ["target-set", "admin-territory-targets", "target-approve", "target-revise"] },
+  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "admin-outlet-requests"] },
+  { id: "credentials", leaves: ["credentials"] },
+  { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["report-astha-gift-choice"] },
+  { id: "tutorial", leaves: ["tutorial"] },
+  { id: "report-leaderboard", leaves: ["report-leaderboard"] },
+  { id: "daily-tracking", leaves: ["daily-tracking"] },
+];
+
+/** Monitoring pages the vendor portal never had: under Administration, for the admin roles and the national user only. */
+export const OPS_IDS: readonly string[] = ["sync-health", "exceptions", "flagged-memos", "calls"];
+const ADMIN_TOOL_ROLES: readonly Role[] = ["ADMIN", "SUPERADMIN", "SUPPORT"];
+const OPS_ROLES: readonly Role[] = [...ADMIN_TOOL_ROLES, "NATIONAL"];
+
+export function treeFor(role: Role): readonly Branch[] {
+  return role === "TSO" ? TSO_TREE : NATIONAL_TREE;
+}
+
+export function arrangeNav(sections: readonly MenuSection[], role: Role): NavNode[] {
+  const all = sections.flatMap((s) => s.items.map((i) => ({ i, group: s.group })));
+  const byId = new Map(all.map(({ i }) => [i.id, i]));
+  const placed = new Set<string>();
+  const nodes: NavNode[] = [];
+  for (const b of treeFor(role)) {
+    const items: MenuItem[] = [];
+    for (const leaf of b.leaves) {
+      const [id, label] = typeof leaf === "string" ? [leaf, undefined] : leaf;
+      const item = byId.get(id);
+      if (!item) continue;
+      placed.add(id);
+      items.push(label ? { ...item, labelKey: label } : item);
     }
-    // Everything the owner's tree does not name (new pages, the other reports) belongs to Reports.
-    buckets.get(PARENT_OF[i.id] ?? "reports")!.push(i);
+    if (items.length === 0) continue;
+    nodes.push(b.labelKey ? { id: b.id, labelKey: b.labelKey, items } : { id: b.id, items: [items[0]!] });
   }
-  const byId = new Map(items.map(({ i }) => [i.id, i]));
-  const single = (id: string): NavNode[] => (byId.has(id) ? [{ id, items: [byId.get(id)!] }] : []);
-  const parents = PARENT_ORDER.flatMap((p): NavNode[] => (buckets.get(p)!.length ? [{ id: p, labelKey: PARENT_LABEL[p], items: buckets.get(p)! }] : []));
-  // Owner order: Dashboard, Retailer, Products, Route Planning, Reports, Outlet, Credentials, Tutorial, Performance Leaderboard, Daily Tracking.
-  const nodes = [...single("dashboard"), ...parents, ...single("credentials"), ...single("tutorial"), ...single("report-leaderboard"), ...single("daily-tracking")];
-  for (const [id, e] of extra) nodes.push({ id, labelKey: e.labelKey, items: e.items });
+  const moreReports: MenuItem[] = [];
+  const more: MenuItem[] = [];
+  const administration: MenuItem[] = [];
+  for (const { i, group } of all) {
+    if (placed.has(i.id)) continue;
+    if (OPS_IDS.includes(i.id)) {
+      if (OPS_ROLES.includes(role)) administration.push(i);
+    } else if (group === "reports") moreReports.push(i);
+    else if ((group === "admin" || group === "config") && ADMIN_TOOL_ROLES.includes(role)) administration.push(i);
+    else more.push(i);
+  }
+  if (moreReports.length) nodes.push({ id: "more-reports", labelKey: "pf.nav.more_reports", items: moreReports });
+  if (more.length) nodes.push({ id: "more", labelKey: "pf.nav.more", items: more });
+  if (administration.length) nodes.push({ id: "administration", labelKey: "menu.group.admin", items: administration });
   return nodes;
 }

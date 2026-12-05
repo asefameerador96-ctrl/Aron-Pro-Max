@@ -14,6 +14,7 @@ import { ltgBn } from "./messages-leveltargets"; // target-portal-2
 import { promoBn } from "./messages-promo"; // portal-promo-report
 import { callsBn } from "./messages-calls"; // call-detail-web
 import { waBn } from "./messages-webadmin"; // web-admin-2
+import { pfBn } from "./messages-portal"; // portal-familiarity
 import { tpBn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 // Bangla catalogue (the default locale). Same keys as messages-en.ts; tests/i18n.test.ts enforces parity and that
 // no Bangla value is empty or equal to its English text.
@@ -319,7 +320,7 @@ export const bn: Record<MessageKey, string> = {
   "req.type.cluster_create": "নতুন ক্লাস্টার",
   "entity.outlet_requests": "আউটলেট অনুমোদন",
   "entity.outlet_requests.singular": "অনুরোধ",
-  "menu.admin.outlet_requests": "আউটলেট অনুমোদন",
+  "menu.admin.outlet_requests": "আউটলেট অ্যাপ্রুভাল প্যানেল",
   "wholesale.title": "পাইকারি আউটলেট",
   "wholesale.count": "ঝুড়িতে {n}টি আউটলেট",
   "wholesale.select_all": "দেখানো সবগুলো বাছুন",
@@ -330,7 +331,7 @@ export const bn: Record<MessageKey, string> = {
   "wholesale.submit": "নিশ্চিত করে সংরক্ষণ",
   "wholesale.done": "সম্পন্ন: {updated}টি বদলেছে, {unchanged}টিতে আগেই ছিল।",
   "wholesale.shown": "{n}টি আউটলেট দেখানো হচ্ছে। আরও দেখতে জোন বা খোঁজ দিয়ে ছোট করুন।",
-  "menu.admin.wholesale": "পাইকারি চিহ্নিতকরণ",
+  "menu.admin.wholesale": "রিটেইলার হোলসেল আউটলেট",
   "error.ref_load": "এই পাতার জন্য দরকারি একটি তালিকা পুরো লোড হয়নি। সংরক্ষণের আগে পাতাটি রিলোড করুন।",
   "admin.reason.not_stored": "এই ধরনের রেকর্ড তৈরির সময় কারণ এখনও সংরক্ষণ করা যায় না। তবু কারণ লেখা বাধ্যতামূলক।",
   "shown.temporary_password": "অস্থায়ী পাসওয়ার্ড",
@@ -473,6 +474,7 @@ export const bn: Record<MessageKey, string> = {
   ...promoBn, // portal-promo-report
   ...callsBn, // call-detail-web
   ...waBn, // web-admin-2
+  ...pfBn, // portal-familiarity
   "menu.admin.territory_targets": tpBn["menu.admin.territory_targets"], // targets-parity
   "appr.subject.territory_target_set": tpBn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "এসআর জীবনচক্র",

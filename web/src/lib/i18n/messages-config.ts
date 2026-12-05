@@ -120,7 +120,7 @@ const pairs = {
   "qcg.nothing": ["Enter at least one quantity.", "অন্তত একটি পরিমাণ লিখুন।"],
   "qcg.saved": ["QC entry saved.", "কিউসি এন্ট্রি সংরক্ষিত।"],
   "menu.main.qc_entry": ["QC Entry", "কিউসি এন্ট্রি"],
-  "menu.main.wh_qc": ["Warehouse QC", "ওয়্যারহাউস কিউসি"],
+  "menu.main.wh_qc": ["Warehouse QC Entry", "ওয়্যারহাউস কিউসি এন্ট্রি"],
   // --- web entry (F-WEB-050) and data entry hub (F-ADM-024) ---
   "we.title": ["Web Entry", "ওয়েব এন্ট্রি"],
   "we.intro": ["Key one route-day by hand: issue, return and memos per product, and the successful calls. One entry per route-day; saving again replaces it and is audited.", "একটি রুট-দিন হাতে লিখুন: প্রতিটি পণ্যের ইস্যু, ফেরত ও মেমো এবং সফল কল। প্রতি রুট-দিনে একটি এন্ট্রি; আবার সেভ করলে আগেরটি বদলে যায় এবং অডিট হয়।"],
@@ -321,7 +321,7 @@ const pairs = {
   "fs.submit.hint": ["This closes the zone for the day. A reopen needs an administrator.", "এতে জোনের দিন বন্ধ হয়। আবার খুলতে অ্যাডমিন লাগবে।"],
   "fs.submit": ["Final Submit", "ফাইনাল সাবমিট করুন"],
   "fs.submit.done": ["Final Submit done.", "ফাইনাল সাবমিট সম্পন্ন।"],
-  "menu.main.final_submit": ["Submit the day", "দিন সাবমিট করুন"],
+  "menu.main.final_submit": ["Final Submit", "ফাইনাল সাবমিট"],
   // --- code lists (F-ADM-023, F-ADM-060) ---
   "cl.list.force_reason": ["Force-sale reasons", "জোর করে বিক্রির কারণ"],
   "cl.list.edit_reason": ["Edit reasons", "সম্পাদনার কারণ"],

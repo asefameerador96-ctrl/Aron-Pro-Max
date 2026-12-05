@@ -70,6 +70,8 @@ const BY_ID: Record<string, NavIconName> = {
   "cfg-quarantine": "alert", "cfg-sync-health": "sync", "cfg-geofence": "radius", "cfg-enrolment": "qr", "cfg-app-block": "lock", "cfg-day": "clock", "cfg-qc-faults": "shieldCheck", "cfg-flags": "flag",
   "cfg-permissions": "shield", "cfg-entry-unlocks": "lock", "cfg-print-templates": "printer", "cfg-supervisor-targets": "target", "cfg-dues": "coin", "cfg-export-log": "file", "cfg-data-entry": "edit",
   "cfg-calendar": "calendar", "cfg-device-otps": "key", "cfg-audit": "history",
+  // lane portal-familiarity: the Target entries, the KPI Report and the plan pages under their vendor parents
+  "target-set": "target", "admin-territory-targets": "table", "target-approve": "check", "target-revise": "history", "admin-kpi-payout": "gauge", "admin-sales-plan": "clipboard",
 };
 
 export const navIconFor = (id: string): NavIconName => BY_ID[id] ?? (id.startsWith("report-") ? "file" : "dot");

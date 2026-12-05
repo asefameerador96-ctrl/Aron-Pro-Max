@@ -22,7 +22,7 @@ export function SearchField() {
   return (
     <form
       role="search"
-      className="relative hidden min-w-0 flex-1 sm:block sm:max-w-sm"
+      className="relative min-w-0"
       onSubmit={(e) => {
         e.preventDefault();
         setNote(true);

@@ -2,7 +2,7 @@
 // by one: they live on the master-data hub (/admin/master-data), grouped by section, so the menu stays short as entities grow.
 import type { MenuItem } from "@/lib/menu/menu";
 import { KPI_PAYOUT_ROLES, KPI_PLAN_ROLES } from "@/lib/admin/kpi-plans";
-import { TERRITORY_TARGET_ROLES } from "@/lib/admin/territory-targets";
+import { TARGET_APPROVE_ROLES, TARGET_REVISE_ROLES, TERRITORY_TARGET_ROLES, TERRITORY_TARGET_SUBMIT_ROLES } from "@/lib/admin/territory-targets";
 import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES, WHOLESALE_MARK_ROLES } from "@/lib/auth/roles";
 
 export const ADMIN_MENU: readonly MenuItem[] = [
@@ -25,7 +25,12 @@ export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-users", labelKey: "menu.admin.users", href: "/admin/users", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-role-presets", labelKey: "menu.admin.role_presets", href: "/admin/role-presets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-route-targets", labelKey: "menu.admin.route_targets", href: "/admin/route-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
-  { id: "admin-territory-targets", labelKey: "menu.admin.territory_targets", href: "/admin/territory-targets", roles: TERRITORY_TARGET_ROLES, group: "admin" }, // targets-parity (docs/requests/menu-targets-parity.md): the TSO uploads, DMO and Wing Manager approve, the Target Portal Owner gives the final approval
+  // portal-familiarity (D-PORTAL-FAM-04): the target work under the vendor names. Set Target for who submits, the report for every reader, the approve list for the
+  // TSO (to follow his set) and the approvers, the revise list for the head-office levels (the vendor TSO menu does not have it).
+  { id: "target-set", labelKey: "pf.menu.set_target", href: "/admin/territory-targets/set", roles: TERRITORY_TARGET_SUBMIT_ROLES, group: "admin" },
+  { id: "admin-territory-targets", labelKey: "menu.admin.territory_targets", href: "/admin/territory-targets", roles: TERRITORY_TARGET_ROLES, group: "admin" },
+  { id: "target-approve", labelKey: "pf.menu.target_approve", href: "/admin/territory-targets/approve", roles: TARGET_APPROVE_ROLES, group: "admin" },
+  { id: "target-revise", labelKey: "pf.menu.target_revise", href: "/admin/territory-targets/revise", roles: TARGET_REVISE_ROLES, group: "admin" },
   { id: "admin-level-targets", labelKey: "menu.admin.level_targets", href: "/admin/level-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-kpi-targets", labelKey: "menu.admin.kpi_targets", href: "/admin/kpi-targets", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },
   { id: "admin-kpi-registry", labelKey: "menu.admin.kpi_registry", href: "/admin/kpi-registry", roles: ["ADMIN", "SUPERADMIN"], group: "admin" },

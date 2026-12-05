@@ -2,7 +2,8 @@
 // Glass sidebar (web-glass s5, s6): 264 px on lg and up, collapsible to a 72 px icon rail (remembered per browser, stamped as
 // html[data-nav="rail"] before paint), the rail alone on md, and a drawer sheet below md. The role-driven menu is the only
 // source of items; this file only lays it out.
-import { useRef, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { NAV_KEY } from "@/lib/ui/theme";
 import { BrandMark } from "./brand-mark";
 import { useI18n } from "./i18n-provider";
@@ -11,7 +12,7 @@ import { navIconFor } from "./nav-icons";
 import { IconButton } from "./kit/button";
 import { LocaleSwitch } from "./locale-switch";
 import { LogoutButton } from "./logout-button";
-import { NavLink } from "./nav-link";
+import { NavLink, navMatches } from "./nav-link";
 
 export interface NavSection {
   id: string;
@@ -26,28 +27,48 @@ function subscribeNav(cb: () => void): () => void {
   return () => mo.disconnect();
 }
 
+/** The entry of the page on screen: the longest address that fits (so "/admin/territory-targets/set" marks Set Target, not also the report above it). */
+export function currentHref(sections: readonly NavSection[], path: string): string | null {
+  let best: string | null = null;
+  for (const s of sections) for (const i of s.items) if (navMatches(i.href, path) && (best === null || i.href.length > best.length)) best = i.href;
+  return best;
+}
+
+// Lane portal-familiarity (D-PORTAL-FAM-01): a parent is closed until the user opens it, as on the vendor portal; the parent of the page on
+// screen starts open. Not a <details>: the icon rail hides the parent names and must show every entry, which CSS cannot do for a closed <details>.
+function Group({ s, current, onNavigate }: { s: NavSection; current: string | null; onNavigate?: () => void }) {
+  const [open, setOpen] = useState(s.items.some((i) => i.href === current));
+  const id = useId();
+  return (
+    <div className="mb-2" data-testid={`nav-group-${s.id}`}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="rail-group flex min-h-(--ctl-h) w-full cursor-pointer items-center justify-between rounded-chip px-3 text-start text-label text-on-rail/85 hover:bg-on-rail/15 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+        <span>{s.label}</span>
+        <Icon name="chevron-down" size={16} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} />
+      </button>
+      <ul id={id} className="nav-items space-y-0.5" data-open={open}>
+        {s.items.map((i) => (
+          <li key={i.id}>
+            <NavLink href={i.href} icon={navIconFor(i.id)} label={i.label} onNavigate={onNavigate} current={i.href === current} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Groups({ sections, onNavigate }: { sections: NavSection[]; onNavigate?: () => void }) {
+  const path = usePathname();
+  const current = currentHref(sections, path);
   return (
     <>
       {sections.map((s) =>
         s.label === null ? (
           <div key={s.id} className="mb-1">
-            <NavLink href={s.items[0]!.href} icon={navIconFor(s.items[0]!.id)} label={s.items[0]!.label} onNavigate={onNavigate} />
+            <NavLink href={s.items[0]!.href} icon={navIconFor(s.items[0]!.id)} label={s.items[0]!.label} onNavigate={onNavigate} current={s.items[0]!.href === current} />
           </div>
         ) : (
-        <details key={s.id} open className="group/nav mb-2">
-          <summary className="rail-group flex min-h-8 cursor-pointer list-none items-center justify-between rounded-chip px-3 text-label text-on-rail/85 hover:bg-on-rail/15 [&::-webkit-details-marker]:hidden">
-            <span>{s.label}</span>
-            <Icon name="chevron-down" size={16} className="transition-transform duration-fast group-open/nav:rotate-180" />
-          </summary>
-          <ul className="space-y-0.5">
-            {s.items.map((i) => (
-              <li key={i.id}>
-                <NavLink href={i.href} icon={navIconFor(i.id)} label={i.label} onNavigate={onNavigate} />
-              </li>
-            ))}
-          </ul>
-        </details>
+          // Keyed by "holds the page on screen": after a navigation the new parent opens and the one left behind closes.
+          <Group key={`${s.id}:${s.items.some((i) => i.href === current)}`} s={s} current={current} onNavigate={onNavigate} />
         ),
       )}
     </>

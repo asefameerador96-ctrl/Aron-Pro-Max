@@ -14,6 +14,7 @@ import { ltgEn } from "./messages-leveltargets"; // target-portal-2
 import { promoEn } from "./messages-promo"; // portal-promo-report
 import { callsEn } from "./messages-calls"; // call-detail-web
 import { waEn } from "./messages-webadmin"; // web-admin-2
+import { pfEn } from "./messages-portal"; // portal-familiarity
 import { tpEn } from "./messages-targets-parity"; // targets-parity: the two keys code outside its page needs (docs/requests/menu-targets-parity.md)
 import { dashEn } from "./messages-dash-en";
 import { cfgEn } from "./messages-config";
@@ -316,7 +317,7 @@ export const en = {
   "req.type.cluster_create": "New cluster",
   "entity.outlet_requests": "Outlet approval",
   "entity.outlet_requests.singular": "request",
-  "menu.admin.outlet_requests": "Outlet approval",
+  "menu.admin.outlet_requests": "Outlet Approval Panel",
   "wholesale.title": "Wholesale outlets",
   "wholesale.count": "{n} outlets in the basket",
   "wholesale.select_all": "Select all shown",
@@ -327,7 +328,7 @@ export const en = {
   "wholesale.submit": "Confirm and save",
   "wholesale.done": "Done: {updated} changed, {unchanged} already had this kind.",
   "wholesale.shown": "{n} outlets shown. Narrow by zone or search to see more.",
-  "menu.admin.wholesale": "Wholesale marking",
+  "menu.admin.wholesale": "Retailer Wholesale Outlet",
   "error.ref_load": "A list needed for this page could not be loaded completely. Reload before saving.",
   "admin.reason.not_stored": "This record type cannot save the reason on creation yet. It is still required, so write it.",
   "shown.temporary_password": "Temporary password",
@@ -357,7 +358,7 @@ export const en = {
   "salesplan.this_zone": "This zone only",
   "salesplan.all_zones": "All {n} zones of {territory}",
   "salesplan.zone_saved": "Saved",
-  "menu.admin.sales_plan": "Sales plan",
+  "menu.admin.sales_plan": "Sales Plan",
   "menu.admin.sr_transfer": "SR transfer",
   "menu.admin.prices": "Prices",
   "transfer.title": "SR transfer between routes",
@@ -470,6 +471,7 @@ export const en = {
   ...promoEn, // portal-promo-report
   ...callsEn, // call-detail-web
   ...waEn, // web-admin-2
+  ...pfEn, // portal-familiarity
   "menu.admin.territory_targets": tpEn["menu.admin.territory_targets"], // targets-parity
   "appr.subject.territory_target_set": tpEn["appr.subject.territory_target_set"], // targets-parity
   "menu.admin.sr_lifecycle": "SR lifecycle",
