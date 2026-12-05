@@ -167,6 +167,29 @@ gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=ge
 After V5 (it needs the territories and outlets). Values of `cfg.geo.radius_m` at territory and outlet scope; `unknown_code`
 counts rows whose territory or outlet is not in the database.
 
+### V7a. Products (tree, SKUs, current prices)
+
+On the owner's laptop, outside every repository (counts only are printed; the workbook is the owner's product master, sheet `Product Master`):
+
+```
+python -I tools/data/build_product_inputs.py --workbook <product master .xlsx> --out <new empty folder>
+infra/scripts/ops-landing.sh upload G --account <account> --file <folder>/products.csv --as products.csv
+```
+
+Then, in the final account (dry run first; `business_date` is the Dhaka day the prices take effect, today or later, and must be typed again with the apply):
+
+```
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=product-load -f mode=dry-run
+gh workflow run ops-run.yml --ref claude/wonderful-thompson-k6ejnf -f command=product-load -f mode=apply -f confirm=<token> -f business_date=<date the dry run printed>
+```
+
+It creates the tree (category, segment, brand, variant, matched by name within the parent), the SKUs (matched by code) and the current prices
+(`outlet`, `cc`, `distributor`, `reporting`; money in integer milli-taka of one base unit; the NTO price is not loaded). A SKU with outlet
+price 0 is loaded inactive without prices. A price gets a new effective row only when its value differs from the one in force on the
+business date. Prices go through one `app.price_batch` (status `published`, submitted by `aron.system`, price-list version bumped; your
+approval of the run is the approval). Rows with a problem are rejected one by one and counted by code (`ops: reject code=... rows=...`);
+the others load. It can run in any order after the database is up; a second run of the same file changes nothing.
+
 ### V8. Today's passwords of SR and AMO
 
 ```

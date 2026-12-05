@@ -28,8 +28,8 @@ territories="${OPS_TERRITORIES:-}" switches="${OPS_SWITCHES:-none}" business_dat
 execution="${OPS_EXECUTION:-}"
 
 # ------------------------------------------------------------------------------------------------ fixed lists and patterns
-case "$command" in bootstrap-admin|bootstrap-superadmin|final-config|master-load|roster-load|geo-radius-load|password-import|first-passwords|read-log) ;;
-  *) die "command must be bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords or read-log" ;; esac
+case "$command" in bootstrap-admin|bootstrap-superadmin|final-config|master-load|roster-load|geo-radius-load|product-load|packshot-load|password-import|first-passwords|read-log) ;;
+  *) die "command must be bootstrap-admin, bootstrap-superadmin, final-config, master-load, roster-load, geo-radius-load, product-load, packshot-load, password-import, first-passwords or read-log" ;; esac
 case "$mode" in dry-run|apply) ;; *) die "mode must be dry-run or apply" ;; esac
 case "$roles" in none|SR|AMO|TSO|SR,AMO,TSO|DMO|WM|DMO,WM|NATIONAL|BRAND|ADMIN|ANALYST|SUPPORT|ADMIN,ANALYST,SUPPORT) ;; *) die "roles is not one of the fixed sets" ;; esac
 case "$split" in role|territory|none) ;; *) die "split must be role, territory or none" ;; esac
@@ -50,7 +50,7 @@ only_for() { # value default name command...
 }
 only_for "$roles" none roles first-passwords
 only_for "$territories" "" territories first-passwords
-only_for "$business_date" "" business_date master-load
+only_for "$business_date" "" business_date master-load product-load
 only_for "$run_id" "" run_id master-load
 only_for "$execution" "" execution read-log
 case "$switches" in
@@ -67,7 +67,7 @@ else
   if [ "$mode" = dry-run ] && [ -n "$confirm" ]; then die "a dry run takes no confirm token"; fi
 fi
 if [ "$command" = first-passwords ] && [ "$roles" = none ]; then die "first-passwords needs roles"; fi
-if [ "$command" = master-load ] && [ "$mode" = apply ] && [ -z "$business_date" ]; then die "master-load apply needs business_date (the one the dry run printed)"; fi
+if { [ "$command" = master-load ] || [ "$command" = product-load ]; } && [ "$mode" = apply ] && [ -z "$business_date" ]; then die "$command apply needs business_date (the one the dry run printed)"; fi
 note "ops-run: values accepted (command ${command}, mode ${mode})"
 [ "$action" = run ] || exit 0
 
@@ -140,7 +140,7 @@ RUN_KEYS = ["ARON_OPS_COMMAND", "ARON_OPS_MODE", "ARON_OPS_INPUT_BLOB", "ARON_OP
             "ARON_OPS_TERRITORIES", "ARON_OPS_PILOT_ONLY", "ARON_OPS_REISSUE_EXPIRED", "ARON_OPS_COORDINATES_CONFIRMED",
             "ARON_OPS_HOLD_NO_VISIT_PLAN", "ARON_OPS_BUSINESS_DATE", "ARON_OPS_RUN_ID", "ARON_OPS_ALLOW_PROD", "ARON_OPS_REPLACE_UNUSED"]
 INPUT_OF = {"bootstrap-admin": "bootstrap-admin.csv", "master-load": "master.csv", "roster-load": "roster.csv",
-            "geo-radius-load": "geo-radius.csv", "password-import": "passwords.csv"}
+            "geo-radius-load": "geo-radius.csv", "product-load": "products.csv", "packshot-load": "packshots.zip", "password-import": "passwords.csv"}
 
 
 def refuse(why):
@@ -176,6 +176,8 @@ if command in ("bootstrap-admin", "bootstrap-superadmin"):
     run.update({"ARON_OPS_REISSUE_EXPIRED": "true" if "reissue-expired" in switches else ""})
 if command == "password-import":
     run.update({"ARON_OPS_REPLACE_UNUSED": "true" if "replace-unused" in switches else ""})
+if command == "product-load":
+    run.update({"ARON_OPS_BUSINESS_DATE": g["OPS_BUSINESS_DATE"]})
 if command == "master-load":
     run.update({"ARON_OPS_BUSINESS_DATE": g["OPS_BUSINESS_DATE"], "ARON_OPS_RUN_ID": g["OPS_RUN_ID"],
                 "ARON_OPS_COORDINATES_CONFIRMED": "true" if "coordinates-confirmed" in switches else "",

@@ -1,12 +1,17 @@
 package com.aktcl.aron.backend.app
 
 import com.aktcl.aron.backend.auth.PasswordHasher
+import com.aktcl.aron.backend.masterdata.product.PackshotStore
+import com.aktcl.aron.backend.masterdata.product.ProductLoader
 import com.aktcl.aron.backend.platform.AronClock
 import com.aktcl.aron.backend.platform.FreshDb
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.io.ByteArrayOutputStream
 import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,8 +61,17 @@ class OpsRunnerTest {
         fun text(name: String) = String(output.getValue(name))
     }
 
+    /** The media container in memory. */
+    private class FakeMedia : PackshotStore {
+        val blobs = LinkedHashMap<String, ByteArray>()
+        var wanted = false
+        override fun put(blobPath: String, bytes: ByteArray) { blobs[blobPath] = bytes }
+        override fun read(blobPath: String, maxBytes: Long): ByteArray? = blobs[blobPath]
+    }
+
     private class Env(val fresh: FreshDb, val work: Path) : AutoCloseable {
         val blobs = FakeBlobs()
+        val media = FakeMedia()
         fun sql(s: String) = fresh.dataSource.connection.use { c -> c.createStatement().use { it.execute(s) } }
         fun scalar(s: String): String = fresh.dataSource.connection.use { c -> c.createStatement().use { st -> st.executeQuery(s).use { rs -> rs.next(); rs.getObject(1)?.toString() ?: "null" } } }
         override fun close() { fresh.close(); work.toFile().deleteRecursively() }
@@ -77,7 +91,7 @@ class OpsRunnerTest {
 
     private fun run(e: Env, vars: Map<String, String>, clock: AronClock = AronClock { t0 }, budget: Duration = Duration.ofMinutes(15)): Run {
         val lines = ArrayList<String>()
-        val exit = OpsRunner(target + vars, { e.blobs }, { lines += it }, e.work, { _, _ -> OpsDb(e.fresh.db) }, clock = clock, uploadBudget = budget).run()
+        val exit = OpsRunner(target + vars, { e.blobs }, { lines += it }, e.work, { _, _ -> OpsDb(e.fresh.db) }, clock = clock, uploadBudget = budget, media = { e.media.wanted = true; e.media }).run()
         // Whatever happened: only lines of the fixed shape, the last one says how it ended, and nothing is left in the work directory.
         for (l in lines) assertTrue(shape.matches(l), "not an ops line of the fixed shape: $l")
         assertEquals("ops: done exit=$exit", lines.last())
@@ -543,12 +557,119 @@ class OpsRunnerTest {
     }
 
     @Test
+    fun theProductLoadPrintsCountsOnlyAndNeedsItsTokenForApply() = env().use { e ->
+        val base = mapOf("ARON_OPS_COMMAND" to "product-load")
+        val header = "sku_code,short_name,category,segment,brand,variant,pack_size,pack_type,sort,status,outlet_price_mtk,cc_price_mtk,distributor_price_mtk,reporting_price_mtk"
+        e.blobs.input["products.csv"] = "kind,code\nx,y\n".toByteArray()
+        val bad = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(2, bad.exit, bad.lines.toString())
+        e.blobs.input["products.csv"] = (
+            "$header\nZQ-A20,ZQ-A20,Cigarette,Zq Mid,Zq Brand,Zq Variant,20,HLP,1,active,9200,9200,7935,9200\n" +
+                "ZQ-X1,ZQ-X1,Gadget,Zq Mid,Zq Brand,Zq Variant,20,HLP,1,active,9200,,,\n"
+            ).toByteArray()
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: rows read=2 rejected=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: reject code=category_unknown rows=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: entity name=sku created=1 updated=0 unchanged=0" in dry.lines, dry.lines.toString())
+        assertTrue("ops: entity name=price created=4 updated=0 unchanged=0" in dry.lines, dry.lines.toString())
+        assertNoValue(dry, "ZQ-A20", "Zq Brand", "Zq Mid")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.sku"))
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64))).exit)
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to dry.value("ops: confirm token=")))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: product-load mode=applied" in r.lines, r.lines.toString())
+        assertTrue("ops: price-batches count=1" in r.lines, r.lines.toString())
+        assertEquals("1", e.scalar("SELECT count(*) FROM app.sku"))
+        assertEquals("4", e.scalar("SELECT count(*) FROM app.sku_price"))
+        val again = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertTrue("ops: entity name=sku created=0 updated=0 unchanged=1" in again.lines, again.lines.toString())
+        assertTrue("ops: price-batches count=0" in again.lines, again.lines.toString())
+    }
+
+    /** A structurally valid tiny JPEG (never decoded): JFIF header, frame header of 8 x 8, scan header, a few bytes, EOI. `seed` changes the bytes. */
+    private fun tinyJpeg(seed: Int): ByteArray {
+        val o = ByteArrayOutputStream()
+        fun seg(marker: Int, payload: ByteArray) { o.write(0xFF); o.write(marker); o.write((payload.size + 2) shr 8); o.write((payload.size + 2) and 0xFF); o.write(payload) }
+        o.write(0xFF); o.write(0xD8)
+        seg(0xE0, byteArrayOf(74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0))
+        seg(0xC0, byteArrayOf(8, 0, 8, 0, 8, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1))
+        seg(0xDA, byteArrayOf(3, 1, 0, 2, 0x11, 3, 0x11, 0, 0x3F, 0))
+        repeat(16) { o.write(((seed + it) % 200) + 1) }
+        o.write(0xFF); o.write(0xD9)
+        return o.toByteArray()
+    }
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val o = ByteArrayOutputStream()
+        ZipOutputStream(o).use { z -> for ((n, b) in entries) { z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } }
+        return o.toByteArray()
+    }
+
+    @Test
+    fun thePackshotLoadPrintsCountsOnlyNeedsItsTokenAndASecondApplyIsUnchanged() = env().use { e ->
+        val base = mapOf("ARON_OPS_COMMAND" to "packshot-load")
+        // Invented SKUs, made the way the product load makes them.
+        val csv = (listOf(ProductLoader.COLUMNS.joinToString(",")) +
+            listOf("ZQ-P20,ZQ-P20,Cigarette,Zq Mid,Zq Brand,Zq Variant,20,HLP,1,active,9200,9200,7935,9200", "ZQ-P10,ZQ-P10,Cigarette,Zq Mid,Zq Brand,Zq Variant,10,HLP,2,active,9200,,7935,"))
+            .joinToString("\n") + "\n"
+        val products = Files.writeString(e.work.resolve("products.csv"), csv)
+        val pl = ProductLoader(e.fresh.db, AronClock { t0 })
+        pl.run(ProductLoader.Args(products, apply = true, confirm = pl.run(ProductLoader.Args(products)).token))
+
+        // A zip with a path in it is refused whole, before anything is read, written or bound.
+        e.blobs.input["packshots.zip"] = zipOf("ZQ-P20.jpg" to tinyJpeg(1), "../ZQ-P10.jpg" to tinyJpeg(2))
+        val bad = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(2, bad.exit, bad.lines.toString())
+        assertTrue("ops: refused code=packshots_zip_entry_name_is_a_path" in bad.lines, bad.lines.toString())
+        // Not a zip at all.
+        e.blobs.input["packshots.zip"] = "kind,code\nx,y\n".toByteArray()
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "dry-run")).exit)
+
+        e.blobs.input["packshots.zip"] = zipOf("ZQ-P20.jpg" to tinyJpeg(1), "ZQ-P10.jpg" to tinyJpeg(2), "ZQ-NOPE.jpg" to tinyJpeg(3), "readme.txt" to "x".toByteArray())
+        val dry = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertEquals(0, dry.exit, dry.lines.toString())
+        assertTrue("ops: packshot-load mode=dry-run" in dry.lines, dry.lines.toString())
+        assertTrue("ops: entries read=4 matched=2 unknown_sku=1 rejected=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: reject code=not_jpg_name entries=1" in dry.lines, dry.lines.toString())
+        assertTrue("ops: images would_create=2 would_replace=0 unchanged=0" in dry.lines, dry.lines.toString())
+        assertTrue("ops: assets new=2 existing=0" in dry.lines, dry.lines.toString())
+        assertTrue(dry.lines.any { it.startsWith("ops: input sha256=") })
+        assertNoValue(dry, "ZQ-P20", "ZQ-P10", "ZQ-NOPE", "readme", ".jpg", "packshots.zip")
+        assertFalse(e.media.wanted, "a dry run never opens the media store")
+        assertEquals("0", e.scalar("SELECT count(*) FROM app.admin_asset"))
+
+        assertEquals(2, run(e, base + ("ARON_OPS_MODE" to "apply")).exit)
+        assertEquals(2, run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to "0".repeat(64))).exit)
+        assertFalse(e.media.wanted)
+        val token = dry.value("ops: confirm token=")
+        val r = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to token))
+        assertEquals(0, r.exit, r.lines.toString())
+        assertTrue("ops: packshot-load mode=applied" in r.lines, r.lines.toString())
+        assertTrue("ops: images created=2 replaced=0 unchanged=0" in r.lines, r.lines.toString())
+        assertNoValue(r, "ZQ-P20", "ZQ-P10", "readme", ".jpg")
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.sku WHERE image_asset_id IS NOT NULL"))
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.admin_asset WHERE purpose = 'sku_image'"))
+        assertEquals(2, e.media.blobs.size)
+        assertTrue(e.media.blobs.keys.all { it.startsWith("assets/sku_image/") && it.endsWith(".jpg") })
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.audit_log WHERE entity = 'sku' AND via = 'job' AND after->>'image_asset_id' IS NOT NULL"))
+        // Again: unchanged, and the same token still belongs to the same file.
+        val again = run(e, base + ("ARON_OPS_MODE" to "dry-run"))
+        assertTrue("ops: images would_create=0 would_replace=0 unchanged=2" in again.lines, again.lines.toString())
+        val second = run(e, base + mapOf("ARON_OPS_MODE" to "apply", "ARON_OPS_CONFIRM" to again.value("ops: confirm token=")))
+        assertEquals(0, second.exit, second.lines.toString())
+        assertTrue("ops: images created=0 replaced=0 unchanged=2" in second.lines, second.lines.toString())
+        assertEquals("2", e.scalar("SELECT count(*) FROM app.admin_asset"))
+    }
+
+    @Test
     fun theSelfCheckNeedsNoDatabaseAndNoBlob() {
         val work = Files.createTempDirectory("aron-ops-self-")
         try {
             val lines = ArrayList<String>()
             assertEquals(0, OpsRunner.selfCheck(work.resolve("work"), { lines += it }))
-            assertEquals(listOf("ops: self-check commands=8 work_dir=writable", "ops: done exit=0"), lines)
+            assertEquals(listOf("ops: self-check commands=10 work_dir=writable", "ops: done exit=0"), lines)
             assertTrue(Files.isDirectory(work.resolve("work/tmp")), "the job's work directory is made at the start")
         } finally {
             work.toFile().deleteRecursively()

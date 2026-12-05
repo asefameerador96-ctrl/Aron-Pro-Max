@@ -330,9 +330,9 @@ private fun applyRows(h: Handle, actor: AronPrincipal, call: ApplicationCall, uu
 }
 
 /** +1 on the global `cfg.price.list_version` marker in the same transaction (docs/24 s9.5): a new cfg_version commit, the open value closed, a new one opened. */
-private fun bumpListVersion(h: Handle, actor: AronPrincipal, d: AdminPricesDeps, batch: UUID, reason: String): Long {
+internal fun bumpListVersion(h: Handle, actor: AronPrincipal?, actorUserId: Long, clock: AronClock, batch: UUID, reason: String, via: String = "web"): Long {
     h.execute("SELECT pg_advisory_xact_lock(7242001)")
-    val now = OffsetDateTime.ofInstant(d.clock.now(), ZoneOffset.UTC)
+    val now = OffsetDateTime.ofInstant(clock.now(), ZoneOffset.UTC)
     data class Open(val id: Long, val from: OffsetDateTime, val value: Long)
     val open = h.createQuery("SELECT id, effective_from, value::text FROM app.cfg_value WHERE key = :k AND scope_type = 'global' AND effective_to IS NULL FOR UPDATE").bind("k", LIST_VERSION_KEY)
         .map { rs, _ -> Open(rs.getLong(1), rs.getObject(2, OffsetDateTime::class.java), rs.getString(3).trim().toLong()) }.findOne().orElse(null)
@@ -341,11 +341,11 @@ private fun bumpListVersion(h: Handle, actor: AronPrincipal, d: AdminPricesDeps,
     val from = if (open != null && !open.from.isBefore(now)) open.from.plusNanos(1_000_000) else now
     val version = h.createQuery("SELECT COALESCE(max(config_version), 0) + 1 FROM app.cfg_version").mapTo(Long::class.java).one()
     h.createUpdate("INSERT INTO app.cfg_version (config_version, kind, change_id, committed_at, committed_by, summary, max_risk_class) VALUES (:v, 'change', NULL, :at, :by, :s, 2)")
-        .bind("v", version).bind("at", from).bind("by", actor.userId).bind("s", "$LIST_VERSION_KEY -> $next (price batch $batch)").execute()
+        .bind("v", version).bind("at", from).bind("by", actorUserId).bind("s", "$LIST_VERSION_KEY -> $next (price batch $batch)").execute()
     if (open != null) h.createUpdate("UPDATE app.cfg_value SET effective_to = :to, superseded_in_version = :v WHERE id = :id").bind("to", from).bind("v", version).bind("id", open.id).execute()
     h.createUpdate("INSERT INTO app.cfg_value (key, scope_type, scope_id, value, effective_from, config_version, created_by, reason) VALUES (:k, 'global', 0, CAST(:val AS jsonb), :from, :v, :by, :r)")
-        .bind("k", LIST_VERSION_KEY).bind("val", next.toString()).bind("from", from).bind("v", version).bind("by", actor.userId).bind("r", reason.take(500)).execute()
-    AuditWriter.write(h, actor, "cfg_version", version.toString(), "commit", auditObj("value" to current), auditObj("key" to LIST_VERSION_KEY, "value" to next, "batch_uuid" to batch.toString()), reason, null)
+        .bind("k", LIST_VERSION_KEY).bind("val", next.toString()).bind("from", from).bind("v", version).bind("by", actorUserId).bind("r", reason.take(500)).execute()
+    AuditWriter.write(h, actor, "cfg_version", version.toString(), "commit", auditObj("value" to current), auditObj("key" to LIST_VERSION_KEY, "value" to next, "batch_uuid" to batch.toString()), reason, null, via)
     h.createUpdate("SELECT pg_notify('cfg_changed', :v)").bind("v", version.toString()).execute()
     return next
 }
@@ -392,7 +392,7 @@ private suspend fun publish(call: ApplicationCall, d: AdminPricesDeps) {
             }
             store("published")
             val items = applyRows(h, p, call, uuid, from, req.prices, reason)
-            val version = bumpListVersion(h, p, d, uuid, reason)
+            val version = bumpListVersion(h, p, p.userId, d.clock, uuid, reason)
             h.createUpdate("UPDATE app.price_batch SET price_list_version = :v, updated_at = now() WHERE batch_uuid = :b").bind("v", version).bind("b", uuid).execute()
             AuditWriter.write(h, p, "price_batch", uuid.toString(), "publish", null, auditObj("status" to "published", "valid_from" to from, "rows" to items.size, "price_list_version" to version), reason, call.requestId)
             SkuPriceListOut(items, version) to "published"
@@ -439,7 +439,7 @@ private suspend fun decide(call: ApplicationCall, d: AdminPricesDeps): PriceBatc
                     errors = listOf(FieldError("valid_from", "past")),
                 )
                 val items = applyRows(h, p, call, uuid, b.validFrom, b.rows, why)
-                val version = bumpListVersion(h, p, d, uuid, why)
+                val version = bumpListVersion(h, p, p.userId, d.clock, uuid, why)
                 h.createUpdate("UPDATE app.price_batch SET status = 'published', decided_by = :by, decided_at = now(), decision_note = :n, price_list_version = :v, updated_at = now() WHERE batch_uuid = :b")
                     .bind("by", p.userId).bind("n", note).bind("v", version).bind("b", uuid).execute()
                 AuditWriter.write(h, p, "price_batch", uuid.toString(), "approve", auditObj("status" to "pending_approval"), auditObj("status" to "published", "rows" to items.size, "price_list_version" to version, "submitted_by" to b.submittedBy, "valid_from" to b.validFrom, "backdated" to !b.validFrom.isAfter(today(d))), why, call.requestId)

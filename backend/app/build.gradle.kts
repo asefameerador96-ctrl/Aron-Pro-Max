@@ -117,7 +117,7 @@ tasks.register<JavaExec>("bootstrapAdmin") {
 // `--args="--self-check"` only.
 tasks.register<JavaExec>("opsRun") {
     group = "aron cutover"
-    description = "In-VNet runner of the real-account commands (bootstrap, final-config, master-load, roster-load, geo-radius-load, password-import, first-passwords; ARON_OPS_* environment; prints ops: count lines only)."
+    description = "In-VNet runner of the real-account commands (bootstrap, final-config, master-load, roster-load, geo-radius-load, product-load, packshot-load, password-import, first-passwords; ARON_OPS_* environment; prints ops: count lines only)."
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("com.aktcl.aron.backend.app.OpsRunnerKt")
 }

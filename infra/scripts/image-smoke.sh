@@ -57,7 +57,7 @@ ops_out="$(docker run --rm --network none -e 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercen
   -e ARON_OPS_WORK_DIR=/tmp/aron-ops --entrypoint java "aron-backend:$TAG" \
   -Djava.io.tmpdir=/tmp/aron-ops/tmp -cp '/opt/aron/app/lib/*' com.aktcl.aron.backend.app.OpsRunnerKt --self-check 2>/dev/null)" \
   || die "the ops runner self-check failed: ${ops_out:-no output}"
-grep -qxF 'ops: self-check commands=8 work_dir=writable' <<<"$ops_out" || die "the ops runner self-check printed: $ops_out"
+grep -qxF 'ops: self-check commands=10 work_dir=writable' <<<"$ops_out" || die "the ops runner self-check printed: $ops_out"
 grep -qxF 'ops: done exit=0' <<<"$ops_out" || die "the ops runner self-check did not end with exit 0: $ops_out"
 if grep -qvE '^ops: ' <<<"$ops_out"; then die "the ops runner printed a line that is not its own: $ops_out"; fi
 
