@@ -16,7 +16,7 @@ on:
       spec:
         description: "Playwright spec(s) whose snapshots to record (space separated)"
         required: false
-        default: "e2e/config-tiers.spec.ts e2e/national-shots.spec.ts"
+        default: "e2e/admin-states-shots.spec.ts e2e/config-tiers.spec.ts e2e/national-shots.spec.ts"
         type: string
 
 permissions:
@@ -58,7 +58,7 @@ jobs:
         run: |
           # On a push there is no input: record the screenshot spec only, never the whole suite.
           # shellcheck disable=SC2086
-          CI=1 npx playwright test ${SPEC:-e2e/config-tiers.spec.ts e2e/national-shots.spec.ts} --update-snapshots
+          CI=1 npx playwright test ${SPEC:-e2e/admin-states-shots.spec.ts e2e/config-tiers.spec.ts e2e/national-shots.spec.ts} --update-snapshots
       - name: Upload the recorded goldens
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -67,4 +67,4 @@ jobs:
           path: web/e2e/**/*-snapshots/*.png
           if-no-files-found: error
           retention-days: 7
-# Re-recorded on lane/web-dashboard after the Aron shell restyle (2026-10-18).
+# Re-recorded on lane/portal-familiarity after the menu and top bar change (2026-12-05).
