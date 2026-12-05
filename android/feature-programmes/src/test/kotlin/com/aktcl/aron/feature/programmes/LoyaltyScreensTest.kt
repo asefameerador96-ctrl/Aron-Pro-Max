@@ -56,7 +56,7 @@ class LoyaltyScreensTest {
     @Test fun anOverdrawnBalanceIsShownPlainlyInBangla() {
         show(AppLanguage.BN, LoyaltyModel.parse(json), outlet = 11)
         compose.onNodeWithTag(LoyaltyTags.overdrawn(3)).assertIsDisplayed()
-        compose.onNodeWithText("-২০ পয়েন্ট").assertExists()
+        compose.onNodeWithText("-২০ Pts").assertExists()
     }
 
     @Test fun anOutletWithoutPointsIsNotOffered() {

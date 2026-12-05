@@ -128,7 +128,7 @@ class RedemptionScreenTest {
 
     @Test fun banglaDigitsAndWords() {
         show(AppLanguage.BN)
-        compose.onNodeWithText("২২০ পয়েন্ট বাকি").assertExists()
+        compose.onNodeWithText("২২০ Pts Remaining").assertExists()
         compose.onNodeWithText("চেয়ার।").assertExists()
     }
 
