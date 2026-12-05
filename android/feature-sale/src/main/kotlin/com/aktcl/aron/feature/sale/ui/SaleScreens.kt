@@ -299,7 +299,12 @@ fun SaleEntryScreen(
             if (headerCard != null) { if (amoSkuCard && !look.sunlight) Box(Modifier.fillMaxWidth().background(Color(0xFFDCDCDF)).padding(bottom = AronTokens.Space.S)) { headerCard() } else headerCard() }
             else if (retailerLabel != null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
             if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
-            if (onQcOnly != null && !hasLines && skus.isNotEmpty()) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
+            // field finding 2026-12-06: the link used to vanish at the first quantity and every row jumped up ~96 px under the rep's thumb, so
+            // the next tap hit the wrong row; the room stays (an empty spacer of the link's height), only the link goes
+            if (onQcOnly != null && skus.isNotEmpty()) {
+                if (!hasLines) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
+                else Spacer(Modifier.height(48.dp))
+            }
             when {
                 skus.isEmpty() || review == null -> AronEmptyState(stringResource(R.string.sale_empty), icon = AronIcons.Sale)
                 else -> {

@@ -370,6 +370,22 @@ class QcOnlyScreensTest {
         compose.onNodeWithTag(SaleTags.QC_ONLY).assertDoesNotExist()
     }
 
+    @Test fun theRowsDoNotJumpWhenTheFirstQuantityRemovesTheQcOnlyLink() {
+        // field finding 2026-12-06: the link left and every row moved up ~96 px, so the next tap landed on the wrong row
+        var qty by androidx.compose.runtime.mutableStateOf(0L)
+        compose.setContent {
+            AronTheme(AppLanguage.EN) {
+                val d = if (qty == 0L) Fx.draft() else SaleDraftOps.setQuantity(Fx.draft(), 100, qty, QtyUnit.STICK)
+                SaleEntryScreen(skus, SaleReviewCalculator.review(d, Fx.catalog), { id -> d.lines.firstOrNull { it.skuId == id }?.qtyEntered ?: 0 }, { _, _ -> }, {}, {}, onQcOnly = {})
+            }
+        }
+        val before = compose.onNodeWithText("SKU").fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { qty = 20 }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SaleTags.QC_ONLY).assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("SKU").fetchSemanticsNode().boundsInRoot.top, 0.5f)
+    }
+
     @Test fun qcOnlyScreenOffersEverySkuClosedAndOpensOneOnATap() {
         val d = SaleDraftOps.startQcOnly(Fx.draft())
         compose.setContent { AronTheme(AppLanguage.EN) { QcScreen(skus, SaleReviewCalculator.review(d, Fx.catalog), { _, _ -> 0 }, { _, _, _ -> }, false, {}, collapsible = true) } }
