@@ -226,6 +226,8 @@ object TriMaxRewardReport : ProgrammeOutletReport(
     ),
     "tri_max", single = true,
 ) {
+    override val defaultSort get() = listOf("territory_code" to "asc", "route_id" to "asc", "outlet_code" to "asc")
+
     override fun select() = """w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, z.code AS zone_id, z.name AS zone, r.code AS route_id,
         r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, r.visit_kind AS frequency_day, NULL::text AS total_reward_amount"""
 

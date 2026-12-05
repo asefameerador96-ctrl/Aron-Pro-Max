@@ -39,8 +39,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const token = session.at;
   // Lane portal-familiarity (D-PORTAL-FAM-07): a report opens with its filters and no data, as on the current portal. It is read once
   // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
-  // Excel-only pages (lane national-reports) never read the table; Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
-  const ran = !report.excelOnly && Object.keys(sp).some((k) => sp[k] !== undefined);
+  // Excel-only pages (lane national-reports) never read the table (the Astha page keeps its table, tested since lane reports-master); Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
+  const ran = (!report.excelOnly || report.astha) && Object.keys(sp).some((k) => sp[k] !== undefined);
   const countOnly = Boolean(report.outletCount && sp.count);
   const emptyExport = Boolean(report.excelOnly && sp.empty);
   // The pick-lists of the national pages (campaign / programme, promotion): data-driven rows of the report engine, in the vendor's order (the first is the default).
@@ -133,7 +133,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ) : null}
       {!result ? (
-        report.excelOnly ? null : (
+        report.excelOnly && !report.astha ? null : (
           <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="report-waiting">
             {t(locale, "pf.rep.press_get_data")}
           </p>
