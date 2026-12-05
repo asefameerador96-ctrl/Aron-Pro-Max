@@ -108,6 +108,18 @@ class SalesSubmitScreenTest {
         compose.onNodeWithText("Records: 16 sent, 0 waiting, 0 not accepted.").assertDoesNotExist()
     }
 
+    // owner 2026-12-06 (vendor manual 40): for the SR, Yes on the dues question submits at once, no press-and-hold step
+    @Test fun theSrYesSubmitsAtOnceWithoutThePressAndHoldStep() {
+        val counts = listOf(CountRow("memo", 6, 6))
+        val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(1, 125_000), false)
+        var submitted = 0
+        compose.setContent { AronTheme(AppLanguage.EN) { SalesSubmitScreen(true, counts, gate, SubmitProgress.Idle, { it }, {}, { submitted++ }, vendorDialogs = true, srDuesInDialog = true) } }
+        compose.onNodeWithText("Submit sales").performScrollTo().performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Yes").performClick(); compose.waitForIdle()
+        assertEquals(1, submitted)
+        compose.onNodeWithText("Press and hold").assertDoesNotExist()
+    }
+
     @Test fun vendorSuccessIsADialogOverTheTableWithOneOkAndOnlyForASubmitMadeHere() {
         val counts = listOf(CountRow("memo", 6, 6))
         val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(0, 0), true)

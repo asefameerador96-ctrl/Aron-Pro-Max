@@ -142,13 +142,23 @@ class SalesSubmitViewModel(
 
     fun submit() {
         viewModelScope.launch {
+            var queuedNow = false
             lock.withLock {
                 recompute()
                 val s = _state.value
                 if (!s.gate.enabled || s.progress != SubmitProgress.Idle) return@withLock
+                queuedNow = true
                 writer.queue(businessDate(), s.uploadGate, s.counts)
                 _state.value = s.copy(progress = SubmitProgress.Queued)
                 scheduler.requestSync(userId, SyncTrigger.DAY_SUBMIT)
+            }
+            // Field finding 2026-12-06: online, the server had the submit within 1 s but the banner kept saying "saved, will be sent when you are
+            // online" because nothing re-read the settled state. Read it again every 1.5 s for up to a minute: the online success shows as soon as
+            // the upload is accepted, the offline wording stays only while the submit is really queued.
+            if (queuedNow) repeat(40) {
+                kotlinx.coroutines.delay(1_500)
+                val done = lock.withLock { runCatching { recompute() }; _state.value.progress == SubmitProgress.Settled }
+                if (done) return@launch
             }
         }
     }

@@ -292,10 +292,10 @@ fun SalesSubmitScreen(
                 enabled = SalesSubmitRules.syncButtonEnabled(online, syncing), glyph = ButtonGlyph.Sync,
             )
             if (blueSubmit) BlueSubmitButton(
-                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else hold = true },
+                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit,
             ) else AronPrimaryButton(
-                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else hold = true },
+                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit, glyph = ButtonGlyph.Submit,
             )
             if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -311,7 +311,8 @@ fun SalesSubmitScreen(
                 },
                 onDismiss = { duesAsk = false },
             ) {
-                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; hold = true })
+                // vendor (manual 40): Yes submits; the press-and-hold step stays for the AMO only (owner 2026-12-06)
+                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true })
                 AronNoButton(stringResource(R.string.submit_no), { duesAsk = false })
             }
         } else if (vendorDialogs && progress == SubmitProgress.Settled && successShown) {
