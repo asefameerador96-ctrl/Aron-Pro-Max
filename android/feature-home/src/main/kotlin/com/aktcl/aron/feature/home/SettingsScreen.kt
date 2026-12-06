@@ -3,6 +3,10 @@ package com.aktcl.aron.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -126,6 +130,12 @@ fun SettingsContent(
     submitPending: (suspend () -> Boolean)? = null,
     /** The warning's "বিক্রয় জমা" button: opens the Sales Submit screen. */
     onSalesSubmit: (() -> Unit)? = null,
+    /**
+     * The SR app (owner 2026-12-06, the vendor wins): only the vendor's tiles, no rows under them, no sync chip; the log-out box asks
+     * the question alone under the blue "i"; the configuration box is the vendor's green-tick box and closes the app on OK ([onConfigClose]).
+     */
+    vendorLayout: Boolean = false,
+    onConfigClose: (() -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
     var confirm by rememberSaveable { mutableStateOf(false) }
@@ -141,7 +151,7 @@ fun SettingsContent(
         topBar = {
             ParityTopBar(
                 stringResource(R.string.set_title), onBack = onBack, backLabel = stringResource(CoreR.string.core_ui_back),
-                trailing = { if (sync != null) AronStatusChip(sync, form = ChipForm.Compact, onClick = onSync) },
+                trailing = { if (sync != null && !vendorLayout) AronStatusChip(sync, form = ChipForm.Compact, onClick = onSync) },
             )
         },
     ) {
@@ -154,7 +164,7 @@ fun SettingsContent(
             // art, as the manual draws it. Three to a row, dropping to two and then one as the font grows, so a long Bangla
             // label reflows instead of clipping.
             val tiles = buildList<@Composable (Modifier) -> Unit> {
-                add { m -> LanguageTile(language, onLanguageSelect, m) }
+                add { m -> if (vendorLayout) VendorLanguageTile(language, onLanguageSelect, m) else LanguageTile(language, onLanguageSelect, m) }
                 onSupport?.let { go -> add { m -> AronTile(stringResource(R.string.set_support), painterResource(R.drawable.home_art_pda_support), go, m.testTag(SettingsTags.SUPPORT)) } }
                 add { m ->
                     AronTile(
@@ -189,7 +199,7 @@ fun SettingsContent(
                 }
             }
             // display: the sun switch and the photo rule
-            if (sunlight != null || photosWifiOnly != null) {
+            if (!vendorLayout && (sunlight != null || photosWifiOnly != null)) {
                 GroupLabel(stringResource(R.string.set_group_display))
                 sunlight?.let { on ->
                     AronSwitchRow(stringResource(R.string.hm_sunlight), on, onSunlight, Modifier.testTag(SettingsTags.SUNLIGHT), subtitle = stringResource(R.string.set_sunlight_hint))
@@ -199,22 +209,22 @@ fun SettingsContent(
                 }
             }
             // device: PDA to Support
-            if (onPrinter != null) {
+            if (!vendorLayout && onPrinter != null) {
                 GroupLabel(stringResource(R.string.set_group_device))
                 onPrinter?.let { AronListRow(stringResource(R.string.set_printer), Modifier.testTag(SettingsTags.PRINTER), onClick = it, trailing = "›") }
             }
             // device status: the line Home no longer carries (battery, free storage, waiting uploads, last sync)
-            health?.let { h ->
+            health?.takeIf { !vendorLayout }?.let { h ->
                 GroupLabel(stringResource(R.string.set_group_status))
                 SrDeviceLine(h)
             }
             // account: version, update, logout
-            GroupLabel(stringResource(R.string.set_group_account))
-            AronListRow(
+            if (!vendorLayout) GroupLabel(stringResource(R.string.set_group_account))
+            if (!vendorLayout) AronListRow(
                 stringResource(R.string.set_version, localizedDigits(versionText)), Modifier.testTag(SettingsTags.VERSION),
                 subtitle = if (onUpdate != null) stringResource(if (updateAvailable) R.string.set_update_hint else R.string.set_update_current) else null,
             )
-            if (onUpdate != null) {
+            if (!vendorLayout && onUpdate != null) {
                 AronListRow(
                     stringResource(if (updateAvailable) R.string.set_update_available else R.string.set_update), Modifier.testTag(SettingsTags.UPDATE),
                     onClick = onUpdate, trailing = "›",
@@ -233,6 +243,16 @@ fun SettingsContent(
         )
     }
     configResult?.let { r ->
+        if (vendorLayout) {
+            // the vendor's box: green tick, blue title, black sentence, green ওকে; "updated" closes the app as its sentence says
+            com.aktcl.aron.core.ui.AronManualDialog(
+                if (r == ConfigUpdate.UPDATED) com.aktcl.aron.core.ui.ManualDialogKind.Success else com.aktcl.aron.core.ui.ManualDialogKind.Warning,
+                stringResource(when (r) { ConfigUpdate.UPDATED -> R.string.set_config_done_title; ConfigUpdate.ALREADY_CURRENT -> R.string.set_config_current_title; ConfigUpdate.FAILED -> R.string.set_config_failed_title }),
+                stringResource(when (r) { ConfigUpdate.UPDATED -> R.string.set_config_done_message_close; ConfigUpdate.ALREADY_CURRENT -> R.string.set_config_current_message; ConfigUpdate.FAILED -> R.string.set_config_failed_message }),
+                stringResource(R.string.set_ok), onConfirm = { configResult = null; if (r == ConfigUpdate.UPDATED) onConfigClose?.invoke() },
+                dismissable = false,
+            )
+        } else
         com.aktcl.aron.core.ui.AronInfoDialog(
             stringResource(when (r) { ConfigUpdate.UPDATED -> R.string.set_config_done_title; ConfigUpdate.ALREADY_CURRENT -> R.string.set_config_current_title; ConfigUpdate.FAILED -> R.string.set_config_failed_title }),
             stringResource(when (r) { ConfigUpdate.UPDATED -> R.string.set_config_done_message; ConfigUpdate.ALREADY_CURRENT -> R.string.set_config_current_message; ConfigUpdate.FAILED -> R.string.set_config_failed_message }),
@@ -240,7 +260,10 @@ fun SettingsContent(
         )
     }
     if (confirm) {
-        AronConfirmDialog(
+        if (vendorLayout) com.aktcl.aron.core.ui.AronManualDialog(
+            com.aktcl.aron.core.ui.ManualDialogKind.Info, stringResource(R.string.set_logout_title), null,
+            stringResource(R.string.set_logout_confirm), { confirm = false; onLogout() }, stringResource(R.string.set_cancel), { confirm = false },
+        ) else AronConfirmDialog(
             stringResource(R.string.set_logout_title), stringResource(R.string.set_logout_message),
             stringResource(R.string.set_logout_confirm), stringResource(R.string.set_cancel),
             onConfirm = { confirm = false; onLogout() }, onDismiss = { confirm = false },
@@ -266,6 +289,38 @@ private fun LanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> Unit, 
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(AppLanguage.BN to bn, AppLanguage.EN to en).forEach { (l, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (l != current) onSelect(l) })
+            }
+        }
+    }
+}
+
+/** The vendor's language tile (manual 63): a flag, the current language and a drop-down arrow on one centred line; the menu lists "en" and "বাংলা" each with a flag. */
+@Composable
+private fun VendorLanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> Unit, modifier: Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val look = LocalAronLook.current
+    val bn = stringResource(CoreR.string.core_ui_language_bangla)
+    val en = stringResource(CoreR.string.core_ui_language_english_short)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Box(modifier) {
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 88.dp).testTag(SettingsTags.LANGUAGE)
+                .clip(shape).background(look.card)
+                .clickable(role = Role.Button) { open = true },
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(AronIcons.Flag, contentDescription = null, tint = look.ink, modifier = Modifier.size(24.dp))
+                Text(if (current == AppLanguage.BN) bn else en, color = look.purple, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.purple, modifier = Modifier.size(20.dp))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(AppLanguage.EN to en, AppLanguage.BN to bn).forEach { (l, label) ->
+                DropdownMenuItem(
+                    text = { Text(label, color = look.purple) }, leadingIcon = { Icon(AronIcons.Flag, contentDescription = null, tint = look.ink) },
+                    onClick = { open = false; if (l != current) onSelect(l) },
+                )
             }
         }
     }

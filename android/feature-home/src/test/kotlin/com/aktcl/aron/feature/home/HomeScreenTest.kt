@@ -261,6 +261,36 @@ class SettingsScreenTest {
         assertEquals(1, out)
     }
 
+    @Test fun vendorLayoutDrawsOnlyTheTilesAndTheBareLogoutQuestion() {
+        var out = 0
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides ctx) {
+                AronTheme(AppLanguage.EN) {
+                    SettingsContent("0.1.0 (12)", {}, { out++ }, onUpdate = {}, photosWifiOnly = true, onPrinter = {}, sunlight = false, onSupport = {}, vendorLayout = true)
+                }
+            }
+        }
+        // owner 2026-12-06: nothing under the tiles (no version, switches, printer row, status) and no extra log-out sentence
+        listOf(SettingsTags.VERSION, SettingsTags.UPDATE, SettingsTags.PHOTOS_WIFI, SettingsTags.PRINTER, SettingsTags.SUNLIGHT).forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        compose.onNodeWithTag(SettingsTags.LANGUAGE).assertExists(); compose.onNodeWithTag(SettingsTags.SUPPORT).assertExists()
+        compose.onNodeWithTag(SettingsTags.LOGOUT).performClick()
+        compose.onNodeWithText("Your saved work stays on this phone and will still upload.").assertDoesNotExist()
+        assertEquals(0, out)
+        compose.onAllNodesWithText("Log out").onLast().performClick()
+        assertEquals(1, out)
+    }
+
+    @Test fun vendorLayoutConfigurationBoxClosesTheAppOnOk() {
+        var closed = 0
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent { CompositionLocalProvider(LocalContext provides ctx) { AronTheme(AppLanguage.EN) { SettingsContent("1", {}, {}, onUpdateConfig = { ConfigUpdate.UPDATED }, vendorLayout = true, onConfigClose = { closed++ }) } } }
+        compose.onNodeWithTag(SettingsTags.UPDATE_CONFIG).performClick()
+        compose.onNodeWithText("After clicking on OK, your app will be closed. Please reopen your app and continue your daily operation.").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(1, closed)
+    }
+
     @Test fun banglaShowsTheVersionWithBengaliDigits() {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.BN)
         compose.setContent { CompositionLocalProvider(LocalContext provides ctx) { AronTheme(AppLanguage.BN) { SettingsContent("0.1.0 (12)", {}, {}) } } }

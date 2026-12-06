@@ -147,6 +147,7 @@
 
     <string name="set_update_config">Update Configuration</string>
     <string name="set_update_config_busy">আপডেট হচ্ছে…</string>
+    <string name="set_config_done_message_close">After clicking on OK, your app will be closed. Please reopen your app and continue your daily operation.</string>
     <string name="set_config_done_title">Configuration updated Successfully!</string>
     <string name="set_config_done_message">নতুন কনফিগারেশন চালু হয়েছে। অ্যাপ বন্ধ করতে হবে না, আপনার কাজ চালিয়ে যান।</string>
     <string name="set_config_failed_title">কনফিগারেশন আপডেট হয়নি</string>
