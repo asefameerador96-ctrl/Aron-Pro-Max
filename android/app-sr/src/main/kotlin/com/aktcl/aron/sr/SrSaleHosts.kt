@@ -58,6 +58,10 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
     val v = open ?: return
     val kit = day.sale
     val scope = rememberCoroutineScope()
+    // the vendor Sale flow has no "No sale" button (zero sale covers it): shown only when cfg.sr.no_sale_button_enabled is true (default off)
+    var noSaleOn by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { noSaleOn = day.noSaleButtonEnabled() }
+    val noSaleAction: (() -> Unit)? = if (noSaleOn) onNoSale else null
     // tso-manual X4a (R-W-11): the lock arrived while this call was open and refused its sale: nothing was stored or printed.
     // The lock text replaces the sale (and its "save failed" dialog); OK ends the call on the phone and goes Home (banner).
     // Only this call's own refusal shows here (fix round), and it is cleared after the call has ended and Home is shown.
@@ -128,7 +132,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         if (g == null) {
             // restored after a relaunch: no fix on the phone to show, so no distance panel; the same question
             VisitCheckContent(
-                VisitUiState.Open(v), onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = null, onStartCall = start, onNoSale = onNoSale,
+                VisitUiState.Open(v), onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = null, onStartCall = start, onNoSale = noSaleAction,
                 onBack = { leave { kit.closeCall() } }, callQuestion = q,
             )
         } else {
@@ -139,7 +143,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
                 VisitUiState.Open(v), onRefresh = {}, onForceSale = {}, onRetry = {},
                 onMap =
                     { context.startActivity(OutletMapActivity.intent(context, g.outletName, g.outletLat, g.outletLng, g.radiusM, g.phoneLat, g.phoneLng)) },
-                onStartCall = start, onNoSale = onNoSale, geo = g, mapSlot = mapSlot, geoPanel = true,
+                onStartCall = start, onNoSale = noSaleAction, geo = g, mapSlot = mapSlot, geoPanel = true,
                 onBack = { leave { kit.closeCall() } }, callQuestion = q,
             )
         }
@@ -210,7 +214,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
                 leave { kit.closeCall() }
             },
         )
-        AronSecondaryButton(stringResource(R.string.sr_no_sale), onNoSale, Modifier.fillMaxWidth().padding(AronTokens.Space.L))
+        if (noSaleOn) AronSecondaryButton(stringResource(R.string.sr_no_sale), onNoSale, Modifier.fillMaxWidth().padding(AronTokens.Space.L))
     }
 }
 

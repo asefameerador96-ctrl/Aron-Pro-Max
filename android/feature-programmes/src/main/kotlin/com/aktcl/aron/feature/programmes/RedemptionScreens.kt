@@ -191,7 +191,8 @@ fun RedemptionScreen(
         if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
-                title = { Text(stringResource(R.string.pg_redeem_saved), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                title = { Text(stringResource(R.string.pg_redeem_done), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
+                text = { Text(stringResource(R.string.pg_redeem_saved)) },
                 confirmButton = { AronSolidButton(stringResource(R.string.pg_ok), { saved = false }, Modifier.testTag(RedemptionTags.SUCCESS_OK)) },
             )
         }

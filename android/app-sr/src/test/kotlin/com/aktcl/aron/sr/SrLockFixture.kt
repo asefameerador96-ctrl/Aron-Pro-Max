@@ -73,6 +73,8 @@ internal class SrLockFixture(
     private val settled: Boolean = true,
     /** D-AGATE-30: the fixture's clock (trusted time) at construction; default a PINNED instant, 05:00 Dhaka of 2026-10-06, never the real clock, so no test takes its business date from the wall clock. */
     clockMs: Long = FIXTURE_NOON_MS,
+    /** Every sync the day asks for lands here (default: none); a test reads what was asked and when. */
+    scheduler: SyncScheduler = SyncScheduler.None,
 ) : AutoCloseable {
     val work = TestWork()
     val db: AronDatabase = Room.inMemoryDatabaseBuilder(context, AronDatabase::class.java).allowMainThreadQueries()
@@ -120,7 +122,7 @@ internal class SrLockFixture(
         override fun save(printer: SavedPrinter?) = Unit
     }, work.printerScope)
 
-    val day = SrDay(7L, context, db, components, SyncScheduler.None, fixManager, printerManager, "sr", memoNumbering = MemoNumbering("sr334001", 0, 500), parentJob = work.dayJob, checkoutMinutes = checkoutMinutes?.let { m -> { m } })
+    val day = SrDay(7L, context, db, components, scheduler, fixManager, printerManager, "sr", memoNumbering = MemoNumbering("sr334001", 0, 500), parentJob = work.dayJob, checkoutMinutes = checkoutMinutes?.let { m -> { m } })
         .also { it.routeId = route } // reload() would read it from the bundle
     init { if (settled) day.attendance.settle() }
 

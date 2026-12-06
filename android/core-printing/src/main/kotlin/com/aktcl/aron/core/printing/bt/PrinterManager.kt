@@ -99,7 +99,8 @@ data class PrintPacing(
     val bandRows: Int = 24,
     val statusTimeoutMs: Long = 400,
     val writeTimeoutMs: Long = 8_000,
-    val connectTimeoutMs: Long = 30_000,
+    /** One connect, all methods together: an unreachable printer is given up on in 10 s (field 2026-12-06: 230 s on a switched-off printer), then "print later". */
+    val connectTimeoutMs: Long = 10_000,
 ) {
     /** Values a bad configuration could give are clamped, so pacing never divides by zero or stalls. */
     internal val safeRowsPerSecond get() = rowsPerSecond.coerceIn(20, 2_000)
@@ -128,6 +129,8 @@ class PrinterManager(
     private val reconnectBackoffMs: List<Long> = listOf(2_000, 5_000, 15_000, 30_000),
     /** The image mode a newly picked printer starts with, by its name ([PrinterDefaults]). */
     private val defaultMode: (String?) -> ImageMode = PrinterDefaults::modeFor,
+    /** While a screen holds the link, ask the printer every this many ms whether it is still there (0 = never; the apps set 8 s): a switched-off printer must not keep saying "connected". */
+    private val probeIntervalMs: Long = 0,
 ) {
     /**
      * The link's own coroutines (reader, write watchdog, idle timer, reconnects) run here. The handler is the last line:
@@ -219,12 +222,38 @@ class PrinterManager(
         synchronized(this) { holders++ }
         idleTimer?.cancel()
         scope.launch { if (!connect()) autoReconnect() }
+        startProbing()
         var released = false
         return {
             synchronized(this) {
                 if (!released) { released = true; holders-- }
             }
             scheduleIdle()
+        }
+    }
+
+    private var prober: kotlinx.coroutines.Job? = null
+
+    /** The liveness probe of a held link ([probeIntervalMs]): a printer that stops answering turns the state to Off at once. */
+    private fun startProbing() {
+        if (probeIntervalMs <= 0 || prober?.isActive == true) return
+        prober = scope.launch {
+            while (synchronized(this@PrinterManager) { holders } > 0) {
+                delay(probeIntervalMs)
+                lock.withLock {
+                    val t = transport
+                    if (t != null && !linkLost && _state.value == PrinterState.Connected) {
+                        try {
+                            // a printer that answers status is asked for it; one that never does gets a NUL, which ESC/POS ignores
+                            if (statusSupported == true) queryPaper(t) else guardedWrite(t, byteArrayOf(0))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            onLinkDropped(t)
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -117,6 +117,8 @@ fun SaleRoute(
                         onZeroSaleReason = if (zeroSaleReasonPicker) ({ r -> vm.confirmZeroSale(r.code); stage = SaleStage.Review }) else null,
                         retailerLabel = retailerLabel,
                         onPreviousSales = onPreviousSales, historyLabel = historyLabel, headerCard = entryHeaderCard, amoSkuCard = amoSkuCard,
+                        // the vendor's amber button beside Proceed: the same Slide step the Review row opens, under the same condition (an offered SKU, sale not locked)
+                        onCollectDrp = if (quantityPopup && review != null && !locked && skus.any { it.drp != null }) ({ stage = SaleStage.Slide }) else null,
                     )
                     SaleStage.Slide -> if (review != null && vendorQc) SlideManualScreen(
                         skus, review, { id -> draft?.slide?.firstOrNull { it.skuId == id }?.emptyPackets ?: 0L }, { id, n -> vm.setSlide(id, n) },

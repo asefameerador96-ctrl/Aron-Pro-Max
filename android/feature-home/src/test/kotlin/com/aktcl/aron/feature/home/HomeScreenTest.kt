@@ -29,6 +29,7 @@ import com.aktcl.aron.core.common.AppLanguage
 import com.aktcl.aron.core.ui.AppLocale
 import com.aktcl.aron.core.ui.AronTheme
 import com.aktcl.aron.core.ui.SyncChipState
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -140,6 +141,15 @@ class HomeScreenTest {
             assertFalse("$qty overflows its tile", results.single().didOverflowWidth)
             assertEquals(1, results.single().lineCount)
         }
+    }
+
+    @Test fun theVisitedAndStrikeFiguresStayAtTheTopOfTheirBoxWhenTheStockBoxesGrowTall() {
+        // UAT 2026-12-06: four categories made the row tall and the two figures left of the stock boxes were centred out of view
+        val lines = listOf("Cigarette", "Bidi", "Lighter", "Match").map { HomeStockLine(it, 8, 8, "packets") }
+        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, lines))
+        val kpiTop = compose.onNodeWithTag(HomeScreenTags.KPI).fetchSemanticsNode().boundsInRoot.top
+        val strike = compose.onNodeWithText("10%").fetchSemanticsNode().boundsInRoot
+        assertTrue("the strike figure sank ${strike.bottom - kpiTop} px below the strip top", strike.bottom - kpiTop <= 75 * compose.density.density)
     }
 
     @Test fun aRemainderOfSticksShowsSmallAndNothingClips() {

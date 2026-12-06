@@ -142,13 +142,22 @@ class SalesSubmitViewModel(
 
     fun submit() {
         viewModelScope.launch {
+            var queuedNow = false
             lock.withLock {
                 recompute()
                 val s = _state.value
                 if (!s.gate.enabled || s.progress != SubmitProgress.Idle) return@withLock
+                queuedNow = true
                 writer.queue(businessDate(), s.uploadGate, s.counts)
                 _state.value = s.copy(progress = SubmitProgress.Queued)
                 scheduler.requestSync(userId, SyncTrigger.DAY_SUBMIT)
+            }
+            // Field finding 2026-12-06: online, the server had the submit within about 1 s but the banner kept the queued wording because nothing
+            // re-read the settled state. One deferred re-read after the upload has had time to answer (not a polling loop: F-SYS-011); if the
+            // phone is offline the queued wording stays, and the screen's own refresh shows the result later.
+            if (queuedNow) {
+                kotlinx.coroutines.delay(4_000)
+                lock.withLock { runCatching { recompute() } }
             }
         }
     }

@@ -126,11 +126,14 @@ class SrRefusalSweepTest {
         assertTrue(r.saved); assertNull(r.refused)
         assertEquals(f.route, stockRows().single().meta.routeId)
         assertEquals(1, queued("stock_movement"))
-        // the SR's own Sales Submit does not refuse stock (D-X4a-13: the server accepts it; the phone always did)
+        // Owner ruling 2026-12-06 (vendor parity, UAT K2): after the SR's own Sales Submit the Stock tile is locked and a stock edit is
+        // refused with the submitted words. This asserted the opposite (D-X4a-13: the server accepted it, the phone always had); changed to the vendor's behaviour.
         f.salesSubmitted()
         l.setEntered(105, 1)
-        assertTrue(runBlocking { f.day.saveStock(l) }.saved)
-        assertEquals(2, queued("stock_movement"))
+        val after = runBlocking { f.day.saveStock(l) }
+        assertEquals(DayRefusal.SALES_SUBMIT, after.refused)
+        assertFalse(after.saved)
+        assertEquals("nothing more was queued", 1, queued("stock_movement"))
     }
 
     /**

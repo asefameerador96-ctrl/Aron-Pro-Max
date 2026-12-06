@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var imageCache: com.aktcl.aron.core.sync.ImageCache
     @Inject lateinit var skuPackshots: com.aktcl.aron.core.sync.SkuPackshots
     private val packshotProvider by lazy { com.aktcl.aron.core.ui.aron.BitmapPackshotProvider(skuPackshots::bitmap, skuPackshots::cached) }
-    private val locationNotice by lazy { com.aktcl.aron.core.sync.LocationNotice({ databases.of(it) }, components.trustedClock, scheduler, com.aktcl.aron.core.sync.LocationNotice.offlineProbe(applicationContext)) }
+    private val locationNotice by lazy { com.aktcl.aron.core.sync.LocationNotice({ databases.of(it) }, components.trustedClock, scheduler, com.aktcl.aron.core.sync.LocationNotice.offlineProbe(applicationContext), enabledKey = "cfg.sr.location_notice_enabled", enabledDefault = false) }
     private var dayHolder: SrDayHolder? = null
     /** N-038: counts taps on a task notification; SrApp opens the task list on each new value. */
     private val openTasks = kotlinx.coroutines.flow.MutableStateFlow(0)

@@ -38,9 +38,9 @@ class LocationNoticeTest {
 
     @org.junit.After fun tearDown() = db.close()
 
-    private fun notice(): LocationNotice {
+    private fun notice(enabledKey: String? = null, enabledDefault: Boolean = true): LocationNotice {
         val clock = TrustedClockSource(tmp.newFile(), { 41 }, { elapsed }, { wall })
-        return LocationNotice({ db }, clock, scheduler) { offline }
+        return LocationNotice({ db }, clock, scheduler, { offline }, enabledKey, enabledDefault)
     }
 
     private fun bundle(configValues: String, consents: String? = null) = runBlocking {
@@ -130,5 +130,21 @@ class LocationNoticeTest {
         assertEquals(NoticeState(needed = false, required = true), notice().state(7))
         val record = Json.parseToJsonElement(consentRows().single().payloadJson).jsonObject
         assertEquals("false", record["captured_offline"]!!.jsonPrimitive.content)
+    }
+
+    /** SR vendor parity: the vendor flow has no notice screen, so the SR app keeps it off unless cfg.sr.location_notice_enabled is true. */
+    @Test
+    fun theSrSwitchHidesTheNoticeByDefaultAndAnExplicitTrueBringsItBack() = runBlocking {
+        val key = "cfg.sr.location_notice_enabled"
+        bundle("")
+        val off = notice(key, enabledDefault = false)
+        assertEquals(NoticeState(needed = false, required = false), off.state(7))
+        assertTrue(off.allowsSale(7))
+        bundle("""{"key":"$key","value":true,"scope_type":"global","requires_ack":false}""")
+        assertEquals(NoticeState(needed = true, required = true), notice(key, false).state(7))
+        bundle("""{"key":"$key","value":false,"scope_type":"global","requires_ack":false}""")
+        assertEquals(NoticeState(needed = false, required = false), notice(key, true).state(7))
+        // AMO and TSO pass no key: always on, as before
+        assertEquals(NoticeState(needed = true, required = true), notice().state(7))
     }
 }

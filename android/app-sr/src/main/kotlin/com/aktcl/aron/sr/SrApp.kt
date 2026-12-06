@@ -376,6 +376,11 @@ fun SrApp(
     var enabledTiles by remember { mutableStateOf<Set<String>>(emptySet()) }
     LaunchedEffect(data, resumeTick) { enabledTiles = day.enabledProgrammeTiles(); day.loadGeoSettings(); try { day.enqueueOldClusters() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { /* closed gate or not checked in: tried again at the next start */ } }
     val onHome = screen == SrScreen.HOME
+    // after the SR's own Sales Submit the Stock and Sales tiles are locked for the day, as the vendor's are
+    var daySubmitted by remember { mutableStateOf(false) }
+    var submittedNotice by remember { mutableStateOf(false) }
+    if (submittedNotice) SrDaySubmittedDialog(onOk = { submittedNotice = false })
+    LaunchedEffect(data, resumeTick, onHome) { if (onHome) daySubmitted = runCatching { day.daySubmitted() }.getOrDefault(false) }
     LaunchedEffect(data, attendance, resumeTick, onHome, loaded) {
         if (loaded && onHome) homeSnap = runCatching { SrHomeReads.snapshot(day, attendance, locale, { categoryLabels[it] ?: it }, { unitLabels[it] ?: it }) }.getOrNull()
     }
@@ -442,10 +447,11 @@ fun SrApp(
             val header = HomeModel.header("SR", user.fullName, user.username, data.route?.name, data.route?.visitKind, data.businessDate)
             val snap = homeSnap
             HomeContent(
-                header, HomeTiles.resolve(enabledTiles, tasks.openCount, locked = when (dayGate) { null -> emptySet(); com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN -> HomeTiles.OPERATIONAL - HomeTile.SALE; else -> HomeTiles.OPERATIONAL }), data.freshness, user.offline, health ?: deviceHealth,
+                header, HomeTiles.resolve(enabledTiles, tasks.openCount, locked = srLockedTiles(dayGate, daySubmitted)), data.freshness, user.offline, health ?: deviceHealth,
                 onTile = { t ->
                     // check-in gate (rule 1): a locked tile leads straight to check-in, with the reason, never a dead end
                     // an earlier day's open call (EARLIER_CALL_OPEN) is not a check-in matter: the tile opens its screen, which names the reason
+                    if (daySubmitted && t in HomeTiles.OPERATIONAL) { submittedNotice = true; return@HomeContent }
                     if (dayGate != null && dayGate != com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN && t in HomeTiles.OPERATIONAL) { checkInNotice = true; screen = SrScreen.ATTENDANCE; return@HomeContent }
                     when (t) {
                         HomeTile.ATTENDANCE -> screen = SrScreen.ATTENDANCE
@@ -554,18 +560,21 @@ fun SrApp(
                 var chip by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
                 var opening by remember { mutableStateOf(false) }
                 var skipping by rememberSaveable { mutableStateOf(false) }
+                // the vendor Sale page has no skip control: shown only when cfg.sr.skip_shop_enabled is true (default off)
+                var skipShopOn by remember { mutableStateOf(false) }
+                LaunchedEffect(data) { skipShopOn = day.skipShopEnabled() }
                 // tso-manual X4a: no new call on a route-day closed by Final Submit; follow-up (R-W-23): nor after the SR's own Sales Submit
                 var lockNotice by remember { mutableStateOf<com.aktcl.aron.core.database.repo.DayRefusal?>(null) }
                 lockNotice?.let { SrRefusalDialog(it, onOk = { lockNotice = null }) }
                 val all = OutletPicker.rows(data.outlets)
                 Column {
                     // Skip: an outlet marked not reached from the list, no fix, no geo gate, not a visit (F-SR-057).
-                    AronSecondaryButton(
+                    if (skipShopOn) AronSecondaryButton(
                         stringResource(if (skipping) R.string.sr_skip_cancel else R.string.sr_skip_outlet), { skipping = !skipping },
                         Modifier.padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S),
                     )
                     OutletPickerContent(OutletPicker.rows(data.outlets, chip), OutletPicker.chips(all), chip, { chip = it }, { r ->
-                        if (skipping) { skipOutlet = r.outlet; skipping = false; screen = SrScreen.SKIP }
+                        if (skipping && skipShopOn) { skipOutlet = r.outlet; skipping = false; screen = SrScreen.SKIP }
                         else if (!opening) {
                             opening = true
                             scope.launch {
@@ -613,7 +622,7 @@ fun SrApp(
                 }
             }
         }
-        SrScreen.OUTLET_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_ot_title), goBack, sync, openSync) {
+        SrScreen.OUTLET_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_ot_tab), goBack, sync, openSync) {
             targetOutlet?.let { OutletTargetHost(day, locale, it, offline = !day.isOnline()) } ?: LaunchedEffect(Unit) { screen = SrScreen.VISIT }
         }
         SrScreen.NO_SALE -> SrFrame(stringResource(R.string.sr_no_sale), goBack, sync, openSync) { NoSaleHost(day, onDone = { screen = SrScreen.HOME }) }
@@ -639,15 +648,15 @@ fun SrApp(
             com.aktcl.aron.feature.programmes.LoyaltyMenuScreen(onPoints = { pointsOutlet = null; pointsFromVisit = false; screen = SrScreen.LOYALTY_POINTS }, onRedeem = { pointsOutlet = null; screen = SrScreen.LOYALTY_REDEEM })
         }
         SrScreen.LOYALTY_POINTS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_points), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { OutletPointsHost(day, locale, pointsOutlet) { id -> pointsOutlet = id; screen = SrScreen.LOYALTY_REDEEM } }
-        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_redeem), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
+        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_redeem_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
         SrScreen.ASTHA_GIFT -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_tile_gift), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftSelectionHost(day, locale) }
         SrScreen.SKU_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_tgt_title), goBack, sync, openSync) { SkuTargetHost(day, locale, offline = !day.isOnline()) }
         SrScreen.ASTHA_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { AsthaHost(day, locale) }
         SrScreen.PHOTO_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_photo_capture), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) {
             com.aktcl.aron.feature.programmes.PhotoMenuScreen(onAstha = { screen = SrScreen.PHOTO_ASTHA }, onCampaign = { screen = SrScreen.PHOTO_CAMPAIGN })
         }
-        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftPhotoHost(day, locale) }
-        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { CampaignPhotoHost(day, locale) }
+        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftPhotoHost(day, locale) }
+        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { CampaignPhotoHost(day, locale) }
         SrScreen.COMING_SOON -> SrFrame(stringResource(soonTitle(soonTile)), goBack, sync, openSync) { ComingSoonContent(onBack = goBack) }
         SrScreen.FORCE -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sale) {
             val st by day.visitFlow.state.collectAsState()
@@ -1028,4 +1037,15 @@ internal fun SrCheckInGate(
             stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_ok), onConfirm = { failed = false }, onDismiss = { failed = false },
         )
     }
+}
+
+
+/** The Home tiles shown locked: without an open check-in the operational tiles (Sales stays open for an earlier day's open call); after the SR's own Sales Submit, Stock and Sales for the day. */
+internal fun srLockedTiles(dayGate: com.aktcl.aron.core.database.repo.AttendanceRefusal?, submitted: Boolean): Set<HomeTile> {
+    val byGate = when (dayGate) {
+        null -> emptySet()
+        com.aktcl.aron.core.database.repo.AttendanceRefusal.EARLIER_CALL_OPEN -> HomeTiles.OPERATIONAL - HomeTile.SALE
+        else -> HomeTiles.OPERATIONAL
+    }
+    return if (submitted) byGate + HomeTiles.OPERATIONAL else byGate
 }

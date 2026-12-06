@@ -1,19 +1,17 @@
 package com.aktcl.aron.core.printing.bt
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
 /** The ways to open an RFCOMM link to an SPP printer, in the order they are tried by default (D-PRINT-02). */
@@ -89,19 +87,27 @@ class SppConnector(
         return ConnectResult(null, attempts)
     }
 
-    /** [SppSocket.connect] that a cancellation (or timeout) ends by closing the socket. */
-    private suspend fun connectCancellable(s: SppSocket) = coroutineScope {
-        val done = AtomicBoolean(false)
-        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
-            try { awaitCancellation() } finally { if (!done.get()) try { s.close() } catch (_: Exception) {} }
+    /**
+     * Field finding 2026-12-06 (Honor, printer switched off): the connect ran under this call's scope, and on that phone `close()` did
+     * not unblock `BluetoothSocket.connect()`, so the scope waited for the OS (about 75 s a method, 230 s for three) while the memo
+     * waited behind it. The blocking connect now runs on its own detached coroutine and this call only waits for its answer: at the
+     * bound or on cancellation the socket is closed and the call returns at once; a connect the OS never lets go of ends on its own
+     * thread, with nobody waiting for it.
+     */
+    private suspend fun connectCancellable(s: SppSocket) {
+        val answer = CompletableDeferred<Throwable?>()
+        detached.launch {
+            try { s.connect(); answer.complete(null) } catch (t: Throwable) { answer.complete(t) }
         }
         try {
-            runInterruptible(ioContext) { s.connect() }
-            done.set(true)
-        } finally {
-            closer.cancel()
+            answer.await()?.let { throw it }
+        } catch (e: CancellationException) {
+            try { s.close() } catch (_: Exception) {}
+            throw e
         }
     }
+
+    private val detached = CoroutineScope(SupervisorJob() + ioContext)
 
     companion object {
         private val lastGood = ConcurrentHashMap<String, SppMethod>()

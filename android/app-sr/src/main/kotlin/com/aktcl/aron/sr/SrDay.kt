@@ -168,6 +168,13 @@ class SrDay(
     )
     /** The sync sheet's "sync now" (screens-sr s19): a manual trigger, scheduled, never awaited. */
     fun requestSyncNow() = scheduler.requestSync(userId, SyncTrigger.MANUAL)
+
+    /**
+     * Field finding 2026-12-06: a saved memo is asked to go to the server at once (the pending job, no debounce, nothing replaced or
+     * waited for), not with whichever later write happens to ask: before, a sale that then waited on the printer reached the
+     * server only when the visit closed, minutes later.
+     */
+    fun requestSyncSoon() = scheduler.requestSync(userId, SyncTrigger.FOREGROUND)
     fun businessDate(): String = BusinessDate.of(clock.nowMs()).toString()
     /**
      * The business date of an open call's VISIT (the date every record of the call carries, D-LEAD-PREREQ-03 ruling 2, also after Dhaka midnight):
@@ -306,7 +313,9 @@ class SrDay(
      * refuses stores and queues nothing and says why (the screen shows the lock text; no slip is offered for it).
      */
     suspend fun saveStock(load: StockLoad): com.aktcl.aron.feature.stock.StockSaveResult =
-        com.aktcl.aron.feature.stock.StockSaving.save(load, ::currentMs, metaProvider.meta(0L), storedAlready = { ids -> ids.filter { db.captureDao().stockMovement(it) != null }.toSet() }) { capture.recordStock(it) }
+        // UAT 2026-12-06 (K2): after the SR's own Sales Submit a stock edit is refused with the submitted words, also when the Stock screen was already open
+        if (runCatching { daySubmitted() }.getOrDefault(false)) com.aktcl.aron.feature.stock.StockSaveResult(message = null, refused = DayRefusal.SALES_SUBMIT)
+        else com.aktcl.aron.feature.stock.StockSaving.save(load, ::currentMs, metaProvider.meta(0L), storedAlready = { ids -> ids.filter { db.captureDao().stockMovement(it) != null }.toSet() }) { capture.recordStock(it) }
 
     private val bundleRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private val _loaded = MutableStateFlow(false)
@@ -378,6 +387,9 @@ class SrDay(
     suspend fun tutorialsJson(): String? = withContext(Dispatchers.IO) { db.referenceDao().section("tutorials") }
 
     fun isOnline(): Boolean = online()
+
+    /** The SR's own Sales Submit for today stands (vendor: after Bikroy Joma no more sales can be made for the day); read from the phone's own records. */
+    suspend fun daySubmitted(): Boolean = com.aktcl.aron.feature.dayclose.RoomDaySource(db).alreadySubmitted(businessDate())
 
     /** SRM-B-55: today has sales or visits on this phone and no Sales Submit yet (offline read). */
     suspend fun salesSubmitPending(): Boolean {
@@ -738,6 +750,10 @@ class SrDay(
      * default on) show Astha and Loyalty Point, `cfg.flag.superstar_ui` (registry default on since D-OWNER-FOLLOW-APSIS-01) shows Match Program. A key absent from the
      * stored config falls back to the registry default; the tile keys are those of [com.aktcl.aron.feature.home.HomeTile].
      */
+    suspend fun noSaleButtonEnabled(): Boolean = ProgrammeFlags.noSaleButtonEnabled(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
+
+    suspend fun skipShopEnabled(): Boolean = ProgrammeFlags.skipShopEnabled(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
+
     suspend fun enabledProgrammeTiles(): Set<String> = ProgrammeFlags.enabledTiles(reference, com.aktcl.aron.core.sync.SyncEngine.iso(clock.nowMs()))
 
     /** The last `cfg.memo.reprint_max` and `cfg.print.confirm_after_print` read from the stored config (contract defaults until the first read). */

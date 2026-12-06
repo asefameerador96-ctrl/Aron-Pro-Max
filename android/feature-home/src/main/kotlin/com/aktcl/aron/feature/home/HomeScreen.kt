@@ -380,11 +380,13 @@ private fun KpiTile(label: String, value: String, modifier: Modifier) {
     val look = LocalAronLook.current
     Column(
         modifier.heightIn(min = 84.dp).clip(shape).background(look.card).border(1.dp, if (look.sunlight) look.purple else KpiOutline, shape).padding(horizontal = 4.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top,
     ) {
+        // UAT 2026-12-06 (18-*, 29-bn-home): the figure sits at the TOP of the box, label right under it, as the reference does; a row
+        // made tall by the per-category stock boxes used to push the visited and strike figures out of view, so the boxes looked empty
         // one line that shrinks from 26 sp down to 12 sp before it would clip (a 5-digit stick count must stay whole); centred in the room
         // above the label, so a box stretched to the height of the taller stock boxes in its row keeps the figure balanced (D-PAR-SR1-07)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.height(42.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
                 value, color = look.ink, fontSize = 26.sp, textAlign = TextAlign.Center, maxLines = 1, softWrap = false,
                 autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 26.sp, stepSize = 1.sp),

@@ -261,7 +261,8 @@ fun SalesSubmitScreen(
                     }
                 }
                 // the phone's true send state in one line (the table's server column is hidden until the server compares)
-                outbox?.let { o -> if (o.total > 0) NoticeCard(stringResource(R.string.submit_send_state, localizedNumber(o.acked.toLong()), localizedNumber((o.pending + o.inFlight).toLong()), localizedNumber((o.rejected + o.quarantined).toLong())), Notice.Info) }
+                // the vendor screen has no send-state line (manual 40); the SR keeps the table and the notices only
+                if (!srDuesInDialog) outbox?.let { o -> if (o.total > 0) NoticeCard(stringResource(R.string.submit_send_state, localizedNumber(o.acked.toLong()), localizedNumber((o.pending + o.inFlight).toLong()), localizedNumber((o.rejected + o.quarantined).toLong())), Notice.Info) }
                 // (a): a server count above the phone's is information (other phones, earlier installs of this login), never a mismatch
                 val extras = counts.filter { it.serverExtra > 0 }
                 if (extras.isNotEmpty()) {
@@ -275,9 +276,9 @@ fun SalesSubmitScreen(
                     val money = Formats.money(d.outstandingMtk, if (bn) UiLocale.BN else UiLocale.EN)
                     NoticeCard(stringResource(R.string.submit_dues_warning, localizedNumber(d.retailersWithDues.toLong()), money), Notice.Warning)
                 }
-                if (business != null) BusinessTable(business, serverBusiness, shownLabel, categoryLabel)
+                if (business != null) BusinessTable(business, serverBusiness, shownLabel, categoryLabel, serverColumnAlways = srDuesInDialog)
                 // until the server's business figures exist the record-count check (device = server) stays on screen beside the figures
-                if (business == null || serverBusiness == null) CountsTable(
+                if (business == null || (serverBusiness == null && !srDuesInDialog)) CountsTable(
                     if (rowGroups == null && legacyFiveRows) SubmitDisplay.legacyFive(counts).ifEmpty { SubmitDisplay.views(counts, null) } else SubmitDisplay.views(counts, rowGroups), shownLabel,
                     serverKnown = serverKnown ?: counts.any { it.server != null },
                 )
@@ -291,10 +292,10 @@ fun SalesSubmitScreen(
                 enabled = SalesSubmitRules.syncButtonEnabled(online, syncing), glyph = ButtonGlyph.Sync,
             )
             if (blueSubmit) BlueSubmitButton(
-                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else hold = true },
+                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit,
             ) else AronPrimaryButton(
-                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else hold = true },
+                stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit, glyph = ButtonGlyph.Submit,
             )
             if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -310,7 +311,8 @@ fun SalesSubmitScreen(
                 },
                 onDismiss = { duesAsk = false },
             ) {
-                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; hold = true })
+                // vendor (manual 40): Yes submits; the press-and-hold step stays for the AMO only (owner 2026-12-06)
+                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true })
                 AronNoButton(stringResource(R.string.submit_no), { duesAsk = false })
             }
         } else if (vendorDialogs && progress == SubmitProgress.Settled && successShown) {
@@ -605,7 +607,7 @@ private fun blockText(b: SubmitBlock, typeLabel: (String) -> String): String = w
 
 /** SRM-B-25: the manual's table (item, device, server) with business figures: outlets, sale, stock, QC, promotion; the server shows "—" until the digest has them. */
 @Composable
-private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeLabel: (String) -> String, categoryLabel: (String) -> String) {
+private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeLabel: (String) -> String, categoryLabel: (String) -> String, serverColumnAlways: Boolean = false) {
     val bn = LocalAppLanguage.current == AppLanguage.BN
     val blank = stringResource(R.string.submit_server_blank)
     val waiting = stringResource(R.string.submit_row_waiting)
@@ -635,6 +637,15 @@ private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeL
     }
     // D-AGATE-04: until the server's figures exist there is nothing to compare, so the server column and its "Waiting" / "-" are hidden
     // (they said "waiting" even for records the server had already accepted); the phone's own send state is the status line above
+    // SR (manual 40): the table always has its Server column, "—" until the server's figures arrive, and no second table below it
+    if (server == null && serverColumnAlways) {
+        AronDataTable(
+            headers = listOf(stringResource(R.string.submit_col_item), stringResource(R.string.submit_col_device), stringResource(R.string.submit_col_server)),
+            weights = listOf(1.2f, 1.4f, 1.4f),
+            rows = BusinessKey.entries.map { key -> listOf(typeLabel(key.recordKey), text(device, key), blank) },
+        )
+        return
+    }
     if (server == null) {
         AronDataTable(
             headers = listOf(stringResource(R.string.submit_col_item), stringResource(R.string.submit_col_device)),

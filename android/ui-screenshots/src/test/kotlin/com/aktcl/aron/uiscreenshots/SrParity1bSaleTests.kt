@@ -66,6 +66,8 @@ import org.robolectric.annotation.GraphicsMode
 class SrParity1bSaleTests {
     @get:Rule val rule = createComposeRule()
     private val goldens: String = System.getProperty("aron.screenshots.goldens") ?: "src/test/screenshots"
+    /** The CI bootstrap record folder (uploaded with the test reports), like the other screenshot classes. */
+    private val recordTo: String? = System.getProperty("aron.screenshots.recordTo")
     private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f))
 
     private val outlet = VisitOutlet(1, 1, "Ruku Store", "2681268", 23.7925, 90.4078, "master", 100, 50)
@@ -95,8 +97,8 @@ class SrParity1bSaleTests {
         }
         // an interaction that silently became a no-op would capture the page it started from: the expected result must be on screen first (lead review B3)
         expectText?.let { rule.onNodeWithText(it).assertExists() }
-        if (System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
-        rule.onRoot().captureRoboImage("$goldens/$name.png", roborazziOptions = options)
+        if (recordTo == null && System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
+        rule.onRoot().captureRoboImage("${recordTo ?: goldens}/$name.png", roborazziOptions = options)
     }
 
     private val geoIn = VisitGeoInfo("Ruku Store", 23.7925, 90.4078, 100, 23.79255, 90.40785, 12.0, GeoVerdict.IN_RANGE)

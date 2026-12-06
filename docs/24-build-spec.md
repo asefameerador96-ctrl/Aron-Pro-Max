@@ -1082,6 +1082,9 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.report.std_memo_subtotals` | bool | true (zone, territory, division, wing and grand total rows in the STD Memo Excel file) | — | G | S | B | srv | C1 |
 | `cfg.leaderboard.bar_amber_from` (lane national-tracking, V0417) | int | 60 (percent from which a Performance Leaderboard bar is amber instead of red; inferred from the portal capture, not stated by the vendor) | 1..99 | G | S | B | srv | C2 |
 | `cfg.leaderboard.bar_blue_from` (lane national-tracking, V0417) | int | 80 (percent from which a bar is blue instead of amber; green from 100 is fixed; inferred from the portal capture) | 1..99 | G | S | B | srv | C2 |
+| `cfg.sr.skip_shop_enabled` (lane sr-parity, V0421) | bool | false (shows the Skip a shop control on the SR Sale page; the vendor app has none) | - | G | S | B | dev | C1 |
+| `cfg.sr.location_notice_enabled` (lane sr-parity, V0421) | bool | false (shows the employee-location notice after the SR's first login; the vendor flow has none; AMO and TSO unaffected) | - | G | S | B | dev | C2 |
+| `cfg.sr.no_sale_button_enabled` (lane sr-parity, V0422) | bool | false (shows the extra No sale button on the SR Sale flow; the vendor records a call with nothing sold as a zero sale with four reasons) | - | G | S | B | dev | C1 |
 | `cfg.loyalty.negative_balance_policy` | enum(accept_and_flag) (reject refused until built, V0192) | accept_and_flag | — | G | P | B | srv | C2 |
 | `cfg.astha.program_active` | bool | true | — | G W | P | B | both | C2 |
 | `cfg.astha.quarter_start_month` | int | 1 | 1..12 | G | P | S, FD | both | C3 |

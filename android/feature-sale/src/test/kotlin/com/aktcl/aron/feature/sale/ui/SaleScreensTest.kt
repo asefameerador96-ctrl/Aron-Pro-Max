@@ -2,6 +2,8 @@ package com.aktcl.aron.feature.sale.ui
 
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.test.core.app.ApplicationProvider
 import com.aktcl.aron.core.ui.AppLocale
@@ -187,6 +189,23 @@ class SaleScreensTest {
         compose.onAllNodesWithText("Quantity", useUnmergedTree = true).assertCountEquals(1) // the table header only
     }
 
+    /** Manual 20: the amber "Collect DRP Discount" button sits in the cart bar beside Proceed and opens the slide step; without a callback it is not drawn. */
+    @Test fun collectDrpButtonSitsBesideProceedAndOnlyWhenGiven() {
+        val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
+        var slide = 0
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(skus, review, { 0L }, { _, _ -> }, {}, {}, onCollectDrp = { slide++ }) } }
+        compose.onNodeWithText("Collect DRP Discount").assertIsDisplayed()
+        compose.onNodeWithTag(SaleTags.COLLECT_DRP).performClick()
+        assertEquals(1, slide)
+        compose.onNodeWithText("Proceed").assertIsDisplayed()
+    }
+
+    @Test fun collectDrpButtonIsAbsentWithoutTheCallback() {
+        val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(skus, review, { 0L }, { _, _ -> }, {}, {}) } }
+        compose.onAllNodesWithTag(SaleTags.COLLECT_DRP).assertCountEquals(0)
+    }
+
     /** D-PAR-AMO-07: a header card from the host replaces the retailer pill on the entry screen; without it the pill stays. */
     @Test fun entryHeaderCardReplacesThePillWhenGiven() {
         val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
@@ -368,6 +387,22 @@ class QcOnlyScreensTest {
         val review = SaleReviewCalculator.review(d, Fx.catalog)
         compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(skus, review, { id -> d.lines.firstOrNull { it.skuId == id }?.qtyEntered ?: 0 }, { _, _ -> }, {}, {}, onQcOnly = {}) } }
         compose.onNodeWithTag(SaleTags.QC_ONLY).assertDoesNotExist()
+    }
+
+    @Test fun theRowsDoNotJumpWhenTheFirstQuantityRemovesTheQcOnlyLink() {
+        // field finding 2026-12-06: the link left and every row moved up ~96 px, so the next tap landed on the wrong row
+        val qtyState = androidx.compose.runtime.mutableStateOf(0L)
+        compose.setContent {
+            AronTheme(AppLanguage.EN) {
+                val d = if (qtyState.value == 0L) Fx.draft() else SaleDraftOps.setQuantity(Fx.draft(), 100, qtyState.value, QtyUnit.STICK)
+                SaleEntryScreen(skus, SaleReviewCalculator.review(d, Fx.catalog), { id -> d.lines.firstOrNull { it.skuId == id }?.qtyEntered ?: 0 }, { _, _ -> }, {}, {}, onQcOnly = {})
+            }
+        }
+        val before = compose.onNodeWithText("SKU").fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { qtyState.value = 20 }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SaleTags.QC_ONLY).assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("SKU").fetchSemanticsNode().boundsInRoot.top, 0.5f)
     }
 
     @Test fun qcOnlyScreenOffersEverySkuClosedAndOpensOneOnATap() {
