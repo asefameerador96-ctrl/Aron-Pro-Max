@@ -126,10 +126,11 @@ fun <T> RetailerPicker(
     placeholder: String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    softCorners: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        RetailerPickerField(selected?.let(optionLabel), placeholder, onClick = { expanded = true })
+        RetailerPickerField(selected?.let(optionLabel), placeholder, onClick = { expanded = true }, softCorners = softCorners)
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(optionLabel(option), style = lookStyle(17.sp)) }, onClick = { expanded = false; onSelect(option) })

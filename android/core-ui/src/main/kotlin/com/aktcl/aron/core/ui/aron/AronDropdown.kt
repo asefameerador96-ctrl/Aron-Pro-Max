@@ -65,6 +65,8 @@ fun <T> AronDropdown(
     brightPlaceholder: Boolean = false,
     /** Draw a disabled picker like an enabled one: the glow halo and the full edge (Final Submit, screenshot 23: five identical pickers while the lower ones wait); default: no halo and a dimmed edge. */
     haloWhenDisabled: Boolean = false,
+    /** The vendor's Campaign Photo Capture field (manual 58): a white rounded field with no grey edge (SR and AMO looks). */
+    plain: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val n = look.night
@@ -89,7 +91,7 @@ fun <T> AronDropdown(
                     .then(if (n != null && (enabled || haloWhenDisabled)) Modifier.nightGlow(n, edge, shape, 8.dp) else Modifier) // a disabled picker has no halo unless haloWhenDisabled
                     .clip(shape)
                     .background(fill)
-                    .border(if (n?.solid == true) 2.dp else 1.dp, if (enabled || haloWhenDisabled) edge else edge.copy(alpha = 0.4f), shape)
+                    .then(if (plain && n == null) Modifier else Modifier.border(if (n?.solid == true) 2.dp else 1.dp, if (enabled || haloWhenDisabled) edge else edge.copy(alpha = 0.4f), shape))
                     .clickable(enabled = enabled && options.isNotEmpty(), role = Role.DropdownList, onClickLabel = label) { open = true }
                     .semantics { contentDescription = listOfNotNull(label, shown ?: placeholder.ifEmpty { null }).joinToString(", ") }
                     .testTag(AronDropdownTags.FIELD)

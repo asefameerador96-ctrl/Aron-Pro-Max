@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aktcl.aron.core.common.AppLanguage
@@ -47,13 +46,36 @@ class CampaignPhotoScreenTest {
     }
 
     @Test fun submitIsEnabledOnlyWhenEveryOpenSlotHasACompleteCapture() {
-        show(ready = false); compose.onNodeWithTag(CampaignTags.SUBMIT).performScrollTo().assertIsNotEnabled()
+        show(ready = false); compose.onNodeWithTag(CampaignTags.SUBMIT).assertIsNotEnabled()
     }
 
     @Test fun aReadyGiftSubmitsOnce() {
         show(ready = true)
-        compose.onNodeWithTag(CampaignTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(CampaignTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(group), saved)
+    }
+
+    /** Vendor manual 58: ONE Submit for all the cards shown; it saves each card that is ready and skips the ones still waiting for a photo. */
+    @Test fun oneBottomSubmitSavesEveryReadyCardShown() {
+        val rack = CampaignGroup("r2", 10, 4, 3, setOf(1)) // same campaign (gift 4), second redemption
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides ctx) {
+                AronTheme(AppLanguage.EN) {
+                    CampaignPhotoScreen(shops, listOf(group, rack), gifts, UiLocale.EN, 10, {}, slot = { _, _ -> }, canSubmit = { it.redemptionUuid == "r1" }, onSubmit = { g -> saved += g; SaveOutcome.SAVED }, programmes = programmes)
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithTag(CampaignTags.SUBMIT).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(CampaignTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
+        assertEquals(listOf(group), saved)
+    }
+
+    @Test fun bottomSubmitStaysDisabledWhileNoCardIsReady() {
+        show(ready = false)
+        assertEquals(1, compose.onAllNodesWithTag(CampaignTags.SUBMIT).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(CampaignTags.SUBMIT).assertIsNotEnabled()
     }
 
     @Test fun withNothingPendingTheEmptyStateShows() { show(ready = true, groups = emptyList()); compose.onNodeWithTag(CampaignTags.EMPTY).assertExists() }

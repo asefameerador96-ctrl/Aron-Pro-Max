@@ -48,11 +48,11 @@ class GiftPhotoScreenTest {
     }
 
     /** The host passes canSubmit = fix complete AND not mocked: a mocked fix arrives here as false. */
-    @Test fun submitIsDisabledUntilTheCaptureIsCompleteAndNotMocked() { show(10, canSubmit = false); compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsNotEnabled() }
+    @Test fun submitIsDisabledUntilTheCaptureIsCompleteAndNotMocked() { show(10, canSubmit = false); compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsNotEnabled() }
 
     @Test fun aCompleteCaptureSubmitsTheAssignmentOnce() {
         show(10, canSubmit = true)
-        compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
     }
 
@@ -60,8 +60,22 @@ class GiftPhotoScreenTest {
     @Test fun theGeofenceVerdictIsShownAndOutOfRangeDoesNotBlockSubmit() {
         show(10, canSubmit = true, geoCheck = GiftGeoCheck.OutOfRange(420))
         compose.onNodeWithTag(PhotoTags.GEO_CHECK).performScrollTo().assertExists()
-        compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
+    }
+
+    /** Vendor manual 57: ONE Submit, pinned under the scrolling page (below the gift card). */
+    @Test fun thereIsExactlyOneSubmitAndItIsPinnedBelowTheGiftCard() {
+        show(10, canSubmit = true)
+        assertEquals(1, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
+        val submitTop = compose.onNodeWithTag(PhotoTags.SUBMIT).fetchSemanticsNode().boundsInRoot.top
+        val cardTop = compose.onNodeWithText("Gift Distribute Image").fetchSemanticsNode().boundsInRoot.top
+        assert(submitTop > cardTop)
+    }
+
+    @Test fun noSubmitShowsWhenNoGiftCardShows() {
+        show(null, canSubmit = true)
+        assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
     }
 
     @Test fun noPreCheckFixShowsNoGeofenceLine() { show(10, canSubmit = false); assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.GEO_CHECK)) }

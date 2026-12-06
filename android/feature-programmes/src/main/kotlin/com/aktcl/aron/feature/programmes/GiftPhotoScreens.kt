@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,10 +39,23 @@ import com.aktcl.aron.core.ui.aron.AronSolidButton
 import com.aktcl.aron.core.ui.aron.AronTile
 import com.aktcl.aron.core.ui.aron.LetterFilterBar
 import com.aktcl.aron.core.ui.aron.RetailerPicker
+import com.aktcl.aron.core.ui.aron.SolidTone
 import com.aktcl.aron.rules.Formats
 import com.aktcl.aron.rules.UiLocale
 import kotlinx.coroutines.launch
 import com.aktcl.aron.core.ui.R as CoreR
+
+/** The vendor's white card with a soft shadow (manual 57, 58). */
+private fun Modifier.giftCard(): Modifier = this.fillMaxWidth().shadow(2.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Color.White).padding(12.dp)
+
+/** The ONE full-width red Submit pinned at the bottom of the screen (manual 57, 58), on a white strip under the scrolling page. */
+@Composable
+private fun SubmitBar(onClick: () -> Unit, enabled: Boolean, tag: String) {
+    val look = LocalAronLook.current
+    Box(Modifier.fillMaxWidth().background(look.card).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        AronSolidButton(stringResource(R.string.pg_photo_submit), onClick, Modifier.fillMaxWidth().testTag(tag), tone = SolidTone.Red, enabled = enabled)
+    }
+}
 
 object PhotoTags {
     const val QUARTER_UNKNOWN = "photo_quarter_unknown"
@@ -91,57 +105,63 @@ fun GiftPhotoScreen(
     var failed by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (data == null || shops.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(PhotoTags.EMPTY), contentAlignment = Alignment.Center) {
-                Text(stringResource(if (data == null) R.string.pg_no_programme else R.string.pg_no_shops), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
+    val chosen = shops.firstOrNull { it.outletId == selected }
+    val status = if (data != null && chosen != null) GiftPhotoModel.statusOf(data, chosen.outletId, quarter, local) else null
+    val ready = status as? PhotoStatus.Ready
+    Column(modifier.fillMaxSize().background(look.page)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (data == null || shops.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(PhotoTags.EMPTY), contentAlignment = Alignment.Center) {
+                    Text(stringResource(if (data == null) R.string.pg_no_programme else R.string.pg_no_shops), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
+                }
+                return@Column
             }
-            return@Column
-        }
-        // no known quarter start month (config absent): no quarter is guessed, saves are refused by the host; say so
-        if (quarter.isEmpty()) Text(stringResource(R.string.pg_gift_quarter_unknown), Modifier.testTag(PhotoTags.QUARTER_UNKNOWN), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
-        val all = stringResource(R.string.pg_all)
-        val letters = listOf(all) + shops.map { it.chip }.filter { it.isNotBlank() }.distinct().sorted()
-        val shownLetter = letter.ifEmpty { all }
-        val shown = if (shownLetter == all) shops else shops.filter { it.chip == shownLetter }
-        val chosen = shops.firstOrNull { it.outletId == selected }
-        RetailerPicker(chosen, shown, { it.nameLine }, stringResource(R.string.pg_loyalty_pick_outlet), { onSelect(it.outletId); failed = null }, Modifier.fillMaxWidth().testTag(PhotoTags.PICKER))
-        LetterFilterBar(letters, shownLetter, { letter = if (it == all) "" else it })
-        if (chosen == null) return@Column
-        fun giftName(id: Long) = data.gifts.firstOrNull { it.id == id }?.name(locale) ?: "#$id"
-        when (val st = GiftPhotoModel.statusOf(data, chosen.outletId, quarter, local)) {
-            PhotoStatus.NoGift -> Text(stringResource(R.string.pg_photo_need_gift), Modifier.testTag(PhotoTags.NEED_GIFT), style = TextStyle(fontSize = 16.sp, color = look.ink))
-            is PhotoStatus.Locked -> Text(stringResource(R.string.pg_photo_locked, giftName(st.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
-            is PhotoStatus.Captured -> Text(stringResource(if (st.onThisPhone) R.string.pg_photo_on_phone else R.string.pg_photo_already, giftName(st.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
-            is PhotoStatus.Ready -> {
-                // manual 57: the gift name in red, then the "Gift Distribute Image" caption, then the camera block
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(giftName(st.giftId), style = TextStyle(fontSize = 17.sp, color = look.red, fontWeight = FontWeight.Bold))
-                    Text(stringResource(R.string.pg_gift_distribute_image), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Bold))
-                    photoBlock(chosen.outletId)
-                }
-                if (checking) Text(stringResource(R.string.pg_photo_checking), Modifier.testTag(PhotoTags.CHECKING), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
-                when (geoCheck) {
-                    is GiftGeoCheck.InRange -> Text(stringResource(R.string.pg_photo_geo_in, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
-                    is GiftGeoCheck.OutOfRange -> Text(stringResource(R.string.pg_photo_geo_out, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.red, fontWeight = FontWeight.Medium))
-                    GiftGeoCheck.Unknown -> Text(stringResource(R.string.pg_photo_geo_unknown), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
-                    null -> Unit
-                }
-                AronSolidButton(stringResource(R.string.pg_photo_submit), {
-                    if (!busy) {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val out = onSubmit(chosen.outletId, st.giftId, st.assignmentId)
-                                if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null } else failed = out.name
-                            } finally { busy = false }
-                        }
+            // no known quarter start month (config absent): no quarter is guessed, saves are refused by the host; say so
+            if (quarter.isEmpty()) Text(stringResource(R.string.pg_gift_quarter_unknown), Modifier.testTag(PhotoTags.QUARTER_UNKNOWN), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
+            val all = stringResource(R.string.pg_all)
+            val letters = listOf(all) + shops.map { it.chip }.filter { it.isNotBlank() }.distinct().sorted()
+            val shownLetter = letter.ifEmpty { all }
+            val shown = if (shownLetter == all) shops else shops.filter { it.chip == shownLetter }
+            RetailerPicker(chosen, shown, { it.nameLine }, stringResource(R.string.pg_loyalty_pick_outlet), { onSelect(it.outletId); failed = null }, Modifier.fillMaxWidth().testTag(PhotoTags.PICKER), softCorners = true)
+            LetterFilterBar(letters, shownLetter, { letter = if (it == all) "" else it })
+            if (chosen == null || status == null) return@Column
+            fun giftName(id: Long) = data.gifts.firstOrNull { it.id == id }?.name(locale) ?: "#$id"
+            when (status) {
+                PhotoStatus.NoGift -> Text(stringResource(R.string.pg_photo_need_gift), Modifier.testTag(PhotoTags.NEED_GIFT), style = TextStyle(fontSize = 16.sp, color = look.ink))
+                is PhotoStatus.Locked -> Text(stringResource(R.string.pg_photo_locked, giftName(status.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                is PhotoStatus.Captured -> Text(stringResource(if (status.onThisPhone) R.string.pg_photo_on_phone else R.string.pg_photo_already, giftName(status.giftId)), Modifier.testTag(PhotoTags.CAPTURED), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                is PhotoStatus.Ready -> {
+                    // manual 57: the gift name in red, then the "Gift Distribute Image" caption, then the camera tile
+                    Column(Modifier.giftCard(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(giftName(status.giftId), style = TextStyle(fontSize = 17.sp, color = look.red, fontWeight = FontWeight.Bold))
+                        Text(stringResource(R.string.pg_gift_distribute_image), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Bold))
+                        photoBlock(chosen.outletId)
                     }
-                }, Modifier.fillMaxWidth().testTag(PhotoTags.SUBMIT), enabled = canSubmit && !busy)
+                    if (checking) Text(stringResource(R.string.pg_photo_checking), Modifier.testTag(PhotoTags.CHECKING), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+                    when (geoCheck) {
+                        is GiftGeoCheck.InRange -> Text(stringResource(R.string.pg_photo_geo_in, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                        is GiftGeoCheck.OutOfRange -> Text(stringResource(R.string.pg_photo_geo_out, Formats.integer(geoCheck.distanceM.toLong(), locale)), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.red, fontWeight = FontWeight.Medium))
+                        GiftGeoCheck.Unknown -> Text(stringResource(R.string.pg_photo_geo_unknown), Modifier.testTag(PhotoTags.GEO_CHECK), style = TextStyle(fontSize = 14.sp, color = look.inkMuted))
+                        null -> Unit
+                    }
+                }
+            }
+            failed?.let { f ->
+                Text(stringResource(when (f) { "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_photo_failed }), Modifier.testTag(PhotoTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
             }
         }
-        failed?.let { f ->
-            Text(stringResource(when (f) { "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_photo_failed }), Modifier.testTag(PhotoTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
+        if (ready != null && chosen != null) {
+            SubmitBar({
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val out = onSubmit(chosen.outletId, ready.giftId, ready.assignmentId)
+                            if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null } else failed = out.name
+                        } finally { busy = false }
+                    }
+                }
+            }, canSubmit && !busy, PhotoTags.SUBMIT)
         }
         if (saved) {
             AlertDialog(
@@ -185,54 +205,66 @@ fun CampaignPhotoScreen(
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val withGroups = shops.filter { s -> groups.any { it.outletId == s.outletId } }
-    Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (withGroups.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(CampaignTags.EMPTY), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.pg_campaign_none), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
+    val chosen = withGroups.firstOrNull { it.outletId == selected }
+    // the campaign of a redeemed gift is its gift's programme (-1: the gift is not in the bundle)
+    fun campaignOf(g: CampaignGroup): Long = gifts.firstOrNull { it.id == g.giftId }?.programmeId ?: -1L
+    val outletGroups = if (chosen == null) emptyList() else groups.filter { it.outletId == chosen.outletId }
+    val campaigns = outletGroups.map { campaignOf(it) }.distinct()
+    val activeCampaign = campaigns.firstOrNull { it == campaign } ?: campaigns.firstOrNull()
+    val shownGroups = outletGroups.filter { campaignOf(it) == activeCampaign }
+    val readyGroups = shownGroups.filter { canSubmit(it) }
+    Column(modifier.fillMaxSize().background(look.page)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (withGroups.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(CampaignTags.EMPTY), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.pg_campaign_none), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
+                }
+                return@Column
             }
-            return@Column
+            val all = stringResource(R.string.pg_all)
+            val letters = listOf(all) + withGroups.map { it.chip }.filter { it.isNotBlank() }.distinct().sorted()
+            val shownLetter = letter.ifEmpty { all }
+            val shown = if (shownLetter == all) withGroups else withGroups.filter { it.chip == shownLetter }
+            RetailerPicker(chosen, shown, { it.nameLine }, stringResource(R.string.pg_loyalty_pick_outlet), { onSelect(it.outletId); failed = null; campaign = null }, Modifier.fillMaxWidth().testTag(CampaignTags.PICKER), softCorners = true)
+            LetterFilterBar(letters, shownLetter, { letter = if (it == all) "" else it })
+            if (chosen == null || activeCampaign == null) return@Column
+            fun giftName(id: Long) = gifts.firstOrNull { it.id == id }?.name(locale) ?: "#$id"
+            val generic = stringResource(R.string.pg_photo_campaign)
+            fun campaignLabel(id: Long): String {
+                val p = programmes.firstOrNull { it.id == id } ?: return generic
+                val name = if (locale == UiLocale.BN) p.nameBn?.takeIf { it.isNotBlank() } ?: p.nameEn else p.nameEn
+                return p.periodLabel?.takeIf { it.isNotBlank() }?.let { "$name ($it)" } ?: name
+            }
+            AronDropdown(campaigns, activeCampaign, { campaign = it }, { campaignLabel(it) }, Modifier.fillMaxWidth().testTag(CampaignTags.CAMPAIGN), plain = true)
+            shownGroups.forEach { g ->
+                Column(Modifier.testTag(CampaignTags.group(g.redemptionUuid, g.giftId)).giftCard(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(giftName(g.giftId), style = TextStyle(fontSize = 17.sp, color = look.red, fontWeight = FontWeight.Bold))
+                    Text(stringResource(R.string.pg_gift_distribute_image), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Bold))
+                    g.openUnits.forEach { u -> slot(g, u) }
+                }
+            }
+            failed?.let { f ->
+                Text(stringResource(when (f) { "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_photo_failed }), Modifier.testTag(CampaignTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
+            }
         }
-        val all = stringResource(R.string.pg_all)
-        val letters = listOf(all) + withGroups.map { it.chip }.filter { it.isNotBlank() }.distinct().sorted()
-        val shownLetter = letter.ifEmpty { all }
-        val shown = if (shownLetter == all) withGroups else withGroups.filter { it.chip == shownLetter }
-        val chosen = withGroups.firstOrNull { it.outletId == selected }
-        RetailerPicker(chosen, shown, { it.nameLine }, stringResource(R.string.pg_loyalty_pick_outlet), { onSelect(it.outletId); failed = null; campaign = null }, Modifier.fillMaxWidth().testTag(CampaignTags.PICKER))
-        LetterFilterBar(letters, shownLetter, { letter = if (it == all) "" else it })
-        if (chosen == null) return@Column
-        fun giftName(id: Long) = gifts.firstOrNull { it.id == id }?.name(locale) ?: "#$id"
-        // the campaign of a redeemed gift is its gift's programme (-1: the gift is not in the bundle)
-        fun campaignOf(g: CampaignGroup): Long = gifts.firstOrNull { it.id == g.giftId }?.programmeId ?: -1L
-        val outletGroups = groups.filter { it.outletId == chosen.outletId }
-        val campaigns = outletGroups.map { campaignOf(it) }.distinct()
-        val activeCampaign = campaigns.firstOrNull { it == campaign } ?: campaigns.first()
-        val generic = stringResource(R.string.pg_photo_campaign)
-        fun campaignLabel(id: Long): String {
-            val p = programmes.firstOrNull { it.id == id } ?: return generic
-            val name = if (locale == UiLocale.BN) p.nameBn?.takeIf { it.isNotBlank() } ?: p.nameEn else p.nameEn
-            return p.periodLabel?.takeIf { it.isNotBlank() }?.let { "$name ($it)" } ?: name
-        }
-        AronDropdown(campaigns, activeCampaign, { campaign = it }, { campaignLabel(it) }, Modifier.fillMaxWidth().testTag(CampaignTags.CAMPAIGN))
-        outletGroups.filter { campaignOf(it) == activeCampaign }.forEach { g ->
-            Column(Modifier.fillMaxWidth().testTag(CampaignTags.group(g.redemptionUuid, g.giftId)).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(giftName(g.giftId), style = TextStyle(fontSize = 17.sp, color = look.red, fontWeight = FontWeight.Bold))
-                Text(stringResource(R.string.pg_gift_distribute_image), style = TextStyle(fontSize = 15.sp, color = look.ink, fontWeight = FontWeight.Bold))
-                g.openUnits.forEach { u -> slot(g, u) }
-                AronSolidButton(stringResource(R.string.pg_photo_submit), {
-                    if (!busy) {
-                        busy = true
-                        scope.launch {
-                            try {
+        if (shownGroups.isNotEmpty()) {
+            // one Submit for the cards shown: it saves every card whose open slots all have a complete capture (the per-gift gate), in order, and stops at the first refusal
+            SubmitBar({
+                if (!busy) {
+                    busy = true
+                    val toSave = readyGroups
+                    scope.launch {
+                        try {
+                            var result = SaveOutcome.SAVED
+                            for (g in toSave) {
                                 val out = onSubmit(g)
-                                if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null } else failed = out.name
-                            } finally { busy = false }
-                        }
+                                if (out != SaveOutcome.SAVED && out != SaveOutcome.ALREADY_SAVED) { result = out; break }
+                            }
+                            if (result == SaveOutcome.SAVED) { saved = true; failed = null } else failed = result.name
+                        } finally { busy = false }
                     }
-                }, Modifier.fillMaxWidth().testTag(CampaignTags.SUBMIT), enabled = canSubmit(g) && !busy)
-            }
-        }
-        failed?.let { f ->
-            Text(stringResource(when (f) { "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_photo_failed }), Modifier.testTag(CampaignTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
+                }
+            }, readyGroups.isNotEmpty() && !busy, CampaignTags.SUBMIT)
         }
         if (saved) {
             AlertDialog(

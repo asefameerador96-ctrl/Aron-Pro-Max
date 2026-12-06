@@ -69,7 +69,7 @@
     <string name="pg_loyalty_expiring">Expiring Points:</string>
     <string name="pg_loyalty_expiry">Expiry Date:</string>
     <string name="pg_pts">Pts</string>
-    <string name="pg_all">সব</string>
+    <string name="pg_all">All</string>
     <string name="pg_remaining">%1$s Remaining</string>
     <string name="pg_no_gifts">এই কর্মসূচিতে রিডিম করার মতো কোনো গিফট নেই।</string>
     <string name="pg_confirm_redemption">Confirm Redemption</string>
