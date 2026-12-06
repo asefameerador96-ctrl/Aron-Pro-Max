@@ -24,6 +24,11 @@ class HomeKpiTest {
         assertEquals("55", com.aktcl.aron.feature.memo.ui.percentText(KpiStripBuilder.strikeRateHundredths(39, 70)))
     }
 
+    @Test fun issueAndStockTotalsAreOneBaseUnitFigureEach() {
+        val k = KpiStripBuilder.build(70, 39, 30, mapOf(103L to 400L), mapOf(103L to 25L), skus, issueTotalBase = 12_148, currentTotalBase = 10_621) { "piece" }
+        assertEquals(12_148L, k.issueTotalBase); assertEquals(10_621L, k.currentTotalBase)
+    }
+
     @Test fun aZeroSaleIsACallNotAStrike() {
         val k = KpiStripBuilder.build(10, 4, 0, emptyMap(), emptyMap(), emptyMap()) { "" }
         assertEquals(0, k.strikeRateHundredths); assertEquals(4, k.noSaleOutlets)

@@ -151,7 +151,10 @@ data class HomeStockLine(
 }
 
 /** The KPI row and the stock card (F-SR-010). [strikeRateText] is pre-formatted ("10%"); null when nothing is planned. */
-data class HomeKpis(val strikeRateText: String?, val nonVisit: Int, val noSale: Int, val stock: List<HomeStockLine>)
+data class HomeKpis(val strikeRateText: String?, val nonVisit: Int, val noSale: Int, val stock: List<HomeStockLine>,
+    /** The vendor Home shows ONE Issue and ONE Current stock figure, all categories summed in base units (sticks, pieces). */
+    val issueTotal: Long = 0L, val currentTotal: Long = 0L,
+)
 
 /** One category line of the money card: label and its pre-formatted net amount (zero categories are not passed). */
 /** [amountBare] is the same amount without the ৳ sign (the reference's rows carry none). */

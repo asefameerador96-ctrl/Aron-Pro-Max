@@ -204,14 +204,13 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
     private fun parseMs(iso: String): Long? = try { java.time.Instant.parse(iso).toEpochMilli() } catch (_: java.time.format.DateTimeParseException) { null }
 
     /**
-     * Cigarette and bidi packets sold today (the Home sales panel headline, packets since docs/34 s4.2): sold quantities of the same
-     * tracker as the sale warning, each SKU in its own entry unit (packets of 10, packets of 20, ...), never a stick total.
+     * Cigarette and bidi sticks sold today (the Home sales panel headline "বিক্রয় (স্টিক)" as the vendor shows it, owner 2026-12-06):
+     * sold quantities in base units of the same tracker as the sale warning.
      */
     suspend fun packetsSold(date: String): Long {
         val skus = reference.skus().associateBy { it.skuId }
         return StockTracker.of(db, date).values.filter { skus[it.skuId]?.categoryCode in PACKET_CATEGORIES }.sumOf { b ->
-            val k = skus.getValue(b.skuId)
-            EntryUnits.resolve(k.baseUnit, k.basePerPack, k.entryUnitDefault).fromBase(b.sold.coerceAtLeast(0L))
+            b.sold.coerceAtLeast(0L)
         }
     }
 
@@ -230,7 +229,7 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         fun entered(m: Map<Long, Long>) = m.mapValues { (id, base) -> spec[id]?.fromBase(base) ?: base }
         fun rem(m: Map<Long, Long>) = m.mapValues { (id, base) -> spec[id]?.remainderBase(base) ?: 0L }
         val unitByCat = skus.groupBy { it.categoryCode }.mapValues { (c, v) -> EntryUnits.labelKey(c, spec.getValue(v.first().skuId).unit) }
-        return KpiStripBuilder.build(j.planned, j.visited, j.sold, entered(issue), entered(current), cats, rem(issue), rem(current), skuUnit = { id -> spec[id]?.let { EntryUnits.labelKey(cats[id]?.categoryCode.orEmpty(), it.unit) } }) { unitByCat[it].orEmpty() } to HomeMoneyBuilder.build(memos, cats)
+        return KpiStripBuilder.build(j.planned, j.visited, j.sold, entered(issue), entered(current), cats, rem(issue), rem(current), skuUnit = { id -> spec[id]?.let { EntryUnits.labelKey(cats[id]?.categoryCode.orEmpty(), it.unit) } }, issueTotalBase = issue.values.sum(), currentTotalBase = current.values.sum()) { unitByCat[it].orEmpty() } to HomeMoneyBuilder.build(memos, cats)
     }
 
     private companion object { val PACKET_CATEGORIES = setOf("cigarette", "bidi") }
