@@ -135,6 +135,6 @@ class PhotoCapturer<I : Any>(
     companion object {
         const val MIN_FREE_BYTES = 200L * 1024 * 1024
         const val THUMB_EDGE = 256
-        val MEDIA_PURPOSES = setOf("force_sale", "outlet_capture", "outlet_verification", "survey", "feedback", "support", "gift_photo")
+        val MEDIA_PURPOSES = setOf("force_sale", "outlet_capture", "outlet_verification", "survey", "feedback", "support", "gift_photo", "outlet_call")
     }
 }

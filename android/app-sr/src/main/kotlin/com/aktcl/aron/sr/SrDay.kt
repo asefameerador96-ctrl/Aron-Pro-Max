@@ -113,6 +113,7 @@ class SrDay(
 
     /** F-SYS-007: on foreground, a bundle delta at most every 30 min; the day reloads only when rows changed. Never awaited. */
     fun launchDeltaRefresh(downloaders: BundleDownloaders) {
+        heldDownloaders = downloaders
         background.launch {
             val r = runCatching { downloaders.of(userId).refreshOnForeground() }.getOrNull()
             if (r?.outcome == BundleOutcome.APPLIED) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { runCatching { reload() } }
@@ -167,7 +168,21 @@ class SrDay(
         userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.ListMemosApi(components.apiClient),
     )
     /** The sync sheet's "sync now" (screens-sr s19): a manual trigger, scheduled, never awaited. */
-    fun requestSyncNow() = scheduler.requestSync(userId, SyncTrigger.MANUAL)
+    /**
+     * The Sync button: the pending records go now, and (field finding 2026-12-06: an outlet approved during the day reached the phone
+     * only after a restart) the route's changed rows are fetched now too, not at the next 30-minute foreground refresh. Never awaited.
+     */
+    fun requestSyncNow() {
+        scheduler.requestSync(userId, SyncTrigger.MANUAL)
+        val d = heldDownloaders ?: return
+        background.launch {
+            val r = runCatching { d.of(userId).refreshDelta() }.getOrNull()
+            if (r?.outcome == BundleOutcome.APPLIED) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { runCatching { reload() } }
+        }
+    }
+
+    /** The app's bundle downloaders, kept from the first foreground refresh or day-start download for [requestSyncNow]. */
+    @Volatile private var heldDownloaders: BundleDownloaders? = null
 
     /**
      * Field finding 2026-12-06: a saved memo is asked to go to the server at once (the pending job, no debounce, nothing replaced or
@@ -337,6 +352,7 @@ class SrDay(
     suspend fun downloadBundle(downloaders: BundleDownloaders) {
         // One run at a time, in the day's own scope: a rotation or language switch recreates the screen but never cancels
         // the download or sends a second request; a caller that leaves only stops waiting.
+        heldDownloaders = downloaders
         if (!bundleRunning.compareAndSet(false, true)) return
         data.value = data.value.copy(downloading = true)
         _bundleOutcome.value = null
