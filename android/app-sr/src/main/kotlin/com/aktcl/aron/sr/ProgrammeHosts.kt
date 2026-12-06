@@ -301,7 +301,7 @@ fun GiftPhotoHost(day: SrDay, locale: UiLocale) {
 }
 
 /** What the campaign gift photo page reads in one pass. */
-internal data class CampaignLoad(val gifts: List<com.aktcl.aron.feature.programmes.LoyaltyGift>, val shops: List<ShopInfo>, val server: List<ServerPendingGift>, val local: List<LocalCampaignGift>, val photos: List<LocalGiftPhoto>)
+internal data class CampaignLoad(val gifts: List<com.aktcl.aron.feature.programmes.LoyaltyGift>, val shops: List<ShopInfo>, val server: List<ServerPendingGift>, val local: List<LocalCampaignGift>, val photos: List<LocalGiftPhoto>, val programmes: List<com.aktcl.aron.feature.programmes.LoyaltyProgramme> = emptyList())
 
 /**
  * The campaign gift photo page (manual 58, Gift Verify): one slot per unit of every redeemed campaign gift still without a photo, from the bundle's pending list and this phone's own
@@ -318,7 +318,7 @@ fun CampaignPhotoHost(day: SrDay, locale: UiLocale) {
             val server = CampaignPhotoModel.serverPending(prog)
             val local = day.programmes.campaignRedemptions(campaignIds)
             val ids = (server.map { it.outletId } + local.map { it.outletId }).toSet()
-            CampaignLoad(loyalty?.gifts.orEmpty(), ShopModel.buildFor(readShopOutlets(day), ids, ShopModel.tiers(prog), day.currentRouteId()), server, local, day.programmes.giftPhotos())
+            CampaignLoad(loyalty?.gifts.orEmpty(), ShopModel.buildFor(readShopOutlets(day), ids, ShopModel.tiers(prog), day.currentRouteId()), server, local, day.programmes.giftPhotos(), loyalty?.programmes.orEmpty())
         }
     }
     AronLoaded(load, stringResource(ProgR.string.pg_load_failed), stringResource(HomeR.string.fb_retry)) { page ->
@@ -356,6 +356,7 @@ fun CampaignPhotoHost(day: SrDay, locale: UiLocale) {
                 if (result == SaveOutcome.SAVED || result == SaveOutcome.ALREADY_SAVED) round++
                 result
             },
+            programmes = page.programmes,
         )
     }
 }

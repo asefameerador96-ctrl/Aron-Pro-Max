@@ -83,6 +83,15 @@ class LoyaltyScreensTest {
         assertEquals(0, compose.onAllNodesWithTag(LoyaltyTags.MENU_REDEEM).fetchSemanticsNodes().size)
     }
 
+    @Test fun theSrMenuHasOnlyTheRedemptionTile() {
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        var redeem = 0
+        compose.setContent { CompositionLocalProvider(LocalContext provides ctx) { AronTheme(AppLanguage.EN) { LoyaltyMenuScreen(onPoints = null, onRedeem = { redeem++ }) } } }
+        compose.onNodeWithTag(LoyaltyTags.MENU_REDEEM).performClick()
+        assertEquals(1, redeem)
+        assertEquals(0, compose.onAllNodesWithTag(LoyaltyTags.MENU_POINTS).fetchSemanticsNodes().size)
+    }
+
     @Test fun anOfflineRedemptionReducesTheBalanceAndRaisesTheOverdrawnLineOnThePointsPage() {
         // the bundle says 110 and not overdrawn; this phone redeemed 120 that the bundle cannot hold: the page shows -10 and the overdrawn line
         show(AppLanguage.EN, LoyaltyModel.parse(json), outlet = 10, local = listOf(LocalRedemption(10, 3, 120, "2026-04-17T05:00:00.000Z", "pending")))

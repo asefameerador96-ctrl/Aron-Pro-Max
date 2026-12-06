@@ -6,7 +6,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -68,6 +70,21 @@ class GiftPhotoScreenTest {
         show(11, canSubmit = true)
         compose.onNodeWithTag(PhotoTags.CAPTURED).assertExists()
         assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
+    }
+
+    @Test fun theRetailerCodeCardIsGoneAndTheGiftCardHasTheDistributeCaption() {
+        show(10, canSubmit = false)
+        assertEquals(0, compose.onAllNodesWithText("Retailer code").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Gift Distribute Image").assertExists()
+        compose.onNodeWithText("Hotpot").assertExists()
+    }
+
+    @Test fun theLetterBarNarrowsTheOutletList() {
+        show(10, canSubmit = false)
+        compose.onNodeWithText("D").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.PICKER).performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Done (2)").assertExists()
+        assertEquals(0, compose.onAllNodesWithText("Milon (1)").fetchSemanticsNodes().size)
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
