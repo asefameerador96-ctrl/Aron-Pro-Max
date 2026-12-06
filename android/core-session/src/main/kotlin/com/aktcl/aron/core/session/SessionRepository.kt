@@ -456,6 +456,13 @@ class SessionRepository(
      */
     suspend fun uploadAccessToken(userId: Long): String? = withContext(dispatchers.io) { store.tokens(userId).uploadAccessToken }
 
+    /**
+     * The stored full-grant access token of [userId] (the one every API route accepts), for the on-demand reads of the day screens
+     * (`GET /v1/sync/totals`, `GET /v1/memos`): the upload-grant token is accepted by the batch upload only, so those reads were
+     * answered 401 (field finding 2026-12-06). Null when none is held; the caller then calls [refresh] with [Grant.FULL].
+     */
+    suspend fun fullAccessToken(userId: Long): String? = withContext(dispatchers.io) { store.tokens(userId).accessToken }
+
     override suspend fun refreshAfterUnauthorized(grant: Grant, rejectedToken: String?, code: ProblemCode?): Boolean {
         val active = settled() as? SessionState.Active ?: return false
         return refresh(active.user.userId, grant, rejectedToken)
