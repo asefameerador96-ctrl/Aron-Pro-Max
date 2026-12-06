@@ -144,7 +144,7 @@ class AmoDay(
     fun requestSync() = scheduler.requestSync(userId, SyncTrigger.WRITE_DEBOUNCE)
     /** D-NIGHT-DAYCLOSE-01, contract 1.9 row 4: the Sales Submit digest (`GET /v1/sync/totals`), read when the screen asks. */
     val submitDigests = com.aktcl.aron.core.sync.SubmitDigestSource(
-        userId, com.aktcl.aron.core.sync.SessionUploadAuth(components.session), com.aktcl.aron.core.sync.SyncTotalsDigestApi(components.apiClient),
+        userId, com.aktcl.aron.core.sync.SessionReadAuth(components.session), com.aktcl.aron.core.sync.SyncTotalsDigestApi(components.apiClient),
         nowMs = { components.clock.elapsedRealtimeMs() },
     )
 

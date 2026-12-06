@@ -53,6 +53,15 @@ interface UploadAuth {
 }
 
 /** [UploadAuth] backed by core-session: works for a user who is logged out or switched away. */
+/**
+ * The full-grant token of the session, for reads the server gives to the API audience only (`GET /v1/sync/totals`, `GET /v1/memos`).
+ * Never for the batch upload: that keeps [SessionUploadAuth], which also works for a logged-out user's rows.
+ */
+class SessionReadAuth(private val session: SessionRepository) : UploadAuth {
+    override suspend fun token(userId: Long): String? = session.fullAccessToken(userId)
+    override suspend fun refresh(userId: Long, rejected: String?): Boolean = session.refresh(userId, Grant.FULL, rejected)
+}
+
 class SessionUploadAuth(private val session: SessionRepository) : UploadAuth {
     override suspend fun token(userId: Long): String? = session.uploadAccessToken(userId)
     override suspend fun refresh(userId: Long, rejected: String?): Boolean = session.refresh(userId, Grant.UPLOAD, rejected)
