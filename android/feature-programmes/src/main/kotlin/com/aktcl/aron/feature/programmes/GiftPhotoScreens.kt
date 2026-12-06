@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -145,8 +146,8 @@ fun GiftPhotoScreen(
         if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
-                title = { Text(stringResource(R.string.pg_photo_saved_done), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
-                text = { Text(stringResource(R.string.pg_photo_saved)) },
+                icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
+                title = { Text(stringResource(R.string.pg_photo_saved_done), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = TextStyle(fontSize = 17.sp, color = look.purple, fontWeight = FontWeight.Bold)) },
                 confirmButton = { AronSolidButton(stringResource(R.string.pg_ok), { saved = false }, Modifier.testTag(PhotoTags.SAVED_OK)) },
             )
         }
@@ -236,8 +237,8 @@ fun CampaignPhotoScreen(
         if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
-                title = { Text(stringResource(R.string.pg_campaign_saved_done), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
-                text = { Text(stringResource(R.string.pg_photo_saved)) },
+                icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
+                title = { Text(stringResource(R.string.pg_campaign_saved_done), Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = TextStyle(fontSize = 17.sp, color = look.purple, fontWeight = FontWeight.Bold)) },
                 confirmButton = { AronSolidButton(stringResource(R.string.pg_ok), { saved = false }, Modifier.testTag(CampaignTags.SAVED_OK)) },
             )
         }

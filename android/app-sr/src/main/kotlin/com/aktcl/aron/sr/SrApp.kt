@@ -699,7 +699,7 @@ fun SrApp(
                             try { day.taskBoard.resolve(id) } catch (e: com.aktcl.aron.core.database.repo.AttendanceRefusedException) { day.refreshDayGate() }
                         }
                     },
-                    onMyRequests = { screen = SrScreen.OWN_REQUESTS }, manual = true,
+                    manual = true, // no "my outlet requests" link: the vendor task list has none (owner 2026-12-06)
                 )
             }
         }

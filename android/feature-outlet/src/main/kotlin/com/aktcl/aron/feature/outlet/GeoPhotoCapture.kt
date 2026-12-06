@@ -46,6 +46,17 @@ class GeoPhotoCapture(
     private val ui = MutableStateFlow(GeoPhotoState(retakesLeft = maxRetakes))
     val state: StateFlow<GeoPhotoState> = ui.asStateFlow()
 
+    /**
+     * The vendor's trash icon on the gift photo (manual 57): drops the photo and its fix and goes back to the empty camera tile. The
+     * fix read before the camera ([GeoPhotoState.preFix]) stays; a new photo is a first shot again, so the retake is whole again.
+     */
+    suspend fun delete() {
+        val cur = ui.value
+        if (cur.busy || cur.photo == null) return
+        photos.discard(cur.photo.photoUuid)
+        ui.value = GeoPhotoState(retakesLeft = maxRetakes, preFix = cur.preFix)
+    }
+
     /** The first shutter press, or a retake (which consumes the single retake and replaces both photo and fix). */
     suspend fun shutter(): GeoPhotoState {
         val cur = ui.value

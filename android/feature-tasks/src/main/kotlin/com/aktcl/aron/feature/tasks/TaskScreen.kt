@@ -312,10 +312,7 @@ private fun ManualTaskList(items: List<TaskItem>, onResolve: (String) -> Unit, t
         contentPadding = PaddingValues(start = AronTokens.Space.Screen, end = AronTokens.Space.Screen, top = AronTokens.Space.M, bottom = AronTokens.Space.L),
         verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
     ) {
-        // a rep must be able to discover the swipe without TalkBack: one line above the cards, only while there is something to resolve
-        if (items.any { it.status == ONGOING }) item(key = "swipe-hint") {
-            Text(stringResource(R.string.tsk_swipe_hint), Modifier.fillMaxWidth().testTag(TaskTags.SWIPE_HINT), style = MaterialTheme.typography.bodyMedium, color = LocalAronLook.current.inkMuted)
-        }
+        // owner 2026-12-06: the vendor list has no hint line above the cards (manual 47); the swipe is the gesture, TalkBack has its custom action
         itemsIndexed(items, key = { _, t -> t.taskUuid }) { _, t ->
             if (t.status == ONGOING) ManualSwipe({ asking = t.taskUuid }, Modifier.testTag(TaskTags.item(t.taskUuid))) { ManualTaskCard(t, typeLabels, onResolveTap = { asking = t.taskUuid }) }
             else ManualTaskCard(t, typeLabels, null, Modifier.testTag(TaskTags.item(t.taskUuid)))

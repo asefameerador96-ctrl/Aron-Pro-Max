@@ -86,6 +86,20 @@ class AttendanceScreenTest {
         compose.onNodeWithText("±18 m").assertExists() // a small grey suffix now, not a green pill
     }
 
+    @Test fun theSrCardDrawsNoAccuracyLineUnlessTheFixIsWeak() {
+        // owner 2026-12-06 (the vendor wins): the vendor location card is the address and the refresh icon only
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        val acc = androidx.compose.runtime.mutableStateOf(100)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides ctx) {
+                AronTheme(AppLanguage.EN) { AttendanceContent(AttendanceState(addressText = "Road 3", fixAccuracyM = acc.value), "17:00", {}, {}, nowIso = { "2026-10-07T03:05:00.000Z" }, statusBoxes = true) }
+            }
+        }
+        compose.onNodeWithText("±100 m").assertDoesNotExist()
+        compose.runOnIdle { acc.value = 140 }
+        compose.onNodeWithText("±140 m").assertExists() // a weak fix is still said
+    }
+
     @Test fun checkOutHoldCallsBackOnceAndTheDayCompleteBannerHidesTheBar() {
         var n = 0
         render(AppLanguage.EN, AttendanceState(checkedInAt = "2026-10-07T03:05:00.000Z", showCheckInPrompt = false, checkInEnabled = false, checkOutEnabled = true), onOut = { n++ })

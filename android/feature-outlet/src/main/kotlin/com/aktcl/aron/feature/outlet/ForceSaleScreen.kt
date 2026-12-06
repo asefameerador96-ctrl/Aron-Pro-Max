@@ -4,7 +4,13 @@ import com.aktcl.aron.core.ui.aron.AronPrimaryButton
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +41,8 @@ import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.localizedNumber
 
 object ForceSaleTags {
+    const val TILE_DELETE = "fs_tile_delete"
+    const val TILE_RETAKE = "fs_tile_retake"
     const val CONFIRM = "fs_confirm"
     const val PHOTO = "fs_photo"
     const val GEO = "fs_geo"
@@ -55,8 +63,21 @@ fun GeoPhotoBlock(
      * attached photo or a mocked one — so the empty form reads exactly as the rep knows it and no warning is ever silent.
      */
     vendor: Boolean = false,
+    /**
+     * The vendor's Astha and Campaign photo tile (manual 57, 58): a square camera tile; once a photo exists its thumbnail with a round trash icon
+     * at the top right ([onDelete]) and a round retake icon at the bottom right. No card, no GEO line, no button; a mocked fix still gets its warning.
+     */
+    giftTile: Boolean = false,
+    onDelete: (() -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
+    if (giftTile) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+            GiftPhotoTile(state, onShutter, onDelete)
+            if (state.geoMocked) FormNotice(stringResource(R.string.out_mocked_warn), kind = BannerKind.Error)
+        }
+        return
+    }
     if (vendor && state.photo == null && state.accuracyMeters == null && !state.geoMocked) {
         // reverse = the manual's purple-at-the-left to crimson-at-the-right ramp (#4A1C99 to #A73964), the GEO button's own direction
         AronPrimaryButton(
@@ -146,5 +167,40 @@ fun ForceSaleContent(
             if (ForceSaleMissing.LOCATION_PERMISSION in missing) FormError(stringResource(R.string.out_err_permission))
         }
         FormBar(BarAction(stringResource(R.string.out_force_confirm), onConfirm, ForceSaleTags.CONFIRM, icon = AronIcons.ArrowForward))
+    }
+}
+
+/** The square photo tile of the vendor's gift screens: the camera before the shot, the thumbnail with the trash and retake circles after it. */
+@Composable
+private fun GiftPhotoTile(state: GeoPhotoState, onShutter: () -> Unit, onDelete: (() -> Unit)?) {
+    val look = LocalAronLook.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    val thumb = androidx.compose.runtime.remember(state.photo?.thumbnailPath) {
+        state.photo?.thumbnailPath?.let { p -> runCatching { android.graphics.BitmapFactory.decodeFile(p)?.asImageBitmap() }.getOrNull() }
+    }
+    Box(
+        Modifier.size(160.dp).clip(shape).background(Color(0xFFEFEFEF)).border(1.dp, Color(0xFFBDBDBD), shape)
+            .then(if (state.photo == null) Modifier.testTag(ForceSaleTags.PHOTO).clickable(enabled = !state.busy, role = Role.Button, onClick = onShutter) else Modifier),
+    ) {
+        if (state.photo == null) {
+            // the vendor's empty tile: a grey camera over the English words "Capture Photo" (manual 58)
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(AronIcons.Camera, contentDescription = null, tint = Color(0xFF666666), modifier = Modifier.size(44.dp))
+                Text(stringResource(R.string.out_capture_photo), color = Color(0xFF777777), fontSize = 14.sp, textAlign = TextAlign.Center)
+            }
+        } else {
+            if (thumb != null) Image(thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Icon(AronIcons.CheckCircle, contentDescription = null, tint = look.purple, modifier = Modifier.align(Alignment.Center).size(48.dp))
+            if (onDelete != null) Box(
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp).clip(CircleShape).background(Color.White)
+                    .testTag(ForceSaleTags.TILE_DELETE).clickable(enabled = !state.busy, role = Role.Button, onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AronIcons.Delete, contentDescription = stringResource(R.string.out_delete_photo), tint = look.red, modifier = Modifier.size(22.dp)) }
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(40.dp).clip(CircleShape).background(Color.White)
+                    .testTag(ForceSaleTags.TILE_RETAKE).clickable(enabled = !state.busy, role = Role.Button, onClick = onShutter),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AronIcons.Refresh, contentDescription = stringResource(R.string.out_retake_photo), tint = look.red, modifier = Modifier.size(22.dp)) }
+        }
     }
 }

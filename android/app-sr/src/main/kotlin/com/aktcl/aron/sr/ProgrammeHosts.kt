@@ -280,7 +280,7 @@ fun GiftPhotoHost(day: SrDay, locale: UiLocale) {
         } ?: if (preFix != null) com.aktcl.aron.feature.programmes.GiftGeoCheck.Unknown else null
         GiftPhotoScreen(
             page.shops, page.data, page.quarter, local, locale, selected, { selected = it },
-            photoBlock = { com.aktcl.aron.feature.outlet.GeoPhotoBlock(cs, { scope.launch { capture.shutter() } }) },
+            photoBlock = { com.aktcl.aron.feature.outlet.GeoPhotoBlock(cs, { scope.launch { capture.shutter() } }, giftTile = true, onDelete = { scope.launch { capture.delete() } }) },
             canSubmit = cs.complete && !cs.geoMocked, checking = cs.busy, geoCheck = geoCheck,
             onSubmit = { outletId, giftId, assignmentId ->
                 val photo = cs.photo; val fix = cs.fix
@@ -337,7 +337,7 @@ fun CampaignPhotoHost(day: SrDay, locale: UiLocale) {
                 val capture = androidx.compose.runtime.remember(k, round) { captures.getOrPut(k) { day.newCapture("gift_photo") } }
                 androidx.compose.runtime.LaunchedEffect(capture) { capture.state.collect { states[k] = it } }
                 val cs = states[k] ?: com.aktcl.aron.feature.outlet.GeoPhotoState()
-                com.aktcl.aron.feature.outlet.GeoPhotoBlock(cs, { scope.launch { capture.shutter() } })
+                com.aktcl.aron.feature.outlet.GeoPhotoBlock(cs, { scope.launch { capture.shutter() } }, giftTile = true, onDelete = { scope.launch { capture.delete() } })
             },
             canSubmit = { g -> g.openUnits.isNotEmpty() && g.openUnits.all { u -> states[key(g, u)]?.let { it.complete && !it.geoMocked } == true } },
             onSubmit = { g ->
