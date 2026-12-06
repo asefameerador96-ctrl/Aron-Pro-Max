@@ -447,15 +447,8 @@ private fun HomeTileItem(rt: ResolvedTile, freshness: BundleFreshness, dock: Hom
         badgeDescription = open,
         modifier = m.testTag(HomeScreenTags.tile(rt.tile)), enabled = !(needsSelling && !freshness.canSell),
     )
-    if (!rt.locked) { tile(modifier); return }
-    // check-in gate: the tile still opens (it leads to check-in), the lock says why before the press
-    androidx.compose.foundation.layout.Box(modifier) {
-        tile(Modifier.fillMaxWidth())
-        androidx.compose.material3.Icon(
-            com.aktcl.aron.core.ui.AronIcons.Lock, contentDescription = stringResource(R.string.hm_tile_locked), tint = LocalAronLook.current.purple,
-            modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(16.dp).testTag(HomeScreenTags.LOCK),
-        )
-    }
+    // owner 2026-12-06 (the vendor wins): no lock is drawn on the tile (shot 09). A tile that needs a check-in still opens and the check-in gate answers there.
+    tile(modifier)
 }
 
 /** The redrawn reference icon of each tile (`core-ui` drawables `aron_ic_*`, PARITY-SPEC s2.11). */

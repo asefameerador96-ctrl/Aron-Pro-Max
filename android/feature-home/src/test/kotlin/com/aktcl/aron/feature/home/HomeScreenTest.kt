@@ -203,8 +203,8 @@ class HomeScreenTest {
         compose.onNodeWithTag(HomeScreenTags.BANNER).assertExists()
     }
 
-    // D-OWNER-PREREQ-01 rule 1: the operational tiles carry a lock while the day has no open check-in, and still open (they lead to check-in)
-    @Test fun lockedTilesShowALockAndStillOpenSoTheyLeadToCheckIn() {
+    // owner 2026-12-06 (the vendor wins): no lock icon on any tile; before check-in the operational tiles still open and lead to the check-in gate
+    @Test fun lockedTilesDrawNoLockAndStillOpenSoTheyLeadToCheckIn() {
         var got: HomeTile? = null
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent {
@@ -215,7 +215,7 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onAllNodesWithTag(HomeScreenTags.LOCK).assertCountEquals(HomeTiles.OPERATIONAL.size)
+        compose.onAllNodesWithTag(HomeScreenTags.LOCK).assertCountEquals(0)
         compose.onNodeWithTag(HomeScreenTags.tile(HomeTile.STOCK)).assertIsEnabled().performClick()
         assertEquals(HomeTile.STOCK, got)
         // reading tiles and Sales Submit are never locked
