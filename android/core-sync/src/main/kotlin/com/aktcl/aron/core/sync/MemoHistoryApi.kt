@@ -35,7 +35,7 @@ class MemoHistorySource(
 ) {
     suspend fun fetch(outletId: Long, from: String, to: String): String? = try {
         kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-            auth.token(userId)?.let { token -> (api.fetch(token, outletId, from, to) as? ApiResult.Success)?.value }
+            withFreshToken(userId, auth) { token -> api.fetch(token, outletId, from, to) }
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e

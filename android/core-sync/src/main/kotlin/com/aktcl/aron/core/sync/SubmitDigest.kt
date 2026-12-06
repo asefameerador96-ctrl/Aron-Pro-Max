@@ -139,7 +139,7 @@ class SubmitDigestSource(
         val answer = try {
             // the token read is inside the cap too (a refresh may touch the network)
             kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
-                auth.token(userId)?.let { token -> (api.fetch(token, businessDate) as? ApiResult.Success)?.value }
+                withFreshToken(userId, auth) { token -> api.fetch(token, businessDate) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -158,5 +158,20 @@ class SubmitDigestSource(
             { _, _ -> ApiResult.Success(digest, com.aktcl.aron.core.network.ResponseMeta(200, null, null, null, null, null, null, null)) },
             { 0L },
         )
+    }
+}
+
+/**
+ * One on-demand read with the upload token, renewed once when it is missing or the server answers 401 (field finding 2026-12-06: the
+ * access token had run out and the Sales Submit Server column stayed empty, because only the upload path renewed it). A second
+ * refusal, any other failure or no connection answers null; never retried further.
+ */
+internal suspend fun <T> withFreshToken(userId: Long, auth: UploadAuth, read: suspend (String) -> ApiResult<T>): T? {
+    val token = auth.token(userId) ?: (if (auth.refresh(userId, null)) auth.token(userId) else null) ?: return null
+    return when (val first = read(token)) {
+        is ApiResult.Success -> first.value
+        is ApiResult.Failure ->
+            if (first.httpStatus == 401 && auth.refresh(userId, token)) auth.token(userId)?.let { fresh -> (read(fresh) as? ApiResult.Success)?.value } else null
+        else -> null
     }
 }
