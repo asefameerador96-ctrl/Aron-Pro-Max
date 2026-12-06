@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
@@ -32,6 +34,22 @@ import com.aktcl.aron.feature.home.R as HomeR
 @Config(sdk = [36])
 class SrFrameTest {
     @get:Rule val compose = hostComposeRule()
+
+    @Test fun noSyncStripIsDrawnUnderTheBarWhateverTheSyncState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, ComponentActivity::class.java))
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    AronTheme(AppLanguage.EN) {
+                        SrFrame(stringResource(HomeR.string.hm_tile_memo), {}, com.aktcl.aron.core.ui.SyncChipState.Waiting(3), {}) {}
+                    }
+                }
+            }
+            compose.waitForIdle()
+            compose.onAllNodesWithText("3 waiting", substring = true).assertCountEquals(0)
+        }
+    }
 
     @Test fun theBarsBackRunsTheDeepestEnabledBackHandlerFirst() {
         val context = ApplicationProvider.getApplicationContext<Context>()

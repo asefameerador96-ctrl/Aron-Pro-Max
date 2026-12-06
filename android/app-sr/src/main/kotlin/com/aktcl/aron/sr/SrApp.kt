@@ -198,12 +198,8 @@ fun SrFrame(
         },
     ) {
         Column(Modifier.fillMaxSize()) {
-            // sync is quiet when synced: the strip only shows for offline, syncing or waiting rows (Home keeps its own chip)
-            if (sync != null && sync !is SyncChipState.Synced && sync !is SyncChipState.SyncedAt) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.Screen), horizontalArrangement = Arrangement.End) {
-                    AronStatusChip(sync, form = ChipForm.Full, onClick = onSync)
-                }
-            }
+            // owner 2026-12-06 (the vendor wins): no "1 waiting" / offline strip under the bar on any screen; the vendor bars carry only back, art and title.
+            // Sales Submit still shows what is waiting and what the server did not accept.
             subtitle?.let { Text(it, Modifier.padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.Xs), style = MaterialTheme.typography.bodySmall) }
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             bottomBar()

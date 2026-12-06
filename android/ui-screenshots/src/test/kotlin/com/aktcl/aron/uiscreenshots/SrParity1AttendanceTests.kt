@@ -40,6 +40,8 @@ import org.robolectric.annotation.GraphicsMode
 class SrParity1AttendanceTests {
     @get:Rule val rule = createComposeRule()
     private val goldens: String = System.getProperty("aron.screenshots.goldens") ?: "src/test/screenshots"
+    /** CI re-records into this folder (Gradle property aron.screenshots.recordTo) without touching the committed goldens; null = compare against the goldens. */
+    private val recordTo: String? = System.getProperty("aron.screenshots.recordTo")
     private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f))
     private val now = { "2026-10-05T10:50:00.000Z" } // 16:50 in Dhaka
 
@@ -64,8 +66,8 @@ class SrParity1AttendanceTests {
         }
         rule.waitForIdle()
         if (click != null) { rule.onNodeWithTag(click).performClick(); rule.waitForIdle() }
-        if (System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
-        rule.onRoot().captureRoboImage("$goldens/$name.png", roborazziOptions = options)
+        if (recordTo == null && System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
+        rule.onRoot().captureRoboImage("${recordTo ?: goldens}/$name.png", roborazziOptions = options)
     }
 
     @Test fun before() = shot("srp1_att_before", before)

@@ -88,6 +88,8 @@ import org.robolectric.annotation.GraphicsMode
 class SrParity1bMoreTests {
     @get:Rule val rule = createComposeRule()
     private val goldens: String = System.getProperty("aron.screenshots.goldens") ?: "src/test/screenshots"
+    /** CI re-records into this folder (Gradle property aron.screenshots.recordTo) without touching the committed goldens; null = compare against the goldens. */
+    private val recordTo: String? = System.getProperty("aron.screenshots.recordTo")
     private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f))
 
     private fun shot(name: String, fontScale: Float = 1.0f, sunlight: Boolean = false, titleText: String? = null, icon: Int? = null, clicks: List<String> = emptyList(), expectText: String? = null, content: @Composable () -> Unit) {
@@ -103,8 +105,8 @@ class SrParity1bMoreTests {
         clicks.forEach { if (it.startsWith("#")) rule.onNodeWithTag(it.drop(1)).performClick() else rule.onNodeWithText(it).performClick(); rule.waitForIdle() }
         // an interaction that silently became a no-op would capture the page it started from: the expected result must be on screen first (lead review B3)
         expectText?.let { rule.onNodeWithText(it).assertExists() }
-        if (System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
-        rule.onRoot().captureRoboImage("$goldens/$name.png", roborazziOptions = options)
+        if (recordTo == null && System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
+        rule.onRoot().captureRoboImage("${recordTo ?: goldens}/$name.png", roborazziOptions = options)
     }
 
     // ---- Settings and language (manual 63, 65) with the flags SrApp passes ----
