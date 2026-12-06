@@ -482,6 +482,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-07 04:00 | see git log | train: row for train 175 (INT d1ba32a9 + lane/agg-speed 3a2d370a, merge: the stale scan no longer re-marks a route-day that is already waiting; routes with a logged-in day are rebuilt first, newest business date first; no contract change, no migration; CI run 47575850138 green on the backend jobs) |
 | 2026-12-07 07:00 | see git log | train: row for train 176 (INT accc359d + lane/sr-parity c6dd181f, merge: SR app vendor parity and field fixes: call-photo crash (unknown fix purpose), print attempt bounded to 10 s and memo upload at save, skip-shop and No-sale controls behind default-off switches, Stock and Sales lock after Sales Submit, SR Sales Submit single table and direct Yes, Sale screen Points row and Collect DRP Discount bar, programme screen labels; V0421 and V0422, contract 1.70.0 unchanged; CI run 47585534736 green, 19 jobs) |
 | 2026-12-07 08:00 | see git log | train: row for train 177 (lane/sr-parity: the phone accepts the outlet_call media purpose so the call photo Continue saves; SR Sync now also fetches the route delta; Android only, no contract or migration change) |
+| 2026-12-07 09:00 | see git log | train: row for train 178 (lane/sr-parity: Sales Submit digest and older Sale History read with the full-grant token, renewed once on 401, so the Server column fills; Android only, no contract or migration change) |
 
 ## Open reds
 
