@@ -203,7 +203,7 @@ class SrProgrammesScreenshotTests {
                 programmes = listOf(com.aktcl.aron.feature.programmes.LoyaltyProgramme(3, "campaign", "Diamond League", null, "March", null)),
             )
         }
-    private val campaignGroup = com.aktcl.aron.feature.programmes.CampaignGroup("r1", 10, 4, 3, setOf(1))
+    private val campaignGroup = com.aktcl.aron.feature.programmes.CampaignGroup("r1", 10, 4, 3, emptySet())
 
     @Test fun campaign_photo_bn() = shot("campaign_photo_bn") { Campaign(listOf(campaignGroup)) }
     @Test fun campaign_photo_bn_taken() = shot("campaign_photo_bn_taken") { Campaign(listOf(campaignGroup), ready = true, state = shot1) }
