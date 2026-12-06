@@ -34,7 +34,7 @@ class GiftPhotoScreenTest {
     private val shops = listOf(ShopInfo(10, "Milon (1)", "1", "M", null, null, chip = "M"), ShopInfo(11, "Done (2)", "2", "D", null, null, chip = "D"))
     private val saves = mutableListOf<Triple<Long, Long, Long>>()
 
-    private fun show(outlet: Long, canSubmit: Boolean, geoCheck: GiftGeoCheck? = null) {
+    private fun show(outlet: Long?, canSubmit: Boolean, geoCheck: GiftGeoCheck? = null) {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent {
             CompositionLocalProvider(LocalContext provides ctx) {
@@ -80,11 +80,15 @@ class GiftPhotoScreenTest {
     }
 
     @Test fun theLetterBarNarrowsTheOutletList() {
-        show(10, canSubmit = false)
+        // nothing chosen (the host's onSelect is not wired here), so the picker pill never carries a shop name of its own
+        show(null, canSubmit = false)
+        compose.onNodeWithTag(PhotoTags.PICKER).performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Milon (1)").assertExists(); compose.onNodeWithText("Done (2)").assertExists() // All: both shops
+        compose.onNodeWithText("Milon (1)").performClick(); compose.waitForIdle() // closes the list
         compose.onNodeWithText("D").performClick(); compose.waitForIdle()
         compose.onNodeWithTag(PhotoTags.PICKER).performClick(); compose.waitForIdle()
-        compose.onNodeWithText("Done (2)").assertExists()
         assertEquals(0, compose.onAllNodesWithText("Milon (1)").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Done (2)").assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
