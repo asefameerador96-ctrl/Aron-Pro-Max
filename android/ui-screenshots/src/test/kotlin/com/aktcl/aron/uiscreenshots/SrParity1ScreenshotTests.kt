@@ -40,6 +40,8 @@ import org.robolectric.annotation.GraphicsMode
 class SrParity1ScreenshotTests {
     @get:Rule val rule = createComposeRule()
     private val goldens: String = System.getProperty("aron.screenshots.goldens") ?: "src/test/screenshots"
+    /** CI re-records into this folder (Gradle property aron.screenshots.recordTo) without touching the committed goldens; null = compare against the goldens. */
+    private val recordTo: String? = System.getProperty("aron.screenshots.recordTo")
     private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f))
     private val release = ReleaseInfo("1.0.25", 25, "arm64-v8a", "a".repeat(64), 25_000_000, "https://x/y.apk", "c".repeat(64), "New promotion modality., Login time 2FA verification., Sync file update without deleting.", "নতুন প্রচার পদ্ধতি। লগইনের সময় ২এফএ যাচাই। ফাইল আপডেট, কিছু মুছে না।")
 
@@ -47,8 +49,8 @@ class SrParity1ScreenshotTests {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), language)
         rule.setContent { CompositionLocalProvider(LocalContext provides ctx, androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, fontScale = fontScale)) { AronTheme(language, dark = tso, sunlight = sunlight, tier = GlassTier.B, reducedMotion = true, amo = amo, tso = tso) { content() } } }
         rule.waitForIdle()
-        if (System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
-        rule.onRoot().captureRoboImage("$goldens/$name.png", roborazziOptions = options)
+        if (recordTo == null && System.getProperty("roborazzi.test.record") != "true") assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
+        rule.onRoot().captureRoboImage("${recordTo ?: goldens}/$name.png", roborazziOptions = options)
     }
 
     @Test fun login_bn_empty() = shot("srp1_login_bn_empty") { SrLoginContent(LoginUiState(), "1.0.25", {}, {}, {}, {}, {}) }

@@ -9,6 +9,9 @@ data class KpiStrip(
     val nonVisitOutlets: Int,
     val noSaleOutlets: Int,
     val categories: List<KpiCategory>,
+    /** Issue and current stock summed over every SKU in base units (sticks, pieces): the vendor Home shows ONE figure per box. */
+    val issueTotalBase: Long = 0L,
+    val currentTotalBase: Long = 0L,
 )
 
 /**
@@ -37,13 +40,16 @@ object KpiStripBuilder {
         currentRemBySku: Map<Long, Long> = emptyMap(),
         /** The unit label key of a SKU; a category whose SKUs are counted in different units gets one line per unit (never added across units). */
         skuUnit: (Long) -> String? = { null },
+        /** The all-SKU totals in base units (sticks, pieces) for the single Issue and Current stock boxes of the vendor Home. */
+        issueTotalBase: Long = 0L,
+        currentTotalBase: Long = 0L,
         unitOf: (String) -> String,
     ): KpiStrip {
         val cats = (issueBySku.keys + currentBySku.keys).groupBy { (skus[it]?.categoryCode ?: "") to (skuUnit(it) ?: unitOf(skus[it]?.categoryCode ?: "")) }
             .toSortedMap(compareBy({ it.first }, { it.second })).map { (key, ids) ->
             KpiCategory(key.first, ids.sumOf { issueBySku[it] ?: 0L }, ids.sumOf { currentBySku[it] ?: 0L }, key.second, ids.sumOf { issueRemBySku[it] ?: 0L }, ids.sumOf { currentRemBySku[it] ?: 0L })
         }
-        return KpiStrip(planned, visited, strikeRateHundredths(soldOutlets, planned), (planned - visited).coerceAtLeast(0), (visited - soldOutlets).coerceAtLeast(0), cats)
+        return KpiStrip(planned, visited, strikeRateHundredths(soldOutlets, planned), (planned - visited).coerceAtLeast(0), (visited - soldOutlets).coerceAtLeast(0), cats, issueTotalBase, currentTotalBase)
     }
 }
 

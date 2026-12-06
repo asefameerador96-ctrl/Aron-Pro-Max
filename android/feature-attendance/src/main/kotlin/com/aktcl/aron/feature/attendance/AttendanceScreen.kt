@@ -205,7 +205,7 @@ fun AttendanceContent(
                     actionLabel = if (onRefreshFix != null) stringResource(R.string.att_fix_retry) else null, onAction = onRefreshFix,
                 )
             }
-            LocationCard(state, onRefreshFix, amoStyle)
+            LocationCard(state, onRefreshFix, amoStyle, showAccuracy = !statusBoxes || amoStyle || (state.fixAccuracyM?.let { FixQuality.of(it) == FixQuality.Weak } == true))
             if (!boxes) DayLines(state, checkoutAtLabel) // the boxes say the same (screenshots 12, 13): no repeated lines, one STATUS node
             Spacer(Modifier.height(32.dp)) // with the column gap, about 56 to 64 dp between the location card and the message (sr/attendance.png)
             // the reference message once, centred above the two big buttons (screens-sr s3)
@@ -295,7 +295,7 @@ private fun UserCard(title: String, subtitle: String?, amo: Boolean = false) {
 
 /** The location card (sr/attendance.png): a pin tile, the coordinates or address, the fix-quality chip and the red refresh icon. */
 @Composable
-private fun LocationCard(state: AttendanceState, onRefreshFix: (() -> Unit)?, amo: Boolean = false) {
+private fun LocationCard(state: AttendanceState, onRefreshFix: (() -> Unit)?, amo: Boolean = false, showAccuracy: Boolean = true) {
     val c = LocalAronColors.current
     val look = LocalAronLook.current
     val reduced = LocalReducedMotion.current
@@ -329,7 +329,7 @@ private fun LocationCard(state: AttendanceState, onRefreshFix: (() -> Unit)?, am
                     modifier = Modifier.testTag(AttendanceTags.ADDRESS),
                 )
             }
-            state.fixAccuracyM?.let { if (!state.readingFix) Text(stringResource(R.string.att_accuracy_short, it.toString()), color = look.inkMuted, fontSize = 12.sp) }
+            state.fixAccuracyM?.let { if (!state.readingFix && showAccuracy) Text(stringResource(R.string.att_accuracy_short, it.toString()), color = look.inkMuted, fontSize = 12.sp) }
         }
         if (onRefreshFix != null) {
             // the re-sample icon in aron.red, as in the reference

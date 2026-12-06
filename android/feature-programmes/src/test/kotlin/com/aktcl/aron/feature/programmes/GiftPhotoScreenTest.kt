@@ -6,7 +6,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -32,7 +34,7 @@ class GiftPhotoScreenTest {
     private val shops = listOf(ShopInfo(10, "Milon (1)", "1", "M", null, null, chip = "M"), ShopInfo(11, "Done (2)", "2", "D", null, null, chip = "D"))
     private val saves = mutableListOf<Triple<Long, Long, Long>>()
 
-    private fun show(outlet: Long, canSubmit: Boolean, geoCheck: GiftGeoCheck? = null) {
+    private fun show(outlet: Long?, canSubmit: Boolean, geoCheck: GiftGeoCheck? = null) {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent {
             CompositionLocalProvider(LocalContext provides ctx) {
@@ -46,11 +48,11 @@ class GiftPhotoScreenTest {
     }
 
     /** The host passes canSubmit = fix complete AND not mocked: a mocked fix arrives here as false. */
-    @Test fun submitIsDisabledUntilTheCaptureIsCompleteAndNotMocked() { show(10, canSubmit = false); compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsNotEnabled() }
+    @Test fun submitIsDisabledUntilTheCaptureIsCompleteAndNotMocked() { show(10, canSubmit = false); compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsNotEnabled() }
 
     @Test fun aCompleteCaptureSubmitsTheAssignmentOnce() {
         show(10, canSubmit = true)
-        compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
     }
 
@@ -58,8 +60,22 @@ class GiftPhotoScreenTest {
     @Test fun theGeofenceVerdictIsShownAndOutOfRangeDoesNotBlockSubmit() {
         show(10, canSubmit = true, geoCheck = GiftGeoCheck.OutOfRange(420))
         compose.onNodeWithTag(PhotoTags.GEO_CHECK).performScrollTo().assertExists()
-        compose.onNodeWithTag(PhotoTags.SUBMIT).performScrollTo().assertIsEnabled().performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.SUBMIT).assertIsEnabled().performClick(); compose.waitForIdle()
         assertEquals(listOf(Triple(10L, 1L, 71L)), saves)
+    }
+
+    /** Vendor manual 57: ONE Submit, pinned under the scrolling page (below the gift card). */
+    @Test fun thereIsExactlyOneSubmitAndItIsPinnedBelowTheGiftCard() {
+        show(10, canSubmit = true)
+        assertEquals(1, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
+        val submitTop = compose.onNodeWithTag(PhotoTags.SUBMIT).fetchSemanticsNode().boundsInRoot.top
+        val cardTop = compose.onNodeWithText("Gift Distribute Image").fetchSemanticsNode().boundsInRoot.top
+        assert(submitTop > cardTop)
+    }
+
+    @Test fun noSubmitShowsWhenNoGiftCardShows() {
+        show(null, canSubmit = true)
+        assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
     }
 
     @Test fun noPreCheckFixShowsNoGeofenceLine() { show(10, canSubmit = false); assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.GEO_CHECK)) }
@@ -68,6 +84,25 @@ class GiftPhotoScreenTest {
         show(11, canSubmit = true)
         compose.onNodeWithTag(PhotoTags.CAPTURED).assertExists()
         assertEquals(0, compose.onAllNodesWithTagCount(PhotoTags.SUBMIT))
+    }
+
+    @Test fun theRetailerCodeCardIsGoneAndTheGiftCardHasTheDistributeCaption() {
+        show(10, canSubmit = false)
+        assertEquals(0, compose.onAllNodesWithText("Retailer code").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Gift Distribute Image").assertExists()
+        compose.onNodeWithText("Hotpot").assertExists()
+    }
+
+    @Test fun theLetterBarNarrowsTheOutletList() {
+        // nothing chosen (the host's onSelect is not wired here), so the picker pill never carries a shop name of its own
+        show(null, canSubmit = false)
+        compose.onNodeWithTag(PhotoTags.PICKER).performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Milon (1)").assertExists(); compose.onNodeWithText("Done (2)").assertExists() // All: both shops
+        compose.onNodeWithText("Milon (1)").performClick(); compose.waitForIdle() // closes the list
+        compose.onNodeWithText("D").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag(PhotoTags.PICKER).performClick(); compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Milon (1)").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Done (2)").assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size

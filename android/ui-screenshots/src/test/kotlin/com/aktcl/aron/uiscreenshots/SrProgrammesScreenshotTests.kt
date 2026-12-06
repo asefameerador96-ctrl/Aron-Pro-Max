@@ -175,9 +175,9 @@ class SrProgrammesScreenshotTests {
       "gift_assignments":[{"gift_assignment_id":71,"quarter":"2026-Q4","outlet_id":10,"route_id":7,"gift_id":1,"photo_captured":false,"locked":false},
                           {"gift_assignment_id":72,"quarter":"2026-Q4","outlet_id":11,"route_id":7,"gift_id":1,"photo_captured":true,"locked":true}]}"""
     @Composable private fun PhotoPage(outlet: Long, state: com.aktcl.aron.feature.outlet.GeoPhotoState = com.aktcl.aron.feature.outlet.GeoPhotoState(), locale: UiLocale = UiLocale.BN, data: com.aktcl.aron.feature.programmes.GiftChoiceData? = GiftChoiceModel.parse(photoJson)) =
-        Frame(ProgR.string.pg_photo_astha) {
+        Frame(ProgR.string.pg_photo_astha_title) {
             com.aktcl.aron.feature.programmes.GiftPhotoScreen(
-                giftShops, data, "2026-Q4", emptyList(), locale, outlet, {}, photoBlock = { com.aktcl.aron.feature.outlet.GeoPhotoBlock(state, {}) },
+                giftShops, data, "2026-Q4", emptyList(), locale, outlet, {}, photoBlock = { com.aktcl.aron.feature.outlet.GeoPhotoBlock(state, {}, giftTile = true, onDelete = {}) }, // the same tile the SR host passes
                 canSubmit = state.complete, checking = state.busy, onSubmit = { _, _, _ -> SaveOutcome.SAVED },
             )
         }
@@ -197,12 +197,13 @@ class SrProgrammesScreenshotTests {
     // Campaign gift photo (manual 58)
     private val campaignGifts = listOf(com.aktcl.aron.feature.programmes.LoyaltyGift(4, 3, "Chair", "চেয়ার", 200, emptyList(), null, true))
     @Composable private fun Campaign(groups: List<com.aktcl.aron.feature.programmes.CampaignGroup>, ready: Boolean = false, locale: UiLocale = UiLocale.BN, state: com.aktcl.aron.feature.outlet.GeoPhotoState = com.aktcl.aron.feature.outlet.GeoPhotoState()) =
-        Frame(ProgR.string.pg_photo_campaign) {
+        Frame(ProgR.string.pg_photo_campaign_title) {
             com.aktcl.aron.feature.programmes.CampaignPhotoScreen(
-                giftShops, groups, campaignGifts, locale, 10, {}, slot = { _, _ -> com.aktcl.aron.feature.outlet.GeoPhotoBlock(state, {}) }, canSubmit = { ready }, onSubmit = { SaveOutcome.SAVED },
+                giftShops, groups, campaignGifts, locale, 10, {}, slot = { _, _ -> com.aktcl.aron.feature.outlet.GeoPhotoBlock(state, {}, giftTile = true, onDelete = {}) }, canSubmit = { ready }, onSubmit = { SaveOutcome.SAVED },
+                programmes = listOf(com.aktcl.aron.feature.programmes.LoyaltyProgramme(3, "campaign", "Diamond League", null, "March", null)),
             )
         }
-    private val campaignGroup = com.aktcl.aron.feature.programmes.CampaignGroup("r1", 10, 4, 3, setOf(1))
+    private val campaignGroup = com.aktcl.aron.feature.programmes.CampaignGroup("r1", 10, 4, 3, emptySet())
 
     @Test fun campaign_photo_bn() = shot("campaign_photo_bn") { Campaign(listOf(campaignGroup)) }
     @Test fun campaign_photo_bn_taken() = shot("campaign_photo_bn_taken") { Campaign(listOf(campaignGroup), ready = true, state = shot1) }

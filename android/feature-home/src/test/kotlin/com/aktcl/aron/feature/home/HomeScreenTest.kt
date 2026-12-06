@@ -62,7 +62,7 @@ class HomeScreenTest {
     }
 
     private val hero = HomeHero("4,391.00 ৳", 6, 60, "08:52", HomeDayState.IN_FIELD)
-    private val kpis = HomeKpis("10%", 54, 0, listOf(HomeStockLine("Lighter", 400, 25, "pieces"), HomeStockLine("Match", 0, 0, "dozen")))
+    private val kpis = HomeKpis("10%", 54, 0, listOf(HomeStockLine("Lighter", 400, 25, "pieces"), HomeStockLine("Match", 0, 0, "dozen")), 400, 25)
     private val money = HomeMoneyLines(listOf(HomeMoneyLine("Lighter", "4,687.50 ৳")), "4,828.50 ৳", null, "−437.50 ৳", "4,391.00 ৳")
 
     @Test fun noDockButtonIsDrawnTheTilesAreTheEntry() {
@@ -84,9 +84,9 @@ class HomeScreenTest {
         compose.onNodeWithText("6/60").assertExists() // the outlets-visited day tile; the card no longer carries it
         listOf("Strike rate", "Issue", "Current stock", "Non-visit", "No sale").forEach { compose.onNodeWithText(it).assertExists() }
         compose.onNodeWithText("10%").assertExists(); compose.onNodeWithText("54").assertExists()
-        // issue and current stock are listed per category in the category's own unit, never added across units (docs/34 s4.2)
-        compose.onNodeWithText("400 pieces").assertExists(); compose.onNodeWithText("25 pieces").assertExists()
-        compose.onNodeWithText("Match").assertDoesNotExist() // nothing loaded: no line
+        // issue and current stock are ONE total each, as the vendor shows them (owner 2026-12-06)
+        compose.onNodeWithText("400").assertExists(); compose.onNodeWithText("25").assertExists()
+        compose.onNodeWithText("400 pieces").assertDoesNotExist()
         // the sales panel and the second panel
         compose.onNodeWithTag(HomeScreenTags.MONEY).assertExists()
         compose.onNodeWithText("Total").assertExists(); compose.onNodeWithText("Discount").assertExists(); compose.onNodeWithText("QC").assertExists()
@@ -133,9 +133,9 @@ class HomeScreenTest {
     }
 
     @Test fun kpiFiguresNeverClip() {
-        // a cigarette issue of 12,000 sticks is the widest KPI figure: it stays on one line inside its tile
-        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, listOf(HomeStockLine("Cigarette", 12_000, 9_800, "sticks"))))
-        listOf("12,000 sticks", "9,800 sticks").forEach { qty ->
+        // the issue total is the widest KPI figure: one plain number in its own box, on one line (vendor shot 09: 12,148 and 10,621)
+        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, emptyList(), 12_148, 10_621))
+        listOf("12,148", "10,621").forEach { qty ->
             val results = mutableListOf<TextLayoutResult>()
             compose.onNodeWithText(qty).assertExists().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
             assertFalse("$qty overflows its tile", results.single().didOverflowWidth)
@@ -143,24 +143,21 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun theVisitedAndStrikeFiguresStayAtTheTopOfTheirBoxWhenTheStockBoxesGrowTall() {
-        // UAT 2026-12-06: four categories made the row tall and the two figures left of the stock boxes were centred out of view
-        val lines = listOf("Cigarette", "Bidi", "Lighter", "Match").map { HomeStockLine(it, 8, 8, "packets") }
-        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, lines))
+    @Test fun issueAndStockAreOneTotalEachAndNeverPerCategory() {
+        // owner 2026-12-06 (vendor wins): six boxes, ONE issue figure and ONE current-stock figure, no category lists, no unit words
+        val lines = listOf("Cigarette", "Bidi", "Lighter", "Match").map { HomeStockLine(it, 8, 8, "packets", 3, 3, "sticks") }
+        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 3, lines, 12_148, 10_621))
+        compose.onNodeWithText("Issue").assertExists(); compose.onNodeWithText("Current stock").assertExists()
+        compose.onNodeWithText("12,148").assertExists(); compose.onNodeWithText("10,621").assertExists()
+        listOf("Cigarette", "Bidi", "Lighter", "Match", "8 packets", "+ 3 sticks").forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        listOf("6/60", "10%", "54", "3").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    @Test fun theVisitedAndStrikeFiguresStayAtTheTopOfTheirBox() {
+        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, emptyList(), 12_148, 10_621))
         val kpiTop = compose.onNodeWithTag(HomeScreenTags.KPI).fetchSemanticsNode().boundsInRoot.top
         val strike = compose.onNodeWithText("10%").fetchSemanticsNode().boundsInRoot
         assertTrue("the strike figure sank ${strike.bottom - kpiTop} px below the strip top", strike.bottom - kpiTop <= 75 * compose.density.density)
-    }
-
-    @Test fun aRemainderOfSticksShowsSmallAndNothingClips() {
-        // 6 packets and 17 sticks left over, and an oversold line: both fit their tile (the whole units and the remainder on their own lines)
-        show(AppLanguage.EN, hero = hero, kpis = HomeKpis("10%", 54, 0, listOf(HomeStockLine("Cigarette", 1_187, 6, "packets", 19, 17, "sticks"), HomeStockLine("Bidi", 0, -1, "packets", 0, -7, "sticks"))))
-        listOf("1,187 packets", "+ 19 sticks", "6 packets", "+ 17 sticks", "\u2212 7 sticks").forEach { text ->
-            val results = mutableListOf<TextLayoutResult>()
-            compose.onAllNodesWithText(text)[0].assertExists().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-            assertFalse("$text overflows its tile", results.first().didOverflowWidth)
-            assertEquals(1, results.first().lineCount)
-        }
     }
 
     @Test fun completeDayShowsTheSuccessChipAndNoDock() {
@@ -206,8 +203,8 @@ class HomeScreenTest {
         compose.onNodeWithTag(HomeScreenTags.BANNER).assertExists()
     }
 
-    // D-OWNER-PREREQ-01 rule 1: the operational tiles carry a lock while the day has no open check-in, and still open (they lead to check-in)
-    @Test fun lockedTilesShowALockAndStillOpenSoTheyLeadToCheckIn() {
+    // owner 2026-12-06 (the vendor wins): no lock icon on any tile; before check-in the operational tiles still open and lead to the check-in gate
+    @Test fun lockedTilesDrawNoLockAndStillOpenSoTheyLeadToCheckIn() {
         var got: HomeTile? = null
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent {
@@ -218,7 +215,7 @@ class HomeScreenTest {
             }
         }
         compose.waitForIdle()
-        compose.onAllNodesWithTag(HomeScreenTags.LOCK).assertCountEquals(HomeTiles.OPERATIONAL.size)
+        compose.onAllNodesWithTag(HomeScreenTags.LOCK).assertCountEquals(0)
         compose.onNodeWithTag(HomeScreenTags.tile(HomeTile.STOCK)).assertIsEnabled().performClick()
         assertEquals(HomeTile.STOCK, got)
         // reading tiles and Sales Submit are never locked
@@ -262,6 +259,36 @@ class SettingsScreenTest {
         compose.onNodeWithText("Your saved work stays on this phone and will still upload.").assertExists()
         compose.onAllNodesWithText("Log out").onLast().performClick()
         assertEquals(1, out)
+    }
+
+    @Test fun vendorLayoutDrawsOnlyTheTilesAndTheBareLogoutQuestion() {
+        var out = 0
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides ctx) {
+                AronTheme(AppLanguage.EN) {
+                    SettingsContent("0.1.0 (12)", {}, { out++ }, onUpdate = {}, photosWifiOnly = true, onPrinter = {}, sunlight = false, onSupport = {}, vendorLayout = true)
+                }
+            }
+        }
+        // owner 2026-12-06: nothing under the tiles (no version, switches, printer row, status) and no extra log-out sentence
+        listOf(SettingsTags.VERSION, SettingsTags.UPDATE, SettingsTags.PHOTOS_WIFI, SettingsTags.PRINTER, SettingsTags.SUNLIGHT).forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+        compose.onNodeWithTag(SettingsTags.LANGUAGE).assertExists(); compose.onNodeWithTag(SettingsTags.SUPPORT).assertExists()
+        compose.onNodeWithTag(SettingsTags.LOGOUT).performClick()
+        compose.onNodeWithText("Your saved work stays on this phone and will still upload.").assertDoesNotExist()
+        assertEquals(0, out)
+        compose.onAllNodesWithText("Log out").onLast().performClick()
+        assertEquals(1, out)
+    }
+
+    @Test fun vendorLayoutConfigurationBoxClosesTheAppOnOk() {
+        var closed = 0
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent { CompositionLocalProvider(LocalContext provides ctx) { AronTheme(AppLanguage.EN) { SettingsContent("1", {}, {}, onUpdateConfig = { ConfigUpdate.UPDATED }, vendorLayout = true, onConfigClose = { closed++ }) } } }
+        compose.onNodeWithTag(SettingsTags.UPDATE_CONFIG).performClick()
+        compose.onNodeWithText("After clicking on OK, your app will be closed. Please reopen your app and continue your daily operation.").assertExists()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(1, closed)
     }
 
     @Test fun banglaShowsTheVersionWithBengaliDigits() {

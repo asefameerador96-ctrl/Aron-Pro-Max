@@ -49,6 +49,21 @@ class GeoPhotoCaptureTest {
         assertNull(s.preFix); assertEquals(1, fixReads)
     }
 
+    @Test fun deleteDropsThePhotoAndTheFixAndRestoresTheRetake() = runTest {
+        val c = cap(); val first = c.shutter().photo!!.photoUuid
+        c.shutter() // the one retake is used
+        c.delete()
+        val s = c.state.value
+        assertNull(s.photo); assertNull(s.fix); assertEquals(1, s.retakesLeft)
+        assertTrue(photos.discarded.size >= 2) // the first shot (replaced by the retake) and the retaken one
+        assertTrue(first in photos.discarded)
+        assertTrue(c.shutter().complete) // a new first shot works again
+    }
+
+    @Test fun deleteWithoutAPhotoDoesNothing() = runTest {
+        val c = cap(); c.delete(); assertTrue(photos.discarded.isEmpty()); assertNull(c.state.value.photo)
+    }
+
     @Test fun mockFlagIsCarried() = runTest {
         next = next.copy(isMock = true); assertTrue(cap().shutter().geoMocked)
     }

@@ -122,7 +122,7 @@
     <string name="hm_target_title">আজকের অগ্রগতি</string>
     <string name="hm_target_details">বিস্তারিত</string>
     <string name="hm_sales_title">বিক্রয়</string>
-    <string name="hm_sales_unit">(প্যাকেট)</string>
+    <string name="hm_sales_unit">(স্টিক)</string>
     <string name="hm_total_discount">মোট ডিসকাউন্ট</string>
     <string name="hm_drp_discount">DRP ডিসকাউন্ট</string>
     <string name="hm_total_qc">মোট QC</string>
@@ -133,7 +133,7 @@
     <string name="set_printer">প্রিন্টার পরীক্ষা</string>
     <string name="hm_tile_astha">আস্থা</string>
     <string name="hm_tile_loyalty_point">লয়্যালটি পয়েন্ট</string>
-    <string name="hm_tile_match_program">ম্যাচ প্রোগ্রাম</string>
+    <string name="hm_tile_match_program">Match Program</string>
     <string name="hm_soon_title">শীঘ্রই আসছে</string>
     <string name="hm_soon_body">এই স্ক্রিনটি পরবর্তী আপডেটে আসছে। আজকের কাজে কোনো সমস্যা হবে না।</string>
     <string name="hm_soon_back">হোমে ফিরুন</string>
@@ -147,6 +147,7 @@
 
     <string name="set_update_config">Update Configuration</string>
     <string name="set_update_config_busy">আপডেট হচ্ছে…</string>
+    <string name="set_config_done_message_close">After clicking on OK, your app will be closed. Please reopen your app and continue your daily operation.</string>
     <string name="set_config_done_title">Configuration updated Successfully!</string>
     <string name="set_config_done_message">নতুন কনফিগারেশন চালু হয়েছে। অ্যাপ বন্ধ করতে হবে না, আপনার কাজ চালিয়ে যান।</string>
     <string name="set_config_failed_title">কনফিগারেশন আপডেট হয়নি</string>
@@ -158,5 +159,4 @@
     <string name="set_submit_warning_anyway">তবুও লগ আউট</string>
     <string name="set_config_current_title">কনফিগারেশন হালনাগাদ করা আছে</string>
     <string name="set_config_current_message">এই ফোনে সর্বশেষ কনফিগারেশন আগে থেকেই আছে।</string>
-    <string name="hm_tile_locked">বন্ধ: আগে হাজিরা দিন।</string>
 </resources>
