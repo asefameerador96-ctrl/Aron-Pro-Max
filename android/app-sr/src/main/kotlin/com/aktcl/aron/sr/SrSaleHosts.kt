@@ -172,7 +172,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         val cs by capture.state.collectAsState()
         com.aktcl.aron.feature.outlet.CallPhotoStep(
             cs, onShutter = { scope.launch { capture.shutter() } },
-            onContinue = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, cs.photo?.photoUuid, null); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { /* stays on the step: the rep taps Continue again or skips */ } } },
+            onContinue = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, cs.photo?.photoUuid, null); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Exception) { android.util.Log.w("AronVisit", "call photo save failed: type=" + e.javaClass.simpleName, e) /* stays on the step: the rep taps Continue again or skips */ } } },
             onSkip = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, null, com.aktcl.aron.feature.outlet.CALL_PHOTO_SKIP_CAMERA); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { photoDone = true } } }, // a skip that cannot be stored never blocks the sale
         )
         return
