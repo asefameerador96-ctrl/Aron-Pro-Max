@@ -353,8 +353,8 @@ fun SrApp(
         }
     }
     val sync = syncSnap?.chip ?: if (user.offline) SyncChipState.Offline else null
-    var syncSheet by rememberSaveable { mutableStateOf(false) }
-    val openSync: () -> Unit = { syncSheet = true }
+    // owner 2026-12-07 (S1): no sync status anywhere in the SR; the chip sheet is gone, background sync is silent
+    val openSync: () -> Unit = { }
 
     // Home's hero, KPI row and cards: one Room pass off the main thread, keyed on the day data, attendance and the resume
     // tick; the tiles never wait for it (the hero shows a skeleton until the read lands).
@@ -412,15 +412,16 @@ fun SrApp(
         when (s) {
         SrScreen.PERMISSIONS -> {
             LaunchedEffect(permissions) { if (permissions.toAsk.isEmpty()) screen = SrScreen.HOME }
-            PermissionOnboardingContent(
-                permissions,
-                onAllow = { p ->
-                    val names = SrPermissions.manifestNames(p)
-                    if (names.isEmpty()) { SrPermissions.markAsked(context, p); activity?.let { permissions = SrPermissions.state(it) } }
-                    else { asking = p; permissionLauncher.launch(names.toTypedArray()) }
-                },
-                onOpenSettings = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
-            )
+            // owner 2026-12-07 (D24): no rationale screen of ours; the system request opens at once, one permission after the next
+            val next = permissions.toAsk.firstOrNull()
+            LaunchedEffect(next) {
+                if (next != null) {
+                    val names = SrPermissions.manifestNames(next)
+                    if (names.isEmpty()) { SrPermissions.markAsked(context, next); activity?.let { permissions = SrPermissions.state(it) } }
+                    else { asking = next; permissionLauncher.launch(names.toTypedArray()) }
+                }
+            }
+            AronScreen(Modifier.fillMaxSize()) {}
         }
         SrScreen.ROUTE_PICK -> RoutePickerContent(planned, RoutePicker.inUse(planned, day.chosenRouteId()), onPick = { r -> scope.launch { day.chooseRoute(r.routeId); screen = SrScreen.HOME } })
         SrScreen.HOME -> if (!loaded) {
@@ -749,15 +750,6 @@ fun SrApp(
         com.aktcl.aron.feature.attendance.DayCloseFailedScreen(f.code, tryingAgain, onTryAgain = { scope.launch { tryingAgain = true; try { day.resumeDaySafely(); day.reloadSafely() } finally { tryingAgain = false }; resumeTick++ } })
     }
     }
-
-    if (syncSheet) {
-        SrSyncSheet(
-            snapshot = syncSnap, chip = sync, sunlight = sunlight, onSunlight = onSunlight,
-            onSyncNow = { day.requestSyncNow(); resumeTick++; syncSheet = false },
-            onSupport = shell?.let { { syncSheet = false; screen = SrScreen.SUPPORT } },
-            onDismiss = { syncSheet = false },
-        )
-    }
 }
 
 /**
@@ -776,51 +768,6 @@ private fun routeKindText(wire: String?): String? = when (RouteKind.of(wire)) {
     RouteKind.THREE_F -> stringResource(R.string.sr_route_kind_3f)
     RouteKind.TWO_F -> stringResource(R.string.sr_route_kind_2f)
     null -> null
-}
-
-/**
- * The sync detail sheet (screens-sr s19): the chip's state in full, the sun switch (one tap from every screen), the
- * pending count, the newest ack, "sync now" (disabled offline with its reason) and the support shortcut. It reads the
- * same counters as the chip; no polling, no dialog, never blocking.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun SrSyncSheet(snapshot: SrSyncSnapshot?, chip: SyncChipState?, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onSyncNow: () -> Unit, onSupport: (() -> Unit)?, onDismiss: () -> Unit) {
-    val c = LocalAronColors.current
-    val sheet = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.surfaceSolid, contentColor = c.textPrimary) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            Text(stringResource(R.string.sr_sync_title), style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-            // the same chip as the screens show (Home falls back to Offline for an offline-unlocked session before the first read)
-            AronStatusChip(chip ?: SyncChipState.Synced, form = ChipForm.Full)
-            AronListRow(
-                stringResource(HomeR.string.hm_sunlight), Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(sunlight) },
-                subtitle = stringResource(HomeR.string.set_sunlight_hint), onClick = { onSunlight(!sunlight) },
-                leading = { Icon(AronIcons.Sun, contentDescription = null, tint = c.accent, modifier = Modifier.size(AronTokens.Size.Icon)) },
-                trailingContent = {
-                    Switch(
-                        sunlight, onCheckedChange = onSunlight, modifier = Modifier.clearAndSetSemantics { },
-                        colors = SwitchDefaults.colors(checkedTrackColor = c.accent, checkedThumbColor = c.textOnAccent, uncheckedTrackColor = c.stateDisabledFill, uncheckedThumbColor = c.textSecondary, uncheckedBorderColor = c.borderSolid),
-                    )
-                },
-                flat = true,
-            )
-            val pending = snapshot?.pending ?: 0
-            Text(
-                if (pending > 0) stringResource(R.string.sr_sync_pending, localizedNumber(pending.toLong())) else stringResource(R.string.sr_sync_all_done),
-                style = MaterialTheme.typography.bodyLarge, color = c.textPrimary,
-            )
-            Text(
-                snapshot?.lastSyncText?.let { stringResource(R.string.sr_sync_last, it) } ?: stringResource(HomeR.string.hm_health_never_synced),
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-            )
-            val online = snapshot?.online ?: false
-            if (!online) Text(stringResource(R.string.sr_sync_offline_reason), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            AronPrimaryButton(stringResource(R.string.sr_sync_now), onSyncNow, enabled = online, icon = AronIcons.Sync)
-            if (onSupport != null) AronTextButton(stringResource(HomeR.string.set_support), onSupport, Modifier.fillMaxWidth())
-            Box(Modifier.size(AronTokens.Space.Xl))
-        }
-    }
 }
 
 /** The form of a fresh request of [kind] for [o] (null for a new shop or before the outlet is chosen); the shop's own values prefilled, [uuid] the request's one client uuid. */

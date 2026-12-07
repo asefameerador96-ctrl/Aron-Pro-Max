@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.aktcl.aron.core.system.R
 import com.aktcl.aron.core.ui.AronBanner
 import com.aktcl.aron.core.ui.AronPrimaryButton
-import com.aktcl.aron.core.ui.AronSecondaryButton
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.BannerKind
 import com.aktcl.aron.core.ui.LocalAronLook
@@ -78,6 +77,12 @@ fun SrUpdateContent(
     val look = LocalAronLook.current
     Column(modifier.fillMaxSize().background(look.page).testTag(UpdateTags.SCREEN)) {
         SrNetworkStrip(network)
+        // owner 2026-12-07 (D6): no "পরে" button; an optional update is left by the back arrow, a required one has none
+        if (!required) Text(
+            "←", color = look.ink, style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = AronTokens.Space.L, vertical = 4.dp).clickable(role = Role.Button, onClick = onLater)
+                .semantics { contentDescription = "Back" }.testTag(UpdateTags.LATER),
+        )
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(AronTokens.Space.L),
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M), horizontalAlignment = Alignment.CenterHorizontally,
@@ -97,12 +102,15 @@ fun SrUpdateContent(
             when (download) {
                 DownloadUi.Idle -> SrRedButton(stringResource(R.string.update_sr_download), onDownload, enabled = network != NetworkStatus.OFFLINE, tag = UpdateTags.DOWNLOAD)
                 is DownloadUi.Downloading -> {
+                    Text(stringResource(R.string.update_sr_updating), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = look.ink)
+                    Text(stringResource(R.string.update_sr_processing, download.percent, 100), style = MaterialTheme.typography.bodyLarge, color = look.ink)
                     SrProgress(download.percent)
                     Text(
                         stringResource(R.string.update_sr_downloading, download.percent.toString()), style = MaterialTheme.typography.bodyLarge, color = look.ink,
                         modifier = Modifier.testTag(SrUpdateTags.PROGRESS_TEXT),
                     )
                     SrDoNotClose()
+                    Text(stringResource(R.string.update_sr_tip), style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center)
                 }
                 DownloadUi.Ready -> {
                     SrProgress(100)
@@ -125,8 +133,6 @@ fun SrUpdateContent(
                     AronPrimaryButton(stringResource(R.string.update_open_settings), onOpenUnknownSources, Modifier.fillMaxWidth().testTag(UpdateTags.UNKNOWN_SOURCES))
                 }
             }
-            // an optional update can always be put off, also while it downloads (the download goes on in the background); a required one cannot
-            if (!required) AronSecondaryButton(stringResource(R.string.update_later), onLater, Modifier.fillMaxWidth().testTag(UpdateTags.LATER))
         }
     }
 }

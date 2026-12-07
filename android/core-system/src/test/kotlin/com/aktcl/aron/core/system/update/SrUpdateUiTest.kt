@@ -75,7 +75,7 @@ class SrUpdateUiTest {
 
     @Test fun downloadingShowsTheBarThePercentAndTheRedWarningAndNoDownloadButton() {
         show(AppLanguage.EN, download = DownloadUi.Downloading(24))
-        rule.onNodeWithTag(SrUpdateTags.PROGRESS).assertIsDisplayed()
+        rule.onNodeWithTag(SrUpdateTags.PROGRESS).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Downloading 24%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(SrUpdateTags.WARNING).assertExists()
         rule.onNodeWithText("Please do not close the app while downloading").assertExists()
@@ -93,7 +93,7 @@ class SrUpdateUiTest {
     @Test fun completedSaysSoAndKeepsTheInstallButtonAsTheWayBackAfterCancel() {
         var installs = 0
         show(AppLanguage.EN, download = DownloadUi.Ready, onInstall = { installs++ })
-        rule.onNodeWithText("Download completed").assertIsDisplayed()
+        rule.onNodeWithText("Download completed").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(UpdateTags.INSTALL).performScrollTo().performClick()
         assertEquals(1, installs)
     }
@@ -111,7 +111,7 @@ class SrUpdateUiTest {
     @Test fun anOptionalUpdateCanBePostponed() {
         var later = 0
         show(AppLanguage.EN, required = false, onLater = { later++ })
-        rule.onNodeWithTag(UpdateTags.LATER).performScrollTo().performClick()
+        rule.onNodeWithTag(UpdateTags.LATER).performClick()
         assertEquals(1, later)
     }
 
