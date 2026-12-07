@@ -390,7 +390,7 @@ fun VisitCheckContent(
                         SrOutOfRangeButtons(state, texts?.forceLabel, onForceSale, onRefresh, onBack)
                     }
                     val info0 = VisitGeoInfo.of(state.outlet, state.result.verdict, state.result.distanceM, state.phoneLat, state.phoneLng)
-                    val hasDetail = !srLayout || lines.isNotEmpty() || info0?.hasFix == true || onMap != null
+                    val hasDetail = !srLayout // the SR page (Apsis 30) is the red triangle, the sentence and the two buttons: no distance card, counter or map
                     if (hasDetail) GeoCard(kind, if (srLayout) lines.firstOrNull().orEmpty() else headline, if (srLayout) lines.drop(1) else lines, if (srLayout) Modifier else Modifier.testTag(OutletTags.MESSAGE)) {
                         val info = VisitGeoInfo.of(state.outlet, state.result.verdict, state.result.distanceM, state.phoneLat, state.phoneLng)
                         if (geoPanel && info != null && info.hasFix) VisitGeoPanel(info, mapSlot = mapSlot, onOpenMaps = onMap)
@@ -479,18 +479,14 @@ private fun SrOutOfRangeButtons(state: VisitUiState.NeedsDecision, forceLabel: S
         }
         if (!noCoordinates) {
             if (state.refreshLeft) {
-                com.aktcl.aron.core.ui.aron.AronDarkButton(
-                    stringResource(R.string.out_refresh_n, localizedNumber((state.refreshMax - state.refreshCount).toLong())), onRefresh, Modifier.fillMaxWidth().testTag(OutletTags.REFRESH),
-                )
+                // unlimited, no counter (Apsis 30)
+                com.aktcl.aron.core.ui.aron.AronDarkButton(stringResource(R.string.out_refresh), onRefresh, Modifier.fillMaxWidth().testTag(OutletTags.REFRESH))
             } else if (!state.forceSaleAvailable) {
                 com.aktcl.aron.core.ui.aron.AronDarkButton(stringResource(R.string.out_refresh), {}, Modifier.fillMaxWidth(), enabled = false)
                 Text(stringResource(R.string.out_no_refresh_left), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
             }
         }
         // nothing to force and nothing to refresh (an outlet with no location and no force sale yet): the page still offers a way out. No "no sale" here: the visit is not open yet, so nothing could be closed
-        if (!state.forceSaleAvailable && (noCoordinates || state.tooFarForForceSale)) {
-            if (onBack != null) com.aktcl.aron.core.ui.aron.AronDarkButton(stringResource(R.string.out_go_back), onBack, Modifier.fillMaxWidth())
-        }
     }
 }
 

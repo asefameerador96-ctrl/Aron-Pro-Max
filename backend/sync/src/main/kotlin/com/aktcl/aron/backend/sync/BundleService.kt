@@ -703,7 +703,7 @@ class BundleService(
                 price_type = rs.getString("price_type"), outlet_kind = rs.getString("outlet_kind"),
                 radius_m = cfg.int("cfg.geo.radius_m", chain, 100).coerceIn(minR, maxR).coerceIn(10, 5000),
                 max_accuracy_m = cfg.int("cfg.geo.max_accuracy_m", chain, 100).coerceIn(10, 1000),
-                force_sale_max_m = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.DEFAULT_M)),   // contract 1.37.0: the outlet's outer limit of a force sale (D-GEOCALL-01)
+                force_sale_max_m = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.MAX_M)),   // contract 1.37.0: the outlet's outer limit of a force sale (D-GEOCALL-01)
                 visit_sequence = rs.getObject("visit_sequence") as Int?,
                 open_due_mtk = (due?.first ?: 0L).coerceAtLeast(0L), open_due_as_of = due?.second,
                 programme_flags = emptyList(), pending_request = rs.getBoolean("pending"), suggested_qty = emptyList(),

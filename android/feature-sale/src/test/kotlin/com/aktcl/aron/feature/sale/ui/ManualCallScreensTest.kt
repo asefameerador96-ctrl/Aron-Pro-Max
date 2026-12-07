@@ -53,10 +53,10 @@ class ManualCallScreensTest {
         var saved: Long? = null
         show(AppLanguage.EN) { QuantityPopup(cig, 3, null, { saved = it }, {}) }
         compose.onNodeWithTag(QtyPopupTags.plus(20)).performScrollTo().performClick()
-        compose.onNodeWithTag(QtyPopupTags.plus(1)).performScrollTo().performClick()
-        compose.onNodeWithTag(QtyPopupTags.minus(5)).performScrollTo().performClick()
+        compose.onNodeWithTag(QtyPopupTags.plus(100)).performScrollTo().performClick()
+        compose.onNodeWithTag(QtyPopupTags.minus(20)).performScrollTo().performClick()
         compose.onNodeWithTag(QtyPopupTags.SAVE).performScrollTo().performClick()
-        assertEquals(19L, saved) // 3 + 20 + 1 - 5
+        assertEquals(103L, saved) // 3 + 20 + 100 - 20 (the Apsis presets 20, 100, 200, 400, 500, 1000)
     }
 
     @Test fun minusNeverGoesBelowZeroAndPlusStopsAtTheCeiling() {
@@ -84,7 +84,7 @@ class ManualCallScreensTest {
     @Test fun closeDropsTheHalfTypedNumber() {
         var saved: Long? = null; var closed = 0
         show(AppLanguage.EN) { QuantityPopup(cig, 3, null, { saved = it }, { closed++ }) }
-        compose.onNodeWithTag(QtyPopupTags.plus(50)).performScrollTo().performClick()
+        compose.onNodeWithTag(QtyPopupTags.plus(100)).performScrollTo().performClick()
         compose.onNodeWithTag(QtyPopupTags.CLOSE).performClick()
         assertNull(saved); assertEquals(1, closed)
     }

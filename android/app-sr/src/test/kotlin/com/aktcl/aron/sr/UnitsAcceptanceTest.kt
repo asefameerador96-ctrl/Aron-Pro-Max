@@ -103,10 +103,12 @@ class UnitsAcceptanceTest {
             val store = RoomMemoStore(db)
             var soldBase = HashMap<Long, Long>()
 
-            suspend fun sellAndCheck(picks: List<Pair<Long, Long>>) {
+            suspend fun sellAndCheck(picksIn: List<Pair<Long, Long>>) {
                 val visit = ClientIds.newUuid(); val fixId = ClientIds.newUuid()
                 val fix = GeoFixEntity(fixId, visit, "visit_open", "ok", 23.79, 90.40, 11.5, provider = "fused", isMock = false, reused = false, deviceOwner = true, devOptionsEnabled = false, adbEnabled = false, autoTimeEnabled = true, mockAppPresent = false)
                 repo.recordVisitOpen(VisitEntity(visit, meta, "sr_call", 1, "2026-10-05T04:31:07.120Z", 1, true, null, fixId, "in_range", 18.4, 100, 50, "master", 23.7, 90.4, "sale_allowed"), fix)
+                // sticks entry (parity batch 1): a cigarette or bidi quantity moves by whole packs of sticks
+                val picks = picksIn.map { (id, q) -> id to q * catalog.getValue(id).wholePackStep }
                 var d: SaleDraft = SaleDraft(visitUuid = visit, outletId = 1, routeId = 10231, businessDate = date, memoUuid = ClientIds.newUuid())
                 picks.forEach { (id, q) -> d = SaleDraftOps.setQuantity(d, id, q, catalog.getValue(id).entry.unit) }
                 val review = SaleReviewCalculator.review(d, catalog)

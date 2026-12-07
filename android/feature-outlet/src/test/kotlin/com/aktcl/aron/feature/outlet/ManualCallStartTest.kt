@@ -101,10 +101,13 @@ class ManualCallStartTest {
         compose.onNodeWithText("Z").assertDoesNotExist(); compose.onNodeWithText("A").assertExists(); compose.onNodeWithText("M").assertExists()
     }
 
-    @Test fun callPhotoContinueNeedsBothPhotoAndFixAndSkipNeverBlocks() {
-        var skipped = 0
-        show(AppLanguage.EN) { CallPhotoStep(GeoPhotoState(), {}, {}, { skipped++ }) }
-        compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertIsNotEnabled()
-        compose.onNodeWithTag(CallPhotoTags.SKIP).performClick(); assertEquals(1, skipped)
+    @Test fun callPhotoOpensTheCameraAtOnceAndOffersNoSkipLinkAndContinuesWhenComplete() {
+        var shutters = 0; var continued = 0
+        show(AppLanguage.EN) { CallPhotoStep(GeoPhotoState(), { shutters++ }, { continued++ }, null) }
+        compose.waitForIdle()
+        assertEquals(1, shutters) // the camera opens at once (Apsis 20)
+        assertEquals(0, continued)
+        compose.onNodeWithTag(CallPhotoTags.SKIP).assertDoesNotExist()
+        compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertDoesNotExist()
     }
 }

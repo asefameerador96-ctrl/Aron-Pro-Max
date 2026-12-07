@@ -187,7 +187,7 @@ object EntryUnits {
      * [basePerPack] sticks), everything else (lighter pieces, match dozens) by one. 1 when the SKU is counted in packs already ([spec] factor above 1).
      */
     fun wholePackStep(categoryCode: String, basePerPack: Int, spec: EntrySpec): Int =
-        if (spec.factor == 1 && basePerPack > 1 && (categoryCode == "cigarette" || categoryCode == "bidi")) basePerPack else 1
+        if (fieldCountsInBaseUnits && spec.factor == 1 && basePerPack > 1 && (categoryCode == "cigarette" || categoryCode == "bidi")) basePerPack else 1
 
     /**
      * Resolves the unit from the bundle row. `pack` (and a legacy base-unit default of a multi-stick pack, unless

@@ -131,9 +131,9 @@ class RoomSaleReadsTest {
         val t = RoomSaleReads(db, ReferenceRepository(db)).businessTotals(date)
         assertEquals("a revisit counts once", 2, t.outletsVisited)
         val cig = t.sold.filter { it.categoryCode == "cigarette" }
-        assertEquals(1, cig.size); assertEquals("packet", cig.single().unitKey)
+        assertEquals(1, cig.size); assertEquals("stick", cig.single().unitKey) // the SR counts cigarettes in sticks (parity batch 1)
         assertEquals(77L, cig.single().qtyBase) // 60 + 17 sticks; the superseded 40 is not counted
-        assertEquals(4L, cig.single().entered); assertEquals(7L, cig.single().remBase) // 3 packets of 20 + 17 sticks = 1 packet of 10 + 7
+        assertEquals(77L, cig.single().entered); assertEquals(0L, cig.single().remBase) // counted in sticks: 60 + 17, no remainder
         assertEquals(listOf(4L), t.sold.filter { it.categoryCode == "match" }.map { it.qtyBase })
         assertEquals("a SKU with no master row is counted, not dropped, on its own row", listOf(999L to 5L), t.sold.filter { it.categoryCode == OTHER_CATEGORY }.map { it.skuId!! to it.qtyBase })
         assertEquals(listOf(200L), t.stockIssued.filter { it.categoryCode == "cigarette" }.map { it.qtyBase })

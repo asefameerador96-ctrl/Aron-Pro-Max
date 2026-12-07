@@ -107,10 +107,10 @@ class SaleScreensTest {
         compose.onNodeWithText("You can print later from the Memo section.", useUnmergedTree = true).assertExists()
     }
 
-    @Test fun srReviewKeepsThePlainPrintLaterLine() {
+    @Test fun srReviewShowsThePrintLaterNoteAsTheInfoCard() {
         val d = SaleDraftOps.setQuantity(Fx.draft(), 100, 20, QtyUnit.STICK)
         compose.setContent { AronTheme(AppLanguage.EN) { ReviewScreen(SaleReviewCalculator.review(d, Fx.catalog), {}) } }
-        compose.onNodeWithTag(SaleTags.PRINT_LATER).assertDoesNotExist()
+        compose.onNodeWithTag(SaleTags.PRINT_LATER).assertExists() // parity batch 1: white bordered box with the info icon (Apsis 24)
         compose.onNodeWithText("You can print later from the Memo section.").assertExists()
     }
 
