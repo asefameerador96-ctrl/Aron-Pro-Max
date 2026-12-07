@@ -96,6 +96,8 @@ class HomeShot {
     @Test @Config(qualifiers = "bn-w360dp-h1500dp") fun home_bn_light_tall() = shot("home_bn_light_tall", AppLanguage.BN) { FullHome(AppLanguage.BN) }
     @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_sunlight() = shot("home_bn_sunlight", AppLanguage.BN, sunlight = true) { FullHome(AppLanguage.BN) }
     @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_dark() = shot("home_bn_dark", AppLanguage.BN, dark = true) { FullHome(AppLanguage.BN) }
+    /** Shot 09 as the SR app shows it (owner 2026-12-07): tile picture, label weight, gaps and KPI box radius of the SR manual look. */
+    @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_sr_manual() = shot("home_bn_sr_manual", AppLanguage.BN) { androidx.compose.runtime.CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { FullHome(AppLanguage.BN) } }
     @Test fun home_en_light() = shot("home_en_light", AppLanguage.EN) { FullHome(AppLanguage.EN) }
     @Test @Config(qualifiers = "w360dp-h1500dp") fun home_en_light_tall() = shot("home_en_light_tall", AppLanguage.EN) { FullHome(AppLanguage.EN) }
     @Test @Config(qualifiers = "bn-w360dp-h800dp") fun home_bn_font13() = shot("home_bn_font13", AppLanguage.BN, fontScale = 1.3f) { FullHome(AppLanguage.BN) }

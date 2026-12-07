@@ -120,6 +120,28 @@ class SrParity1bMoreTests {
     @Test fun settingsFont20() = shot("srp1b_settings_font20", fontScale = 2.0f) { Settings() }
     @Test fun settingsLogoutAsk() = shot("srp1b_settings_logout_ask", clicks = listOf("লগ আউট"), expectText = "আজকের বিক্রয় জমা দেওয়া হয়নি") { Settings() }
 
+    // ---- Settings as the SR app shows them (manual 63 to 65, owner 2026-12-07): the vendor layout in the SR manual look ----
+    @Composable private fun VendorSettings() = CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) {
+        com.aktcl.aron.feature.home.SettingsContent(
+            "1.0.25 (12)", {}, {}, onSupport = {}, onUpdateConfig = { com.aktcl.aron.feature.home.ConfigUpdate.UPDATED }, onBack = {},
+            vendorLayout = true, onConfigClose = {},
+        )
+    }
+    @Test fun settingsVendor() = shot("srp2_settings_vendor") { VendorSettings() }
+    @Test fun settingsVendorLanguagePopup() = shot("srp2_settings_language_popup", clicks = listOf("#set_language"), expectText = "en") { VendorSettings() }
+    @Test fun settingsVendorConfigDone() = shot("srp2_settings_config_done", clicks = listOf("Update Configuration"), expectText = "Configuration updated Successfully!") { VendorSettings() }
+    @Test fun settingsVendorLogoutAsk() = shot("srp2_settings_logout_ask", clicks = listOf("লগ আউট"), expectText = "আপনি কি নিশ্চিত যে লগআউট করতে চান?") { VendorSettings() }
+    /** "PDA টু সাপোর্ট" (manual 64): the box that answers the tap, no page in between. */
+    @Test fun pdaSupportSent() = shot("srp2_pda_support_sent") {
+        CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) {
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Success,
+                stringResource(com.aktcl.aron.core.system.R.string.support_done_title), stringResource(com.aktcl.aron.core.system.R.string.support_done_message),
+                stringResource(com.aktcl.aron.core.system.R.string.support_done_ok), onConfirm = {},
+            )
+        }
+    }
+
     // ---- Sales Journey (manual 59) ----
     private fun call(id: String, outlet: Long, open: Long, close: Long?, sold: Boolean, edited: Boolean, status: JourneyCallStatus, dur: Long?, dist: Double?, run: Double, gap: Long?) =
         SalesJourneyCall(
