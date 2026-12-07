@@ -591,9 +591,14 @@ fun SrApp(
                 saleBarTitle == SaleBarTitle.QC -> stringResource(R.string.sr_bar_qc)
                 saleBarTitle == SaleBarTitle.QC_ENTRY -> stringResource(R.string.sr_bar_qc_entry)
                 saleBarTitle == SaleBarTitle.SLIDE -> stringResource(R.string.sr_bar_slide)
+                saleBarTitle == SaleBarTitle.KV -> stringResource(R.string.sr_content_kv)
+                saleBarTitle == SaleBarTitle.AV -> stringResource(R.string.sr_content_av)
+                saleBarTitle == SaleBarTitle.SURVEY -> stringResource(R.string.sr_survey_title)
                 saleBarTitle == SaleBarTitle.REVIEW -> stringResource(R.string.sr_bar_review)
                 else -> stringResource(HomeR.string.hm_tile_sale)
-            }, goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.VISIT), icon = CoreR.drawable.aron_art_sale) {
+            }, goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.VISIT),
+            // the vendor's QC, QC entry and slide pages carry a plain centred title, no tile art
+            icon = if (!saleData && saleBarTitle in setOf(SaleBarTitle.QC, SaleBarTitle.QC_ENTRY, SaleBarTitle.SLIDE, SaleBarTitle.KV, SaleBarTitle.AV, SaleBarTitle.SURVEY)) null else CoreR.drawable.aron_art_sale) {
             PermissionGate(GatedFeature.SALE, onBack = goBack) {
                 val st by day.visitFlow.state.collectAsState()
                 val open by day.visitSession.current.collectAsState()

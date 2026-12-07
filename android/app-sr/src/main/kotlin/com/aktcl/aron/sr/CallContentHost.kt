@@ -40,6 +40,8 @@ fun CallContentHost(
     day: SrDay, visitUuid: String, outletId: Long, sunlightKey: Boolean = false,
     /** tso-manual X4a fix round (R-W-23): the survey's Save was refused by the route-day; the call's host words it. */
     onRefused: (com.aktcl.aron.core.database.repo.DayRefusal) -> Unit = {},
+    /** The title the host's frame bar shows for the page now up (the vendor titles the bar "KV", "AV" or "সার্ভে", with no band of its own). */
+    onBarTitle: (SaleBarTitle) -> Unit = {},
     onDone: () -> Unit,
 ) {
     var items by remember(visitUuid) { mutableStateOf<List<ContentItemEntity>?>(null) }
@@ -50,6 +52,7 @@ fun CallContentHost(
     val list = items ?: return
     if (index < list.size) {
         val item = list[index]
+        androidx.compose.runtime.LaunchedEffect(item.contentId) { onBarTitle(if (item.kind == "av") SaleBarTitle.AV else SaleBarTitle.KV) }
         ContentItemStep(day, visitUuid, item, item.sequence, onEnded = { index++ })
         return
     }
@@ -59,6 +62,7 @@ fun CallContentHost(
     if (!surveyChecked) return
     val s = survey
     if (s == null) { LaunchedEffect(Unit) { onDone() }; return }
+    androidx.compose.runtime.LaunchedEffect(Unit) { onBarTitle(SaleBarTitle.SURVEY) }
     SurveyStep(day, visitUuid, s.first, s.second, onRefused, onDone)
 }
 

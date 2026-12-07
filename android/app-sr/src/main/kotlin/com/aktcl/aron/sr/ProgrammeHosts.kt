@@ -554,7 +554,7 @@ internal suspend fun readOutletTarget(day: SrDay, outletId: Long): com.aktcl.aro
 fun OutletTargetHost(day: SrDay, locale: UiLocale, outletId: Long, offline: Boolean = false) {
     val load = rememberAsyncLoad(locale, outletId) { readOutletTarget(day, outletId) }
     val outlet = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == outletId }
-    val label = outlet?.let { com.aktcl.aron.core.ui.localizedDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) }.orEmpty()
+    val label = outlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) }.orEmpty()
     AronLoaded(load, stringResource(com.aktcl.aron.feature.programmes.R.string.pg_ot_failed), stringResource(HomeR.string.fb_retry)) { data ->
         com.aktcl.aron.feature.programmes.OutletTargetScreen(label, day.dayData.collectAsState().value.route?.name, data, locale, offline = offline)
     }

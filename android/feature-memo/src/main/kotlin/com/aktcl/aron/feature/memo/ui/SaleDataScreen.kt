@@ -45,6 +45,7 @@ import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.feature.memo.R
 import com.aktcl.aron.feature.memo.domain.SaleHistory
@@ -110,7 +111,7 @@ fun SaleDataScreen(
     }
     ScrollColumn(modifier.background(look.page), contentPadding = androidx.compose.foundation.layout.PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         if (offlineBanner || h.fromServer) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
-        outletLabel?.let { Text(localizedDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        outletLabel?.let { Text(identifierDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         val shape = RoundedCornerShape(AronLook.CardRadius)
         Row(
             Modifier.fillMaxWidth().heightIn(min = AronLook.Touch).background(look.card, shape).border(1.5.dp, look.purple, shape)
@@ -120,7 +121,7 @@ fun SaleDataScreen(
             Icon(AronIcons.Calendar, contentDescription = null, tint = look.purple)
             Text(longDate(iso), color = look.ink, fontSize = 16.sp)
         }
-        Text(localizedDigits(iso), color = look.purple, fontSize = 15.sp, modifier = Modifier.testTag(SaleDataTags.ISO))
+        Text(identifierDigits(iso), color = look.purple, fontSize = 15.sp, modifier = Modifier.testTag(SaleDataTags.ISO))
         if (day == null || day.skuRows.isEmpty()) {
             Text(
                 stringResource(if (loading) R.string.sale_data_loading else if (failed == iso) R.string.sale_data_older_failed else R.string.sale_data_none), color = look.inkMuted, textAlign = TextAlign.Center,

@@ -137,6 +137,14 @@ fun AronTheme(
 @ReadOnlyComposable
 fun localizedDigits(text: String): String = LocaleDigits.localize(text, LocalAppLanguage.current)
 
+/**
+ * Codes, phone numbers, memo numbers and dates inside a label: the vendor SR keeps them in Latin digits (G2), so under the SR's manual look the text is left as it is;
+ * everywhere else it follows the app language like [localizedDigits].
+ */
+@Composable
+@ReadOnlyComposable
+fun identifierDigits(text: String): String = if (LocalSrManualLook.current) text else LocaleDigits.localize(text, LocalAppLanguage.current)
+
 /** An integer with South Asian grouping in the current app language. */
 @Composable
 @ReadOnlyComposable

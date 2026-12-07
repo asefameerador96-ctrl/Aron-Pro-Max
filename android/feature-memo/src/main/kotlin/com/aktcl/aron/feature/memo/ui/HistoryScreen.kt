@@ -30,6 +30,7 @@ import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.aron.AronInfoCard
 import com.aktcl.aron.core.ui.aron.AronSectionHeader
 import com.aktcl.aron.core.ui.MoneyText
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.feature.memo.R
 import com.aktcl.aron.feature.memo.domain.SaleHistory
@@ -67,7 +68,7 @@ fun SaleHistoryScreen(
                             .clickable(role = Role.Button) { picked = d.businessDate }.padding(AronTokens.Space.L),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(localizedDigits(d.businessDate), style = MaterialTheme.typography.titleSmall, color = look.purple, modifier = Modifier.weight(1f))
+                        Text(identifierDigits(d.businessDate), style = MaterialTheme.typography.titleSmall, color = look.purple, modifier = Modifier.weight(1f))
                         if (d.businessDate == day?.businessDate) Text("\u2713", style = MaterialTheme.typography.titleSmall, color = look.purple)
                     }
                 }
@@ -76,7 +77,7 @@ fun SaleHistoryScreen(
         if (day != null) {
             WhiteCard(Modifier.testTag(HistoryTags.TABLE)) {
                 Column(Modifier.fillMaxWidth().padding(AronTokens.Space.M), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                    Text(localizedDigits(day.businessDate), style = MaterialTheme.typography.titleSmall, color = look.purple, modifier = Modifier.padding(horizontal = AronTokens.Space.M))
+                    Text(identifierDigits(day.businessDate), style = MaterialTheme.typography.titleSmall, color = look.purple, modifier = Modifier.padding(horizontal = AronTokens.Space.M))
                     TableHeader(stringResource(R.string.memo_col_sku), stringResource(R.string.memo_col_qty), stringResource(R.string.memo_col_price))
                     day.skuRows.forEach { r ->
                         TableRow(skuName(r.skuId), lineQtyText(r.qtyEntered, r.unitEntered, skuCategory(r.skuId), r.qtyBase, skuUnit(r.skuId)), amount(r.valueMtk))

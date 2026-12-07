@@ -79,6 +79,7 @@ import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.LocalAronColors
 import com.aktcl.aron.core.ui.MoneyText
 import com.aktcl.aron.core.ui.RowPosition
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.core.ui.localizedNumber
 import com.aktcl.aron.rules.GeoVerdict
@@ -243,7 +244,7 @@ private fun PickerRowView(r: PickerRow, mark: PickerMark?, showDistance: Boolean
             if (manualRow) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
                     Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFFC107)).testTag(OutletTags.DOT))
-                    Text(localizedDigits(r.label), style = MaterialTheme.typography.bodyLarge, color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
+                    Text(identifierDigits(r.label), style = MaterialTheme.typography.bodyLarge, color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
                 }
             } else {
                 Text(r.outlet.name, style = MaterialTheme.typography.titleSmall, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -520,7 +521,7 @@ private fun OutletCardView(card: OutletCard?, visit: VisitOutlet?) {
                 FlowRow(Modifier.padding(top = AronTokens.Space.Xs), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
                     if (card.channel.isNotBlank()) StatusPill(card.channel, AronIcons.Outlet, c.offlineContainer, c.offlineOnContainer)
                     if (card.openDueMtk > 0) StatusPill(stringResource(R.string.out_due_chip, outletMoney(card.openDueMtk)), AronIcons.Wallet, c.warningContainer, c.warningOnContainer)
-                    card.lastVisitAt?.let { StatusPill(stringResource(R.string.out_last_visit, localizedDigits(it.take(10))), AronIcons.Clock, c.accentContainer, c.accentOnContainer) }
+                    card.lastVisitAt?.let { StatusPill(stringResource(R.string.out_last_visit, identifierDigits(it.take(10))), AronIcons.Clock, c.accentContainer, c.accentOnContainer) }
                 }
             }
         }
