@@ -488,6 +488,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-08 00:30 | see git log | train: row for train 181 (lane/sr-parity: force-sale crash fixed (reason, camera, sale list; photo kept as force proof), V0424 call photo off for in-range calls (owner ruling 2026-12-07), outlet bar opens the retailer list, printer badge on the force page, print-later note and Collect DRP restored; CI run 47885200722 green) |
 | 2026-12-08 03:30 | see git log | train: row for train 182 (lane/sr-parity pass 6: memo screen (outlet bar, gradient head, totals, docked buttons), outlet bar opens the retailer list on the call page (phone-verified 0.3.946), outlet forms, settings, Astha, tasks; past-day close wording; goldens re-recorded; CI run 47910529068 green; Android only, no deploy) |
 | 2026-12-08 05:05 | see git log | train: row for train 183 (SR: stock-short warning, visit page exit, Sales Submit outlet count and note; portal: maps loader) |
+| 2026-12-08 06:10 | see git log | train: row for train 184 (portal maps: ready callback) |
 
 ## Open reds
 
