@@ -486,10 +486,10 @@ fun AronTargetCard(
                 val fill = maxWidth * fraction
                 Box(Modifier.width(fill).heightIn(min = 20.dp).clip(RoundedCornerShape(50)).background(barColor ?: look.trackFill))
                 if (percentText != null) {
-                    val inside = barColor != null || fraction > 0.75f
+                    val inside = if (barColor != null) fill >= 80.dp else fraction > 0.75f // a thin fill cannot carry the figure: it follows the fill on the grey track
                     Text(
                         percentText,
-                        style = lookStyle(13.sp, bold = true, color = if (inside) Color.White else look.trackFill),
+                        style = lookStyle(13.sp, bold = true, color = if (inside) Color.White else (barColor ?: look.trackFill)),
                         modifier = if (inside) Modifier.align(Alignment.CenterStart).width(fill).padding(end = 8.dp).wrapContentWidth(Alignment.End)
                         else Modifier.align(Alignment.CenterStart).padding(start = fill + 6.dp),
                     )

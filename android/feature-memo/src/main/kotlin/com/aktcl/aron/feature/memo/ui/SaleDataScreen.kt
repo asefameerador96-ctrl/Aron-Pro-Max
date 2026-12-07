@@ -110,7 +110,7 @@ fun SaleDataScreen(
         }
     }
     ScrollColumn(modifier.background(look.page), contentPadding = androidx.compose.foundation.layout.PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        if (offlineBanner || h.fromServer) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
+        if ((offlineBanner || h.fromServer) && !com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
         outletLabel?.let { Text(identifierDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         val shape = RoundedCornerShape(AronLook.CardRadius)
         Row(

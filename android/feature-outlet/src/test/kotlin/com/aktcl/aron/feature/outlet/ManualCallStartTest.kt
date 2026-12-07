@@ -69,7 +69,7 @@ class ManualCallStartTest {
         compose.onNodeWithText("Start the call").assertDoesNotExist() // no title: a triangle, the sentence and ওকে only
     }
 
-    @Test @Config(sdk = [36], qualifiers = "bn-rBD") fun banglaBoxKeepsTheManualsEnglishLineAndAddsBangla() {
+    @Test @Config(sdk = [36], qualifiers = "bn-rBD") fun banglaBoxShowsTheManualsEnglishLineOnly() {
         show(AppLanguage.BN) { StartCallFirstDialog {} }
         compose.onNodeWithText("Please start the call to continue.\nকল শুরু না করে বিক্রয় করা যাবে না।").assertExists()
         compose.onNodeWithText("ওকে").assertExists()

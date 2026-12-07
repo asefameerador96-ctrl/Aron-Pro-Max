@@ -52,7 +52,7 @@ object OutletTargetModel {
      * The campaigns of [outletId] from the parsed route figures ([figures]: one per route of the bundle) and the SKU table [skus]. [frameOf] gives the figure frame of this phone's memos for one campaign
      * (the outlet's memos, lines of the SKUs the filter keeps), so nothing local is ever added into a server figure. Null when the bundle holds no campaign for the outlet and did not cut its list.
      */
-    fun build(figures: List<RouteFigures>, outletId: Long, skus: Map<Long, SkuInfo>, frameOf: (RouteCampaign, (Long) -> Boolean) -> FigureFrame): OutletTargetData? {
+    fun build(figures: List<RouteFigures>, outletId: Long, skus: Map<Long, SkuInfo>, frameOf: (RouteCampaign, (Long) -> Boolean) -> FigureFrame, includeToday: Boolean = false): OutletTargetData? {
         // Each ENTRY is read by ITS OWN route's shape and flag (the server computes the cap and the flags per route, SrCampaigns.load), so a cut on route A says nothing about the entries listed for route B.
         // An outlet with NO entry on any route is different: the phone cannot know which route it would have been on, so it gets the cut note when ANY route's list may be cut ([RouteFigures.outletListMayBeCut]).
         val truncated = figures.any { it.outletListMayBeCut }
@@ -65,10 +65,16 @@ object OutletTargetModel {
             val routeCut = routeFlag && !perOutlet
             val outletCut = perOutlet && c.truncated == true
             // a SKU the phone does not know, a negative quantity or a unit rule that fails drops THAT row only (never the whole read); the list is then incomplete and its totals are a dash
-            val rows = c.skus.mapNotNull { s -> row(s, skus) }.sortedWith(compareBy({ categoryOrder(it.categoryCode) }, { order[it.skuId] ?: Int.MAX_VALUE }))
-            val skuMissing = rows.size != c.skus.size
+            val baseRows = c.skus.mapNotNull { s -> row(s, skus) }.sortedWith(compareBy({ categoryOrder(it.categoryCode) }, { order[it.skuId] ?: Int.MAX_VALUE }))
+            val skuMissing = baseRows.size != c.skus.size
             val incomplete = skuMissing || routeCut || outletCut
             val frame = frameOf(c) { true }
+            // SR (Apsis 21): the achievement counts this phone's memos of today as well. Each SKU row takes its own quantity of today; the STD and memo figures take the campaign's, and remaining follows.
+            val rows = if (!includeToday) baseRows else baseRows.map { r ->
+                val q = frameOf(c) { id -> id == r.skuId }.today.qtyBase
+                if (q <= 0L) r else { val sold = runCatching { Math.addExact(r.soldMilli, Math.multiplyExact(q, 1000L)) }.getOrNull() ?: r.soldMilli; r.copy(soldMilli = sold, pct = if (r.targetMilli > 0L) Percent.whole(sold, r.targetMilli) else null) }
+            }
+            fun withToday(f: CampaignFigure, add: Long): CampaignFigure = if (!includeToday || add <= 0L) f else (f.achieved + add).let { a -> CampaignFigure(f.target, a, (f.target - a).coerceAtLeast(0L)) }
             // one line per category AND unit (a 20s SKU in packets and a one-stick SKU in sticks are never added); an arithmetic overflow is a dash, not a vanished line
             val todayCats = rows.groupBy { it.categoryCode to it.unitKey }.mapNotNull { (key, rs) ->
                 val den = lcm(rs) ?: return@mapNotNull OutletTodayCategory(key.first, key.second, null, 1L)
@@ -85,7 +91,7 @@ object OutletTargetModel {
             val stdUnit = if (routeCut || outletCut) null else baseUnits.singleOrNull()?.takeIf { it in setOf("stick", "piece", "dozen") }
             OutletCampaignView(
                 c.programmeId, c.labelEn, c.labelBn, c.month, c.throughDate, c.asOf, c.throughDate.take(7) < c.month,
-                c.std, c.memo, rows, totals(rows, incomplete), skuMissing, frame.today, frame.unconfirmedEarlier, frame.forkLeftOut, todayCats, incomplete, stdUnit, routeCut, outletCut,
+                withToday(c.std, frame.today.qtyBase), withToday(c.memo, frame.today.memoCount), rows, totals(rows, incomplete), skuMissing, if (includeToday) LocalToday(0, 0, 0, emptyMap()) else frame.today, frame.unconfirmedEarlier, frame.forkLeftOut, if (includeToday) emptyList() else todayCats, incomplete, stdUnit, routeCut, outletCut,
             )
         }
         return OutletTargetData(views, truncated, views.any { it.achievedPartial })

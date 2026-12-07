@@ -85,6 +85,11 @@ fun SaleRoute(
             else -> leaveQc()
         }
     }
+    // SR only (Apsis 24): Back from Review returns to the quantity list with the cart intact, and from Slide / Credit to Review; it used to leave the call for home
+    val srBack = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    androidx.activity.compose.BackHandler(enabled = srBack && !askQcDiscard && ((shown == SaleStage.Review && !locked && draft != null) || stage == SaleStage.Slide || stage == SaleStage.Credit)) {
+        stage = if (stage == SaleStage.Review) SaleStage.Entry else SaleStage.Review
+    }
     if (askQcDiscard && vendorQc && stage == SaleStage.Qc) {
         com.aktcl.aron.core.ui.AronConfirmDialog(
             stringResource(R.string.qc_confirm_title), stringResource(R.string.qc_discard_message),

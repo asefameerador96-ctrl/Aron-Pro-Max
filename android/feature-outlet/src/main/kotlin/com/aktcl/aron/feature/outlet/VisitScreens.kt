@@ -460,7 +460,7 @@ fun VisitCheckContent(
                     if (onPreviousSales != null && callQuestion == null) AronTextButton(stringResource(R.string.out_history), onPreviousSales)
                     if (onNoSale != null) AronTextButton(stringResource(R.string.out_no_sale), onNoSale)
                     // leaving the start step without a sale: the host abandons the visit (F-SR-060)
-                    if (state is VisitUiState.Open && onBack != null) AronTextButton(stringResource(R.string.out_go_back), onBack)
+                    if (state is VisitUiState.Open && onBack != null && !com.aktcl.aron.core.ui.LocalSrManualLook.current) AronTextButton(stringResource(R.string.out_go_back), onBack)
                 }
             }
         }
@@ -615,6 +615,12 @@ class CallQuestion(
     val onNo: () -> Unit = {},
     /** The Points button of the vendor's Sales screen (D-OWNER-FOLLOW-APSIS-01): the selected outlet's points, expiring points, expiry date and Redemption. Null hides it (the loyalty flag is off). */
     val onPoints: (() -> Unit)? = null,
+    /** SR look (Apsis 19): the letter bar stays on the sale page with the outlet letter chosen; a tap on a letter returns to the outlet list filtered by it (empty is All). No letters hides the bar. */
+    val letters: List<String> = emptyList(),
+    val selectedLetter: String? = null,
+    val onLetter: (String) -> Unit = {},
+    /** SR look: the outlet open due as the vendor colon-due tail of the dropdown (null hides it). */
+    val dueMtk: Long? = null,
 )
 
 object CallQuestionTags {
@@ -635,6 +641,7 @@ object CallQuestionTags {
 private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     val look = LocalAronLook.current
     val c = LocalAronColors.current
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) { SrCallQuestionBlock(q, onYes); return }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         q.outletLabel?.let { RetailerPickerField(value = it, placeholder = "", onClick = {}, modifier = Modifier.testTag(CallQuestionTags.OUTLET), readOnly = true, softCorners = true) }
         // the vendor's top row (manual 19, 20): Sale History beside Points when loyalty is on, beside Today's target when it is not; with Points
@@ -661,16 +668,72 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     }
 }
 
+/** Apsis 19: the compact outlet bar, the letter bar, Sale History and the target (and Points) on ONE row, the light-blue question, yes and no. */
+@Composable
+private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
+    val c = LocalAronColors.current
+    val all = stringResource(R.string.out_chip_all)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        q.outletLabel?.let { SrOutletBar(it, q.dueMtk, Modifier.testTag(CallQuestionTags.OUTLET)) }
+        if (q.letters.isNotEmpty()) com.aktcl.aron.core.ui.aron.LetterFilterBar(
+            letters = listOf(all) + q.letters, selected = q.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> q.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY), SrChip.History)
+            OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET), SrChip.Target)
+            q.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS), SrChip.Points) }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = AronTokens.Space.L), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+            Icon(AronIcons.Info, contentDescription = null, tint = com.aktcl.aron.core.ui.ManualDialogColors.InfoDisc, modifier = Modifier.size(32.dp))
+            Text(stringResource(R.string.out_call_question), color = Color(0xFF1976D2), fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.testTag(CallQuestionTags.QUESTION))
+        }
+        com.aktcl.aron.core.ui.aron.AronPrimaryButton(
+            stringResource(R.string.out_call_yes), { onYes?.invoke() }, Modifier.fillMaxWidth().testTag(CallQuestionTags.YES), enabled = onYes != null,
+        )
+        com.aktcl.aron.core.ui.aron.AronDarkButton(stringResource(R.string.out_call_no), q.onNo, Modifier.fillMaxWidth().testTag(CallQuestionTags.NO))
+    }
+}
+
+/**
+ * The vendor one-line outlet bar (Apsis 19, 30, 31): two small status discs, the outlet in small green text, the due after a colon and the caret. Read-only: the letter bar and the back arrow change the outlet.
+ */
+@Composable
+internal fun SrOutletBar(label: String, dueMtk: Long?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41)))
+        Spacer(Modifier.width(4.dp))
+        Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE)))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = Color(0xFF0F7B45), fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 2)
+        dueMtk?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 10.5.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
+        androidx.compose.foundation.Canvas(Modifier.padding(start = 6.dp).size(width = 16.dp, height = 22.dp)) {
+            val w = size.width; val h = size.height
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, h * 0.4f); lineTo(w, h * 0.4f); lineTo(w / 2f, h * 0.65f); close() }, Color(0xFF444444))
+        }
+    }
+}
+
 /** What the SR's outside-range and force-reason pages show above the warning (Apsis 30, 31): the outlet, the letters (a tap goes back to the picker) and the two buttons. */
-data class SrOutletHeader(val label: String, val letters: List<String>, val onLetter: () -> Unit, val onHistory: () -> Unit, val onPoints: (() -> Unit)?)
+data class SrOutletHeader(
+    val label: String, val letters: List<String>, val onLetter: (String) -> Unit, val onHistory: () -> Unit, val onPoints: (() -> Unit)?,
+    /** The outlet letter, chosen on the bar (null: All), and its open due for the bar tail (Apsis 19, 30, 31). */
+    val selectedLetter: String? = null, val dueMtk: Long? = null,
+)
 
 @Composable
 fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        RetailerPickerField(value = h.label, placeholder = "", onClick = h.onLetter, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
-        com.aktcl.aron.core.ui.aron.LetterFilterBar(letters = listOf(all) + h.letters, selected = all, onSelect = { h.onLetter() })
+        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, Modifier.testTag(CallQuestionTags.OUTLET))
+        else RetailerPickerField(value = h.label, placeholder = "", onClick = { h.onLetter(OutletPicker.ALL_CHIP) }, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
+        com.aktcl.aron.core.ui.aron.LetterFilterBar(
+            letters = listOf(all) + h.letters, selected = h.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> h.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, h.onHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY), SrChip.History)
             h.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS), SrChip.Points) }
@@ -679,13 +742,17 @@ fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
 }
 
 /** The two SR buttons of Apsis shot 19: Sale History in grey-blue and Points in beige-orange (own tones, [OutlineChip]). */
-private enum class SrChip { History, Points }
+private enum class SrChip { History, Points, Target }
 
 @Composable
 private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier, sr: SrChip? = null) {
     if (sr != null && com.aktcl.aron.core.ui.LocalSrManualLook.current) {
         // Apsis shot 19: 39 dp high, radius 7, a 1 dp tinted border, a tinted icon and a near-black label at 12.5 sp
-        val (fill, edge, tint) = if (sr == SrChip.History) Triple(Color(0xFFD6DFE6), Color(0xFF9DB9D6), Color(0xFF2E6DA4)) else Triple(Color(0xFFE8DED5), Color(0xFFE8A15C), Color(0xFFE67E22))
+        val (fill, edge, tint) = when (sr) {
+            SrChip.History -> Triple(Color(0xFFD6DFE6), Color(0xFF9DB9D6), Color(0xFF2E6DA4))
+            SrChip.Target -> Triple(Color(0xFFD4E6DC), Color(0xFF86CDA4), Color(0xFF0C8F4B)) // Apsis 19: pale green with a green edge and icon
+            SrChip.Points -> Triple(Color(0xFFE8DED5), Color(0xFFE8A15C), Color(0xFFE67E22))
+        }
         val shape = RoundedCornerShape(com.aktcl.aron.core.ui.SrDim.PillTileRadius)
         Row(
             modifier.heightIn(min = com.aktcl.aron.core.ui.SrDim.PillTileHeight).clip(shape).background(fill).border(1.dp, edge, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
@@ -723,8 +790,8 @@ private fun CallCartBar(onProceed: () -> Unit) {
             Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // before the call the amber button only answers "start the call first", like Proceed
-            com.aktcl.aron.core.ui.aron.AronSolidButton(
+            // before the call the amber button only answers "start the call first", like Proceed; the SR (Apsis 19) shows Proceed alone, on the right
+            if (com.aktcl.aron.core.ui.LocalSrManualLook.current) Spacer(Modifier.weight(1f)) else com.aktcl.aron.core.ui.aron.AronSolidButton(
                 stringResource(R.string.out_collect_drp), onProceed, Modifier.weight(1f).testTag(CallQuestionTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
             )
             com.aktcl.aron.core.ui.aron.AronPrimaryButton(

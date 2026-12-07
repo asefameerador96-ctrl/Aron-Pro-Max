@@ -52,7 +52,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoSale: () -> Unit, onDone: () -> Unit, onSaleData: (Boolean) -> Unit = {}, onOpenStock: (() -> Unit)? = null, onSaleBarTitle: (SaleBarTitle) -> Unit = {},
     /** The language of the figures of the target pop-up and the opening of the outlet's SKU target page (manual 21). */
-    locale: com.aktcl.aron.rules.UiLocale = com.aktcl.aron.rules.UiLocale.BN, onOutletTarget: ((Long) -> Unit)? = null, onOutletPoints: ((Long) -> Unit)? = null) {
+    locale: com.aktcl.aron.rules.UiLocale = com.aktcl.aron.rules.UiLocale.BN, onOutletTarget: ((Long) -> Unit)? = null, onOutletPoints: ((Long) -> Unit)? = null,
+    /** A letter tapped on the call screen letter bar: the host closes the call and the app opens the outlet list filtered by it (Apsis 19). */
+    onPickLetter: ((String) -> Unit)? = null) {
     val open by day.visitSession.current.collectAsState()
     val v = open ?: return
     val kit = day.sale
@@ -100,6 +102,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
     var started by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
     if (!started) {
         val outletRow = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == v.outletId }
+        val letterRows = com.aktcl.aron.feature.outlet.OutletPicker.rows(day.dayData.collectAsState().value.outlets)
         val geo by day.visitSession.geo.collectAsState()
         val g = geo
         val start = { kit.callStarted[v.visitUuid] = day.iso(day.currentMs()); started = true }
@@ -115,7 +118,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         BackHandler(enabled = h != null) { history = null }
         if (h != null) {
             com.aktcl.aron.feature.memo.ui.SaleDataScreen(
-                h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = true,
+                h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = false,
                 skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
                 loadOlder = { d -> kit.saleHistoryOn(v.outletId, d) },
             )
@@ -127,6 +130,10 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onTodayTarget = { showTarget = true },
             onProceedBlocked = { startFirst = true },
             onPoints = onOutletPoints?.let { open -> { open(v.outletId) } }, // the vendor's Points button on the Sales screen (D-OWNER-FOLLOW-APSIS-01)
+            letters = letterRows.let { com.aktcl.aron.feature.outlet.OutletPicker.chips(it) },
+            selectedLetter = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.chipOf(it.name) },
+            onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },
+            dueMtk = outletRow?.openDueMtk,
         )
         if (g == null) {
             // restored after a relaunch: no fix on the phone to show, so no distance panel; the same question

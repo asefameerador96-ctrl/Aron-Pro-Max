@@ -58,7 +58,7 @@ object SrType {
 object SrDim {
     val BarHeight: Dp = 66.dp
     val BarIcon: Dp = 35.dp
-    val HomeHeaderContent: Dp = 122.dp
+    val HomeHeaderContent: Dp = 100.dp
     val HomeAvatar: Dp = 36.dp
     val Gear: Dp = 32.dp
     val Chevron: Dp = 18.dp

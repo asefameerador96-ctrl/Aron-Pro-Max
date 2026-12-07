@@ -531,7 +531,7 @@ fun StarHost(day: SrDay, locale: UiLocale, offline: Boolean = false) {
 private fun gcdOf(a: Long, b: Long): Long = if (b == 0L) a else gcdOf(b, a % b)
 
 
-/** The campaign targets of one outlet (manual 21): the server figures of the bundle's routes as sent, with this phone's own memos of the outlet as separate lines (never added into a figure). Works offline. */
+/** The campaign targets of one outlet (manual 21): the server figures of the bundle's routes as sent, with this phone's own memos of today added into the achievement (Apsis 21). Works offline. */
 internal suspend fun readOutletTarget(day: SrDay, outletId: Long): com.aktcl.aron.feature.programmes.OutletTargetData? = withContext(Dispatchers.IO) {
     val (figures, routeIds) = readRouteFigures(day)
     val skus = day.reference.skus().associate { k ->
@@ -540,13 +540,13 @@ internal suspend fun readOutletTarget(day: SrDay, outletId: Long): com.aktcl.aro
     val acked = day.programmes.ackedBeforeRequest()
     val mine = routeIds.toSet()
     val memosByMonth = figures.flatMap { it.campaigns }.filter { it.outletId == outletId }.map { it.month }.distinct().associateWith { day.programmes.memosOfMonth(it) }
-    com.aktcl.aron.feature.programmes.OutletTargetModel.build(figures, outletId, skus) { c, keep ->
+    com.aktcl.aron.feature.programmes.OutletTargetModel.build(figures, outletId, skus, includeToday = true, frameOf = { c, keep ->
         val memos = memosByMonth[c.month].orEmpty()
         val campaignSkus = c.skus.map { it.skuId }.toSet()
         com.aktcl.aron.feature.programmes.FigureFrame.of(
             memos, c.month, c.throughDate, c.asOf, acked, memoIn = { it.outletId == outletId && (it.routeId == null || it.routeId in mine) }, lineIn = { it.skuId in campaignSkus && keep(it.skuId) },
         )
-    }
+    })
 }
 
 /** Outlet target page (manual 21, right): the campaign SKU table of the outlet chosen on the call screen, from the stored bundle. */
