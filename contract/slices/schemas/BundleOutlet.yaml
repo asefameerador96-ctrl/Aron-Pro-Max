@@ -120,7 +120,7 @@ BundleOutlet:
     force_sale_max_m:
       type: integer
       minimum: 100
-      maximum: 50000
+      maximum: 20000000
       description: 'Contract 1.37.0, optional (absent on an older server: the phone uses 1000). The outer limit
         of a force sale at this outlet in metres: the force-sale limit setting resolved per outlet (outlet > route
         > zone > geo_class > territory > division > wing > global). Beyond it the phone refuses a force sale and
