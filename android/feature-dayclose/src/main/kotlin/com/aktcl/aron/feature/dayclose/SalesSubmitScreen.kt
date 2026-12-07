@@ -258,7 +258,8 @@ fun SalesSubmitScreen(
                     }
                 } else if (srDuesInDialog) {
                     // the SR (Apsis 40): no list. A truly refused sale of this phone shows as one dialog (below); a benign duplicate and rows of another phone or install never show (the support log keeps all)
-                    if (srRefused.isEmpty()) gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
+                    // so no count note either: what is left when nothing was truly refused is a repeat the server already holds (yesterday's second check-in)
+                    Unit
                 } else if (rejected.isNotEmpty()) RejectedList(rejected, wordLabel, bn, today, onMarkSeen, onSendAgain, onSupport)
                 else gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
                 if (dismissed.isNotEmpty() && !srDuesInDialog) DismissedList(dismissed, wordLabel, today, R.string.submit_dismissed_title, null, onSendAgain)

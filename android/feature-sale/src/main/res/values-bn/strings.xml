@@ -209,4 +209,6 @@
     <string name="review_later_body">আপনার শেষ পরিবর্তনের আগেই মেমোটি সংরক্ষিত হয়েছিল। সংরক্ষিত মেমোটি দেখানো হচ্ছে; এর পরে করা পরিবর্তনগুলো সংরক্ষিত হয়নি। প্রয়োজন হলে মেমো এডিট করুন।</string>
     <string name="qc_discard_message">QC তে যা লিখেছেন সব বাদ দিতে চান?</string>
     <string name="qc_summary_none">QC করার জন্য কোন পণ্য নেই</string>
+    <string name="sale_stock_short">স্টকে পর্যাপ্ত পণ্য নেই। বিক্রয় করা যাবে: %1$s</string>
+    <string name="sale_stock_short_ok">ওকে</string>
 </resources>

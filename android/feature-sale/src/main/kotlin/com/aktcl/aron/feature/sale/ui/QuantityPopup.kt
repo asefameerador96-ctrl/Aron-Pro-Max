@@ -131,7 +131,7 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                     PackshotImage(sku.skuId.toString(), if (sr) Modifier.size(51.dp, 78.dp) else Modifier.size(64.dp, 56.dp), null, packCategoryOf(sku.categoryCode))
                     if (sku.packFactor > 1 && sku.entry.unit != com.aktcl.aron.rules.QtyUnit.PACK) PackBadge(localizedNumber(sku.packFactor.toLong()), Modifier.align(Alignment.BottomEnd))
                 }
-                Text(sku.code, color = look.purple, fontSize = (if (sr) 13f else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, maxLines = if (sr) 1 else Int.MAX_VALUE, softWrap = !sr, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) // Apsis 22: one line, 13 sp
+                Text(sku.code, color = look.purple, fontSize = (if (sr) 12f else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, maxLines = if (sr) 2 else Int.MAX_VALUE, softWrap = true, lineHeight = (if (sr) 14f else 22f).sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) // Apsis 22: one line, 13 sp
                 AronMinus({ value = (value - step).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
                 BasicTextField(
                     value = if (value == 0L) "" else value.toString(), // Latin digits in a typed field (G2)

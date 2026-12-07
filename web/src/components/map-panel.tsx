@@ -49,13 +49,21 @@ declare global {
 }
 
 let loader: Promise<GMaps> | null = null;
+/** With `loading=async` the script's load event comes before the classes exist: `importLibrary` is what makes `Map`, `Marker`, `Polyline` and `InfoWindow` usable. */
+async function ready(): Promise<GMaps> {
+  const g = window.google as (GMaps & { maps: { importLibrary?: (name: string) => Promise<unknown> } }) | undefined;
+  if (!g?.maps) throw new Error("maps");
+  if (g.maps.importLibrary) await Promise.all([g.maps.importLibrary("maps"), g.maps.importLibrary("marker"), g.maps.importLibrary("core")]);
+  if (!g.maps.Map) throw new Error("maps");
+  return g;
+}
 function loadScript(key: string): Promise<GMaps> {
-  if (window.google?.maps) return Promise.resolve(window.google);
+  if (window.google?.maps) return ready();
   loader ??= new Promise<GMaps>((resolve, reject) => {
     const s = document.createElement("script");
     s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async`;
     s.async = true;
-    s.onload = () => (window.google?.maps ? resolve(window.google) : reject(new Error("maps")));
+    s.onload = () => ready().then(resolve, reject);
     s.onerror = () => reject(new Error("maps"));
     document.head.appendChild(s);
   });

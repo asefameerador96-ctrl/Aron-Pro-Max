@@ -210,4 +210,6 @@
     <string name="review_later_body">The memo had already been saved before your last changes. The saved memo is shown; the changes you made after it were not saved. Edit the memo if they are needed.</string>
     <string name="qc_discard_message">Discard everything entered in QC?</string>
     <string name="qc_summary_none">No product has QC yet</string>
+    <string name="sale_stock_short">Not enough stock. You can sell: %1$s</string>
+    <string name="sale_stock_short_ok">OK</string>
 </resources>

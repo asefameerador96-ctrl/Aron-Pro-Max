@@ -29,7 +29,8 @@ class SaleViewModel(
     private val guard = refusalGuard(flow)
 
     fun start(visit: SaleVisit) { viewModelScope.launch { flow.start(visit) } }
-    fun setQuantity(skuId: Long, qty: Long, unit: QtyUnit) { viewModelScope.launch(guard) { flow.setQuantity(skuId, qty, unit) } }
+    /** [onSet] receives the quantity that stands: lower than [qty] when the stock held stopped it, so the screen can say so. */
+    fun setQuantity(skuId: Long, qty: Long, unit: QtyUnit, onSet: (Long) -> Unit = {}) { viewModelScope.launch(guard) { onSet(flow.setQuantity(skuId, qty, unit)) } }
     fun setSlide(skuId: Long, empties: Long) { viewModelScope.launch(guard) { flow.setSlide(skuId, empties) } }
     fun setQc(entry: QcEntry) { viewModelScope.launch(guard) { flow.setQc(entry) } }
     fun setPaid(paidMtk: Long?) { viewModelScope.launch(guard) { flow.setPaid(paidMtk) } }
