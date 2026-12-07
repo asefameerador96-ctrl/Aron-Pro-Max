@@ -191,6 +191,15 @@ fun TutorialListContent(items: List<TutorialItem>, online: Boolean, onPlay: (Tut
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!online) AronBanner(stringResource(R.string.tut_online_only), Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), BannerKind.Info)
+            if (items.isEmpty() && com.aktcl.aron.core.ui.LocalSrManualLook.current) {
+                // manual 46: no picture, the small plain sentence centred in the middle of the page
+                Box(Modifier.fillMaxSize().testTag(OnboardingTags.TUTORIAL_EMPTY), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Text(
+                        stringResource(R.string.tut_empty), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = com.aktcl.aron.core.ui.LocalAronLook.current.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            } else
             if (items.isEmpty()) AronEmptyState(stringResource(R.string.tut_empty), Modifier.testTag(OnboardingTags.TUTORIAL_EMPTY), icon = AronIcons.Tutorial)
             else LazyColumn(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = AronTokens.Space.S),

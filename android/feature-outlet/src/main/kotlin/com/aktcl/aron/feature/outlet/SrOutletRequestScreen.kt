@@ -100,6 +100,9 @@ fun SrOutletRequestContent(
     val clusterTitle = stringResource(R.string.out_pick_cluster)
     val searchHint = stringResource(R.string.out_pick_search)
     val rows = remember(outlets) { OutletPicker.rows(outlets) }
+    // manual 42, 43, 44: the save button is stacked under the form, not pinned to the bottom, and shows only once there is something to save
+    val inlineSave = kind == OutletRequestKind.NEW || ((kind == OutletRequestKind.CLOSE || kind == OutletRequestKind.INFO || kind == OutletRequestKind.LOCATION) && form.outletId != null)
+    val saveText = stringResource(R.string.out_req_save)
     Column(modifier.fillMaxSize().background(look.page)) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.S),
@@ -162,11 +165,9 @@ fun SrOutletRequestContent(
             if (kind == OutletRequestKind.INFO && onAddToRoute != null && form.outletId != null) {
                 FormLink(stringResource(R.string.out_req_route_add), onAddToRoute, Modifier.fillMaxWidth().testTag(RequestTags.ROUTE_ADD))
             }
+            if (inlineSave) SaveBlock(true, saveText, blockingReason, saving, { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, Modifier.fillMaxWidth())
         }
-        FormBar(
-            BarAction(stringResource(R.string.out_req_save), { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, RequestTags.SAVE, enabled = blockingReason == null && !saving, glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save),
-            reason = blockingReason,
-        )
+        if (!inlineSave) SaveBlock(false, saveText, blockingReason, saving, { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, Modifier)
     }
     if (confirm) {
         AronConfirmDialog(
@@ -210,7 +211,7 @@ private fun DetailFields(form: OutletRequestForm, errors: Set<RequestError>, onC
             OutlinedFormField(form.name.orEmpty(), { onChange(form.copy(name = it)) }, stringResource(R.string.out_req_name), Modifier.testTag(RequestTags.NAME), isError = RequestError.NAME_INVALID in errors, errorText = errorText(RequestError.NAME_INVALID), words = true)
             OutlinedFormField(form.ownerName.orEmpty(), { onChange(form.copy(ownerName = it)) }, stringResource(R.string.out_req_owner), Modifier.testTag(RequestTags.OWNER), isError = RequestError.OWNER_INVALID in errors, errorText = errorText(RequestError.OWNER_INVALID), words = true)
             OutlinedFormField(
-                form.mobile.orEmpty(), { onChange(form.copy(mobile = it)) }, stringResource(R.string.out_req_mobile), Modifier.testTag(RequestTags.MOBILE),
+                form.mobile.orEmpty(), { onChange(form.copy(mobile = it.map { c -> if (c in '০'..'৯') '0' + (c - '০') else c }.joinToString(""))) }, stringResource(R.string.out_req_mobile), Modifier.testTag(RequestTags.MOBILE),
                 isError = RequestError.MOBILE_INVALID in errors, errorText = errorText(RequestError.MOBILE_INVALID), keyboardType = KeyboardType.Phone, last = true,
             )
         }
@@ -283,4 +284,20 @@ private fun OutletSwitcher(rows: List<PickerRow>, selectedId: Long?, onPick: (Ou
         OutletPicker.chips(rows), letter, stringResource(R.string.out_pick_all), { letter = it },
         Modifier.testTag(SrRequestTags.ALPHA), tagOf = { SrRequestTags.letter(it) },
     )
+}
+
+/** The save action: stacked under the form (manual 42 to 44) or, for the other kinds, the pinned bar. Off while a save runs, so a double tap files one request. */
+@Composable
+private fun SaveBlock(inline: Boolean, text: String, reason: String?, saving: Boolean, onSave: () -> Unit, modifier: Modifier) {
+    val enabled = reason == null && !saving
+    if (inline) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+            if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = LocalAronLook.current.inkMuted)
+            com.aktcl.aron.core.ui.aron.AronPrimaryButton(
+                text, onSave, Modifier.fillMaxWidth().testTag(RequestTags.SAVE), enabled = enabled, glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save,
+            )
+        }
+    } else {
+        FormBar(BarAction(text, onSave, RequestTags.SAVE, enabled = enabled, glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save), reason = reason)
+    }
 }

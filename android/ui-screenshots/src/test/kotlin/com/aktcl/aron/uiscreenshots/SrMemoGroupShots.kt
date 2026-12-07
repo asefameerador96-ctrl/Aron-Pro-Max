@@ -9,6 +9,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -151,4 +153,93 @@ class SrMemoGroupShots {
     @Test fun submit_due_question_bn() = shot("sr3_submit_due_question_bn", act = { onNodeWithText("বিক্রয় জমা").performScrollTo().performClick() }) { Submit(1) }
 
     @Test fun submit_success_bn() = shot("sr3_submit_success_bn") { Submit(0, com.aktcl.aron.feature.dayclose.SubmitProgress.Settled) }
+
+    // ---- Outlet menu group (42 to 45): new shop, permanent close, change information, clusters ----
+    private fun outlet(id: Long, name: String, cluster: Long = 1, clusterName: String = "111 No Road") = com.aktcl.aron.core.database.entity.OutletEntity(
+        outletId = id, routeId = 1, code = "DHK-344-00$id", name = name, nameBn = null, nameSortKey = com.aktcl.aron.rules.TextRules.nameSortKey(name), ownerName = "Sample Owner",
+        contactNumber = "01700000000", lat = 23.79, lng = 90.40, locationConfirmed = true, provisionalLat = null, provisionalLng = null,
+        clusterId = cluster, clusterName = clusterName, channel = "GT", subChannelId = null, geoClass = null, status = "active", priceType = "outlet",
+        outletKind = "regular", radiusM = 100, maxAccuracyM = 50, visitSequence = id.toInt(), openDueMtk = 0, openDueAsOf = null,
+        programmeFlagsJson = "[]", pendingRequest = false,
+    )
+    private val outlets = listOf(outlet(1, "Ruku Store"), outlet(2, "Hafiz Store"), outlet(3, "Kamal Store", 2, "Agora Road"), outlet(4, "Babu Store"), outlet(5, "Nila Store"))
+    private val clusters = listOf(
+        com.aktcl.aron.feature.outlet.ClusterOption(1, "111 No Road"), com.aktcl.aron.feature.outlet.ClusterOption(2, "108 No Road"),
+        com.aktcl.aron.feature.outlet.ClusterOption(3, "Road No 108"), com.aktcl.aron.feature.outlet.ClusterOption(4, "Lakepar"), com.aktcl.aron.feature.outlet.ClusterOption(5, "Pink City"),
+    )
+
+    @Composable
+    private fun Request(kind: com.aktcl.aron.feature.outlet.OutletRequestKind, form: com.aktcl.aron.feature.outlet.OutletRequestForm = com.aktcl.aron.feature.outlet.OutletRequestForm(kind)) =
+        com.aktcl.aron.feature.outlet.SrOutletRequestContent(
+            form, emptySet(), clusters, outlets, com.aktcl.aron.feature.outlet.GeoPhotoState(), saving = false, savedDialog = false,
+            onChange = {}, onPickOutlet = {}, onShutter = {}, onSave = {}, onSavedOk = {},
+        )
+
+    private val outletArt = com.aktcl.aron.core.ui.R.drawable.aron_art_outlet
+
+    @Test fun new_shop_bn() = shot("sr3_new_shop_bn") {
+        ParityFrame("নতুন দোকান", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_new) { Request(com.aktcl.aron.feature.outlet.OutletRequestKind.NEW) }
+    }
+
+    @Test fun cluster_popup_bn() = shot("sr3_cluster_popup_bn", act = { onNodeWithTag(com.aktcl.aron.feature.outlet.SearchPickerTags.field(com.aktcl.aron.feature.outlet.SrRequestTags.CLUSTER)).performClick() }) {
+        ParityFrame("স্থায়ী বন্ধ", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_close) { Request(com.aktcl.aron.feature.outlet.OutletRequestKind.CLOSE) }
+    }
+
+    @Test fun close_empty_bn() = shot("sr3_close_empty_bn") {
+        ParityFrame("স্থায়ী বন্ধ", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_close) { Request(com.aktcl.aron.feature.outlet.OutletRequestKind.CLOSE) }
+    }
+
+    @Test fun close_picked_bn() = shot("sr3_close_picked_bn") {
+        ParityFrame("স্থায়ী বন্ধ", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_close) {
+            Request(com.aktcl.aron.feature.outlet.OutletRequestKind.CLOSE, com.aktcl.aron.feature.outlet.OutletRequestForm(com.aktcl.aron.feature.outlet.OutletRequestKind.CLOSE, outletId = 1))
+        }
+    }
+
+    @Config(qualifiers = "bn-w360dp-h1100dp")
+    @Test fun change_info_bn() = shot("sr3_change_info_bn") {
+        ParityFrame("তথ্য পরিবর্তন করুন", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_edit) {
+            Request(
+                com.aktcl.aron.feature.outlet.OutletRequestKind.INFO,
+                com.aktcl.aron.feature.outlet.OutletRequestForm(com.aktcl.aron.feature.outlet.OutletRequestKind.INFO, outletId = 1, name = "Ruku Store", ownerName = "Sample Owner", mobile = "01700000000", clusterId = 1, currentClusterId = 1),
+            )
+        }
+    }
+
+    private val clusterList = listOf(
+        com.aktcl.aron.feature.outlet.SrCluster(1, null, "111 No Road", "Agora GoliDaily", false), com.aktcl.aron.feature.outlet.SrCluster(2, null, "108 No Road", "Agora GoliDaily", false),
+        com.aktcl.aron.feature.outlet.SrCluster(3, null, "Lakepar", "Agora GoliDaily", false), com.aktcl.aron.feature.outlet.SrCluster(null, "u1", "Pink City", "Agora GoliDaily", true),
+    )
+
+    @Test fun clusters_bn() = shot("sr3_clusters_bn") { ParityFrame("ক্লাস্টারসমূহ", null) { com.aktcl.aron.feature.outlet.ClustersContent(clusterList, { _, _ -> null }) } }
+
+    @Test fun cluster_create_bn() = shot("sr3_cluster_create_bn", act = { onNodeWithTag(com.aktcl.aron.feature.outlet.ClustersTags.FAB).performClick() }) {
+        ParityFrame("ক্লাস্টারসমূহ", null) { com.aktcl.aron.feature.outlet.ClustersContent(clusterList, { _, _ -> null }) }
+    }
+
+    // ---- Tutorial (46) and Tasks (47) ----
+    @Test fun tutorial_empty_bn() = shot("sr3_tutorial_empty_bn") {
+        com.aktcl.aron.feature.home.TutorialListContent(emptyList(), online = true, onPlay = {}, onBack = {})
+    }
+
+    private fun task(id: String, outlet: String, type: String = "poor_brand_visibility", status: String = "ongoing") =
+        com.aktcl.aron.feature.tasks.TaskItem(id, type, "Visit $id", "$outlet দ্রুত প্রোডাক্ট দেও", 5, outlet, "2026-11-11", status, null)
+
+    @Test fun tasks_bn() = shot("sr3_tasks_bn") {
+        ParityFrame("টাস্ক", null) {
+            com.aktcl.aron.feature.tasks.TaskContent(com.aktcl.aron.feature.tasks.TaskListState(listOf(task("a", "Ruku Store"), task("b", "Babu Store", "oos")), 2), {}, manual = true)
+        }
+    }
+
+    @Test fun tasks_swipe_bn() = shot(
+        "sr3_tasks_swipe_bn",
+        act = { onNodeWithTag(com.aktcl.aron.feature.tasks.TaskTags.item("b")).performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(width * 0.3f, 0f)) } },
+    ) {
+        ParityFrame("টাস্ক", null) {
+            com.aktcl.aron.feature.tasks.TaskContent(com.aktcl.aron.feature.tasks.TaskListState(listOf(task("a", "Ruku Store"), task("b", "Babu Store", "oos")), 2), {}, manual = true)
+        }
+    }
+
+    @Test fun tasks_empty_bn() = shot("sr3_tasks_empty_bn") {
+        ParityFrame("টাস্ক", null) { com.aktcl.aron.feature.tasks.TaskContent(com.aktcl.aron.feature.tasks.TaskListState(showEmptyState = true), {}, manual = true) }
+    }
 }

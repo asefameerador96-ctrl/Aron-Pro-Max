@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -89,14 +91,14 @@ fun ClustersContent(clusters: List<SrCluster>, onCreate: suspend (name: String, 
 private fun ClusterCard(c: SrCluster) {
     val look = LocalAronLook.current
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF8F9FC)).padding(14.dp).testTag(ClustersTags.card(c.clusterId?.toString() ?: ("u" + c.clientUuid))),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFF8F9FC)).padding(14.dp).testTag(ClustersTags.card(c.clusterId?.toString() ?: ("u" + c.clientUuid))),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF5E6E8)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(com.aktcl.aron.core.ui.R.drawable.aron_ic_cluster), contentDescription = null, tint = Color(0xFF3B1A7A), modifier = Modifier.size(26.dp))
+            Icon(painterResource(com.aktcl.aron.core.ui.R.drawable.aron_ic_cluster_grid), contentDescription = null, tint = Color(0xFF3B1A7A), modifier = Modifier.size(32.dp))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(c.name, style = MaterialTheme.typography.titleMedium, color = look.ink)
+            Text(c.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = look.ink)
             Text(stringResource(R.string.out_cluster_route, c.routeName), style = MaterialTheme.typography.bodyMedium, color = look.secondaryText)
             if (c.pending) Text(stringResource(R.string.out_cluster_pending), style = MaterialTheme.typography.labelMedium, color = look.purple)
         }
@@ -121,20 +123,35 @@ private fun CreateClusterDialog(onDismiss: () -> Unit, onCreate: suspend (String
     val submit = stringResource(R.string.out_cluster_submit)
     val errorMessage = error?.let { stringResource(clusterErrorText(it)) }
     Dialog(onDismissRequest = onDismiss) {
+        // manual 45 right: a small lilac sheet, the title, a rectangular purple-outlined name box and two outlined pills (red cancel, green submit)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFFEBE5F0)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = look.ink)
-            AronField(
-                name, { name = it; error = null }, hint, Modifier.fillMaxWidth(), fieldModifier = Modifier.testTag(ClustersTags.NAME),
-                errorText = errorMessage,
+            Text(title, style = MaterialTheme.typography.titleMedium, color = look.ink)
+            androidx.compose.foundation.text.BasicTextField(
+                value = name, onValueChange = { name = it; error = null }, singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = look.ink),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(look.purple),
+                modifier = Modifier.fillMaxWidth().testTag(ClustersTags.NAME).semantics { contentDescription = hint },
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Color.White, RoundedCornerShape(6.dp))
+                            .border(1.dp, if (errorMessage != null) look.red else look.purple, RoundedCornerShape(6.dp)).padding(horizontal = AronTokens.Space.L),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (name.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = look.inkMuted)
+                        inner()
+                    }
+                },
             )
+            if (errorMessage != null) Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = look.red)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M, Alignment.End)) {
                 Text(
                     cancel, color = Color(0xFFD32F2F), style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.clickable(role = Role.Button) { onDismiss() }.padding(horizontal = 16.dp, vertical = 12.dp).testTag(ClustersTags.CANCEL),
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0xFF79747E), RoundedCornerShape(50)).clickable(role = Role.Button) { onDismiss() }
+                        .padding(horizontal = 20.dp, vertical = 12.dp).testTag(ClustersTags.CANCEL),
                 )
                 Text(
                     submit, color = Color(0xFF2E9E44), style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.clickable(role = Role.Button, enabled = !done) {
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color(0xFF79747E), RoundedCornerShape(50)).clickable(role = Role.Button, enabled = !done) {
                         if (!done) {
                             done = true // one tap, one record: the button is off while the (day-scoped) save runs
                             scope.launch {
@@ -142,7 +159,7 @@ private fun CreateClusterDialog(onDismiss: () -> Unit, onCreate: suspend (String
                                 if (e == null) onDismiss() else { error = e; done = false }
                             }
                         }
-                    }.padding(horizontal = 16.dp, vertical = 12.dp).testTag(ClustersTags.SUBMIT),
+                    }.padding(horizontal = 20.dp, vertical = 12.dp).testTag(ClustersTags.SUBMIT),
                 )
             }
         }

@@ -87,7 +87,7 @@ internal fun VendorLetterBar(
 private fun VendorLetterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier, fill: androidx.compose.ui.graphics.Brush) {
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier.heightIn(min = 40.dp).width(40.dp).clip(shape)
+        modifier.size(width = 34.dp, height = 36.dp).clip(shape)
             .then(if (selected) Modifier.background(fill) else Modifier)
             .selectable(selected = selected, role = Role.Tab) { onClick() },
         contentAlignment = Alignment.Center,
@@ -96,24 +96,17 @@ private fun VendorLetterChip(label: String, selected: Boolean, onClick: () -> Un
     }
 }
 
-/** Lays the chips out left to right and wraps, like the manual's three rows; no dependency on an experimental flow row. */
+/** Lays the chips on an eight-column grid like the manual's three rows ("All" and the letters), one equal cell each; no experimental flow row. */
 @Composable
 private fun FlowChips(content: @Composable () -> Unit) {
     Layout(content) { measurables, constraints ->
         val max = constraints.maxWidth
-        val gap = 4.dp.roundToPx()
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
-        var x = 0
-        var y = 0
-        var rowHeight = 0
-        val spots = ArrayList<Pair<Int, Int>>(placeables.size)
-        placeables.forEach { p ->
-            if (x > 0 && x + p.width > max) { x = 0; y += rowHeight + gap; rowHeight = 0 }
-            spots += x to y
-            x += p.width + gap
-            rowHeight = maxOf(rowHeight, p.height)
-        }
-        layout(max, y + rowHeight) { placeables.forEachIndexed { i, p -> p.place(spots[i].first, spots[i].second) } }
+        val columns = 8
+        val cell = max / columns
+        val rowH = 46.dp.roundToPx()
+        val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints(0, cell, 0, rowH)) }
+        val rows = (placeables.size + columns - 1) / columns
+        layout(max, rows * rowH) { placeables.forEachIndexed { i, p -> p.place((i % columns) * cell + (cell - p.width) / 2, (i / columns) * rowH + (rowH - p.height) / 2) } }
     }
 }
 
