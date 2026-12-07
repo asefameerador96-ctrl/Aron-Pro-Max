@@ -45,7 +45,7 @@ const val CALL_PHOTO_SKIP_CAMERA = "camera_unavailable"
  * reason ([CALL_PHOTO_SKIP_CAMERA] is the first code), and link the media record to the visit.
  */
 @Composable
-fun CallPhotoStep(state: GeoPhotoState, onShutter: () -> Unit, onContinue: () -> Unit, onSkip: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun CallPhotoStep(state: GeoPhotoState, onShutter: () -> Unit, onContinue: () -> Unit, onSkip: (() -> Unit)?, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null) {
     val look = LocalAronLook.current
     // Apsis 20: after হ্যাঁ the camera opens at once, with no explainer page and no skip link ([onSkip] stays in the signature for the AMO and old callers and is not shown).
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -58,6 +58,6 @@ fun CallPhotoStep(state: GeoPhotoState, onShutter: () -> Unit, onContinue: () ->
     }
     // the camera was refused or closed with no photo: a plain dialog, and the rep is still on the call screen to try again
     if (sawBusy && !state.busy && !state.complete) {
-        AronInfoDialog(stringResource(R.string.out_call_photo_title), stringResource(R.string.out_call_photo_failed), stringResource(R.string.out_call_photo_retry), onDismiss = { onShutter() })
+        AronInfoDialog(stringResource(R.string.out_call_photo_title), stringResource(R.string.out_call_photo_failed), stringResource(if (onCancel != null) R.string.out_call_photo_ok else R.string.out_call_photo_retry), onDismiss = { if (onCancel != null) onCancel() else onShutter() })
     }
 }

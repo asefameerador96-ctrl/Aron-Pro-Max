@@ -173,7 +173,8 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         com.aktcl.aron.feature.outlet.CallPhotoStep(
             cs, onShutter = { scope.launch { capture.shutter() } },
             onContinue = { scope.launch { try { kit.saveCallPhoto(v.visitUuid, cs.photo?.photoUuid, null); photoDone = true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Exception) { android.util.Log.w("AronVisit", "call photo save failed: type=" + e.javaClass.simpleName, e) /* stays on the step: the rep taps Continue again or skips */ } } },
-            onSkip = null, // Apsis 20: no skip link; a camera that fails shows a plain error dialog and the rep stays on the call
+            onSkip = null, // Apsis 20: no skip link
+            onCancel = { kit.callStarted.remove(v.visitUuid); started = false }, // a camera that fails or is denied: a plain error dialog, then the call screen again
         )
         return
     }

@@ -185,6 +185,7 @@
     <string name="out_call_photo_continue">Continue</string>
     <string name="out_call_photo_skip">The camera is not working: continue without a photo</string>
     <string name="out_call_photo_failed">The photo could not be taken. Allow the camera and try again.</string>
+    <string name="out_call_photo_ok">OK</string>
     <string name="out_call_photo_retry">Try again</string>
     <string name="out_req_err_save_failed">Could not save. Nothing was sent; try again.</string>
 </resources>

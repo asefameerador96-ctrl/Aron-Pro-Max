@@ -187,6 +187,7 @@
     <string name="out_call_photo_continue">এগিয়ে যান</string>
     <string name="out_call_photo_skip">ক্যামেরা কাজ করছে না: ছবি ছাড়াই চালিয়ে যান</string>
     <string name="out_call_photo_failed">ছবি তোলা যায়নি। ক্যামেরার অনুমতি দিয়ে আবার চেষ্টা করুন।</string>
+    <string name="out_call_photo_ok">ওকে</string>
     <string name="out_call_photo_retry">আবার চেষ্টা করুন</string>
     <string name="out_req_err_save_failed">সংরক্ষণ করা যায়নি। কিছু পাঠানো হয়নি; আবার চেষ্টা করুন।</string>
 </resources>
