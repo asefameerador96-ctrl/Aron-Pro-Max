@@ -3,6 +3,7 @@ package com.aktcl.aron.core.ui.aron
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import com.aktcl.aron.core.ui.LocalSrManualLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -71,18 +72,24 @@ import kotlinx.coroutines.launch
 @Composable
 fun AronChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(50)
-    Box(
+    // the SR look (shot 50): a rounded rectangle, the chosen month dark purple with a white check, the others white with a grey outline
+    val manual = LocalSrManualLook.current
+    val shape = if (manual) RoundedCornerShape(10.dp) else RoundedCornerShape(50)
+    Row(
         modifier
             .heightIn(min = AronLook.Touch)
             .alpha(if (enabled) 1f else 0.5f)
             .clip(shape)
-            .background(if (selected) look.barBrush() else Brush.linearGradient(listOf(look.card, look.card)))
-            .then(if (selected) Modifier else Modifier.border(1.dp, look.purple.copy(alpha = 0.5f), shape))
+            .background(if (manual) (if (selected) androidx.compose.ui.graphics.SolidColor(look.purple) else androidx.compose.ui.graphics.SolidColor(look.card)) else if (selected) look.barBrush() else Brush.linearGradient(listOf(look.card, look.card)))
+            .then(if (selected) Modifier else Modifier.border(1.dp, if (manual) look.tileHairline else look.purple.copy(alpha = 0.5f), shape))
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(15.sp, medium = true, color = if (selected) look.onBar else look.purple, align = TextAlign.Center)) }
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (manual && selected) androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Check, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp).padding(end = 4.dp))
+        Text(text, style = lookStyle(15.sp, medium = !manual, color = if (manual) (if (selected) androidx.compose.ui.graphics.Color.White else look.ink) else if (selected) look.onBar else look.purple, align = TextAlign.Center))
+    }
 }
 
 /** A radio row: a purple ring (filled dot when [selected]) and the [text]; the whole 48 dp row selects. */

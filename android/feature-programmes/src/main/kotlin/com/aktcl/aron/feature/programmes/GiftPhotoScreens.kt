@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -78,8 +79,8 @@ fun PhotoMenuScreen(onAstha: () -> Unit, onCampaign: (() -> Unit)?, modifier: Mo
     val look = LocalAronLook.current
     Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet)
-            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_loyalty_point), onCampaign, Modifier.weight(1f).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet)
+            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet)
+            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_hands_line), onCampaign, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet)
             else Box(Modifier.weight(1f))
         }
     }

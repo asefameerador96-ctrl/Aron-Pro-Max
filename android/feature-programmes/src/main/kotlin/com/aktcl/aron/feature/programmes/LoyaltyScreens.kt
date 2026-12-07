@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,8 +56,8 @@ fun LoyaltyMenuScreen(onPoints: (() -> Unit)?, onRedeem: (() -> Unit)?, modifier
     val look = LocalAronLook.current
     Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            if (onRedeem != null) AronTile(stringResource(R.string.pg_loyalty_redeem), painterResource(CoreR.drawable.aron_art_loyalty_point), onRedeem, Modifier.weight(1f).testTag(LoyaltyTags.MENU_REDEEM), menu = true, labelColor = look.tileLabelOutlet)
-            if (onPoints != null) AronTile(stringResource(R.string.pg_loyalty_points), painterResource(CoreR.drawable.aron_art_loyalty_point), onPoints, Modifier.weight(1f).testTag(LoyaltyTags.MENU_POINTS), menu = true, labelColor = look.tileLabelOutlet)
+            if (onRedeem != null) AronTile(stringResource(R.string.pg_loyalty_redeem), painterResource(CoreR.drawable.aron_art_redeem_gift), onRedeem, Modifier.weight(1f).height(MenuTileHeight).testTag(LoyaltyTags.MENU_REDEEM), menu = true, labelColor = look.tileLabelOutlet)
+            if (onPoints != null) AronTile(stringResource(R.string.pg_loyalty_points), painterResource(CoreR.drawable.aron_art_redeem_gift), onPoints, Modifier.weight(1f).height(MenuTileHeight).testTag(LoyaltyTags.MENU_POINTS), menu = true, labelColor = look.tileLabelOutlet)
             if (onRedeem == null || onPoints == null) Box(Modifier.weight(1f))
         }
     }

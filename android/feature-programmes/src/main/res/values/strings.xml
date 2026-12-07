@@ -53,6 +53,7 @@
     <string name="pg_back">Back</string>
     <string name="pg_all_shops">All shops</string>
     <string name="pg_search_hint">Search by name, code, or phone</string>
+    <string name="pg_search_hint_sr">Search by name, code, or phone</string>
     <string name="pg_no_shops">No Astha shops are on this phone.</string>
     <string name="pg_no_match">No shop matches your search.</string>
     <string name="pg_shop_name">Retailer name</string>
