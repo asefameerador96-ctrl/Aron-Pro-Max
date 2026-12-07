@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.aktcl.aron.core.common.AppLanguage
@@ -53,17 +52,19 @@ class SrMemoGroupShots {
     private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.002f))
 
     /** Renders [content] in the SR look, runs [act] (taps that open a popup or dialog) and captures the root. */
-    private fun shot(name: String, language: AppLanguage = AppLanguage.BN, act: ComposeContentTestRule.() -> Unit = {}, content: @Composable () -> Unit) {
+    private fun shot(name: String, language: AppLanguage = AppLanguage.BN, frozenClock: Boolean = false, act: ComposeContentTestRule.() -> Unit = {}, content: @Composable () -> Unit) {
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), language)
+        // a popup or dialog that focuses a text field blinks its cursor for ever, so the test clock never idles: those shots step the clock by hand
+        if (frozenClock) rule.mainClock.autoAdvance = false
         rule.setContent {
             CompositionLocalProvider(
                 LocalContext provides ctx, LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.0f),
                 com.aktcl.aron.core.ui.LocalSrManualLook provides true,
             ) { AronTheme(language, dark = false, sunlight = false, tier = GlassTier.B, reducedMotion = true) { content() } }
         }
-        rule.waitForIdle()
+        if (frozenClock) rule.mainClock.advanceTimeBy(300) else rule.waitForIdle()
         rule.act()
-        rule.waitForIdle()
+        if (frozenClock) rule.mainClock.advanceTimeBy(300) else rule.waitForIdle()
         if (recordTo == null && System.getProperty("roborazzi.test.record") != "true") {
             assertTrue("missing golden $goldens/$name.png", java.io.File("$goldens/$name.png").exists())
         }
@@ -150,7 +151,7 @@ class SrMemoGroupShots {
 
     @Test fun submit_bn() = shot("sr3_submit_bn") { Submit(0) }
 
-    @Test fun submit_due_question_bn() = shot("sr3_submit_due_question_bn", act = { onNodeWithText("বিক্রয় জমা").performScrollTo().performClick() }) { Submit(1) }
+    @Test fun submit_due_question_bn() = shot("sr3_submit_due_question_bn", act = { onNode(androidx.compose.ui.test.hasText("বিক্রয় জমা") and androidx.compose.ui.test.hasClickAction()).performClick() }) { Submit(1) }
 
     @Test fun submit_success_bn() = shot("sr3_submit_success_bn") { Submit(0, com.aktcl.aron.feature.dayclose.SubmitProgress.Settled) }
 
@@ -181,7 +182,7 @@ class SrMemoGroupShots {
         ParityFrame("নতুন দোকান", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_new) { Request(com.aktcl.aron.feature.outlet.OutletRequestKind.NEW) }
     }
 
-    @Test fun cluster_popup_bn() = shot("sr3_cluster_popup_bn", act = { onNodeWithTag(com.aktcl.aron.feature.outlet.SearchPickerTags.field(com.aktcl.aron.feature.outlet.SrRequestTags.CLUSTER)).performClick() }) {
+    @Test fun cluster_popup_bn() = shot("sr3_cluster_popup_bn", frozenClock = true, act = { onNodeWithTag(com.aktcl.aron.feature.outlet.SearchPickerTags.field(com.aktcl.aron.feature.outlet.SrRequestTags.CLUSTER)).performClick() }) {
         ParityFrame("স্থায়ী বন্ধ", com.aktcl.aron.core.ui.R.drawable.aron_art_outlet_close) { Request(com.aktcl.aron.feature.outlet.OutletRequestKind.CLOSE) }
     }
 
@@ -212,7 +213,7 @@ class SrMemoGroupShots {
 
     @Test fun clusters_bn() = shot("sr3_clusters_bn") { ParityFrame("ক্লাস্টারসমূহ", null) { com.aktcl.aron.feature.outlet.ClustersContent(clusterList, { _, _ -> null }) } }
 
-    @Test fun cluster_create_bn() = shot("sr3_cluster_create_bn", act = { onNodeWithTag(com.aktcl.aron.feature.outlet.ClustersTags.FAB).performClick() }) {
+    @Test fun cluster_create_bn() = shot("sr3_cluster_create_bn", frozenClock = true, act = { onNodeWithTag(com.aktcl.aron.feature.outlet.ClustersTags.FAB).performClick() }) {
         ParityFrame("ক্লাস্টারসমূহ", null) { com.aktcl.aron.feature.outlet.ClustersContent(clusterList, { _, _ -> null }) }
     }
 

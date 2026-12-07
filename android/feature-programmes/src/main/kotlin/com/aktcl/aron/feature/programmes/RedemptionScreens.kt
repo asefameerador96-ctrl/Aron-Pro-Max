@@ -143,7 +143,7 @@ fun RedemptionScreen(
         if (cashRateMtk != null && cashRateMtk > 0) {
             Row(Modifier.fillMaxWidth().testTag(RedemptionTags.CASHBACK).clip(RoundedCornerShape(12.dp)).background(look.card).then(if (cash > 0) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (manual) Text(stringResource(R.string.pg_cashback_sr, if (cashRateMtk % 1000L == 0L) Formats.integer(cashRateMtk / 1000L, locale) else Formats.digits(java.lang.String.format(java.util.Locale.ROOT, "%.2f", cashRateMtk / 1000.0), locale)), style = TextStyle(fontSize = 15.sp, color = look.ink))
+                    if (manual) Text(stringResource(R.string.pg_cashback_sr, if (cashRateMtk % 1000L == 0L) Formats.integer(cashRateMtk / 1000L, locale) else Formats.digits(((cashRateMtk + 5L) / 10L).let { paisa -> "${paisa / 100L}.${(paisa % 100L).toString().padStart(2, '0')}" }, locale)), style = TextStyle(fontSize = 15.sp, color = look.ink))
                     else Text(stringResource(R.string.pg_cashback_rate, AsthaModel.valueText(cashRateMtk, locale), Formats.integer(cashMaxPoints.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.ink))
                     if (cash > 0) Text(stringResource(R.string.pg_cashback_value, AsthaModel.valueText(basket.cashMtk(cashRateMtk), locale)), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Bold))
                 }

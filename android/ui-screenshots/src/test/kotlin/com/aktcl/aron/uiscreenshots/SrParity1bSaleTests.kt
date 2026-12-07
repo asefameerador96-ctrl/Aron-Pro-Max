@@ -304,7 +304,7 @@ class SrParity1bSaleTests {
     private val discountDraft = SaleDraftOps.setSlide(soldDraft, 100, 10)
     private val discountReview = SaleReviewCalculator.review(discountDraft, skus.associateBy { it.skuId })
     @Test fun reviewWithDiscountTable() = shot("srp1b_review_discount", title = reviewTitle) { SoldReview(discountReview) }
-    @Test fun qcConfirmDialog() = shot("srp1b_qc_confirm", titleText = qcTitle, icon = null, clicks = listOf("QC জমা দিন →")) { QcStep() }
+    @Test fun qcConfirmDialog() = shot("srp1b_qc_confirm", titleText = qcTitle, icon = null, clicks = listOf("QC জমা দিন")) { QcStep() }
     @Test fun qcEntrySticks() = withSticks { shot("srp1b_qc_entry_sticks", titleText = qcTitle, icon = null, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.QcTags.CARD + "@0")) { QcStep() } }
 
     @Composable private fun Slide() = com.aktcl.aron.feature.sale.ui.SlideManualScreen(
