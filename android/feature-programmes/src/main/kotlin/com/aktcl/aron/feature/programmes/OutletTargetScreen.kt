@@ -202,6 +202,7 @@ private fun unitWordRes(key: String): Int =
 @Composable
 fun OutletTargetScreen(outletLabel: String, routeLine: String?, data: OutletTargetData?, locale: UiLocale, modifier: Modifier = Modifier, offline: Boolean = false) {
     val look = LocalAronLook.current
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) { SrOutletTargetPage(outletLabel, routeLine, data, locale, modifier); return }
     Column(modifier.fillMaxSize().testTag(OutletTargetTags.PAGE).background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(Brush.horizontalGradient(listOf(look.barStart, look.barEnd))).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text(stringResource(R.string.pg_ot_tab), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = look.onBar))
@@ -265,5 +266,55 @@ private fun Line(a: String, b: String, c: String, d: String, header: Boolean = f
         Text(b, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.End))
         Text(c, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.End))
         Text(d, Modifier.weight(0.8f).then(if (pctTag != null) Modifier.testTag(pctTag) else Modifier), style = st.copy(textAlign = TextAlign.End))
+    }
+}
+
+private val TargetPink = androidx.compose.ui.graphics.Color(0xFFF0D4D4)
+private val TargetRowGrey = androidx.compose.ui.graphics.Color(0xFFE8E8E8)
+private val TargetHeadRed = androidx.compose.ui.graphics.Color(0xFFE53935)
+
+/**
+ * Apsis 21 right: the plain "টার্গেট" page. The outlet and route lines, then one grey table per campaign: a pink head (এসকেইউ / টার্গেট / বিক্রয় / %), the SKU rows with hairlines, and pink total rows
+ * "মোট সিগারেট / মোট লাইটার / মোট ম্যাচ". No campaign pill, no notes, no unit words, no phone lines.
+ */
+@Composable
+private fun SrOutletTargetPage(outletLabel: String, routeLine: String?, data: OutletTargetData?, locale: UiLocale, modifier: Modifier) {
+    val look = LocalAronLook.current
+    Column(modifier.fillMaxSize().testTag(OutletTargetTags.PAGE).background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(outletLabel, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = look.ink))
+        routeLine?.let { Text(it, style = TextStyle(fontSize = 14.sp, color = look.inkMuted)) }
+        if (data == null || data.campaigns.isEmpty()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 140.dp), contentAlignment = Alignment.Center) { EmptyText(data?.truncated == true) }
+            return@Column
+        }
+        data.campaigns.forEach { c ->
+            Column(Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Color(0xFFB0B0B0))) {
+                SrTargetLine(stringResource(R.string.pg_ot_col_sku), stringResource(R.string.pg_ot_col_target), stringResource(R.string.pg_ot_col_sold), stringResource(R.string.pg_ot_col_pct), TargetPink, TargetHeadRed, true, null)
+                c.rows.forEach { r ->
+                    val name = if (locale == UiLocale.BN) r.nameBn ?: r.name else r.name
+                    SrTargetLine(name, OutletTargetModel.qtyText(r.targetMilli, r.factor, locale), OutletTargetModel.qtyText(r.soldMilli, r.factor, locale), OutletTargetModel.percentText(r.pct, locale), TargetRowGrey, look.ink, false, OutletTargetTags.row(r.skuId), OutletTargetTags.percent(r.skuId))
+                }
+                c.totals.forEach { t ->
+                    SrTargetLine(
+                        stringResource(R.string.pg_ot_total_word, categoryWord(t.categoryCode)), OutletTargetModel.totalText(t.targetNum, t.den, locale), OutletTargetModel.totalText(t.soldNum, t.den, locale),
+                        OutletTargetModel.percentText(t.pct, locale), TargetPink, look.ink, false, OutletTargetTags.total(t.categoryCode), OutletTargetTags.totalPct(t.categoryCode),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SrTargetLine(a: String, b: String, c: String, d: String, fill: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, head: Boolean, tag: String?, pctTag: String? = null) {
+    val st = TextStyle(fontSize = if (head) 16.sp else 16.sp, fontWeight = if (head) FontWeight.Bold else FontWeight.Normal, color = ink)
+    Column(Modifier.fillMaxWidth().background(fill).then(if (tag != null) Modifier.testTag(tag) else Modifier)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (head) 56.dp else 50.dp).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(a, Modifier.weight(1.6f), style = st)
+            Text(b, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.Center))
+            Text(c, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.Center))
+            Text(d, Modifier.weight(1.1f).then(if (pctTag != null) Modifier.testTag(pctTag) else Modifier), style = st.copy(textAlign = TextAlign.End))
+        }
+        if (!head) HorizontalDivider(color = androidx.compose.ui.graphics.Color(0xFFBDBDBD))
     }
 }

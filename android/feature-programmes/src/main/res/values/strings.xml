@@ -300,6 +300,7 @@
     <string name="pg_ot_col_target">Target</string>
     <string name="pg_ot_col_sold">Sales</string>
     <string name="pg_ot_col_pct">%</string>
+    <string name="pg_ot_total_word">Total %1$s</string>
     <string name="pg_ot_cat_cigarette">Cigarette</string>
     <string name="pg_ot_cat_bidi">Bidi</string>
     <string name="pg_ot_sku_missing">Some SKUs of this target are not on this phone\'s list: they are not shown.</string>

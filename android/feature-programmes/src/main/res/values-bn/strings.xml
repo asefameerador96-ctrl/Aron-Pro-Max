@@ -300,6 +300,7 @@
     <string name="pg_ot_col_target">টার্গেট</string>
     <string name="pg_ot_col_sold">বিক্রয়</string>
     <string name="pg_ot_col_pct">%</string>
+    <string name="pg_ot_total_word">মোট %1$s</string>
     <string name="pg_ot_cat_cigarette">সিগারেট</string>
     <string name="pg_ot_cat_bidi">বিড়ি</string>
     <string name="pg_ot_sku_missing">এই টার্গেটের কিছু SKU এই ফোনের তালিকায় নেই: সেগুলো দেখানো হয়নি।</string>
