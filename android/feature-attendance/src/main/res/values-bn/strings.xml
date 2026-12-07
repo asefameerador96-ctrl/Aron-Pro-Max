@@ -38,7 +38,9 @@
     <string name="att_period_noon">দুপুর</string>
     <string name="att_period_evening">সন্ধ্যা</string>
     <string name="att_period_night">রাত</string>
-    <string name="att_sr_out_done">চেক আউট সম্পন্ন হয়েছে</string>
+    <string name="att_sr_out_done">চেক আউট\nসম্পন্ন হয়েছে</string>
+    <string name="att_sr_in_done">চেক ইন\nসম্পন্ন হয়েছে</string>
+    <string name="att_sr_out_after">চেক আউট %1$sটার পরে\nসক্রিয় হবে</string>
     <string name="att_amo_in_done">চেক ইন সম্পন্ন হয়েছে</string>
     <string name="att_amo_out_after">চেক আউট %1$sটার পরে সক্রিয় হবে</string>
     <string name="att_gate_title">আগে হাজিরা দিন</string>

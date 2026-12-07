@@ -47,6 +47,7 @@
     <string name="update_unknown_sources_why">ARON-কে নিজের আপডেট ইনস্টল করার অনুমতি দিতে হবে।</string>
     <string name="update_unknown_sources_steps">সেটিংস খুলুন চাপুন, \"এই উৎস থেকে অনুমতি দিন\" চালু করুন, তারপর ফিরে এসে ইনস্টল চাপুন।</string>
     <string name="update_open_settings">সেটিংস খুলুন</string>
+    <string name="update_sr_back">পেছনে</string>
     <string name="update_later">পরে</string>
     <string name="update_finish_day_first">একটি জরুরি আপডেট অপেক্ষায় আছে। আজকের দিন শেষ করে জমা দিন; কালকের আগে আপডেট করুন।</string>
     <string name="update_day_blocked">ARON-এর এই সংস্করণ দিয়ে নতুন দিন শুরু করা যাবে না। এখনই আপডেট করুন। না-পাঠানো বিক্রি তবুও যাবে।</string>

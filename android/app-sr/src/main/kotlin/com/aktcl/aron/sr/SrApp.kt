@@ -488,7 +488,13 @@ fun SrApp(
             PermissionGate(GatedFeature.ATTENDANCE, onBack = goBack) {
                 val who = HomeModel.header("SR", user.fullName, user.username, data.route?.name, data.route?.visitKind, data.businessDate)
                 // D-NIGHT-CHECKOUT-01: the local Sales Submit is read on every visit (also back from the Sales Submit screen)
-                LaunchedEffect(Unit) { day.attendance.refreshSubmit() }
+                LaunchedEffect(Unit) {
+                    day.attendance.refreshSubmit()
+                    // owner 2026-12-07 (shot 11): the street address shows as soon as the screen opens, before the check-in: one display-only balanced-power fix
+                    // per visit to the screen (never continuous), only while the screen has no location yet; offline the coordinates show, the address follows when online
+                    val st = day.attendance.state.value
+                    if (st.addressText == null && st.coordinatesText == null) day.attendance.refreshFix()
+                }
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     // what the phone did after Dhaka midnight (closed the day, ended a call): told here and on Home until the rep has seen the Attendance screen
                     com.aktcl.aron.feature.attendance.rolloverNoticeText(rollover)?.let { t ->
@@ -516,6 +522,7 @@ fun SrApp(
                             userTitle = who.title, userSubtitle = who.subtitle, // Latin digits, as in the reference
                             onOpenSalesSubmit = { screen = SrScreen.SUBMIT },
                             offline = !day.isOnline(), // read on each composition of the screen (one capabilities read, no callback)
+                            onRefreshFix = { scope.launch { day.attendance.refreshFix() } },
                         )
                     }
                 }
@@ -956,10 +963,10 @@ internal fun printerAssistFor(screen: SrScreen): Boolean = screen == SrScreen.ST
 @Composable
 internal fun SrAttendanceContent(
     attendance: AttendanceState, checkoutAtLabel: String, onCheckIn: () -> Unit, onCheckOut: () -> Unit,
-    userTitle: String?, userSubtitle: String?, onOpenSalesSubmit: () -> Unit, offline: Boolean,
+    userTitle: String?, userSubtitle: String?, onOpenSalesSubmit: () -> Unit, offline: Boolean, onRefreshFix: (() -> Unit)? = null,
 ) = AttendanceContent(
     attendance, checkoutAtLabel, onCheckIn = onCheckIn, onCheckOut = onCheckOut, userTitle = userTitle, userSubtitle = userSubtitle,
-    onOpenSalesSubmit = onOpenSalesSubmit, offline = offline, statusBoxes = true,
+    onOpenSalesSubmit = onOpenSalesSubmit, offline = offline, statusBoxes = true, onRefreshFix = onRefreshFix,
 )
 
 

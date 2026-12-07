@@ -68,26 +68,28 @@ fun SkuTargetScreen(
     offline: Boolean = false,
 ) {
     val look = LocalAronLook.current
+    // owner 2026-12-07 (shot 10): in the SR look no server-day / offline / calendar / unconfirmed / "today on this phone" lines at all
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
     Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.testTag(SkuTargetTags.TAB).clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(look.barStart, look.barEnd))).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text(stringResource(R.string.pg_tgt_tab_std), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = look.onBar))
         }
-        if (offline) Note(stringResource(R.string.pg_tgt_offline), SkuTargetTags.OFFLINE)
+        if (offline && !manual) Note(stringResource(R.string.pg_tgt_offline), SkuTargetTags.OFFLINE)
         if (data == null || data.rows.isEmpty()) {
             Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).testTag(SkuTargetTags.EMPTY), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.pg_tgt_empty), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
             }
             return@Column
         }
-        Note(
+        if (!manual) Note(
             if (data.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(data.throughDate, locale)),
             SkuTargetTags.THROUGH,
         )
-        data.asOf?.let { Note(stringResource(R.string.pg_tgt_as_of, LoyaltyModel.dateText(it, locale)), SkuTargetTags.AS_OF) }
-        if (!data.hasCalendar) Note(stringResource(R.string.pg_tgt_no_calendar), SkuTargetTags.NO_CALENDAR)
-        if (data.truncated) Note(stringResource(R.string.pg_tgt_truncated), SkuTargetTags.TRUNCATED)
-        if (unconfirmedEarlier > 0) Note(countText(R.plurals.pg_tgt_unconfirmed, unconfirmedEarlier, locale), SkuTargetTags.UNCONFIRMED)
-        if (forkLeftOut > 0) Note(countText(R.plurals.pg_tgt_fork, forkLeftOut, locale), SkuTargetTags.FORK)
+        if (!manual) data.asOf?.let { Note(stringResource(R.string.pg_tgt_as_of, LoyaltyModel.dateText(it, locale)), SkuTargetTags.AS_OF) }
+        if (!data.hasCalendar && !manual) Note(stringResource(R.string.pg_tgt_no_calendar), SkuTargetTags.NO_CALENDAR)
+        if (data.truncated && !manual) Note(stringResource(R.string.pg_tgt_truncated), SkuTargetTags.TRUNCATED)
+        if (unconfirmedEarlier > 0 && !manual) Note(countText(R.plurals.pg_tgt_unconfirmed, unconfirmedEarlier, locale), SkuTargetTags.UNCONFIRMED)
+        if (forkLeftOut > 0 && !manual) Note(countText(R.plurals.pg_tgt_fork, forkLeftOut, locale), SkuTargetTags.FORK)
         data.rows.forEach { SkuCard(it, todayBySku[it.skuId], locale) }
     }
 }
@@ -108,10 +110,12 @@ private fun category(c: String) = when (c) { "bidi" -> PackCategory.Bidi; "light
 private fun SkuCard(r: SkuTargetRow, today: LocalToday?, locale: UiLocale) {
     val look = LocalAronLook.current
     val shape = RoundedCornerShape(12.dp)
-    val name = if (locale == UiLocale.BN) r.nameBn ?: r.name else r.name
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    // shot 10: English brand names, whole numbers, no unit line
+    val name = if (locale == UiLocale.BN && !manual) r.nameBn ?: r.name else r.name
     val unit = unitWord(r.unitKey)
-    fun q(m: Long?) = SkuTargetModel.qtyText(m, r.factor, locale)
-    fun perDay(n: Long?, days: Int?) = SkuTargetModel.perDayText(n, days, r.factor, locale) // PADS = ADS (owner question Q-B, the shared default)
+    fun q(m: Long?) = if (manual) SkuTargetModel.qtyWholeText(m, r.factor, locale) else SkuTargetModel.qtyText(m, r.factor, locale)
+    fun perDay(n: Long?, days: Int?) = if (manual) SkuTargetModel.perDayWholeText(n, days, r.factor, locale) else SkuTargetModel.perDayText(n, days, r.factor, locale) // PADS = ADS (owner question Q-B, the shared default)
     // at a large font size the eight cells stack two per line so no label or figure is cut, and the name sits beside the pack picture
     val large = LocalDensity.current.fontScale >= 1.3f
     val cells = listOf(
@@ -126,7 +130,7 @@ private fun SkuCard(r: SkuTargetRow, today: LocalToday?, locale: UiLocale) {
                 PackshotImage(r.skuId.toString(), Modifier.size(52.dp, 82.dp), name, category(r.categoryCode))
                 Column {
                     Text(name, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = look.purple))
-                    Text(unit, style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
+                    if (unit.isNotEmpty()) Text(unit, style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
                 }
             }
             cells.chunked(2).forEachIndexed { row, pair ->
@@ -142,7 +146,7 @@ private fun SkuCard(r: SkuTargetRow, today: LocalToday?, locale: UiLocale) {
                 Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     PackshotImage(r.skuId.toString(), Modifier.size(52.dp, 82.dp), name, category(r.categoryCode))
                     Text(name, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = look.purple, textAlign = TextAlign.Center), maxLines = 2)
-                    Text(unit, style = TextStyle(fontSize = 12.sp, color = look.inkMuted, textAlign = TextAlign.Center))
+                    if (unit.isNotEmpty()) Text(unit, style = TextStyle(fontSize = 12.sp, color = look.inkMuted, textAlign = TextAlign.Center))
                 }
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth()) {
@@ -155,7 +159,7 @@ private fun SkuCard(r: SkuTargetRow, today: LocalToday?, locale: UiLocale) {
                 }
             }
         }
-        if (today != null && !today.isEmpty) {
+        if (today != null && !today.isEmpty && !manual) {
             Text(
                 stringResource(R.string.pg_tgt_today_phone, SkuTargetModel.qtyText(today.qtyBase * 1000L, r.factor, locale), unit),
                 Modifier.padding(top = 6.dp).testTag(SkuTargetTags.today(r.skuId)), style = TextStyle(fontSize = 13.sp, color = look.purple, fontWeight = FontWeight.Medium),

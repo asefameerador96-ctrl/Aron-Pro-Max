@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.LocalSrManualLook
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.core.ui.localizedNumber
 
@@ -91,7 +92,8 @@ fun AronTile(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // menu tiles (sr/outlet-menu.png, three per row) carry a picture of about 78 % of the tile width; Home a fixed 56 dp
-            val iconModifier = if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(AronLook.TileIcon)
+            // the SR look (owner 2026-12-07, shot 09): the picture is about 58 % of the tile width, so 48 dp
+            val iconModifier = if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(if (LocalSrManualLook.current) SrTileIcon else AronLook.TileIcon)
             if (icon != null) Image(icon, contentDescription = null, modifier = iconModifier)
             else if (glyph != null) Box(iconModifier.clip(CircleShape).background(look.verticalBrush()), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(glyph, contentDescription = null, tint = Color.White, modifier = Modifier.fillMaxSize(0.55f))
@@ -122,11 +124,12 @@ fun AronTile(
  */
 @Composable
 private fun TileLabel(text: String, color: Color) {
-    var size by remember(text) { mutableFloatStateOf(LabelMax) }
+    val manual = LocalSrManualLook.current
+    var size by remember(text) { mutableFloatStateOf(if (manual) LabelMaxSr else LabelMax) }
     val wrap = size <= LabelMin
     Text(
         text,
-        style = lookStyle(size.sp, color = color, align = TextAlign.Center, semibold = true),
+        style = lookStyle(size.sp, color = color, align = TextAlign.Center, semibold = !manual), // shot 09: the vendor label is a light weight
         maxLines = if (wrap) Int.MAX_VALUE else 1,
         softWrap = wrap,
         modifier = Modifier.fillMaxWidth(),
@@ -136,6 +139,8 @@ private fun TileLabel(text: String, color: Color) {
 
 private const val LabelMax = 14f
 private const val LabelMin = 11f
+private const val LabelMaxSr = 13f
+private val SrTileIcon = 48.dp
 
 /** Tile corner radius: about 5 units on sr/home-1-tiles.webp and sr/outlet-menu.png (the 12 dp of the cards is too round here). */
 private val TileRadius = 6.dp
@@ -165,13 +170,13 @@ fun aronTileColumns(widthDp: Float, fontScale: Float): Int {
  * The [tile] lambda gets the modifier that sizes the cell; pass it to [AronTile].
  */
 @Composable
-fun <T> AronTileGrid(items: List<T>, modifier: Modifier = Modifier, columns: Int? = null, gap: Dp = 5.dp, tile: @Composable (T, Modifier) -> Unit) {
+fun <T> AronTileGrid(items: List<T>, modifier: Modifier = Modifier, columns: Int? = null, gap: Dp = 5.dp, rowGap: Dp = gap, tile: @Composable (T, Modifier) -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val n = columns ?: aronTileColumns(maxWidth.value, fontScale)
         // tiles about 1.15 x as tall as wide (both references); taller when large text needs it
         val minTile = (maxWidth - gap * (n - 1)) / n * TileAspect
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
             items.chunked(n).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { item -> tile(item, Modifier.weight(1f).fillMaxHeight().heightIn(min = minTile)) }
