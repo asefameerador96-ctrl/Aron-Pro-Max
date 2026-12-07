@@ -316,6 +316,7 @@
     <string name="pg_ot_today_phone_partial">Today on this phone: %1$s memo (may be incomplete; not in the figures above)</string>
     <string name="pg_ot_today_cat_partial">Today on this phone, %3$s: %1$s %2$s (may be incomplete; not in the figures above)</string>
     <string name="pg_cashback_rate">Cash-back: %1$s a point, at most %2$s points</string>
+    <string name="pg_cashback_sr">%1$s Tk cash-back for every 1 point.</string>
     <string name="pg_cashback_value">Cash %1$s</string>
     <string name="pg_cashback_no_rate">Cash-back is not available: this phone holds no cash-back rate yet.</string>
 </resources>

@@ -37,6 +37,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.AronIcons
+import com.aktcl.aron.core.ui.AronManualDialog
+import com.aktcl.aron.core.ui.ManualDialogKind
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import com.aktcl.aron.core.ui.aron.AronSolidButton
 import com.aktcl.aron.core.ui.aron.LetterFilterBar
 import com.aktcl.aron.core.ui.aron.RetailerPicker
@@ -82,7 +88,28 @@ fun GiftSelectionScreen(
     var failed by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val manual = LocalSrManualLook.current
+    // the submit bar is pinned under the scrolling content in the SR look (Apsis 52); shown when a locked/empty state does not hide it
+    val submitShown = data != null && shops.isNotEmpty() && shops.firstOrNull { it.outletId == outletId }?.let { o ->
+        data.stateOf(o.outletId, quarter, local, ackedBeforeRequest) !is GiftState.Locked && data.offeredTo(o.tierCode).isNotEmpty()
+    } == true
+    val SubmitButton: @Composable () -> Unit = {
+        val chosenOutlet = shops.firstOrNull { it.outletId == outletId }
+        AronSolidButton(stringResource(R.string.pg_gift_submit), {
+            val g = picked
+            if (g != null && !busy) {
+                busy = true
+                scope.launch {
+                    try {
+                        val out = onSubmit(chosenOutlet?.outletId ?: 0L, g)
+                        if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null } else failed = out.name
+                    } finally { busy = false }
+                }
+            }
+        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null)
+    }
+    Column(modifier.fillMaxSize().background(look.page)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (data == null || shops.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(GiftTags.EMPTY), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (data == null) R.string.pg_no_programme else R.string.pg_no_shops), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
@@ -100,7 +127,7 @@ fun GiftSelectionScreen(
         LetterFilterBar(letters, shownLetter, { letter = if (it == all) "" else it })
         if (chosen == null) return@Column
         Column(Modifier.fillMaxWidth().testTag(GiftTags.DETAIL).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Detail(R.string.pg_shop_code, Formats.digits(chosen.code, locale))
+            Detail(R.string.pg_shop_code, if (manual) chosen.code else Formats.digits(chosen.code, locale))
             if (chosen.routeName.isNotBlank()) Detail(R.string.pg_gift_route, chosen.routeName)
             Detail(R.string.pg_gift_category, chosen.subChannel ?: "—")
             if (chosen.clusterName.isNotBlank()) Detail(R.string.pg_gift_cluster, chosen.clusterName)
@@ -136,27 +163,24 @@ fun GiftSelectionScreen(
                             .then(if (on) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier)
                             .semantics { role = Role.RadioButton; selected = on }.clickable { picked = g.id }.padding(14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(g.name(locale), style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center)) }
+                    ) {
+                        if (manual) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(AronIcons.Gift, null, tint = look.purple, modifier = Modifier.size(56.dp))
+                                Text(g.name(locale), style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center))
+                            }
+                        } else Text(g.name(locale), style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center))
+                    }
                 }
                 if (row.size < cols) Box(Modifier.weight((cols - row.size).toFloat()))
             }
         }
-        AronSolidButton(stringResource(R.string.pg_gift_submit), {
-            val g = picked
-            if (g != null && !busy) {
-                busy = true
-                scope.launch {
-                    try {
-                        val out = onSubmit(chosen.outletId, g)
-                        if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null } else failed = out.name
-                    } finally { busy = false }
-                }
-            }
-        }, Modifier.fillMaxWidth().testTag(GiftTags.SUBMIT), enabled = picked != null)
+        if (!manual) SubmitButton()
         failed?.let { f ->
             Text(stringResource(when (f) { "CONFLICT" -> R.string.pg_gift_conflict; "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_gift_failed }), Modifier.testTag(GiftTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red))
         }
-        if (saved) {
+        if (saved && manual) AronManualDialog(ManualDialogKind.Success, null, stringResource(R.string.pg_gift_saved), stringResource(R.string.pg_ok), { saved = false; picked = null }, dismissable = false)
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 title = { Text(stringResource(R.string.pg_gift_saved), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
@@ -164,11 +188,21 @@ fun GiftSelectionScreen(
             )
         }
     }
+    if (manual && submitShown) Box(Modifier.fillMaxWidth().background(look.page).padding(12.dp)) { SubmitButton() }
+    }
 }
+
 
 @Composable
 private fun Detail(labelRes: Int, value: String) {
     val look = LocalAronLook.current
+    if (LocalSrManualLook.current) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(labelRes), Modifier.weight(1f), style = TextStyle(fontSize = 16.sp, color = look.ink))
+            Text(value, Modifier.weight(1f), style = TextStyle(fontSize = 16.sp, color = look.ink, fontWeight = FontWeight.Medium, textAlign = TextAlign.End))
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(labelRes), style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
         Text(value, style = TextStyle(fontSize = 16.sp, color = look.ink, fontWeight = FontWeight.Medium))
