@@ -382,7 +382,7 @@ fun SubmitHost(day: SrDay, onSupport: (() -> Unit)? = null) {
     val vm = viewModel(key = "submit-" + day.userId) { day.sale.newSubmitViewModel() }
     val st by vm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) { vm.beginVisit(); vm.refresh() }
     val recordLabels = mapOf(
         "visit" to stringResource(R.string.sr_rec_visit), "memo" to stringResource(R.string.sr_rec_memo), "stock_movement" to stringResource(R.string.sr_rec_stock_movement),
         "qc_line" to stringResource(R.string.sr_rec_qc_line), "memo_discount" to stringResource(R.string.sr_rec_memo_discount), "visit_close" to stringResource(R.string.sr_rec_visit_close),
@@ -394,6 +394,7 @@ fun SubmitHost(day: SrDay, onSupport: (() -> Unit)? = null) {
         seen = st.seen, rejectedReadFailed = st.rejectedReadFailed, onMarkUnseen = vm::markUnseen, onSupport = onSupport, refusedNotShown = st.refusedNotShown, onShowMore = vm::showMoreRefused,  onRetryRead = vm::refresh, onMarkSeen = vm::markSeen, onSendAgain = vm::sendAgain, outbox = st.outbox, // D-AGATE-04
         rejected = st.rejected, dismissed = st.dismissed, serverKnown = st.serverKnown, today = day.businessDate(), // D-NIGHT-DAYCLOSE-01
         business = st.business, serverBusiness = st.serverBusiness, categoryLabel = { com.aktcl.aron.feature.memo.ui.MemoCategories.label(context, it).ifBlank { it } },
+        requireSyncFirst = true, syncedThisVisit = st.syncedThisVisit, // D68: grey until Sync data ran in this visit
         vendorDialogs = true, srDuesInDialog = true, checkoutHint = true, // SRM-B-27/29: the manual's dues modal and the success modal over the table (shots 40, 41)
     )
 }

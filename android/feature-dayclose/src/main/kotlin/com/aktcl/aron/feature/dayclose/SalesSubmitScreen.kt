@@ -189,6 +189,9 @@ fun SalesSubmitScreen(
     categoryLabel: (String) -> String = { it },
     /** AMO (screenshot 65): the Sales submit button is grey until the day is synced, then the AMO navy (white label 7:1); the SR and TSO keep the primary button. */
     blueSubmit: Boolean = false,
+    /** SR parity D68 (manual 40): Submit stays grey until "Sync data" has completed in this visit ([syncedThisVisit]); off for the AMO and TSO. */
+    requireSyncFirst: Boolean = false,
+    syncedThisVisit: Boolean = false,
 ) {
     // A type the host has no label for (memo_line, day_submit, ...) still reads in words, never as its wire name (checker)
     val known = recordTypeLabels()
@@ -202,7 +205,7 @@ fun SalesSubmitScreen(
     var hold by rememberSaveable { mutableStateOf(false) }
     var duesAsk by rememberSaveable { mutableStateOf(false) }
     var successShown by rememberSaveable { mutableStateOf(progress == SubmitProgress.Idle || progress == SubmitProgress.Queued) } // shown only for a submit that settles while this screen is on
-    val canSubmit = gate.enabled && progress == SubmitProgress.Idle
+    val canSubmit = gate.enabled && progress == SubmitProgress.Idle && (!requireSyncFirst || syncedThisVisit)
     // the hold step closes itself once the submit is no longer possible (an effect, not a write during composition)
     LaunchedEffect(canSubmit) { if (!canSubmit) { hold = false; duesAsk = false } }
     val reason = when {

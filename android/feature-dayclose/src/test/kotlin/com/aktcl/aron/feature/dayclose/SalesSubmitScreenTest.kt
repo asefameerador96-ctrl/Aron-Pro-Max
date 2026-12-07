@@ -93,6 +93,17 @@ class SalesSubmitScreenTest {
         compose.onNodeWithText("You still have 125.00 ৳ due with 1 retailer(s). Do you want to submit your sales?").assertExists()
     }
 
+    // SR parity D68 (manual 40): Submit is grey until Sync data completed in this visit, even when every count already matches
+    @Test fun theSrSubmitStaysGreyUntilSyncDataRanInThisVisit() {
+        val counts = listOf(CountRow("memo", 6, 6))
+        val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(0, 0), false)
+        var synced by androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent { AronTheme(AppLanguage.EN) { SalesSubmitScreen(true, counts, gate, SubmitProgress.Idle, { it }, {}, {}, vendorDialogs = true, srDuesInDialog = true, requireSyncFirst = true, syncedThisVisit = synced) } }
+        compose.onNodeWithText("Submit sales").performScrollTo().assertIsNotEnabled()
+        synced = true; compose.waitForIdle()
+        compose.onNodeWithText("Submit sales").performScrollTo().assertIsEnabled()
+    }
+
     // manual 40: the SR's screen is ONE table (Item, Device, Server) and no "Records: ..." line, also before the server's figures have arrived
     @Test fun theSrSeesOneThreeColumnTableAndNoSendStateLineBeforeTheServerAnswers() {
         val counts = listOf(CountRow("memo", 6, null))
