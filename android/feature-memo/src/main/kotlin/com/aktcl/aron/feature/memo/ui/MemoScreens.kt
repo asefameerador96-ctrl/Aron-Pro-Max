@@ -813,7 +813,9 @@ internal fun catQtyText(cat: CategorySummaryRow, unit: String): String {
  */
 @Composable
 internal fun lineQtyText(qtyEntered: Long, unitEntered: String, category: String?, qtyBase: Long, baseUnitWord: String): String =
-    if (unitEntered.isNotEmpty()) qtyText(qtyEntered, entryUnitLabel(category.orEmpty(), unitEntered)) else qtyText(qtyBase, baseUnitWord)
+    // the SR counts in sticks and pieces: a line stored in packs (an older memo) shows its base quantity, never the pack count as a bare number
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current && unitEntered == "pack") localizedNumber(qtyBase)
+    else if (unitEntered.isNotEmpty()) qtyText(qtyEntered, entryUnitLabel(category.orEmpty(), unitEntered)) else qtyText(qtyBase, baseUnitWord)
 
 /** "375 piece": a quantity in its own unit, or the bare number when the unit is unknown. */
 @Composable

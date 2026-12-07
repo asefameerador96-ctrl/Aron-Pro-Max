@@ -141,8 +141,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             val mapSlot = rememberOutletMapSlot(day.isOnline())
             VisitCheckContent(
                 VisitUiState.Open(v), onRefresh = {}, onForceSale = {}, onRetry = {},
-                onMap =
-                    { context.startActivity(OutletMapActivity.intent(context, g.outletName, g.outletLat, g.outletLng, g.radiusM, g.phoneLat, g.phoneLng)) },
+                onMap = null, // Apsis 19: no Maps link on the call screen
                 onStartCall = start, onNoSale = noSaleAction, geo = g, mapSlot = mapSlot, geoPanel = true,
                 onBack = { leave { kit.closeCall() } }, callQuestion = q,
             )
@@ -155,11 +154,19 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
                 load = try { TargetPopupLoad.Done(readOutletTarget(day, v.outletId)) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { TargetPopupLoad.Failed }
             }
             val l = load
-            com.aktcl.aron.feature.programmes.OutletTargetPopup(
-                outletRow?.let { com.aktcl.aron.core.ui.localizedDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) }.orEmpty(), (l as? TargetPopupLoad.Done)?.data, locale, onOkay = { showTarget = false },
-                offline = !day.isOnline(), onDetails = onOutletTarget?.let { open -> { showTarget = false; open(v.outletId) } },
-                loading = l is TargetPopupLoad.Loading, failed = l is TargetPopupLoad.Failed,
-            )
+            // Apsis 21: the box is in English with Latin digits, whatever the app language, and has only the campaign line and the six figures
+            val baseCtx = androidx.compose.ui.platform.LocalContext.current
+            val enConfig = remember(baseCtx) { android.content.res.Configuration(baseCtx.resources.configuration).apply { setLocale(java.util.Locale.ENGLISH) } }
+            val enCtx = remember(baseCtx) { baseCtx.createConfigurationContext(enConfig) }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig,
+            ) {
+                com.aktcl.aron.feature.programmes.OutletTargetPopup(
+                    outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }.orEmpty(), (l as? TargetPopupLoad.Done)?.data, com.aktcl.aron.rules.UiLocale.EN, onOkay = { showTarget = false },
+                    offline = !day.isOnline(), onDetails = null,
+                    loading = l is TargetPopupLoad.Loading, failed = l is TargetPopupLoad.Failed,
+                )
+            }
         }
         return
     }

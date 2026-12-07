@@ -99,7 +99,7 @@ fun SkuTargetScreen(
 
 private fun category(c: String) = when (c) { "bidi" -> PackCategory.Bidi; "lighter" -> PackCategory.Lighter; "match" -> PackCategory.Match; else -> PackCategory.Cigarette }
 
-@Composable private fun unitWord(key: String): String = stringResource(
+@Composable private fun unitWord(key: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current && key != "memo") "" else stringResource(
     when (key) { "packet" -> R.string.pg_tgt_unit_packet; "box" -> R.string.pg_tgt_unit_box; "dozen" -> R.string.pg_tgt_unit_dozen; "piece" -> R.string.pg_tgt_unit_piece; else -> R.string.pg_tgt_unit_stick },
 )
 

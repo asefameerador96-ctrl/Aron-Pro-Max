@@ -105,7 +105,7 @@ fun OutletTargetPopupCard(
 fun OutletTargetPopupBody(data: OutletTargetData?, locale: UiLocale, offline: Boolean = false, loading: Boolean = false, failed: Boolean = false, modifier: Modifier = Modifier) {
     val look = LocalAronLook.current
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (offline) Note(stringResource(R.string.pg_tgt_offline), OutletTargetTags.OFFLINE)
+        if (offline && !com.aktcl.aron.core.ui.LocalSrManualLook.current) Note(stringResource(R.string.pg_tgt_offline), OutletTargetTags.OFFLINE)
         if (loading) com.aktcl.aron.core.ui.aron.AronLoadingCard(stringResource(com.aktcl.aron.core.ui.R.string.core_ui_loading), Modifier.testTag(OutletTargetTags.LOADING))
         else if (failed) Text(stringResource(R.string.pg_ot_failed), Modifier.testTag(OutletTargetTags.FAILED), style = TextStyle(fontSize = 16.sp, color = look.ink))
         else if (data == null || data.campaigns.isEmpty()) EmptyText(data?.truncated == true)
@@ -121,12 +121,13 @@ fun OutletTargetPopupBody(data: OutletTargetData?, locale: UiLocale, offline: Bo
 @Composable
 private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current // Apsis 21: only the campaign line and the six figures, no notes or phone lines
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(campaignName(c, locale), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = com.aktcl.aron.core.ui.LocalAronColors.current.accent))
-        Note(if (c.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(c.throughDate, locale)), OutletTargetTags.THROUGH)
+        if (!sr) Note(if (c.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(c.throughDate, locale)), OutletTargetTags.THROUGH)
         // the server's STD adds base units of every category: a unit word only when the campaign has ONE unit; otherwise a short note says they are counted together
         val std: @Composable (Long, Boolean) -> String = { n, partial -> stdText(c, n, partial, locale) }
-        if (c.stdUnitKey == null) Note(stringResource(R.string.pg_ot_std_mixed), OutletTargetTags.STD_MIXED)
+        if (c.stdUnitKey == null && !sr) Note(stringResource(R.string.pg_ot_std_mixed), OutletTargetTags.STD_MIXED)
         Figure(c.programmeId, "std_t", stringResource(R.string.pg_ot_std_target), std(c.std.target, false))
         // a cut list: the server's achieved covers only the SKUs it sent, so achieved and remaining are a dash (the target is complete)
         Figure(c.programmeId, "std_a", stringResource(R.string.pg_ot_std_ach), std(c.std.achieved, c.achievedPartial))
@@ -134,8 +135,8 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
         Figure(c.programmeId, "memo_t", stringResource(R.string.pg_ot_memo_target), OutletTargetModel.countText(c.memo.target, locale))
         Figure(c.programmeId, "memo_a", stringResource(R.string.pg_ot_memo_ach), if (c.achievedPartial) Percent.DASH else OutletTargetModel.countText(c.memo.achieved, locale))
         Figure(c.programmeId, "memo_r", stringResource(R.string.pg_ot_memo_rem), if (c.achievedPartial) Percent.DASH else OutletTargetModel.countText(c.memo.remaining, locale))
-        if (c.skuMissing) Note(stringResource(R.string.pg_ot_sku_missing), OutletTargetTags.SKU_MISSING)
-        PhoneLines(c, locale)
+        if (c.skuMissing && !sr) Note(stringResource(R.string.pg_ot_sku_missing), OutletTargetTags.SKU_MISSING)
+        if (!sr) PhoneLines(c, locale)
     }
 }
 
@@ -188,7 +189,7 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
 private fun unitWordRes(key: String): Int =
     when (key) { "packet" -> R.string.pg_tgt_unit_packet; "box" -> R.string.pg_tgt_unit_box; "dozen" -> R.string.pg_tgt_unit_dozen; "piece" -> R.string.pg_tgt_unit_piece; else -> R.string.pg_tgt_unit_stick }
 
-@Composable private fun unitWord(key: String): String = stringResource(unitWordRes(key))
+@Composable private fun unitWord(key: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) "" else stringResource(unitWordRes(key)) // bare numbers in the SR (G5)
 
 @Composable private fun categoryWord(code: String) = stringResource(
     when (code) { "cigarette" -> R.string.pg_ot_cat_cigarette; "bidi" -> R.string.pg_ot_cat_bidi; "match" -> R.string.pg_kpi_cat_match; else -> R.string.pg_kpi_cat_lighter },

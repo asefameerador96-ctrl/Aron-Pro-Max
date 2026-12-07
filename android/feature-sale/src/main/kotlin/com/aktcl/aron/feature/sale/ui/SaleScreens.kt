@@ -139,7 +139,7 @@ internal fun moneyBare(mtk: Long, decimals: Int = 2): String =
     Formats.digits(Money.formatTaka(mtk, decimals), if (LocalAppLanguage.current == AppLanguage.BN) UiLocale.BN else UiLocale.EN)
 
 @Composable
-internal fun unitLabel(unit: String): String = when (unit) {
+internal fun unitLabel(unit: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) "" else when (unit) {
     QtyUnit.PIECE.wire -> stringResource(R.string.sale_unit_piece)
     QtyUnit.DOZEN.wire -> stringResource(R.string.sale_unit_dozen)
     QtyUnit.PACK.wire -> stringResource(R.string.sale_unit_pack)

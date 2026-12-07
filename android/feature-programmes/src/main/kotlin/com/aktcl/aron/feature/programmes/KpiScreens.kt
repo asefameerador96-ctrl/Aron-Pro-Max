@@ -74,7 +74,7 @@ object KpiTags {
 private val Amber = Color(0xFFE0A000)
 private val Green = Color(0xFF2E9E57)
 
-@Composable private fun unitWord(key: String): String = stringResource(
+@Composable private fun unitWord(key: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current && key != "memo") "" else stringResource(
     when (key) {
         "packet" -> R.string.pg_tgt_unit_packet; "box" -> R.string.pg_tgt_unit_box; "dozen" -> R.string.pg_tgt_unit_dozen; "piece" -> R.string.pg_tgt_unit_piece; "memo" -> R.string.pg_kpi_unit_memo
         else -> R.string.pg_tgt_unit_stick

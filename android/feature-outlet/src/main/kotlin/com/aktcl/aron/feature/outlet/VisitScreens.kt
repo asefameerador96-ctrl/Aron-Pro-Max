@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -177,7 +178,7 @@ fun OutletPickerContent(
                     stringResource(R.string.out_picker_empty), color = look.ink, fontSize = 20.sp, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                 )
-                else -> Column(Modifier.fillMaxSize()) {
+                else -> PickerListHost(popup = manualRows, onClose = { open = false; searching = false }) { Column(Modifier.fillMaxSize()) {
                     if (searching) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = AronTokens.Space.Xs), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
                             AronField(query, { query = it }, stringResource(R.string.out_search), Modifier.weight(1f))
@@ -198,9 +199,20 @@ fun OutletPickerContent(
                             }
                         }
                     }
-                }
+                } }
             }
         }
+    }
+}
+
+/**
+ * The SR picker list (Apsis 18, right): a popup over the page, a pale lavender sheet with flat rows, closed by a tap outside it. The AMO keeps its inline list.
+ */
+@Composable
+private fun PickerListHost(popup: Boolean, onClose: () -> Unit, content: @Composable () -> Unit) {
+    if (!popup) { content(); return }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).background(Color(0xFFFCF5FF)).padding(top = AronTokens.Space.S)) { content() }
     }
 }
 
@@ -218,9 +230,9 @@ private fun PickerRowView(r: PickerRow, mark: PickerMark?, showDistance: Boolean
     Row(
         Modifier
             .fillMaxWidth()
-            .shadow(1.dp, shape)
+            .then(if (manualRow) Modifier else Modifier.shadow(1.dp, shape))
             .clip(shape)
-            .background(look.card)
+            .then(if (manualRow) Modifier else Modifier.background(look.card))
             .clickable(role = Role.Button, onClick = onPick)
             .heightIn(min = PickerRowMin)
             .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M),
@@ -230,8 +242,8 @@ private fun PickerRowView(r: PickerRow, mark: PickerMark?, showDistance: Boolean
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
             if (manualRow) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                    Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c.warning).testTag(OutletTags.DOT))
-                    Text(localizedDigits(r.label), style = MaterialTheme.typography.titleSmall, color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
+                    Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFFC107)).testTag(OutletTags.DOT))
+                    Text(localizedDigits(r.label), style = MaterialTheme.typography.bodyLarge, color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
                 }
             } else {
                 Text(r.outlet.name, style = MaterialTheme.typography.titleSmall, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -410,7 +422,8 @@ fun VisitCheckContent(
                     GeoKind.Danger,
                     stringResource(when (state.failure) { CommitFailure.LOCKED -> R.string.out_commit_locked; CommitFailure.DAY_SUBMITTED -> R.string.out_commit_day_submitted; CommitFailure.NOT_CHECKED_IN -> R.string.out_commit_not_checked_in; CommitFailure.CHECKED_OUT -> R.string.out_commit_checked_out; CommitFailure.STORAGE -> R.string.out_commit_failed }),
                     emptyList(), Modifier.testTag(OutletTags.MESSAGE))
-                is VisitUiState.Open -> GeoCard(
+                // the SR call screen (Apsis 19, 20) has no geofence card, map or Maps link: only the question and its buttons
+                is VisitUiState.Open -> if (!(srLayout && callQuestion != null)) GeoCard(
                     // After a Force Sale the visit is open but the fix said otherwise: the card follows the verdict, never
                     // "in range" over "outside". With no fix in memory (a call restored after a relaunch) it follows the
                     // VISIT'S OWN stored row, so a force sale can never be shown as a clean geo sale (device walk, force state).
@@ -620,7 +633,7 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
             val points = q.onPoints
-            if (points != null) OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Wallet, c.accentContainer, c.accentOnContainer, points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
+            if (points != null) OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
             else OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
         }
         if (q.onPoints != null) {
@@ -680,11 +693,8 @@ private fun CallCartBar(onProceed: () -> Unit) {
 /** The box of the manual (screenshot 19, right): a warning triangle, the sentence (English line, then Bangla in Bangla mode) and ওকে. No title. */
 @Composable
 fun StartCallFirstDialog(onOk: () -> Unit) {
-    val c = LocalAronColors.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onOk, containerColor = c.surfaceSolid, textContentColor = c.textPrimary,
-        icon = { Icon(AronIcons.Warning, contentDescription = null, tint = c.warning) },
-        text = { Text(stringResource(R.string.out_call_first), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag(CallQuestionTags.FIRST_BOX)) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onOk, modifier = Modifier.heightIn(min = AronTokens.Touch.Min)) { Text(stringResource(R.string.out_ok)) } },
+    // the same box as every SR dialog: yellow triangle, the English sentence in light blue, a green ওকে bottom-right
+    com.aktcl.aron.core.ui.AronManualDialog(
+        com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(R.string.out_call_first), stringResource(R.string.out_ok), onOk, null, onOk,
     )
 }

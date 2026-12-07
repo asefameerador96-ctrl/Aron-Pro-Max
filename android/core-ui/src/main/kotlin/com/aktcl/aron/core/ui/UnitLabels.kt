@@ -10,7 +10,7 @@ import com.aktcl.aron.rules.QtyUnit
  * stick / piece for stored base units. [key] is `EntryUnits.labelKey` output; one table so no screen words a unit on its own.
  */
 @Composable
-fun entryUnitLabel(key: String): String = stringResource(
+fun entryUnitLabel(key: String): String = if (LocalSrManualLook.current) "" else stringResource( // the SR shows bare numbers where Apsis does (G5): no unit word
     when (key) {
         "packet" -> R.string.core_ui_unit_packet
         "box" -> R.string.core_ui_unit_box
