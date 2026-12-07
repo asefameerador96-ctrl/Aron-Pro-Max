@@ -484,6 +484,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-07 08:00 | see git log | train: row for train 177 (lane/sr-parity: the phone accepts the outlet_call media purpose so the call photo Continue saves; SR Sync now also fetches the route delta; Android only, no contract or migration change) |
 | 2026-12-07 09:00 | see git log | train: row for train 178 (lane/sr-parity: Sales Submit digest and older Sale History read with the full-grant token, renewed once on 401, so the Server column fills; Android only, no contract or migration change) |
 | 2026-12-07 10:00 | see git log | train: row for train 179 (lane/sr-parity: SR screens shaped as the vendor app: home KPI strip, Settings, Astha and Campaign photo capture, loyalty tile, task list and attendance, success boxes; goldens re-recorded; Android only, no contract or migration change) |
+| 2026-12-07 19:30 | see git log | train: row for train 180 (lane/sr-parity: SR parity batches 1-3 from the 107-point comparison, style batch (type scale, dimensions, colours, icons), four real-phone comparison passes; sticks entry, no sync chip, check-out submits the day, capture_mode report column, bundle tutorials, V0423 force-sale limit; goldens re-recorded; CI run 47827199605 green) |
 
 ## Open reds
 
