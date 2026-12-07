@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -86,8 +87,8 @@ fun AronQtyField(
             shape = RoundedCornerShape(if (manual) 8.dp else AronTokens.Radius.Chip),
             textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = c.surfaceSolidRaised, unfocusedContainerColor = c.surfaceSolidRaised, errorContainerColor = c.surfaceSolidRaised, disabledContainerColor = c.stateDisabledFill,
-                focusedBorderColor = c.borderFocus, unfocusedBorderColor = c.borderInput, errorBorderColor = c.danger,
+                focusedContainerColor = if (manual) Color.White else c.surfaceSolidRaised, unfocusedContainerColor = if (manual) Color.White else c.surfaceSolidRaised, errorContainerColor = if (manual) Color.White else c.surfaceSolidRaised, disabledContainerColor = c.stateDisabledFill,
+                focusedBorderColor = c.borderFocus, unfocusedBorderColor = if (manual) Color(0xFF616161) else c.borderInput, errorBorderColor = c.danger, // Apsis 26: a white box with a thin dark grey edge
                 focusedTextColor = c.textPrimary, unfocusedTextColor = c.textPrimary, errorTextColor = c.textPrimary, disabledTextColor = c.stateDisabledLabel,
                 cursorColor = c.accent,
             ),

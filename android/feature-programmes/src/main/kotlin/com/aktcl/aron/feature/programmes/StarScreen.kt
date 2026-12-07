@@ -164,8 +164,8 @@ fun StarScreen(stars: List<RouteStar>, locale: UiLocale, modifier: Modifier = Mo
             Modifier.fillMaxWidth().testTag(StarTags.PROJECTED).background(Brush.horizontalGradient(listOf(Color(0xFF6B3A6E), Color(0xFFA57BA8)))).padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.pg_star_projected), style = TextStyle(fontSize = 18.sp, color = Color(0xCCFFFFFF)))
-            Text(StarFormat.tk(s.projectedAmountMtk, locale, tk, manual), style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White))
+            Text(stringResource(R.string.pg_star_projected), style = TextStyle(fontSize = if (manual) 16.sp else 18.sp, color = Color(0xCCFFFFFF)))
+            Text(StarFormat.tk(s.projectedAmountMtk, locale, tk, manual), style = TextStyle(fontSize = if (manual) 18.sp else 24.sp, fontWeight = if (manual) FontWeight.Normal else FontWeight.Bold, color = Color.White)) // Apsis 62: a plain, smaller amount
         }
         // this phone's own sales since the closed day, SEPARATE from the server's STD (never added to it) and only when the row names the SKUs it counts
         if (today != null) Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -221,8 +221,8 @@ private data class Fig(val label: String, val value: String, val fill: Color, va
     val look = LocalAronLook.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = TextStyle(fontSize = 14.sp, color = look.ink, textAlign = TextAlign.Center), maxLines = 1)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(tag).clip(RoundedCornerShape(12.dp)).background(fill).padding(vertical = 12.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            Text(value, style = TextStyle(fontSize = 15.sp, color = Color.White, textAlign = TextAlign.Center), maxLines = 2)
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(tag).clip(RoundedCornerShape(12.dp)).background(fill).padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text(value, style = TextStyle(fontSize = 14.sp, color = Color.White, textAlign = TextAlign.Center), maxLines = 2)
         }
     }
 }

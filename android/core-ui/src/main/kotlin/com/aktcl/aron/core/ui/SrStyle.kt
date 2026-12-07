@@ -30,8 +30,8 @@ object SrType {
     const val ProductName = 14f
     const val ColumnHeader = 14f
     const val RowFigure = 16.5f
-    const val TableHeader = 16f
-    const val TableCell = 13f
+    const val TableHeader = 14.5f
+    const val TableCell = 12f
     const val SummaryHeader = 11.5f
     const val SummarySku = 15.5f
     const val SummaryFigure = 12f
@@ -85,8 +85,8 @@ object SrDim {
     val LetterChipRadius: Dp = 9.dp
     val PillTileHeight: Dp = 39.dp
     val PillTileRadius: Dp = 7.dp
-    val TableHeaderHeight: Dp = 41.dp
-    val TableRowHeight: Dp = 30.dp
+    val TableHeaderHeight: Dp = 36.dp // Apsis 40: 72 px
+    val TableRowHeight: Dp = 24.dp // Apsis 40: 48 px
     val DialogWidthFraction: Float = 0.79f
     val DialogRadius: Dp = 23.dp
     val DialogButtonW: Dp = 66.dp

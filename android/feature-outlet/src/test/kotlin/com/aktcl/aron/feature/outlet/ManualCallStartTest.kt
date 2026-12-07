@@ -71,7 +71,7 @@ class ManualCallStartTest {
 
     @Test @Config(sdk = [36], qualifiers = "bn-rBD") fun banglaBoxShowsTheManualsEnglishLineOnly() {
         show(AppLanguage.BN) { StartCallFirstDialog {} }
-        compose.onNodeWithText("Please start the call to continue.\nকল শুরু না করে বিক্রয় করা যাবে না।").assertExists()
+        compose.onNodeWithText("Please start the call to continue.").assertExists()
         compose.onNodeWithText("ওকে").assertExists()
     }
 

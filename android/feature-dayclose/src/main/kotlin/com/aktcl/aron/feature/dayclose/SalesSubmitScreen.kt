@@ -222,7 +222,7 @@ fun SalesSubmitScreen(
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(AronTokens.Space.Screen),
+                .padding(if (srDuesInDialog) 8.dp else AronTokens.Space.Screen), // Apsis 40: the table runs nearly edge to edge
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
         ) {
             // device status: derived from the last server contact
@@ -307,7 +307,7 @@ fun SalesSubmitScreen(
                 stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit, glyph = ButtonGlyph.Submit,
             )
-            if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (!canSubmit && !srDuesInDialog) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         if (srDuesInDialog && srRefused.isNotEmpty() && srRefusedShown) {
             val first = srRefused.first()

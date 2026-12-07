@@ -131,7 +131,7 @@ fun SaleDataScreen(
             // manual 23: a solid deep-purple header, rows with the pack picture alternating white and light grey, the total on a lilac-purple band
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card).testTag(SaleDataTags.TABLE)) {
                 Row(
-                    Modifier.fillMaxWidth().background(look.purple).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M),
+                    Modifier.fillMaxWidth().background(look.purple).padding(horizontal = AronTokens.Space.M, vertical = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronTokens.Space.S else AronTokens.Space.M),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                 ) {
                     Text(stringResource(R.string.memo_col_sku), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -144,7 +144,7 @@ fun SaleDataScreen(
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                     ) {
                         PackshotImage(r.skuId.toString(), Modifier.size(30.dp, 36.dp), null, packCategory(skuCategory(r.skuId)))
-                        Text(skuName(r.skuId), color = look.purple, fontSize = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                        Text(skuName(r.skuId), color = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) look.ink else look.purple, fontSize = 15.sp, maxLines = 2, modifier = Modifier.weight(1f)) // Apsis 23: SKU in plain dark text
                         MoneyText(lineQtyText(r.qtyEntered, r.unitEntered, skuCategory(r.skuId), r.qtyBase, skuUnit(r.skuId)), Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
                         MoneyText(amount(r.valueMtk), Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
                     }

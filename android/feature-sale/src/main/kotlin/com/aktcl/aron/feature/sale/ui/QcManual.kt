@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -136,7 +137,8 @@ private fun QcTiles(skus: List<SaleSku>, review: SaleReview, locked: Boolean, on
                     }
                 }
             }
-            Text(stringResource(R.string.qc_summary), color = look.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            val srLook = com.aktcl.aron.core.ui.LocalSrManualLook.current // Apsis 25: the heading in regular weight, a little smaller
+            Text(stringResource(R.string.qc_summary), color = look.ink, fontSize = if (srLook) 17.sp else 20.sp, fontWeight = if (srLook) FontWeight.Normal else FontWeight.Bold)
             if (review.qc.isEmpty()) {
                 Text(stringResource(R.string.qc_empty), color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = AronTokens.Space.L))
             } else {
@@ -173,7 +175,7 @@ private fun QcTiles(skus: List<SaleSku>, review: SaleReview, locked: Boolean, on
             Modifier.fillMaxWidth().background(look.panel).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(AronTokens.Space.M),
             horizontalArrangement = Arrangement.End,
         ) {
-            GradientButton(stringResource(R.string.qc_done) + " " + stringResource(R.string.qc_submit_arrow), enabled = !locked, onClick = { ask = true }, modifier = Modifier.widthIn(min = 200.dp))
+            GradientButton(stringResource(R.string.qc_done) + " " + stringResource(R.string.qc_submit_arrow), enabled = !locked, onClick = { ask = true }, modifier = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) Modifier.widthIn(min = 173.dp).height(45.dp) else Modifier.widthIn(min = 200.dp))
         }
     }
     if (ask) AronConfirmDialog(
@@ -213,7 +215,7 @@ private fun QcEntryPage(
                     val memoRoom = QcEntryModel.memoRoomMtk(review.totals.grossMtk, review.totals.offerDiscountMtk + review.totals.drpDiscountMtk, otherQc)
                     val max = if (locked) 0 else QcEntryModel.maxQty(sku, entries, type.code, cap, memoRoom).coerceAtMost(QcEntryModel.MAX_QTY).toInt()
                     Row(
-                        Modifier.fillMaxWidth().background(if (gi == 0) look.card else look.rowAlt).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.S),
+                        Modifier.fillMaxWidth().background(if (gi == 0) look.card else look.rowAlt).padding(horizontal = AronTokens.Space.M, vertical = if (manual) 2.dp else AronTokens.Space.S),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                     ) {
                         Text(if (ti == 0) stringResource(label) else "", Modifier.weight(0.9f), color = look.purple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -236,11 +238,11 @@ private fun QcEntryPage(
         }
         GradientButton(stringResource(R.string.qc_save), enabled = !locked, onClick = onSave, modifier = Modifier.fillMaxWidth().testTag(QcTags.SAVE), reverse = manual)
         Box(
-            Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(Color(0xFFBDBDBD)).clickable(role = Role.Button, onClick = onCancel).testTag(QcTags.CANCEL),
+            Modifier.fillMaxWidth().heightIn(min = if (manual) 40.dp else AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(Color(0xFFBDBDBD)).clickable(role = Role.Button, onClick = onCancel).testTag(QcTags.CANCEL),
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.qc_cancel), color = look.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
         Box(
-            Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius))
+            Modifier.fillMaxWidth().heightIn(min = if (manual) 40.dp else AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius))
                 .background(Brush.horizontalGradient(if (manual) listOf(Color(0xFFF5A800), Color(0xFFFF4500)) else listOf(Color(0xFFE65100), Color(0xFFC62828)))).clickable(enabled = !locked, role = Role.Button, onClick = onDelete).testTag(QcTags.DELETE),
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.qc_clear), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
@@ -267,7 +269,7 @@ private fun QcTotalLine(label: String, value: String) {
 @Composable
 private fun QcHeader(a: String, b: String, c: String) {
     val look = LocalAronLook.current
-    Row(Modifier.fillMaxWidth().background(look.tableHeader).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(look.tableHeader).padding(horizontal = AronTokens.Space.M, vertical = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronTokens.Space.S else AronTokens.Space.M), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S), verticalAlignment = Alignment.CenterVertically) {
         Text(a, Modifier.weight(1.3f), color = Color.White, fontWeight = FontWeight.Bold)
         Text(b, Modifier.weight(1.2f), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(c, Modifier.widthIn(min = 72.dp), color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)

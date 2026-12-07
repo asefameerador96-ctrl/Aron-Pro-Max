@@ -136,9 +136,16 @@ private fun CallItem(c: SalesJourneyCall, w: JourneyWords, locale: UiLocale, fir
                 // "Fahim Store (2689713-01925658444-Agora Road)"). The outlet code and the phone are identifiers the rep reads
                 // out, dials and matches against a printed list; the durations and distances below stay in Bangla digits.
                 Text(c.outletLine, style = MaterialTheme.typography.titleSmall.copy(color = OutletRed, fontSize = 16.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(JourneyFormat.range(r.input.openedAtMs, r.input.closedAtMs), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                // Apsis 59: a clock before the times and a stopwatch before the duration
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (manual) Icon(AronIcons.Clock, contentDescription = null, tint = look.secondaryText, modifier = Modifier.size(16.dp).padding(end = 0.dp))
+                    Text(JourneyFormat.range(r.input.openedAtMs, r.input.closedAtMs), Modifier.padding(start = if (manual) 8.dp else 0.dp), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                }
                 r.durationS?.let {
-                    Text(JourneyFormat.duration(it, w, locale), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (manual) Icon(AronIcons.Timer, contentDescription = null, tint = look.secondaryText, modifier = Modifier.size(16.dp))
+                        Text(JourneyFormat.duration(it, w, locale), Modifier.padding(start = if (manual) 8.dp else 0.dp), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                    }
                 }
                 // the first call has no distance row (SRM-B-84); a call without a known base point shows none either
                 r.distanceFromPrevM?.let { leg ->

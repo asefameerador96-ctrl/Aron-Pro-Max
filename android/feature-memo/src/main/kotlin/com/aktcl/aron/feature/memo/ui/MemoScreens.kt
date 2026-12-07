@@ -658,7 +658,7 @@ fun SummaryScreen(
     // #F0F0F0 panel, then Print. Under an unbounded host (a screen that still scrolls) the list takes its full height.
     BoxWithConstraints(modifier.background(look.page)) {
         val bounded = constraints.hasBoundedHeight
-        Column(Modifier.then(if (bounded) Modifier.fillMaxSize() else Modifier).padding(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        Column(Modifier.then(if (bounded) Modifier.fillMaxSize() else Modifier).padding(if (manual) 8.dp else AronTokens.Space.Screen) /* Apsis 39: the table runs nearly edge to edge */, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
             if (!manual) AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
             Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false) else Modifier).clip(RoundedCornerShape(AronLook.CardRadius))) {
                 Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)) {

@@ -520,7 +520,7 @@ fun AronStatusDot(label: String, state: String, online: Boolean, modifier: Modif
     val tone = if (online) look.online else look.offlineDot
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = lookStyle(srSp(SrType.Body, 15f), color = look.ink))
-        Box(Modifier.padding(horizontal = 8.dp).size(20.dp).clip(CircleShape).background(tone))
+        Box(Modifier.padding(horizontal = 8.dp).size(srDp(11.dp, 20.dp)).clip(CircleShape).background(tone)) // Apsis 40: a small dot
         Text(state, style = lookStyle(srSp(SrType.Body, 15f), color = tone, medium = true))
     }
 }

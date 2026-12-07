@@ -543,7 +543,7 @@ fun ReviewScreen(
             // Apsis 24: the outlet line in regular weight, route and cluster grey and tight under it
             Column(Modifier.fillMaxWidth()) {
                 outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
-                    Text(l, color = if (i == 0) look.ink else Color(0xFF757575), fontSize = if (i == 0) 17.sp else 14.sp, fontWeight = FontWeight.Normal)
+                    Text(l, color = if (i == 0) look.ink else Color(0xFF757575), fontSize = if (i == 0) 15.sp else 12.sp, fontWeight = FontWeight.Normal)
                 }
             }
             // M1 / M2: the rep is told when an edit changed the discount, or when the offers could not be applied to this outlet
@@ -639,7 +639,7 @@ fun ReviewScreen(
             if (t.netMtk < 0) AronBanner(stringResource(R.string.review_credit_note), kind = BannerKind.Warning)
             review.problems.forEach { p -> AronBanner(problemText(p), kind = BannerKind.Error) }
             // Apsis 24: Print sits directly under the Product QC button, red to purple
-            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth(), enabled = review.canCommit, glyph = ButtonGlyph.Print)
+            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth().height(45.dp), enabled = review.canCommit, glyph = ButtonGlyph.Print)
             if (!com.aktcl.aron.core.ui.LocalSrManualLook.current) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // Apsis 24 has no such box
         }
         if (!review.canCommit) Text(stringResource(R.string.review_problem_other), color = look.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
@@ -652,7 +652,7 @@ private fun YellowButton(label: String, onClick: () -> Unit, modifier: Modifier 
     val shape = RoundedCornerShape(AronLook.ButtonRadius)
     // Apsis 24: an amber gradient with white text and the cart
     Row(
-        modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(shape).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFFC107), Color(0xFFFF9800)))).clickable(role = Role.Button, onClick = onClick),
+        modifier.fillMaxWidth().height(45.dp).clip(shape).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFFC107), Color(0xFFFF9800)))).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         Icon(AronIcons.Sale, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -710,23 +710,23 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
     val look = LocalAronLook.current
     val head = Color(0xFF3B3B3B)
     val shape = RoundedCornerShape(4.dp) // Apsis 24: near-square corners
-    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(a, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1.3f))
-        Text(b.orEmpty(), color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Text(c, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(a, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1.3f))
+        Text(b.orEmpty(), color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(c, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
             headRow(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value_plain))
             rows.forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
-                    Text(r.title, color = look.ink, fontSize = 16.sp, modifier = Modifier.weight(1.3f))
-                    Text(r.values.getOrElse(1) { "" }, color = look.ink, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text(r.values.getOrElse(2) { "" }, color = look.ink, fontSize = 15.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
+                    Text(r.title, color = look.ink, fontSize = 14.sp, modifier = Modifier.weight(1.3f))
+                    Text(r.values.getOrElse(1) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(r.values.getOrElse(2) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
             }
             subtotals.forEach { t ->
-                Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 14.dp, vertical = 5.dp)) {
                     Text(t.label, color = look.ink, fontSize = 14.sp, modifier = Modifier.weight(1.3f))
                     Text(t.values.getOrElse(0) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                     Text(t.values.getOrElse(1) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
@@ -737,9 +737,9 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
             Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
                 headRow(stringResource(R.string.review_discount_table), null, stringResource(R.string.review_col_value_plain))
                 discounts.forEach { d ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
                         Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(2.3f))
-                        Text(d.value, color = look.ink, fontSize = 15.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(d.value, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -750,10 +750,10 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
                 Text(d.value, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(Modifier.fillMaxWidth().clip(shape).background(look.rowAlt).padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(net.label, color = look.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.3f))
-            Text(netQty, color = look.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text(net.value, color = look.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().clip(shape).background(look.rowAlt).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(net.label, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.3f))
+            Text(netQty, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(net.value, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         credit.forEach { d ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
