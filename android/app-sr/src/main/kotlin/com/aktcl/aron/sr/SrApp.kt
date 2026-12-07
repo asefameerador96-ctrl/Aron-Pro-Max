@@ -624,6 +624,15 @@ fun SrApp(
                     // tso-manual X4a (R-W-11): the lock landed while the fix was read, so the committer refused the call (nothing
                     // stored): the lock text instead of the generic failed commit and its retry; follow-up (R-W-23): the submit
                     // text when the SR's own Sales Submit refused it
+                    // no call is open and nothing is reading a fix (the screen came back after the app was reopened, or a fix read never answered):
+                    // the page would wait for ever on "checking your location", so it returns to the outlet list
+                    LaunchedEffect(st) {
+                        when (st) {
+                            VisitUiState.Idle -> { kotlinx.coroutines.delay(1_500); screen = SrScreen.PICKER }
+                            VisitUiState.ReadingFix -> { kotlinx.coroutines.delay(30_000); screen = SrScreen.PICKER }
+                            else -> Unit
+                        }
+                    }
                     val failed = st as? VisitUiState.CommitFailed
                     var lockedOut by remember(failed) { mutableStateOf<com.aktcl.aron.core.database.repo.DayRefusal?>(null) }
                     LaunchedEffect(failed) { lockedOut = day.sale.commitRefusal(failed) }
