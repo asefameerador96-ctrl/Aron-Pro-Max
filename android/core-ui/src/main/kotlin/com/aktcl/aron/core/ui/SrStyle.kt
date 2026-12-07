@@ -80,7 +80,7 @@ object SrDim {
     val PickerHeight: Dp = 44.dp
     val PickerRadius: Dp = 14.dp
     val LetterPanelRadius: Dp = 8.dp
-    val LetterChipW: Dp = 35.dp
+    val LetterChipW: Dp = 24.dp // Apsis 19: 48 px at 720
     val LetterChipH: Dp = 31.dp
     val LetterChipRadius: Dp = 9.dp
     val PillTileHeight: Dp = 39.dp

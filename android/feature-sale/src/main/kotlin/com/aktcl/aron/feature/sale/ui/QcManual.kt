@@ -229,7 +229,7 @@ private fun QcEntryPage(
                             qtyOf(sku.skuId, type.code).toInt(), { if (!locked) onQty(sku.skuId, type.code, it.toLong()) },
                             name = qcTypeLabel(type.code) + " " + skuDisplayName(sku), max = max, enabled = !locked,
                             clampedText = { stringResource(R.string.qc_typed_max, localizedNumber(it.toLong())) },
-                            modifier = Modifier.widthIn(min = 72.dp, max = 96.dp).testTag(QcTags.QTY_FIELD),
+                            modifier = Modifier.widthIn(min = 72.dp, max = 96.dp).testTag(QcTags.QTY_FIELD), compact = manual,
                         )
                     }
                 }

@@ -434,7 +434,7 @@ fun VisitCheckContent(
                     stringResource(when (state.failure) { CommitFailure.LOCKED -> R.string.out_commit_locked; CommitFailure.DAY_SUBMITTED -> R.string.out_commit_day_submitted; CommitFailure.NOT_CHECKED_IN -> R.string.out_commit_not_checked_in; CommitFailure.CHECKED_OUT -> R.string.out_commit_checked_out; CommitFailure.STORAGE -> R.string.out_commit_failed }),
                     emptyList(), Modifier.testTag(OutletTags.MESSAGE))
                 // the SR call screen (Apsis 19, 20) has no geofence card, map or Maps link: only the question and its buttons
-                is VisitUiState.Open -> if (!(srLayout && callQuestion != null)) GeoCard(
+                is VisitUiState.Open -> if (!((srLayout || com.aktcl.aron.core.ui.LocalSrManualLook.current) && callQuestion != null)) GeoCard(
                     // After a Force Sale the visit is open but the fix said otherwise: the card follows the verdict, never
                     // "in range" over "outside". With no fix in memory (a call restored after a relaunch) it follows the
                     // VISIT'S OWN stored row, so a force sale can never be shown as a clean geo sale (device walk, force state).
@@ -703,16 +703,16 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
 internal fun SrOutletBar(label: String, dueMtk: Long?, programme: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(20.dp)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Apsis 19, 20: the brown disc shows for an outlet of a programme and the blue one for an outlet with a due; an outlet with neither has none
         val due = (dueMtk ?: 0L) > 0L
-        if (programme) { Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41))); Spacer(Modifier.width(4.dp)) }
-        if (due) { Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE))); Spacer(Modifier.width(4.dp)) }
+        if (programme) { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41))); Spacer(Modifier.width(4.dp)) }
+        if (due) { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE))); Spacer(Modifier.width(4.dp)) }
         Spacer(Modifier.width(2.dp))
-        Text(label, color = Color(0xFF0F7B45), fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 2)
-        dueMtk?.takeIf { it > 0L }?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 10.5.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
+        Text(label, color = Color(0xFF0F7B45), fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) // Apsis 19: one small line
+        dueMtk?.takeIf { it > 0L }?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 9.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
         androidx.compose.foundation.Canvas(Modifier.padding(start = 6.dp).size(width = 16.dp, height = 22.dp)) {
             val w = size.width; val h = size.height
             drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, h * 0.4f); lineTo(w, h * 0.4f); lineTo(w / 2f, h * 0.65f); close() }, Color(0xFF444444))
@@ -725,6 +725,8 @@ data class SrOutletHeader(
     val label: String, val letters: List<String>, val onLetter: (String) -> Unit, val onHistory: () -> Unit, val onPoints: (() -> Unit)?,
     /** The outlet letter, chosen on the bar (null: All), and its open due for the bar tail (Apsis 19, 30, 31). */
     val selectedLetter: String? = null, val dueMtk: Long? = null,
+    /** Apsis 20, 22: the sale list keeps the same header; the target pill opens the outlet target pop-up (null hides it). */
+    val onTarget: (() -> Unit)? = null,
 )
 
 @Composable
@@ -739,6 +741,7 @@ fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, h.onHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY), SrChip.History)
+            if (com.aktcl.aron.core.ui.LocalSrManualLook.current) h.onTarget?.let { OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, it, Modifier.weight(1f).testTag(CallQuestionTags.TARGET), SrChip.Target) }
             h.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS), SrChip.Points) }
         }
     }
@@ -758,13 +761,13 @@ private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color,
         }
         val shape = RoundedCornerShape(com.aktcl.aron.core.ui.SrDim.PillTileRadius)
         Row(
-            modifier.heightIn(min = com.aktcl.aron.core.ui.SrDim.PillTileHeight).clip(shape).background(fill).border(1.dp, edge, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier.heightIn(min = com.aktcl.aron.core.ui.SrDim.PillTileHeight).clip(shape).background(fill).border(1.dp, edge, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 5.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(if (sr == SrChip.History) AronIcons.History else icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(if (sr == SrChip.History) AronIcons.History else icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
             // the vendor shows the English word on this pill whatever the language
-            Text(if (sr == SrChip.Points) stringResource(R.string.out_points_btn_sr) else label, color = Color(0xFF222222), fontSize = com.aktcl.aron.core.ui.SrType.TileText.sp, maxLines = 2)
+            Text(if (sr == SrChip.Points) stringResource(R.string.out_points_btn_sr) else label, color = Color(0xFF222222), fontSize = 11.5.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         return
     }

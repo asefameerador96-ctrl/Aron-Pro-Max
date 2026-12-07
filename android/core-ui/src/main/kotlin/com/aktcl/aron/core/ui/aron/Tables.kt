@@ -159,12 +159,12 @@ fun LetterFilterBar(
     letterDescription: ((String) -> String)? = null,
 ) {
     val look = LocalAronLook.current
-    CenteredWrap(modifier.fillMaxWidth().clip(RoundedCornerShape(srDp(SrDim.LetterPanelRadius, AronLook.CardRadius))).background(look.panelDark).padding(8.dp)) {
+    CenteredWrap(modifier.fillMaxWidth().clip(RoundedCornerShape(srDp(SrDim.LetterPanelRadius, AronLook.CardRadius))).background(look.panelDark).padding(horizontal = srDp(4.dp, 8.dp), vertical = srDp(0.dp, 8.dp))) { // Apsis 19: two rows of 11, 73 px each
         letters.forEach { letter ->
             val on = letter == selected
             Box(
                 Modifier
-                    .padding(2.dp)
+                    .padding(srDp(2.5.dp, 2.dp))
                     .sizeIn(minWidth = srDp(SrDim.LetterChipW, AronLook.Touch), minHeight = srDp(SrDim.LetterChipH, AronLook.Touch))
                     .clip(RoundedCornerShape(srDp(SrDim.LetterChipRadius, 12.dp)))
                     .then(if (on) Modifier.background(look.verticalBrush()) else Modifier)
@@ -173,7 +173,7 @@ fun LetterFilterBar(
                         this.selected = on
                         if (letterDescription != null) contentDescription = letterDescription(letter)
                     }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = srDp(5.dp, 10.dp), vertical = srDp(2.dp, 4.dp)),
                 contentAlignment = Alignment.Center,
             ) { Text(letter, style = lookStyle(srSp(SrType.LetterBar, 20f), color = Color.White, align = TextAlign.Center)) }
         }

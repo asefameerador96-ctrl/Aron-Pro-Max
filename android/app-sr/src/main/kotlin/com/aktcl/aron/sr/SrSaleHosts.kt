@@ -100,30 +100,52 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         return
     }
     var started by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
+    val outletRow = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == v.outletId }
+    val letterRows = com.aktcl.aron.feature.outlet.OutletPicker.rows(day.dayData.collectAsState().value.outlets)
+    var history by remember(v.visitUuid) { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
+    var showTarget by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
+    val h = history
+    // the frame's title is "সেল ডাটা" while that screen is up (the frame is SrApp's)
+    LaunchedEffect(h != null) { onSaleData(h != null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSaleData(false) } }
+    BackHandler(enabled = h != null) { history = null }
+    if (h != null) {
+        com.aktcl.aron.feature.memo.ui.SaleDataScreen(
+            h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = false,
+            skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
+            loadOlder = { d -> kit.saleHistoryOn(v.outletId, d) },
+        )
+        return
+    }
+    if (showTarget) {
+        // manual 21 (left): the outlet's campaign target of the bundle, the server's figures as sent with their closed day; this phone's own sales are separate lines
+        var load by remember(v.outletId) { mutableStateOf<TargetPopupLoad>(TargetPopupLoad.Loading) }
+        LaunchedEffect(v.outletId) {
+            load = try { TargetPopupLoad.Done(readOutletTarget(day, v.outletId)) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { TargetPopupLoad.Failed }
+        }
+        val l = load
+        // Apsis 21: the box is in English with Latin digits, whatever the app language, and has only the campaign line and the six figures
+        val baseCtx = androidx.compose.ui.platform.LocalContext.current
+        val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
+        val enConfig = remember(baseCtx, baseConfig) { android.content.res.Configuration(baseConfig).apply { setLocale(java.util.Locale.ENGLISH) } }
+        val enCtx = remember(baseCtx) { baseCtx.createConfigurationContext(enConfig) }
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig, androidx.compose.ui.platform.LocalResources provides enCtx.resources, // v941 phone: the unit word and the month came out Bangla without the resources
+        ) {
+            com.aktcl.aron.feature.programmes.OutletTargetPopup(
+                outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }.orEmpty(), (l as? TargetPopupLoad.Done)?.data, com.aktcl.aron.rules.UiLocale.EN, onOkay = { showTarget = false },
+                offline = !day.isOnline(), onDetails = null,
+                loading = l is TargetPopupLoad.Loading, failed = l is TargetPopupLoad.Failed,
+            )
+        }
+    }
     if (!started) {
-        val outletRow = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == v.outletId }
-        val letterRows = com.aktcl.aron.feature.outlet.OutletPicker.rows(day.dayData.collectAsState().value.outlets)
         val geo by day.visitSession.geo.collectAsState()
         val g = geo
         val start = { kit.callStarted[v.visitUuid] = day.iso(day.currentMs()); started = true }
         // the manual's call start (s8 / 19, D-SR-MAN-S4-01): Sale History and today's target, then "আপনি কি কল শুরু করতে চান?" with হ্যাঁ and না;
         // না keeps the outlet on screen (the visit is not abandoned; the back arrow does that), and the cart bar says "start the call first"
-        var history by remember(v.visitUuid) { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
-        var showTarget by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
         var startFirst by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
-        val h = history
-        // the frame's title is "সেল ডাটা" while that screen is up (the frame is SrApp's)
-        LaunchedEffect(h != null) { onSaleData(h != null) }
-        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSaleData(false) } }
-        BackHandler(enabled = h != null) { history = null }
-        if (h != null) {
-            com.aktcl.aron.feature.memo.ui.SaleDataScreen(
-                h, today = day.businessDate(), outletLabel = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }, offlineBanner = false,
-                skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
-                loadOlder = { d -> kit.saleHistoryOn(v.outletId, d) },
-            )
-            return
-        }
         val q = com.aktcl.aron.feature.outlet.CallQuestion(
             outletLabel = com.aktcl.aron.core.ui.identifierDigits(kit.callOutletLabel(outletRow, v.outletId)),
             onSaleHistory = { scope.launch { history = kit.saleHistory(v.outletId) } },
@@ -131,7 +153,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onProceedBlocked = { startFirst = true },
             onPoints = onOutletPoints?.let { open -> { open(v.outletId) } }, // the vendor's Points button on the Sales screen (D-OWNER-FOLLOW-APSIS-01)
             letters = letterRows.let { com.aktcl.aron.feature.outlet.OutletPicker.chips(it) },
-            selectedLetter = callChip,
+            selectedLetter = callChip.ifEmpty { letterRows.firstOrNull { it.outlet.outletId == v.outletId }?.chip.orEmpty() },
             onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },
             dueMtk = outletRow?.openDueMtk,
         )
@@ -153,28 +175,6 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             )
         }
         if (startFirst) com.aktcl.aron.feature.outlet.StartCallFirstDialog(onOk = { startFirst = false })
-        if (showTarget) {
-            // manual 21 (left): the outlet's campaign target of the bundle, the server's figures as sent with their closed day; this phone's own sales are separate lines
-            var load by remember(v.outletId) { mutableStateOf<TargetPopupLoad>(TargetPopupLoad.Loading) }
-            LaunchedEffect(v.outletId) {
-                load = try { TargetPopupLoad.Done(readOutletTarget(day, v.outletId)) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { TargetPopupLoad.Failed }
-            }
-            val l = load
-            // Apsis 21: the box is in English with Latin digits, whatever the app language, and has only the campaign line and the six figures
-            val baseCtx = androidx.compose.ui.platform.LocalContext.current
-            val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
-            val enConfig = remember(baseCtx, baseConfig) { android.content.res.Configuration(baseConfig).apply { setLocale(java.util.Locale.ENGLISH) } }
-            val enCtx = remember(baseCtx) { baseCtx.createConfigurationContext(enConfig) }
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig, androidx.compose.ui.platform.LocalResources provides enCtx.resources, // v941 phone: the unit word and the month came out Bangla without the resources
-            ) {
-                com.aktcl.aron.feature.programmes.OutletTargetPopup(
-                    outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }.orEmpty(), (l as? TargetPopupLoad.Done)?.data, com.aktcl.aron.rules.UiLocale.EN, onOkay = { showTarget = false },
-                    offline = !day.isOnline(), onDetails = null,
-                    loading = l is TargetPopupLoad.Loading, failed = l is TargetPopupLoad.Failed,
-                )
-            }
-        }
         return
     }
     // D-OWNER-FOLLOW-APSIS-01: the outlet photo on every call when cfg.sale.call_photo_required (null = not read yet). A call that already holds its photo or its reasoned skip (Room) goes on.
@@ -219,6 +219,18 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onStage = { stage -> qcStage = stage; onSaleBarTitle(saleBarTitle(stage, qcEntryOpen)) },
             onQcEntryPage = { open -> qcEntryOpen = open; onSaleBarTitle(saleBarTitle(qcStage, open)) },
             retailerLabel = outlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) },
+            srListHeader = outlet?.let { o -> {
+                // Apsis 20, 22: the same header as the call question (outlet bar, letter bar, history / target / points), scrolling with the list
+                com.aktcl.aron.feature.outlet.SrOutletHeaderView(
+                    com.aktcl.aron.feature.outlet.SrOutletHeader(
+                        label = com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(o)),
+                        letters = com.aktcl.aron.feature.outlet.OutletPicker.chips(letterRows), onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },
+                        onHistory = { scope.launch { history = kit.saleHistory(v.outletId) } },
+                        onPoints = onOutletPoints?.let { open -> { open(v.outletId) } },
+                        selectedLetter = callChip.ifEmpty { letterRows.firstOrNull { it.outlet.outletId == v.outletId }?.chip.orEmpty() }, dueMtk = o.openDueMtk, onTarget = { showTarget = true },
+                    ),
+                )
+            } },
             outletLines = listOfNotNull(
                 outlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) }, // Apsis 24: Name (code-mobile-cluster)
                 route?.name?.let { stringResource(R.string.sr_review_route, it) },

@@ -167,7 +167,7 @@ fun SettingsContent(
             // label reflows instead of clipping.
             val tiles = buildList<@Composable (Modifier) -> Unit> {
                 add { m -> if (vendorLayout) VendorLanguageTile(language, onLanguageSelect, m) else LanguageTile(language, onLanguageSelect, m) }
-                onSupport?.let { go -> add { m -> AronTile(stringResource(R.string.set_support), painterResource(R.drawable.home_art_pda_support), go, m.testTag(SettingsTags.SUPPORT), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current) } }
+                onSupport?.let { go -> add { m -> AronTile(stringResource(R.string.set_support), painterResource(R.drawable.home_art_pda_support), go, m.testTag(SettingsTags.SUPPORT), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null) } }
                 add { m ->
                     AronTile(
                         stringResource(R.string.set_logout), painterResource(R.drawable.home_art_logout),
@@ -179,7 +179,7 @@ fun SettingsContent(
                                 if (pending) submitWarning = true else confirm = true
                             }
                         },
-                        m.testTag(SettingsTags.LOGOUT), glyph = com.aktcl.aron.core.ui.AronIcons.Logout, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current,
+                        m.testTag(SettingsTags.LOGOUT), glyph = com.aktcl.aron.core.ui.AronIcons.Logout, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null,
                     )
                 }
                 onUpdateConfig?.let { run ->
@@ -187,7 +187,7 @@ fun SettingsContent(
                         AronTile(
                             stringResource(if (configBusy) R.string.set_update_config_busy else R.string.set_update_config), painterResource(R.drawable.home_art_update_config),
                             { if (!configBusy) { configRunning = true; scope.launch { try { configResult = run() } finally { configRunning = false } } } },
-                            m.testTag(SettingsTags.UPDATE_CONFIG), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current,
+                            m.testTag(SettingsTags.UPDATE_CONFIG), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null,
                         )
                     }
                 }
@@ -290,7 +290,7 @@ private fun LanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> Unit, 
     val en = stringResource(CoreR.string.core_ui_language_english)
     Box(modifier) {
         // L4: the tile shows "en" as the current app does (SR shot 63); the menu below keeps "English"
-        AronTile(if (current == AppLanguage.BN) bn else stringResource(CoreR.string.core_ui_language_english_short), null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current)
+        AronTile(if (current == AppLanguage.BN) bn else stringResource(CoreR.string.core_ui_language_english_short), null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(AppLanguage.BN to bn, AppLanguage.EN to en).forEach { (l, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (l != current) onSelect(l) })

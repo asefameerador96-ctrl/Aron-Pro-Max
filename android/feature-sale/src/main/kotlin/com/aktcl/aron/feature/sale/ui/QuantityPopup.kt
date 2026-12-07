@@ -126,19 +126,19 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (sr) 5.dp else 8.dp)) {
                 Box {
                     PackshotImage(sku.skuId.toString(), if (sr) Modifier.size(51.dp, 78.dp) else Modifier.size(64.dp, 56.dp), null, packCategoryOf(sku.categoryCode))
                     if (sku.packFactor > 1 && sku.entry.unit != com.aktcl.aron.rules.QtyUnit.PACK) PackBadge(localizedNumber(sku.packFactor.toLong()), Modifier.align(Alignment.BottomEnd))
                 }
-                Text(sku.code, color = look.purple, fontSize = (if (sr) com.aktcl.aron.core.ui.SrType.ProductName else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text(sku.code, color = look.purple, fontSize = (if (sr) 13f else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, maxLines = if (sr) 1 else Int.MAX_VALUE, softWrap = !sr, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) // Apsis 22: one line, 13 sp
                 AronMinus({ value = (value - step).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
                 BasicTextField(
                     value = if (value == 0L) "" else value.toString(), // Latin digits in a typed field (G2)
                     onValueChange = { typed -> value = typed.filter(Char::isDigit).take(6).fold(0L) { a, ch -> a * 10 + Character.digit(ch, 10) }.coerceAtMost(MaxLineQty) },
                     singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = (if (sr) 22f else 22f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Bold, color = look.ink, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(look.purple), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(if (sr) 64.dp else 72.dp).heightIn(min = AronLook.Touch).testTag(QtyPopupTags.FIELD)
+                    modifier = Modifier.width(if (sr) 56.dp else 72.dp).heightIn(min = AronLook.Touch).testTag(QtyPopupTags.FIELD)
                         .semantics { contentDescription = name + ", " + unit },
                     decorationBox = { inner ->
                         // the underlined field of the manual

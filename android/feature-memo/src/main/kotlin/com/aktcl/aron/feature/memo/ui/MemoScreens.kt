@@ -660,7 +660,7 @@ fun SummaryScreen(
         val bounded = constraints.hasBoundedHeight
         Column(Modifier.then(if (bounded) Modifier.fillMaxSize() else Modifier).padding(if (manual) 8.dp else AronTokens.Space.Screen) /* Apsis 39: the table runs nearly edge to edge */, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
             if (!manual) AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
-            Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false) else Modifier).clip(RoundedCornerShape(AronLook.CardRadius))) {
+            Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = manual) else Modifier).clip(RoundedCornerShape(AronLook.CardRadius))) { // Apsis 39: Print docked at the bottom
                 Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)) {
                     SummaryTable(
                         headers = listOf(

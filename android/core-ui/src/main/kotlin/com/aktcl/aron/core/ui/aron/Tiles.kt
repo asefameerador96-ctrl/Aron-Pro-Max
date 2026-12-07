@@ -82,6 +82,8 @@ fun AronTile(
     enabled: Boolean = true,
     /** With no [icon]: a round gradient disc with this glyph in white (the Settings language and Log out tiles, manual 63); null keeps the plain gradient square. */
     glyph: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** SR Settings (Apsis 63): a bold label. */
+    boldLabel: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val shape = RoundedCornerShape(srDp(SrDim.TileRadius, TileRadius))
@@ -109,7 +111,7 @@ fun AronTile(
             }
             else Box(iconModifier.clip(RoundedCornerShape(14.dp)).background(look.verticalBrush()))
             Spacer(Modifier.weight(1f).heightIn(min = 8.dp))
-            TileLabel(label, labelColor ?: look.tileLabel)
+            TileLabel(label, labelColor ?: look.tileLabel, boldLabel)
         }
         if (badge > 0 || (showZeroBadge && badge == 0)) {
             val text = if (badge > 99) localizedDigits("99+") else localizedNumber(badge.toLong())
@@ -132,13 +134,13 @@ fun AronTile(
  * still does not fit (large text) wraps at 11 sp, the tile growing with it. Measured through onTextLayout (no subcomposition: the grid asks for intrinsics).
  */
 @Composable
-private fun TileLabel(text: String, color: Color) {
+private fun TileLabel(text: String, color: Color, bold: Boolean = false) {
     val manual = LocalSrManualLook.current
     var size by remember(text) { mutableFloatStateOf(if (manual) LabelMaxSr else LabelMax) }
     val wrap = size <= LabelMin
     Text(
         text,
-        style = lookStyle(size.sp, color = color, align = TextAlign.Center, semibold = !manual), // shot 09: the vendor label is a light weight
+        style = lookStyle(size.sp, color = color, align = TextAlign.Center, semibold = !manual, bold = bold), // shot 09: the vendor label is a light weight
         maxLines = if (wrap) Int.MAX_VALUE else 1,
         softWrap = wrap,
         modifier = Modifier.fillMaxWidth(),

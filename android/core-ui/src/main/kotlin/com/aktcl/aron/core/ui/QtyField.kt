@@ -1,6 +1,11 @@
 package com.aktcl.aron.core.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import com.aktcl.aron.core.common.LocaleDigits
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -62,6 +67,8 @@ fun AronQtyField(
     clampedText: @Composable (Int) -> String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** The SR look's flat box of the QC entry page (Apsis 26): a 22 dp high white box with a thin grey edge, typed with a bare text field. */
+    compact: Boolean = false,
 ) {
     val c = LocalAronColors.current
     val manual = LocalSrManualLook.current // the vendor SR types Latin digits, a blank thin box for zero
@@ -71,15 +78,31 @@ fun AronQtyField(
     var clamped by remember { mutableStateOf(false) }
     // the stepper (or a restore) changed the number: show it, unless the text already means that number
     LaunchedEffect(value) { if (QtyInput.parse(text, Int.MAX_VALUE).value != value) { text = shown(value); clamped = false } }
+    val change = { raw: String ->
+        val typed = QtyInput.parse(raw, max)
+        clamped = typed.clamped
+        text = shown(typed.value)
+        if (typed.value != value) onValueChange(typed.value)
+    }
     Column {
-        OutlinedTextField(
+        if (manual && compact) {
+            val flat = RoundedCornerShape(5.dp)
+            androidx.compose.foundation.text.BasicTextField(
+                value = text, onValueChange = change, enabled = enabled, singleLine = true,
+                modifier = modifier.width(QtyFieldWidth).height(22.dp).semantics { contentDescription = name },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = c.textPrimary, textAlign = TextAlign.Center),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
+                decorationBox = { inner ->
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize().background(if (enabled) Color.White else c.stateDisabledFill, flat).border(1.dp, Color(0xFF616161), flat),
+                        contentAlignment = Alignment.Center,
+                    ) { inner() }
+                },
+            )
+        } else OutlinedTextField(
             value = text,
-            onValueChange = { raw ->
-                val typed = QtyInput.parse(raw, max)
-                clamped = typed.clamped
-                text = shown(typed.value)
-                if (typed.value != value) onValueChange(typed.value)
-            },
+            onValueChange = change,
             enabled = enabled, singleLine = true, isError = clamped,
             placeholder = if (manual) null else { { Text(localizedNumber(0L), style = MaterialTheme.typography.titleMedium, color = c.textPlaceholder, textAlign = TextAlign.Center) } },
             modifier = modifier.width(QtyFieldWidth).heightIn(min = if (manual) 44.dp else AronTokens.Touch.Primary).semantics { contentDescription = name },

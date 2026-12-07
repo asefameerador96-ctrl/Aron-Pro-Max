@@ -284,6 +284,8 @@ fun SaleEntryScreen(
     amoSkuCard: Boolean = false,
     /** The amber "Collect DRP Discount" button of the vendor's cart bar (manual 20, 33): opens the slide step; null hides it (AMO, tests, no SKU with an offer). */
     onCollectDrp: (() -> Unit)? = null,
+    /** The SR list header (Apsis 20, 22): the outlet bar, the letter bar and the pills scroll with the list; non-null replaces the retailer pill. */
+    srListHeader: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
     var askZero by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -299,7 +301,7 @@ fun SaleEntryScreen(
         Column(Modifier.weight(1f).fillMaxWidth()) {
             // the AMO reference (owner screenshot amo/24 left): the header card sits on a grey band under the bar
             if (headerCard != null) { if (amoSkuCard && !look.sunlight) Box(Modifier.fillMaxWidth().background(Color(0xFFDCDCDF)).padding(bottom = AronTokens.Space.S)) { headerCard() } else headerCard() }
-            else if (retailerLabel != null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
+            else if (retailerLabel != null && srListHeader == null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
             if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
             // field finding 2026-12-06: the link used to vanish at the first quantity and every row jumped up ~96 px under the rep's thumb, so
             // the next tap hit the wrong row; the room stays (an empty spacer of the link's height), only the link goes
@@ -318,13 +320,17 @@ fun SaleEntryScreen(
                         )
                     }
                     // the AMO reference (owner screenshot amo/24) has no SKU / Sale / Stock column heading above the cards; the SR keeps it
-                    if (!amoSkuCard) PackListHeader(
+                    if (!amoSkuCard && srListHeader == null) PackListHeader(
                         sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock),
                     )
                     LazyColumn(
                         Modifier.weight(1f),
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (srListHeader != null) {
+                            item(key = "sr_list_header", contentType = "srhdr") { srListHeader() }
+                            item(key = "sr_list_cols", contentType = "srcols") { PackListHeader(sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock)) }
+                        }
                         items(ordered, key = { it.skuId }, contentType = { "sku" }) { sku -> SaleSkuRow(sku, qtyOf(sku.skuId), lines[sku.skuId], onQuantity, rewardBase = rewardBySku[sku.skuId] ?: 0L, onOpen = if (quantityPopup) ({ popupSkuId = sku.skuId }) else null, amoCard = amoSkuCard) }
                     }
                 }
@@ -621,7 +627,7 @@ fun ReviewScreen(
             // credit: the purple checkbox of the manual, unchecked by default; Product QC: the yellow button
             if (showCredit) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = review.settlement.isCredit, role = Role.Checkbox, onValueChange = onCreditToggle!!)
+                    Modifier.fillMaxWidth().heightIn(min = 68.dp).toggleable(value = review.settlement.isCredit, role = Role.Checkbox, onValueChange = onCreditToggle!!)
                         .clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -710,26 +716,26 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
     val look = LocalAronLook.current
     val head = Color(0xFF3B3B3B)
     val shape = RoundedCornerShape(4.dp) // Apsis 24: near-square corners
-    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(a, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1.3f))
-        Text(b.orEmpty(), color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Text(c, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(a, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.weight(1.3f))
+        Text(b.orEmpty(), color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(c, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
             headRow(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value_plain))
             rows.forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
-                    Text(r.title, color = look.ink, fontSize = 14.sp, modifier = Modifier.weight(1.3f))
-                    Text(r.values.getOrElse(1) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text(r.values.getOrElse(2) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)) {
+                    Text(r.title, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1.3f))
+                    Text(r.values.getOrElse(1) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(r.values.getOrElse(2) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
             }
             subtotals.forEach { t ->
-                Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 14.dp, vertical = 5.dp)) {
-                    Text(t.label, color = look.ink, fontSize = 14.sp, modifier = Modifier.weight(1.3f))
-                    Text(t.values.getOrElse(0) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                    Text(t.values.getOrElse(1) { "" }, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 14.dp, vertical = 3.dp)) {
+                    Text(t.label, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1.3f))
+                    Text(t.values.getOrElse(0) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(t.values.getOrElse(1) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -737,9 +743,9 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
             Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
                 headRow(stringResource(R.string.review_discount_table), null, stringResource(R.string.review_col_value_plain))
                 discounts.forEach { d ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)) {
                         Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(2.3f))
-                        Text(d.value, color = look.ink, fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                        Text(d.value, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -747,18 +753,18 @@ private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, d
         extra.forEach { d -> // the per-unit-kind quantity line some hosts ask for (AMO), above the grand total
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                 Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text(d.value, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(d.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(Modifier.fillMaxWidth().clip(shape).background(look.rowAlt).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(net.label, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.3f))
-            Text(netQty, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Text(net.value, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().clip(shape).background(look.rowAlt).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(net.label, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.3f))
+            Text(netQty, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(net.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
         }
         credit.forEach { d ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
                 Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text(d.value, color = look.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(d.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
