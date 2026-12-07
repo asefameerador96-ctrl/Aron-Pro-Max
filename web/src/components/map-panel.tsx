@@ -60,10 +60,11 @@ async function ready(): Promise<GMaps> {
 function loadScript(key: string): Promise<GMaps> {
   if (window.google?.maps) return ready();
   loader ??= new Promise<GMaps>((resolve, reject) => {
+    // Google calls this when the API is usable; the script's own load event fires earlier, before `importLibrary` and `Map` exist
+    (window as unknown as Record<string, unknown>).__aronMapsReady = () => ready().then(resolve, reject);
     const s = document.createElement("script");
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async`;
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=__aronMapsReady`;
     s.async = true;
-    s.onload = () => ready().then(resolve, reject);
     s.onerror = () => reject(new Error("maps"));
     document.head.appendChild(s);
   });
