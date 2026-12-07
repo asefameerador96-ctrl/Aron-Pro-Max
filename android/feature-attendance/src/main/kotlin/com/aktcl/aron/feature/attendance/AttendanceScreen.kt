@@ -576,7 +576,7 @@ private val SrDoneGreen = Color(0xFF16A34A)
 private val SrDoneRed = Color(0xFFD32F3F)
 private val SrWaitOrange = Color(0xFFE8912D)
 private val SrGoStops = listOf(Color(0xFF0EA74F), Color(0xFF5FBF8E))
-private val SrOutStops = listOf(Color(0xFFCF1F2E), Color(0xFFD9737B))
+private val SrOutStops = listOf(Color(0xFFCD1D27), Color(0xFFD26B72)) // Apsis 12
 
 /**
  * A dashed status box (a status, not a button): [color] border, icon and text. [sr] is the SR look of shots 12 and 13: a thin dashed outline on the

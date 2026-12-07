@@ -413,7 +413,7 @@ object AronLook {
         buttonEnd = hex(0x7A2E7E), panelButtonEnd = hex(0x7A2E7E), printerOn = hex(0x4CAF50),
         darkStart = hex(0x4E4E4E), darkEnd = hex(0x383838),
         warnCard = hex(0xFFF9E6), warnEdge = hex(0xFFD54F), warnTriangle = hex(0xE74746),
-        trackFill = hex(0xFF0100),
+        trackFill = hex(0x008141), // the home KPI progress bar (lead ruling 2026-12-07)
     )
 
     /** Optional outdoor theme: solid white bars and panels with black ink (key figures far above 7:1); the accents stay. */

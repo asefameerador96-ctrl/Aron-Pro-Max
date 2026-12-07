@@ -119,7 +119,7 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                     // the red circled cross of the manual
                     Icon(
                         AronIcons.Close, contentDescription = stringResource(R.string.qty_popup_close), tint = look.red,
-                        modifier = Modifier.size(30.dp).border(2.dp, look.red, CircleShape).padding(4.dp),
+                        modifier = Modifier.size(30.dp).border(if (sr) 1.5.dp else 2.dp, look.red, CircleShape).padding(if (sr) 7.dp else 4.dp), // Apsis 22: a thin cross in a red ring
                     )
                 }
             }

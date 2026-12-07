@@ -199,8 +199,8 @@ fun KpiDashboardScreen(
 
 @Composable private fun Tile(label: String, value: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = TextStyle(fontSize = 13.sp, color = Color.White, textAlign = TextAlign.Center))
-        Text(value, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center))
+        Text(label, style = TextStyle(fontSize = com.aktcl.aron.core.ui.srSp(com.aktcl.aron.core.ui.SrType.KpiLabel, 13f), color = Color.White, textAlign = TextAlign.Center))
+        Text(value, style = TextStyle(fontSize = com.aktcl.aron.core.ui.srSp(com.aktcl.aron.core.ui.SrType.KpiValue, 18f), fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center))
     }
 }
 

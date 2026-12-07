@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
@@ -162,15 +163,15 @@ fun OutletPickerContent(
     }
     val allLabel = stringResource(R.string.out_chip_all)
     // a letter tap opens the list under the finger: the lift of that same tap must not pick the row that appears there, so rows wait a moment after the list opens
-    var armed by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(open) { armed = false; if (open) { kotlinx.coroutines.delay(350); armed = true } }
+    var armed by remember { mutableStateOf(true) }
+    val armScope = androidx.compose.runtime.rememberCoroutineScope()
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            RetailerPickerField(value = null, placeholder = stringResource(R.string.out_picker_select), onClick = { open = true; searching = true })
+            RetailerPickerField(value = null, placeholder = stringResource(R.string.out_picker_select), onClick = { armed = true; open = true; searching = true })
             LetterFilterBar(
                 letters = listOf(allLabel) + chips,
                 selected = if (selectedChip == OutletPicker.ALL_CHIP) allLabel else selectedChip,
-                onSelect = { l -> open = true; onChip(if (l == allLabel) OutletPicker.ALL_CHIP else l) },
+                onSelect = { l -> armed = false; armScope.launch { kotlinx.coroutines.delay(350); armed = true }; open = true; onChip(if (l == allLabel) OutletPicker.ALL_CHIP else l) },
             )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
