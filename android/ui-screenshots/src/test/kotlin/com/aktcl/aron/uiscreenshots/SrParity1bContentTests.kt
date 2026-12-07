@@ -84,26 +84,26 @@ class SrParity1bContentTests {
         }
     }
     @Composable private fun Kv() = ContentStepView("KV", "× বন্ধ করুন", {}, "কেভি (KV) ছবি") { Picture() }
-    @Test fun kv() = shot("srp1b_content_kv", titleText = "বিক্রয়") { Kv() }
-    @Test fun kvSunlight() = shot("srp1b_content_kv_sunlight", sunlight = true, titleText = "বিক্রয়") { Kv() }
-    @Test fun kvFont20() = shot("srp1b_content_kv_font20", fontScale = 2.0f, titleText = "বিক্রয়") { Kv() }
+    @Test fun kv() = shot("srp1b_content_kv", titleText = "KV") { Kv() }
+    @Test fun kvSunlight() = shot("srp1b_content_kv_sunlight", sunlight = true, titleText = "KV") { Kv() }
+    @Test fun kvFont20() = shot("srp1b_content_kv_font20", fontScale = 2.0f, titleText = "KV") { Kv() }
 
     private val texts = SurveyTexts(
         bandTitle = "সার্ভে", answerWord = "উত্তরঃ", pickHint = "নির্বাচন করুন", yes = "হ্যাঁ", no = "না",
         requiredInfo = "আপনার (*) মার্ক করা প্রশ্নের উত্তর দিতে হবে", photo = "ছবি তুলুন", photoRetake = "আবার ছবি তুলুন", photoTaken = "ছবি সংরক্ষিত",
-        skip = "সার্ভে ছাড়া এগিয়ে যান", submit = "সাবমিট →",
+        skip = "", submit = "সাবমিট →", // Apsis 35 has no skip link
     )
     private fun rows(answered: Boolean, photo: Boolean) = listOf(
         SurveyRowUi("posm", "1", true, "আপনার আউটলেটে POSM আছে?", true, if (answered) "হ্যাঁ" else null, false, false),
     ) + (if (answered) listOf(SurveyRowUi("posm_photo", "1.1", true, "POSM এর ছবি তুলুন", false, null, true, photo)) else emptyList())
     @Composable private fun Survey(answered: Boolean, photo: Boolean, enabled: Boolean) =
         SurveyStepView("POSM Availability", texts, rows(answered, photo), submitEnabled = enabled, onPick = { _, _ -> }, onPhoto = {}, onSkip = {}, onSubmit = {})
-    @Test fun survey() = shot("srp1b_content_survey", titleText = "বিক্রয়") { Survey(false, false, false) }
-    @Test fun surveyAnswered() = shot("srp1b_content_survey_answered", titleText = "বিক্রয়") { Survey(true, true, true) }
-    @Test fun surveyPhotoAsked() = shot("srp1b_content_survey_photo_asked", titleText = "বিক্রয়") { Survey(true, false, false) }
-    @Test fun surveySunlight() = shot("srp1b_content_survey_sunlight", sunlight = true, titleText = "বিক্রয়") { Survey(true, true, true) }
-    @Test fun surveyFont20() = shot("srp1b_content_survey_font20", fontScale = 2.0f, titleText = "বিক্রয়") { Survey(true, true, true) }
-    @Test fun surveyConfirm() = shot("srp1b_content_survey_confirm", titleText = "বিক্রয়") {
+    @Test fun survey() = shot("srp1b_content_survey", titleText = "সার্ভে") { Survey(false, false, false) }
+    @Test fun surveyAnswered() = shot("srp1b_content_survey_answered", titleText = "সার্ভে") { Survey(true, true, true) }
+    @Test fun surveyPhotoAsked() = shot("srp1b_content_survey_photo_asked", titleText = "সার্ভে") { Survey(true, false, false) }
+    @Test fun surveySunlight() = shot("srp1b_content_survey_sunlight", sunlight = true, titleText = "সার্ভে") { Survey(true, true, true) }
+    @Test fun surveyFont20() = shot("srp1b_content_survey_font20", fontScale = 2.0f, titleText = "সার্ভে") { Survey(true, true, true) }
+    @Test fun surveyConfirm() = shot("srp1b_content_survey_confirm", titleText = "সার্ভে") {
         Survey(true, true, true)
         com.aktcl.aron.feature.outlet.SurveyConfirmDialog("আপনি কি সার্ভে জমা দেওয়ার বিষয়ে নিশ্চিত?", "হ্যাঁ", "না", {}, {})
     }

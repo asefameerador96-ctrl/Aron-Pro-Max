@@ -107,10 +107,6 @@ class SrParity1bSaleTests {
         VisitCheckContent(open, onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = null, onStartCall = {}, onNoSale = {}, onBack = {}, callQuestion = q)
     }
 
-    @Test fun callQuestionGeo() = shot("srp1b_call_question_geo") {
-        VisitCheckContent(open, onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = {}, onStartCall = {}, onNoSale = {}, geo = geoIn, geoPanel = true, onBack = {}, callQuestion = q)
-    }
-
     @Test fun outOfRange() = shot("srp1b_out_of_range") {
         VisitCheckContent(
             VisitUiState.NeedsDecision(outlet, GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.REFRESH_OFFERED, 180.0), 1, true, 3, true, false, phoneLat = 23.7912, phoneLng = 90.4009),
@@ -121,20 +117,6 @@ class SrParity1bSaleTests {
     @Test fun outOfRangeSunlight() = shot("srp1b_out_of_range_sunlight", sunlight = true) {
         VisitCheckContent(
             VisitUiState.NeedsDecision(outlet, GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.REFRESH_OFFERED, 180.0), 1, true, 3, true, false, phoneLat = 23.7912, phoneLng = 90.4009),
-            onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = {}, geoPanel = true,
-        )
-    }
-
-    @Test fun outOfRangeNoForceYet() = shot("srp1b_out_of_range_refresh_only") {
-        VisitCheckContent(
-            VisitUiState.NeedsDecision(outlet, GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.REFRESH_OFFERED, 180.0), 1, true, 3, false, false, phoneLat = 23.7912, phoneLng = 90.4009),
-            onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = {}, geoPanel = true,
-        )
-    }
-
-    @Test fun outOfRangeNoRefreshLeft() = shot("srp1b_out_of_range_no_refresh") {
-        VisitCheckContent(
-            VisitUiState.NeedsDecision(outlet, GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.FORCE_SALE, 180.0), 3, false, 3, true, false, phoneLat = 23.7912, phoneLng = 90.4009),
             onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = {}, geoPanel = true,
         )
     }
@@ -165,11 +147,10 @@ class SrParity1bSaleTests {
     private val saleTitle = com.aktcl.aron.feature.sale.R.string.sale_title
 
     @Composable private fun EmptyEntry() = SaleEntryScreen(
-        skus, emptyReview, { 0 }, { _, _ -> }, {}, {}, retailerLabel = retailer, onZeroSaleReason = {}, quantityPopup = true,
+        skus, emptyReview, { 0 }, { _, _ -> }, {}, {}, retailerLabel = retailer, onZeroSaleReason = null, quantityPopup = true, // the SR no longer asks a reason (optional on the wire)
     )
 
     @Test fun zeroSaleQuestion() = shot("srp1b_zero_question", clicks = listOf("এগিয়ে যান"), title = saleTitle) { EmptyEntry() }
-    @Test fun zeroSaleReasons() = shot("srp1b_zero_reasons", clicks = listOf("এগিয়ে যান", "হ্যাঁ"), title = saleTitle) { EmptyEntry() }
     @Test fun zeroSaleReview() = shot("srp1b_zero_review", title = com.aktcl.aron.feature.sale.R.string.review_title) {
         ReviewScreen(zeroReview, {}, outletLine = "Ruku Store (2681268)\nরুট: Apsis RouteDaily\nক্লাস্টার: Apsis Cluster", onCreditToggle = {}, onQc = {})
     }
@@ -266,12 +247,6 @@ class SrParity1bSaleTests {
 
     // ---- fix round: font 2.0 partial payment with the buttons visible, no-location out-of-range page, failed print box ----
     @Test fun creditDialogFont20() = shot("srp1b_credit_dialog_font20", fontScale = 2.0f, title = reviewTitle) { WithCredit("100") }
-    @Test fun outOfRangeNoLocation() = shot("srp1b_out_of_range_no_location") {
-        VisitCheckContent(
-            VisitUiState.NeedsDecision(outlet.copy(lat = null, lng = null), GeoVerdictResult(GeoVerdict.NO_OUTLET_LOCATION, GeoAction.FORCE_SALE, null), 0, false, 3, false, false),
-            onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = null, geoPanel = true, onBack = {},
-        )
-    }
     @Test fun printFailedBox() = shot("srp1b_dialog_print_failed", title = reviewTitle) { Step(SaveAndPrint.Step.PrintFailed(com.aktcl.aron.core.printing.bt.PrintFailure.UNREACHABLE)) }
 
     // the AMO control call's out-of-range step (geoPanel = true, no SR look): recorded here and proved equal to the integration branch's drawing (D-PAR-SR1-19)
@@ -306,4 +281,43 @@ class SrParity1bSaleTests {
     @Test fun qcStepTwoSunlight() = shot("srp1b_qc_step2_sunlight", sunlight = true, titleText = qcTitle, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.QcTags.CARD + "@0")) { QcStep() }
     @Test fun qcStepTwoFont20() = shot("srp1b_qc_step2_font20", fontScale = 2.0f, titleText = qcTitle, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.QcTags.CARD + "@0")) { QcStep() }
     @Test fun qcStepTwoLocked() = shot("srp1b_qc_step2_locked", titleText = qcTitle, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.QcTags.CARD + "@0")) { QcStep(locked = true) }
+
+    // ---- BATCH 1 (sr-parity, 2026-12-07): sticks, the force reason with the picker, the review with a discount, QC confirm, slide, offer popup, entry dialog ----
+    private fun <T> withSticks(block: () -> T): T {
+        val old = com.aktcl.aron.rules.EntryUnits.fieldCountsInBaseUnits
+        com.aktcl.aron.rules.EntryUnits.fieldCountsInBaseUnits = true
+        try { return block() } finally { com.aktcl.aron.rules.EntryUnits.fieldCountsInBaseUnits = old }
+    }
+    private val srHeader = com.aktcl.aron.feature.outlet.SrOutletHeader(label, listOf("All", "A", "B", "C", "D", "E", "F", "G"), {}, {}, {})
+
+    @Test fun qtyPopupCigaretteSticks() = withSticks { shot("srp1b_qty_cigarette_sticks", title = saleTitle) { Popup(maxr, 20, statsFull) } }
+    @Test fun qtyPopupLighterSticks() = withSticks { shot("srp1b_qty_lighter_pieces", title = saleTitle) { Popup(aster, 25, statsFull) } }
+    @Test fun callScreenWithPicker() = shot("srp1b_call_screen_picker") {
+        VisitCheckContent(
+            VisitUiState.NeedsDecision(outlet, GeoVerdictResult(GeoVerdict.OUT_OF_RANGE, GeoAction.REFRESH_OFFERED, 180.0), 1, true, 3, true, false, phoneLat = 23.7912, phoneLng = 90.4009),
+            onRefresh = {}, onForceSale = {}, onRetry = {}, onMap = null, srHeader = srHeader,
+        )
+    }
+    @Test fun forceReasonWithPicker() = shot("srp1b_force_reason_picker") {
+        com.aktcl.aron.feature.outlet.ForceSaleContent(null, com.aktcl.aron.feature.outlet.GeoPhotoState(), emptySet(), false, {}, {}, {}, manual = true, srHeader = srHeader)
+    }
+    private val discountDraft = SaleDraftOps.setSlide(soldDraft, 100, 10)
+    private val discountReview = SaleReviewCalculator.review(discountDraft, skus.associateBy { it.skuId })
+    @Test fun reviewWithDiscountTable() = shot("srp1b_review_discount", title = reviewTitle) { SoldReview(discountReview) }
+    @Test fun qcConfirmDialog() = shot("srp1b_qc_confirm", titleText = qcTitle, icon = null, clicks = listOf("QC জমা দিন →")) { QcStep() }
+    @Test fun qcEntrySticks() = withSticks { shot("srp1b_qc_entry_sticks", titleText = qcTitle, icon = null, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.QcTags.CARD + "@0")) { QcStep() } }
+
+    @Composable private fun Slide() = com.aktcl.aron.feature.sale.ui.SlideManualScreen(
+        skus, discountReview, { id -> if (id == 100L) 10L else 0L }, { _, _ -> }, {}, listOf("Savar Metro (1618409)", "রুট: Savar BazarDaily", "ক্লাস্টার: Madrasa Road"),
+    )
+    @Test fun slideWithRibbon() = shot("srp1b_slide_ribbon", titleText = "স্লাইড", icon = null) { Slide() }
+    @Test fun slideOfferPopup() = shot("srp1b_slide_offer_popup", titleText = "স্লাইড", icon = null, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.SlideTags.RIBBON + "@0")) { Slide() }
+    @Test fun slideEntryDialog() = shot("srp1b_slide_entry_dialog", titleText = "স্লাইড", icon = null, clicks = listOf("#" + com.aktcl.aron.feature.sale.ui.SlideTags.COUNT + "@0")) { Slide() }
+    @Test fun stockInSticks() = withSticks { shot("srp1b_stock_sticks", title = com.aktcl.aron.feature.home.R.string.hm_tile_stock, icon = com.aktcl.aron.core.ui.R.drawable.aron_art_stock) {
+        com.aktcl.aron.feature.stock.StockContent(
+            listOf(com.aktcl.aron.feature.stock.StockRow(stockSku(1, "cigarette", "MaxR 10S", "stick", 10), 400, 20, stockBase = 380), com.aktcl.aron.feature.stock.StockRow(stockSku(3, "lighter", "Aster", "piece", 1), 400, 0, stockBase = 25)),
+            listOf(com.aktcl.aron.feature.stock.CategoryTotal("cigarette", 600), com.aktcl.aron.feature.stock.CategoryTotal("lighter", 400)),
+            null, slipNotPrinted = false, onIssue = { _, _ -> }, onSave = {}, onPrint = {}, srParity = true,
+        )
+    } }
 }

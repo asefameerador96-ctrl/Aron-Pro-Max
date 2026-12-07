@@ -130,4 +130,10 @@ class SrOutletTargetScreenshotTests {
     @Test fun outlet_target_bn_popup_empty() = shot("outlet_target_bn_popup_empty") { PopupFrame { OutletTargetPopupCard(callLabel, null, UiLocale.BN, {}) } }
     @Test fun outlet_target_bn_popup_loading() = shot("outlet_target_bn_popup_loading") { PopupFrame { OutletTargetPopupCard(callLabel, null, UiLocale.BN, {}, loading = true) } }
     @Test fun outlet_target_bn_popup_failed() = shot("outlet_target_bn_popup_failed") { PopupFrame { OutletTargetPopupCard(callLabel, null, UiLocale.BN, {}, failed = true) } }
+    @Test fun outlet_target_sr_page() = shot("outlet_target_sr_page") {
+        CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { Frame { OutletTargetScreen(callLabel, "রুট: Agora GoliDaily", data, UiLocale.BN) } }
+    }
+    @Test fun outlet_target_sr_popup() = shot("outlet_target_sr_popup", AppLanguage.EN) {
+        CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { PopupFrame { OutletTargetPopupCard(callLabel, data, UiLocale.EN, {}) } }
+    }
 }

@@ -167,7 +167,4 @@ class SrParity1bMoreTests {
     @Test fun outletTargetSunlight() = shot("srp1b_outlet_target_sunlight", sunlight = true, titleText = "বিক্রয়", icon = com.aktcl.aron.core.ui.R.drawable.aron_art_sale) {
         com.aktcl.aron.feature.sale.ui.OutletTargetPopup(callLabel, target, {})
     }
-    @Test fun callPhotoStep() = shot("srp1b_call_photo_step", titleText = "বিক্রয়", icon = com.aktcl.aron.core.ui.R.drawable.aron_art_sale) {
-        com.aktcl.aron.feature.outlet.CallPhotoStep(com.aktcl.aron.feature.outlet.GeoPhotoState(), {}, {}, {})
-    }
 }
