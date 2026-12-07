@@ -33,7 +33,7 @@ class ForceSaleLimitTest {
 
     @Test fun aDeliveredLimitIsClampedIntoTheRegistryBounds() {
         assertEquals(ForceSaleLimit.MIN_M, ForceSaleLimit.resolve(10))
-        assertEquals(ForceSaleLimit.MAX_M, ForceSaleLimit.resolve(30_000_000))
+        assertEquals(ForceSaleLimit.MAX_M, ForceSaleLimit.resolve(60_000))
         assertEquals(2500, ForceSaleLimit.resolve(2500))
     }
 

@@ -60,7 +60,7 @@ ConfigDelta:
           force_sale_max_m:
             type: integer
             minimum: 100
-            maximum: 20000000
+            maximum: 50000
             description: 'Contract 1.37.0: the outlet''s outer limit of a force sale (see BundleOutlet.force_sale_max_m).
               A 1.37.0 server always sends it; the phone keeps its stored value when an older server sends none.'
     policy_changed:

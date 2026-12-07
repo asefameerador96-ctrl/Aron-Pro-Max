@@ -142,7 +142,7 @@ CallDetail:
     force_sale_max_m:
       type: integer
       minimum: 100
-      maximum: 20000000
+      maximum: 50000
       description: The outer limit of a force sale at the outlet in force on the day of the call (metres).
     beyond_force_limit:
       type: boolean

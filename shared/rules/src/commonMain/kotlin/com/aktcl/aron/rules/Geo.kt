@@ -195,7 +195,7 @@ object ForceSaleLimit {
 
     /** Registry bounds of the setting; 0 is not allowed (a limit of nothing would refuse every force sale; the switch to turn it off is the upper bound). */
     const val MIN_M: Int = 100
-    const val MAX_M: Int = 20_000_000 // V0423: lifted so a force sale is never refused for distance (the vendor offers it at any distance)
+    const val MAX_M: Int = 50_000 // V0423: lifted to 50 km, the contract maximum, so a force sale is never refused for distance in practice (the vendor offers it at any distance)
 
     /** A stored or delivered limit clamped into the bounds; null or non-positive (an older bundle, or a value never sent) is the default. */
     fun resolve(valueM: Int?): Int = if (valueM == null || valueM <= 0) DEFAULT_M else valueM.coerceIn(MIN_M, MAX_M)
