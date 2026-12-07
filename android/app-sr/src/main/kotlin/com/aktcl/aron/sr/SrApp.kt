@@ -591,6 +591,7 @@ fun SrApp(
                 saleBarTitle == SaleBarTitle.QC -> stringResource(R.string.sr_bar_qc)
                 saleBarTitle == SaleBarTitle.QC_ENTRY -> stringResource(R.string.sr_bar_qc_entry)
                 saleBarTitle == SaleBarTitle.SLIDE -> stringResource(R.string.sr_bar_slide)
+                saleBarTitle == SaleBarTitle.REVIEW -> stringResource(R.string.sr_bar_review)
                 else -> stringResource(HomeR.string.hm_tile_sale)
             }, goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.VISIT), icon = CoreR.drawable.aron_art_sale) {
             PermissionGate(GatedFeature.SALE, onBack = goBack) {

@@ -55,10 +55,10 @@ class ManualCallFlowTest {
     }
 
     @Test fun quickStepsAreInTheEntryUnitPerCategory() {
-        assertEquals(listOf(1L, 5, 10, 20, 50, 100), QuickSteps.forCategory("cigarette"))
-        assertEquals(listOf(1L, 5, 10, 20, 50, 100), QuickSteps.forCategory("bidi"))
-        assertEquals(listOf(1L, 5, 10), QuickSteps.forCategory("lighter"))
-        assertEquals(listOf(1L, 5, 10, 20), QuickSteps.forCategory("match"))
+        assertEquals(listOf(20L, 100, 200, 400, 500, 1000), QuickSteps.forCategory("cigarette"))
+        assertEquals(listOf(20L, 100, 200, 400, 500, 1000), QuickSteps.forCategory("bidi"))
+        assertEquals(listOf(1L, 5, 10, 20, 25, 50), QuickSteps.forCategory("lighter"))
+        assertEquals(listOf(1L, 5, 10, 20, 25, 50), QuickSteps.forCategory("match"))
     }
 
     @Test fun previousDaySdlwAndUnknownAds() {

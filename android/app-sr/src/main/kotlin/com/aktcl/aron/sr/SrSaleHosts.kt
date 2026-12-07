@@ -200,7 +200,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
         // and as the three header lines of the review (outlet and code, route, cluster)
         SaleRoute(
             vm, day.printerManager, kit::skuName, modifier = Modifier.weight(1f),
-            zeroSaleReasonPicker = true, quantityPopup = true, skuStats = skuStats, vendorQc = true, onOpenStock = onOpenStock, // the open call stays open: Home's Sale tile returns to it, the draft is kept
+            zeroSaleReasonPicker = false, quantityPopup = true, skuStats = skuStats, vendorQc = true, onOpenStock = onOpenStock, // the open call stays open: Home's Sale tile returns to it, the draft is kept
             onStage = { stage -> qcStage = stage; onSaleBarTitle(saleBarTitle(stage, qcEntryOpen)) },
             onQcEntryPage = { open -> qcEntryOpen = open; onSaleBarTitle(saleBarTitle(qcStage, open)) },
             retailerLabel = outlet?.let { com.aktcl.aron.core.ui.localizedDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) },
@@ -406,11 +406,13 @@ fun JourneyHost(day: SrDay, locale: com.aktcl.aron.rules.UiLocale) {
 }
 
 /** What the SR frame's bar says while the sale flow is up: "বিক্রয়" by default, then "QC", "QC এন্ট্রি" or "স্লাইড" (R1). */
-enum class SaleBarTitle { SALE, QC, QC_ENTRY, SLIDE }
+enum class SaleBarTitle { SALE, REVIEW, QC, QC_ENTRY, SLIDE }
 
 internal fun saleBarTitle(stage: com.aktcl.aron.feature.sale.ui.SaleStage, qcEntryOpen: Boolean): SaleBarTitle = when {
     stage == com.aktcl.aron.feature.sale.ui.SaleStage.Slide -> SaleBarTitle.SLIDE
     stage == com.aktcl.aron.feature.sale.ui.SaleStage.Qc -> if (qcEntryOpen) SaleBarTitle.QC_ENTRY else SaleBarTitle.QC
+    // manual 24: the review page is titled "নিরীক্ষণ" (the partial-payment box over it keeps that title)
+    stage == com.aktcl.aron.feature.sale.ui.SaleStage.Review || stage == com.aktcl.aron.feature.sale.ui.SaleStage.Credit -> SaleBarTitle.REVIEW
     else -> SaleBarTitle.SALE
 }
 

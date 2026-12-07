@@ -44,8 +44,8 @@ object SkuStatsBuilder {
 /** Quick-button steps in the entry unit (rule 5, audit defaults Q10): cigarette and bidi packets, lighter boxes, match dozens. */
 object QuickSteps {
     fun forCategory(categoryCode: String): List<Long> = when (categoryCode) {
-        "lighter" -> listOf(1, 5, 10)
-        "match" -> listOf(1, 5, 10, 20)
-        else -> listOf(1, 5, 10, 20, 50, 100)
+        // sticks for cigarettes and bidi, pieces for lighters, dozens for matches (Apsis presets)
+        "lighter", "match" -> listOf(1, 5, 10, 20, 25, 50)
+        else -> listOf(20, 100, 200, 400, 500, 1000)
     }
 }

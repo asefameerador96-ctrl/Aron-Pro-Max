@@ -303,7 +303,7 @@ fun SaleEntryScreen(
             if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
             // field finding 2026-12-06: the link used to vanish at the first quantity and every row jumped up ~96 px under the rep's thumb, so
             // the next tap hit the wrong row; the room stays (an empty spacer of the link's height), only the link goes
-            if (onQcOnly != null && skus.isNotEmpty()) {
+            if (onQcOnly != null && skus.isNotEmpty() && !quantityPopup) { // the SR (popup mode) has no QC link here: Apsis 21 shows none
                 if (!hasLines) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
                 else Spacer(Modifier.height(48.dp))
             }
@@ -357,7 +357,7 @@ fun SaleEntryScreen(
             stringResource(R.string.sale_zero_confirm_title), stringResource(R.string.sale_zero_confirm_message),
             stringResource(R.string.sale_yes), stringResource(R.string.sale_no),
             onConfirm = { askZero = false; if (onZeroSaleReason != null) askReason = true else onZeroSaleConfirmed() }, onDismiss = { askZero = false },
-            manual = onZeroSaleReason != null, // the SR's box of the manual (32); the AMO keeps the plain kit dialog
+            manual = onZeroSaleReason != null || quantityPopup, // the SR's box of the manual (32); the AMO keeps the plain kit dialog
         )
     }
     popupSkuId?.let { id ->
@@ -453,16 +453,17 @@ private fun SaleSkuRow(sku: SaleSku, qty: Long, line: ReviewLine?, onQuantity: (
             quantity = localizedNumber(qty), onQuantityChange = { onQuantity(sku.skuId, parseQty(it).coerceIn(0L, max)) },
             onMinus = { onQuantity(sku.skuId, (qty - 1).coerceAtLeast(0)) }, onPlus = { onQuantity(sku.skuId, (qty + 1).coerceAtMost(max)) },
             stock = entryStockText(entry, freeBase),
-            caption = sku.entryPriceMtk?.let { stringResource(R.string.sale_price_per_unit, moneyBare(it, if (it % 10L == 0L) 2 else 3), unit) },
+            caption = if (onOpen != null) null else sku.entryPriceMtk?.let { stringResource(R.string.sale_price_per_unit, moneyBare(it, if (it % 10L == 0L) 2 else 3), unit) },
             minusLabel = stringResource(R.string.sale_less) + ", " + name, plusLabel = stringResource(R.string.sale_more) + ", " + name,
             quantityLabel = stringResource(R.string.sale_qty_a11y, localizedNumber(qty), unit) + ", " + name,
+            rowOpensPopup = onOpen != null,
             packBadge = line?.takeIf { entry.unit != QtyUnit.PACK && sku.packFactor > 1 && it.packBadge.first > 0 }?.let { localizedNumber(it.packBadge.first.toLong()) },
             category = packCategoryOf(sku.categoryCode),
             minusEnabled = qty > 0, plusEnabled = qty < max, onOpen = onOpen,
         )
         // the stock stop is said in words, not only by a dead plus: how many are held, or that none are (rule 2)
         // a SKU with nothing held says nothing here: the screen's one banner says "add today's stock first"
-        if (qty >= max && max > 0L) {
+        if (qty >= max && max > 0L && onOpen == null) {
             val held = entryStockText(entry, freeBase)
             Text(
                 localizedDigits(stringResource(R.string.sale_stock_warning, held, name, unit)),
@@ -587,15 +588,15 @@ fun ReviewScreen(
                 }
             }
             SummaryTable(
-                headers = listOf(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value)),
+                headers = listOf(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value_plain)),
                 rows = byCategory.flatMap { (_, ls) ->
-                    ls.map { l -> SummaryRow(l.sku.code, listOf(entryUnitLabel(l.sku.entryLabelKey), localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
+                    ls.map { l -> SummaryRow(l.sku.code, listOf("", localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
                 } + review.freeLines.map { f -> // free goods of an offer: a priced line offset by the offer row of the totals, so the net does not move
                     SummaryRow(
                         f.sku.code + " " + stringResource(R.string.review_free_suffix),
                         // a whole number of packets in the entry unit; anything else in base units, never cut down to a smaller whole number
-                        if (f.qtyBase % f.sku.entry.factor == 0L) listOf(entryUnitLabel(f.sku.entryLabelKey), localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk))
-                        else listOf(entryUnitLabel(com.aktcl.aron.rules.EntryUnits.baseLabelKey(f.sku.categoryCode)), localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
+                        if (f.qtyBase % f.sku.entry.factor == 0L) listOf("", localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk))
+                        else listOf("", localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
                     )
                 },
                 // (cross-SKU free goods can sit in a category with no sale line: it still gets its subtotal)
@@ -604,7 +605,7 @@ fun ReviewScreen(
                     .mapNotNull { (key, sku) ->
                         val code = key.first
                         review.categories.firstOrNull { it.categoryCode == code && it.unitKey == key.second }?.let { sub ->
-                            TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(subtotalQty(sub, sku), moneyGlued(sub.grossMtk)))
+                            TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(localizedNumber(sub.qtyEntered), moneyGlued(sub.grossMtk)))
                         }
                     },
                 totals = totals,
@@ -630,13 +631,12 @@ fun ReviewScreen(
             // a QC-only sale (D-18): the net is below zero and is stored as a credit; the sign is shown, never hidden
             if (t.netMtk < 0) AronBanner(stringResource(R.string.review_credit_note), kind = BannerKind.Warning)
             review.problems.forEach { p -> AronBanner(problemText(p), kind = BannerKind.Error) }
-            if (printLaterCard) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER))
-            else Text(stringResource(R.string.review_print_later), color = look.inkMuted, fontSize = 13.sp)
+            AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // white bordered box with the info icon, as Apsis 24
         }
         if (!review.canCommit) Text(stringResource(R.string.review_problem_other), color = look.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp)) {
             // on the grey page the gradient runs purple to crimson, as on the Summary screen
-            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth(), enabled = review.canCommit, glyph = ButtonGlyph.Print, reverse = true)
+            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth(), enabled = review.canCommit, glyph = ButtonGlyph.Print) // red to purple, as Apsis
         }
     }
 }
@@ -653,7 +653,7 @@ private fun YellowButton(label: String, onClick: () -> Unit, modifier: Modifier 
 
 /** Money with the ৳ glued to the digits and grouping as on the Summary screen ("4,687.50৳"). */
 @Composable
-internal fun moneyGlued(mtk: Long): String = moneyBare(mtk) + "৳"
+internal fun moneyGlued(mtk: Long): String = moneyBare(mtk) // Apsis 24 shows bare figures, no taka sign
 
 /** A deduction with a true minus (never colour alone): "− 80.00 ৳". */
 private fun negMoney(moneyText: String): String = "− $moneyText"
@@ -662,6 +662,7 @@ private fun negMoney(moneyText: String): String = "− $moneyText"
 internal fun problemText(p: ReviewProblem): String = when (p) {
     is ReviewProblem.TooManyLines -> localizedDigits(stringResource(R.string.review_problem_too_many_lines, p.max.toString(), p.count.toString()))
     is ReviewProblem.UnitNotAllowed -> stringResource(R.string.review_problem_unit, p.skuId.toString())
+    is ReviewProblem.NotWholePacks -> localizedDigits(stringResource(R.string.review_problem_not_whole_packs, p.pack.toString()))
     is ReviewProblem.QtyTooLarge -> stringResource(R.string.review_problem_qty_large, p.skuId.toString())
     ReviewProblem.EditTargetSuperseded -> stringResource(R.string.review_problem_edit_superseded)
     ReviewProblem.CallClosed -> stringResource(R.string.review_problem_call_closed)

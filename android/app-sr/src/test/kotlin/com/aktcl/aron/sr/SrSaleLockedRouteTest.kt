@@ -96,7 +96,7 @@ class SrSaleLockedRouteTest {
             val ctx = AppLocale.wrap(LocalContext.current, AppLanguage.EN)
             CompositionLocalProvider(LocalContext provides ctx) {
                 AronTheme(AppLanguage.EN) {
-                    SaleRoute(s.vm, s.fx.day.printerManager, s.fx.day.sale::skuName, onFinished = {}, zeroSaleReasonPicker = true, quantityPopup = true, vendorQc = vendorQc)
+                    SaleRoute(s.vm, s.fx.day.printerManager, s.fx.day.sale::skuName, onFinished = {}, zeroSaleReasonPicker = false, quantityPopup = true, vendorQc = vendorQc)
                 }
             }
         }

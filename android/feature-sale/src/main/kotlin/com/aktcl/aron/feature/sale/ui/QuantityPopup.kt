@@ -88,6 +88,8 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
     var value by rememberSaveable { mutableLongStateOf(qty) }
     val unit = entryUnitLabel(sku.entryLabelKey)
     val name = skuDisplayName(sku)
+    val step = sku.wholePackStep.toLong().coerceAtLeast(1L)
+    var refused by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val usable = stats?.takeIf { it.unit == sku.entry.unit.wire }
     // an explicit 16 dp inset (not the platform width) so the box sits as the manual's does on every phone and in the goldens
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -114,9 +116,9 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                     if (sku.packFactor > 1 && sku.entry.unit != com.aktcl.aron.rules.QtyUnit.PACK) PackBadge(localizedNumber(sku.packFactor.toLong()), Modifier.align(Alignment.BottomEnd))
                 }
                 Text(sku.code, color = look.purple, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                AronMinus({ value = (value - 1).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
+                AronMinus({ value = (value - step).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
                 BasicTextField(
-                    value = if (value == 0L) "" else localizedNumber(value),
+                    value = if (value == 0L) "" else value.toString(), // Latin digits in a typed field (G2)
                     onValueChange = { typed -> value = typed.filter(Char::isDigit).take(6).fold(0L) { a, ch -> a * 10 + Character.digit(ch, 10) }.coerceAtMost(MaxLineQty) },
                     singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.ink, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(look.purple), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -131,7 +133,7 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                         ) { inner() }
                     },
                 )
-                AronPlus({ value = (value + 1).coerceAtMost(MaxLineQty) }, stringResource(R.string.sale_more) + ", " + name, enabled = value < MaxLineQty)
+                AronPlus({ value = (value + step).coerceAtMost(MaxLineQty) }, stringResource(R.string.sale_more) + ", " + name, enabled = value < MaxLineQty)
             }
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(look.purple, look.red))).padding(10.dp),
@@ -153,9 +155,10 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                 StatLine(statInk, stringResource(R.string.qty_stat_ads), usable?.adsHundredths?.let { hundredths(it) }, QtyPopupTags.ADS)
                 StatLine(statInk, stringResource(R.string.qty_stat_sdlw), usable?.sdlw?.let { localizedNumber(it) }, QtyPopupTags.SDLW)
             }
+            if (refused) Text(stringResource(R.string.review_problem_not_whole_packs, step.toString()), color = look.red, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             // the kit's primary button pairs its own ink with its fill in every look (Sunlight included)
             com.aktcl.aron.core.ui.aron.AronPrimaryButton(
-                stringResource(R.string.qty_popup_save), { onSave(value) }, Modifier.align(Alignment.CenterHorizontally).widthIn(min = 200.dp).testTag(QtyPopupTags.SAVE),
+                stringResource(R.string.qty_popup_save), { if (value % step != 0L) refused = true else onSave(value) }, Modifier.align(Alignment.CenterHorizontally).widthIn(min = 200.dp).testTag(QtyPopupTags.SAVE),
                 glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save,
             )
         }

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +64,8 @@ fun AronConfirmDialog(
     manual: Boolean = false,
 ) {
     val c = LocalAronColors.current
-    if (manual) {
+    // G1 (SR parity): inside the SR app every confirm wears the vendor's box
+    if (manual || LocalSrManualLook.current) {
         AronManualDialog(ManualDialogKind.Warning, title, message, confirmLabel, onConfirm, dismissLabel, onDismiss)
         return
     }
@@ -81,10 +85,21 @@ val LocalSrManualLook = androidx.compose.runtime.staticCompositionLocalOf { fals
 /** The icon over the sentence of the old SR's boxes: the yellow triangle (sure?), the blue "i" (question) or the green tick (done), manual 28 and 29. */
 enum class ManualDialogKind { Warning, Info, Success }
 
+/** The vendor dialog palette (SR manual 28, 29, 65): a light-blue sentence, a bright yellow triangle, a blue info disc, a green tick, square bright green and red buttons. */
+object ManualDialogColors {
+    val Title = Color(0xFF1E6FC8)
+    val Triangle = Color(0xFFFFEB3B)
+    val InfoDisc = Color(0xFF2196F3)
+    val Tick = Color(0xFF4CAF50)
+    val Yes = Color(0xFF4CAF50)
+    val No = Color(0xFFF44336)
+    val ButtonRadius = 6.dp
+}
+
 /**
- * The old SR's dialog (manual 19, 28, 29, 32): a white rounded box, the kind's icon, a centred blue sentence, an optional black line under it, and
- * the green yes then the red no (or the single green ওকে) at the right. [dismissLabel] null makes it a one-button box; [dismissable] false
- * answers only through the buttons (a tap outside never answers a save or print question).
+ * The old SR's dialog (manual 19, 28, 29, 32): a white rounded box, the kind's icon, a centred light-blue sentence in regular weight, an optional
+ * black line under it, and the small square green yes then the red no (or the single green ওকে) at the bottom right. [dismissLabel] null makes it a
+ * one-button box; [dismissable] false answers only through the buttons (a tap outside never answers a save or print question).
  */
 @Composable
 fun AronManualDialog(
@@ -98,31 +113,53 @@ fun AronManualDialog(
     dismissable: Boolean = true,
 ) {
     val c = LocalAronColors.current
-    val look = LocalAronLook.current
     val (icon, tint) = when (kind) {
-        ManualDialogKind.Warning -> AronIcons.Warning to look.amber
-        ManualDialogKind.Info -> AronIcons.Info to c.accent
-        ManualDialogKind.Success -> AronIcons.CheckCircle to c.success
+        ManualDialogKind.Warning -> AronIcons.Warning to ManualDialogColors.Triangle
+        ManualDialogKind.Info -> AronIcons.Info to ManualDialogColors.InfoDisc
+        ManualDialogKind.Success -> AronIcons.CheckCircle to ManualDialogColors.Tick
     }
-    AlertDialog(
+    val titleInk = if (c.sunlight) c.accentOnContainer else ManualDialogColors.Title
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = if (dismissable) onDismiss else ({}),
-        containerColor = c.surfaceSolid, titleContentColor = c.accentOnContainer, textContentColor = c.textPrimary,
-        icon = { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp)) },
-        title = title?.let { { Text(it, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) } },
-        text = message?.let { { Text(it, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) } },
-        confirmButton = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                AronYesButton(confirmLabel, onConfirm)
-                if (dismissLabel != null) AronNoButton(dismissLabel, onDismiss)
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(c.surfaceSolid).padding(horizontal = 16.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+            if (title != null) Text(title, color = titleInk, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (message != null) Text(message, color = c.textPrimary, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                ManualSquareButton(confirmLabel, ManualDialogColors.Yes, onConfirm)
+                if (dismissLabel != null) ManualSquareButton(dismissLabel, ManualDialogColors.No, onDismiss)
             }
-        },
-    )
+        }
+    }
+}
+
+/** A small square-cornered, bright, white-label button of the vendor's dialogs (G1); 48 dp tall hit area. */
+@Composable
+fun ManualSquareButton(text: String, fill: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = MinTouch).widthIn(min = 64.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
+            .background(fill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center) }
 }
 
 /** Information dialog with one button. */
 @Composable
 fun AronInfoDialog(title: String, message: String, okLabel: String, onDismiss: () -> Unit) {
     val c = LocalAronColors.current
+    if (LocalSrManualLook.current) {
+        AronManualDialog(ManualDialogKind.Info, title, message, okLabel, onDismiss, null, onDismiss)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surfaceSolid, titleContentColor = c.textPrimary, textContentColor = c.textPrimary,

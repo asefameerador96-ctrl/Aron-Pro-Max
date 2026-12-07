@@ -194,6 +194,8 @@ fun PackCard(
     caption: String? = null,
     /** Tapping the packshot or the code opens the host's quantity popup (SR manual s8 / 22); null keeps the card as it was. The controls keep their own taps. */
     onOpen: (() -> Unit)? = null,
+    /** The vendor's list row (SR manual 22): the whole row opens the popup and the card carries no stepper, only the quantity and the stock figures. */
+    rowOpensPopup: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val shape = RoundedCornerShape(AronLook.CardRadius)
@@ -207,20 +209,27 @@ fun PackCard(
             .shadow(2.dp, shape)
             .clip(shape)
             .background(look.card)
+            .then(if (rowOpensPopup) open else Modifier)
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.then(open).padding(end = AronLook.PackBadge / 2)) {
+        Box(Modifier.then(if (rowOpensPopup) Modifier else open).padding(end = AronLook.PackBadge / 2)) {
             PackshotImage(skuId, Modifier.size(packshotWidthFor(screen), AronLook.PackshotHeight), packshotDescription, category)
             if (packBadge != null) PackBadge(packBadge, Modifier.align(Alignment.BottomEnd).offset(x = AronLook.PackBadge / 2, y = (-6).dp))
         }
         Spacer(Modifier.width(if (narrow) 2.dp else 6.dp))
         // one line, shrinking from 18 sp down to 14 sp (sr/stock.webp shows the code on one line); a longer name such as "Prime Gold
         // 10S" then wraps between words, each word shrinking to at most 12 sp: no code is ever cut
-        Column(Modifier.weight(1f).then(open)) {
+        Column(Modifier.weight(1f).then(if (rowOpensPopup) Modifier else open)) {
             FitText(skuCode, lookStyle(18.sp, medium = true, color = look.purple), 12.sp, oneLineDown = 14.sp)
             // [caption]: price per unit and, once the quantity is set, the line total (ui-sr-a), inside the card under the code
             if (caption != null) Text(caption, style = lookStyle(12.sp, color = look.inkMuted))
+        }
+        if (rowOpensPopup) {
+            // no stepper on the list: the quantity and the stock as plain figures; the popup edits (quantityLabel keeps the row readable to TalkBack)
+            Text(quantity, style = lookStyle(20.sp, bold = true, color = look.ink, align = TextAlign.Center), modifier = Modifier.width(qtyField).semantics { contentDescription = quantityLabel })
+            FitText(stock, lookStyle(18.sp, bold = true, color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+            return@Row
         }
         AronMinus(onMinus, minusLabel, enabled = minusEnabled)
         BasicTextField(
