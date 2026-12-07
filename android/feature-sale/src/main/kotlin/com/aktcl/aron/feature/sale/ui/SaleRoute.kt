@@ -63,6 +63,15 @@ fun SaleRoute(
     entryHeaderCard: (@Composable () -> Unit)? = null, printLaterCard: Boolean = false, amoSkuCard: Boolean = false, creditAsDialog: Boolean = false, totalsQuantity: Boolean = false, amoReview: Boolean = false,
 ) {
     val ui by vm.state.collectAsState()
+    // the stock held stopped a quantity (rule 2): say so with a manual-style warning instead of dropping the entry silently
+    var stockShort by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Long?>(null) }
+    stockShort?.let { held ->
+        com.aktcl.aron.core.ui.AronManualDialog(
+            com.aktcl.aron.core.ui.ManualDialogKind.Warning, null,
+            androidx.compose.ui.res.stringResource(R.string.sale_stock_short, com.aktcl.aron.core.ui.localizedNumber(held)),
+            androidx.compose.ui.res.stringResource(R.string.sale_stock_short_ok), { stockShort = null },
+        )
+    }
     var stage by remember { mutableStateOf(SaleStage.Entry) }
     var qcOnlyStarted by remember { mutableStateOf(false) }
     var qcBefore by remember { mutableStateOf(emptyList<QcEntry>()) }
@@ -117,7 +126,7 @@ fun SaleRoute(
                         skus = skus, review = review,
                         // a line held in another unit (an old memo that is not whole packets) shows 0: the rep re-enters it, a tap never multiplies it
                         qtyOf = { id -> draft?.lines?.firstOrNull { it.skuId == id && it.unit == ui.catalog[id]?.entry?.unit?.wire }?.qtyEntered ?: 0L },
-                        onQuantity = { id, q -> vm.setQuantity(id, q, checkNotNull(ui.catalog[id]) { "unknown SKU" }.entry.unit) },
+                        onQuantity = { id, q -> vm.setQuantity(id, q, checkNotNull(ui.catalog[id]) { "unknown SKU" }.entry.unit) { set -> if (set < q) stockShort = set } },
                         onReview = { stage = SaleStage.Review },
                         // an edit never starts a QC-only sale: completed QC would lock the edit for good (F-SR-033)
                         onQcOnly = if (draft?.edit == null) ({ qcBefore = emptyList(); qcOnlyStarted = true; vm.startQcOnly(); stage = SaleStage.Qc }) else null,
