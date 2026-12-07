@@ -133,7 +133,8 @@ class RoomSaleReads(private val db: AronDatabase, private val reference: Referen
         val liveIds = live.map { it.memoUuid }.toSet()
         val soldOnSaleLines = dao.linesOn(date).filter { it.memoClientUuid in liveIds && it.lineKind == "sale" }.groupBy { it.skuId }.mapValues { (_, v) -> v.sumOf { it.qtyBase } }
         return BusinessTotals(
-            outletsVisited = dao.visitsOn(date).map { it.outletId }.toSet().size,
+            // the server's rule (SubmitBusinessTotals): a call opened and abandoned, or declined, is not a visit made
+            outletsVisited = dao.visitClosesOn(date).filter { it.outcomeCode == "abandoned" || it.callDeclined }.map { it.visitClientUuid }.toSet().let { notMade -> dao.visitsOn(date).filter { it.clientUuid !in notMade }.map { it.outletId }.toSet().size },
             sold = rows(soldOnSaleLines.filterValues { it != 0L }),
             stockIssued = rows(stock.mapValues { (_, b) -> b.issued + b.adjusted }.filterValues { it != 0L }),
             qc = rows(qc.filterValues { it != 0L }),
