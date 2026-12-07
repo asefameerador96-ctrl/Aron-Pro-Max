@@ -128,6 +128,8 @@ fun ForceSaleContent(
     modifier: Modifier = Modifier,
     /** The SR's page of the manual (31): before a reason is chosen only the warning, the question and the two reason buttons show; the photo and the bar follow the tap. */
     manual: Boolean = false,
+    /** The SR (Apsis 31): the dropdown, letter bar and Sale History / Points stay above the question. */
+    srHeader: SrOutletHeader? = null,
 ) {
     val look = LocalAronLook.current
     if (manual && selected == null && !noOutletLocation) {
@@ -135,10 +137,11 @@ fun ForceSaleContent(
             modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.L),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
         ) {
+            if (srHeader != null) SrOutletHeaderView(srHeader)
             Icon(AronIcons.Warning, contentDescription = null, tint = look.red, modifier = Modifier.size(40.dp))
-            Text(stringResource(R.string.out_force_reason), color = look.purple, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = AronTokens.Space.S))
+            Text(stringResource(R.string.out_force_reason), color = com.aktcl.aron.core.ui.LocalAronColors.current.accentOnContainer, fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = AronTokens.Space.S))
             listOf(ForceReason.INTERNET_PROBLEM to R.string.out_reason_internet_problem, ForceReason.LOCATION_CHANGE to R.string.out_reason_location_change).forEach { (r, label) ->
-                AronPrimaryButton(stringResource(label), { onReason(r) }, Modifier.fillMaxWidth().testTag(ForceSaleTags.reason(r)))
+                AronPrimaryButton(stringResource(label), { onReason(r) }, Modifier.fillMaxWidth().testTag(ForceSaleTags.reason(r)), reverse = true) // Apsis 31: purple to pink
             }
             if (ForceSaleMissing.REASON in missing) FormError(stringResource(R.string.out_err_reason))
         }

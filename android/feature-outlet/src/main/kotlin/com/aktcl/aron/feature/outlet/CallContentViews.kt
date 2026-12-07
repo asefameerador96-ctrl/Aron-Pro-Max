@@ -135,7 +135,7 @@ fun SurveyStepView(
                 }
             }
             // the sale is never blocked: when the survey cannot be completed (no camera, no light) the SR goes on to the sale without saving it
-            AronSecondaryButton(texts.skip, onSkip, Modifier.fillMaxWidth().testTag(CallContentTags.SKIP))
+            if (texts.skip.isNotEmpty()) AronSecondaryButton(texts.skip, onSkip, Modifier.fillMaxWidth().testTag(CallContentTags.SKIP)) // Apsis 35 has no "continue without the survey"
         }
         Row(Modifier.fillMaxWidth().background(look.panel).padding(AronTokens.Space.L), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))

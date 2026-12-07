@@ -182,7 +182,7 @@ fun CreditDialog(
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f).testTag(CreditTags.PAID).semantics { contentDescription = paidLabel }.focusProperties { canFocus = focusable },
                         )
-                        if (valid) Text(stringResource(R.string.credit_due_label, money(review.totals.netMtk - parsed!!)), color = look.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        if (valid) Text(stringResource(R.string.credit_due_label, moneyBare(review.totals.netMtk - parsed!!)), color = look.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
                         paidLabel, color = edge, fontSize = 13.sp,

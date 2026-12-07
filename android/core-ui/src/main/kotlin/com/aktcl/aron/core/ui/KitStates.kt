@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
@@ -111,6 +113,7 @@ fun AronManualDialog(
     dismissLabel: String? = null,
     onDismiss: () -> Unit = {},
     dismissable: Boolean = true,
+    messageTag: String? = null,
 ) {
     val c = LocalAronColors.current
     val (icon, tint) = when (kind) {
@@ -130,7 +133,7 @@ fun AronManualDialog(
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
             if (title != null) Text(title, color = titleInk, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (message != null) Text(message, color = c.textPrimary, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (message != null) Text(message, color = if (title == null) titleInk else c.textPrimary, fontSize = if (title == null) 20.sp else 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().then(if (messageTag != null) Modifier.testTag(messageTag) else Modifier))
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
                 ManualSquareButton(confirmLabel, ManualDialogColors.Yes, onConfirm)
                 if (dismissLabel != null) ManualSquareButton(dismissLabel, ManualDialogColors.No, onDismiss)
@@ -141,12 +144,12 @@ fun AronManualDialog(
 
 /** A small square-cornered, bright, white-label button of the vendor's dialogs (G1); 48 dp tall hit area. */
 @Composable
-fun ManualSquareButton(text: String, fill: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ManualSquareButton(text: String, fill: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
-        modifier.heightIn(min = MinTouch).widthIn(min = 64.dp)
+        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = MinTouch).widthIn(min = 64.dp)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
             .background(fill)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center) }

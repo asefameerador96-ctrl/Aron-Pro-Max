@@ -607,8 +607,12 @@ fun SrApp(
                     var lockedOut by remember(failed) { mutableStateOf<com.aktcl.aron.core.database.repo.DayRefusal?>(null) }
                     LaunchedEffect(failed) { lockedOut = day.sale.commitRefusal(failed) }
                     lockedOut?.let { SrRefusalDialog(it, onOk = { screen = SrScreen.HOME }) }
+                    val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
+                    val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
+                    val header = srVisitHeader(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, goBack, pointsNav, hist)
+                    hist.value?.let { SaleHistoryOverlay(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, it) { hist.value = null }; return@PermissionGate }
                     VisitCheckContent(
-                        st, onRefresh = { scope.launch { day.visitFlow.refresh() } }, onForceSale = { screen = SrScreen.FORCE },
+                        st, srHeader = header, onRefresh = { scope.launch { day.visitFlow.refresh() } }, onForceSale = { screen = SrScreen.FORCE },
                         onRetry = { scope.launch { day.visitFlow.retryCommit() } },
                         onMap = (st as? VisitUiState.NeedsDecision)?.takeIf { it.outlet.lat != null && it.outlet.lng != null }?.let { d ->
                             { context.startActivity(OutletMapActivity.intent(context, d.outlet.name, d.outlet.lat!!, d.outlet.lng!!, d.outlet.radiusM, d.phoneLat, d.phoneLng)) }
@@ -667,7 +671,12 @@ fun SrApp(
                 LaunchedEffect(Unit) { screen = SrScreen.VISIT }
             } else {
                 val controller = remember { day.forceSaleController(capture) { activity?.let { SrPermissions.state(it).canOpenVisit } ?: true } }
+                val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
+                val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
+                val header = srVisitHeader(day, decision.outlet.outletId, { screen = SrScreen.PICKER }, pointsNav, hist)
+                hist.value?.let { SaleHistoryOverlay(day, decision.outlet.outletId, it) { hist.value = null }; return@SrFrame }
                 ForceSaleContent(
+                    srHeader = header,
                     selected = reason, capture = cap, missing = missing,
                     noOutletLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION,
                     onReason = { reason = it }, onShutter = { scope.launch { capture.shutter() } }, manual = true,
@@ -1046,4 +1055,35 @@ internal fun srLockedTiles(dayGate: com.aktcl.aron.core.database.repo.Attendance
         else -> HomeTiles.OPERATIONAL
     }
     return if (submitted) byGate + HomeTiles.OPERATIONAL else byGate
+}
+
+
+/**
+ * The header of the SR's outside-range and force-reason pages (Apsis 30, 31): the outlet dropdown, the letter bar (a tap goes back to the picker) and
+ * Sale History / Points. [history] holds the history being shown; the caller draws [SaleHistoryOverlay] while it is set.
+ */
+@androidx.compose.runtime.Composable
+private fun srVisitHeader(
+    day: SrDay, outletId: Long?, goBack: () -> Unit, onPoints: ((Long) -> Unit)?,
+    history: androidx.compose.runtime.MutableState<com.aktcl.aron.feature.memo.domain.SaleHistory?>,
+): com.aktcl.aron.feature.outlet.SrOutletHeader? {
+    val outlets = day.dayData.collectAsState().value.outlets
+    val row = outlets.firstOrNull { it.outletId == outletId } ?: return null
+    val scope = rememberCoroutineScope()
+    return com.aktcl.aron.feature.outlet.SrOutletHeader(
+        label = OutletPicker.label(row), letters = OutletPicker.chips(OutletPicker.rows(outlets)), onLetter = goBack,
+        onHistory = { scope.launch { history.value = day.sale.saleHistory(row.outletId) } },
+        onPoints = onPoints?.let { open -> { open(row.outletId) } },
+    )
+}
+
+@androidx.compose.runtime.Composable
+private fun SaleHistoryOverlay(day: SrDay, outletId: Long?, h: com.aktcl.aron.feature.memo.domain.SaleHistory, close: () -> Unit) {
+    BackHandler { close() }
+    val row = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == outletId }
+    com.aktcl.aron.feature.memo.ui.SaleDataScreen(
+        h, today = day.businessDate(), outletLabel = row?.let { OutletPicker.label(it) }, offlineBanner = true,
+        skuName = day.sale::skuName, skuCategory = day.sale::skuCategoryCode, oldest = day.sale.historyOldest(),
+        loadOlder = { d -> day.sale.saleHistoryOn(outletId ?: 0L, d) },
+    )
 }

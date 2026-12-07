@@ -345,6 +345,8 @@ fun VisitCheckContent(
      * "Please start the call to continue." Null keeps the AMO's single start-call bar.
      */
     callQuestion: CallQuestion? = null,
+    /** The SR's outside-range page (Apsis 30): the outlet dropdown, the letter bar and Sale History / Points stay above the warning. */
+    srHeader: SrOutletHeader? = null,
 ) {
     val c = LocalAronColors.current
     val startLabel = stringResource(R.string.out_start_call)
@@ -356,7 +358,8 @@ fun VisitCheckContent(
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
         ) {
             val visitOutlet = (state as? VisitUiState.NeedsDecision)?.outlet ?: (state as? VisitUiState.CommitFailed)?.outlet
-            if (outlet != null || visitOutlet != null) OutletCardView(outlet, visitOutlet)
+            if (srLayout && srHeader != null && state is VisitUiState.NeedsDecision) SrOutletHeaderView(srHeader)
+            else if (outlet != null || visitOutlet != null) OutletCardView(outlet, visitOutlet)
             // a clean in-range call: the question and its হ্যাঁ / না come first (manual 19) and the verdict and map card follow, so the
             // fix panel never pushes the question off the first screen; a force sale or a doubtful verdict stays above it
             val questionFirst = callQuestion != null && state is VisitUiState.Open && state.visit.cleanGeoSale
@@ -652,6 +655,23 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     }
 }
 
+/** What the SR's outside-range and force-reason pages show above the warning (Apsis 30, 31): the outlet, the letters (a tap goes back to the picker) and the two buttons. */
+data class SrOutletHeader(val label: String, val letters: List<String>, val onLetter: () -> Unit, val onHistory: () -> Unit, val onPoints: (() -> Unit)?)
+
+@Composable
+fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
+    val c = LocalAronColors.current
+    val all = stringResource(R.string.out_chip_all)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        RetailerPickerField(value = h.label, placeholder = "", onClick = h.onLetter, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
+        com.aktcl.aron.core.ui.aron.LetterFilterBar(letters = listOf(all) + h.letters, selected = all, onSelect = { h.onLetter() })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, h.onHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
+            h.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS)) }
+        }
+    }
+}
+
 @Composable
 private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AronLook.ButtonRadius)
@@ -695,6 +715,6 @@ private fun CallCartBar(onProceed: () -> Unit) {
 fun StartCallFirstDialog(onOk: () -> Unit) {
     // the same box as every SR dialog: yellow triangle, the English sentence in light blue, a green ওকে bottom-right
     com.aktcl.aron.core.ui.AronManualDialog(
-        com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(R.string.out_call_first), stringResource(R.string.out_ok), onOk, null, onOk,
+        com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(R.string.out_call_first), stringResource(R.string.out_ok), onOk, null, onOk, messageTag = CallQuestionTags.FIRST_BOX,
     )
 }

@@ -191,7 +191,7 @@ private fun QuickAddDialog(sku: SaleSku, start: Long, onSave: (Long) -> Unit, on
 
 @Composable
 private fun QuickButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = AronLook.Touch).clip(RoundedCornerShape(12.dp)).background(Color(0xFF00695C)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = AronLook.Touch).clip(RoundedCornerShape(12.dp)).background(Color(0xFF4DAF9C)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }

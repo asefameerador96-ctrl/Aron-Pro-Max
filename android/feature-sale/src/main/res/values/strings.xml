@@ -46,6 +46,8 @@
     <string name="review_col_sku">SKU</string>
     <string name="review_col_qty">Quantity</string>
     <string name="review_col_value_plain">Value</string>
+    <string name="review_discount_table">Discount</string>
+    <string name="review_baki_card">Baki %1$s taka</string>
     <string name="review_col_value">Value (৳)</string>
     <string name="review_qty_unit">%1$s %2$s</string>
     <string name="review_subtotal">Total %1$s</string>

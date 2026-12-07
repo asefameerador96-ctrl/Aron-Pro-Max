@@ -177,7 +177,7 @@ private fun SurveyStep(
     val texts = SurveyTexts(
         bandTitle = stringResource(R.string.sr_survey_title), answerWord = stringResource(R.string.sr_survey_answer), pickHint = stringResource(R.string.sr_survey_pick), yes = yes, no = no,
         requiredInfo = stringResource(R.string.sr_survey_required_info), photo = stringResource(R.string.sr_survey_photo), photoRetake = stringResource(R.string.sr_survey_photo_retake),
-        photoTaken = stringResource(R.string.sr_survey_photo_taken), skip = stringResource(R.string.sr_survey_skip), submit = stringResource(R.string.sr_survey_submit),
+        photoTaken = stringResource(R.string.sr_survey_photo_taken), skip = "", submit = stringResource(R.string.sr_survey_submit),
     )
     val rowsUi = shown.map { (q, label) ->
         val cur = answers[q.key]

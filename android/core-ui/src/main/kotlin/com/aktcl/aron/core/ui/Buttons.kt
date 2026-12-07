@@ -252,12 +252,14 @@ internal fun Modifier.minTextTarget(): Modifier = widthIn(min = MinTouch).height
 /** Yes / confirm: a green pill (owner 2026-10-17). Label [AronColorRoles.textOnAccent] at 7:1, 18 sp bold (the label rule of docs/32 s2a item 4). 48 dp minimum. */
 @Composable
 fun AronYesButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    AronToneButton(text, onClick, LocalAronColors.current.yesFill, modifier, enabled)
+    if (LocalSrManualLook.current) ManualSquareButton(text, ManualDialogColors.Yes, onClick, modifier, enabled) // the SR's squared bright green (Apsis)
+    else AronToneButton(text, onClick, LocalAronColors.current.yesFill, modifier, enabled)
 
 /** No / cancel: a red pill, the pair of [AronYesButton]. */
 @Composable
 fun AronNoButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
-    AronToneButton(text, onClick, LocalAronColors.current.noFill, modifier, enabled)
+    if (LocalSrManualLook.current) ManualSquareButton(text, ManualDialogColors.No, onClick, modifier, enabled)
+    else AronToneButton(text, onClick, LocalAronColors.current.noFill, modifier, enabled)
 
 @Composable
 private fun AronToneButton(text: String, onClick: () -> Unit, fill: Color, modifier: Modifier, enabled: Boolean) {
