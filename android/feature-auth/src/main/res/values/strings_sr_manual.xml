@@ -4,5 +4,7 @@
     <string name="auth_sr_footer" translatable="false">SR App\n(version - %1$s)</string>
     <string name="otp_manual_heading">Enter OTP</string>
     <string name="otp_manual_hint">Enter the 4-digit OTP provided by your TSO.</string>
-    <string name="otp_manual_notice">It looks like you are logging in on a new device, so you need to verify this device to complete the login.</string>
+    <string name="otp_manual_notice">Its look like you are trying to login in a new device. Or you installed new version of the app. So you need to verify your device to complete the login process.</string>
+    <string name="otp_manual_title">OTP যাচাইকরণ</string>
+    <string name="otp_manual_verify">Verify</string>
 </resources>
