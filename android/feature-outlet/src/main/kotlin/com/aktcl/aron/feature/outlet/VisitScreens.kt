@@ -625,6 +625,10 @@ class CallQuestion(
     val onLetter: (String) -> Unit = {},
     /** SR look: the outlet open due as the vendor colon-due tail of the dropdown (null hides it). */
     val dueMtk: Long? = null,
+    /** Apsis 19: a tap on the outlet bar opens the retailer list in place; the outlet stays selected until another row is picked (null: the bar is not a button). */
+    val outlets: List<PickerRow> = emptyList(),
+    val selectedOutletId: Long? = null,
+    val onPickOutlet: ((PickerRow) -> Unit)? = null,
 )
 
 object CallQuestionTags {
@@ -678,7 +682,9 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        q.outletLabel?.let { SrOutletBar(it, q.dueMtk, q.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET)) }
+        var listOpen by rememberSaveable { mutableStateOf(false) }
+        if (listOpen && q.onPickOutlet != null) SrOutletListPopup(q.outlets, q.selectedOutletId, onPick = { listOpen = false; q.onPickOutlet.invoke(it) }, onDismiss = { listOpen = false })
+        q.outletLabel?.let { SrOutletBar(it, q.dueMtk, q.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET), onClick = if (q.onPickOutlet != null && q.outlets.isNotEmpty()) ({ listOpen = true }) else null) }
         if (q.letters.isNotEmpty()) com.aktcl.aron.core.ui.aron.LetterFilterBar(
             letters = listOf(all) + q.letters, selected = q.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> q.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },
         )

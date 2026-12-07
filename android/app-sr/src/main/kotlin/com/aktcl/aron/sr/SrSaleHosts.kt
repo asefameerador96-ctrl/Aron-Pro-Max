@@ -172,6 +172,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             selectedLetter = callChip.ifEmpty { letterRows.firstOrNull { it.outlet.outletId == v.outletId }?.chip.orEmpty() },
             onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },
             dueMtk = outletRow?.openDueMtk,
+            outlets = letterRows, selectedOutletId = v.outletId, onPickOutlet = { row -> switchOutlet(row) },
         )
         if (g == null) {
             // restored after a relaunch: no fix on the phone to show, so no distance panel; the same question
