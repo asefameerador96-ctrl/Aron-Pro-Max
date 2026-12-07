@@ -164,7 +164,8 @@ fun GiftPhotoScreen(
                 }
             }, canSubmit && !busy, PhotoTags.SUBMIT)
         }
-        if (saved) {
+        if (saved && com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.AronManualDialog(com.aktcl.aron.core.ui.ManualDialogKind.Success, stringResource(R.string.pg_photo_saved_done), null, stringResource(R.string.pg_ok), { saved = false })
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
@@ -267,7 +268,8 @@ fun CampaignPhotoScreen(
                 }
             }, readyGroups.isNotEmpty() && !busy, CampaignTags.SUBMIT)
         }
-        if (saved) {
+        if (saved && com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.AronManualDialog(com.aktcl.aron.core.ui.ManualDialogKind.Success, stringResource(R.string.pg_campaign_saved_done), null, stringResource(R.string.pg_ok), { saved = false })
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
