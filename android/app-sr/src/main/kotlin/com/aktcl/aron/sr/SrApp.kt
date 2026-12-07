@@ -689,21 +689,34 @@ fun SrApp(
                 val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
                 val header = srVisitHeader(day, decision.outlet.outletId, { screen = SrScreen.PICKER }, pointsNav, hist)
                 hist.value?.let { SaleHistoryOverlay(day, decision.outlet.outletId, it) { hist.value = null }; return@SrFrame }
-                ForceSaleContent(
-                    srHeader = header,
-                    selected = reason, capture = cap, missing = missing,
-                    noOutletLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION,
-                    onReason = { reason = it }, onShutter = { scope.launch { capture.shutter() } }, manual = true,
-                    onConfirm = {
-                        scope.launch {
-                            when (val r = controller.confirm(reason, decision.outlet)) {
-                                is ForceSaleResult.Invalid -> missing = r.missing
-                                is ForceSaleResult.Started -> screen = SrScreen.VISIT
-                                ForceSaleResult.NotAvailable -> screen = SrScreen.VISIT
-                            }
+                // Apsis 31: the reason buttons stay on the visit page; a tap starts the forced call at once and the normal call flow
+                // (outlet photo, sale list) follows, so the old Force Sale page is not part of the SR path
+                val startForce: (ForceReason?) -> Unit = { picked ->
+                    scope.launch {
+                        when (val r = controller.confirm(picked, decision.outlet)) {
+                            is ForceSaleResult.Invalid -> missing = r.missing
+                            is ForceSaleResult.Started -> screen = SrScreen.VISIT
+                            ForceSaleResult.NotAvailable -> screen = SrScreen.VISIT
                         }
-                    },
-                )
+                    }
+                }
+                val noLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION
+                if (noLocation) {
+                    LaunchedEffect(Unit) { startForce(null) }
+                } else {
+                    ForceSaleContent(
+                        srHeader = header,
+                        selected = null, capture = cap, missing = missing - ForceSaleMissing.LOCATION_PERMISSION,
+                        noOutletLocation = false,
+                        onReason = { startForce(it) }, onShutter = {}, manual = true, onConfirm = {},
+                    )
+                }
+                if (ForceSaleMissing.LOCATION_PERMISSION in missing) {
+                    com.aktcl.aron.core.ui.AronManualDialog(
+                        com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(OutR.string.out_err_permission),
+                        stringResource(OutR.string.out_ok), { missing = emptySet() },
+                    )
+                }
             }
         }
         SrScreen.TASKS -> SrFrame(stringResource(R.string.sr_tasks_title), goBack, sync, openSync) {

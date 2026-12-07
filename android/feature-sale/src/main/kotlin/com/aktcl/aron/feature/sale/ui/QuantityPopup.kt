@@ -154,8 +154,8 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
             ) {
                 QuickSteps.forCategory(sku.categoryCode).forEach { n ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QuickButton(localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.plus(n)), sr) { value = (value + n).coerceAtMost(MaxLineQty) }
-                        QuickButton("-" + localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.minus(n)), sr) { value = (value - n).coerceAtLeast(0) }
+                        QuickButton(if (sr) com.aktcl.aron.core.ui.localizedDigits(n.toString()) else localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.plus(n)), sr) { value = (value + n).coerceAtMost(MaxLineQty) }
+                        QuickButton("-" + (if (sr) com.aktcl.aron.core.ui.localizedDigits(n.toString()) else localizedNumber(n)), Modifier.weight(1f).testTag(QtyPopupTags.minus(n)), sr) { value = (value - n).coerceAtLeast(0) }
                     }
                 }
             }

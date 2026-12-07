@@ -104,8 +104,10 @@ class AttendanceFlow(
     private val openWork: (suspend () -> OpenWork?)? = null,
     /** D-AGATE-18: the day object's first resume result (a forgotten day closed or not) is not in yet, so check-in and check-out stay off with a "one moment" state until [settle]. Tests and TSO: false. */
     settleFirst: Boolean = false,
+    /** Where the display-only address lookup runs, off the press; tests pass an unconfined context so the result can be read at once. */
+    addressContext: kotlin.coroutines.CoroutineContext = kotlinx.coroutines.Dispatchers.Default,
 ) {
-    private val addressScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    private val addressScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + addressContext)
 
     @Volatile private var settling = settleFirst
     /** The business date of the open check-in: the day a check-out closes, also when it is pressed after Dhaka midnight (D-AGATE-06). */

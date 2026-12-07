@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.draw.shadow
@@ -160,6 +161,9 @@ fun OutletPickerContent(
         q.isEmpty() || r.outlet.name.contains(q, ignoreCase = true) || r.outlet.nameBn?.contains(q, ignoreCase = true) == true || r.outlet.code.contains(q, ignoreCase = true)
     }
     val allLabel = stringResource(R.string.out_chip_all)
+    // a letter tap opens the list under the finger: the lift of that same tap must not pick the row that appears there, so rows wait a moment after the list opens
+    var armed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(open) { armed = false; if (open) { kotlinx.coroutines.delay(350); armed = true } }
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
             RetailerPickerField(value = null, placeholder = stringResource(R.string.out_picker_select), onClick = { open = true; searching = true })
@@ -196,7 +200,7 @@ fun OutletPickerContent(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(visible, key = { it.outlet.outletId }, contentType = { "outlet" }) { r ->
-                                PickerRowView(r, marks[r.outlet.outletId], showDistance, onPick = { onPick(r) }, manualRow = manualRows)
+                                PickerRowView(r, marks[r.outlet.outletId], showDistance, onPick = { if (armed) onPick(r) }, manualRow = manualRows)
                             }
                         }
                     }
@@ -492,7 +496,7 @@ private fun SrOutOfRangeButtons(state: VisitUiState.NeedsDecision, forceLabel: S
     val noCoordinates = state.result.verdict == GeoVerdict.NO_OUTLET_LOCATION
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
         if (state.forceSaleAvailable) {
-            com.aktcl.aron.core.ui.aron.AronPrimaryButton(forceLabel ?: stringResource(R.string.out_force_sale), onForceSale, Modifier.fillMaxWidth().testTag(OutletTags.FORCE))
+            com.aktcl.aron.core.ui.aron.AronPrimaryButton(forceLabel ?: stringResource(R.string.out_force_sale), onForceSale, Modifier.fillMaxWidth().testTag(OutletTags.FORCE), reverse = true) // Apsis 30: purple to pink
         }
         if (!noCoordinates) {
             if (state.refreshLeft) {
@@ -688,7 +692,8 @@ private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color,
         ) {
             Icon(if (sr == SrChip.History) AronIcons.History else icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
-            Text(label, color = Color(0xFF222222), fontSize = com.aktcl.aron.core.ui.SrType.TileText.sp, maxLines = 2)
+            // the vendor shows the English word on this pill whatever the language
+            Text(if (sr == SrChip.Points) stringResource(R.string.out_points_btn_sr) else label, color = Color(0xFF222222), fontSize = com.aktcl.aron.core.ui.SrType.TileText.sp, maxLines = 2)
         }
         return
     }

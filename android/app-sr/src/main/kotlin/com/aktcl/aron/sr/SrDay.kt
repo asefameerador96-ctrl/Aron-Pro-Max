@@ -1136,7 +1136,7 @@ class SrDay(
     }, purpose, maxRetakes = if (purpose == "gift_photo") GIFT_PHOTO_RETAKES else 1, preCheck = preCheck)
 
     fun forceSaleController(capture: GeoPhotoCapture, locationGranted: () -> Boolean) =
-        ForceSaleController(visitFlow, capture, outletRequests, locationGranted)
+        ForceSaleController(visitFlow, capture, outletRequests, locationGranted, forceRequiresPhoto = { false }) // the SR's call flow takes the outlet photo after the reason (Apsis 31)
 }
 
 /** Retakes a gift photo allows before Submit (vendor: delete and retake freely; D-OWNER-FOLLOW-APSIS-01). Outlet and call photos keep one. */

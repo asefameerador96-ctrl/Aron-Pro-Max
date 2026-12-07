@@ -22,6 +22,7 @@
     <string name="stk_cat_lighter">Lighter</string>
     <string name="stk_cat_match">Match</string>
     <string name="stk_whole_packs">Enter whole packs only: a multiple of %1$s sticks.</string>
+    <string name="stk_ok">OK</string>
     <string name="stk_save">Save</string>
     <string name="stk_print_short">Print</string>
     <string name="stk_retry">Try again</string>

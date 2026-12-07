@@ -213,7 +213,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onQcEntryPage = { open -> qcEntryOpen = open; onSaleBarTitle(saleBarTitle(qcStage, open)) },
             retailerLabel = outlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) },
             outletLines = listOfNotNull(
-                outlet?.let { "${it.name} (${com.aktcl.aron.core.ui.identifierDigits(it.code)})" },
+                outlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) }, // Apsis 24: Name (code-mobile-cluster)
                 route?.name?.let { stringResource(R.string.sr_review_route, it) },
                 outlet?.clusterName?.let { stringResource(R.string.sr_review_cluster, it) },
             ),
@@ -494,7 +494,7 @@ fun EditHost(day: SrDay, memoUuid: String, sunlight: Boolean, onSunlight: (Boole
                         vm, day.printerManager, kit::skuName, modifier = Modifier.weight(1f),
                         retailerLabel = editOutlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) },
                         outletLines = listOfNotNull(
-                            editOutlet?.let { "${it.name} (${com.aktcl.aron.core.ui.identifierDigits(it.code)})" },
+                            editOutlet?.let { com.aktcl.aron.core.ui.identifierDigits(com.aktcl.aron.feature.outlet.OutletPicker.label(it)) },
                             data.route?.name?.let { stringResource(R.string.sr_review_route, it) },
                             editOutlet?.clusterName?.let { stringResource(R.string.sr_review_cluster, it) },
                         ),

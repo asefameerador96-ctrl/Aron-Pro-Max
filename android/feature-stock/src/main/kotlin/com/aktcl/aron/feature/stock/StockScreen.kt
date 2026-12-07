@@ -109,6 +109,16 @@ fun StockContent(
     val hasChange = rows.any { it.entered > 0 }
     // sticks entry: an issue is whole packs only (a multiple of the pack's sticks); Save waits until every row is
     val notWholePacks = srParity && rows.any { it.entered % packStep(it) != 0L }
+    // a count that is not whole packs is refused at Save with a manual-style dialog; the typed value stays for correction
+    val wholeDialogState = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (wholeDialogState.value) {
+        val bad = rows.firstOrNull { it.entered % packStep(it) != 0L }
+        com.aktcl.aron.core.ui.AronManualDialog(
+            com.aktcl.aron.core.ui.ManualDialogKind.Warning, null,
+            stringResource(R.string.stk_whole_packs, (bad?.let { packStep(it) } ?: 1L).toString()),
+            stringResource(R.string.stk_ok), { wholeDialogState.value = false },
+        )
+    }
     // the key figure is the stock in the bag only when the host supplies it; otherwise it is the total load, and says so
     val hasStock = rows.any { it.stockBase != null }
     val block = printBlock ?: if (printEnabled) null else StockPrintBlock.PRINTER_OFF
@@ -155,7 +165,7 @@ fun StockContent(
         }
         // the purple panel and the buttons, docked at the bottom (sr/stock.webp)
         val reason = listOfNotNull(
-            if (!hasChange) stringResource(R.string.stk_reason_no_change) else null,
+            if (!hasChange && !srParity) stringResource(R.string.stk_reason_no_change) else null, // Apsis shows no such line
             when {
                 onPrint == null -> null
                 block == StockPrintBlock.SAVE_FIRST -> stringResource(R.string.stk_reason_save_first)
@@ -168,7 +178,7 @@ fun StockContent(
             if (reason != null) Text(reason, color = look.onPanelMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 AronPrimaryButton(
-                    stringResource(if (!srParity && message == StockMessage.SAVED && !hasChange) R.string.stk_saved_short else R.string.stk_save), onSave, Modifier.weight(1f).testTag(StockTags.SAVE), enabled = hasChange && !notWholePacks, glyph = ButtonGlyph.Save,
+                    stringResource(if (!srParity && message == StockMessage.SAVED && !hasChange) R.string.stk_saved_short else R.string.stk_save), { if (notWholePacks) wholeDialogState.value = true else onSave() }, Modifier.weight(1f).testTag(StockTags.SAVE), enabled = hasChange, glyph = ButtonGlyph.Save,
                 )
                 AronSecondaryButton(
                     stringResource(R.string.stk_print_short), { onPrint?.invoke() }, Modifier.weight(1f).testTag(StockTags.PRINT),

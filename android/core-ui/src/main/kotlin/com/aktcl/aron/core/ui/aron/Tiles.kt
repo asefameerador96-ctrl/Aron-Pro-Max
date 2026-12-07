@@ -76,6 +76,8 @@ fun AronTile(
     menu: Boolean = false,
     /** SR Settings tiles (Apsis): the light grey #F5F5F5 card with no hairline, at the Home icon size. */
     grey: Boolean = false,
+    /** A fixed picture size (the short two-tile menus of Astha, Loyalty and Photo Capture: the picture and the label both stay inside the tile); null keeps the sizes above. */
+    iconSize: androidx.compose.ui.unit.Dp? = null,
     labelColor: Color? = null,
     enabled: Boolean = true,
     /** With no [icon]: a round gradient disc with this glyph in white (the Settings language and Log out tiles, manual 63); null keeps the plain gradient square. */
@@ -100,7 +102,7 @@ fun AronTile(
         ) {
             // menu tiles (sr/outlet-menu.png, three per row) carry a picture of about 78 % of the tile width; Home a fixed 56 dp
             // the SR look (owner 2026-12-07, shot 09): the picture is about 58 % of the tile width, so 48 dp
-            val iconModifier = if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(if (LocalSrManualLook.current) SrDim.TileIcon else AronLook.TileIcon)
+            val iconModifier = if (iconSize != null) Modifier.size(iconSize) else if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(if (LocalSrManualLook.current) SrDim.TileIcon else AronLook.TileIcon)
             if (icon != null) Image(icon, contentDescription = null, modifier = iconModifier)
             else if (glyph != null) Box(iconModifier.clip(CircleShape).background(look.verticalBrush()), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(glyph, contentDescription = null, tint = Color.White, modifier = Modifier.fillMaxSize(0.55f))

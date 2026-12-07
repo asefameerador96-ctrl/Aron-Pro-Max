@@ -205,6 +205,9 @@ fun SalesSubmitScreen(
     var hold by rememberSaveable { mutableStateOf(false) }
     var duesAsk by rememberSaveable { mutableStateOf(false) }
     var successShown by rememberSaveable { mutableStateOf(progress == SubmitProgress.Idle || progress == SubmitProgress.Queued) } // shown only for a submit that settles while this screen is on
+    // SR: only a refusal of this phone that is not a harmless repeat (attendance already given, an identical replay) is worth a dialog
+    val srRefused = rejected.filter { it.fromThisPhone && it.code !in BenignCodes }
+    var srRefusedShown by rememberSaveable { mutableStateOf(true) }
     val canSubmit = gate.enabled && progress == SubmitProgress.Idle && (!requireSyncFirst || syncedThisVisit)
     // the hold step closes itself once the submit is no longer possible (an effect, not a write during composition)
     LaunchedEffect(canSubmit) { if (!canSubmit) { hold = false; duesAsk = false } }
@@ -253,10 +256,13 @@ fun SalesSubmitScreen(
                     if (onSupport != null) androidx.compose.material3.TextButton(onClick = { onSupport.invoke() }, modifier = Modifier.testTag(SalesSubmitTags.SUPPORT)) {
                         Text(stringResource(R.string.submit_send_to_support), color = look.purple)
                     }
+                } else if (srDuesInDialog) {
+                    // the SR (Apsis 40): no list. A truly refused sale of this phone shows as one dialog (below); a benign duplicate and rows of another phone or install never show (the support log keeps all)
+                    if (srRefused.isEmpty()) gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
                 } else if (rejected.isNotEmpty()) RejectedList(rejected, wordLabel, bn, today, onMarkSeen, onSendAgain, onSupport)
                 else gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
-                if (dismissed.isNotEmpty()) DismissedList(dismissed, wordLabel, today, R.string.submit_dismissed_title, null, onSendAgain)
-                if (seen.isNotEmpty()) DismissedList(seen, wordLabel, today, R.string.submit_seen_title, onMarkUnseen, onSendAgain)
+                if (dismissed.isNotEmpty() && !srDuesInDialog) DismissedList(dismissed, wordLabel, today, R.string.submit_dismissed_title, null, onSendAgain)
+                if (seen.isNotEmpty() && !srDuesInDialog) DismissedList(seen, wordLabel, today, R.string.submit_seen_title, onMarkUnseen, onSendAgain)
                 // the list is paged: say how many refused records are not shown yet (the banner count already includes them)
                 if (refusedNotShown > 0 && onShowMore != null) {
                     androidx.compose.material3.TextButton(onClick = onShowMore, modifier = Modifier.testTag(SalesSubmitTags.SHOW_MORE)) {
@@ -268,7 +274,7 @@ fun SalesSubmitScreen(
                 if (!srDuesInDialog) outbox?.let { o -> if (o.total > 0) NoticeCard(stringResource(R.string.submit_send_state, localizedNumber(o.acked.toLong()), localizedNumber((o.pending + o.inFlight).toLong()), localizedNumber((o.rejected + o.quarantined).toLong())), Notice.Info) }
                 // (a): a server count above the phone's is information (other phones, earlier installs of this login), never a mismatch
                 val extras = counts.filter { it.serverExtra > 0 }
-                if (extras.isNotEmpty()) {
+                if (extras.isNotEmpty() && !srDuesInDialog) { // the SR never sees the other-install line (support keeps it)
                     NoticeCard(
                         extras.map { stringResource(R.string.submit_server_more, localizedNumber(it.serverExtra.toLong()), wordLabel(it.recordType)) }.joinToString("\n"),
                         Notice.Info,
@@ -302,6 +308,15 @@ fun SalesSubmitScreen(
                 Modifier.fillMaxWidth(), enabled = canSubmit, glyph = ButtonGlyph.Submit,
             )
             if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+        if (srDuesInDialog && srRefused.isNotEmpty() && srRefusedShown) {
+            val first = srRefused.first()
+            val why = (if (bn) first.reasonBn ?: first.reasonEn else first.reasonEn ?: first.reasonBn) ?: reasonOfCode(first.code)
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Warning, null,
+                listOfNotNull(stringResource(R.string.submit_rejected_title, localizedNumber(srRefused.size.toLong())), why).joinToString(" "),
+                stringResource(R.string.submit_ok), { srRefusedShown = false },
+            )
         }
         if (vendorDialogs && duesAsk) {
             // Apsis 40 right: the yellow triangle over the blue question, square green "হ্যাঁ" then red "না" (G1); the question names the count only
@@ -661,3 +676,6 @@ private fun BlueSubmitButton(text: String, onClick: () -> Unit, modifier: Modifi
         Text(text, color = if (enabled) androidx.compose.ui.graphics.Color.White else look.inkMuted, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
+
+/** Refusal codes that only say "already there": the same attendance or the same record sent twice. The SR's Sales Submit never shows them. */
+private val BenignCodes = setOf("attendance_duplicate", "content_duplicate", "gift_photo_exists")

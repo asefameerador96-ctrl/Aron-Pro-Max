@@ -540,8 +540,11 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
         ) {
             // the review header of the manual (SR-S-33): the outlet with its code, then the route and the cluster on their own lines
-            outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
-                Text(l, color = look.ink, fontSize = if (i == 0) 17.sp else 14.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
+            // Apsis 24: the outlet line in regular weight, route and cluster grey and tight under it
+            Column(Modifier.fillMaxWidth()) {
+                outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
+                    Text(l, color = if (i == 0) look.ink else Color(0xFF757575), fontSize = if (i == 0) 17.sp else 14.sp, fontWeight = FontWeight.Normal)
+                }
             }
             // M1 / M2: the rep is told when an edit changed the discount, or when the offers could not be applied to this outlet
             if (review.discountChanged) Text(stringResource(R.string.review_discount_changed), color = look.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -637,7 +640,7 @@ fun ReviewScreen(
             review.problems.forEach { p -> AronBanner(problemText(p), kind = BannerKind.Error) }
             // Apsis 24: Print sits directly under the Product QC button, red to purple
             AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth(), enabled = review.canCommit, glyph = ButtonGlyph.Print)
-            AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // white bordered box with the info icon
+            if (!com.aktcl.aron.core.ui.LocalSrManualLook.current) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // Apsis 24 has no such box
         }
         if (!review.canCommit) Text(stringResource(R.string.review_problem_other), color = look.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }
@@ -706,8 +709,8 @@ private fun perUnitKindQuantity(review: SaleReview): String? {
 private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, discounts: List<SummaryTotal>, net: SummaryTotal, netQty: String, credit: List<SummaryTotal>, extra: List<SummaryTotal> = emptyList()) {
     val look = LocalAronLook.current
     val head = Color(0xFF3B3B3B)
-    val shape = RoundedCornerShape(12.dp)
-    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(head).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(4.dp) // Apsis 24: near-square corners
+    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(a, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1.3f))
         Text(b.orEmpty(), color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
         Text(c, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))

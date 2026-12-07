@@ -24,7 +24,7 @@ class AttendanceFlowTest {
 
     private fun flow(resolver: suspend (Double, Double) -> String? = { _, _ -> null }) = AttendanceFlow(
         fixes, meta, { e, f -> committed += e to f }, { null }, { "2026-10-07T0${++n}:00:00.000Z" }, { minutes },
-        newUuid = { "00000000-0000-4000-8000-%012d".format(++n) }, addressResolver = resolver,
+        newUuid = { "00000000-0000-4000-8000-%012d".format(++n) }, addressResolver = resolver, addressContext = kotlinx.coroutines.Dispatchers.Unconfined,
     )
 
     @Test fun offlineCheckInStoresOneFixTheTimeAndMockFlagAndDisablesTheButton() = runTest {

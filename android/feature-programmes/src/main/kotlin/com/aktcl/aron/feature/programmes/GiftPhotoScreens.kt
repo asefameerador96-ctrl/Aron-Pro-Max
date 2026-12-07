@@ -79,8 +79,8 @@ fun PhotoMenuScreen(onAstha: () -> Unit, onCampaign: (() -> Unit)?, modifier: Mo
     val look = LocalAronLook.current
     Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet)
-            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_hands_line), onCampaign, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet)
+            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
+            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_hands_line), onCampaign, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
             else Box(Modifier.weight(1f))
         }
     }
