@@ -155,7 +155,8 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             val l = load
             // Apsis 21: the box is in English with Latin digits, whatever the app language, and has only the campaign line and the six figures
             val baseCtx = androidx.compose.ui.platform.LocalContext.current
-            val enConfig = remember(baseCtx) { android.content.res.Configuration(baseCtx.resources.configuration).apply { setLocale(java.util.Locale.ENGLISH) } }
+            val baseConfig = androidx.compose.ui.platform.LocalConfiguration.current
+            val enConfig = remember(baseCtx, baseConfig) { android.content.res.Configuration(baseConfig).apply { setLocale(java.util.Locale.ENGLISH) } }
             val enCtx = remember(baseCtx) { baseCtx.createConfigurationContext(enConfig) }
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig,
