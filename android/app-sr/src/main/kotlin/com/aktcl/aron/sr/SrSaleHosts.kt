@@ -54,7 +54,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
     /** The language of the figures of the target pop-up and the opening of the outlet's SKU target page (manual 21). */
     locale: com.aktcl.aron.rules.UiLocale = com.aktcl.aron.rules.UiLocale.BN, onOutletTarget: ((Long) -> Unit)? = null, onOutletPoints: ((Long) -> Unit)? = null,
     /** A letter tapped on the call screen letter bar: the host closes the call and the app opens the outlet list filtered by it (Apsis 19). */
-    onPickLetter: ((String) -> Unit)? = null) {
+    onPickLetter: ((String) -> Unit)? = null, callChip: String = "") {
     val open by day.visitSession.current.collectAsState()
     val v = open ?: return
     val kit = day.sale
@@ -131,7 +131,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onProceedBlocked = { startFirst = true },
             onPoints = onOutletPoints?.let { open -> { open(v.outletId) } }, // the vendor's Points button on the Sales screen (D-OWNER-FOLLOW-APSIS-01)
             letters = letterRows.let { com.aktcl.aron.feature.outlet.OutletPicker.chips(it) },
-            selectedLetter = outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.chipOf(it.name) },
+            selectedLetter = callChip,
             onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },
             dueMtk = outletRow?.openDueMtk,
         )

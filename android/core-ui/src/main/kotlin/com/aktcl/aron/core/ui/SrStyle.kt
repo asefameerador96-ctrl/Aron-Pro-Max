@@ -56,7 +56,7 @@ object SrType {
 
 /** Dimensions of the SR look (audit dp x 1.14). */
 object SrDim {
-    val BarHeight: Dp = 66.dp
+    val BarHeight: Dp = 58.dp // v941 phone shots: the bar was ~20 px taller than Apsis at 66 dp
     val BarIcon: Dp = 35.dp
     val HomeHeaderContent: Dp = 100.dp
     val HomeAvatar: Dp = 36.dp
@@ -71,7 +71,7 @@ object SrDim {
     val ButtonRadius: Dp = 6.dp
     val SideMargin: Dp = 20.dp
     val ButtonGap: Dp = 9.dp
-    val Step: Dp = 22.dp
+    val Step: Dp = 19.dp
     val StepRadius: Dp = 5.dp
     val CardRadius: Dp = 7.dp
     val PackWidth: Dp = 63.dp

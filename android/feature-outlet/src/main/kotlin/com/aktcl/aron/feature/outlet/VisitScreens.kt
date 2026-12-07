@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -198,7 +199,7 @@ fun OutletPickerContent(
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize().testTag(OutletTags.LIST),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = if (manualRows) 6.dp else 12.dp, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(if (manualRows) 0.dp else 8.dp),
                         ) {
                             items(visible, key = { it.outlet.outletId }, contentType = { "outlet" }) { r ->
                                 PickerRowView(r, marks[r.outlet.outletId], showDistance, onPick = { if (armed) onPick(r) }, manualRow = manualRows)
@@ -240,22 +241,23 @@ private fun PickerRowView(r: PickerRow, mark: PickerMark?, showDistance: Boolean
             .clip(shape)
             .then(if (manualRow) Modifier else Modifier.background(look.card))
             .clickable(role = Role.Button, onClick = onPick)
-            .heightIn(min = PickerRowMin)
-            .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M),
+            .heightIn(min = if (manualRow) 45.dp else PickerRowMin)
+            .padding(horizontal = if (manualRow) 10.dp else AronTokens.Space.L, vertical = if (manualRow) 4.dp else AronTokens.Space.M),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
             if (manualRow) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                    Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFFFFC107)).testTag(OutletTags.DOT))
-                    Text(identifierDigits(r.label), style = MaterialTheme.typography.bodyLarge, color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Apsis 18: a small coin-like yellow dot, then the outlet on one line in 15 sp; the due is not on the list (it sits at the end of the outlet bar after the pick)
+                    Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Brush.radialGradient(listOf(Color(0xFFFFD54F), Color(0xFFFFB300)))).testTag(OutletTags.DOT))
+                    Text(identifierDigits(r.label), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp), color = look.ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(OutletTags.ROW_LABEL))
                 }
             } else {
                 Text(r.outlet.name, style = MaterialTheme.typography.titleSmall, color = look.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(captionOf(r.outlet), style = MaterialTheme.typography.bodySmall, color = look.inkMuted)
             }
-            if (r.outlet.openDueMtk > 0) {
+            if (r.outlet.openDueMtk > 0 && !manualRow) {
                 StatusPill(stringResource(R.string.out_due_chip, outletMoney(r.outlet.openDueMtk)), AronIcons.Wallet, c.warningContainer, c.warningOnContainer, Modifier.padding(top = AronTokens.Space.Xs))
             }
             if (showDistance) r.distanceM?.let { Text(stringResource(R.string.out_distance_m, localizedNumber(Math.round(it))), style = MaterialTheme.typography.bodySmall, color = look.inkMuted, maxLines = 1) }
@@ -674,7 +676,7 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        q.outletLabel?.let { SrOutletBar(it, q.dueMtk, Modifier.testTag(CallQuestionTags.OUTLET)) }
+        q.outletLabel?.let { SrOutletBar(it, q.dueMtk, q.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET)) }
         if (q.letters.isNotEmpty()) com.aktcl.aron.core.ui.aron.LetterFilterBar(
             letters = listOf(all) + q.letters, selected = q.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> q.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },
         )
@@ -698,18 +700,19 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
  * The vendor one-line outlet bar (Apsis 19, 30, 31): two small status discs, the outlet in small green text, the due after a colon and the caret. Read-only: the letter bar and the back arrow change the outlet.
  */
 @Composable
-internal fun SrOutletBar(label: String, dueMtk: Long?, modifier: Modifier = Modifier) {
+internal fun SrOutletBar(label: String, dueMtk: Long?, programme: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41)))
-        Spacer(Modifier.width(4.dp))
-        Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE)))
-        Spacer(Modifier.width(6.dp))
+        // Apsis 19, 20: the brown disc shows for an outlet of a programme and the blue one for an outlet with a due; an outlet with neither has none
+        val due = (dueMtk ?: 0L) > 0L
+        if (programme) { Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41))); Spacer(Modifier.width(4.dp)) }
+        if (due) { Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE))); Spacer(Modifier.width(4.dp)) }
+        Spacer(Modifier.width(2.dp))
         Text(label, color = Color(0xFF0F7B45), fontSize = 12.5.sp, modifier = Modifier.weight(1f), maxLines = 2)
-        dueMtk?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 10.5.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
+        dueMtk?.takeIf { it > 0L }?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 10.5.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
         androidx.compose.foundation.Canvas(Modifier.padding(start = 6.dp).size(width = 16.dp, height = 22.dp)) {
             val w = size.width; val h = size.height
             drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, h * 0.4f); lineTo(w, h * 0.4f); lineTo(w / 2f, h * 0.65f); close() }, Color(0xFF444444))
@@ -729,7 +732,7 @@ fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, Modifier.testTag(CallQuestionTags.OUTLET))
+        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, h.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET))
         else RetailerPickerField(value = h.label, placeholder = "", onClick = { h.onLetter(OutletPicker.ALL_CHIP) }, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
         com.aktcl.aron.core.ui.aron.LetterFilterBar(
             letters = listOf(all) + h.letters, selected = h.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> h.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },

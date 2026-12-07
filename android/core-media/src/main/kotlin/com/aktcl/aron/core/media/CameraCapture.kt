@@ -12,6 +12,12 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,6 +92,7 @@ object CameraTags {
     const val SCREEN = "camera_screen"
     const val SHUTTER = "camera_shutter"
     const val CANCEL = "camera_cancel"
+    const val FLIP = "camera_flip"
 }
 
 /** Draw once, above the app's screens. Shows the camera only while a capture is requested, behind the camera permission gate. */
@@ -126,8 +134,12 @@ private fun CameraStill(onShot: (ByteArray) -> Unit, onCancel: () -> Unit) {
     var shotFailed by remember { mutableStateOf(false) }
     // Bumped after a failed shot: the camera was released, so it is bound again before the shutter comes back.
     var binding by remember { mutableStateOf(0) }
+    // the SR camera (Apsis 20) has the vendor's flip control: the back camera first, the front one on a tap
+    var frontLens by remember { mutableStateOf(false) }
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val shutterLabel = stringResource(R.string.media_take_photo)
 
-    DisposableEffect(owner, binding) {
+    DisposableEffect(owner, binding, frontLens) {
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
             runCatching {
@@ -138,7 +150,7 @@ private fun CameraStill(onShot: (ByteArray) -> Unit, onCancel: () -> Unit) {
                 val still = ImageCapture.Builder().setResolutionSelector(selector).setFlashMode(ImageCapture.FLASH_MODE_AUTO)
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
                 p.unbindAll()
-                p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, still)
+                p.bindToLifecycle(owner, if (frontLens) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, still)
                 provider = p
                 capture = still
             }.onFailure { failed = true }
@@ -146,6 +158,40 @@ private fun CameraStill(onShot: (ByteArray) -> Unit, onCancel: () -> Unit) {
         onDispose { runCatching { future.get().unbindAll() } }
     }
 
+    val shoot: () -> Unit = {
+        val still = capture
+        if (still != null) {
+            busy = true
+            takeStill(context, still, onDone = { bytes ->
+                provider?.unbindAll() // release the camera at once
+                capture = null
+                busy = false
+                if (bytes != null) onShot(bytes) else { shotFailed = true; binding++ }
+            })
+        }
+    }
+    if (sr) {
+        // Apsis 20: a black page, the picture above and, under it, the flip control, the round white shutter and a cross, all on black
+        Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(top = 24.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                AndroidView({ previewView }, Modifier.fillMaxSize())
+                if (shotFailed && !failed) AronBanner(stringResource(R.string.media_capture_failed), Modifier.align(Alignment.TopCenter).padding(AronTokens.Space.M), kind = BannerKind.Warning)
+                if (failed) AronBanner(stringResource(R.string.media_camera_unavailable), Modifier.align(Alignment.TopCenter).padding(AronTokens.Space.M), kind = BannerKind.Error)
+            }
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth().padding(vertical = 40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                SrCameraRing(com.aktcl.aron.core.ui.AronIcons.Refresh, stringResource(R.string.media_flip_camera), { frontLens = !frontLens }, Modifier.testTag(CameraTags.FLIP))
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.White)
+                        .clickable(enabled = capture != null && !busy, role = androidx.compose.ui.semantics.Role.Button, onClick = shoot)
+                        .semantics { contentDescription = shutterLabel }.testTag(CameraTags.SHUTTER),
+                )
+                SrCameraRing(com.aktcl.aron.core.ui.AronIcons.Close, stringResource(R.string.media_cancel), onCancel, Modifier.testTag(CameraTags.CANCEL))
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView({ previewView }, Modifier.fillMaxSize())
@@ -156,22 +202,23 @@ private fun CameraStill(onShot: (ByteArray) -> Unit, onCancel: () -> Unit) {
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(AronTokens.Space.L), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             AronPrimaryButton(
                 stringResource(R.string.media_take_photo),
-                onClick = {
-                    val still = capture ?: return@AronPrimaryButton
-                    busy = true
-                    takeStill(context, still, onDone = { bytes ->
-                        provider?.unbindAll() // release the camera at once
-                        capture = null
-                        busy = false
-                        if (bytes != null) onShot(bytes) else { shotFailed = true; binding++ }
-                    })
-                },
+                onClick = shoot,
                 modifier = Modifier.fillMaxWidth().testTag(CameraTags.SHUTTER),
                 enabled = capture != null && !busy,
             )
             AronSecondaryButton(stringResource(R.string.media_cancel), onCancel, Modifier.fillMaxWidth().testTag(CameraTags.CANCEL))
         }
     }
+}
+
+/** A thin white ring with a white glyph on black: the vendor's flip and close controls (Apsis 20). */
+@Composable
+private fun SrCameraRing(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(
+        modifier.size(39.dp).clip(androidx.compose.foundation.shape.CircleShape).border(1.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { androidx.compose.material3.Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp)) }
 }
 
 private fun takeStill(context: Context, still: ImageCapture, onDone: (ByteArray?) -> Unit) {

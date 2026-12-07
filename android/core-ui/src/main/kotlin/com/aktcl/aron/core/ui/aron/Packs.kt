@@ -162,13 +162,14 @@ private fun screenWidth(): Dp = LocalConfiguration.current.screenWidthDp.dp
  * Stock and the sale column on Sale.
  */
 @Composable
-fun PackListHeader(sku: String, quantity: String, stock: String, modifier: Modifier = Modifier) {
+fun PackListHeader(sku: String, quantity: String, stock: String, modifier: Modifier = Modifier, stockCentered: Boolean = false) {
     val look = LocalAronLook.current
     val screen = screenWidth()
+    val sr = LocalSrManualLook.current && stockCentered // the SR stepper list centres the stock figure under its header (Apsis 14)
     Row(modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         FitText(sku, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader), 12.sp, Modifier.weight(1f).padding(start = 16.dp), oneLineDown = 12.sp)
         FitText(quantity, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader, align = TextAlign.Center), 12.sp, Modifier.width(AronLook.Touch * 2 + qtyFieldFor(screen)), oneLineDown = 12.sp)
-        FitText(stock, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+        FitText(stock, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader, align = if (sr) TextAlign.Center else TextAlign.End), 12.sp, Modifier.width(if (sr) 58.dp else stockColumnFor(screen)), oneLineDown = 12.sp)
     }
 }
 
@@ -208,7 +209,10 @@ fun PackCard(
     val shape = RoundedCornerShape(srDp(SrDim.CardRadius, AronLook.CardRadius))
     val open = if (onOpen != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen) else Modifier
     val screen = screenWidth()
-    val qtyField = qtyFieldFor(screen)
+    val sr = LocalSrManualLook.current
+    // the stepper row of the SR (Stock, Apsis 14): a 54 x 88 dp packshot, a 56 dp quantity field and the stock figure centred in a 58 dp column (v941 phone shot against the vendor's)
+    val srStepper = sr && !rowOpensPopup
+    val qtyField = if (srStepper) 56.dp else qtyFieldFor(screen)
     val narrow = isNarrowScreen(screen)
     Row(
         modifier
@@ -221,7 +225,7 @@ fun PackCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.then(if (rowOpensPopup) Modifier else open).padding(end = AronLook.PackBadge / 2)) {
-            PackshotImage(skuId, Modifier.size(packshotWidthFor(screen), srDp(SrDim.PackHeight, AronLook.PackshotHeight)), packshotDescription, category)
+            PackshotImage(skuId, Modifier.size(if (srStepper) 54.dp else packshotWidthFor(screen), if (srStepper) 88.dp else srDp(SrDim.PackHeight, AronLook.PackshotHeight)), packshotDescription, category)
             if (packBadge != null) PackBadge(packBadge, Modifier.align(Alignment.BottomEnd).offset(x = AronLook.PackBadge / 2, y = (-6).dp))
         }
         Spacer(Modifier.width(if (narrow) 2.dp else 6.dp))
@@ -262,6 +266,6 @@ fun PackCard(
             },
         )
         AronPlus(onPlus, plusLabel, enabled = plusEnabled)
-        FitText(stock, lookStyle(srSp(SrType.RowFigure, 18f), bold = srBold(false, true), color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+        FitText(stock, lookStyle(srSp(SrType.RowFigure, 18f), bold = srBold(false, true), color = look.ink, align = if (srStepper) TextAlign.Center else TextAlign.End), 12.sp, Modifier.width(if (srStepper) 58.dp else stockColumnFor(screen)), oneLineDown = 12.sp)
     }
 }

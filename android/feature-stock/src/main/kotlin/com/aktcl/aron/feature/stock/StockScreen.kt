@@ -153,7 +153,7 @@ fun StockContent(
             } else {
                 PackListHeader(
                     sku = stringResource(R.string.stk_col_sku), quantity = stringResource(R.string.stk_col_issue),
-                    stock = stringResource(if (hasStock) R.string.stk_col_stock else R.string.stk_col_loaded_short),
+                    stock = stringResource(if (hasStock) R.string.stk_col_stock else R.string.stk_col_loaded_short), stockCentered = true,
                 )
                 LazyColumn(
                     Modifier.weight(1f).testTag(StockTags.LIST),
