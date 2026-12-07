@@ -110,4 +110,36 @@ class ManualCallStartTest {
         compose.onNodeWithTag(CallPhotoTags.SKIP).assertDoesNotExist()
         compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertDoesNotExist()
     }
+
+    /** Pass 5: on the SR sale screen a tap on the compact outlet bar (its text or its arrow) opens the retailer list, as the field did. */
+    @Test fun tappingTheSrOutletBarOpensTheRetailerList() {
+        val picked = mutableListOf<String>()
+        val h = SrOutletHeader("Ruku Store (1-2-3)", listOf("A", "B"), { picked += it }, {}, null)
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent { CompositionLocalProvider(LocalContext provides ctx, com.aktcl.aron.core.ui.LocalSrManualLook provides true) { AronTheme(AppLanguage.EN) { SrOutletHeaderView(h) } } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ruku Store", substring = true).performClick() // the text
+        compose.onNodeWithTag(CallQuestionTags.OUTLET).performClick() // the bar as a whole, which holds the arrow
+        assertEquals(listOf(OutletPicker.ALL_CHIP, OutletPicker.ALL_CHIP), picked)
+    }
+
+    private fun srFooter(applies: Boolean, blocked: () -> Unit = {}) {
+        val q = CallQuestion(outletLabel = "Ruku Store (1-2-3)", onSaleHistory = {}, onTodayTarget = {}, onProceedBlocked = blocked, collectDrp = applies)
+        val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
+        compose.setContent { CompositionLocalProvider(LocalContext provides ctx, com.aktcl.aron.core.ui.LocalSrManualLook provides true) { AronTheme(AppLanguage.EN) { VisitCheckContent(open, {}, {}, {}, null, onStartCall = {}, callQuestion = q) } } }
+        compose.waitForIdle()
+    }
+
+    /** Pass 5 (Apsis 32): the amber Collect DRP Discount button is back on the SR call-question footer for an outlet where DRP applies. */
+    @Test fun collectDrpShowsInTheSrFooterWhereDrpApplies() {
+        var blocked = 0
+        srFooter(true) { blocked++ }
+        compose.onNodeWithTag(CallQuestionTags.COLLECT_DRP).assertExists(); compose.onNodeWithTag(CallQuestionTags.PROCEED).assertExists()
+        compose.onNodeWithTag(CallQuestionTags.COLLECT_DRP).performClick(); assertEquals(1, blocked)
+    }
+
+    @Test fun collectDrpIsAbsentFromTheSrFooterWhereDrpDoesNotApply() {
+        srFooter(false)
+        compose.onNodeWithTag(CallQuestionTags.COLLECT_DRP).assertDoesNotExist(); compose.onNodeWithTag(CallQuestionTags.PROCEED).assertExists()
+    }
 }

@@ -536,6 +536,8 @@ fun ReviewScreen(
     totalsQuantity: Boolean = false,
     /** The AMO host (owner screenshot amo/24 right): the old single-table review with the side-by-side QC and Print buttons ([AmoReviewScreen]). SR passes false. */
     amoReview: Boolean = false,
+    /** SR (Apsis 32): the info card "you can print later from the Memo section" shows while no printer is connected and is hidden when one is. */
+    printLaterNoPrinter: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val t = review.totals
@@ -646,7 +648,7 @@ fun ReviewScreen(
             review.problems.forEach { p -> AronBanner(problemText(p), kind = BannerKind.Error) }
             // Apsis 24: Print sits directly under the Product QC button, red to purple
             AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth().height(45.dp), enabled = review.canCommit, glyph = ButtonGlyph.Print)
-            if (!com.aktcl.aron.core.ui.LocalSrManualLook.current) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // Apsis 24 has no such box
+            if (!com.aktcl.aron.core.ui.LocalSrManualLook.current || printLaterNoPrinter) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // Apsis 32: SR shows it only with no printer connected
         }
         if (!review.canCommit) Text(stringResource(R.string.review_problem_other), color = look.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }

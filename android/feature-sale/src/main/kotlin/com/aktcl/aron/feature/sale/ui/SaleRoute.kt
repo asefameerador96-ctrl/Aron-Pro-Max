@@ -70,6 +70,8 @@ fun SaleRoute(
     val review = ui.review
     val skus = ui.catalog.values.toList()
     HoldPrinter(printer, assist = printerAssist)
+    val printerState by printer.state.collectAsState()
+    val printerGreen = com.aktcl.aron.core.printing.ui.PrinterIndicator.of(printerState).green
     // QC submitted: the sale cannot change, so the entry and slide lists are never shown again (after a rotation or a relaunch the stage is back on Entry): Review opens instead
     val locked = draft?.qcCompleted == true
     val shown = if (locked && (stage == SaleStage.Entry || stage == SaleStage.Slide)) SaleStage.Review else stage
@@ -170,6 +172,7 @@ fun SaleRoute(
                             // the Slide step exists only while a SKU carries an active offer (docs/27: offers deferred)
                             onSlide = if (!locked && skus.any { it.drp != null }) ({ stage = SaleStage.Slide }) else null,
                             printLaterCard = printLaterCard, totalsQuantity = totalsQuantity, amoReview = amoReview,
+                            printLaterNoPrinter = !printerGreen,
                         )
                     }
                 }

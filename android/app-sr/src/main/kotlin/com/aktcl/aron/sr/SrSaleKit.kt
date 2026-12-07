@@ -145,6 +145,14 @@ class SrSaleKit(private val day: SrDay, private val context: Context, private va
     /** Whether this call already holds its photo or its reasoned skip (Room: it survives a kill and relaunch in the middle of the step). */
     suspend fun callPhotoDecided(visitUuid: String): Boolean = day.capture.callPending(visitUuid)?.let { it.callPhotoUuid != null || it.callPhotoSkipReasonCode != null } == true
 
+    /**
+     * Pass 5: the photo taken for a force sale is also this call's photo (the SR is not asked twice). It is already claimed as the force photo,
+     * so only the visit's call-photo decision is stored (no second claim that would change the media purpose).
+     */
+    suspend fun forcePhotoIsCallPhoto(visitUuid: String, photoUuid: String?) {
+        if (photoUuid != null) day.capture.recordCallPhoto(visitUuid, photoUuid, null)
+    }
+
     /** The rep kept the photo ([photoUuid]) or skipped it with [CALL_PHOTO_SKIP_CAMERA]: claim the queued media row for this visit, then store the choice with the visit. */
     suspend fun saveCallPhoto(visitUuid: String, photoUuid: String?, skipCode: String?) {
         if (photoUuid != null) day.claimCallPhoto(photoUuid, visitUuid)

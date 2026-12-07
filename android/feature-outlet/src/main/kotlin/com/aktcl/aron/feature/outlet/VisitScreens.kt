@@ -486,7 +486,7 @@ fun VisitCheckContent(
             is VisitUiState.LocationBlocked -> if (onOpenLocationSettings != null) OutletBar(BarAction(stringResource(R.string.out_turn_on_location), onOpenLocationSettings))
             // D-SRFIX-03b: a refused day cannot start a call, so a retry would only be refused again: only a storage failure retries
             is VisitUiState.CommitFailed -> if (state.failure == CommitFailure.STORAGE) OutletBar(BarAction(stringResource(R.string.out_retry_short), onRetry, OutletTags.RETRY, icon = AronIcons.Refresh))
-            is VisitUiState.Open -> if (callQuestion != null) CallCartBar(callQuestion.onProceedBlocked) else if (onStartCall != null) OutletBar(BarAction(startLabel, onStartCall, icon = AronIcons.ArrowForward))
+            is VisitUiState.Open -> if (callQuestion != null) CallCartBar(callQuestion.onProceedBlocked, callQuestion.collectDrp) else if (onStartCall != null) OutletBar(BarAction(startLabel, onStartCall, icon = AronIcons.ArrowForward))
             VisitUiState.Idle -> Unit
         }
     }
@@ -617,6 +617,8 @@ class CallQuestion(
     val onNo: () -> Unit = {},
     /** The Points button of the vendor's Sales screen (D-OWNER-FOLLOW-APSIS-01): the selected outlet's points, expiring points, expiry date and Redemption. Null hides it (the loyalty flag is off). */
     val onPoints: (() -> Unit)? = null,
+    /** Apsis 32: the amber Collect DRP Discount button of the footer, for an outlet where DRP applies (the SR host passes the outlet's programme flag). */
+    val collectDrp: Boolean = false,
     /** SR look (Apsis 19): the letter bar stays on the sale page with the outlet letter chosen; a tap on a letter returns to the outlet list filtered by it (empty is All). No letters hides the bar. */
     val letters: List<String> = emptyList(),
     val selectedLetter: String? = null,
@@ -700,10 +702,11 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
  * The vendor one-line outlet bar (Apsis 19, 30, 31): two small status discs, the outlet in small green text, the due after a colon and the caret. Read-only: the letter bar and the back arrow change the outlet.
  */
 @Composable
-internal fun SrOutletBar(label: String, dueMtk: Long?, programme: Boolean, modifier: Modifier = Modifier) {
+internal fun SrOutletBar(label: String, dueMtk: Long?, programme: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(20.dp)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp),
+        // Pass 5: a tap on the bar (text or arrow) opens the retailer list, as the field did
+        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Apsis 19, 20: the brown disc shows for an outlet of a programme and the blue one for an outlet with a due; an outlet with neither has none
@@ -734,7 +737,7 @@ fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, h.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET))
+        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, h.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET), onClick = { h.onLetter(OutletPicker.ALL_CHIP) })
         else RetailerPickerField(value = h.label, placeholder = "", onClick = { h.onLetter(OutletPicker.ALL_CHIP) }, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
         com.aktcl.aron.core.ui.aron.LetterFilterBar(
             letters = listOf(all) + h.letters, selected = h.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> h.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },
@@ -784,7 +787,7 @@ private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color,
 
 /** The purple cart bar of the manual with the cart at 0.00 and এগিয়ে যান; before the call it only answers "start the call first". */
 @Composable
-private fun CallCartBar(onProceed: () -> Unit) {
+private fun CallCartBar(onProceed: () -> Unit, showCollectDrp: Boolean) {
     val look = LocalAronLook.current
     // Vendor layout (manual 20): the cart and the total on the right of the first line, then two equal buttons (amber Collect DRP Discount, Proceed).
     Column(
@@ -796,8 +799,8 @@ private fun CallCartBar(onProceed: () -> Unit) {
             Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // before the call the amber button only answers "start the call first", like Proceed; the SR (Apsis 19) shows Proceed alone, on the right
-            if (com.aktcl.aron.core.ui.LocalSrManualLook.current) Spacer(Modifier.weight(1f)) else com.aktcl.aron.core.ui.aron.AronSolidButton(
+            // before the call the amber button only answers "start the call first", like Proceed; the SR (Apsis 32) shows it for an outlet where DRP applies, else Proceed alone on the right
+            if (com.aktcl.aron.core.ui.LocalSrManualLook.current && !showCollectDrp) Spacer(Modifier.weight(1f)) else com.aktcl.aron.core.ui.aron.AronSolidButton(
                 stringResource(R.string.out_collect_drp), onProceed, Modifier.weight(1f).testTag(CallQuestionTags.COLLECT_DRP), tone = com.aktcl.aron.core.ui.aron.SolidTone.Amber,
             )
             com.aktcl.aron.core.ui.aron.AronPrimaryButton(
