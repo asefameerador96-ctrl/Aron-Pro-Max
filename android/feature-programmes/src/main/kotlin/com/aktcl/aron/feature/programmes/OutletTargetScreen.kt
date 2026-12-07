@@ -74,8 +74,10 @@ fun OutletTargetPopup(
     /** The read has not finished (loading) or failed (error): the dialog says so instead of the empty state. */
     loading: Boolean = false, failed: Boolean = false,
 ) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onOkay) {
-        OutletTargetPopupCard(outletLabel, data, locale, onOkay, modifier, offline, onDetails, loading, failed)
+    // Apsis 21: the box is a little wider than the platform default (330 dp of 360)
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onOkay, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !sr)) {
+        OutletTargetPopupCard(outletLabel, data, locale, onOkay, if (sr) modifier.padding(horizontal = 15.dp) else modifier, offline, onDetails, loading, failed)
     }
 }
 
@@ -93,7 +95,9 @@ fun OutletTargetPopupCard(
         modifier.fillMaxWidth().testTag(OutletTargetTags.POPUP).clip(RoundedCornerShape(28.dp)).background(if (c.sunlight) c.surfaceSolid else com.aktcl.aron.core.ui.AronLook.LavenderPanel).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(outletLabel, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textPrimary))
+        // the vendor sets the outlet in regular weight and dark grey
+        val srLook = com.aktcl.aron.core.ui.LocalSrManualLook.current
+        Text(outletLabel, style = TextStyle(fontSize = 18.sp, fontWeight = if (srLook) FontWeight.Normal else FontWeight.Bold, color = if (srLook) androidx.compose.ui.graphics.Color(0xFF222222) else c.textPrimary))
         OutletTargetPopupBody(data, locale, offline, loading, failed, Modifier.weight(1f, fill = false))
         if (onDetails != null && data != null && data.campaigns.isNotEmpty()) com.aktcl.aron.core.ui.aron.AronTextButton(stringResource(R.string.pg_ot_details), onDetails, Modifier.fillMaxWidth().testTag(OutletTargetTags.DETAILS))
         AronSolidButton(stringResource(R.string.pg_ot_okay), onOkay, Modifier.fillMaxWidth().testTag(OutletTargetTags.OKAY))
@@ -123,7 +127,8 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
     val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current // Apsis 21: only the campaign line and the six figures, no notes or phone lines
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(campaignName(c, locale), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = com.aktcl.aron.core.ui.LocalAronColors.current.accent))
+        // the vendor draws the campaign line in the purple of the app, not the accent blue
+        Text(campaignName(c, locale), style = TextStyle(fontSize = if (sr) 17.sp else 15.sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, color = if (sr) look.purple else com.aktcl.aron.core.ui.LocalAronColors.current.accent))
         if (!sr) Note(if (c.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(c.throughDate, locale)), OutletTargetTags.THROUGH)
         // the server's STD adds base units of every category: a unit word only when the campaign has ONE unit; otherwise a short note says they are counted together
         val std: @Composable (Long, Boolean) -> String = { n, partial -> stdText(c, n, partial, locale) }
@@ -141,7 +146,7 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
 }
 
 @Composable private fun stdText(c: OutletCampaignView, n: Long, partial: Boolean, locale: UiLocale): String =
-    if (partial) Percent.DASH else c.stdUnitKey?.let { stringResource(R.string.pg_ot_std_value, OutletTargetModel.countText(n, locale), stringResource(unitWordRes(it))) } ?: OutletTargetModel.countText(n, locale)
+    if (partial) Percent.DASH else if (com.aktcl.aron.core.ui.LocalSrManualLook.current) n.toString() /* Apsis 21: the bare number, no unit word, no separator */ else c.stdUnitKey?.let { stringResource(R.string.pg_ot_std_value, OutletTargetModel.countText(n, locale), stringResource(unitWordRes(it))) } ?: OutletTargetModel.countText(n, locale)
 
 @Composable private fun PhoneLines(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
@@ -166,8 +171,9 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
     Column(Modifier.testTag(OutletTargetTags.figure(programmeId, key))) {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = TextStyle(fontSize = 15.sp, color = look.ink))
-            Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = look.ink, textAlign = TextAlign.End))
+            val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+            Text(label, Modifier.weight(1f), style = TextStyle(fontSize = if (sr) 16.sp else 15.sp, color = look.ink))
+            Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = if (sr) FontWeight.Medium else FontWeight.Bold, color = look.ink, textAlign = TextAlign.End))
         }
         HorizontalDivider()
     }

@@ -166,7 +166,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             val enConfig = remember(baseCtx, baseConfig) { android.content.res.Configuration(baseConfig).apply { setLocale(java.util.Locale.ENGLISH) } }
             val enCtx = remember(baseCtx) { baseCtx.createConfigurationContext(enConfig) }
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig,
+                androidx.compose.ui.platform.LocalContext provides enCtx, androidx.compose.ui.platform.LocalConfiguration provides enConfig, androidx.compose.ui.platform.LocalResources provides enCtx.resources, // v941 phone: the unit word and the month came out Bangla without the resources
             ) {
                 com.aktcl.aron.feature.programmes.OutletTargetPopup(
                     outletRow?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) }.orEmpty(), (l as? TargetPopupLoad.Done)?.data, com.aktcl.aron.rules.UiLocale.EN, onOkay = { showTarget = false },
