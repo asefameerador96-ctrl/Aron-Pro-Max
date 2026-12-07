@@ -155,6 +155,30 @@ fun ManualSquareButton(text: String, fill: Color, onClick: () -> Unit, modifier:
     ) { Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center) }
 }
 
+/** The vendor's yellow-to-orange gradient (Apsis এডিট, বাতিল, Collect DRP): one pair of colours for every amber action of the SR. */
+val ManualAmberBrush: Brush = Brush.horizontalGradient(listOf(Color(0xFFFFBA00), Color(0xFFF59A00)))
+
+/** A small-radius rectangle filled with a gradient [brush] and a white label, as the vendor's in-dialog and in-page gradient buttons (G4). */
+@Composable
+fun ManualGradientButton(
+    text: String, brush: Brush, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    Box(
+        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = 48.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
+            .background(brush)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            leading?.invoke()
+            Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center)
+        }
+    }
+}
+
 /** Information dialog with one button. */
 @Composable
 fun AronInfoDialog(title: String, message: String, okLabel: String, onDismiss: () -> Unit) {

@@ -115,10 +115,11 @@ class MemoManualScreensTest {
         compose.onNodeWithText("Total discount").assertDoesNotExist() // the zero discount line stays off the screen (deferred programme)
     }
 
-    // finding 1 of the lead's gate: the due box names the REMAINING due, not the memo total, so the rep sees what Mark paid will record
-    @Test fun vendorDueBoxShowsTheRemainingDueNotTheTotal() {
+    // Apsis 38 (owner 2026-12-07): the due box carries the sentence and the small green pill only; the amount is not repeated in it
+    @Test fun vendorDueBoxHasTheSentenceAndThePillAndNoAmount() {
         vendor(191_500) {}
-        compose.onNodeWithText("Due 191.50", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("Due 191.50", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Mark paid").performScrollTo().assertExists()
     }
 
     // finding 2: confirm, then exactly one write; the confirm text carries the amount; a second tap on a dismissed dialog cannot write again
@@ -193,5 +194,34 @@ class MemoManualScreensTest {
         compose.setContent { AronTheme(AppLanguage.BN) { SummaryScreen(sum, { "Aster" }, {}, categoryLabel = { MemoCategories.label(bnCtx, it).ifBlank { it } }) } }
         compose.onAllNodesWithText("লাইটার", substring = true).assertCountEquals(1)
         compose.onAllNodesWithText("lighter", substring = true).assertCountEquals(0)
+    }
+
+    // Apsis 36: the SR's Memo menu is the shop dropdown and the letter bar; a tap opens the popup list and choosing a shop opens its memo
+    @Test fun srMemoMenuIsADropdownWithLettersAndChoosingAShopOpensItsMemo() {
+        var picked: String? = null
+        val opts = listOf(MemoSwitchOption("m1", "Tasmin (1618415)", 191_500, 291_500), MemoSwitchOption("m2", "Milon Store (2663519)", 0, 65_000))
+        show { VendorMemoSelectScreen(opts, { picked = it }) }
+        compose.onNodeWithText("Select retailer").assertExists()
+        compose.onNodeWithText("Tasmin (1618415)").assertDoesNotExist() // the list is the popup, not an inline card
+        compose.onNodeWithText("Select retailer").performClick()
+        compose.onNodeWithText("Milon Store (2663519)").assertExists()
+        compose.onNodeWithText("Milon Store (2663519)").performClick()
+        assertEquals("m2", picked)
+    }
+
+    // Apsis 36: a letter of the bar opens the popup with that letter's shops only
+    @Test fun srMemoMenuLetterFiltersThePopup() {
+        val opts = listOf(MemoSwitchOption("m1", "Tasmin (1618415)", 0, 1), MemoSwitchOption("m2", "Milon Store (2663519)", 0, 1))
+        show { VendorMemoSelectScreen(opts, {}) }
+        compose.onNodeWithText("M").performClick()
+        compose.onNodeWithText("Milon Store (2663519)").assertExists()
+        compose.onNodeWithText("Tasmin (1618415)").assertDoesNotExist()
+    }
+
+    // Apsis 37/38: the vendor table's "মোট" row adds the bare counts; the discount rows sit in their own table under a "Discount" tab
+    @Test fun vendorTableTotalRowCarriesTheBareCountAndNoUnitWords() {
+        show { androidx.compose.runtime.CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { MemoDetailView(MemoMenu.detail(memo), false, 0, { names.getValue(it) }, {}, {}, {}, skuCategory = { cats[it] }, vendorLayout = true) } }
+        compose.onNodeWithText("Total").assertExists()
+        compose.onAllNodesWithText("packets", substring = true).assertCountEquals(0)
     }
 }

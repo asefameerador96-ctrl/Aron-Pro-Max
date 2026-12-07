@@ -83,14 +83,14 @@ class SalesSubmitScreenTest {
         compose.onNodeWithText("1 retailers still owe 125.00", substring = true).assertExists()
     }
 
-    // the SR has no inline box, so its Submit dialog must state BOTH the count and the amount owed
-    @Test fun theSrDuesDialogStatesTheCountAndTheAmountOwed() {
+    // Apsis 40 (owner 2026-12-07): the SR dialog names the count of retailers only; the amount owed is no longer in the question
+    @Test fun theSrDuesDialogStatesTheCountOfRetailers() {
         val counts = listOf(CountRow("memo", 6, 6))
         val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(1, 125_000), false)
         compose.setContent { AronTheme(AppLanguage.EN) { SalesSubmitScreen(true, counts, gate, SubmitProgress.Idle, { it }, {}, {}, vendorDialogs = true, srDuesInDialog = true) } }
         compose.onNodeWithText("1 retailers still owe", substring = true).assertDoesNotExist() // no inline box in the SR
         compose.onNodeWithText("Submit sales").performScrollTo().performClick(); compose.waitForIdle()
-        compose.onNodeWithText("You still have 125.00 ৳ due with 1 retailer(s). Do you want to submit your sales?").assertExists()
+        compose.onNodeWithText("You still have due with 1 retailer(s). Do you want to submit your sales?").assertExists()
     }
 
     // SR parity D68 (manual 40): Submit is grey until Sync data completed in this visit, even when every count already matches

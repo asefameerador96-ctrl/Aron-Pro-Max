@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -40,9 +41,13 @@ import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.ManualAmberBrush
+import com.aktcl.aron.core.ui.ManualGradientButton
 import com.aktcl.aron.core.ui.MoneyText
-import com.aktcl.aron.core.ui.aron.AronSolidButton
-import com.aktcl.aron.core.ui.aron.SolidTone
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.aktcl.aron.feature.memo.R
 
 /**
@@ -85,7 +90,7 @@ internal fun VendorLetterBar(letters: List<Char>, selected: Char?, onPick: (Char
 internal fun VendorTable(
     lines: List<Triple<String, String, String>>,
     subtotals: List<Triple<String, String, String>>,
-    totalName: String, totalValue: String,
+    totalName: String, totalValue: String, totalQty: String = "",
 ) {
     val look = LocalAronLook.current
     val stacked = tablesStacked()
@@ -106,7 +111,8 @@ internal fun VendorTable(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), verticalAlignment = Alignment.CenterVertically) {
             Text(totalName, style = MaterialTheme.typography.titleSmall, color = look.ink, modifier = Modifier.weight(1f))
-            MoneyText(totalValue, style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
+            if (totalQty.isNotEmpty()) MoneyText(totalQty, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
+            MoneyText(totalValue, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
         }
     }
 }
@@ -140,9 +146,9 @@ private fun VendorTotalLine(label: String, value: String) {
     }
 }
 
-/** The credit box (manual 38): dashed red edge, the card icon over the red sentence, a thin red divider, the green "পরিশোধিত করুন". */
+/** The credit box (manual 38): dashed red edge, the card icon over the red sentence, a thin red divider, the small dark-green pill "পরিশোধিত করুন". */
 @Composable
-internal fun VendorDueBox(dueText: String, canMarkPaid: Boolean, onMarkPaid: () -> Unit) {
+internal fun VendorDueBox(canMarkPaid: Boolean, onMarkPaid: () -> Unit) {
     val look = LocalAronLook.current
     val red = look.red
     Row(
@@ -153,28 +159,102 @@ internal fun VendorDueBox(dueText: String, canMarkPaid: Boolean, onMarkPaid: () 
     ) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
             Icon(AronIcons.Wallet, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(AronTokens.Size.Icon))
-            Text(stringResource(R.string.memo_credit_title), style = MaterialTheme.typography.titleSmall, color = red, textAlign = TextAlign.Center)
-            // the REMAINING due, the amount Mark paid will record (it can be less than the memo total): a figure the rep acts on is never hidden
-            MoneyText(stringResource(R.string.memo_due_chip_amount, dueText), style = MaterialTheme.typography.titleMedium, color = red, textAlign = TextAlign.Center)
+            // Apsis 38: the sentence alone; the amount lives in the shop field above, so the box repeats no figure
+            Text(stringResource(R.string.memo_credit_title), style = MaterialTheme.typography.bodyMedium, color = red, textAlign = TextAlign.Center)
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(red))
-        if (canMarkPaid) AronSolidButton(stringResource(R.string.memo_mark_paid), onMarkPaid, Modifier.weight(1f), tone = SolidTone.Green)
-        else Box(Modifier.weight(1f))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            if (canMarkPaid) Box(
+                Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF00793F)).clickable(role = Role.Button, onClick = onMarkPaid)
+                    .heightIn(min = 40.dp).padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.memo_mark_paid), style = MaterialTheme.typography.bodyMedium, color = Color.White, textAlign = TextAlign.Center) }
+        }
     }
 }
 
-/** The pencil "এডিট" button, amber (manual 36, 38): the kit's solid button has no glyph slot, so the icon sits beside the word. */
+/** The pencil "এডিট" button, yellow to orange as Apsis 36 to 38: the glyph sits beside the word. */
 @Composable
 internal fun VendorEditButton(enabled: Boolean, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+    ManualGradientButton(
+        stringResource(R.string.memo_edit), ManualAmberBrush, onEdit, modifier.heightIn(min = AronLook.ButtonHeight), enabled = enabled,
+        leading = { Icon(AronIcons.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(AronTokens.Size.IconSmall)) },
+    )
+}
+
+/** The discount table of Apsis 36: a dark "ডিসকাউন্ট" tab over a dark-headed table (SKU, quantity, value), rows and a bold "মোট" row. */
+@Composable
+internal fun VendorDiscountTable(rows: List<Triple<String, String, String>>, totalQty: String, totalValue: String) {
     val look = LocalAronLook.current
-    val fill = if (enabled) look.amber else look.primaryDisabled
-    Box(
-        modifier.heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(fill).clickable(enabled = enabled, role = Role.Button, onClick = onEdit),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(Modifier.padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-            Icon(AronIcons.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(AronTokens.Size.IconSmall))
-            Text(stringResource(R.string.memo_edit), style = MaterialTheme.typography.titleMedium, color = Color.White)
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.clip(RoundedCornerShape(topStart = AronLook.CardRadius, topEnd = AronLook.CardRadius)).background(look.panelDark).padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S)) {
+            Text(stringResource(R.string.memo_discount_section), style = MaterialTheme.typography.titleSmall, color = Color.White)
         }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topEnd = AronLook.CardRadius, bottomStart = AronLook.CardRadius, bottomEnd = AronLook.CardRadius)).background(look.card)) {
+            Row(Modifier.fillMaxWidth().background(look.panelDark).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+                Text(stringResource(R.string.memo_col_sku), style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.memo_col_qty), style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 72.dp))
+                Text(stringResource(R.string.summary_col_value), style = MaterialTheme.typography.labelLarge, color = Color.White, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 72.dp))
+            }
+            Column(Modifier.padding(vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+                rows.forEach { (n, q, v) -> SubtotalRow(n, q, v) }
+            }
+            Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+                Text(stringResource(R.string.memo_total), style = MaterialTheme.typography.titleSmall, color = look.ink, modifier = Modifier.weight(1f))
+                MoneyText(totalQty, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
+                MoneyText(totalValue, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
+            }
+        }
+    }
+}
+
+/**
+ * Apsis 36: the shop dropdown (a white rounded field with a caret), the letter bar of the shops' first letters and, on a tap on either, a
+ * popup list of the shops with a status dot and the amount. Choosing a shop calls [onSelect] and the memo detail shows at once.
+ */
+@Composable
+internal fun VendorShopSelector(options: List<MemoSwitchOption>, selectedMemoUuid: String?, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var letter by remember { mutableStateOf<Char?>(null) }
+    val cur = options.firstOrNull { it.memoUuid == selectedMemoUuid }
+    val current = cur?.let { c -> c.label + (if (c.totalMtk > 0) stringResource(R.string.memo_selector_total, money(c.totalMtk)) else "") }
+    Column(verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        com.aktcl.aron.core.ui.aron.RetailerPickerField(current, stringResource(R.string.memo_pick_retailer), onClick = { open = true })
+        VendorLetterBar(options.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }.filter { it.isLetter() }.distinct().sorted(), letter) { letter = it; open = true }
+    }
+    if (open) {
+        val look = LocalAronLook.current
+        val shown = options.filter { o -> letter == null || o.label.firstOrNull()?.uppercaseChar() == letter }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { open = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).background(Color(0xFFFCF5FF))) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                    items(shown.size) { i ->
+                        val o = shown[i]
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (o.memoUuid == selectedMemoUuid) Color(0xFFE6E0E9) else Color.Transparent)
+                                .clickable(role = Role.Button) { open = false; if (o.memoUuid != selectedMemoUuid) onSelect(o.memoUuid) }
+                                .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
+                        ) {
+                            Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (o.dueMtk > 0) Color(0xFFFFC107) else Color(0xFF1565C0)))
+                            Text(o.label, style = MaterialTheme.typography.bodyMedium, color = look.ink, modifier = Modifier.weight(1f))
+                            if (o.totalMtk > 0) Text(stringResource(R.string.memo_selector_total, money(o.totalMtk)), style = MaterialTheme.typography.labelMedium, color = look.ink)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The Memo menu of the SR (Apsis 36 left): no card and no list, only the shop dropdown and the letter bar; choosing a shop opens its memo. */
+@Composable
+fun VendorMemoSelectScreen(options: List<MemoSwitchOption>, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val look = LocalAronLook.current
+    Column(modifier.fillMaxWidth().background(look.page).padding(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        if (options.isEmpty()) Text(
+            stringResource(R.string.memo_empty), style = MaterialTheme.typography.bodyLarge, color = look.inkMuted, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = AronTokens.Space.Xl),
+        ) else VendorShopSelector(options, null, onSelect)
     }
 }

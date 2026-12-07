@@ -304,24 +304,18 @@ fun SalesSubmitScreen(
             if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         if (vendorDialogs && duesAsk) {
-            VendorDialog(
-                warn = true,
-                message = gate.duesWarning.let { d ->
-                    val count = localizedNumber((d?.retailersWithDues ?: 0).toLong())
-                    // the SR sees the amount owed before it submits; the AMO's dialog keeps its wording (its inline box carries the amount)
-                    if (srDuesInDialog && d != null) stringResource(R.string.submit_dues_ask_amount_v, count, Formats.money(d.outstandingMtk, if (bn) UiLocale.BN else UiLocale.EN))
-                    else stringResource(R.string.submit_dues_ask_v, count)
-                },
-                onDismiss = { duesAsk = false },
-            ) {
-                // vendor (manual 40): Yes submits; the press-and-hold step stays for the AMO only (owner 2026-12-06)
-                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true })
-                AronNoButton(stringResource(R.string.submit_no), { duesAsk = false })
-            }
+            // Apsis 40 right: the yellow triangle over the blue question, square green "হ্যাঁ" then red "না" (G1); the question names the count only
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(R.string.submit_dues_ask_v, localizedNumber((gate.duesWarning?.retailersWithDues ?: 0).toLong())),
+                stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true },
+                stringResource(R.string.submit_no), { duesAsk = false }, dismissable = false,
+            )
         } else if (vendorDialogs && progress == SubmitProgress.Settled && successShown) {
-            VendorDialog(warn = false, message = stringResource(R.string.submit_success_v), onDismiss = { successShown = false }) {
-                AronYesButton(stringResource(R.string.submit_ok), { successShown = false })
-            }
+            // Apsis 41: the green tick, the blue sentence and the single square green "ওকে"
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Success, null, stringResource(R.string.submit_success_v),
+                stringResource(R.string.submit_ok), { successShown = false }, null, { successShown = false },
+            )
         }
         if (!vendorDialogs && duesAsk) {
             // SS4: the manual asks first, in a green Yes / red No dialog; Yes opens the hold step (the close of the day stays irreversible)
@@ -346,23 +340,6 @@ fun SalesSubmitScreen(
     }
 }
 
-/** The vendor's modal (note 66): white, strongly rounded, an amber warning triangle or a green tick, a blue message, the buttons at the lower right. */
-@Composable
-private fun VendorDialog(warn: Boolean, message: String, onDismiss: () -> Unit, buttons: @Composable () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(AronTokens.Space.L),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
-        ) {
-            if (warn) Icon(AronIcons.Warning, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(56.dp))
-            else Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF43A047)), contentAlignment = Alignment.Center) {
-                Icon(AronIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-            }
-            Text(message, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1565C0), textAlign = TextAlign.Center)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M, Alignment.End)) { buttons() }
-        }
-    }
-}
 
 private enum class Notice { Info, Warning, Success }
 
@@ -617,6 +594,8 @@ private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeL
     val mismatch = stringResource(R.string.submit_row_mismatch)
     val units = listOf("packet", "box", "dozen", "piece", "stick").associateWith { com.aktcl.aron.core.ui.entryUnitLabel(it) }
     @Composable fun qty(rows: List<CategoryQty>, unit: (String) -> String): String {
+        // Apsis 40 (SR): one bare number, the day's count in base units (sticks, pieces); no category words, no unit words
+        if (serverColumnAlways) return localizedNumber(rows.sumOf { it.qtyBase })
         val lines = ArrayList<String>()
         for (r in rows) {
             if (r.qtyBase == 0L && r.entered == 0L) continue
@@ -636,7 +615,7 @@ private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeL
         BusinessKey.SALE -> qty(t.sold, unitWord)
         BusinessKey.STOCK -> qty(t.stockIssued, unitWord)
         BusinessKey.QC -> qty(t.qc, unitWord)
-        BusinessKey.PROMOTION -> money(t.promotionMtk)
+        BusinessKey.PROMOTION -> if (serverColumnAlways) com.aktcl.aron.core.ui.localizedDigits(com.aktcl.aron.rules.Money.formatTaka(t.promotionMtk, 1).removeSuffix(".0").removeSuffix(".00")) else money(t.promotionMtk)
     }
     // D-AGATE-04: until the server's figures exist there is nothing to compare, so the server column and its "Waiting" / "-" are hidden
     // (they said "waiting" even for records the server had already accepted); the phone's own send state is the status line above

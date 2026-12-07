@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import com.aktcl.aron.core.ui.aron.AronPrimaryButton
+import com.aktcl.aron.core.ui.aron.barBrush
 import com.aktcl.aron.core.ui.aron.AronSolidButton
 import com.aktcl.aron.core.ui.aron.SolidTone
 import androidx.compose.foundation.layout.Column
@@ -90,7 +91,8 @@ fun EditReasonScreen(denied: EditDenied?, onReason: (EditReason) -> Unit, modifi
  */
 @Composable
 fun EditReasonDialog(onSubmit: (EditReason) -> Unit, onCancel: () -> Unit, reasons: List<EditReason> = EditReason.manual) {
-    var picked by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    // Apsis 37: the first reason is already shown in the field; the popup lists the three
+    var picked by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(reasons.firstOrNull()?.wire) }
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val chosen = reasons.firstOrNull { it.wire == picked }
     androidx.compose.ui.window.Dialog(onDismissRequest = onCancel) {
@@ -116,8 +118,8 @@ fun EditReasonDialog(onSubmit: (EditReason) -> Unit, onCancel: () -> Unit, reaso
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AronSolidButton(stringResource(R.string.edit_reason_cancel), onCancel, Modifier.weight(1f), tone = SolidTone.Amber)
-                AronPrimaryButton(stringResource(R.string.edit_reason_submit), { chosen?.let(onSubmit) }, Modifier.weight(1f), enabled = chosen != null)
+                com.aktcl.aron.core.ui.ManualGradientButton(stringResource(R.string.edit_reason_cancel), com.aktcl.aron.core.ui.ManualAmberBrush, onCancel, Modifier.weight(1f))
+                com.aktcl.aron.core.ui.ManualGradientButton(stringResource(R.string.edit_reason_submit), com.aktcl.aron.core.ui.LocalAronLook.current.barBrush(), { chosen?.let(onSubmit) }, Modifier.weight(1f), enabled = chosen != null)
             }
         }
     }

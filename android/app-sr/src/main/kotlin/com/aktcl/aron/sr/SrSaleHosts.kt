@@ -29,7 +29,6 @@ import com.aktcl.aron.core.database.entity.OutletEntity
 
 import com.aktcl.aron.feature.memo.ui.KpiStripView
 import com.aktcl.aron.feature.memo.ui.MemoDetailView
-import com.aktcl.aron.feature.memo.ui.MemoMenuScreen
 import com.aktcl.aron.feature.memo.ui.MemoSwitchOption
 import com.aktcl.aron.feature.memo.ui.MemoSwitcher
 import com.aktcl.aron.feature.memo.ui.MoneyCardsView
@@ -285,7 +284,6 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
     val kit = day.sale
     val vm = viewModel(key = "memo-" + day.userId) { kit.newMemoViewModel() }
     val st by vm.state.collectAsState()
-    var history by remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
     val scope = rememberCoroutineScope()
     // SRM-B-09/11: the outlet as the sale picker names it: name (code-phone-cluster), digits per language
     val outlets = day.dayData.collectAsState().value.outlets
@@ -295,20 +293,15 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
     // tso-manual X4a (R-W-11): the push day_final_submitted pulls the delta; Mark Paid and Edit follow the lock while on screen
     var pulls by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { com.aktcl.aron.core.sync.push.PushRuntime.pulled.collect { pulls++; vm.refresh() } }
-    LaunchedEffect(history != null) { onSaleData(history != null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSaleData(false) } }
-    BackHandler(enabled = st.selected != null || history != null) { if (history != null) history = null else vm.open("") }
+    BackHandler(enabled = st.selected != null) { vm.open("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val sel = st.selected
-        val h = history
         when {
             !st.loaded -> com.aktcl.aron.core.ui.aron.AronLoadingScreen()
-            h != null -> com.aktcl.aron.feature.memo.ui.SaleDataScreen(
-                h, today = day.businessDate(), outletLabel = outletLabel(sel?.memo?.outletId ?: 0L), offlineBanner = true,
-                skuName = kit::skuName, skuCategory = kit::skuCategoryCode, oldest = kit.historyOldest(),
-                loadOlder = { d -> kit.saleHistoryOn(sel?.memo?.outletId ?: 0L, d) },
+            // Apsis 36: the Memo menu is the shop dropdown and the letter bar alone; choosing a shop opens its memo at once
+            sel == null -> com.aktcl.aron.feature.memo.ui.VendorMemoSelectScreen(
+                st.rows.map { MemoSwitchOption(it.memoUuid, outletLabel(it.outletId), st.remainingByMemo[it.memoUuid] ?: it.dueMtk, it.totalMtk) }, onSelect = { vm.open(it) },
             )
-            sel == null -> MemoMenuScreen(st.rows.map { it.copy(dueMtk = st.remainingByMemo[it.memoUuid] ?: it.dueMtk) }, outletLabel, onOpen = { vm.open(it.memoUuid) }, banner = stringResource(com.aktcl.aron.feature.memo.R.string.memo_banner_manual))
             else -> {
                 // an edit is a new memo: on a route-day closed by Final Submit it is disabled with the lock text (Print stays);
                 // checked again on every applied push pull (fix round), not only when Mark Paid's own check changes;
@@ -323,18 +316,13 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
                     switcher = MemoSwitcher(
                         st.rows.map { MemoSwitchOption(it.memoUuid, outletLabel(it.outletId), st.remainingByMemo[it.memoUuid] ?: it.dueMtk, it.totalMtk) }, sel.memo.memoUuid, onSelect = { vm.open(it) },
                     ),
-                    detailBanner = stringResource(com.aktcl.aron.feature.memo.R.string.memo_banner_manual), buttonsInRow = true,
+                    buttonsInRow = true,
                     paidDialog = st.paidDone, onPaidDialogOk = vm::dismissPaidDone, vendorLayout = true, // P-SR2: manuals 36, 38
                     editDisabledReason = when (editRefused) {
                         DayRefusal.FINAL_SUBMIT -> stringResource(R.string.sr_lock_body)
                         DayRefusal.SALES_SUBMIT -> stringResource(com.aktcl.aron.feature.dayclose.R.string.submit_blocked_done)
                         null -> null
                     },
-                )
-                AronSecondaryButton(
-                    stringResource(R.string.sr_sale_history),
-                    { scope.launch { history = kit.saleHistory(sel.memo.outletId) } },
-                    Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.L),
                 )
                 ReprintDialogs(vm)
             }
