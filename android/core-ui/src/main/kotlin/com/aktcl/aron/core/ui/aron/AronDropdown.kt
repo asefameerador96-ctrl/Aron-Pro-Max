@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import com.aktcl.aron.core.ui.aron.Glyph.caretDown
 
 /** Test tags of [AronDropdown]: the closed field, the open list and each option of it. */
@@ -74,7 +78,7 @@ fun <T> AronDropdown(
     val edge = n?.fieldEdge ?: look.underline
     val ink = n?.ink ?: look.ink
     val hint = if (brightPlaceholder && n != null && enabled) n.ink else n?.placeholder ?: look.hint
-    val shape = RoundedCornerShape(if (n != null) 14.dp else 12.dp)
+    val shape = RoundedCornerShape(if (n != null) 14.dp else srDp(SrDim.PickerRadius, 12.dp))
     var open by remember { mutableStateOf(false) }
     var fieldWidthPx by remember { mutableIntStateOf(0) }
     var fieldHeightPx by remember { mutableIntStateOf(0) }
@@ -87,7 +91,7 @@ fun <T> AronDropdown(
                 modifier
                     .fillMaxWidth()
                     .onSizeChanged { fieldWidthPx = it.width; fieldHeightPx = it.height }
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = srDp(SrDim.PickerHeight, 56.dp))
                     .then(if (n != null && (enabled || haloWhenDisabled)) Modifier.nightGlow(n, edge, shape, 8.dp) else Modifier) // a disabled picker has no halo unless haloWhenDisabled
                     .clip(shape)
                     .background(fill)
@@ -98,7 +102,7 @@ fun <T> AronDropdown(
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(shown ?: placeholder, Modifier.weight(1f), style = lookStyle(16.sp, color = if (shown != null) ink else hint), maxLines = 2)
+                Text(shown ?: placeholder, Modifier.weight(1f), style = lookStyle(srSp(SrType.Dropdown, 16f), color = if (shown != null) ink else hint), maxLines = 2)
                 GlyphCanvas(Modifier.size(14.dp)) { caretDown(if (enabled) ink else hint) }
             }
             DropdownMenu(
@@ -109,7 +113,7 @@ fun <T> AronDropdown(
             ) {
                 options.forEachIndexed { i, o ->
                     DropdownMenuItem(
-                        text = { Text(optionLabel(o), style = lookStyle(16.sp, color = ink)) },
+                        text = { Text(optionLabel(o), style = lookStyle(srSp(SrType.Dropdown, 16f), color = ink)) },
                         onClick = { open = false; onSelect(o) },
                         modifier = Modifier.testTag(AronDropdownTags.option(i)),
                     )

@@ -220,7 +220,8 @@ class AmoAppTest {
         var loggedOut = false
         val context = show(AppLanguage.EN, user = user.copy(offline = false), onLogout = { loggedOut = true })
         compose.onNodeWithTag(HomeTags.MODE).assertDoesNotExist()
-        compose.onNodeWithText(context.getString(HomeR.string.home_bundle_offline)).performScrollTo().assertIsDisplayed()
+        // owner 2026-12-07: the "no connection to the server" line is no longer drawn on the AMO and TSO homes
+        compose.onNodeWithText(context.getString(HomeR.string.home_bundle_offline)).assertDoesNotExist()
         compose.onNodeWithTag(RoleHomeTags.tile("settings")).performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(RoleHomeTags.SET_VERSION).assertExists()

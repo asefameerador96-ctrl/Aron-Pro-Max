@@ -635,9 +635,9 @@ private fun CallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
         // the vendor's top row (manual 19, 20): Sale History beside Points when loyalty is on, beside Today's target when it is not; with Points
         // on the row our Today's target keeps a full-width row of its own under it, so nothing is lost
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
+            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, q.onSaleHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY), SrChip.History)
             val points = q.onPoints
-            if (points != null) OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS))
+            if (points != null) OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), points, Modifier.weight(1f).testTag(CallQuestionTags.POINTS), SrChip.Points)
             else OutlineChip(stringResource(R.string.out_today_target_btn), AronIcons.Target, c.successContainer, c.successOnContainer, q.onTodayTarget, Modifier.weight(1f).testTag(CallQuestionTags.TARGET))
         }
         if (q.onPoints != null) {
@@ -667,14 +667,31 @@ fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
         RetailerPickerField(value = h.label, placeholder = "", onClick = h.onLetter, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
         com.aktcl.aron.core.ui.aron.LetterFilterBar(letters = listOf(all) + h.letters, selected = all, onSelect = { h.onLetter() })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, h.onHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY))
-            h.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS)) }
+            OutlineChip(stringResource(R.string.out_sale_history_btn), AronIcons.Clock, c.accentContainer, c.accentOnContainer, h.onHistory, Modifier.weight(1f).testTag(CallQuestionTags.HISTORY), SrChip.History)
+            h.onPoints?.let { OutlineChip(stringResource(R.string.out_points_btn), AronIcons.Medal, Color(0xFFFDEBD9), Color(0xFFE8710A), it, Modifier.weight(1f).testTag(CallQuestionTags.POINTS), SrChip.Points) }
         }
     }
 }
 
+/** The two SR buttons of Apsis shot 19: Sale History in grey-blue and Points in beige-orange (own tones, [OutlineChip]). */
+private enum class SrChip { History, Points }
+
 @Composable
-private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun OutlineChip(label: String, icon: ImageVector, bg: Color, ink: Color, onClick: () -> Unit, modifier: Modifier = Modifier, sr: SrChip? = null) {
+    if (sr != null && com.aktcl.aron.core.ui.LocalSrManualLook.current) {
+        // Apsis shot 19: 39 dp high, radius 7, a 1 dp tinted border, a tinted icon and a near-black label at 12.5 sp
+        val (fill, edge, tint) = if (sr == SrChip.History) Triple(Color(0xFFD6DFE6), Color(0xFF9DB9D6), Color(0xFF2E6DA4)) else Triple(Color(0xFFE8DED5), Color(0xFFE8A15C), Color(0xFFE67E22))
+        val shape = RoundedCornerShape(com.aktcl.aron.core.ui.SrDim.PillTileRadius)
+        Row(
+            modifier.heightIn(min = com.aktcl.aron.core.ui.SrDim.PillTileHeight).clip(shape).background(fill).border(1.dp, edge, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(if (sr == SrChip.History) AronIcons.History else icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = Color(0xFF222222), fontSize = com.aktcl.aron.core.ui.SrType.TileText.sp, maxLines = 2)
+        }
+        return
+    }
     val shape = RoundedCornerShape(AronLook.ButtonRadius)
     Row(
         modifier.heightIn(min = AronTokens.Touch.Min).clip(shape).background(bg).border(1.dp, ink, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -696,7 +713,7 @@ private fun CallCartBar(onProceed: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
+            Icon(if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronIcons.CartOutline else AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
             Text(localizedDigits("0.00"), color = look.onPanel, fontSize = 22.sp)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

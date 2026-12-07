@@ -48,6 +48,11 @@ import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.core.ui.localizedNumber
 
@@ -75,7 +80,7 @@ fun AronTile(
     glyph: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(TileRadius)
+    val shape = RoundedCornerShape(srDp(SrDim.TileRadius, TileRadius))
     Box(
         modifier
             .heightIn(min = 88.dp)
@@ -93,7 +98,7 @@ fun AronTile(
         ) {
             // menu tiles (sr/outlet-menu.png, three per row) carry a picture of about 78 % of the tile width; Home a fixed 56 dp
             // the SR look (owner 2026-12-07, shot 09): the picture is about 58 % of the tile width, so 48 dp
-            val iconModifier = if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(if (LocalSrManualLook.current) SrTileIcon else AronLook.TileIcon)
+            val iconModifier = if (menu) Modifier.fillMaxWidth(MenuIconFraction).sizeIn(maxWidth = MenuIconMax).aspectRatio(1f) else Modifier.size(if (LocalSrManualLook.current) SrDim.TileIcon else AronLook.TileIcon)
             if (icon != null) Image(icon, contentDescription = null, modifier = iconModifier)
             else if (glyph != null) Box(iconModifier.clip(CircleShape).background(look.verticalBrush()), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(glyph, contentDescription = null, tint = Color.White, modifier = Modifier.fillMaxSize(0.55f))
@@ -113,7 +118,7 @@ fun AronTile(
                     .background(look.badge)
                     .semantics { if (badgeDescription != null) contentDescription = badgeDescription },
                 contentAlignment = Alignment.Center,
-            ) { Text(text, style = lookStyle(11.sp, bold = true, color = Color.White), modifier = Modifier.padding(horizontal = 4.dp)) }
+            ) { Text(text, style = lookStyle(srSp(SrType.Badge, 11f), bold = true, color = Color.White), modifier = Modifier.padding(horizontal = 4.dp)) }
         }
     }
 }
@@ -139,8 +144,7 @@ private fun TileLabel(text: String, color: Color) {
 
 private const val LabelMax = 14f
 private const val LabelMin = 11f
-private const val LabelMaxSr = 13f
-private val SrTileIcon = 48.dp
+private const val LabelMaxSr = SrType.TileLabel
 
 /** Tile corner radius: about 5 units on sr/home-1-tiles.webp and sr/outlet-menu.png (the 12 dp of the cards is too round here). */
 private val TileRadius = 6.dp
@@ -175,7 +179,7 @@ fun <T> AronTileGrid(items: List<T>, modifier: Modifier = Modifier, columns: Int
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val n = columns ?: aronTileColumns(maxWidth.value, fontScale)
         // tiles about 1.15 x as tall as wide (both references); taller when large text needs it
-        val minTile = (maxWidth - gap * (n - 1)) / n * TileAspect
+        val minTile = (maxWidth - gap * (n - 1)) / n * (if (LocalSrManualLook.current) SrDim.TileAspect else TileAspect)
         Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
             items.chunked(n).forEach { row ->
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {

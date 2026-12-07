@@ -216,6 +216,7 @@
     <string name="pg_kpi_empty">এ মাসের জন্য কোনো কেপিআই নেই।</string>
     <string name="pg_kpi_absent_over">সতর্কতা: এ মাসে আপনি %1$s কর্মদিবস অনুপস্থিত, অনুমোদিত %2$s দিনের বেশি। যে এসআর এক মাসে %2$s দিনের বেশি অনুপস্থিত থাকেন, সেই মাসের কেপিআই বোনাসের জন্য তিনি বিবেচিত হন না।</string>
     <string name="pg_kpi_absent_ok">এ মাসে অনুপস্থিত কর্মদিবস: %1$s (সীমা %2$s)। যে এসআর এক মাসে %2$s দিনের বেশি অনুপস্থিত থাকেন, সেই মাসের কেপিআই বোনাসের জন্য তিনি বিবেচিত হন না।</string>
+    <string name="pg_kpi_absent_rule">যদি কোনো সেলসম্যান তার কর্মস্থলে কোনো মাসে ২ দিনের বেশি অনুপস্থিত থাকেন, তাহলে উক্ত সেলসম্যান ঐ মাসের KPI বোনাসের জন্য বিবেচিত হবেন না</string>
     <string name="pg_kpi_all_brands">সব ব্র্যান্ড</string>
     <string name="pg_kpi_detail_kpi">কেপিআই</string>
     <string name="pg_kpi_detail_target">টার্গেট</string>

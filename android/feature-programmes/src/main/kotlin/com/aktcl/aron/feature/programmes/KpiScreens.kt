@@ -1,6 +1,7 @@
 package com.aktcl.aron.feature.programmes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -155,9 +156,11 @@ fun KpiDashboardScreen(
     val look = LocalAronLook.current
     val days = Formats.digits(a.days.toString(), locale); val limit = Formats.digits(a.limit.toString(), locale)
     if (com.aktcl.aron.core.ui.LocalSrManualLook.current) {
-        Row(Modifier.fillMaxWidth().testTag(if (a.over) KpiTags.ABSENT_OVER else KpiTags.ABSENT_OK).clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF3C4)).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Warning, null, tint = Color(0xFFF5A300), modifier = Modifier.size(28.dp))
-            Text(stringResource(if (a.over) R.string.pg_kpi_absent_over else R.string.pg_kpi_absent_ok, days, limit), Modifier.weight(1f), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = look.ink))
+        // Apsis (shot 60): the fixed rule sentence on a cream card with an amber edge and a red outline triangle; the server's count still picks the tag
+        val edge = Color(0xFFFFD54F)
+        Row(Modifier.fillMaxWidth().testTag(if (a.over) KpiTags.ABSENT_OVER else KpiTags.ABSENT_OK).clip(RoundedCornerShape(9.dp)).background(Color(0xFFFFF9E6)).border(1.dp, edge, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Warning, null, tint = Color(0xFFE74746), modifier = Modifier.size(28.dp))
+            Text(stringResource(R.string.pg_kpi_absent_rule), Modifier.weight(1f), style = TextStyle(fontSize = 14.sp, color = look.ink))
         }
         return
     }

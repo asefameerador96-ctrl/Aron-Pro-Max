@@ -44,6 +44,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.AronLook
+import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import com.aktcl.aron.core.ui.LocalAronLook
 
 /** The SKU category, for the silhouette glyph and the totals rows (cigarettes in sticks, bidi, lighters in pieces, matches in dozens). */
@@ -145,7 +151,8 @@ private fun qtyFieldFor(screen: Dp): Dp = (screen - 336.dp).coerceIn(QtyField, 9
  */
 private fun isNarrowScreen(screen: Dp): Boolean = screen < 400.dp
 private fun stockColumnFor(screen: Dp): Dp = if (isNarrowScreen(screen)) 44.dp else StockColumn
-private fun packshotWidthFor(screen: Dp): Dp = if (isNarrowScreen(screen)) 44.dp else AronLook.PackshotWidth
+@Composable
+private fun packshotWidthFor(screen: Dp): Dp = if (LocalSrManualLook.current) (if (isNarrowScreen(screen)) SrDim.PackWidthNarrow else SrDim.PackWidth) else if (isNarrowScreen(screen)) 44.dp else AronLook.PackshotWidth
 
 @Composable
 private fun screenWidth(): Dp = LocalConfiguration.current.screenWidthDp.dp
@@ -159,9 +166,9 @@ fun PackListHeader(sku: String, quantity: String, stock: String, modifier: Modif
     val look = LocalAronLook.current
     val screen = screenWidth()
     Row(modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        FitText(sku, lookStyle(20.sp, color = look.columnHeader), 12.sp, Modifier.weight(1f).padding(start = 16.dp), oneLineDown = 12.sp)
-        FitText(quantity, lookStyle(20.sp, color = look.columnHeader, align = TextAlign.Center), 12.sp, Modifier.width(AronLook.Touch * 2 + qtyFieldFor(screen)), oneLineDown = 12.sp)
-        FitText(stock, lookStyle(20.sp, color = look.columnHeader, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+        FitText(sku, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader), 12.sp, Modifier.weight(1f).padding(start = 16.dp), oneLineDown = 12.sp)
+        FitText(quantity, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader, align = TextAlign.Center), 12.sp, Modifier.width(AronLook.Touch * 2 + qtyFieldFor(screen)), oneLineDown = 12.sp)
+        FitText(stock, lookStyle(srSp(SrType.ColumnHeader, 20f), color = look.columnHeader, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
     }
 }
 
@@ -198,7 +205,7 @@ fun PackCard(
     rowOpensPopup: Boolean = false,
 ) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.CardRadius)
+    val shape = RoundedCornerShape(srDp(SrDim.CardRadius, AronLook.CardRadius))
     val open = if (onOpen != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen) else Modifier
     val screen = screenWidth()
     val qtyField = qtyFieldFor(screen)
@@ -214,21 +221,21 @@ fun PackCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.then(if (rowOpensPopup) Modifier else open).padding(end = AronLook.PackBadge / 2)) {
-            PackshotImage(skuId, Modifier.size(packshotWidthFor(screen), AronLook.PackshotHeight), packshotDescription, category)
+            PackshotImage(skuId, Modifier.size(packshotWidthFor(screen), srDp(SrDim.PackHeight, AronLook.PackshotHeight)), packshotDescription, category)
             if (packBadge != null) PackBadge(packBadge, Modifier.align(Alignment.BottomEnd).offset(x = AronLook.PackBadge / 2, y = (-6).dp))
         }
         Spacer(Modifier.width(if (narrow) 2.dp else 6.dp))
         // one line, shrinking from 18 sp down to 14 sp (sr/stock.webp shows the code on one line); a longer name such as "Prime Gold
         // 10S" then wraps between words, each word shrinking to at most 12 sp: no code is ever cut
         Column(Modifier.weight(1f).then(if (rowOpensPopup) Modifier else open)) {
-            FitText(skuCode, lookStyle(18.sp, medium = true, color = look.purple), 12.sp, oneLineDown = 14.sp)
+            FitText(skuCode, lookStyle(srSp(SrType.ProductName, 18f), medium = true, color = look.purple), 12.sp, oneLineDown = srSp(12f, 14f))
             // [caption]: price per unit and, once the quantity is set, the line total (ui-sr-a), inside the card under the code
             if (caption != null) Text(caption, style = lookStyle(12.sp, color = look.inkMuted))
         }
         if (rowOpensPopup) {
             // no stepper on the list: the quantity and the stock as plain figures; the popup edits (quantityLabel keeps the row readable to TalkBack)
-            Text(quantity, style = lookStyle(20.sp, bold = true, color = look.ink, align = TextAlign.Center), modifier = Modifier.width(qtyField).semantics { contentDescription = quantityLabel })
-            FitText(stock, lookStyle(18.sp, bold = true, color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+            Text(quantity, style = lookStyle(srSp(SrType.RowFigure, 20f), bold = srBold(false, true), color = look.ink, align = TextAlign.Center), modifier = Modifier.width(qtyField).semantics { contentDescription = quantityLabel })
+            FitText(stock, lookStyle(srSp(SrType.RowFigure, 18f), bold = srBold(false, true), color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
             return@Row
         }
         AronMinus(onMinus, minusLabel, enabled = minusEnabled)
@@ -237,7 +244,7 @@ fun PackCard(
             onValueChange = { typed -> onQuantityChange(typed.filter(Char::isDigit).take(6)) },
             enabled = editable,
             singleLine = true,
-            textStyle = lookStyle(20.sp, bold = true, color = look.ink, align = TextAlign.Center),
+            textStyle = lookStyle(srSp(SrType.RowFigure, 20f), bold = srBold(false, true), color = look.ink, align = TextAlign.Center),
             cursorBrush = SolidColor(look.purple),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier
@@ -255,6 +262,6 @@ fun PackCard(
             },
         )
         AronPlus(onPlus, plusLabel, enabled = plusEnabled)
-        FitText(stock, lookStyle(18.sp, bold = true, color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
+        FitText(stock, lookStyle(srSp(SrType.RowFigure, 18f), bold = srBold(false, true), color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
     }
 }

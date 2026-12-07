@@ -45,6 +45,12 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.AronLook
+import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.aron.Glyph.caretDown
 
@@ -66,8 +72,8 @@ fun TotalsPanel(header: TotalsLine, lines: List<TotalsLine>, modifier: Modifier 
     // R-PAR-AMO-07 (D-PAR-SR1-08): a look with a panel ramp (AMO) lets the ramp of the host Column show through the totals block, one continuous
     // ramp down to the buttons (a second ramp of its own would restart and leave a seam); every other look keeps the solid panel, so SR, TSO and Sunlight are unchanged
     Column(modifier.fillMaxWidth().then(if (look.panelTop != null) Modifier else Modifier.background(look.panel)).padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-        TotalsRow(header, 13.sp, look.onPanelMuted)
-        lines.forEach { TotalsRow(it, 22.sp, look.onPanel) }
+        TotalsRow(header, srSp(SrType.TotalsHeader, 13f), look.onPanelMuted)
+        lines.forEach { TotalsRow(it, srSp(SrType.TotalsRow, 22f), look.onPanel) }
     }
 }
 
@@ -83,7 +89,7 @@ private fun TotalsRow(line: TotalsLine, size: TextUnit, color: Color) {
         FlowRow(Modifier.weight(1.3f)) {
             Text(line.label, style = lookStyle(size, color = color).copy(lineHeight = lineHeight), modifier = Modifier.alignByBaseline())
             if (line.caption != null) {
-                val unit = lookStyle(12.sp, color = LocalAronLook.current.onPanelMuted)
+                val unit = lookStyle(srSp(SrType.TotalsUnit, 12f), color = LocalAronLook.current.onPanelMuted)
                 Text(" · ", style = unit, modifier = Modifier.alignByBaseline().clearAndSetSemantics { })
                 Text(line.caption, style = unit, modifier = Modifier.alignByBaseline())
             }
@@ -102,14 +108,14 @@ fun RetailerPickerField(value: String?, placeholder: String, onClick: () -> Unit
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(12.dp)) // G3 (SR parity): the vendor's dropdown is a white rounded rectangle with a small caret, never a pill; [softCorners] is kept for callers
+            .heightIn(min = srDp(SrDim.PickerHeight, 52.dp))
+            .clip(RoundedCornerShape(srDp(SrDim.PickerRadius, 12.dp))) // G3 (SR parity): the vendor's dropdown is a white rounded rectangle with a small caret, never a pill; [softCorners] is kept for callers
             .background(look.card)
             .then(if (readOnly) Modifier else Modifier.clickable(role = Role.DropdownList, onClick = onClick))
             .padding(start = 20.dp, end = if (readOnly) 20.dp else 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(value ?: placeholder, style = lookStyle(17.sp, color = if (value == null) look.hint else look.ink), modifier = Modifier.weight(1f))
+        Text(value ?: placeholder, style = lookStyle(srSp(SrType.Dropdown, 17f), color = if (value == null) look.hint else look.ink), modifier = Modifier.weight(1f))
         if (!readOnly) GlyphCanvas(Modifier.size(24.dp)) { caretDown(look.caret) }
     }
 }
@@ -133,7 +139,7 @@ fun <T> RetailerPicker(
         RetailerPickerField(selected?.let(optionLabel), placeholder, onClick = { expanded = true }, softCorners = softCorners)
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(optionLabel(option), style = lookStyle(17.sp)) }, onClick = { expanded = false; onSelect(option) })
+                DropdownMenuItem(text = { Text(optionLabel(option), style = lookStyle(srSp(SrType.Dropdown, 17f))) }, onClick = { expanded = false; onSelect(option) })
             }
         }
     }
@@ -153,14 +159,14 @@ fun LetterFilterBar(
     letterDescription: ((String) -> String)? = null,
 ) {
     val look = LocalAronLook.current
-    CenteredWrap(modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(look.panelDark).padding(8.dp)) {
+    CenteredWrap(modifier.fillMaxWidth().clip(RoundedCornerShape(srDp(SrDim.LetterPanelRadius, AronLook.CardRadius))).background(look.panelDark).padding(8.dp)) {
         letters.forEach { letter ->
             val on = letter == selected
             Box(
                 Modifier
                     .padding(2.dp)
-                    .sizeIn(minWidth = AronLook.Touch, minHeight = AronLook.Touch)
-                    .clip(RoundedCornerShape(12.dp))
+                    .sizeIn(minWidth = srDp(SrDim.LetterChipW, AronLook.Touch), minHeight = srDp(SrDim.LetterChipH, AronLook.Touch))
+                    .clip(RoundedCornerShape(srDp(SrDim.LetterChipRadius, 12.dp)))
                     .then(if (on) Modifier.background(look.verticalBrush()) else Modifier)
                     .clickable(role = Role.Tab, onClick = { onSelect(letter) })
                     .semantics {
@@ -169,7 +175,7 @@ fun LetterFilterBar(
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(letter, style = lookStyle(20.sp, color = Color.White, align = TextAlign.Center)) }
+            ) { Text(letter, style = lookStyle(srSp(SrType.LetterBar, 20f), color = Color.White, align = TextAlign.Center)) }
         }
     }
 }
@@ -279,14 +285,14 @@ fun SummaryTable(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             headers.forEachIndexed { i, h ->
-                FitText(h, lookStyle(11.sp, medium = true, color = Color.White, align = cellAlign(i, n)), 7.sp, Modifier.weight(w[i]).padding(horizontal = 1.dp), maxLines = 2, oneLineDown = 8.sp)
+                FitText(h, lookStyle(srSp(SrType.SummaryHeader, 11f), medium = true, color = Color.White, align = cellAlign(i, n)), 7.sp, Modifier.weight(w[i]).padding(horizontal = 1.dp), maxLines = 2, oneLineDown = 8.sp)
             }
         }
         rows.forEachIndexed { r, row ->
             Column(Modifier.fillMaxWidth().background(if (r % 2 == 0) look.card else look.rowAlt).padding(horizontal = 10.dp, vertical = 10.dp)) {
-                Text(row.title, style = lookStyle(20.sp, color = look.purple))
+                Text(row.title, style = lookStyle(srSp(SrType.SummarySku, 20f), color = look.purple))
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    row.values.forEachIndexed { i, v -> FitText(v, lookStyle(14.sp, color = look.ink, align = cellAlign(i, n)), 7.sp, Modifier.weight(w[i]).padding(horizontal = 1.dp)) }
+                    row.values.forEachIndexed { i, v -> FitText(v, lookStyle(srSp(SrType.SummaryFigure, 14f), color = look.ink, align = cellAlign(i, n)), 7.sp, Modifier.weight(w[i]).padding(horizontal = 1.dp)) }
                 }
             }
         }
@@ -295,9 +301,9 @@ fun SummaryTable(
                 subtotals.forEach { line ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         // never below 11 sp (ui-sr-b: labels shrank to a few sp at 360 dp); a longer label wraps between words instead
-                        FitText(line.label, lookStyle(16.sp, color = look.purple), 11.sp, Modifier.weight(w[0]).padding(horizontal = 1.dp), oneLineDown = 11.sp)
+                        FitText(line.label, lookStyle(srSp(SrType.SummaryFigure + 2f, 16f), color = look.purple), 11.sp, Modifier.weight(w[0]).padding(horizontal = 1.dp), oneLineDown = 11.sp)
                         line.values.forEachIndexed { i, v ->
-                            FitText(v, lookStyle(14.sp, color = look.purple, align = cellAlign(i + 1, n)), 7.sp, Modifier.weight(w.getOrElse(i + 1) { 1f }).padding(horizontal = 1.dp))
+                            FitText(v, lookStyle(srSp(SrType.SummaryFigure, 14f), color = look.purple, align = cellAlign(i + 1, n)), 7.sp, Modifier.weight(w.getOrElse(i + 1) { 1f }).padding(horizontal = 1.dp))
                         }
                     }
                 }
@@ -307,8 +313,8 @@ fun SummaryTable(
             Column(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 totals.forEach { t ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.label, style = lookStyle(20.sp, bold = true, color = look.purple), modifier = Modifier.weight(1f))
-                        Text(t.value, style = lookStyle(20.sp, bold = true, color = look.purple, align = TextAlign.End), modifier = Modifier.padding(start = 12.dp))
+                        Text(t.label, style = lookStyle(srSp(SrType.SummaryTotal, 20f), bold = true, color = look.purple), modifier = Modifier.weight(1f))
+                        Text(t.value, style = lookStyle(srSp(SrType.SummaryTotal, 20f), bold = true, color = look.purple, align = TextAlign.End), modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }
@@ -327,16 +333,18 @@ fun AronDataTable(headers: List<String>, rows: List<List<String>>, modifier: Mod
     val w = weights ?: List(headers.size) { if (it == 0) 2.75f else 1f }
     val align = { i: Int -> if (i == 0) TextAlign.Start else TextAlign.Center }
     Column(modifier.fillMaxWidth()) {
-        val top = RoundedCornerShape(topStart = AronLook.CardRadius, topEnd = AronLook.CardRadius)
-        Row(Modifier.fillMaxWidth().clip(top).background(look.panel).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            headers.forEachIndexed { i, h -> Text(h, style = lookStyle(22.sp, bold = true, color = look.onPanel, align = align(i)), modifier = Modifier.weight(w[i])) }
+        val topR = srDp(9.dp, AronLook.CardRadius)
+        val top = RoundedCornerShape(topStart = topR, topEnd = topR)
+        Row(Modifier.fillMaxWidth().clip(top).background(look.panel).heightIn(min = srDp(SrDim.TableHeaderHeight, 0.dp)).padding(horizontal = 12.dp, vertical = srDp(6.dp, 10.dp)), verticalAlignment = Alignment.CenterVertically) {
+            headers.forEachIndexed { i, h -> Text(h, style = lookStyle(srSp(SrType.TableHeader, 22f), bold = srBold(false, true), color = look.onPanel, align = align(i)), modifier = Modifier.weight(w[i])) }
         }
         rows.forEach { row ->
             Row(
                 Modifier.fillMaxWidth().background(look.card).drawBehind { drawRect(look.rowRule, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .heightIn(min = srDp(SrDim.TableRowHeight, 0.dp)).padding(horizontal = 12.dp, vertical = srDp(4.dp, 7.dp)),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                row.forEachIndexed { i, cell -> Text(cell, style = lookStyle(18.sp, color = look.ink, align = align(i)), modifier = Modifier.weight(w[i])) }
+                row.forEachIndexed { i, cell -> Text(cell, style = lookStyle(srSp(SrType.TableCell, 18f), color = look.ink, align = align(i)), modifier = Modifier.weight(w[i])) }
             }
         }
     }

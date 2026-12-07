@@ -262,7 +262,7 @@ fun HomeContent(
             Column(Modifier.fillMaxWidth().padding(horizontal = HOME_GUTTER, vertical = AronTokens.Space.S).traversal(Traversal.TILES)) {
                 // shot 09: the vendor grid has a wider side gap than the old one and a still wider row gap
                 val manual = LocalSrManualLook.current
-                AronTileGrid(tiles, gap = if (manual) 7.dp else 5.dp, rowGap = if (manual) 12.dp else 5.dp) { rt, mod -> HomeTileItem(rt, freshness, dock, mod, onTile) }
+                AronTileGrid(tiles, gap = if (manual) com.aktcl.aron.core.ui.SrDim.TileGapH else 5.dp, rowGap = if (manual) com.aktcl.aron.core.ui.SrDim.TileGapV else 5.dp) { rt, mod -> HomeTileItem(rt, freshness, dock, mod, onTile) }
             }
             // the "Target & Achievement (SKU List)" card of the manual (screenshot 09, SRM-A-14): the STD label, the green bar with the
             // achievement (may pass 100 %), "—" until the targets lane provides the figures, and the details link to the SKU page

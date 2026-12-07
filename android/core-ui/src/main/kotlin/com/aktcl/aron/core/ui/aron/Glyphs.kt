@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.drawscope.scale
 import kotlin.math.min
 
 /**
@@ -124,6 +126,23 @@ internal object Glyph {
         drawLine(color, Offset(center.x + s * 0.08f, center.y - s * 0.26f), Offset(center.x + s * 0.34f, center.y), w, StrokeCap.Round)
         drawLine(color, Offset(center.x + s * 0.08f, center.y + s * 0.26f), Offset(center.x + s * 0.34f, center.y), w, StrokeCap.Round)
     }
+
+
+    /** Paints a 24-unit path (Material data, Apache 2.0) over the whole canvas in [color]: the SR button glyphs that are outline icons in the vendor's set. */
+    private fun DrawScope.svg(d: String, color: Color) {
+        val path = PathParser().parsePathString(d).toPath()
+        val k = min(size.width, size.height) / 24f
+        scale(k, k, Offset.Zero) { drawPath(path, color) }
+    }
+
+    /** "Repeat" (the SR's ডাটা সিঙ্ক button, Apsis shot 40): two arrows chasing round a rectangle. */
+    fun DrawScope.repeatLoop(color: Color) = svg("M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z", color)
+
+    /** An outlined box with a down arrow (the SR's বিক্রয় জমা button, Apsis shot 40). */
+    fun DrawScope.archiveDown(color: Color) = svg("M19 3H4.99c-1.11 0-1.98.9-1.98 2L3 19c0 1.1.88 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H4.99V5H19v10zm-3-5h-2V7h-4v3H8l4 4 4-4z", color)
+
+    /** An outlined shopping cart (the SR's bottom bar, Apsis shots 22 and 24). */
+    fun DrawScope.cartOutline(color: Color) = svg("M15.55 13c.75 0 1.41-.41 1.75-1.03l3.58-6.49A.996.996 0 0 0 20.01 4H5.21l-.94-2H1v2h2l3.6 7.59-1.35 2.44C4.52 15.37 5.48 17 7 17h12v-2H7l1.1-2h7.45zM6.16 6h12.15l-2.76 5H8.53L6.16 6zM7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zm10 0c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z", color)
 
     /** Floppy-disk "save" glyph of the reference Save button. */
     /** Map pin (sr/attendance.png location card). */

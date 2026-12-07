@@ -66,6 +66,13 @@ import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.AronFonts
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.AronLookColors
+import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
+import com.aktcl.aron.core.ui.srWeight
 import com.aktcl.aron.core.ui.LocalAppLanguage
 import com.aktcl.aron.core.ui.LocalAronLook
 import com.aktcl.aron.core.ui.aron.Glyph.arrowForward
@@ -76,6 +83,8 @@ import com.aktcl.aron.core.ui.aron.Glyph.triangleBack
 import com.aktcl.aron.core.ui.aron.Glyph.person
 import com.aktcl.aron.core.ui.aron.Glyph.printer
 import com.aktcl.aron.core.ui.aron.Glyph.save
+import com.aktcl.aron.core.ui.aron.Glyph.repeatLoop
+import com.aktcl.aron.core.ui.aron.Glyph.archiveDown
 import com.aktcl.aron.core.ui.aron.Glyph.sync
 
 /** The horizontal `aron.gradient.bar` (red, plum, purple); solid in sunlight. [reverse] runs purple to red (the Summary Print button). */
@@ -100,6 +109,7 @@ internal fun lookStyle(
     fontFamily = if (LocalAppLanguage.current == AppLanguage.BN) AronFonts.Bengali else FontFamily.Default,
     fontSize = size, color = color, textAlign = align,
     fontWeight = when {
+        LocalSrManualLook.current -> srWeight(bold) // the SR look has Regular and Bold only (audit K)
         bold -> FontWeight.Bold
         semibold -> FontWeight.SemiBold
         medium -> FontWeight.Medium
@@ -135,7 +145,7 @@ fun AronTopBar(
                 .background(look.barBrush())
                 .sunlightRule(look)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .heightIn(min = AronLook.BarHeight),
+                .heightIn(min = srDp(SrDim.BarHeight, AronLook.BarHeight)),
             contentAlignment = Alignment.Center,
         ) {
             if (onBack != null) {
@@ -150,7 +160,7 @@ fun AronTopBar(
                     // the AMO look draws the arrow inside a round chip (notes 14, 41)
                     if (look.triangleBack) GlyphCanvas(Modifier.size(28.dp)) { triangleBack(look.onBar) } // owner screenshots amo/14-77: the outlined triangle, no chip
                     else if (look.roundBack) Box(Modifier.size(36.dp).clip(CircleShape).background(look.onBar.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) { GlyphCanvas(Modifier.size(22.dp)) { chevronBack(look.onBar) } }
-                    else GlyphCanvas(Modifier.size(24.dp)) { chevronBack(look.onBar) }
+                    else GlyphCanvas(Modifier.size(srDp(SrDim.Chevron, 24.dp))) { chevronBack(look.onBar) }
                 }
             }
             Row(
@@ -159,11 +169,11 @@ fun AronTopBar(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 if (icon != null) {
-                    Image(icon, contentDescription = null, modifier = Modifier.size(AronLook.BarIcon))
+                    Image(icon, contentDescription = null, modifier = Modifier.size(srDp(SrDim.BarIcon, AronLook.BarIcon)))
                     Spacer(Modifier.width(10.dp))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title, style = lookStyle(22.sp, semibold = true, color = look.onBar, align = TextAlign.Center), maxLines = maxTitleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    Text(title, style = lookStyle(srSp(SrType.HeaderTitle, 22f), semibold = true, color = look.onBar, align = TextAlign.Center), maxLines = maxTitleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     if (subtitle != null) Text(subtitle, style = lookStyle(12.sp, color = look.onBar, align = TextAlign.Center))
                 }
             }
@@ -240,7 +250,7 @@ fun AronScaffold(
                 bottomPanel?.invoke(this)
                 if (bottomButtons != null) {
                     CompositionLocalProvider(LocalOnPanel provides (bottomPanel != null)) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), content = bottomButtons)
+                        Row(Modifier.fillMaxWidth().padding(srDp(SrDim.SideMargin, 12.dp), 12.dp), horizontalArrangement = Arrangement.spacedBy(srDp(SrDim.ButtonGap, 12.dp)), content = bottomButtons)
                     }
                 }
             }
@@ -266,27 +276,29 @@ fun AronHomeHeader(
     showSettings: Boolean = true,
 ) {
     val look = LocalAronLook.current
+    val sr = LocalSrManualLook.current
     Row(
         modifier
             .fillMaxWidth()
             .background(look.barBrush())
             .sunlightRule(look)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 22.dp),
+            .then(if (sr) Modifier.heightIn(min = SrDim.HomeHeaderContent).padding(start = 12.dp, end = 4.dp) else Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 22.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(look.card), contentAlignment = Alignment.Center) {
-            if (avatar != null) Image(avatar, contentDescription = null, modifier = Modifier.size(40.dp))
-            else GlyphCanvas(Modifier.size(30.dp)) { person(look.purple) }
+        val avatarSize = srDp(SrDim.HomeAvatar, 40.dp)
+        Box(Modifier.size(avatarSize).shadow(2.dp, CircleShape).clip(CircleShape).background(look.card), contentAlignment = Alignment.Center) {
+            if (avatar != null) Image(avatar, contentDescription = null, modifier = Modifier.size(avatarSize))
+            else GlyphCanvas(Modifier.size(avatarSize * 0.75f)) { person(look.purple) }
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            FitText(title, lookStyle(15.sp, medium = true, color = look.onBar), 12.sp, maxLines = 2, oneLineDown = 12.sp)
-            FitText(subtitle, lookStyle(12.sp, medium = true, color = look.onBar), 10.sp, maxLines = 2, oneLineDown = 10.sp)
+            FitText(title, lookStyle(srSp(SrType.HomeName, 15f), medium = true, color = look.onBar), srSp(13f, 12f), maxLines = 2, oneLineDown = srSp(13f, 12f))
+            FitText(subtitle, lookStyle(srSp(SrType.HomeSub, 12f), medium = true, color = look.onBar), srSp(10f, 10f), maxLines = 2, oneLineDown = srSp(10f, 10f))
         }
         if (showSettings) Box(
             Modifier.size(AronLook.Touch).testTag(AronHomeSettingsTag).clickable(role = Role.Button, onClick = onSettings).semantics { contentDescription = settingsLabel },
             contentAlignment = Alignment.Center,
-        ) { GlyphCanvas(Modifier.size(28.dp)) { gear(look.onBar, hole = if (look.sunlight) look.card else look.barEnd) } }
+        ) { GlyphCanvas(Modifier.size(srDp(SrDim.Gear, 28.dp))) { gear(look.onBar, hole = if (look.sunlight) look.card else look.barEnd) } }
     }
 }
 
@@ -298,17 +310,24 @@ enum class ButtonGlyph { Save, Print, Sync, Submit, Arrow }
 
 @Composable
 private fun ButtonContent(text: String, glyph: ButtonGlyph?, icon: Painter?, ink: Color, gap: Color, bold: Boolean = true) {
+    val sr = LocalSrManualLook.current
+    // Apsis (shots 22, 40): the continue arrow follows the label; the sync and submit marks are the vendor's outline loop and box
+    val trailingArrow = sr && glyph == ButtonGlyph.Arrow
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         when {
             icon != null -> Image(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            glyph == ButtonGlyph.Save -> GlyphCanvas(Modifier.size(13.dp)) { save(ink, gap) }  // about 0.6 of the label (sr/stock.webp)
-            glyph == ButtonGlyph.Print -> GlyphCanvas(Modifier.size(15.dp)) { printer(ink, crossed = false, gap = gap) }
-            glyph == ButtonGlyph.Sync -> GlyphCanvas(Modifier.size(20.dp)) { sync(ink) }
-            glyph == ButtonGlyph.Submit -> GlyphCanvas(Modifier.size(18.dp)) { save(ink, gap) }
-            glyph == ButtonGlyph.Arrow -> GlyphCanvas(Modifier.size(20.dp)) { arrowForward(ink) }
+            glyph == ButtonGlyph.Save -> GlyphCanvas(Modifier.size(if (sr) 18.dp else 13.dp)) { save(ink, gap) }  // about 0.6 of the label (sr/stock.webp)
+            glyph == ButtonGlyph.Print -> GlyphCanvas(Modifier.size(if (sr) 20.dp else 15.dp)) { printer(ink, crossed = false, gap = gap) }
+            glyph == ButtonGlyph.Sync -> GlyphCanvas(Modifier.size(20.dp)) { if (sr) repeatLoop(ink) else sync(ink) }
+            glyph == ButtonGlyph.Submit -> GlyphCanvas(Modifier.size(if (sr) 22.dp else 18.dp)) { if (sr) archiveDown(ink) else save(ink, gap) }
+            glyph == ButtonGlyph.Arrow && !trailingArrow -> GlyphCanvas(Modifier.size(20.dp)) { arrowForward(ink) }
         }
-        if (icon != null || glyph != null) Spacer(Modifier.width(6.dp))
-        Text(text, style = lookStyle(18.sp, bold = bold, color = ink, align = TextAlign.Center))
+        if (icon != null || (glyph != null && !trailingArrow)) Spacer(Modifier.width(6.dp))
+        Text(text, style = lookStyle(srSp(SrType.Button, 18f), bold = srBold(false, bold), color = ink, align = TextAlign.Center))
+        if (trailingArrow) {
+            Spacer(Modifier.width(6.dp))
+            GlyphCanvas(Modifier.size(22.dp)) { arrowForward(ink) }
+        }
     }
 }
 
@@ -329,7 +348,7 @@ fun AronPrimaryButton(
     reverse: Boolean = false,
 ) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    val shape = RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius))
     val onPanel = LocalOnPanel.current
     val fill: Brush = when {
         !enabled -> SolidColor(look.primaryDisabled)
@@ -340,12 +359,13 @@ fun AronPrimaryButton(
         reverse -> Brush.horizontalGradient(listOf(look.printStart, look.printEnd))
         // sr/stock.webp Save on the purple panel: only the first part of the ramp, ending about #7D2B7B, so the edge stays visible
         onPanel -> Brush.horizontalGradient(listOf(look.barStart, look.panelButtonEnd))
+        look.buttonEnd != null -> Brush.horizontalGradient(listOf(look.barStart, look.buttonEnd)) // Apsis: red to plum, not the full purple
         else -> look.barBrush()
     }
     val ink = Color.White
     Box(
         modifier
-            .heightIn(min = AronLook.ButtonHeight)
+            .heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight))
             .clip(shape)
             .background(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -364,11 +384,11 @@ fun AronSecondaryButton(
     icon: Painter? = null,
 ) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    val shape = RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius))
     val ink = if (enabled) look.secondaryText else look.secondaryDisabledText
     Box(
         modifier
-            .heightIn(min = AronLook.ButtonHeight)
+            .heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight))
             .clip(shape)
             .background(look.disabledFill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -387,8 +407,8 @@ private fun StepSquare(fill: Color, plus: Boolean, onClick: () -> Unit, contentD
         contentAlignment = Alignment.Center,
     ) {
         val live = enabled || keepColour
-        Box(Modifier.size(AronLook.Step).clip(RoundedCornerShape(AronLook.StepRadius)).background(if (live) fill else look.disabledFill), contentAlignment = Alignment.Center) {
-            GlyphCanvas(Modifier.size(26.dp)) { bar(if (live) Color.White else look.disabledText, vertical = plus) }
+        Box(Modifier.size(srDp(SrDim.Step, AronLook.Step)).clip(RoundedCornerShape(srDp(SrDim.StepRadius, AronLook.StepRadius))).background(if (live) fill else look.disabledFill), contentAlignment = Alignment.Center) {
+            GlyphCanvas(Modifier.size(srDp(16.dp, 26.dp))) { bar(if (live) Color.White else look.disabledText, vertical = plus) }
         }
     }
 }
@@ -413,7 +433,7 @@ fun AronPlus(onClick: () -> Unit, contentDescription: String, modifier: Modifier
 @Composable
 fun AronInfoCard(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.CardRadius)
+    val shape = RoundedCornerShape(srDp(9.dp, AronLook.CardRadius))
     // sr/summary.png: 1 dp #C0C0C0 border, no shadow, the text at the top, the printer circle cut by the card's bottom edge
     Row(
         modifier.fillMaxWidth().clip(shape).background(look.card).border(1.dp, look.infoBorder, shape).padding(start = 16.dp, end = 16.dp, top = 14.dp),
@@ -422,7 +442,7 @@ fun AronInfoCard(text: String, modifier: Modifier = Modifier, trailing: (@Compos
         Box(Modifier.padding(top = 2.dp).size(20.dp).clip(CircleShape).background(look.inkMuted), contentAlignment = Alignment.Center) {
             GlyphCanvas(Modifier.size(20.dp)) { info(Color.White) }
         }
-        Text(text, style = lookStyle(15.sp, color = look.ink), modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 16.dp))
+        Text(text, style = lookStyle(srSp(SrType.Body, 15f), color = look.ink), modifier = Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, bottom = 16.dp))
         if (trailing != null) {
             Box(Modifier.padding(top = 10.dp).offset(y = 12.dp)) { CompositionLocalProvider(LocalBadgeInCard provides true) { trailing() } }
         }
@@ -450,14 +470,14 @@ fun AronTargetCard(
     emptyTrackText: String? = null,
 ) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.CardRadius)
+    val shape = RoundedCornerShape(srDp(9.dp, AronLook.CardRadius))
     Column(
         modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(look.targetTop, look.targetBottom))).padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Text(title, style = lookStyle(22.sp, bold = true, color = Color.White), modifier = Modifier.semantics { heading() })
+        Text(title, style = lookStyle(srSp(SrType.SectionTitle, 22f), bold = srBold(false, true), color = Color.White), modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(8.dp))
-        Text(label, style = lookStyle(16.sp, color = Color.White))
-        if (value != null) Text(value, style = lookStyle(26.sp, bold = true, color = Color.White))
+        Text(label, style = lookStyle(srSp(SrType.CardSub, 16f), color = Color.White))
+        if (value != null) Text(value, style = lookStyle(srSp(28f, 26f), bold = true, color = Color.White))
         if (percent != null) {
             Spacer(Modifier.height(6.dp))
             // the figure follows the red fill on the grey track (sr/home-1-tiles.webp); past 75 % it sits inside the fill, in white
@@ -484,7 +504,7 @@ fun AronTargetCard(
         }
         if (detailsLabel != null && onDetails != null) {
             Box(Modifier.fillMaxWidth().heightIn(min = AronLook.Touch).clickable(role = Role.Button, onClick = onDetails), contentAlignment = Alignment.Center) {
-                Text(detailsLabel, style = lookStyle(14.sp, color = Color.White).copy(textDecoration = TextDecoration.Underline))
+                Text(detailsLabel, style = lookStyle(srSp(SrType.CardSub, 14f), color = Color.White).copy(textDecoration = TextDecoration.Underline))
             }
         }
     }
@@ -499,9 +519,9 @@ fun AronStatusDot(label: String, state: String, online: Boolean, modifier: Modif
     val look = LocalAronLook.current
     val tone = if (online) look.online else look.offlineDot
     Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = lookStyle(15.sp, color = look.ink))
+        Text(label, style = lookStyle(srSp(SrType.Body, 15f), color = look.ink))
         Box(Modifier.padding(horizontal = 8.dp).size(20.dp).clip(CircleShape).background(tone))
-        Text(state, style = lookStyle(15.sp, color = tone, medium = true))
+        Text(state, style = lookStyle(srSp(SrType.Body, 15f), color = tone, medium = true))
     }
 }
 
@@ -512,12 +532,12 @@ fun AronStatusDot(label: String, state: String, online: Boolean, modifier: Modif
 @Composable
 fun AronNoticeCard(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    val shape = RoundedCornerShape(srDp(9.dp, AronLook.ButtonRadius))
     Row(
         modifier.fillMaxWidth().clip(shape).background(look.red).padding(horizontal = 4.dp).background(look.noticeFill).padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = lookStyle(14.sp, color = look.ink), modifier = Modifier.weight(1f).padding(end = 8.dp))
+        Text(text, style = lookStyle(srSp(SrType.Notice, 14f), color = look.ink), modifier = Modifier.weight(1f).padding(end = 8.dp))
         if (action != null && onAction != null) AronTextButton(action, onAction)
     }
 }

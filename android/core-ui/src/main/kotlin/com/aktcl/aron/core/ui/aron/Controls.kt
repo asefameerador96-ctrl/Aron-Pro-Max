@@ -4,6 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -88,7 +93,7 @@ fun AronChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifie
         horizontalArrangement = Arrangement.Center,
     ) {
         if (manual && selected) androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Check, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp).padding(end = 4.dp))
-        Text(text, style = lookStyle(15.sp, medium = !manual, color = if (manual) (if (selected) androidx.compose.ui.graphics.Color.White else look.ink) else if (selected) look.onBar else look.purple, align = TextAlign.Center))
+        Text(text, style = lookStyle(srSp(SrType.Body, 15f), medium = !manual, color = if (manual) (if (selected) androidx.compose.ui.graphics.Color.White else look.ink) else if (selected) look.onBar else look.purple, align = TextAlign.Center))
     }
 }
 
@@ -104,7 +109,7 @@ fun AronRadioRow(text: String, selected: Boolean, onClick: () -> Unit, modifier:
         Box(Modifier.size(22.dp).border(2.dp, look.purple, CircleShape), contentAlignment = Alignment.Center) {
             if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(look.purple))
         }
-        Text(text, style = lookStyle(16.sp, color = look.ink), modifier = Modifier.padding(start = 12.dp))
+        Text(text, style = lookStyle(srSp(SrType.Body, 16f), color = look.ink), modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -146,10 +151,10 @@ fun AronSolidButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         SolidTone.Purple -> look.purple
     }
     Box(
-        modifier.heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(fill)
+        modifier.heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight)).clip(RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius))).background(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(18.sp, bold = true, color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    ) { Text(text, style = lookStyle(srSp(SrType.Button, 18f), bold = srBold(false, true), color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 }
 
 /**
@@ -160,25 +165,27 @@ fun AronSolidButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 @Composable
 fun AronDarkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val look = LocalAronLook.current
-    val fill = if (enabled) AronLook.DarkButtonFill else look.disabledFill
+    val brush: Brush = if (!enabled) Brush.linearGradient(listOf(look.disabledFill, look.disabledFill))
+    else if (look.darkStart != null && look.darkEnd != null) Brush.horizontalGradient(listOf(look.darkStart, look.darkEnd)) // Apsis: #4E4E4E to #383838
+    else Brush.linearGradient(listOf(AronLook.DarkButtonFill, AronLook.DarkButtonFill))
     val ink = if (enabled) Color.White else look.secondaryDisabledText
     Box(
-        modifier.heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(fill)
+        modifier.heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight)).clip(RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius))).background(brush)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(18.sp, bold = enabled, color = ink, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    ) { Text(text, style = lookStyle(srSp(SrType.Button, 18f), bold = srBold(false, enabled), color = ink, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 }
 
 /** The outlined button for the grey page (the grey [AronSecondaryButton] vanishes on `#E8E8E8`): white fill, purple hairline and label. */
 @Composable
 fun AronOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(AronLook.ButtonRadius)
+    val shape = RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius))
     Box(
-        modifier.heightIn(min = AronLook.ButtonHeight).alpha(if (enabled) 1f else 0.5f).clip(shape).background(look.card).border(1.5.dp, look.purple, shape)
+        modifier.heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight)).alpha(if (enabled) 1f else 0.5f).clip(shape).background(look.card).border(1.5.dp, look.purple, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(17.sp, semibold = true, color = look.purple, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    ) { Text(text, style = lookStyle(srSp(SrType.Button, 17f), semibold = true, color = look.purple, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 }
 
 /** A text link button in `aron.purple` (underlined, 48 dp target). */
@@ -190,7 +197,7 @@ fun AronTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = lookStyle(16.sp, medium = true, color = look.purple).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+        Text(text, style = lookStyle(srSp(SrType.Body, 16f), medium = true, color = look.purple).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
     }
 }
 
@@ -252,8 +259,8 @@ fun AronHoldButton(text: String, onConfirmed: () -> Unit, modifier: Modifier = M
     Box(
         modifier
             .fillMaxWidth()
-            .heightIn(min = AronLook.ButtonHeight)
-            .clip(RoundedCornerShape(AronLook.ButtonRadius))
+            .heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight))
+            .clip(RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius)))
             .background(if (enabled) look.barBrush() else Brush.linearGradient(listOf(look.primaryDisabled, look.primaryDisabled)))
             .drawBehind { drawRect(Color.White, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - 4.dp.toPx()), size = Size(size.width * progress.value, 4.dp.toPx())) }
             .semantics(mergeDescendants = true) {
@@ -279,7 +286,7 @@ fun AronHoldButton(text: String, onConfirmed: () -> Unit, modifier: Modifier = M
                 }
             },
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(18.sp, bold = true, color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
+    ) { Text(text, style = lookStyle(srSp(SrType.Button, 18f), bold = srBold(false, true), color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
 }
 
 /** A bottom sheet in the parity look: white, 12 dp top corners, a purple bold [title], then [content]. */
@@ -293,7 +300,7 @@ fun AronSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnS
         shape = RoundedCornerShape(topStart = AronLook.CardRadius, topEnd = AronLook.CardRadius),
     ) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            Text(title, style = lookStyle(20.sp, bold = true, color = look.purple), modifier = Modifier.semantics { heading() })
+            Text(title, style = lookStyle(srSp(SrType.DialogTitle, 20f), bold = true, color = look.purple), modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(12.dp))
             content()
         }
@@ -382,7 +389,7 @@ fun AronSectionHeader(text: String, modifier: Modifier = Modifier) {
 fun AronDateField(value: String?, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, placeholder: String? = null, errorText: String? = null) {
     val look = LocalAronLook.current
     Column(modifier.fillMaxWidth()) {
-        Text(label, style = lookStyle(14.sp, color = look.inkMuted))
+        Text(label, style = lookStyle(srSp(SrType.InputLabel, 14f), color = look.inkMuted))
         Row(
             Modifier.fillMaxWidth().heightIn(min = AronLook.Touch).clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label + (value?.let { ", $it" } ?: "") }
@@ -392,7 +399,7 @@ fun AronDateField(value: String?, label: String, onClick: () -> Unit, modifier: 
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(value ?: placeholder.orEmpty(), style = lookStyle(18.sp, color = if (value == null) look.hint else look.ink), modifier = Modifier.weight(1f))
+            Text(value ?: placeholder.orEmpty(), style = lookStyle(srSp(SrType.Input, 18f), color = if (value == null) look.hint else look.ink), modifier = Modifier.weight(1f))
             GlyphCanvas(Modifier.size(24.dp)) { calendar(look.purple) }
         }
         if (errorText != null) AronErrorText(errorText)
@@ -413,9 +420,9 @@ fun AronPackRow(skuId: String, skuCode: String, values: List<String>, modifier: 
     ) {
         PackshotImage(skuId, Modifier.size(40.dp, 64.dp), packshotDescription, category)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(skuCode, style = lookStyle(17.sp, medium = true, color = look.purple))
+            Text(skuCode, style = lookStyle(srSp(SrType.ProductName, 17f), medium = true, color = look.purple))
             if (subtitle != null) Text(subtitle, style = lookStyle(13.sp, color = look.inkMuted))
         }
-        values.forEach { Text(it, style = lookStyle(17.sp, bold = true, color = look.ink, align = TextAlign.End), modifier = Modifier.padding(start = 12.dp)) }
+        values.forEach { Text(it, style = lookStyle(srSp(SrType.RowFigure, 17f), bold = srBold(false, true), color = look.ink, align = TextAlign.End), modifier = Modifier.padding(start = 12.dp)) }
     }
 }

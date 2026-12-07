@@ -279,7 +279,7 @@ fun AmoHomeContent(
             (hero as? RoleHero.Amo)?.let { h -> AmoDayCard(h, money(h.teamSalesMtk), Modifier.padding(horizontal = 4.dp)) }
             // the shared sync-status footer of the AMO and TSO homes: the sync state, then what today's data check found and the device figures (F-SR-064)
             val details = buildList {
-                if (!(user.offline && bundle == BundleStatus.Offline)) add(amoBundleLine(bundle))
+                if (bundle != BundleStatus.Offline) add(amoBundleLine(bundle)) // owner 2026-12-07: no offline line while working
                 health?.let { h ->
                     add(stringResource(HomeR.string.hm_health_battery, localizedNumber(h.batteryPct.toLong())))
                     add(stringResource(HomeR.string.hm_health_storage, localizedNumber(h.freeStorageMb)))

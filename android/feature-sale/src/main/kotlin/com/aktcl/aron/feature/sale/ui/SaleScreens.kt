@@ -343,7 +343,7 @@ fun SaleEntryScreen(
             Modifier.fillMaxWidth().background(if (amoRamp) Brush.verticalGradient(listOf(look.panelTop!!, look.panelBottom!!)) else SolidColor(look.panel)).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
+            Icon(if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronIcons.CartOutline else AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
             MoneyText(moneyBare(review?.totals?.grossMtk ?: 0), style = MaterialTheme.typography.headlineMedium, color = look.onPanel, modifier = Modifier.weight(1f))
             if (amoRamp) AmoGreenButton(stringResource(R.string.sale_review), { if (hasLines) onReview() else askZero = true }, Modifier.widthIn(min = 140.dp), glyph = ButtonGlyph.Arrow)
             else AronPrimaryButton(

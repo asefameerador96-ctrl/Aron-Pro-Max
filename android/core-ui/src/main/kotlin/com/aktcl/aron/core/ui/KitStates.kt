@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,13 +90,15 @@ enum class ManualDialogKind { Warning, Info, Success }
 
 /** The vendor dialog palette (SR manual 28, 29, 65): a light-blue sentence, a bright yellow triangle, a blue info disc, a green tick, square bright green and red buttons. */
 object ManualDialogColors {
-    val Title = Color(0xFF1E6FC8)
-    val Triangle = Color(0xFFFFEB3B)
-    val InfoDisc = Color(0xFF2196F3)
+    val Title = Color(0xFF1565C0)
+    val Triangle = Color(0xFFFFC107)
+    val InfoDisc = Color(0xFF2197F1)
     val Tick = Color(0xFF4CAF50)
     val Yes = Color(0xFF4CAF50)
     val No = Color(0xFFF44336)
     val ButtonRadius = 6.dp
+    /** The lavender sheet of the vendor's quantity dialog (Material container #ECE6F0); the question boxes stay white. */
+    val Sheet = Color(0xFFECE6F0)
 }
 
 /**
@@ -124,20 +127,24 @@ fun AronManualDialog(
     val titleInk = if (c.sunlight) c.accentOnContainer else ManualDialogColors.Title
     androidx.compose.ui.window.Dialog(
         onDismissRequest = if (dismissable) onDismiss else ({}),
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable),
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = dismissable, dismissOnClickOutside = dismissable, usePlatformDefaultWidth = false),
     ) {
+        // Apsis (shots 28, 29): the box is 79 % of the screen width with a round 23 dp corner, a 28 dp icon, the title in regular blue 19.5 sp, a message
+        // alone in bold blue 16.5 sp, a black body 15 sp, and 66 x 41 dp square buttons at the bottom end
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(c.surfaceSolid).padding(horizontal = 16.dp, vertical = 20.dp),
+            Modifier.fillMaxWidth(SrDim.DialogWidthFraction).clip(androidx.compose.foundation.shape.RoundedCornerShape(SrDim.DialogRadius)).background(c.surfaceSolid).padding(horizontal = 16.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
-            if (title != null) Text(title, color = titleInk, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (message != null) Text(message, color = if (title == null) titleInk else c.textPrimary, fontSize = if (title == null) 20.sp else 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().then(if (messageTag != null) Modifier.testTag(messageTag) else Modifier))
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(SrDim.DialogIcon + 8.dp))
+            if (title != null) Text(title, color = titleInk, fontSize = SrType.DialogTitle.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (message != null) Text(message, color = if (title == null) titleInk else c.textPrimary, fontSize = (if (title == null) SrType.DialogMessage else SrType.DialogBody).sp, fontWeight = if (title == null) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().then(if (messageTag != null) Modifier.testTag(messageTag) else Modifier))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
                 ManualSquareButton(confirmLabel, ManualDialogColors.Yes, onConfirm)
                 if (dismissLabel != null) ManualSquareButton(dismissLabel, ManualDialogColors.No, onDismiss)
             }
+        }
         }
     }
 }
@@ -146,13 +153,19 @@ fun AronManualDialog(
 @Composable
 fun ManualSquareButton(text: String, fill: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
-        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = MinTouch).widthIn(min = 64.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
-            .background(fill)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = MinTouch)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center) }
+    ) {
+        // 66 x 41 dp drawn (Apsis 58 x 36 at 360 dp), inside the 48 dp touch height; a soft shadow as the vendor's buttons
+        Box(
+            Modifier.widthIn(min = SrDim.DialogButtonW).heightIn(min = SrDim.DialogButtonH)
+                .shadow(2.dp, androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
+                .background(fill).padding(horizontal = 14.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = Color.White, fontSize = SrType.DialogButton.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center) }
+    }
 }
 
 /** The vendor's yellow-to-orange gradient (Apsis এডিট, বাতিল, Collect DRP): one pair of colours for every amber action of the SR. */
@@ -165,7 +178,7 @@ fun ManualGradientButton(
     leading: (@Composable () -> Unit)? = null,
 ) {
     Box(
-        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = 48.dp)
+        modifier.alpha(if (enabled) 1f else 0.45f).heightIn(min = SrDim.ButtonHeight)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(ManualDialogColors.ButtonRadius))
             .background(brush)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -174,7 +187,7 @@ fun ManualGradientButton(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             leading?.invoke()
-            Text(text, color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, textAlign = TextAlign.Center)
+            Text(text, color = Color.White, fontSize = SrType.Button.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, textAlign = TextAlign.Center)
         }
     }
 }

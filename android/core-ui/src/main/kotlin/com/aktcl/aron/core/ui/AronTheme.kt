@@ -109,6 +109,7 @@ fun AronTheme(
     val mode = if (sunlight) AronMode.Sunlight else if (dark) AronMode.Dark else AronMode.Light
     val roles = AronTokens.forMode(mode)
     val resolvedTier = if (sunlight) GlassTier.C else tier
+    val srLook = LocalSrManualLook.current
     CompositionLocalProvider(
         LocalAppLanguage provides language,
         LocalAronColors provides roles,
@@ -119,6 +120,7 @@ fun AronTheme(
             amo && sunlight -> AronLook.AmoSunlight
             amo -> AronLook.AmoPurple
             sunlight -> AronLook.Sunlight
+            srLook -> AronLook.Sr
             else -> AronLook.Default
         },
         LocalGlassTier provides resolvedTier,

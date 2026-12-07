@@ -247,8 +247,8 @@ fun RoleHomeContent(
             // status row: the chip is quiet when synced and opens the sync sheet when the host has one; the bundle line says what today's data check found
             Column(Modifier.padding(horizontal = AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
                 AronStatusChip(sync, Modifier.testTag(RoleHomeTags.SYNC), form = ChipForm.Full, onClick = onSync)
-                // an offline unlock already says "offline" in the chip and the banner: the line is shown only when it adds something
-                if (!(user.offline && bundle == BundleStatus.Offline)) {
+                // owner 2026-12-07: no offline or sync indication while working, so the "no connection" bundle line is never drawn
+                if (bundle != BundleStatus.Offline) {
                     Text(bundleLine(bundle), style = MaterialTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.testTag(HomeTags.BUNDLE))
                 }
             }
