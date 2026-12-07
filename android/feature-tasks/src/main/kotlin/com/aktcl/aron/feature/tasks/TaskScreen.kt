@@ -52,6 +52,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
 import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronLook
@@ -309,8 +310,9 @@ private fun ManualTaskList(items: List<TaskItem>, onResolve: (String) -> Unit, t
     val cancelText = stringResource(R.string.tsk_cancel)
     LazyColumn(
         modifier.fillMaxWidth().testTag(TaskTags.LIST),
-        contentPadding = PaddingValues(start = AronTokens.Space.Screen, end = AronTokens.Space.Screen, top = AronTokens.Space.M, bottom = AronTokens.Space.L),
-        verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
+        // Apsis 47: the cards sit 15 dp from the edge and the bar, 7.5 dp apart
+        contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 15.dp, bottom = AronTokens.Space.L),
+        verticalArrangement = Arrangement.spacedBy(7.5.dp),
     ) {
         // owner 2026-12-06: the vendor list has no hint line above the cards (manual 47); the swipe is the gesture, TalkBack has its custom action
         itemsIndexed(items, key = { _, t -> t.taskUuid }) { _, t ->
@@ -368,7 +370,7 @@ private fun ManualTaskCard(t: TaskItem, typeLabels: Map<String, TaskTypeLabel>, 
     val bangla = com.aktcl.aron.core.ui.LocalAppLanguage.current == com.aktcl.aron.core.common.AppLanguage.BN
     val resolveLabel = stringResource(R.string.tsk_resolve)
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(if (look.card == Color.White) ManualCardTint else look.card).padding(AronTokens.Space.L)
+        modifier.fillMaxWidth().shadow(2.dp, RoundedCornerShape(AronLook.CardRadius)).clip(RoundedCornerShape(AronLook.CardRadius)).background(if (look.card == Color.White) ManualCardTint else look.card).padding(AronTokens.Space.L)
             // TalkBack cannot swipe: the same confirmed resolve is one custom action away
             // P-SR2 (manual 47): the vendor card shows no button, the swipe is the gesture. This custom action is for TalkBack (and other
             // accessibility services that list actions); a plain hardware keyboard cannot reach it, and has no other way to resolve here.

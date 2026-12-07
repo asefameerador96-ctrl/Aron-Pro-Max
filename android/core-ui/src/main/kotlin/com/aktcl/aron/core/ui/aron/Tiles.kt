@@ -89,7 +89,7 @@ fun AronTile(
     val shape = RoundedCornerShape(srDp(SrDim.TileRadius, TileRadius))
     Box(
         modifier
-            .heightIn(min = 88.dp)
+            .heightIn(min = if (grey && com.aktcl.aron.core.ui.LocalSrManualLook.current) 92.dp else 88.dp) // Apsis 63: the grey Settings tile is 92 dp
             .alpha(if (enabled) 1f else 0.5f)
             .then(if (menu) Modifier.shadow(2.dp, shape) else Modifier)
             .clip(shape)

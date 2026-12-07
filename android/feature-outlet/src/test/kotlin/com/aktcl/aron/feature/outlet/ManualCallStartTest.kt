@@ -111,16 +111,25 @@ class ManualCallStartTest {
         compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertDoesNotExist()
     }
 
-    /** Pass 5: on the SR sale screen a tap on the compact outlet bar (its text or its arrow) opens the retailer list, as the field did. */
-    @Test fun tappingTheSrOutletBarOpensTheRetailerList() {
-        val picked = mutableListOf<String>()
-        val h = SrOutletHeader("Ruku Store (1-2-3)", listOf("A", "B"), { picked += it }, {}, null)
+    /**
+     * Pass 6: a tap on the compact outlet bar (its text or its arrow) opens the retailer list in place: the rows exist after the click, the selected outlet stays
+     * highlighted and kept, a tap outside changes nothing, and a tap on another row reports that outlet.
+     */
+    @Test fun tappingTheSrOutletBarOpensTheRetailerListRows() {
+        val rows = listOf(PickerRow(o(1, "Ruku Store"), "Ruku Store (1-2-3)", "R", null), PickerRow(o(2, "Sumi Traders"), "Sumi Traders (4-5-6)", "S", null))
+        val picked = mutableListOf<Long>()
+        val h = SrOutletHeader("Ruku Store (1-2-3)", listOf("R", "S"), {}, {}, null, outlets = rows, selectedOutletId = 1, onPickOutlet = { picked += it.outlet.outletId })
         val ctx = AppLocale.wrap(ApplicationProvider.getApplicationContext<Context>(), AppLanguage.EN)
         compose.setContent { CompositionLocalProvider(LocalContext provides ctx, com.aktcl.aron.core.ui.LocalSrManualLook provides true) { AronTheme(AppLanguage.EN) { SrOutletHeaderView(h) } } }
         compose.waitForIdle()
-        compose.onNodeWithText("Ruku Store", substring = true).performClick() // the text
-        compose.onNodeWithTag(CallQuestionTags.OUTLET).performClick() // the bar as a whole, which holds the arrow
-        assertEquals(listOf(OutletPicker.ALL_CHIP, OutletPicker.ALL_CHIP), picked)
+        compose.onNodeWithTag(OutletTags.LIST).assertDoesNotExist()
+        compose.onNodeWithText("Ruku Store", substring = true).performClick() // the bar's text
+        compose.onNodeWithTag(OutletTags.LIST).assertExists()
+        compose.onNodeWithText("Sumi Traders (4-5-6)").assertExists() // the popup's rows exist after the click
+        assertEquals(emptyList<Long>(), picked) // nothing is picked by opening the list: the selection is kept
+        compose.onNodeWithText("Sumi Traders (4-5-6)").performClick()
+        assertEquals(listOf(2L), picked)
+        compose.onNodeWithTag(OutletTags.LIST).assertDoesNotExist()
     }
 
     private fun srFooter(applies: Boolean, blocked: () -> Unit = {}) {

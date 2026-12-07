@@ -261,7 +261,17 @@ fun MemoDetailView(
     var confirm by remember { mutableStateOf(false) }
     val memo = detail.memo
     var letter by remember(memo.memoUuid) { mutableStateOf<Char?>(null) }
-    ScrollColumn(modifier.background(look.page), contentPadding = PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+    // Apsis 36: with the vendor layout Print and Edit are docked at the bottom, outside the scrolling content
+    val dock = vendorLayout && buttonsInRow
+    DockedScroll(
+        dock, modifier.background(look.page),
+        buttons = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.M), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+                AronPrimaryButton(stringResource(R.string.memo_print), onPrint, Modifier.weight(1f), enabled = printDisabledReason == null && !printing, glyph = ButtonGlyph.Print)
+                VendorEditButton(editDisabledReason == null, onEdit, Modifier.weight(1f))
+            }
+        },
+    ) {
         if (paidBanner) AronInfoCard(stringResource(R.string.memo_paid_done))
         if (detailBanner != null) AronInfoCard(detailBanner, trailing = printerBadge)
         if (switcher != null) { if (vendorLayout) VendorShopSelector(switcher.options, switcher.selectedMemoUuid, switcher.onSelect) else MemoSwitcherBar(switcher) }
@@ -290,8 +300,7 @@ fun MemoDetailView(
                 }
             VendorTable(
                 shown.map { i -> Triple(skuName(i.skuId), lineQtyText(i.qtyEntered, i.unitEntered, skuCategory(i.skuId), i.qtyBase, skuUnit(i.skuId)), amount(i.grossMtk)) },
-                subtotals, stringResource(R.string.memo_total), amount(memo.grossMtk),
-                totalQty = com.aktcl.aron.core.ui.localizedNumber(shown.sumOf { if (it.unitEntered.isNotEmpty() && !(com.aktcl.aron.core.ui.LocalSrManualLook.current && it.unitEntered == "pack")) it.qtyEntered else it.qtyBase }),
+                subtotals, "", amount(memo.grossMtk), // Apsis 36: the grey category line closes the table, no extra "মোট" row
             )
             if (detail.discountTable.isNotEmpty()) VendorDiscountTable(
                 detail.discountTable.map { d -> Triple(d.skuId?.let(skuName) ?: stringResource(R.string.memo_discount_memo_level), com.aktcl.aron.core.ui.localizedNumber(d.qtyBase), amount(d.valueMtk)) },
@@ -350,7 +359,7 @@ fun MemoDetailView(
         if (dueMtk > 0) { if (vendorLayout) VendorDueBox(canMarkPaid) { confirm = true } else CreditBox(money(dueMtk), canMarkPaid, dashedDueBox, dueSideBySide) { confirm = true } }
         // a disabled action always says why, above the buttons
         listOfNotNull(printDisabledReason, editDisabledReason).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = look.inkMuted) }
-        if (buttonsInRow) {
+        if (dock) Unit else if (buttonsInRow) {
             // SRM-B-14 (shot 38): Print (gradient) and Edit (amber) side by side
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
                 AronPrimaryButton(stringResource(R.string.memo_print), onPrint, Modifier.weight(1f), enabled = printDisabledReason == null && !printing, glyph = ButtonGlyph.Print)
@@ -901,3 +910,13 @@ internal const val TWO_COLUMN_ROW = "memo-two-column-row"
 /** A summary figure: the SR look shows the bare base count (sticks, pieces), the others the entry-unit figure with its remainder. */
 @Composable
 private fun sumFig(manual: Boolean, entered: Long, remBase: Long, base: Long): String = if (manual) localizedNumber(base) else remFigure(entered, remBase)
+
+/** The memo detail's scrolling column; when [dock] the [buttons] row sits under it at the bottom of the screen (Apsis 36) instead of at the end of the content. */
+@Composable
+private fun DockedScroll(dock: Boolean, modifier: Modifier, buttons: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!dock) { ScrollColumn(modifier, contentPadding = PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M), content = content); return }
+    Column(modifier.fillMaxSize()) {
+        ScrollColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M), content = content)
+        buttons()
+    }
+}

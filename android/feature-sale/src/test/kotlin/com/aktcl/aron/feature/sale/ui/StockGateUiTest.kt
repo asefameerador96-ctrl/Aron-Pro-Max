@@ -73,6 +73,13 @@ class StockGateUiTest {
         assertEquals(1, opened)
     }
 
+    /** Pass 6: Apsis has no "stock first" banner on the sale list; with the SR list header (its look) none shows even with no stock at all. */
+    @Test fun theSrListHeaderShowsNoStockBannerEvenWithNoStock() {
+        val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(noStock, review, { 0 }, { _, _ -> }, {}, {}, srListHeader = { androidx.compose.material3.Text("header") }) } }
+        compose.onAllNodesWithTag(SaleTags.STOCK_FIRST).assertCountEquals(0)
+    }
+
     @Test fun someStockMeansNoBannerAndTheOtherRowsStayQuiet() {
         val review = SaleReviewCalculator.review(Fx.draft(), Fx.catalog)
         compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(listOf(Fx.maxr, Fx.aster.copy(stockBase = 0)), review, { 0 }, { _, _ -> }, {}, {}) } }

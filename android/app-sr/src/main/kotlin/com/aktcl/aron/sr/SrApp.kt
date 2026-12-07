@@ -630,7 +630,7 @@ fun SrApp(
                     lockedOut?.let { SrRefusalDialog(it, onOk = { screen = SrScreen.HOME }) }
                     val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
                     val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
-                    val header = srVisitHeader(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip)
+                    val header = srVisitHeader(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip, onPickOutlet = { row -> scope.launch { if (day.sale.startCall(row.outlet)) screen = SrScreen.VISIT } })
                     hist.value?.let { SaleHistoryOverlay(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, it) { hist.value = null }; return@PermissionGate }
                     VisitCheckContent(
                         st, srHeader = header, onRefresh = { scope.launch { day.visitFlow.refresh() } }, onForceSale = { screen = SrScreen.FORCE },
@@ -698,7 +698,7 @@ fun SrApp(
                 val controller = remember(capture) { day.forceSaleController(capture) { activity?.let { SrPermissions.state(it).canOpenVisit } ?: true } }
                 val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
                 val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
-                val header = srVisitHeader(day, decision.outlet.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip)
+                val header = srVisitHeader(day, decision.outlet.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip, onPickOutlet = { row -> scope.launch { if (day.sale.startCall(row.outlet)) screen = SrScreen.VISIT } })
                 hist.value?.let { SaleHistoryOverlay(day, decision.outlet.outletId, it) { hist.value = null }; return@SrFrame }
                 // Apsis 31: the reason buttons stay on the visit page; a tap starts the forced call at once and the normal call flow
                 // (outlet photo, sale list) follows, so the old Force Sale page is not part of the SR path
@@ -1067,6 +1067,7 @@ internal fun srLockedTiles(dayGate: com.aktcl.aron.core.database.repo.Attendance
 private fun srVisitHeader(
     day: SrDay, outletId: Long?, onLetter: (String) -> Unit, onPoints: ((Long) -> Unit)?,
     history: androidx.compose.runtime.MutableState<com.aktcl.aron.feature.memo.domain.SaleHistory?>, chip: String,
+    onPickOutlet: ((com.aktcl.aron.feature.outlet.PickerRow) -> Unit)? = null,
 ): com.aktcl.aron.feature.outlet.SrOutletHeader? {
     val outlets = day.dayData.collectAsState().value.outlets
     val row = outlets.firstOrNull { it.outletId == outletId } ?: return null
@@ -1074,6 +1075,7 @@ private fun srVisitHeader(
     return com.aktcl.aron.feature.outlet.SrOutletHeader(
         label = OutletPicker.label(row), letters = OutletPicker.chips(OutletPicker.rows(outlets)), onLetter = onLetter,
         selectedLetter = chip, dueMtk = row.openDueMtk,
+        outlets = OutletPicker.rows(outlets), selectedOutletId = row.outletId, onPickOutlet = onPickOutlet,
         onHistory = { scope.launch { history.value = day.sale.saleHistory(row.outletId) } },
         onPoints = onPoints?.let { open -> { open(row.outletId) } },
     )

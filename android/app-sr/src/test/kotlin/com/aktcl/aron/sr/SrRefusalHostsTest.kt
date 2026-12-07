@@ -128,6 +128,24 @@ class SrRefusalHostsTest {
         assertTrue("no close written", runBlocking { f.db.captureDao().visitClosesOn(f.date) }.isEmpty())
     }
 
+    /** Pass 6: a call left open from an EARLIER date whose route-day the server's job final-submitted is ended on the phone at once: no TSO Final Submit text, today's flow follows. */
+    @Test fun aPastDayCallClosedByTheServerJobEndsQuietlyWithNoFinalSubmitText() {
+        val v = f.openCall()
+        val yesterday = java.time.LocalDate.parse(f.date).minusDays(1).toString()
+        val past = v.copy(openedAtIso = yesterday + "T05:00:00.000Z")
+        f.day.visitSession.restore(past)
+        runBlocking {
+            f.db.referenceDao().insertSections(listOf(com.aktcl.aron.core.database.entity.BundleSectionEntity("route.${past.routeId}",
+                """{"route_id":${past.routeId},"targets":[],"day_state":{"route_id":${past.routeId},"business_date":"$yesterday","state":"final_submitted","submit_cycle":0,"submit_voided":false,"final_submitted_at":"${f.day.iso(f.day.currentMs())}"}}""")))
+        }
+        var done = 0
+        show { SaleHost(f.day, sunlight = false, onSunlight = {}, onNoSale = {}, onDone = { done++ }) }
+        compose.waitUntil(5_000) { done >= 1 }
+        compose.onNodeWithText(LOCK_TITLE).assertDoesNotExist()
+        assertNull("the call ended on the phone", f.day.visitSession.current.value)
+        assertTrue("no close written", runBlocking { f.db.captureDao().visitClosesOn(yesterday) }.isEmpty())
+    }
+
     @Test fun theSaleHostWordsASaleTheSalesSubmitRefused() {
         val v = f.openCall()
         f.day.visitSession.restore(v)

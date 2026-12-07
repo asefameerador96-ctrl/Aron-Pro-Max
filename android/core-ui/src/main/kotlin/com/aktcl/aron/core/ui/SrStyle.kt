@@ -67,7 +67,7 @@ object SrDim {
     val TileAspect: Float = 1.14f
     val TileGapH: Dp = 9.dp
     val TileGapV: Dp = 14.dp
-    val ButtonHeight: Dp = 48.dp
+    val ButtonHeight: Dp = 45.dp // Apsis 36, 42, 43: every button measures 90 px at density 2
     val ButtonRadius: Dp = 6.dp
     val SideMargin: Dp = 20.dp
     val ButtonGap: Dp = 9.dp

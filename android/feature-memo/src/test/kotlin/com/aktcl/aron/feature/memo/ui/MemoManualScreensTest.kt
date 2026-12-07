@@ -221,7 +221,8 @@ class MemoManualScreensTest {
     // Apsis 37/38: the vendor table's "মোট" row adds the bare counts; the discount rows sit in their own table under a "Discount" tab
     @Test fun vendorTableTotalRowCarriesTheBareCountAndNoUnitWords() {
         show { androidx.compose.runtime.CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { MemoDetailView(MemoMenu.detail(memo), false, 0, { names.getValue(it) }, {}, {}, {}, skuCategory = { cats[it] }, vendorLayout = true) } }
-        compose.onNodeWithText("Total").assertExists()
+        // Pass 6: Apsis 36 has the category subtotal row only, no extra bare "Total" row after it
+        compose.onAllNodesWithText("Total").assertCountEquals(0)
         compose.onAllNodesWithText("packets", substring = true).assertCountEquals(0)
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -83,16 +84,18 @@ fun SearchPickerField(
     val fieldShape = RoundedCornerShape(if (sr) 6.dp else 8.dp)
     // the old SR's form field (manual 42, 43): a white card, the label above, and the choice in a purple-outlined box with the caret
     val edge = if (isError) look.red else look.purple
+    // Apsis 44: a chosen outlet in the change-information card is a plain row (dot, text, caret) with no outline
+    val plain = sr && !showLabel && selected != null
     Column(
-        modifier.fillMaxWidth().clip(shape).background(look.card).padding(AronTokens.Space.L),
-        verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
+        modifier.fillMaxWidth().clip(shape).background(look.card).padding(if (plain) PaddingValues(horizontal = 11.dp, vertical = 4.dp) else if (sr) PaddingValues(horizontal = 11.dp, vertical = 16.dp) else PaddingValues(AronTokens.Space.L)),
+        verticalArrangement = Arrangement.spacedBy(if (sr) 10.dp else AronTokens.Space.M), // Apsis 42, 43: 11 dp inside the card, label to field 10 dp
     ) {
         // with nothing chosen the box repeats the label as its grey hint, so the label above is for the eye only (one spoken text, as before)
         if (showLabel) Text(title, style = MaterialTheme.typography.bodyLarge, color = look.ink, modifier = if (selected == null) Modifier.clearAndSetSemantics { } else Modifier)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clip(fieldShape).border(if (sr) 1.dp else 1.5.dp, edge, fieldShape)
+            Modifier.fillMaxWidth().heightIn(min = if (plain) 44.dp else if (sr) 41.5.dp else AronTokens.Touch.Min).clip(fieldShape).then(if (plain) Modifier else Modifier.border(if (sr) 1.dp else 1.5.dp, edge, fieldShape))
                 .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-                .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M).testTag(SearchPickerTags.field(tag)),
+                .padding(horizontal = AronTokens.Space.L, vertical = if (sr) 4.dp else AronTokens.Space.M).testTag(SearchPickerTags.field(tag)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leadingDot != null) {

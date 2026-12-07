@@ -94,9 +94,10 @@ internal fun VendorTable(
 ) {
     val look = LocalAronLook.current
     val stacked = tablesStacked()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card)) {
+    // Apsis 36: the head is a vertical red-to-purple ramp with square top corners, the rows end in the grey category strip (no extra total row)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = AronLook.CardRadius, bottomEnd = AronLook.CardRadius)).background(look.card)) {
         Row(
-            Modifier.fillMaxWidth().background(vendorBarBrush()).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(look.barStart, look.barEnd))).heightIn(min = 36.dp).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.S),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
         ) {
             Text(stringResource(R.string.memo_col_sku), style = MaterialTheme.typography.labelLarge, color = look.onBar, modifier = Modifier.weight(1f))
@@ -109,7 +110,7 @@ internal fun VendorTable(
         if (subtotals.isNotEmpty()) Column(Modifier.fillMaxWidth().background(look.rowAlt).padding(vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
             subtotals.forEach { (n, q, v) -> SubtotalRow(n, q, v) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), verticalAlignment = Alignment.CenterVertically) {
+        if (totalName.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), verticalAlignment = Alignment.CenterVertically) {
             Text(totalName, style = MaterialTheme.typography.titleSmall, color = look.ink, modifier = Modifier.weight(1f))
             if (totalQty.isNotEmpty()) MoneyText(totalQty, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
             MoneyText(totalValue, Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
@@ -130,7 +131,7 @@ private fun SubtotalRow(name: String, qty: String, value: String) {
 /** "মোট QC" and "সর্বমোট": two plain purple lines under the table, no card (manual 36, 38). */
 @Composable
 internal fun VendorTotals(qcLine: String, grandTotal: String, discountLine: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.M), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.L)) {
         if (discountLine != null) VendorTotalLine(stringResource(R.string.memo_total_discount), discountLine)
         VendorTotalLine(stringResource(R.string.memo_total_qc), qcLine)
         VendorTotalLine(stringResource(R.string.memo_grand_total), grandTotal)
@@ -141,8 +142,9 @@ internal fun VendorTotals(qcLine: String, grandTotal: String, discountLine: Stri
 private fun VendorTotalLine(label: String, value: String) {
     val look = LocalAronLook.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = look.purple, modifier = Modifier.weight(1f))
-        MoneyText(value, style = MaterialTheme.typography.titleSmall, color = look.purple, textAlign = TextAlign.End)
+        // Apsis 36: the three lines are the larger purple text
+        Text(label, style = MaterialTheme.typography.titleMedium, color = look.purple, modifier = Modifier.weight(1f))
+        MoneyText(value, style = MaterialTheme.typography.titleMedium, color = look.purple, textAlign = TextAlign.End)
     }
 }
 
@@ -219,8 +221,12 @@ internal fun VendorShopSelector(options: List<MemoSwitchOption>, selectedMemoUui
     val cur = options.firstOrNull { it.memoUuid == selectedMemoUuid }
     val current = cur?.let { c -> c.label + (if (c.totalMtk > 0) stringResource(R.string.memo_selector_total, money(c.totalMtk)) else "") }
     Column(verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        com.aktcl.aron.core.ui.aron.RetailerPickerField(current, stringResource(R.string.memo_pick_retailer), onClick = { open = true })
-        VendorLetterBar(options.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }.filter { it.isLetter() }.distinct().sorted(), letter) { letter = it; open = true }
+        // Apsis 36: the same compact outlet bar as the Sale page (dots, small green one-line text, ": amount", arrow), then the letter bar
+        if (cur != null) com.aktcl.aron.core.ui.aron.SrOutletBarField(cur.label, if (cur.totalMtk > 0) stringResource(R.string.memo_selector_total, money(cur.totalMtk)) else null, programme = false, due = cur.dueMtk > 0, onClick = { open = true })
+        else com.aktcl.aron.core.ui.aron.RetailerPickerField(current, stringResource(R.string.memo_pick_retailer), onClick = { open = true })
+        val allLabel = stringResource(R.string.memo_letter_all)
+        val letters = options.mapNotNull { it.label.firstOrNull()?.uppercaseChar() }.filter { it.isLetter() }.distinct().sorted()
+        if (letters.size > 1) com.aktcl.aron.core.ui.aron.LetterFilterBar(listOf(allLabel) + letters.map { it.toString() }, letter?.toString() ?: allLabel, { l -> letter = if (l == allLabel) null else l.first(); open = true })
     }
     if (open) {
         val look = LocalAronLook.current
@@ -231,14 +237,15 @@ internal fun VendorShopSelector(options: List<MemoSwitchOption>, selectedMemoUui
                     items(shown.size) { i ->
                         val o = shown[i]
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (o.memoUuid == selectedMemoUuid) Color(0xFFE6E0E9) else Color.Transparent)
+                            Modifier.fillMaxWidth().heightIn(min = 64.dp).background(if (o.memoUuid == selectedMemoUuid) Color(0xFFE6E0E9) else Color.Transparent)
                                 .clickable(role = Role.Button) { open = false; if (o.memoUuid != selectedMemoUuid) onSelect(o.memoUuid) }
                                 .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.S),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                         ) {
-                            Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (o.dueMtk > 0) Color(0xFFFFC107) else Color(0xFF1565C0)))
-                            Text(o.label, style = MaterialTheme.typography.bodyMedium, color = look.ink, modifier = Modifier.weight(1f))
-                            if (o.totalMtk > 0) Text(stringResource(R.string.memo_selector_total, money(o.totalMtk)), style = MaterialTheme.typography.labelMedium, color = look.ink)
+                            // Apsis 36 list: a blue dot for a shop with a due, a yellow one otherwise; the shop in green, ": amount" at the end
+                            Box(Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (o.dueMtk > 0) Color(0xFF1E73BE) else Color(0xFFFFB300)))
+                            Text(o.label, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF0F7B45), modifier = Modifier.weight(1f))
+                            if (o.totalMtk > 0) Text(stringResource(R.string.memo_selector_total, money(o.totalMtk)), style = MaterialTheme.typography.labelMedium, color = Color(0xFF3F3A8C))
                         }
                     }
                 }
