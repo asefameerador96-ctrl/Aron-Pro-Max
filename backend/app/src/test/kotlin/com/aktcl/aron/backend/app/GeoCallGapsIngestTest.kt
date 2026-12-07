@@ -156,8 +156,10 @@ class GeoCallGapsIngestTest {
     // ---------------------------------------------------------------- 1. the outer limit of a force sale
 
     @Test
-    fun aForceSaleBeyondTheDefaultLimitIsHeldForReviewAndNotStored() {
+    fun aForceSaleBeyondTheLimitIsHeldForReviewAndNotStored() {
         val o = newOutlet("GCG-LIM-1")
+        // V0423 lifted the registry default to 20,000,000 m, so the check is exercised with the 1000 m limit set on the outlet (the old default)
+        commitCfg("cfg.geo.force_sale_max_distance_m", "outlet", o, "1000")
         val v = visit(o, 1500.0, force = true)
         val a = send(listOf(v)).ack(v)
         assertEquals("quarantined force_sale_too_far", a)

@@ -110,8 +110,8 @@ class CallDetailScopeTest {
             assertEquals("force_sale", o.getValue("geo_action").jsonPrimitive.content, u)
             assertEquals(1500.0, o.getValue("distance_m").jsonPrimitive.content.toDouble(), u)
             assertEquals("true", o.getValue("force_sale").jsonPrimitive.content, u)
-            assertEquals(1000, o.getValue("force_sale_max_m").jsonPrimitive.content.toInt(), "$u: the shipped default limit")
-            assertEquals("true", o.getValue("beyond_force_limit").jsonPrimitive.content, "$u: 1500 m is past 1000 m")
+            assertEquals(20_000_000, o.getValue("force_sale_max_m").jsonPrimitive.content.toInt(), "$u: the shipped default limit (lifted by V0423)")
+            assertEquals("false", o.getValue("beyond_force_limit").jsonPrimitive.content, "$u: 1500 m is within the lifted default limit")
             assertEquals("wrong_place", o.getValue("force_reason_code").jsonPrimitive.content, u)
             val conn = o.getValue("connection").jsonObject
             assertEquals("cellular", conn.getValue("net_type").jsonPrimitive.content, u)
