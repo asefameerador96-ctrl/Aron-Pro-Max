@@ -71,9 +71,11 @@ fun GeoPhotoBlock(
     onDelete: (() -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
-    if (giftTile) {
+    // SR look (Apsis shots 57, 58): once a photo exists the block is the thumbnail with a delete and a retake circle, in every SR form; AMO and TSO keep the card
+    val srThumb = com.aktcl.aron.core.ui.LocalSrManualLook.current && state.photo != null
+    if (giftTile || srThumb) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-            GiftPhotoTile(state, onShutter, onDelete)
+            GiftPhotoTile(state, onShutter, onDelete, canRetake = giftTile || state.retakesLeft > 0)
             if (state.geoMocked) FormNotice(stringResource(R.string.out_mocked_warn), kind = BannerKind.Error)
         }
         return
@@ -175,7 +177,7 @@ fun ForceSaleContent(
 
 /** The square photo tile of the vendor's gift screens: the camera before the shot, the thumbnail with the trash and retake circles after it. */
 @Composable
-private fun GiftPhotoTile(state: GeoPhotoState, onShutter: () -> Unit, onDelete: (() -> Unit)?) {
+private fun GiftPhotoTile(state: GeoPhotoState, onShutter: () -> Unit, onDelete: (() -> Unit)?, canRetake: Boolean = true) {
     val look = LocalAronLook.current
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     val thumb = androidx.compose.runtime.remember(state.photo?.thumbnailPath) {
@@ -199,7 +201,7 @@ private fun GiftPhotoTile(state: GeoPhotoState, onShutter: () -> Unit, onDelete:
                     .testTag(ForceSaleTags.TILE_DELETE).clickable(enabled = !state.busy, role = Role.Button, onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) { Icon(AronIcons.Delete, contentDescription = stringResource(R.string.out_delete_photo), tint = look.red, modifier = Modifier.size(22.dp)) }
-            Box(
+            if (canRetake) Box(
                 Modifier.align(Alignment.BottomEnd).padding(6.dp).size(40.dp).clip(CircleShape).background(Color.White)
                     .testTag(ForceSaleTags.TILE_RETAKE).clickable(enabled = !state.busy, role = Role.Button, onClick = onShutter),
                 contentAlignment = Alignment.Center,

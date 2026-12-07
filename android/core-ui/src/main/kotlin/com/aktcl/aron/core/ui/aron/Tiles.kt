@@ -74,6 +74,8 @@ fun AronTile(
     /** The AMO Outlet tile keeps its red badge at zero (note 08: a red "০"); other tiles draw a badge only above zero. */
     showZeroBadge: Boolean = false,
     menu: Boolean = false,
+    /** SR Settings tiles (Apsis): the light grey #F5F5F5 card with no hairline, at the Home icon size. */
+    grey: Boolean = false,
     labelColor: Color? = null,
     enabled: Boolean = true,
     /** With no [icon]: a round gradient disc with this glyph in white (the Settings language and Log out tiles, manual 63); null keeps the plain gradient square. */
@@ -87,8 +89,8 @@ fun AronTile(
             .alpha(if (enabled) 1f else 0.5f)
             .then(if (menu) Modifier.shadow(2.dp, shape) else Modifier)
             .clip(shape)
-            .background(if (menu) look.tileMenu else look.card)
-            .then(if (menu) Modifier else Modifier.border(1.dp, look.tileHairline, shape))
+            .background(if (menu || grey) look.tileMenu else look.card)
+            .then(if (menu || grey) Modifier else Modifier.border(1.dp, look.tileHairline, shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         // icon at the top, the label anchored to the bottom (Vision QA: icons and baselines line up across a row)
