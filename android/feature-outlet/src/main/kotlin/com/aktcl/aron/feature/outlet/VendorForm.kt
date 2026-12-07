@@ -75,7 +75,7 @@ internal fun VendorLetterBar(
     val look = LocalAronLook.current
     val fill = barBrush()
     // panelDark is the manual's #505050 in the default look and near-black in Sunlight, so the white letters keep their contrast outdoors
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(look.panelDark).padding(AronTokens.Space.S)) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(look.panelDark).padding(horizontal = AronTokens.Space.S)) { // Apsis 44: the rows (46 dp) carry the vertical room
         FlowChips {
             VendorLetterChip(allLabel, selected == OutletPicker.ALL_CHIP, { onSelect(OutletPicker.ALL_CHIP) }, Modifier.testTag(tagOf("all")), fill)
             letters.forEach { l -> VendorLetterChip(l, selected == l, { onSelect(l) }, Modifier.testTag(tagOf(l)), fill) }
@@ -87,7 +87,7 @@ internal fun VendorLetterBar(
 private fun VendorLetterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier, fill: androidx.compose.ui.graphics.Brush) {
     val shape = RoundedCornerShape(10.dp)
     Box(
-        modifier.size(width = 34.dp, height = 36.dp).clip(shape)
+        modifier.size(width = 30.dp, height = 31.dp).clip(shape)
             .then(if (selected) Modifier.background(fill) else Modifier)
             .selectable(selected = selected, role = Role.Tab) { onClick() },
         contentAlignment = Alignment.Center,

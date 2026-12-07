@@ -83,8 +83,8 @@ internal val MenuTileHeight = 104.dp
 @Composable
 fun AsthaMenuScreen(onTarget: () -> Unit, onGift: (() -> Unit)?, modifier: Modifier = Modifier) {
     val look = LocalAronLook.current
-    Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+    Box(modifier.fillMaxSize().background(look.page).padding(start = 15.dp, end = 15.dp, top = 8.5.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.Top) {
         AronTile(stringResource(R.string.pg_astha_tile_target), painterResource(CoreR.drawable.aron_art_astha), onTarget, Modifier.weight(1f).height(MenuTileHeight).testTag(AsthaTags.MENU_TARGET), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
         if (onGift != null) {
             AronTile(stringResource(R.string.pg_astha_tile_gift), painterResource(CoreR.drawable.aron_art_gift_purple), onGift, Modifier.weight(1f).height(MenuTileHeight).testTag(AsthaTags.MENU_GIFT), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)

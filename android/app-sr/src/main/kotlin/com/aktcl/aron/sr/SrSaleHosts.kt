@@ -78,12 +78,18 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
     // SR's own Sales Submit made while the call was open) cannot go on: the matching text at once, or when the rep leaves it
     // (No, back, the close after Review); OK ends it on the phone with no close written and goes Home. Nothing throws.
     var closed by remember(v.visitUuid) { mutableStateOf<DayRefusal?>(null) }
-    LaunchedEffect(v.visitUuid) { closed = kit.openCallRefusal() }
+    // Pass 6: a call opened on an EARLIER date (the day rolled over, the server's job final-submitted it) is ended on the phone at once and today's flow follows; the TSO Final Submit
+    // text is only for today's route-day, never for the job's close of a past one
+    val pastDayCall = day.visitDate(v) < day.businessDate()
+    LaunchedEffect(v.visitUuid) {
+        val why = kit.openCallRefusal()
+        if (why != null && pastDayCall) { kit.endRefusedCall(); onDone() } else closed = why
+    }
     // D-AGATE-18: a close that fails to be written keeps the call open and tells the rep (never a crash, never a silent Home)
     var closeFailed by remember(v.visitUuid) { mutableStateOf(false) }
     val leave: (suspend () -> Unit) -> Unit = { close ->
         scope.launch {
-            kit.openCallRefusal()?.let { closed = it } ?: run {
+            kit.openCallRefusal()?.let { if (pastDayCall) { kit.endRefusedCall(); onDone() } else closed = it } ?: run {
                 val ok = try { close(); true } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { false }
                 if (ok) onDone() else closeFailed = true
             }
@@ -105,6 +111,15 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
     var history by remember(v.visitUuid) { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
     var showTarget by rememberSaveable(v.visitUuid) { mutableStateOf(false) }
     val h = history
+    // Pass 6: a row of the bar's retailer list: this call ends as any other leave does, then the picked outlet's call starts in place (the same row keeps the call)
+    val switchOutlet: (com.aktcl.aron.feature.outlet.PickerRow) -> Unit = { row ->
+        if (row.outlet.outletId != v.outletId) scope.launch {
+            kit.openCallRefusal()?.let { closed = it; return@launch }
+            val refused = try { kit.closeCall() } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { closeFailed = true; return@launch }
+            if (refused != null) { closed = refused; return@launch }
+            if (!kit.startCall(row.outlet) { closed = it }) onDone()
+        }
+    }
     // the frame's title is "সেল ডাটা" while that screen is up (the frame is SrApp's)
     LaunchedEffect(h != null) { onSaleData(h != null) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { onSaleData(false) } }
@@ -229,6 +244,8 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
                         onHistory = { scope.launch { history = kit.saleHistory(v.outletId) } },
                         onPoints = onOutletPoints?.let { open -> { open(v.outletId) } },
                         selectedLetter = callChip.ifEmpty { letterRows.firstOrNull { it.outlet.outletId == v.outletId }?.chip.orEmpty() }, dueMtk = o.openDueMtk, onTarget = { showTarget = true },
+                        outlets = letterRows, selectedOutletId = v.outletId,
+                        onPickOutlet = { row -> switchOutlet(row) },
                     ),
                 )
             } },
@@ -315,7 +332,9 @@ fun MemoHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onEdi
     var pulls by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) { com.aktcl.aron.core.sync.push.PushRuntime.pulled.collect { pulls++; vm.refresh() } }
     BackHandler(enabled = st.selected != null) { vm.open("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    // the open memo scrolls inside itself (its Print and Edit dock at the bottom, Apsis 36); the shop menu and the loading page scroll here
+    val memoOpen = st.selected != null
+    Column(Modifier.fillMaxSize().then(if (memoOpen) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
         val sel = st.selected
         when {
             !st.loaded -> com.aktcl.aron.core.ui.aron.AronLoadingScreen()

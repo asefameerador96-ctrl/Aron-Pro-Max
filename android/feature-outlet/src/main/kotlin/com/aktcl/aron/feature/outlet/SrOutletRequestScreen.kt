@@ -2,6 +2,7 @@ package com.aktcl.aron.feature.outlet
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -105,8 +107,9 @@ fun SrOutletRequestContent(
     val saveText = stringResource(R.string.out_req_save)
     Column(modifier.fillMaxSize().background(look.page)) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.S),
-            verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
+            // Apsis 42, 43: the cards sit 11 dp from the screen edge and 8.5 dp apart
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 11.dp, vertical = AronTokens.Space.S),
+            verticalArrangement = Arrangement.spacedBy(8.5.dp),
         ) {
             // The manual's Permanent close page carries no standing banner (screenshot 43): the sentence belongs to the confirm
             // dialog, which asks it on Save. A warning that something is WRONG (open dues) still shows, and is never silent.
@@ -120,6 +123,7 @@ fun SrOutletRequestContent(
                         { onChange(if (it.key.startsWith(PENDING_KEY)) form.copy(clusterId = null, clusterRequestUuid = it.key.removePrefix(PENDING_KEY)) else form.copy(clusterId = it.key.toLongOrNull(), clusterRequestUuid = null)) },
                         SrRequestTags.CLUSTER, isError = RequestError.CLUSTER_REQUIRED in errors,
                     )
+                    Spacer(Modifier.height(16.dp)) // Apsis 42: the details card starts 24 dp under the cluster card
                     DetailFields(form, errors, onChange)
                 }
                 OutletRequestKind.CLOSE -> {
@@ -167,7 +171,8 @@ fun SrOutletRequestContent(
             }
             if (inlineSave) SaveBlock(true, saveText, blockingReason, saving, { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, Modifier.fillMaxWidth())
         }
-        if (!inlineSave) SaveBlock(false, saveText, blockingReason, saving, { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, Modifier)
+        // Apsis 43, 44: before a retailer is chosen the page has no Save at all
+        if (!inlineSave && kind != OutletRequestKind.CLOSE && kind != OutletRequestKind.INFO && kind != OutletRequestKind.LOCATION) SaveBlock(false, saveText, blockingReason, saving, { if (kind.needsConfirmation && !form.confirmed) confirm = true else onSave() }, Modifier)
     }
     if (confirm) {
         AronConfirmDialog(
@@ -207,7 +212,7 @@ private fun errorText(e: RequestError): String = stringResource(
 @Composable
 private fun DetailFields(form: OutletRequestForm, errors: Set<RequestError>, onChange: (OutletRequestForm) -> Unit) {
     FormCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(AronTokens.Space.L), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        Column(Modifier.fillMaxWidth().padding(AronTokens.Space.L), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M + 4.5.dp)) { // Apsis 42: 90 px between the groups
             OutlinedFormField(form.name.orEmpty(), { onChange(form.copy(name = it)) }, stringResource(R.string.out_req_name), Modifier.testTag(RequestTags.NAME), isError = RequestError.NAME_INVALID in errors, errorText = errorText(RequestError.NAME_INVALID), words = true)
             OutlinedFormField(form.ownerName.orEmpty(), { onChange(form.copy(ownerName = it)) }, stringResource(R.string.out_req_owner), Modifier.testTag(RequestTags.OWNER), isError = RequestError.OWNER_INVALID in errors, errorText = errorText(RequestError.OWNER_INVALID), words = true)
             OutlinedFormField(
@@ -294,7 +299,8 @@ private fun OutletSwitcher(rows: List<PickerRow>, selectedId: Long?, onPick: (Ou
 private fun SaveBlock(inline: Boolean, text: String, reason: String?, saving: Boolean, onSave: () -> Unit, modifier: Modifier) {
     val enabled = reason == null && !saving
     if (inline) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+        // Apsis 42: the wide buttons are inset 7 dp more than the cards, 16.5 dp apart
+        Column(modifier.padding(horizontal = 7.dp), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
             if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = LocalAronLook.current.inkMuted)
             com.aktcl.aron.core.ui.aron.AronPrimaryButton(
                 text, onSave, Modifier.fillMaxWidth().testTag(RequestTags.SAVE), enabled = enabled, glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save,

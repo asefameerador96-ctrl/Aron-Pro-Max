@@ -703,22 +703,35 @@ private fun SrCallQuestionBlock(q: CallQuestion, onYes: (() -> Unit)?) {
  */
 @Composable
 internal fun SrOutletBar(label: String, dueMtk: Long?, programme: Boolean, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        // Pass 5: a tap on the bar (text or arrow) opens the retailer list, as the field did
-        modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).background(Color.White).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Apsis 19, 20: the brown disc shows for an outlet of a programme and the blue one for an outlet with a due; an outlet with neither has none
-        val due = (dueMtk ?: 0L) > 0L
-        if (programme) { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF6D4C41))); Spacer(Modifier.width(4.dp)) }
-        if (due) { Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE))); Spacer(Modifier.width(4.dp)) }
-        Spacer(Modifier.width(2.dp))
-        Text(label, color = Color(0xFF0F7B45), fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) // Apsis 19: one small line
-        dueMtk?.takeIf { it > 0L }?.let { Text(": " + outletMoney(it), color = Color(0xFF3F3A8C), fontSize = 9.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1) }
-        androidx.compose.foundation.Canvas(Modifier.padding(start = 6.dp).size(width = 16.dp, height = 22.dp)) {
-            val w = size.width; val h = size.height
-            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, h * 0.4f); lineTo(w, h * 0.4f); lineTo(w / 2f, h * 0.65f); close() }, Color(0xFF444444))
+    // the bar itself lives in core-ui so the Memo screen draws the same one
+    com.aktcl.aron.core.ui.aron.SrOutletBarField(label, dueMtk?.takeIf { it > 0L }?.let { ": " + outletMoney(it) }, programme, (dueMtk ?: 0L) > 0L, modifier, onClick)
+}
+
+/**
+ * The retailer list of the SR's outlet bar (Apsis 19, 36): a lavender popup of flat rows, each with its coloured dots (brown programme, blue due), the outlet in small green text
+ * and ": amount" for a due; the picked outlet is kept highlighted until another row is tapped; a tap outside closes it with no change.
+ */
+@Composable
+fun SrOutletListPopup(rows: List<PickerRow>, selectedId: Long?, onPick: (PickerRow) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).background(Color(0xFFFCF5FF)).padding(top = AronTokens.Space.S)) {
+            LazyColumn(Modifier.fillMaxSize().testTag(OutletTags.LIST), contentPadding = PaddingValues(horizontal = 6.dp, vertical = AronTokens.Space.S)) {
+                items(rows, key = { it.outlet.outletId }, contentType = { "outlet" }) { r ->
+                    val programme = r.outlet.programmeFlagsJson.let { it.isNotBlank() && it != "[]" }
+                    val due = r.outlet.openDueMtk
+                    Row(
+                        Modifier.fillMaxWidth().then(if (r.outlet.outletId == selectedId) Modifier.background(Color(0xFFEBDDF5)) else Modifier)
+                            .clickable(role = Role.Button) { onPick(r) }.heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (programme) Color(0xFF6D4C41) else Color(0xFFFFB300)).testTag(OutletTags.DOT))
+                        if (due > 0L) { Spacer(Modifier.width(4.dp)); Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF1E73BE))) }
+                        Spacer(Modifier.width(8.dp))
+                        Text(identifierDigits(r.label), color = Color(0xFF0F7B45), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (due > 0L) Text(": " + outletMoney(due), color = Color(0xFF3F3A8C), fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }
@@ -730,14 +743,18 @@ data class SrOutletHeader(
     val selectedLetter: String? = null, val dueMtk: Long? = null,
     /** Apsis 20, 22: the sale list keeps the same header; the target pill opens the outlet target pop-up (null hides it). */
     val onTarget: (() -> Unit)? = null,
+    /** Pass 6 (Apsis 19, 36): the retailer list the bar opens in place, the selected outlet kept until another row is picked (null: the bar goes to the picker instead). */
+    val outlets: List<PickerRow> = emptyList(), val selectedOutletId: Long? = null, val onPickOutlet: ((PickerRow) -> Unit)? = null,
 )
 
 @Composable
 fun SrOutletHeaderView(h: SrOutletHeader, modifier: Modifier = Modifier) {
     val c = LocalAronColors.current
     val all = stringResource(R.string.out_chip_all)
+    var listOpen by rememberSaveable { mutableStateOf(false) }
+    if (listOpen && h.onPickOutlet != null) SrOutletListPopup(h.outlets, h.selectedOutletId, onPick = { listOpen = false; h.onPickOutlet.invoke(it) }, onDismiss = { listOpen = false })
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, h.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET), onClick = { h.onLetter(OutletPicker.ALL_CHIP) })
+        if (com.aktcl.aron.core.ui.LocalSrManualLook.current) SrOutletBar(h.label, h.dueMtk, h.onPoints != null, Modifier.testTag(CallQuestionTags.OUTLET), onClick = { if (h.onPickOutlet != null && h.outlets.isNotEmpty()) listOpen = true else h.onLetter(OutletPicker.ALL_CHIP) })
         else RetailerPickerField(value = h.label, placeholder = "", onClick = { h.onLetter(OutletPicker.ALL_CHIP) }, modifier = Modifier.testTag(CallQuestionTags.OUTLET))
         com.aktcl.aron.core.ui.aron.LetterFilterBar(
             letters = listOf(all) + h.letters, selected = h.selectedLetter?.takeIf { it.isNotEmpty() } ?: all, onSelect = { l -> h.onLetter(if (l == all) OutletPicker.ALL_CHIP else l) },

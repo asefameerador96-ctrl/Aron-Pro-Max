@@ -84,7 +84,7 @@ fun GeoPhotoBlock(
         // reverse = the manual's purple-at-the-left to crimson-at-the-right ramp (#4A1C99 to #A73964), the GEO button's own direction
         AronPrimaryButton(
             stringResource(takeLabel), onShutter,
-            modifier.fillMaxWidth().testTag(ForceSaleTags.PHOTO), enabled = !state.busy, reverse = true,
+            modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 12.dp).testTag(ForceSaleTags.PHOTO), enabled = !state.busy, reverse = true, // Apsis 42: inset 7 dp, 40 dp under the card
         )
         return
     }

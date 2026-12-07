@@ -313,7 +313,8 @@ fun SaleEntryScreen(
                 skus.isEmpty() || review == null -> AronEmptyState(stringResource(R.string.sale_empty), icon = AronIcons.Sale)
                 else -> {
                     // no stock at all today: ONE banner with the way to the Stock screen; the rows stay quiet (a "No stock of X" line on every row is noise)
-                    if (skus.all { it.stockBase <= 0L }) {
+                    // Pass 6: Apsis has no such banner on the sale list (the quantity pop-up refuses a quantity above the stock where it is typed), so the SR look shows none
+                    if (srListHeader == null && skus.all { it.stockBase <= 0L }) {
                         AronBanner(
                             stringResource(R.string.sale_stock_first), Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S).testTag(SaleTags.STOCK_FIRST), kind = BannerKind.Warning,
                             actionLabel = onOpenStock?.let { stringResource(R.string.sale_stock_first_action) }, onAction = onOpenStock,
