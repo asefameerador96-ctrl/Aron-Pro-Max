@@ -278,7 +278,6 @@ fun AmoHomeContent(
             AmoTargetCards(targets, status = targetsStatus)
             (hero as? RoleHero.Amo)?.let { h -> AmoDayCard(h, money(h.teamSalesMtk), Modifier.padding(horizontal = 4.dp)) }
             // the shared sync-status footer of the AMO and TSO homes: the sync state, then what today's data check found and the device figures (F-SR-064)
-            val status = amoSyncText(sync)
             val details = buildList {
                 if (!(user.offline && bundle == BundleStatus.Offline)) add(amoBundleLine(bundle))
                 health?.let { h ->
@@ -290,21 +289,12 @@ fun AmoHomeContent(
             }
             val tap = if (onSync != null) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(CoreR.string.core_ui_chip_open_sync), onClick = onSync) else Modifier
             AronSyncFooter(
-                status, details, Modifier.testTag(RoleHomeTags.SYNC).then(tap),
+                null, details, Modifier.testTag(RoleHomeTags.SYNC).then(tap),
                 synced = sync is SyncChipState.Synced || sync is SyncChipState.SyncedAt,
             )
             if (health?.anyWarning == true) AmoNotice(stringResource(HomeR.string.hm_health_warning), Modifier.padding(horizontal = 4.dp), warning = true)
         }
     }
-}
-
-@Composable
-private fun amoSyncText(state: SyncChipState): String = when (state) {
-    SyncChipState.Offline -> stringResource(CoreR.string.core_ui_chip_offline)
-    SyncChipState.Syncing -> stringResource(CoreR.string.core_ui_chip_syncing)
-    SyncChipState.Synced -> stringResource(CoreR.string.core_ui_chip_synced)
-    is SyncChipState.SyncedAt -> stringResource(CoreR.string.core_ui_chip_synced_at, state.timeText)
-    is SyncChipState.Waiting -> stringResource(CoreR.string.core_ui_chip_waiting, localizedNumber(state.count.toLong()))
 }
 
 /** A date-like bundle version ("2026-11-07:1") takes locale digits; an identifier with letters ("b-17") is shown as it is. */

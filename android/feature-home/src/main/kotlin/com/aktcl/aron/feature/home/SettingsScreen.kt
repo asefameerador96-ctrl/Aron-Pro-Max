@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +79,7 @@ object SettingsTags {
     const val PRINTER = "set_printer"
     const val SUNLIGHT = "set_sunlight"
     const val LANGUAGE = "set_language"
+    const val LANGUAGE_MENU = "set_language_menu"
     const val UPDATE_CONFIG = "set_update_config"
     const val CONFIG_DIALOG = "set_config_dialog"
     const val SUBMIT_WARNING = "set_submit_warning"
@@ -271,6 +273,9 @@ fun SettingsContent(
     }
 }
 
+private val VendorPopupFill = Color(0xFFFDF7FF)
+private val VendorPopupInk = Color(0xFF6B4C9A)
+
 /** A small grey group label above a block of rows. */
 @Composable
 private fun GroupLabel(text: String) {
@@ -311,14 +316,20 @@ private fun VendorLanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> 
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Icon(AronIcons.Flag, contentDescription = null, tint = look.ink, modifier = Modifier.size(24.dp))
-                Text(if (current == AppLanguage.BN) bn else en, color = look.purple, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(if (current == AppLanguage.BN) bn else en, color = look.purple, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, modifier = Modifier.padding(horizontal = 4.dp))
                 Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.purple, modifier = Modifier.size(20.dp))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        // shot 63: a small pale popup that opens over the tile at the top left, each language beside the same black flag, regular weight
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            offset = androidx.compose.ui.unit.DpOffset(4.dp, (-96).dp),
+            modifier = Modifier.background(VendorPopupFill).testTag(SettingsTags.LANGUAGE_MENU),
+        ) {
             listOf(AppLanguage.EN to en, AppLanguage.BN to bn).forEach { (l, label) ->
                 DropdownMenuItem(
-                    text = { Text(label, color = look.purple) }, leadingIcon = { Icon(AronIcons.Flag, contentDescription = null, tint = look.ink) },
+                    text = { Text(label, color = VendorPopupInk, fontSize = 18.sp) },
+                    leadingIcon = { Icon(AronIcons.Flag, contentDescription = null, tint = Color(0xFF1C1B1F), modifier = Modifier.size(28.dp)) },
                     onClick = { open = false; if (l != current) onSelect(l) },
                 )
             }

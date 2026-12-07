@@ -135,13 +135,13 @@ internal val SR_CHECKIN_GATED = setOf(SrScreen.STOCK, SrScreen.PICKER, SrScreen.
 /** The call screens, where an already open call can still be closed (that close is exempt from the gate). */
 internal val SR_CALL_SCREENS = setOf(SrScreen.VISIT, SrScreen.FORCE, SrScreen.NO_SALE)
 
-enum class SrScreen { PERMISSIONS, ROUTE_PICK, HOME, ATTENDANCE, STOCK, PICKER, VISIT, FORCE, TASKS, SETTINGS, SUPPORT, PRINTER_DIAG, OUTLET_MENU, OWN_REQUESTS, REQUEST_FORM, NO_SALE, SKIP, MEMO, EDIT, SUMMARY, SUBMIT, JOURNEY, KPI, TUTORIAL, COMING_SOON, CLUSTERS, ASTHA_MENU, ASTHA_TARGET, LOYALTY_MENU, LOYALTY_POINTS, LOYALTY_REDEEM, ASTHA_GIFT, PHOTO_MENU, PHOTO_ASTHA, PHOTO_CAMPAIGN, SKU_TARGET, KPI_BRANDS, STAR, OUTLET_TARGET }
+enum class SrScreen { PERMISSIONS, ROUTE_PICK, HOME, ATTENDANCE, STOCK, PICKER, VISIT, FORCE, TASKS, SETTINGS, PRINTER_DIAG, OUTLET_MENU, OWN_REQUESTS, REQUEST_FORM, NO_SALE, SKIP, MEMO, EDIT, SUMMARY, SUBMIT, JOURNEY, KPI, TUTORIAL, COMING_SOON, CLUSTERS, ASTHA_MENU, ASTHA_TARGET, LOYALTY_MENU, LOYALTY_POINTS, LOYALTY_REDEEM, ASTHA_GIFT, PHOTO_MENU, PHOTO_ASTHA, PHOTO_CAMPAIGN, SKU_TARGET, KPI_BRANDS, STAR, OUTLET_TARGET }
 
 /** The screen tree of the SR app: Back and the top bar's back button follow the same parent mapping; depth drives the transition direction. */
 object SrNav {
     fun parent(s: SrScreen): SrScreen = when (s) {
         SrScreen.FORCE, SrScreen.NO_SALE, SrScreen.OUTLET_TARGET -> SrScreen.VISIT
-        SrScreen.SUPPORT, SrScreen.PRINTER_DIAG -> SrScreen.SETTINGS
+        SrScreen.PRINTER_DIAG -> SrScreen.SETTINGS
         SrScreen.OWN_REQUESTS, SrScreen.REQUEST_FORM, SrScreen.CLUSTERS -> SrScreen.OUTLET_MENU
         SrScreen.SKIP -> SrScreen.PICKER
         SrScreen.ASTHA_TARGET, SrScreen.ASTHA_GIFT -> SrScreen.ASTHA_MENU
@@ -252,6 +252,8 @@ fun SrApp(
     val context = LocalContext.current
     val activity = context as? Activity
     var screen by rememberSaveable { mutableStateOf(SrScreen.HOME) }
+    // PDA to Support sends the data file at once from the Settings tile (and the Sales Submit link) and answers in a box (shots 63, 64)
+    val sendSupport = rememberSupportSend(shell, day.userId, versionText)
     var soonTile by rememberSaveable { mutableStateOf(HomeTile.ASTHA) }
     // The outlet points page is a navigation target that takes an outlet id (null = pick one): the Loyalty menu opens it with none; the Sales
     // screen entry of manual 55 is wired by lane android-parity-sr-1 by setting this and screen = LOYALTY_POINTS (docs/status/android-sr-programmes.md).
@@ -539,7 +541,7 @@ fun SrApp(
                 updateAvailable = update is com.aktcl.aron.core.system.update.UpdateState.Available,
                 photosWifiOnly = wifiOnly,
                 onPhotosWifiOnly = { on -> wifiOnly = on; mediaShell?.setWifiOnly(on) },
-                onSupport = shell?.let { { screen = SrScreen.SUPPORT } },
+                onSupport = sendSupport,
                 onPrinter = { screen = SrScreen.PRINTER_DIAG },
                 onUpdateConfig = {
                     // SRM-B-52 (owner question 5 default): pull the bundle and configuration now, applied in place.
@@ -556,7 +558,6 @@ fun SrApp(
                 vendorLayout = true, onConfigClose = { activity?.finishAffinity() },
             )
         }
-        SrScreen.SUPPORT -> SrFrame(stringResource(HomeR.string.set_support), goBack, sync, openSync) { shell?.let { SupportHost(it, day.userId, versionText) } }
         // D-PRINT-02: no HoldPrinter here, the diagnostics open their own link (the printer takes one at a time)
         SrScreen.PRINTER_DIAG -> SrFrame(stringResource(HomeR.string.set_printer), goBack, sync, openSync) { PrinterDiagnosticsScreen(day.printerManager, versionText) }
         SrScreen.STOCK -> SrFrame(stringResource(HomeR.string.hm_tile_stock), goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.STOCK), icon = CoreR.drawable.aron_art_stock) { StockHost(day) }
@@ -649,7 +650,7 @@ fun SrApp(
         }
         SrScreen.EDIT -> SrFrame(stringResource(HomeR.string.hm_tile_memo), goBack, sync, openSync, icon = CoreR.drawable.aron_art_memo) { EditHost(day, editMemo, sunlight, onSunlight, onDone = { screen = SrScreen.MEMO }) }
         SrScreen.SUMMARY -> SrFrame(stringResource(com.aktcl.aron.feature.memo.R.string.summary_title), goBack, sync, openSync, printer = day.printerManager, icon = CoreR.drawable.aron_art_summary) { SummaryHost(day, sunlight, onSunlight) }
-        SrScreen.SUBMIT -> SrFrame(stringResource(HomeR.string.hm_tile_sales_submit), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_submit) { SubmitHost(day, onSupport = { screen = SrScreen.SUPPORT }) }
+        SrScreen.SUBMIT -> SrFrame(stringResource(HomeR.string.hm_tile_sales_submit), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_submit) { SubmitHost(day, onSupport = sendSupport) }
         SrScreen.JOURNEY -> SrFrame(stringResource(HomeR.string.hm_tile_sales_journey), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_journey) { JourneyHost(day, locale) }
         SrScreen.KPI -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_kpi_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_kpi) { KpiDashboardHost(day, locale, offline = !day.isOnline(), onSeeAll = { kpiKind = it; screen = SrScreen.KPI_BRANDS }) }
         SrScreen.STAR -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_star_title), goBack, sync, openSync) { StarHost(day, locale, offline = !day.isOnline()) }

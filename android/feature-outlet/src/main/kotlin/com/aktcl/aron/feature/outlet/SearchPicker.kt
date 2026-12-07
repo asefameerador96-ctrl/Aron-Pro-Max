@@ -71,6 +71,10 @@ fun SearchPickerField(
     modifier: Modifier = Modifier, enabled: Boolean = true, emptyText: String? = null, isError: Boolean = false,
     /** The manual's round status marker before a chosen outlet (screenshots 43, 44); its colour only repeats what the label already says. */
     leadingDot: Color? = null,
+    /** Shot 44: the change-information retailer drop-down sits alone in its card, no label above it. */
+    showLabel: Boolean = true,
+    /** Shot 43: the empty retailer box is a plain box; the caret shows once a choice is made (the cluster box always has it). */
+    showCaret: Boolean = true,
 ) {
     val look = LocalAronLook.current
     var open by rememberSaveable(tag) { mutableStateOf(false) }
@@ -84,7 +88,7 @@ fun SearchPickerField(
         verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
     ) {
         // with nothing chosen the box repeats the label as its grey hint, so the label above is for the eye only (one spoken text, as before)
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = look.ink, modifier = if (selected == null) Modifier.clearAndSetSemantics { } else Modifier)
+        if (showLabel) Text(title, style = MaterialTheme.typography.bodyLarge, color = look.ink, modifier = if (selected == null) Modifier.clearAndSetSemantics { } else Modifier)
         Row(
             Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clip(fieldShape).border(if (sr) 1.dp else 1.5.dp, edge, fieldShape)
                 .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
@@ -99,7 +103,7 @@ fun SearchPickerField(
                 style = MaterialTheme.typography.bodyLarge, color = if (selected != null) look.ink else look.inkMuted,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.ink)
+            if (showCaret) Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.ink)
         }
     }
     if (open) PickerDialog(title, searchHint, items, emptyText, onDismiss = { open = false }, onPick = { open = false; onPick(it) })

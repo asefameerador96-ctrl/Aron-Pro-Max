@@ -131,7 +131,7 @@ fun SrOutletRequestContent(
                     SearchPickerField(
                         retailerTitle, searchHint, inCluster.map { PickItem(it.outlet.outletId.toString(), it.label) }, pick,
                         { p -> outlets.firstOrNull { it.outletId.toString() == p.key }?.let(onPickOutlet) }, SrRequestTags.RETAILER,
-                        isError = RequestError.OUTLET_REQUIRED in errors, leadingDot = if (pick != null) VendorOutletDot else null,
+                        isError = RequestError.OUTLET_REQUIRED in errors, leadingDot = if (pick != null) VendorOutletDot else null, showCaret = pick != null,
                     )
                     val chosen = outlets.firstOrNull { it.outletId == form.outletId }
                     // manual 43 left: with nothing chosen the page says, centred, what to do next
@@ -239,7 +239,7 @@ private fun OutlinedFormField(
             modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = label; if (isError) error(errorText) },
             decorationBox = { inner ->
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).border(1.5.dp, if (isError) look.red else look.purple, RoundedCornerShape(8.dp)).padding(horizontal = AronTokens.Space.L),
+                    Modifier.fillMaxWidth().heightIn(min = 46.dp).border(1.dp, if (isError) look.red else look.purple, RoundedCornerShape(6.dp)).padding(horizontal = AronTokens.Space.L),
                     contentAlignment = Alignment.CenterStart,
                 ) { inner() }
             },
@@ -273,17 +273,20 @@ private fun DetailLine(label: String, value: String, ink: androidx.compose.ui.gr
 private fun OutletSwitcher(rows: List<PickerRow>, selectedId: Long?, onPick: (OutletEntity) -> Unit, searchHint: String) {
     var letter by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
     val shown = remember(rows, letter) { if (letter == OutletPicker.ALL_CHIP) rows else rows.filter { it.chip == letter } }
-    val chosen = rows.firstOrNull { it.outlet.outletId == selectedId }?.let { PickItem(it.outlet.outletId.toString(), it.label) }
-    SearchPickerField(
-        stringResource(R.string.out_pick_retailer), searchHint, shown.map { PickItem(it.outlet.outletId.toString(), it.label) }, chosen,
-        { p -> rows.firstOrNull { it.outlet.outletId.toString() == p.key }?.let { onPick(it.outlet) } }, SrRequestTags.OUTLET,
-        leadingDot = if (chosen != null) VendorOutletDot else null,
-    )
-    // manual 44: the dark grey panel whose chips wrap over as many rows as they need, headed "All"
-    VendorLetterBar(
-        OutletPicker.chips(rows), letter, stringResource(R.string.out_pick_all), { letter = it },
-        Modifier.testTag(SrRequestTags.ALPHA), tagOf = { SrRequestTags.letter(it) },
-    )
+    // shot 44: the letter panel sits directly under the drop-down card (no gap)
+    Column {
+        val chosen = rows.firstOrNull { it.outlet.outletId == selectedId }?.let { PickItem(it.outlet.outletId.toString(), it.label) }
+        SearchPickerField(
+            stringResource(R.string.out_pick_retailer), searchHint, shown.map { PickItem(it.outlet.outletId.toString(), it.label) }, chosen,
+            { p -> rows.firstOrNull { it.outlet.outletId.toString() == p.key }?.let { onPick(it.outlet) } }, SrRequestTags.OUTLET,
+            leadingDot = if (chosen != null) VendorOutletDot else null, showLabel = false,
+        )
+        // manual 44: the dark grey panel whose chips wrap over as many rows as they need, headed "All"
+        VendorLetterBar(
+            OutletPicker.chips(rows), letter, stringResource(R.string.out_pick_all), { letter = it },
+            Modifier.testTag(SrRequestTags.ALPHA), tagOf = { SrRequestTags.letter(it) },
+        )
+    }
 }
 
 /** The save action: stacked under the form (manual 42 to 44) or, for the other kinds, the pinned bar. Off while a save runs, so a double tap files one request. */

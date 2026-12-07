@@ -78,6 +78,7 @@
     <string name="update_amo_version">সংস্করণ %1$s পাওয়া যাচ্ছে</string>
     <string name="update_amo_download">অ্যাপ ডাউনলোড ও ইনস্টল করুন</string>
     <string name="support_done_title">সফল</string>
+    <string name="support_failed_title">পাঠানো যায়নি</string>
     <string name="support_done_message">ডাটা ফাইল পাঠানো হয়েছে।</string>
     <string name="support_done_ok">ওকে</string>
     <!-- D-OWNER-MDM-02: the Developer options gate (shown in Bangla and English together) -->

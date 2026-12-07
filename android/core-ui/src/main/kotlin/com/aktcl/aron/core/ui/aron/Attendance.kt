@@ -147,16 +147,17 @@ private fun InfoSquare(fill: Color, content: @Composable () -> Unit) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AronSyncFooter(status: String, details: List<String>, modifier: Modifier = Modifier, synced: Boolean = true) {
+fun AronSyncFooter(status: String?, details: List<String>, modifier: Modifier = Modifier, synced: Boolean = true) {
     val look = LocalAronLook.current
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // owner 2026-12-07 (S1): the app shows no sync status; a null [status] draws the detail lines only
+        if (status != null) Row(verticalAlignment = Alignment.CenterVertically) {
             if (synced) GlyphCanvas(Modifier.size(18.dp)) { check(look.purple) }
             else Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).clip(CircleShape).background(look.offlineDot)) }
             Text(status, style = lookStyle(14.sp, medium = true, color = look.ink), modifier = Modifier.padding(start = 8.dp))
         }
         if (details.isNotEmpty()) {
-            FlowRow(Modifier.padding(start = 26.dp, top = 4.dp)) {
+            FlowRow(Modifier.padding(start = if (status != null) 26.dp else 0.dp, top = if (status != null) 4.dp else 0.dp)) {
                 details.forEachIndexed { i, d ->
                     Text(if (i < details.lastIndex) "$d · " else d, style = lookStyle(12.sp, color = look.inkMuted))
                 }
