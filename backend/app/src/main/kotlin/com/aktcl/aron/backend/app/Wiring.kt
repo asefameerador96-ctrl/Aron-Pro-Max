@@ -378,7 +378,7 @@ class Wiring(
             // locked under quarantine unlocks with the change, and a quarantine set after the close locks it.
             val latePolicyPush = com.aktcl.aron.backend.sync.LatePolicyPush(db, com.aktcl.aron.backend.notify.ConfigPullPush(db, config, push), clock)
             configService.committed = com.aktcl.aron.backend.config.ConfigCommitListener { _, keys -> latePolicyPush.onConfigCommitted(keys) }
-            val sync = SyncDeps(BundleService(db, config, SqlRoutePlanner(db, geo, config), clock, reach = reach), guard, ingestService(db, config, reach, clock, generation::current, push, extraRecordHandlers), db, config, clock)
+            val sync = SyncDeps(BundleService(db, config, SqlRoutePlanner(db, geo, config), clock, reach = reach, tutorialLink = { path, date -> tutorialReadLink(blob, path, date) }), guard, ingestService(db, config, reach, clock, generation::current, push, extraRecordHandlers), db, config, clock)
             ingestForReview = sync.ingest
             val hikari = db.write as? com.zaxxer.hikari.HikariDataSource
             val admission = com.aktcl.aron.backend.analytics.AdmissionControl(
@@ -506,3 +506,10 @@ internal fun mfaKeyRing(s: Settings, keys: com.aktcl.aron.backend.platform.JwtKe
 internal fun brandScope(grants: com.aktcl.aron.backend.platform.PortalGrants): BrandScopeResolver = BrandScopeResolver { userId, role ->
     if (role != com.aktcl.aron.contract.Role.BRAND || !grants.live()) null else grants.brands(userId).toSet().ifEmpty { null }
 }
+
+/**
+ * The link of a tutorial blob in the bundle of [date]: a read URL whose window is fixed by the date (the day before to three days after, UTC), so the same
+ * date always gives the same text and equal bundle content keeps one version. Where storage is not configured the issuer throws and the section skips the row.
+ */
+internal fun tutorialReadLink(blob: BlobSasIssuer, blobPath: String, date: java.time.LocalDate): String? =
+    blob.readUrlBetween(blobPath, date.minusDays(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant(), date.plusDays(3).atStartOfDay(java.time.ZoneOffset.UTC).toInstant())

@@ -60,6 +60,12 @@ class BundleService(
     private val fingerprints: FingerprintCache = FingerprintCache(),
     /** F-AMO-044: resolves the AMO and TSO reach for the zone-wide outlets and the `supervisor` section; null leaves both off. */
     private val reach: ReachResolver? = null,
+    /**
+     * The link text of a tutorial blob for a bundle of [LocalDate] (the `tutorials` section): the wiring passes a read URL with a window fixed by the date, so the
+     * same bundle date gives the same links and equal content keeps one version. The default (no storage: tests, local runs) leaves the stored path unusable, so
+     * the section is empty until a real issuer is wired.
+     */
+    private val tutorialLink: (blobPath: String, date: LocalDate) -> String? = { _, _ -> null },
 ) {
     /** F-AMO-044: pages of a bundle version stay servable for a few minutes (a syncing sale moves the seq; a page is not a rebuild). */
     private val pageCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Result, Instant>>()
@@ -212,7 +218,7 @@ class BundleService(
                 )
                 },
                 content = BundleContent.content(h, date, date.plusDays(horizonDays.toLong()), routes.flatMap { r -> r.outlets.map { it.outlet_id } }.toSet()),
-                tutorials = emptyList(),
+                tutorials = BundleTutorials.forRole(h, user.role) { path -> tutorialLink(path, date).orEmpty() }, // F-SR-048: the active tutorials of the caller's role (the same rows as GET /v1/tutorials)
                 clusters = clustersCapped.rows,
                 clusters_truncated = clustersCapped.truncated,
                 outlet_sku_stats = statsCapped.rows,

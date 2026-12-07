@@ -96,6 +96,8 @@ fun main() {
                 val bundles = com.aktcl.aron.backend.sync.BundleService(
                     workerDb, workerConfig, com.aktcl.aron.backend.masterdata.SqlRoutePlanner(workerDb, geo, workerConfig), workerClock,
                     reach = com.aktcl.aron.backend.masterdata.SqlReachResolver(workerDb, geo, workerClock),
+                    // the pre-built D+1 bundle carries the same tutorial links as the live one (same date window), so the two are the same content
+                    tutorialLink = BlobPorts.fromEnvironment().sas.let { issuer -> { path: String, date: java.time.LocalDate -> tutorialReadLink(issuer, path, date) } },
                 )
                 com.aktcl.aron.backend.sync.BundlePreGenerator(workerDb, workerConfig, bundles, workerClock).start()
             }

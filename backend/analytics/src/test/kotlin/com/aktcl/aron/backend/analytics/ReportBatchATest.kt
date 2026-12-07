@@ -39,6 +39,8 @@ class ReportBatchATest : ReportFixture() {
         assertEquals(63_000, o.total("gross_mtk")); assertEquals(63_000, o.total("net_mtk")); assertEquals(55_000, o.total("paid_mtk")); assertEquals(8_000, o.total("due_mtk"))
         assertEquals("SKU1 x10, SKU2 x10", o.rows().by("memo_no", "sr001-261004-002").str("lines")); assertEquals(8_000, o.rows().by("memo_no", "sr001-261004-002").num("due_mtk").toLong())
         assertFalse(o.rows().any { it.str("memo_no") in setOf("sr001-261004-003", "sr001-261004-004") })
+        // owner 2026-12-07 (S4): the memo list says how each memo was saved, from the phone's captured_offline flag (the fixture marks ...-002 offline)
+        assertEquals("Offline", o.rows().by("memo_no", "sr001-261004-002").str("capture_mode")); assertEquals(setOf("Online"), o.rows().filter { it.str("memo_no") != "sr001-261004-002" }.map { it.str("capture_mode") }.toSet())
         assertEquals(listOf("sr001-261004-002"), run(10, Role.ANALYST, "std-memo", body(""","outlet_code":"O2"""")).result().rows().map { it.str("memo_no") })
         // The AMO app reads it for its zone only: sr001's two and sr002's memo, not sr003's.
         val amo = run(12, Role.AMO, "std-memo").result()
