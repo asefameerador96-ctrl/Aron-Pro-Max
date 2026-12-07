@@ -61,7 +61,7 @@ data class SaleSku(
 }
 
 /** `emptyPerReward` empty packets give one reward pack of the SKU, valued at the SKU price like a sale line (docs/24 s7.3). */
-data class DrpRule(val emptyPerReward: Int) {
+data class DrpRule(val emptyPerReward: Int, val validFrom: String? = null, val validTo: String? = null) {
     init { require(emptyPerReward >= 1) { "emptyPerReward must be >= 1" } }
 }
 

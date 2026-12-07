@@ -52,7 +52,7 @@ class SlideManualScreenTest {
         show(mutableListOf())
         compose.onNodeWithTag(SlideTags.RIBBON).performClick()
         compose.onNodeWithText("Discount").assertExists()
-        compose.onNodeWithText("Close", substring = false).performClick()
+        compose.onNodeWithText("Close", substring = true).performClick() // the amber button now reads "✕  Close" (Apsis 33)
         compose.waitForIdle()
         compose.onNodeWithText("Discount").assertDoesNotExist()
     }
