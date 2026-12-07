@@ -82,4 +82,32 @@ class ForceSaleTest {
         val st = flow.open(outlet) as VisitUiState.NeedsDecision
         assertTrue(st.forceSaleAvailable); assertTrue(st.refreshLeft) // both at once, zero refreshes done
     }
+
+    // Pass 5: the SR flow is reason tap, then the camera, then confirm with that photo; a reason tap alone must never throw
+    @Test fun aReasonTapAloneNeverThrowsAndStoresNothing() = runTest {
+        val (c, _, _) = ready()
+        val r = c.confirm(ForceReason.LOCATION_CHANGE, outlet) // no photo yet: the controller refuses, VisitFlow is never asked
+        assertEquals(setOf(ForceSaleMissing.PHOTO), (r as ForceSaleResult.Invalid).missing)
+        assertTrue(visits.isEmpty()); assertTrue(saved.isEmpty())
+    }
+
+    @Test fun reasonThenPhotoThenConfirmIsAForceSaleCarryingThatPhoto() = runTest {
+        val (c, _, cap) = ready()
+        cap.shutter() // the black camera page took the photo
+        val photo = cap.state.value.photo!!.photoUuid
+        val r = c.confirm(ForceReason.LOCATION_CHANGE, outlet) as ForceSaleResult.Started
+        val v = visits.single().first
+        assertEquals("force_sale", v.geoAction); assertEquals(photo, v.geoForcePhotoUuid); assertEquals("location_change", v.geoForceReasonCode)
+        assertTrue(r.visit.photoValidated); assertEquals(listOf(photo), saved.single().photoUuids)
+    }
+
+    @Test fun whenTheServerAsksForNoForcePhotoTheReasonAloneStartsTheSale() = runTest {
+        val meta = CaptureMetaProvider { r -> CaptureMeta("2026-10-07", "2026-10-07T04:00:00.000Z", 1, 3, 0, true, r, null, "2026-10-07:1", false, 5) }
+        val noPhoto = GeoSettings.DEFAULT.copy(forceRequiresPhoto = false)
+        val flow = VisitFlow(fixes, meta, { v, f -> visits += v to f }, VisitSession(), { noPhoto }, { UUID.randomUUID().toString() }, { "x" }, { 1 })
+        flow.open(outlet); repeat(3) { flow.refresh() }
+        val c = ForceSaleController(flow, GeoPhotoCapture(fixes, pipeline, "outlet_capture"), OutletRequests({ saved += it }), { true }, forceRequiresPhoto = { noPhoto.forceRequiresPhoto })
+        assertTrue(c.confirm(ForceReason.INTERNET_PROBLEM, outlet) is ForceSaleResult.Started)
+        assertEquals(null, visits.single().first.geoForcePhotoUuid)
+    }
 }

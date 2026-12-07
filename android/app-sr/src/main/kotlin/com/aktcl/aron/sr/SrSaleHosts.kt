@@ -152,6 +152,7 @@ fun SaleHost(day: SrDay, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onNoS
             onTodayTarget = { showTarget = true },
             onProceedBlocked = { startFirst = true },
             onPoints = onOutletPoints?.let { open -> { open(v.outletId) } }, // the vendor's Points button on the Sales screen (D-OWNER-FOLLOW-APSIS-01)
+            collectDrp = onOutletPoints != null, // Apsis 32: DRP applies to an outlet of the programmes (the same flag as the brown dot and the Points button)
             letters = letterRows.let { com.aktcl.aron.feature.outlet.OutletPicker.chips(it) },
             selectedLetter = callChip.ifEmpty { letterRows.firstOrNull { it.outlet.outletId == v.outletId }?.chip.orEmpty() },
             onLetter = { l -> onPickLetter?.invoke(l); leave { kit.closeCall() } },

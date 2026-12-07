@@ -107,6 +107,20 @@ class SaleScreensTest {
         compose.onNodeWithText("You can print later from the Memo section.", useUnmergedTree = true).assertExists()
     }
 
+    /** Pass 5 (Apsis 32): with the SR look the card shows only while no printer is connected and is hidden when one is. */
+    @Test fun srLookShowsThePrintLaterCardOnlyWithNoPrinter() {
+        val d = SaleDraftOps.setQuantity(Fx.draft(), 100, 20, QtyUnit.STICK)
+        val connected = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) {
+                AronTheme(AppLanguage.EN) { ReviewScreen(SaleReviewCalculator.review(d, Fx.catalog), {}, printLaterNoPrinter = !connected.value) }
+            }
+        }
+        compose.onNodeWithTag(SaleTags.PRINT_LATER).assertExists()
+        connected.value = true; compose.waitForIdle()
+        compose.onNodeWithTag(SaleTags.PRINT_LATER).assertDoesNotExist()
+    }
+
     @Test fun srReviewShowsThePrintLaterNoteAsTheInfoCard() {
         val d = SaleDraftOps.setQuantity(Fx.draft(), 100, 20, QtyUnit.STICK)
         compose.setContent { AronTheme(AppLanguage.EN) { ReviewScreen(SaleReviewCalculator.review(d, Fx.catalog), {}) } }

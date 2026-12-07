@@ -681,9 +681,13 @@ fun SrApp(
         SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha_title), goBack, sync, openSync) { GiftPhotoHost(day, locale) }
         SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign_title), goBack, sync, openSync) { CampaignPhotoHost(day, locale) }
         SrScreen.COMING_SOON -> SrFrame(stringResource(soonTitle(soonTile)), goBack, sync, openSync) { ComingSoonContent(onBack = goBack) }
-        SrScreen.FORCE -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sale) {
+        SrScreen.FORCE -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, printer = day.printerManager, icon = CoreR.drawable.aron_art_sale) {
             val st by day.visitFlow.state.collectAsState()
-            val capture = remember { day.newCapture("outlet_capture") }
+            // Pass 5: a reason tap opens the camera at once; a cancel makes a fresh capture and the reason page again
+            var attempt by remember { mutableStateOf(0) }
+            var pendingReason by remember { mutableStateOf<ForceReason?>(null) }
+            var confirming by remember { mutableStateOf(false) }
+            val capture = remember(attempt) { day.newCapture("outlet_capture") }
             val cap by capture.state.collectAsState()
             var reason by remember { mutableStateOf<ForceReason?>(null) }
             var missing by remember { mutableStateOf<Set<ForceSaleMissing>>(emptySet()) }
@@ -691,7 +695,7 @@ fun SrApp(
             if (decision == null) {
                 LaunchedEffect(Unit) { screen = SrScreen.VISIT }
             } else {
-                val controller = remember { day.forceSaleController(capture) { activity?.let { SrPermissions.state(it).canOpenVisit } ?: true } }
+                val controller = remember(capture) { day.forceSaleController(capture) { activity?.let { SrPermissions.state(it).canOpenVisit } ?: true } }
                 val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
                 val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
                 val header = srVisitHeader(day, decision.outlet.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip)
@@ -701,21 +705,38 @@ fun SrApp(
                 val startForce: (ForceReason?) -> Unit = { picked ->
                     scope.launch {
                         when (val r = controller.confirm(picked, decision.outlet)) {
-                            is ForceSaleResult.Invalid -> missing = r.missing
-                            is ForceSaleResult.Started -> screen = SrScreen.VISIT
+                            is ForceSaleResult.Invalid -> { missing = r.missing; pendingReason = null; confirming = false; attempt++ }
+                            is ForceSaleResult.Started -> {
+                                // the force photo is the call photo too: the sale list follows with no second photo
+                                try { day.sale.forcePhotoIsCallPhoto(r.visit.visitUuid, cap.photo?.photoUuid) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (e: Exception) { android.util.Log.w("AronVisit", "force photo as call photo failed", e) }
+                                screen = SrScreen.VISIT
+                            }
                             ForceSaleResult.NotAvailable -> screen = SrScreen.VISIT
                         }
                     }
                 }
+                // a reason tap: the camera first where the server asks for the force photo, else the sale at once
+                val onReason: (ForceReason) -> Unit = { picked ->
+                    if (day.geoSettings.forceRequiresPhoto) pendingReason = picked else startForce(picked)
+                }
+                pendingReason?.let { picked ->
+                    com.aktcl.aron.feature.outlet.CallPhotoStep(
+                        cap, onShutter = { scope.launch { capture.shutter() } },
+                        onContinue = { if (!confirming) { confirming = true; startForce(picked) } },
+                        onSkip = null,
+                        onCancel = { pendingReason = null; confirming = false; attempt++ },
+                    )
+                    return@SrFrame
+                }
                 val noLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION
                 if (noLocation) {
-                    LaunchedEffect(Unit) { startForce(null) }
+                    LaunchedEffect(Unit) { onReason(ForceReason.NO_OUTLET_LOCATION) } // the outlet has no location: its own reason, the camera first where a photo is required
                 } else {
                     ForceSaleContent(
                         srHeader = header,
                         selected = null, capture = cap, missing = missing - ForceSaleMissing.LOCATION_PERMISSION,
                         noOutletLocation = false,
-                        onReason = { startForce(it) }, onShutter = {}, manual = true, onConfirm = {},
+                        onReason = onReason, onShutter = {}, manual = true, onConfirm = {},
                     )
                 }
                 if (ForceSaleMissing.LOCATION_PERMISSION in missing) {
