@@ -63,7 +63,8 @@ fun AronQtyField(
     enabled: Boolean = true,
 ) {
     val c = LocalAronColors.current
-    val lang = LocalAppLanguage.current
+    val manual = LocalSrManualLook.current // the vendor SR types Latin digits, a blank thin box for zero
+    val lang = if (manual) com.aktcl.aron.core.common.AppLanguage.EN else LocalAppLanguage.current
     val shown = { n: Int -> if (n > 0) LocaleDigits.formatInteger(n.toLong(), lang) else "" }
     var text by remember { mutableStateOf(shown(value)) }
     var clamped by remember { mutableStateOf(false) }
@@ -79,10 +80,10 @@ fun AronQtyField(
                 if (typed.value != value) onValueChange(typed.value)
             },
             enabled = enabled, singleLine = true, isError = clamped,
-            placeholder = { Text(localizedNumber(0L), style = MaterialTheme.typography.titleMedium, color = c.textPlaceholder, textAlign = TextAlign.Center) },
-            modifier = modifier.width(QtyFieldWidth).heightIn(min = AronTokens.Touch.Primary).semantics { contentDescription = name },
+            placeholder = if (manual) null else { { Text(localizedNumber(0L), style = MaterialTheme.typography.titleMedium, color = c.textPlaceholder, textAlign = TextAlign.Center) } },
+            modifier = modifier.width(QtyFieldWidth).heightIn(min = if (manual) 44.dp else AronTokens.Touch.Primary).semantics { contentDescription = name },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(AronTokens.Radius.Chip),
+            shape = RoundedCornerShape(if (manual) 8.dp else AronTokens.Radius.Chip),
             textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = c.surfaceSolidRaised, unfocusedContainerColor = c.surfaceSolidRaised, errorContainerColor = c.surfaceSolidRaised, disabledContainerColor = c.stateDisabledFill,

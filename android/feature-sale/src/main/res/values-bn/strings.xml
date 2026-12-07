@@ -90,7 +90,7 @@
     <string name="slide_none">কোনো এসকেইউতে সক্রিয় অফার নেই।</string>
     <string name="qc_title">প্রোডাক্ট QC</string>
     <string name="qc_pick">QC এ প্রবেশ করতে, আপনি যে পণ্যটি যোগ করতে চান সেটি নির্বাচন করুন।</string>
-    <string name="qc_empty">QC করার জন্য কোনো পণ্য নেই।</string>
+    <string name="qc_empty">QC করার জন্য কোন পণ্য নেই</string>
     <string name="qc_summary">QC সারাংশ</string>
     <string name="qc_production">উৎপাদন ত্রুটি</string>
     <string name="qc_transport">পরিবহন ত্রুটি</string>

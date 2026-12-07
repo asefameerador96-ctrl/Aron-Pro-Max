@@ -156,7 +156,7 @@ private fun QcTiles(skus: List<SaleSku>, review: SaleReview, locked: Boolean, on
                             // the count stays in sticks (D-SR-MAN-S4-06) and says so; the packet equivalent sits under it, as on the earlier screen
                             Column(Modifier.widthIn(min = 72.dp), horizontalAlignment = Alignment.End) {
                                 Text(localizedNumber(r.totalQty) + (s?.let { " " + unitLabel(it.baseUnit) } ?: ""), color = look.ink, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
-                                s?.let { qcPackEquivalent(it, r.totalQty) }?.let { Text(it, color = look.inkMuted, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.testTag(QcTags.PACK_EQUIV)) }
+                                s?.takeIf { !com.aktcl.aron.core.ui.LocalSrManualLook.current }?.let { qcPackEquivalent(it, r.totalQty) }?.let { Text(it, color = look.inkMuted, fontSize = 12.sp, textAlign = TextAlign.End, modifier = Modifier.testTag(QcTags.PACK_EQUIV)) }
                             }
                         }
                     }
@@ -188,6 +188,7 @@ private fun QcEntryPage(
     onSave: () -> Unit, onCancel: () -> Unit, onDelete: () -> Unit,
 ) {
     val look = LocalAronLook.current
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
     val entries = review.qc.map { it.entry }
     val done = QcEntryModel.doneMtk(sku, entries)
     val groups = listOf(QcEntryModel.PRODUCTION to R.string.qc_production, QcEntryModel.TRANSPORT to R.string.qc_transport)
@@ -217,7 +218,8 @@ private fun QcEntryPage(
                     ) {
                         Text(if (ti == 0) stringResource(label) else "", Modifier.weight(0.9f), color = look.purple, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(qcTypeLabel(type.code), Modifier.weight(1.5f), color = look.ink, fontSize = 14.sp)
-                        Column(horizontalAlignment = Alignment.End) {
+                        // the vendor's box carries no unit word and no packet equivalent
+                        if (!manual) Column(horizontalAlignment = Alignment.End) {
                             Text(unitLabel(sku.baseUnit), color = look.inkMuted, fontSize = 12.sp)
                             qcPackEquivalent(sku, qtyOf(sku.skuId, type.code))?.let { Text(it, color = look.inkMuted, fontSize = 12.sp, modifier = Modifier.testTag(QcTags.PACK_EQUIV)) }
                         }
@@ -232,14 +234,14 @@ private fun QcEntryPage(
             }
             Box(Modifier.fillMaxWidth().height8().background(look.tableHeader))
         }
-        GradientButton(stringResource(R.string.qc_save), enabled = !locked, onClick = onSave, modifier = Modifier.fillMaxWidth().testTag(QcTags.SAVE))
+        GradientButton(stringResource(R.string.qc_save), enabled = !locked, onClick = onSave, modifier = Modifier.fillMaxWidth().testTag(QcTags.SAVE), reverse = manual)
         Box(
             Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(Color(0xFFBDBDBD)).clickable(role = Role.Button, onClick = onCancel).testTag(QcTags.CANCEL),
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.qc_cancel), color = look.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
         Box(
             Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius))
-                .background(Brush.horizontalGradient(listOf(Color(0xFFE65100), Color(0xFFC62828)))).clickable(enabled = !locked, role = Role.Button, onClick = onDelete).testTag(QcTags.DELETE),
+                .background(Brush.horizontalGradient(if (manual) listOf(Color(0xFFF5A800), Color(0xFFFF4500)) else listOf(Color(0xFFE65100), Color(0xFFC62828)))).clickable(enabled = !locked, role = Role.Button, onClick = onDelete).testTag(QcTags.DELETE),
             contentAlignment = Alignment.Center,
         ) { Text(stringResource(R.string.qc_clear), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
     }
@@ -274,9 +276,9 @@ private fun QcHeader(a: String, b: String, c: String) {
 
 /** A solid-gradient action in the bar's red-to-purple, white text; disabled it greys out. */
 @Composable
-private fun GradientButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun GradientButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, reverse: Boolean = false) {
     val look = LocalAronLook.current
-    val brush = if (enabled) Brush.horizontalGradient(listOf(look.barStart, look.barMid, look.barEnd)) else Brush.horizontalGradient(listOf(look.primaryDisabled, look.primaryDisabled))
+    val brush = if (enabled) Brush.horizontalGradient(listOf(look.barStart, look.barMid, look.barEnd).let { if (reverse) it.reversed() else it }) else Brush.horizontalGradient(listOf(look.primaryDisabled, look.primaryDisabled))
     Box(
         modifier.heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(brush).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
