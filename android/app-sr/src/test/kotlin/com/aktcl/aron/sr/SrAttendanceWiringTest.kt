@@ -54,20 +54,20 @@ class SrAttendanceWiringTest {
     @Test fun amberStateShowsTheCheckOutMessageTheDoneBoxOnceAndTheAmberBox() {
         show(checkedIn, "17:00")
         compose.onNodeWithText("আপনি এখনো চেক আউট করেননি। আজকের কাজ শেষ করার আগে অনুগ্রহ করে চেক আউট করুন।").assertExists()
-        compose.onAllNodesWithText("চেক ইন সম্পন্ন হয়েছে").assertCountEquals(1) // no day line repeating the box text
+        compose.onAllNodesWithText("চেক ইন\nসম্পন্ন হয়েছে").assertCountEquals(1) // no day line repeating the box text
         compose.onAllNodesWithTag(AttendanceTags.STATUS).assertCountEquals(1)
-        compose.onNodeWithText("চেক আউট ৫টার পরে সক্রিয় হবে").assertExists()
+        compose.onNodeWithText("চেক আউট ৫টার পরে\nসক্রিয় হবে").assertExists()
     }
 
     @Test fun theAmberBoxReadsTheConfiguredTimeNotAFixedFive() {
         show(checkedIn, "18:30")
-        compose.onNodeWithText("চেক আউট সন্ধ্যা ৬:৩০টার পরে সক্রিয় হবে").assertExists()
+        compose.onNodeWithText("চেক আউট সন্ধ্যা ৬:৩০টার পরে\nসক্রিয় হবে").assertExists()
     }
 
     @Test fun doneStateShowsBothBoxesAndTheThankYou() {
         show(checkedIn.copy(checkedOutAt = "2026-11-12T11:00:00Z"), "17:00")
-        compose.onNodeWithText("চেক আউট সম্পন্ন হয়েছে").assertExists()
-        compose.onAllNodesWithText("চেক ইন সম্পন্ন হয়েছে").assertCountEquals(1)
+        compose.onNodeWithText("চেক আউট\nসম্পন্ন হয়েছে").assertExists()
+        compose.onAllNodesWithText("চেক ইন\nসম্পন্ন হয়েছে").assertCountEquals(1)
         compose.onNodeWithText("আপনি আজকের জন্য চেক ইন এবং চেক আউট সম্পন্ন করেছেন। সহযোগিতার জন্য ধন্যবাদ।").assertExists()
     }
 

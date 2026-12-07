@@ -86,14 +86,14 @@ class VisitSrLayoutGateTest {
         return ((b.top + b.bottom).value / 2f) / (root.bottom - root.top).value
     }
 
-    @Test fun anSrOutletWithNoLocationAndNoForceSaleStillOffersBack() {
+    @Test fun anSrOutletWithNoLocationAndNoForceSaleHasNoGoBackButtonAsApsis30() {
         show(sr = true) {
             VisitCheckContent(
                 VisitUiState.NeedsDecision(outlet.copy(lat = null, lng = null), GeoVerdictResult(GeoVerdict.NO_OUTLET_LOCATION, GeoAction.FORCE_SALE, null), 0, false, 3, false, false),
                 {}, {}, {}, null, geoPanel = true, onBack = {},
             )
         }
-        compose.onNodeWithText("Go back").assertExists()
+        compose.onNodeWithText("Go back").assertDoesNotExist() // parity batch 1: the page is the sentence and the two buttons only
     }
 
 }

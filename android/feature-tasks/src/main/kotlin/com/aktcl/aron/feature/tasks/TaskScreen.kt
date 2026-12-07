@@ -347,12 +347,12 @@ private fun ManualSwipe(onAsk: () -> Unit, modifier: Modifier = Modifier, conten
         state = box, modifier = modifier, enableDismissFromEndToStart = false,
         backgroundContent = {
             Box(
-                Modifier.fillMaxSize().drawBehind { drawRoundRect(Color(0xFFD32F2F), cornerRadius = CornerRadius(AronTokens.Radius.Card.toPx())) }.padding(horizontal = AronTokens.Space.L),
+                Modifier.fillMaxSize().drawBehind { drawRoundRect(Color(0xFFD94A47), cornerRadius = CornerRadius(AronTokens.Radius.Card.toPx())) }.padding(start = 48.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                    Icon(AronIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(AronTokens.Size.Icon))
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
+                    Icon(AronIcons.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(AronTokens.Size.Icon))
+                    Text(label, style = MaterialTheme.typography.bodyMedium, color = Color.White)
                 }
             }
         },
@@ -378,11 +378,11 @@ private fun ManualTaskCard(t: TaskItem, typeLabels: Map<String, TaskTypeLabel>, 
         // screenshot 47: the type in red on its own line; the outlet name with the orange status at its right
         Text(
             typeLabels[t.taskTypeCode]?.text(bangla) ?: humanizeTaskType(t.taskTypeCode),
-            Modifier.fillMaxWidth().testTag(TaskTags.type(t.taskUuid)), style = MaterialTheme.typography.titleSmall, color = RedType, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Modifier.fillMaxWidth().testTag(TaskTags.type(t.taskUuid)), style = MaterialTheme.typography.bodyMedium, color = RedType, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(t.outletName.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = look.ink)
-            Text(stringResource(if (ongoing) R.string.tsk_status_ongoing else R.string.tsk_status_completed), style = MaterialTheme.typography.labelLarge, color = OrangeStatus, maxLines = 1)
+            Text(t.outletName.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = look.ink)
+            Text(stringResource(if (ongoing) R.string.tsk_status_ongoing else R.string.tsk_status_completed), style = MaterialTheme.typography.labelLarge, color = OrangeStatus, maxLines = 1, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal)
         }
         t.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = look.ink, maxLines = 4, overflow = TextOverflow.Ellipsis) }
         // Latin ISO digits in both languages, as screenshot 47

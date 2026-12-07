@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,6 +79,7 @@ object SettingsTags {
     const val PRINTER = "set_printer"
     const val SUNLIGHT = "set_sunlight"
     const val LANGUAGE = "set_language"
+    const val LANGUAGE_MENU = "set_language_menu"
     const val UPDATE_CONFIG = "set_update_config"
     const val CONFIG_DIALOG = "set_config_dialog"
     const val SUBMIT_WARNING = "set_submit_warning"
@@ -165,7 +167,7 @@ fun SettingsContent(
             // label reflows instead of clipping.
             val tiles = buildList<@Composable (Modifier) -> Unit> {
                 add { m -> if (vendorLayout) VendorLanguageTile(language, onLanguageSelect, m) else LanguageTile(language, onLanguageSelect, m) }
-                onSupport?.let { go -> add { m -> AronTile(stringResource(R.string.set_support), painterResource(R.drawable.home_art_pda_support), go, m.testTag(SettingsTags.SUPPORT)) } }
+                onSupport?.let { go -> add { m -> AronTile(stringResource(R.string.set_support), painterResource(R.drawable.home_art_pda_support), go, m.testTag(SettingsTags.SUPPORT), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null) } }
                 add { m ->
                     AronTile(
                         stringResource(R.string.set_logout), painterResource(R.drawable.home_art_logout),
@@ -177,7 +179,7 @@ fun SettingsContent(
                                 if (pending) submitWarning = true else confirm = true
                             }
                         },
-                        m.testTag(SettingsTags.LOGOUT), glyph = com.aktcl.aron.core.ui.AronIcons.Logout,
+                        m.testTag(SettingsTags.LOGOUT), glyph = com.aktcl.aron.core.ui.AronIcons.Logout, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null,
                     )
                 }
                 onUpdateConfig?.let { run ->
@@ -185,7 +187,7 @@ fun SettingsContent(
                         AronTile(
                             stringResource(if (configBusy) R.string.set_update_config_busy else R.string.set_update_config), painterResource(R.drawable.home_art_update_config),
                             { if (!configBusy) { configRunning = true; scope.launch { try { configResult = run() } finally { configRunning = false } } } },
-                            m.testTag(SettingsTags.UPDATE_CONFIG),
+                            m.testTag(SettingsTags.UPDATE_CONFIG), grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null,
                         )
                     }
                 }
@@ -271,6 +273,9 @@ fun SettingsContent(
     }
 }
 
+private val VendorPopupFill = Color(0xFFFDF7FF)
+private val VendorPopupInk = Color(0xFF6B4C9A)
+
 /** A small grey group label above a block of rows. */
 @Composable
 private fun GroupLabel(text: String) {
@@ -285,7 +290,7 @@ private fun LanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> Unit, 
     val en = stringResource(CoreR.string.core_ui_language_english)
     Box(modifier) {
         // L4: the tile shows "en" as the current app does (SR shot 63); the menu below keeps "English"
-        AronTile(if (current == AppLanguage.BN) bn else stringResource(CoreR.string.core_ui_language_english_short), null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language)
+        AronTile(if (current == AppLanguage.BN) bn else stringResource(CoreR.string.core_ui_language_english_short), null, { open = true }, Modifier.fillMaxWidth().testTag(SettingsTags.LANGUAGE), glyph = com.aktcl.aron.core.ui.AronIcons.Language, grey = com.aktcl.aron.core.ui.LocalSrManualLook.current, boldLabel = com.aktcl.aron.core.ui.LocalSrManualLook.current, iconSize = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 45.dp else null)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(AppLanguage.BN to bn, AppLanguage.EN to en).forEach { (l, label) ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; if (l != current) onSelect(l) })
@@ -305,20 +310,26 @@ private fun VendorLanguageTile(current: AppLanguage, onSelect: (AppLanguage) -> 
     Box(modifier) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = 88.dp).testTag(SettingsTags.LANGUAGE)
-                .clip(shape).background(look.card)
+                .clip(shape).background(look.tileMenu)
                 .clickable(role = Role.Button) { open = true },
             contentAlignment = androidx.compose.ui.Alignment.Center,
         ) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Icon(AronIcons.Flag, contentDescription = null, tint = look.ink, modifier = Modifier.size(24.dp))
-                Text(if (current == AppLanguage.BN) bn else en, color = look.purple, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(if (current == AppLanguage.BN) bn else en, color = look.purple, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, modifier = Modifier.padding(horizontal = 4.dp))
                 Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.purple, modifier = Modifier.size(20.dp))
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        // shot 63: a small pale popup that opens over the tile at the top left, each language beside the same black flag, regular weight
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            offset = androidx.compose.ui.unit.DpOffset(4.dp, (-96).dp),
+            modifier = Modifier.background(VendorPopupFill).testTag(SettingsTags.LANGUAGE_MENU),
+        ) {
             listOf(AppLanguage.EN to en, AppLanguage.BN to bn).forEach { (l, label) ->
                 DropdownMenuItem(
-                    text = { Text(label, color = look.purple) }, leadingIcon = { Icon(AronIcons.Flag, contentDescription = null, tint = look.ink) },
+                    text = { Text(label, color = VendorPopupInk, fontSize = 18.sp) },
+                    leadingIcon = { Icon(AronIcons.Flag, contentDescription = null, tint = Color(0xFF1C1B1F), modifier = Modifier.size(28.dp)) },
                     onClick = { open = false; if (l != current) onSelect(l) },
                 )
             }

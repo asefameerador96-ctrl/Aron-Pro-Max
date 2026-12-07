@@ -32,6 +32,12 @@ interface BlobSasIssuer {
 
     /** URL phones and the web use to read a stored asset (tutorial, AV, KV). */
     fun readUrl(blobPath: String): String
+
+    /**
+     * The same read URL with a FIXED validity window ([validFrom] to [validUntil]), so two calls for the same blob and window give the same text (the bundle carries
+     * these links and equal content must give an equal bundle version). The default is [readUrl] (an issuer with no window control).
+     */
+    fun readUrlBetween(blobPath: String, validFrom: Instant, validUntil: Instant): String = readUrl(blobPath)
 }
 
 /** Contract `SupportUploadRequest`. */

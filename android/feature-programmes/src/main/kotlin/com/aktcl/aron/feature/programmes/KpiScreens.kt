@@ -1,6 +1,8 @@
 package com.aktcl.aron.feature.programmes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,10 +73,13 @@ object KpiTags {
     fun detail(key: String) = "kpi_detail_$key"
 }
 
+/** Apsis shows brand names in English (G7): the SR look reads the English name whatever the language of the figures. */
+@Composable private fun brandLocale(locale: UiLocale): UiLocale = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) UiLocale.EN else locale
+
 private val Amber = Color(0xFFE0A000)
 private val Green = Color(0xFF2E9E57)
 
-@Composable private fun unitWord(key: String): String = stringResource(
+@Composable private fun unitWord(key: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current && key != "memo") "" else stringResource(
     when (key) {
         "packet" -> R.string.pg_tgt_unit_packet; "box" -> R.string.pg_tgt_unit_box; "dozen" -> R.string.pg_tgt_unit_dozen; "piece" -> R.string.pg_tgt_unit_piece; "memo" -> R.string.pg_kpi_unit_memo
         else -> R.string.pg_tgt_unit_stick
@@ -103,21 +108,21 @@ fun KpiDashboardScreen(
             }
             return@Column
         }
-        Note(if (data.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(data.throughDate, locale)), KpiTags.THROUGH)
-        if (unconfirmedEarlier > 0) Note(countText(R.plurals.pg_tgt_unconfirmed, unconfirmedEarlier, locale), KpiTags.UNCONFIRMED)
+        if (!com.aktcl.aron.core.ui.LocalSrManualLook.current) Note(if (data.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(data.throughDate, locale)), KpiTags.THROUGH)
+        if (unconfirmedEarlier > 0 && !com.aktcl.aron.core.ui.LocalSrManualLook.current) Note(countText(R.plurals.pg_tgt_unconfirmed, unconfirmedEarlier, locale), KpiTags.UNCONFIRMED)
         if (data.incomplete) Note(stringResource(R.string.pg_kpi_incomplete), KpiTags.INCOMPLETE)
         AbsenceWarning(KpiModel.absence(data), locale)
         MonthCard(data, locale)
         Section(
             KpiKind.VOLUME, stringResource(R.string.pg_kpi_volume_title), look.red, KpiModel.bpText(data.volume.bp, locale),
             { Totals(data.volume, locale, data.volume.bp) }, volumeToday, locale,
-            rows = data.volumeBrands.take(3).map { b -> BarRow(b.name?.text(locale) ?: "#${b.brandId}", b.volumeBp, listOf(KpiModel.bpText(b.volumeBp, locale) to look.red, KpiModel.bpText(b.memoBp, locale) to Amber)) },
+            rows = data.volumeBrands.take(3).map { b -> BarRow(b.name?.text(brandLocale(locale)) ?: "#${b.brandId}", b.volumeBp, listOf(KpiModel.bpText(b.volumeBp, locale) to look.red, KpiModel.bpText(b.memoBp, locale) to Amber)) },
             headers = listOf(stringResource(R.string.pg_kpi_volume) to look.red, stringResource(R.string.pg_kpi_memo) to Amber), seeAll = data.volumeBrands.size, onSeeAll = { onSeeAll(KpiKind.VOLUME) },
         )
         Section(
             KpiKind.MEMO, stringResource(R.string.pg_kpi_memo_title), Amber, KpiModel.bpText(data.memo.bp, locale),
             { Totals(data.memo, locale, data.memo.bp) }, memoToday, locale,
-            rows = data.brands.take(3).map { b -> BarRow(b.name?.text(locale) ?: "#${b.brandId}", b.memoBp, listOf(KpiModel.bpText(b.memoBp, locale) to Amber)) },
+            rows = data.brands.take(3).map { b -> BarRow(b.name?.text(brandLocale(locale)) ?: "#${b.brandId}", b.memoBp, listOf(KpiModel.bpText(b.memoBp, locale) to Amber)) },
             headers = listOf(stringResource(R.string.pg_kpi_memo) to Amber), seeAll = data.brands.size, onSeeAll = { onSeeAll(KpiKind.MEMO) },
         )
         if (data.categories.isNotEmpty()) Section(
@@ -150,6 +155,15 @@ fun KpiDashboardScreen(
     if (a == null) return
     val look = LocalAronLook.current
     val days = Formats.digits(a.days.toString(), locale); val limit = Formats.digits(a.limit.toString(), locale)
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) {
+        // Apsis (shot 60): the fixed rule sentence on a cream card with an amber edge and a red outline triangle; the server's count still picks the tag
+        val edge = Color(0xFFFFD54F)
+        Row(Modifier.fillMaxWidth().testTag(if (a.over) KpiTags.ABSENT_OVER else KpiTags.ABSENT_OK).clip(RoundedCornerShape(9.dp)).background(Color(0xFFFFF9E6)).border(1.dp, edge, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Warning, null, tint = Color(0xFFE74746), modifier = Modifier.size(28.dp))
+            Text(stringResource(R.string.pg_kpi_absent_rule), Modifier.weight(1f), style = TextStyle(fontSize = 14.sp, color = look.ink))
+        }
+        return
+    }
     Text(
         stringResource(if (a.over) R.string.pg_kpi_absent_over else R.string.pg_kpi_absent_ok, days, limit),
         Modifier.fillMaxWidth().testTag(if (a.over) KpiTags.ABSENT_OVER else KpiTags.ABSENT_OK).clip(RoundedCornerShape(12.dp)).background(look.card).padding(12.dp),
@@ -162,7 +176,9 @@ fun KpiDashboardScreen(
     val look = LocalAronLook.current
     val m = d.month.substring(5, 7).toIntOrNull()?.minus(1) ?: 0
     val names = stringArrayResource(R.array.pg_months_full)
-    val title = names.getOrElse(m) { d.month } + " " + Formats.digits(d.month.take(4), locale)
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val title = if (manual) java.time.Month.of(m + 1).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH) + " " + d.month.take(4)
+    else names.getOrElse(m) { d.month } + " " + Formats.digits(d.month.take(4), locale)
     val days = if (d.daysElapsed != null && d.workingDays != null) Formats.digits("${d.daysElapsed} / ${d.workingDays}", locale) else Percent.DASH
     Column(Modifier.fillMaxWidth().testTag(KpiTags.MONTH_CARD).clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF4A1FA8), Color(0xFF7B3FE4))))) {
         Row(Modifier.fillMaxWidth().background(Color(0x22000000)).padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -183,8 +199,8 @@ fun KpiDashboardScreen(
 
 @Composable private fun Tile(label: String, value: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF)).padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = TextStyle(fontSize = 13.sp, color = Color.White, textAlign = TextAlign.Center))
-        Text(value, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center))
+        Text(label, style = TextStyle(fontSize = com.aktcl.aron.core.ui.srSp(com.aktcl.aron.core.ui.SrType.KpiLabel, 13f), color = Color.White, textAlign = TextAlign.Center))
+        Text(value, style = TextStyle(fontSize = com.aktcl.aron.core.ui.srSp(com.aktcl.aron.core.ui.SrType.KpiValue, 18f), fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center))
     }
 }
 
@@ -206,7 +222,7 @@ private fun Section(
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             totals()
-            if (today != null && (today.memos > 0L || (today.volume?.milli ?: 0L) > 0L)) {
+            if (today != null && !com.aktcl.aron.core.ui.LocalSrManualLook.current && (today.memos > 0L || (today.volume?.milli ?: 0L) > 0L)) {
                 val text = if (kind == KpiKind.MEMO) stringResource(R.string.pg_tgt_today_phone, Formats.integer(today.memos, locale), unitWord("memo"))
                 else stringResource(R.string.pg_tgt_today_phone, today.volume?.let { KpiModel.qtyText(it, locale) } ?: Percent.DASH, today.volume?.let { unitWord(it.unitKey) } ?: "")
                 Text(text, Modifier.padding(top = 6.dp).testTag(KpiTags.today(kind)), style = TextStyle(fontSize = 13.sp, color = look.purple, fontWeight = FontWeight.Medium))
@@ -247,7 +263,7 @@ private fun Section(
     @Composable fun block(label: String, value: String, color: Color, end: Boolean) {
         Column(horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
             Text(label, style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
-            Text("$value $unit", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = color))
+            Text(if (unit.isEmpty()) value else "$value $unit", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = color))
         }
     }
     if (large) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -349,7 +365,7 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
                 // a brand of several categories (a 1.25.0 server) shows each in its own unit, never added; the separator is a separator, not a sum
                 val target = if (volumeFirst) (if (b.volumeTarget == null && perCategory.isNotEmpty()) perCategory.joinToString(stringResource(R.string.pg_kpi_part_sep)) else b.volumeTarget?.let { KpiModel.qtyText(it, locale) + " " + unitWord(it.unitKey) }) ?: (Percent.DASH + " (" + stringResource(R.string.pg_kpi_unit_unknown) + ")")
                 else Formats.integer(b.memoTarget, locale) + " " + unitWord("memo")
-                BrandRow(KpiTags.brand(b.brandId), b.name?.text(locale) ?: "#${b.brandId}", stringResource(R.string.pg_kpi_target_line, target, KpiModel.takaText(b.kpiTodayMtk, locale)), if (volumeFirst) cols else cols.reversed()) { open = b.brandId }
+                BrandRow(KpiTags.brand(b.brandId), b.name?.text(brandLocale(locale)) ?: "#${b.brandId}", stringResource(R.string.pg_kpi_target_line, target, KpiModel.takaText(b.kpiTodayMtk, locale)), if (volumeFirst) cols else cols.reversed()) { open = b.brandId }
             }
         }
         if (data.incomplete) Note(stringResource(R.string.pg_kpi_incomplete), KpiTags.INCOMPLETE)
@@ -378,6 +394,7 @@ fun BrandKpiScreen(data: KpiData?, kind: KpiKind, locale: UiLocale, modifier: Mo
                 Text(v, style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = look.red))
             }
         }
+        if (onClick != null && com.aktcl.aron.core.ui.LocalSrManualLook.current) androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.ChevronRight, null, tint = look.inkMuted, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -393,7 +410,7 @@ private fun BrandDetail(b: KpiBrandRow, locale: UiLocale, onBack: () -> Unit) {
     @Composable fun withUnit(q: FieldQty?): String = q?.let { KpiModel.qtyText(it, locale) + " " + unitWord(it.unitKey) } ?: dash
     Column(Modifier.fillMaxWidth().testTag(KpiTags.DETAIL).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         com.aktcl.aron.core.ui.aron.AronTextButton(stringResource(R.string.pg_kpi_all_brands), onBack, Modifier.testTag(KpiTags.DETAIL_BACK))
-        Text(b.name?.text(locale) ?: "#${b.brandId}", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.purple))
+        Text(b.name?.text(brandLocale(locale)) ?: "#${b.brandId}", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.purple))
         DetailCard(stringResource(R.string.pg_kpi_volume), look.red) {
             if (b.volumeTarget != null) {
                 DetailLine("volume_target", stringResource(R.string.pg_kpi_detail_target), withUnit(b.volumeTarget))

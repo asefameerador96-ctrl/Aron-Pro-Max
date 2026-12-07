@@ -189,6 +189,9 @@ fun SalesSubmitScreen(
     categoryLabel: (String) -> String = { it },
     /** AMO (screenshot 65): the Sales submit button is grey until the day is synced, then the AMO navy (white label 7:1); the SR and TSO keep the primary button. */
     blueSubmit: Boolean = false,
+    /** SR parity D68 (manual 40): Submit stays grey until "Sync data" has completed in this visit ([syncedThisVisit]); off for the AMO and TSO. */
+    requireSyncFirst: Boolean = false,
+    syncedThisVisit: Boolean = false,
 ) {
     // A type the host has no label for (memo_line, day_submit, ...) still reads in words, never as its wire name (checker)
     val known = recordTypeLabels()
@@ -202,7 +205,10 @@ fun SalesSubmitScreen(
     var hold by rememberSaveable { mutableStateOf(false) }
     var duesAsk by rememberSaveable { mutableStateOf(false) }
     var successShown by rememberSaveable { mutableStateOf(progress == SubmitProgress.Idle || progress == SubmitProgress.Queued) } // shown only for a submit that settles while this screen is on
-    val canSubmit = gate.enabled && progress == SubmitProgress.Idle
+    // SR: only a refusal of this phone that is not a harmless repeat (attendance already given, an identical replay) is worth a dialog
+    val srRefused = rejected.filter { it.fromThisPhone && it.code !in BenignCodes }
+    var srRefusedShown by rememberSaveable { mutableStateOf(true) }
+    val canSubmit = gate.enabled && progress == SubmitProgress.Idle && (!requireSyncFirst || syncedThisVisit)
     // the hold step closes itself once the submit is no longer possible (an effect, not a write during composition)
     LaunchedEffect(canSubmit) { if (!canSubmit) { hold = false; duesAsk = false } }
     val reason = when {
@@ -216,7 +222,7 @@ fun SalesSubmitScreen(
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                .padding(AronTokens.Space.Screen),
+                .padding(if (srDuesInDialog) 8.dp else AronTokens.Space.Screen), // Apsis 40: the table runs nearly edge to edge
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
         ) {
             // device status: derived from the last server contact
@@ -250,10 +256,13 @@ fun SalesSubmitScreen(
                     if (onSupport != null) androidx.compose.material3.TextButton(onClick = { onSupport.invoke() }, modifier = Modifier.testTag(SalesSubmitTags.SUPPORT)) {
                         Text(stringResource(R.string.submit_send_to_support), color = look.purple)
                     }
+                } else if (srDuesInDialog) {
+                    // the SR (Apsis 40): no list. A truly refused sale of this phone shows as one dialog (below); a benign duplicate and rows of another phone or install never show (the support log keeps all)
+                    if (srRefused.isEmpty()) gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
                 } else if (rejected.isNotEmpty()) RejectedList(rejected, wordLabel, bn, today, onMarkSeen, onSendAgain, onSupport)
                 else gate.notes.forEach { n -> NoticeCard(blockText(n, shownLabel), Notice.Info) }
-                if (dismissed.isNotEmpty()) DismissedList(dismissed, wordLabel, today, R.string.submit_dismissed_title, null, onSendAgain)
-                if (seen.isNotEmpty()) DismissedList(seen, wordLabel, today, R.string.submit_seen_title, onMarkUnseen, onSendAgain)
+                if (dismissed.isNotEmpty() && !srDuesInDialog) DismissedList(dismissed, wordLabel, today, R.string.submit_dismissed_title, null, onSendAgain)
+                if (seen.isNotEmpty() && !srDuesInDialog) DismissedList(seen, wordLabel, today, R.string.submit_seen_title, onMarkUnseen, onSendAgain)
                 // the list is paged: say how many refused records are not shown yet (the banner count already includes them)
                 if (refusedNotShown > 0 && onShowMore != null) {
                     androidx.compose.material3.TextButton(onClick = onShowMore, modifier = Modifier.testTag(SalesSubmitTags.SHOW_MORE)) {
@@ -265,7 +274,7 @@ fun SalesSubmitScreen(
                 if (!srDuesInDialog) outbox?.let { o -> if (o.total > 0) NoticeCard(stringResource(R.string.submit_send_state, localizedNumber(o.acked.toLong()), localizedNumber((o.pending + o.inFlight).toLong()), localizedNumber((o.rejected + o.quarantined).toLong())), Notice.Info) }
                 // (a): a server count above the phone's is information (other phones, earlier installs of this login), never a mismatch
                 val extras = counts.filter { it.serverExtra > 0 }
-                if (extras.isNotEmpty()) {
+                if (extras.isNotEmpty() && !srDuesInDialog) { // the SR never sees the other-install line (support keeps it)
                     NoticeCard(
                         extras.map { stringResource(R.string.submit_server_more, localizedNumber(it.serverExtra.toLong()), wordLabel(it.recordType)) }.joinToString("\n"),
                         Notice.Info,
@@ -298,27 +307,30 @@ fun SalesSubmitScreen(
                 stringResource(if (canSubmit && !online) R.string.submit_button_offline else R.string.submit_button), { if (gate.duesWarning != null) duesAsk = true else if (srDuesInDialog) onSubmit() else hold = true },
                 Modifier.fillMaxWidth(), enabled = canSubmit, glyph = ButtonGlyph.Submit,
             )
-            if (!canSubmit) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (!canSubmit && !srDuesInDialog) Text(reason, style = MaterialTheme.typography.bodySmall, color = look.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+        if (srDuesInDialog && srRefused.isNotEmpty() && srRefusedShown) {
+            val first = srRefused.first()
+            val why = (if (bn) first.reasonBn ?: first.reasonEn else first.reasonEn ?: first.reasonBn) ?: reasonOfCode(first.code)
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Warning, null,
+                listOfNotNull(stringResource(R.string.submit_rejected_title, localizedNumber(srRefused.size.toLong())), why).joinToString(" "),
+                stringResource(R.string.submit_ok), { srRefusedShown = false },
+            )
         }
         if (vendorDialogs && duesAsk) {
-            VendorDialog(
-                warn = true,
-                message = gate.duesWarning.let { d ->
-                    val count = localizedNumber((d?.retailersWithDues ?: 0).toLong())
-                    // the SR sees the amount owed before it submits; the AMO's dialog keeps its wording (its inline box carries the amount)
-                    if (srDuesInDialog && d != null) stringResource(R.string.submit_dues_ask_amount_v, count, Formats.money(d.outstandingMtk, if (bn) UiLocale.BN else UiLocale.EN))
-                    else stringResource(R.string.submit_dues_ask_v, count)
-                },
-                onDismiss = { duesAsk = false },
-            ) {
-                // vendor (manual 40): Yes submits; the press-and-hold step stays for the AMO only (owner 2026-12-06)
-                AronYesButton(stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true })
-                AronNoButton(stringResource(R.string.submit_no), { duesAsk = false })
-            }
+            // Apsis 40 right: the yellow triangle over the blue question, square green "হ্যাঁ" then red "না" (G1); the question names the count only
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(R.string.submit_dues_ask_v, localizedNumber((gate.duesWarning?.retailersWithDues ?: 0).toLong())),
+                stringResource(R.string.submit_yes), { duesAsk = false; if (srDuesInDialog) onSubmit() else hold = true },
+                stringResource(R.string.submit_no), { duesAsk = false }, dismissable = false,
+            )
         } else if (vendorDialogs && progress == SubmitProgress.Settled && successShown) {
-            VendorDialog(warn = false, message = stringResource(R.string.submit_success_v), onDismiss = { successShown = false }) {
-                AronYesButton(stringResource(R.string.submit_ok), { successShown = false })
-            }
+            // Apsis 41: the green tick, the blue sentence and the single square green "ওকে"
+            com.aktcl.aron.core.ui.AronManualDialog(
+                com.aktcl.aron.core.ui.ManualDialogKind.Success, null, stringResource(R.string.submit_success_v),
+                stringResource(R.string.submit_ok), { successShown = false }, null, { successShown = false },
+            )
         }
         if (!vendorDialogs && duesAsk) {
             // SS4: the manual asks first, in a green Yes / red No dialog; Yes opens the hold step (the close of the day stays irreversible)
@@ -343,23 +355,6 @@ fun SalesSubmitScreen(
     }
 }
 
-/** The vendor's modal (note 66): white, strongly rounded, an amber warning triangle or a green tick, a blue message, the buttons at the lower right. */
-@Composable
-private fun VendorDialog(warn: Boolean, message: String, onDismiss: () -> Unit, buttons: @Composable () -> Unit) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(AronTokens.Space.L),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
-        ) {
-            if (warn) Icon(AronIcons.Warning, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(56.dp))
-            else Box(Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF43A047)), contentAlignment = Alignment.Center) {
-                Icon(AronIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-            }
-            Text(message, style = MaterialTheme.typography.titleMedium, color = Color(0xFF1565C0), textAlign = TextAlign.Center)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.M, Alignment.End)) { buttons() }
-        }
-    }
-}
 
 private enum class Notice { Info, Warning, Success }
 
@@ -614,6 +609,8 @@ private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeL
     val mismatch = stringResource(R.string.submit_row_mismatch)
     val units = listOf("packet", "box", "dozen", "piece", "stick").associateWith { com.aktcl.aron.core.ui.entryUnitLabel(it) }
     @Composable fun qty(rows: List<CategoryQty>, unit: (String) -> String): String {
+        // Apsis 40 (SR): one bare number, the day's count in base units (sticks, pieces); no category words, no unit words
+        if (serverColumnAlways) return localizedNumber(rows.sumOf { it.qtyBase })
         val lines = ArrayList<String>()
         for (r in rows) {
             if (r.qtyBase == 0L && r.entered == 0L) continue
@@ -633,7 +630,7 @@ private fun BusinessTable(device: BusinessTotals, server: BusinessTotals?, typeL
         BusinessKey.SALE -> qty(t.sold, unitWord)
         BusinessKey.STOCK -> qty(t.stockIssued, unitWord)
         BusinessKey.QC -> qty(t.qc, unitWord)
-        BusinessKey.PROMOTION -> money(t.promotionMtk)
+        BusinessKey.PROMOTION -> if (serverColumnAlways) com.aktcl.aron.core.ui.localizedDigits(com.aktcl.aron.rules.Money.formatTaka(t.promotionMtk, 1).removeSuffix(".0").removeSuffix(".00")) else money(t.promotionMtk)
     }
     // D-AGATE-04: until the server's figures exist there is nothing to compare, so the server column and its "Waiting" / "-" are hidden
     // (they said "waiting" even for records the server had already accepted); the phone's own send state is the status line above
@@ -679,3 +676,6 @@ private fun BlueSubmitButton(text: String, onClick: () -> Unit, modifier: Modifi
         Text(text, color = if (enabled) androidx.compose.ui.graphics.Color.White else look.inkMuted, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
     }
 }
+
+/** Refusal codes that only say "already there": the same attendance or the same record sent twice. The SR's Sales Submit never shows them. */
+private val BenignCodes = setOf("attendance_duplicate", "content_duplicate", "gift_photo_exists")

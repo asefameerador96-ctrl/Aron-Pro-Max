@@ -108,15 +108,18 @@ private fun CallItem(c: SalesJourneyCall, w: JourneyWords, locale: UiLocale, fir
     val look = LocalAronLook.current
     val ink = look.ink
     val shape = RoundedCornerShape(16.dp)
+    // Apsis 59: New Sale is a grey ring, Edited purple, Repeat blue; distances carry a pin icon; the walk label is bold black with a walking figure
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val ring = if (manual) NoSaleGrey else EditedPurple
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         // the timeline: a pink line behind a round node with the shop icon
         Box(Modifier.width(40.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.width(2.dp).fillMaxHeight().padding(top = if (first) 20.dp else 0.dp).background(TimelinePink))
             Box(
-                Modifier.padding(top = 4.dp).size(32.dp).clip(CircleShape).background(tone ?: Color.White).border(2.dp, tone ?: EditedPurple, CircleShape),
+                Modifier.padding(top = 4.dp).size(32.dp).clip(CircleShape).background(tone ?: Color.White).border(2.dp, tone ?: ring, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(CoreR.drawable.aron_ic_outlet), contentDescription = null, tint = if (tone != null) Color.White else EditedPurple, modifier = Modifier.size(18.dp))
+                Icon(painterResource(CoreR.drawable.aron_ic_outlet), contentDescription = null, tint = if (tone != null) Color.White else ring, modifier = Modifier.size(18.dp))
             }
         }
         Column(Modifier.padding(start = 8.dp, bottom = if (last) 8.dp else 0.dp).weight(1f)) {
@@ -126,20 +129,28 @@ private fun CallItem(c: SalesJourneyCall, w: JourneyWords, locale: UiLocale, fir
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).let { m -> if (tone == null) m.border(2.dp, ink, CircleShape) else m.background(tone) })
+                    Box(Modifier.size(12.dp).clip(CircleShape).let { m -> if (tone == null) m.border(2.dp, if (manual) NoSaleGrey else ink, CircleShape) else m.background(tone) })
                     Text(statusText, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(color = ink, fontSize = 15.sp))
                 }
                 // D-PAR-SR2-05: the outlet line keeps the digits it is stored with, as the manual shows it (screenshot 59:
                 // "Fahim Store (2689713-01925658444-Agora Road)"). The outlet code and the phone are identifiers the rep reads
                 // out, dials and matches against a printed list; the durations and distances below stay in Bangla digits.
                 Text(c.outletLine, style = MaterialTheme.typography.titleSmall.copy(color = OutletRed, fontSize = 16.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(JourneyFormat.range(r.input.openedAtMs, r.input.closedAtMs), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                // Apsis 59: a clock before the times and a stopwatch before the duration
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (manual) Icon(AronIcons.Clock, contentDescription = null, tint = look.secondaryText, modifier = Modifier.size(16.dp).padding(end = 0.dp))
+                    Text(JourneyFormat.range(r.input.openedAtMs, r.input.closedAtMs), Modifier.padding(start = if (manual) 8.dp else 0.dp), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                }
                 r.durationS?.let {
-                    Text(JourneyFormat.duration(it, w, locale), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (manual) Icon(AronIcons.Timer, contentDescription = null, tint = look.secondaryText, modifier = Modifier.size(16.dp))
+                        Text(JourneyFormat.duration(it, w, locale), Modifier.padding(start = if (manual) 8.dp else 0.dp), style = MaterialTheme.typography.bodyMedium.copy(color = look.secondaryText, fontSize = 14.sp))
+                    }
                 }
                 // the first call has no distance row (SRM-B-84); a call without a known base point shows none either
                 r.distanceFromPrevM?.let { leg ->
                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        if (manual) Icon(AronIcons.Place, contentDescription = null, tint = RouteBlueGrey, modifier = Modifier.size(16.dp))
                         Text(stringResource(R.string.journey_distance, JourneyFormat.distance(leg, w, locale)), style = MaterialTheme.typography.bodySmall.copy(color = RouteBlueGrey, fontSize = 13.sp), modifier = Modifier.weight(1f, fill = false))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.journey_total, JourneyFormat.distance(r.runningM, w, locale)), style = MaterialTheme.typography.bodySmall.copy(color = RouteBlueGrey, fontSize = 13.sp))
@@ -152,8 +163,9 @@ private fun CallItem(c: SalesJourneyCall, w: JourneyWords, locale: UiLocale, fir
                     Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(SalesJourneyTags.gap(r.input.visitUuid)).semantics { contentDescription = text },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(R.drawable.journey_ic_walk), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(22.dp))
-                    Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall.copy(color = RouteBlueGrey, fontSize = 13.sp))
+                    if (manual) Icon(AronIcons.Walk, contentDescription = null, tint = Color.Black, modifier = Modifier.size(22.dp))
+                    else Icon(painterResource(R.drawable.journey_ic_walk), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(22.dp))
+                    Text(text, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodySmall.copy(color = if (manual) Color.Black else RouteBlueGrey, fontSize = 13.sp, fontWeight = if (manual) androidx.compose.ui.text.font.FontWeight.Bold else null))
                 }
             }
         }

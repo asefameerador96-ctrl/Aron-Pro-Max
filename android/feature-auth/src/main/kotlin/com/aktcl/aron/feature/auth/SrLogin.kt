@@ -96,8 +96,7 @@ fun SrLoginContent(
             AmoLoginField(
                 stringResource(R.string.auth_password), state.password, onPasswordChange, LoginTags.PASSWORD,
                 enabled = !state.busy, error = wrong, password = !state.passwordVisible, imeAction = ImeAction.Done,
-                onImeAction = { if (!state.busy) onSubmit() }, gradientOutline = true,
-                trailing = { AuthLink(stringResource(if (state.passwordVisible) R.string.auth_password_hide else R.string.auth_password_show), onTogglePasswordVisible) },
+                onImeAction = { if (!state.busy) onSubmit() }, gradientOutline = true, // manual 03: no "show" link on the field (the vendor field only shows the masked dots)
             )
             state.message?.let { message ->
                 LoginMessageCard(message, Modifier.testTag(LoginTags.MESSAGE))
@@ -143,7 +142,7 @@ private fun SrLoginHero(onLanguageSelect: (AppLanguage) -> Unit, sunlight: Boole
             drawPath(band, look.printStart)
         },
     ) {
-        Box(Modifier.align(Alignment.TopEnd).padding(horizontal = AronTokens.Space.Screen)) { AuthTopRow(onLanguageSelect, sunlight, onSunlight) }
+        // manual 03: no language toggle and no sun switch over the hero (language is chosen in Settings)
         AronBrandPlate(
             size = 120.dp, markSize = 84.dp, cornerRadius = 60.dp,
             modifier = Modifier.align(Alignment.Center).padding(bottom = 16.dp).clip(CircleShape).testTag(SrLoginTags.LOGO), fill = look.card,

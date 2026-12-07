@@ -79,6 +79,8 @@ data class SubmitUiState(
     /** SRM-B-25: the day's business figures on the device and, once the digest carries them, on the server. Null: the host shows the record counts. */
     val business: BusinessTotals? = null,
     val serverBusiness: BusinessTotals? = null,
+    /** SR parity D68: "Sync data" has completed during this visit to the screen; the SR's Submit stays grey until then. Reset by [SalesSubmitViewModel.beginVisit]. */
+    val syncedThisVisit: Boolean = false,
 )
 
 /**
@@ -103,6 +105,9 @@ class SalesSubmitViewModel(
 
     fun refresh() { viewModelScope.launch { lock.withLock { recompute() } } }
 
+    /** The screen opened: nothing was synced in this visit yet (the ViewModel outlives the screen, the visit does not). */
+    fun beginVisit() { _state.value = _state.value.copy(syncedThisVisit = false) }
+
     /** The Sync data button: asks for an upload now, then re-reads the counts. */
     fun sync() {
         viewModelScope.launch {
@@ -110,7 +115,7 @@ class SalesSubmitViewModel(
             _state.value = _state.value.copy(syncing = true)
             scheduler.requestSync(userId, SyncTrigger.MANUAL)
             lock.withLock { recompute() }
-            _state.value = _state.value.copy(syncing = false)
+            _state.value = _state.value.copy(syncing = false, syncedThisVisit = true)
         }
     }
 

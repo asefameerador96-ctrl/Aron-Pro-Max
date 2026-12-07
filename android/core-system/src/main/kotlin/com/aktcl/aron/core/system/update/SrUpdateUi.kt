@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.aktcl.aron.core.system.R
 import com.aktcl.aron.core.ui.AronBanner
 import com.aktcl.aron.core.ui.AronPrimaryButton
-import com.aktcl.aron.core.ui.AronSecondaryButton
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.BannerKind
 import com.aktcl.aron.core.ui.LocalAronLook
@@ -77,7 +77,8 @@ fun SrUpdateContent(
 ) {
     val look = LocalAronLook.current
     Column(modifier.fillMaxSize().background(look.page).testTag(UpdateTags.SCREEN)) {
-        SrNetworkStrip(network)
+        // owner 2026-12-07 (D6, D7): no "পরে" button; an optional update is left by the back chevron in the strip (as shot 06), a required one has none
+        SrNetworkStrip(network, onBack = if (required) null else onLater)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(AronTokens.Space.L),
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M), horizontalAlignment = Alignment.CenterHorizontally,
@@ -97,6 +98,7 @@ fun SrUpdateContent(
             when (download) {
                 DownloadUi.Idle -> SrRedButton(stringResource(R.string.update_sr_download), onDownload, enabled = network != NetworkStatus.OFFLINE, tag = UpdateTags.DOWNLOAD)
                 is DownloadUi.Downloading -> {
+                    // shot 07: the same page, a red bar, "Downloading n%" and the red warning line
                     SrProgress(download.percent)
                     Text(
                         stringResource(R.string.update_sr_downloading, download.percent.toString()), style = MaterialTheme.typography.bodyLarge, color = look.ink,
@@ -125,21 +127,30 @@ fun SrUpdateContent(
                     AronPrimaryButton(stringResource(R.string.update_open_settings), onOpenUnknownSources, Modifier.fillMaxWidth().testTag(UpdateTags.UNKNOWN_SOURCES))
                 }
             }
-            // an optional update can always be put off, also while it downloads (the download goes on in the background); a required one cannot
-            if (!required) AronSecondaryButton(stringResource(R.string.update_later), onLater, Modifier.fillMaxWidth().testTag(UpdateTags.LATER))
         }
     }
 }
 
 /** "Network Status" at the start, the status dot and word at the end (green and "অনলাইন" online; grey and "অফলাইন" offline): never colour alone. */
 @Composable
-private fun SrNetworkStrip(network: NetworkStatus) {
+private fun SrNetworkStrip(network: NetworkStatus, onBack: (() -> Unit)?) {
     val look = LocalAronLook.current
     val online = network != NetworkStatus.OFFLINE
     Row(
         Modifier.fillMaxWidth().background(look.card).padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M).testTag(SrUpdateTags.NETWORK_STATUS),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End,
     ) {
+        if (onBack != null) {
+            val ink = look.ink
+            val backLabel = stringResource(R.string.update_sr_back)
+            Canvas(
+                Modifier.size(28.dp).clickable(role = Role.Button, onClick = onBack).semantics { contentDescription = backLabel }.testTag(UpdateTags.LATER),
+            ) {
+                val p = Path().apply { moveTo(size.width * 0.62f, size.height * 0.2f); lineTo(size.width * 0.34f, size.height * 0.5f); lineTo(size.width * 0.62f, size.height * 0.8f) }
+                drawPath(p, ink, style = Stroke(width = size.width * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            Spacer(Modifier.weight(1f))
+        }
         Text(stringResource(R.string.update_sr_network_status), style = MaterialTheme.typography.bodyMedium, color = look.ink)
         Box(Modifier.padding(horizontal = 8.dp).size(10.dp).clip(CircleShape).background(if (online) look.online else look.offlineDot))
         Text(
@@ -149,14 +160,31 @@ private fun SrNetworkStrip(network: NetworkStatus) {
     }
 }
 
+/** The curved orange "NEW UPDATE" ribbon of shot 06: an arched centre band with two folded tails, drawn as one vector (no bitmap). */
 @Composable
 private fun SrRibbon(text: String) {
-    Box(
-        Modifier.padding(vertical = AronTokens.Space.M).background(LocalAronLook.current.amber, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
-    ) {
+    val orange = Color(0xFFF28A1E)
+    val dark = Color(0xFFD9620F)
+    Box(Modifier.fillMaxWidth().height(110.dp).padding(vertical = AronTokens.Space.S), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val left = Path().apply { moveTo(w * 0.02f, h * 0.48f); lineTo(w * 0.16f, h * 0.42f); lineTo(w * 0.20f, h * 0.88f); lineTo(w * 0.04f, h * 0.98f); lineTo(w * 0.08f, h * 0.72f); close() }
+            val right = Path().apply { moveTo(w * 0.98f, h * 0.48f); lineTo(w * 0.84f, h * 0.42f); lineTo(w * 0.80f, h * 0.88f); lineTo(w * 0.96f, h * 0.98f); lineTo(w * 0.92f, h * 0.72f); close() }
+            drawPath(left, dark)
+            drawPath(right, dark)
+            val band = Path().apply {
+                moveTo(w * 0.14f, h * 0.22f)
+                quadraticBezierTo(w * 0.5f, -h * 0.02f, w * 0.86f, h * 0.22f)
+                lineTo(w * 0.84f, h * 0.74f)
+                quadraticBezierTo(w * 0.5f, h * 0.52f, w * 0.16f, h * 0.74f)
+                close()
+            }
+            drawPath(band, orange)
+        }
         Text(
-            text, color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.background(Color.Black.copy(alpha = 0.22f), RoundedCornerShape(2.dp)).padding(horizontal = 24.dp, vertical = 8.dp),
+            text, color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(bottom = 18.dp),
         )
     }
 }
@@ -164,7 +192,7 @@ private fun SrRibbon(text: String) {
 /** The purple cloud with the download arrow, drawn (no bitmap: the APK stays lean). */
 @Composable
 private fun SrCloud() {
-    val purple = LocalAronLook.current.purple
+    val purple = Color(0xFF6A4CAB)
     Canvas(Modifier.size(width = 150.dp, height = 100.dp).semantics { contentDescription = "" }) {
         val w = size.width
         val h = size.height
@@ -197,9 +225,9 @@ private fun SrDoNotClose() {
     Row(Modifier.fillMaxWidth().testTag(SrUpdateTags.WARNING), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         // the round "i" glyph, drawn (a stem and a dot): no text literal, no bitmap
         Canvas(Modifier.size(20.dp)) {
-            drawCircle(look.red)
-            drawCircle(Color.White, radius = size.width * 0.07f, center = Offset(size.width / 2, size.height * 0.3f))
-            drawLine(Color.White, Offset(size.width / 2, size.height * 0.45f), Offset(size.width / 2, size.height * 0.78f), size.width * 0.13f, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(look.ink, radius = size.width * 0.46f, style = Stroke(width = size.width * 0.07f))
+            drawCircle(look.ink, radius = size.width * 0.06f, center = Offset(size.width / 2, size.height * 0.3f))
+            drawLine(look.ink, Offset(size.width / 2, size.height * 0.45f), Offset(size.width / 2, size.height * 0.78f), size.width * 0.1f, androidx.compose.ui.graphics.StrokeCap.Round)
         }
         Text(stringResource(R.string.update_sr_do_not_close), color = look.red, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false))
     }

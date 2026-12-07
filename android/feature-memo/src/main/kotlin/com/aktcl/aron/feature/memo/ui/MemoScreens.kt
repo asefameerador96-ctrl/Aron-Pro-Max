@@ -86,6 +86,7 @@ import com.aktcl.aron.core.ui.LocalAppLanguage
 import com.aktcl.aron.core.ui.LocalAronColors
 import com.aktcl.aron.core.ui.MoneyText
 import com.aktcl.aron.core.ui.RowPosition
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.core.ui.entryUnitLabel
 import com.aktcl.aron.core.ui.localizedNumber
@@ -183,7 +184,7 @@ fun MemoMenuScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(outletName(r.outletId), style = MaterialTheme.typography.titleSmall, color = look.purple, maxLines = 2)
-                            Text(stringResource(R.string.memo_row_meta, localizedDigits(shortMemoNo(r.memoNo)), dhakaTime(r.committedAtIso)), style = MaterialTheme.typography.bodySmall, color = look.inkMuted)
+                            Text(stringResource(R.string.memo_row_meta, identifierDigits(shortMemoNo(r.memoNo)), dhakaTime(r.committedAtIso)), style = MaterialTheme.typography.bodySmall, color = look.inkMuted)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.Xs)) {
                             MoneyText(money(r.totalMtk), style = MaterialTheme.typography.titleMedium, color = look.ink, textAlign = TextAlign.End)
@@ -263,7 +264,7 @@ fun MemoDetailView(
     ScrollColumn(modifier.background(look.page), contentPadding = PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
         if (paidBanner) AronInfoCard(stringResource(R.string.memo_paid_done))
         if (detailBanner != null) AronInfoCard(detailBanner, trailing = printerBadge)
-        if (switcher != null) MemoSwitcherBar(switcher)
+        if (switcher != null) { if (vendorLayout) VendorShopSelector(switcher.options, switcher.selectedMemoUuid, switcher.onSelect) else MemoSwitcherBar(switcher) }
         // header: the outlet (or the memo number), the memo number and time, the reprint and supersede markers
         headerCard?.invoke()
         // (the vendor layout heads the memo with the selector alone: the header card appears only for a marker)
@@ -276,32 +277,26 @@ fun MemoDetailView(
                 } else Text(outletName ?: memo.memoNo, style = MaterialTheme.typography.titleSmall, color = look.purple, maxLines = 2)
                 Text(stringResource(R.string.memo_row_meta, memo.memoNo, dhakaTime(memo.committedAtIso)), style = MaterialTheme.typography.bodySmall, color = look.inkMuted)
                 if (detail.reprintIsDuplicate) MarkerLine(AronIcons.Print, stringResource(R.string.memo_duplicate))
-                memo.supersedesMemoNo?.let { MarkerLine(AronIcons.Edit, stringResource(R.string.memo_replaces, localizedDigits(it))) }
+                memo.supersedesMemoNo?.let { MarkerLine(AronIcons.Edit, stringResource(R.string.memo_replaces, identifierDigits(it))) }
             }
         }
         if (vendorLayout) {
             // manual 36/38: the dark letter bar outside the table, the gradient header, a grey category block, the white total row
-            val names = detail.items.associate { it.skuId to skuName(it.skuId) }
-            if (letterFilter) VendorLetterBar(names.values.mapNotNull { it.firstOrNull()?.uppercaseChar() }.filter { it.isLetter() }.distinct().sorted(), letter) { letter = it }
-            val shown = detail.items.filter { i -> letter == null || names[i.skuId]?.firstOrNull()?.uppercaseChar() == letter }
-            val shownCategories = shown.map { skuCategory(it.skuId) }.toSet()
-            val subtotals = detail.items.filter { MemoCategories.label(skuCategory(it.skuId)).isNotBlank() && skuCategory(it.skuId) in shownCategories }
+            // Apsis 36 to 38: every line, the category block in the grey strip, and a "মোট" row that adds the bare counts as the vendor does
+            val shown = detail.items
+            val subtotals = detail.items.filter { MemoCategories.label(skuCategory(it.skuId)).isNotBlank() }
                 .groupBy { skuCategory(it.skuId) }.map { (code, items) ->
                     Triple(stringResource(R.string.memo_total_category, MemoCategories.label(code)), categoryQtyText(items, code, skuUnit), amount(items.sumOf { it.grossMtk }))
                 }
-            // quantities of different units are never added (rule 5): the total row carries the money only
             VendorTable(
                 shown.map { i -> Triple(skuName(i.skuId), lineQtyText(i.qtyEntered, i.unitEntered, skuCategory(i.skuId), i.qtyBase, skuUnit(i.skuId)), amount(i.grossMtk)) },
                 subtotals, stringResource(R.string.memo_total), amount(memo.grossMtk),
+                totalQty = com.aktcl.aron.core.ui.localizedNumber(shown.sumOf { if (it.unitEntered.isNotEmpty() && !(com.aktcl.aron.core.ui.LocalSrManualLook.current && it.unitEntered == "pack")) it.qtyEntered else it.qtyBase }),
             )
-            if (detail.discountTable.isNotEmpty()) WhiteCard {
-                Column(Modifier.fillMaxWidth().padding(AronTokens.Space.M), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.S)) {
-                    TableHeader(stringResource(R.string.memo_discount_section), stringResource(R.string.memo_col_qty), stringResource(R.string.summary_col_value))
-                    detail.discountTable.forEach { d ->
-                        TableRow(d.skuId?.let(skuName) ?: stringResource(R.string.memo_discount_memo_level), qtyText(d.qtyBase, d.skuId?.let(skuUnit).orEmpty()), amount(d.valueMtk))
-                    }
-                }
-            }
+            if (detail.discountTable.isNotEmpty()) VendorDiscountTable(
+                detail.discountTable.map { d -> Triple(d.skuId?.let(skuName) ?: stringResource(R.string.memo_discount_memo_level), com.aktcl.aron.core.ui.localizedNumber(d.qtyBase), amount(d.valueMtk)) },
+                com.aktcl.aron.core.ui.localizedNumber(detail.discountTable.sumOf { it.qtyBase }), amount(detail.discountTable.sumOf { it.valueMtk }),
+            )
             VendorTotals(
                 minusMoneyPlain(detail.totalQcMtk), amount(detail.grandTotalMtk),
                 discountLine = if (detail.totalDiscountMtk != 0L) minusMoneyPlain(detail.totalDiscountMtk) else null,
@@ -352,7 +347,7 @@ fun MemoDetailView(
                 }
             }
         }
-        if (dueMtk > 0) { if (vendorLayout) VendorDueBox(money(dueMtk), canMarkPaid) { confirm = true } else CreditBox(money(dueMtk), canMarkPaid, dashedDueBox, dueSideBySide) { confirm = true } }
+        if (dueMtk > 0) { if (vendorLayout) VendorDueBox(canMarkPaid) { confirm = true } else CreditBox(money(dueMtk), canMarkPaid, dashedDueBox, dueSideBySide) { confirm = true } }
         // a disabled action always says why, above the buttons
         listOfNotNull(printDisabledReason, editDisabledReason).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = look.inkMuted) }
         if (buttonsInRow) {
@@ -368,7 +363,13 @@ fun MemoDetailView(
         }
         if (onHistory != null) AronTextButton(stringResource(R.string.history_title), onHistory, Modifier.fillMaxWidth())
     }
-    if (paidDialog) {
+    if (paidDialog && vendorLayout) {
+        // Apsis 38 right: the green tick, the blue sentence, the square green "ওকে" (G1)
+        com.aktcl.aron.core.ui.AronManualDialog(
+            com.aktcl.aron.core.ui.ManualDialogKind.Success, stringResource(R.string.memo_paid_done), null, stringResource(R.string.memo_ok),
+            onPaidDialogOk, null, onPaidDialogOk,
+        )
+    } else if (paidDialog) {
         // SRM-B-20 (shot 38 right): the vendor's modal, shown from view-model state until OK, so a saved collection is never silent
         androidx.compose.ui.window.Dialog(onDismissRequest = onPaidDialogOk) {
             Column(
@@ -591,8 +592,11 @@ fun SummaryScreen(
 ) {
     val look = LocalAronLook.current
     val empty = summary.skus.isEmpty()
+    // Apsis 39 (SR look): plain counts, no unit words, no info card
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
     // the SKU name with the word its figures are counted in: "MaxR-10S (প্যাকেট)"; every quantity of the row carries it (docs/34 s4.2)
     @Composable fun skuTitle(r: SkuSummaryRow): String {
+        if (manual) return skuName(r.skuId)
         val word = if (r.unitKey.isNotEmpty()) entryUnitLabel(r.unitKey) else skuUnit(r.skuId)
         return if (word.isEmpty()) skuName(r.skuId) else skuName(r.skuId) + " (" + word + ")"
     }
@@ -606,7 +610,7 @@ fun SummaryScreen(
     if (empty || tablesStacked()) {
         // an empty day, or large text: the page scrolls as one and each SKU stacks its figures as caption-over-value pairs
         ScrollColumn(modifier.background(look.page), contentPadding = PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
+            if (!manual) AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
             if (empty) {
                 Text(
                     emptyText ?: stringResource(R.string.summary_empty), style = MaterialTheme.typography.bodyLarge, color = look.inkMuted, textAlign = TextAlign.Center,
@@ -618,9 +622,9 @@ fun SummaryScreen(
                         summary.skus.forEach { r ->
                             Text(skuTitle(r), style = MaterialTheme.typography.titleMedium, color = look.purple)
                             SummaryPairs(
-                                stringResource(R.string.summary_col_memos) to localizedNumber(r.memoCount.toLong()), stringResource(R.string.summary_col_qty) to remFigure(r.qtyEntered, r.qtyRemBase),
+                                stringResource(R.string.summary_col_memos) to localizedNumber(r.memoCount.toLong()), stringResource(R.string.summary_col_qty) to sumFig(manual, r.qtyEntered, r.qtyRemBase, r.qtyBase),
                                 stringResource(R.string.summary_col_value) to takaAmount(r.valueMtk), stringResource(R.string.summary_col_discount) to amount(r.discountMtk),
-                                stringResource(R.string.summary_col_after) to takaAmount(r.discountedValueMtk), stringResource(R.string.summary_col_return) to remFigure(r.returnEntered, r.returnRemBase),
+                                stringResource(R.string.summary_col_after) to takaAmount(r.discountedValueMtk), stringResource(R.string.summary_col_return) to sumFig(manual, r.returnEntered, r.returnRemBase, r.returnQtyBase),
                             )
                             CardDivider()
                         }
@@ -633,7 +637,7 @@ fun SummaryScreen(
                             SummaryPairs(
                                 stringResource(R.string.summary_col_value) to takaAmount(cat.valueMtk),
                                 stringResource(R.string.summary_col_discount) to amount(cat.discountMtk), stringResource(R.string.summary_col_after) to takaAmount(cat.discountedValueMtk),
-                                stringResource(R.string.summary_col_return) to remFigure(cat.returnEntered, cat.returnRemBase),
+                                stringResource(R.string.summary_col_return) to sumFig(com.aktcl.aron.core.ui.LocalSrManualLook.current, cat.returnEntered, cat.returnRemBase, cat.returnQtyBase),
                             )
                         }
                         CardDivider()
@@ -654,9 +658,9 @@ fun SummaryScreen(
     // #F0F0F0 panel, then Print. Under an unbounded host (a screen that still scrolls) the list takes its full height.
     BoxWithConstraints(modifier.background(look.page)) {
         val bounded = constraints.hasBoundedHeight
-        Column(Modifier.then(if (bounded) Modifier.fillMaxSize() else Modifier).padding(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
-            Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false) else Modifier).clip(RoundedCornerShape(AronLook.CardRadius))) {
+        Column(Modifier.then(if (bounded) Modifier.fillMaxSize() else Modifier).padding(if (manual) 8.dp else AronTokens.Space.Screen) /* Apsis 39: the table runs nearly edge to edge */, verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+            if (!manual) AronInfoCard(stringResource(R.string.summary_banner), trailing = printerBadge)
+            Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = manual) else Modifier).clip(RoundedCornerShape(AronLook.CardRadius))) { // Apsis 39: Print docked at the bottom
                 Column(Modifier.then(if (bounded) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)) {
                     SummaryTable(
                         headers = listOf(
@@ -667,8 +671,8 @@ fun SummaryScreen(
                             SummaryRow(
                                 skuTitle(r),
                                 listOf(
-                                    localizedNumber(r.memoCount.toLong()), remFigure(r.qtyEntered, r.qtyRemBase), takaAmount(r.valueMtk),
-                                    amount(r.discountMtk), takaAmount(r.discountedValueMtk), remFigure(r.returnEntered, r.returnRemBase),
+                                    localizedNumber(r.memoCount.toLong()), sumFig(manual, r.qtyEntered, r.qtyRemBase, r.qtyBase), takaAmount(r.valueMtk),
+                                    amount(r.discountMtk), takaAmount(r.discountedValueMtk), sumFig(manual, r.returnEntered, r.returnRemBase, r.returnQtyBase),
                                 ),
                             )
                         },
@@ -734,8 +738,9 @@ private fun SummaryDock(summary: DaySummary, categoryLabel: (String) -> String, 
                     Text(categoryLabel(cat.categoryCode), style = TextStyle(fontSize = 13.sp, color = look.purple), modifier = Modifier.weight(1f))
                     Text(
                         buildAnnotatedString {
-                            append(localizedNumber(cat.qtyEntered))
-                            if (unit.isNotEmpty()) withStyle(SpanStyle(fontSize = 12.sp)) {
+                            val srLook = com.aktcl.aron.core.ui.LocalSrManualLook.current
+                            append(localizedNumber(if (srLook) cat.qtyBase else cat.qtyEntered))
+                            if (srLook) Unit else if (unit.isNotEmpty()) withStyle(SpanStyle(fontSize = 12.sp)) {
                                 append(" "); append(unit)
                                 if (cat.qtyRemBase != 0L) { append(" "); append(com.aktcl.aron.core.ui.remWithUnit(cat.qtyRemBase, entryUnitLabel(com.aktcl.aron.rules.EntryUnits.baseLabelKey(cat.categoryCode)))) }
                                 baseBracket(cat)?.let { append(" "); append(it) }
@@ -750,7 +755,7 @@ private fun SummaryDock(summary: DaySummary, categoryLabel: (String) -> String, 
                     Text(takaAmount(cat.valueMtk), style = figure, softWrap = false, modifier = Modifier.weight(weights[2]))
                     Text(amount(cat.discountMtk), style = figure, softWrap = false, modifier = Modifier.weight(weights[3]))
                     Text(takaAmount(cat.discountedValueMtk), style = figure, softWrap = false, modifier = Modifier.weight(weights[4]))
-                    Text(remFigure(cat.returnEntered, cat.returnRemBase), style = figure, modifier = Modifier.weight(weights[5]))
+                    Text(sumFig(com.aktcl.aron.core.ui.LocalSrManualLook.current, cat.returnEntered, cat.returnRemBase, cat.returnQtyBase), style = figure, modifier = Modifier.weight(weights[5]))
                 }
             }
         }
@@ -813,7 +818,9 @@ internal fun catQtyText(cat: CategorySummaryRow, unit: String): String {
  */
 @Composable
 internal fun lineQtyText(qtyEntered: Long, unitEntered: String, category: String?, qtyBase: Long, baseUnitWord: String): String =
-    if (unitEntered.isNotEmpty()) qtyText(qtyEntered, entryUnitLabel(category.orEmpty(), unitEntered)) else qtyText(qtyBase, baseUnitWord)
+    // the SR counts in sticks and pieces: a line stored in packs (an older memo) shows its base quantity, never the pack count as a bare number
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current && unitEntered == "pack") localizedNumber(qtyBase)
+    else if (unitEntered.isNotEmpty()) qtyText(qtyEntered, entryUnitLabel(category.orEmpty(), unitEntered)) else qtyText(qtyBase, baseUnitWord)
 
 /** "375 piece": a quantity in its own unit, or the bare number when the unit is unknown. */
 @Composable
@@ -890,3 +897,7 @@ internal fun categoryQtyText(items: List<com.aktcl.aron.feature.memo.domain.Memo
 
 /** Test tag of the two-column table row (name and amount) the AMO and TSO category rows use. */
 internal const val TWO_COLUMN_ROW = "memo-two-column-row"
+
+/** A summary figure: the SR look shows the bare base count (sticks, pieces), the others the entry-unit figure with its remainder. */
+@Composable
+private fun sumFig(manual: Boolean, entered: Long, remBase: Long, base: Long): String = if (manual) localizedNumber(base) else remFigure(entered, remBase)

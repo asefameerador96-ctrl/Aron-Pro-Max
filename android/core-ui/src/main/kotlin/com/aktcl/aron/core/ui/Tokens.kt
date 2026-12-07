@@ -256,6 +256,12 @@ data class AronLookColors(
     val targetCard: Color? = null,
     /** The AMO bottom panel (screenshot 41): a vertical ramp from [panelTop] (royal blue) to [panelBottom] (indigo); null keeps the solid [panel] (Sunlight, SR, TSO). */
     val panelTop: Color? = null, val panelBottom: Color? = null,
+    /** The SR (Apsis) look only: the end stop of the red-to-plum button ramp (#7A2E7E, not the full purple); null keeps the three-stop bar ramp. */
+    val buttonEnd: Color? = null,
+    /** The SR look only: the dark Refresh button's horizontal ramp (#4E4E4E to #383838); null keeps the flat charcoal. */
+    val darkStart: Color? = null, val darkEnd: Color? = null,
+    /** The SR look only: the warning card (cream, amber edge) and the warning triangle red. */
+    val warnCard: Color? = null, val warnEdge: Color? = null, val warnTriangle: Color? = null,
 )
 
 /**
@@ -396,6 +402,18 @@ object AronLook {
         ink = hex(0x111111), inkMuted = hex(0x505050), columnHeader = hex(0x505050), underline = hex(0x9E9E9E),
         silhouette = hex(0xD9D9D9), silhouetteInk = hex(0x8A8A8A),
         badge = hex(0xD5484A), printerOff = hex(0xE53935), printerOn = hex(0x17692F),
+    )
+
+    /**
+     * The SR look (owner 2026-12-07, style audit K): [Default] with the Apsis tones that differ. Applied only inside the SR app (the theme picks it
+     * under [LocalSrManualLook]); AMO, TSO and the shared tokens keep their own values.
+     */
+    val Sr = Default.copy(
+        ink = hex(0x222222), tileLabel = hex(0x35208A), tileHairline = hex(0xF6F6F6), minus = hex(0xD45455),
+        buttonEnd = hex(0x7A2E7E), panelButtonEnd = hex(0x7A2E7E), printerOn = hex(0x4CAF50),
+        darkStart = hex(0x4E4E4E), darkEnd = hex(0x383838),
+        warnCard = hex(0xFFF9E6), warnEdge = hex(0xFFD54F), warnTriangle = hex(0xE74746),
+        trackFill = hex(0x008141), // the home KPI progress bar (lead ruling 2026-12-07)
     )
 
     /** Optional outdoor theme: solid white bars and panels with black ink (key figures far above 7:1); the accents stay. */

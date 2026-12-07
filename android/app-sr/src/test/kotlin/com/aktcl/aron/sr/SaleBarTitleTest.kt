@@ -8,8 +8,8 @@ import org.junit.Test
 class SaleBarTitleTest {
     @Test fun theBarFollowsTheSaleStage() {
         assertEquals(SaleBarTitle.SALE, saleBarTitle(SaleStage.Entry, false))
-        assertEquals(SaleBarTitle.SALE, saleBarTitle(SaleStage.Credit, false))
-        assertEquals(SaleBarTitle.SALE, saleBarTitle(SaleStage.Review, false))
+        assertEquals(SaleBarTitle.REVIEW, saleBarTitle(SaleStage.Credit, false))
+        assertEquals(SaleBarTitle.REVIEW, saleBarTitle(SaleStage.Review, false))
         assertEquals(SaleBarTitle.SLIDE, saleBarTitle(SaleStage.Slide, false))
         assertEquals(SaleBarTitle.QC, saleBarTitle(SaleStage.Qc, false))
         assertEquals(SaleBarTitle.QC_ENTRY, saleBarTitle(SaleStage.Qc, true))
@@ -17,7 +17,7 @@ class SaleBarTitleTest {
 
     // an entry page left open by a stage change must not leak its title onto another stage
     @Test fun theQcEntryTitleIsOnlyForTheQcStage() {
-        assertEquals(SaleBarTitle.SALE, saleBarTitle(SaleStage.Review, true))
+        assertEquals(SaleBarTitle.REVIEW, saleBarTitle(SaleStage.Review, true))
         assertEquals(SaleBarTitle.SLIDE, saleBarTitle(SaleStage.Slide, true))
     }
 }

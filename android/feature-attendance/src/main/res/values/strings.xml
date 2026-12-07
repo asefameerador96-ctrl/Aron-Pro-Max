@@ -39,7 +39,9 @@
     <string name="att_period_noon">noon</string>
     <string name="att_period_evening">evening</string>
     <string name="att_period_night">night</string>
-    <string name="att_sr_out_done">Check-out done</string>
+    <string name="att_sr_out_done">Check-out\ndone</string>
+    <string name="att_sr_in_done">Check-in\ndone</string>
+    <string name="att_sr_out_after">Check Out will be\nactive after %1$s</string>
     <string name="att_amo_in_done">Check-in done</string>
     <string name="att_amo_out_after">Check Out will be active after %1$s</string>
     <string name="att_amo_already_in">Already Checked-In</string>

@@ -45,6 +45,7 @@ import com.aktcl.aron.core.ui.AronIcons
 import com.aktcl.aron.core.ui.AronLook
 import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 import com.aktcl.aron.feature.memo.R
 import com.aktcl.aron.feature.memo.domain.SaleHistory
@@ -109,8 +110,8 @@ fun SaleDataScreen(
         }
     }
     ScrollColumn(modifier.background(look.page), contentPadding = androidx.compose.foundation.layout.PaddingValues(AronTokens.Space.Screen), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-        if (offlineBanner || h.fromServer) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
-        outletLabel?.let { Text(localizedDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        if ((offlineBanner || h.fromServer) && !com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.aron.AronInfoCard(stringResource(R.string.history_offline))
+        outletLabel?.let { Text(identifierDigits(it), color = look.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         val shape = RoundedCornerShape(AronLook.CardRadius)
         Row(
             Modifier.fillMaxWidth().heightIn(min = AronLook.Touch).background(look.card, shape).border(1.5.dp, look.purple, shape)
@@ -120,7 +121,7 @@ fun SaleDataScreen(
             Icon(AronIcons.Calendar, contentDescription = null, tint = look.purple)
             Text(longDate(iso), color = look.ink, fontSize = 16.sp)
         }
-        Text(localizedDigits(iso), color = look.purple, fontSize = 15.sp, modifier = Modifier.testTag(SaleDataTags.ISO))
+        Text(identifierDigits(iso), color = look.purple, fontSize = 15.sp, modifier = Modifier.testTag(SaleDataTags.ISO))
         if (day == null || day.skuRows.isEmpty()) {
             Text(
                 stringResource(if (loading) R.string.sale_data_loading else if (failed == iso) R.string.sale_data_older_failed else R.string.sale_data_none), color = look.inkMuted, textAlign = TextAlign.Center,
@@ -130,7 +131,7 @@ fun SaleDataScreen(
             // manual 23: a solid deep-purple header, rows with the pack picture alternating white and light grey, the total on a lilac-purple band
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card).testTag(SaleDataTags.TABLE)) {
                 Row(
-                    Modifier.fillMaxWidth().background(look.purple).padding(horizontal = AronTokens.Space.M, vertical = AronTokens.Space.M),
+                    Modifier.fillMaxWidth().background(look.purple).padding(horizontal = AronTokens.Space.M, vertical = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronTokens.Space.S else AronTokens.Space.M),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                 ) {
                     Text(stringResource(R.string.memo_col_sku), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -143,7 +144,7 @@ fun SaleDataScreen(
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AronTokens.Space.S),
                     ) {
                         PackshotImage(r.skuId.toString(), Modifier.size(30.dp, 36.dp), null, packCategory(skuCategory(r.skuId)))
-                        Text(skuName(r.skuId), color = look.purple, fontSize = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                        Text(skuName(r.skuId), color = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) look.ink else look.purple, fontSize = 15.sp, maxLines = 2, modifier = Modifier.weight(1f)) // Apsis 23: SKU in plain dark text
                         MoneyText(lineQtyText(r.qtyEntered, r.unitEntered, skuCategory(r.skuId), r.qtyBase, skuUnit(r.skuId)), Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
                         MoneyText(amount(r.valueMtk), Modifier.widthIn(min = 72.dp), style = MaterialTheme.typography.titleSmall, color = look.ink, textAlign = TextAlign.End)
                     }

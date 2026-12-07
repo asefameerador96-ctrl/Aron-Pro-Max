@@ -46,7 +46,7 @@ object StdMemoReport : ReportHandler {
         "std-memo", "STD Memo", "sales", "memo",
         listOf(
             col("business_date", "Date", "date"), col("memo_no", "Memo no", "string"), col("status", "Status", "string"), col("route_code", "Route", "string"), col("route_id", "Route id", "integer"),
-            col("outlet_code", "Outlet code", "string"), col("outlet_name", "Outlet", "string"), col("committed_at", "Time", "timestamp"), col("line_count", "Lines", "integer"), col("lines", "SKU lines", "string"),
+            col("outlet_code", "Outlet code", "string"), col("outlet_name", "Outlet", "string"), col("committed_at", "Time", "timestamp"), col("capture_mode", "Online/Offline", "string"), col("line_count", "Lines", "integer"), col("lines", "SKU lines", "string"),
             col("gross_mtk", "Gross", "mtk", unit = "mtk"), col("offer_discount_mtk", "Offer discount", "mtk", unit = "mtk"), col("drp_discount_mtk", "DRP discount", "mtk", unit = "mtk"),
             col("qc_deduction_mtk", "QC deduction", "mtk", unit = "mtk"), col("net_mtk", "Net", "mtk", unit = "mtk"), col("paid_mtk", "Paid", "mtk", unit = "mtk"), col("due_mtk", "Due", "mtk", unit = "mtk"),
         ),
@@ -55,7 +55,9 @@ object StdMemoReport : ReportHandler {
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT m.business_date, m.memo_no, m.status, g.route_code, m.route_id, o.outlet_code, o.outlet_name, m.committed_at, m.line_count::int AS line_count,
+        SELECT m.business_date, m.memo_no, m.status, g.route_code, m.route_id, o.outlet_code, o.outlet_name, m.committed_at,
+               CASE WHEN m.entry_source = 'manual' THEN 'Manual' WHEN m.captured_offline THEN 'Offline' ELSE 'Online' END AS capture_mode,   -- owner 2026-12-07 (S4): how the memo was saved, from the phone's own connectivity flag
+               m.line_count::int AS line_count,
                (SELECT string_agg(s.code || ' x' || ml.qty_base, ', ' ORDER BY ml.line_no) FROM app.memo_line ml JOIN app.sku s ON s.id = ml.sku_id
                  WHERE ml.memo_client_uuid = m.memo_client_uuid AND ml.business_date = m.business_date AND ml.voided_at IS NULL) AS lines, m.gross_mtk,
                m.offer_discount_mtk, m.drp_discount_mtk, m.qc_deduction_mtk, m.net_mtk, m.paid_mtk, m.due_mtk

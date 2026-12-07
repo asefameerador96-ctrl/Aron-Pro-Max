@@ -43,6 +43,8 @@ fun SaleRoute(
     vm: SaleViewModel, printer: PrinterManager, skuNameOf: (Long) -> String, onFinished: (printed: Boolean) -> Unit, modifier: Modifier = Modifier,
     /** The retailer pill of the list screen (`name (code-phone-cluster)`) and the review header lines; null/empty leave them out. */
     retailerLabel: String? = null, outletLines: List<String> = emptyList(),
+    /** The SR list header that scrolls with the SKU list (Apsis 20, 22); see [SaleScreen]. */
+    srListHeader: (@Composable () -> Unit)? = null,
     /** The previous-sales button of the entry screen (the AMO's "Sale History", 24/26); null hides it, as in the SR app. [historyLabel] overrides its text. */
     onPreviousSales: (() -> Unit)? = null, historyLabel: String? = null,
     /** The SR asks for the zero-sale reason after "yes" (manual s10); the AMO keeps the one-step confirm. */
@@ -85,6 +87,11 @@ fun SaleRoute(
             else -> leaveQc()
         }
     }
+    // SR only (Apsis 24): Back from Review returns to the quantity list with the cart intact, and from Slide / Credit to Review; it used to leave the call for home
+    val srBack = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    androidx.activity.compose.BackHandler(enabled = srBack && !askQcDiscard && ((shown == SaleStage.Review && !locked && draft != null) || stage == SaleStage.Slide || stage == SaleStage.Credit)) {
+        stage = if (stage == SaleStage.Review) SaleStage.Entry else SaleStage.Review
+    }
     if (askQcDiscard && vendorQc && stage == SaleStage.Qc) {
         com.aktcl.aron.core.ui.AronConfirmDialog(
             stringResource(R.string.qc_confirm_title), stringResource(R.string.qc_discard_message),
@@ -115,7 +122,7 @@ fun SaleRoute(
                         onZeroSaleConfirmed = { vm.confirmZeroSale(); stage = SaleStage.Review },
                         quantityPopup = quantityPopup, skuStats = skuStats, onOpenStock = onOpenStock,
                         onZeroSaleReason = if (zeroSaleReasonPicker) ({ r -> vm.confirmZeroSale(r.code); stage = SaleStage.Review }) else null,
-                        retailerLabel = retailerLabel,
+                        retailerLabel = retailerLabel, srListHeader = srListHeader,
                         onPreviousSales = onPreviousSales, historyLabel = historyLabel, headerCard = entryHeaderCard, amoSkuCard = amoSkuCard,
                         // the vendor's amber button beside Proceed: the same Slide step the Review row opens, under the same condition (an offered SKU, sale not locked)
                         onCollectDrp = if (quantityPopup && review != null && !locked && skus.any { it.drp != null }) ({ stage = SaleStage.Slide }) else null,

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -105,7 +106,7 @@ class SrRequestFlowTest {
                 onChange = {}, onPickOutlet = {}, onShutter = {}, onSave = { saves++; saving = true; dialog = true }, onSavedOk = { ok++ },
             )
         }
-        compose.onNodeWithTag(RequestTags.SAVE).assertIsEnabled().performClick()
+        compose.onNodeWithTag(RequestTags.SAVE).performScrollTo().assertIsEnabled().performClick() // the button is stacked under the form now (manual 42), so it scrolls into view
         compose.waitForIdle()
         compose.onNodeWithTag(RequestTags.SAVE).assertIsNotEnabled()
         assertEquals(1, saves)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,8 @@ object SlideTags {
     const val COUNT = "slide_count"
     const val SUBMIT = "slide_submit"
     const val SAVE = "slide_quick_save"
+    const val OFFER_FROM = "slide_offer_from"
+    const val OFFER_TO = "slide_offer_to"
 }
 
 /**
@@ -109,12 +112,20 @@ fun SlideManualScreen(
                                     .clickable(enabled = n < 999_999, role = Role.Button, onClickLabel = stringResource(R.string.sale_more)) { onEmpty(sku.skuId, (n + 1).coerceAtMost(999_999)) }.padding(top = 6.dp))
                             }
                         }
-                        // the red corner ribbon: a tap opens the offer pop-up
-                        Text(
-                            stringResource(R.string.slide_offer_ribbon), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                            modifier = Modifier.align(Alignment.TopEnd).rotate(0f).clip(RoundedCornerShape(bottomStart = 10.dp)).background(RibbonRed)
-                                .clickable(role = Role.Button) { offerId = sku.skuId }.padding(horizontal = 8.dp, vertical = 2.dp).testTag(SlideTags.RIBBON),
-                        )
+                        // the red diagonal corner ribbon (a triangle in the row's top-right corner with the word set at 45 degrees): a tap opens the offer pop-up
+                        Box(
+                            Modifier.align(Alignment.TopEnd).size(RibbonSize)
+                                .drawBehind {
+                                    val path = androidx.compose.ui.graphics.Path().apply { moveTo(size.width * 0.2f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height * 0.8f); close() }
+                                    drawPath(path, RibbonRed)
+                                }
+                                .clickable(role = Role.Button) { offerId = sku.skuId }.testTag(SlideTags.RIBBON),
+                        ) {
+                            Text(
+                                stringResource(R.string.slide_offer_ribbon), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 0.dp).rotate(45f),
+                            )
+                        }
                     }
                     review.drp.firstOrNull { it.skuId == sku.skuId }?.let {
                         Text(stringResource(R.string.slide_reward, localizedNumber(it.rewardPacks), "− " + money(it.valueMtk)), color = look.ink, fontSize = 14.sp, modifier = Modifier.padding(horizontal = AronTokens.Space.M).padding(bottom = AronTokens.Space.S))
@@ -136,7 +147,8 @@ fun SlideManualScreen(
     quickOf?.let { sku -> QuickAddDialog(sku, emptyOf(sku.skuId), onSave = { v -> onEmpty(sku.skuId, v); quickId = null }, onDismiss = { quickId = null }) }
 }
 
-private val RibbonRed = Color(0xFFC62828)
+private val RibbonRed = Color(0xFFE53935)
+private val RibbonSize = 56.dp
 private val Lilac = Color(0xFFECE6F0)
 
 /** "ছাড়": the offer rule of the SKU (what the bundle holds), a divider, and the amber close. No dates or amounts the bundle does not carry. */
@@ -150,10 +162,19 @@ private fun OfferPopup(sku: SaleSku, onClose: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().heightIn(min = 1.dp, max = 1.dp).background(Color(0xFF9E9E9E)))
             Text(skuDisplayName(sku) + ": " + stringResource(R.string.slide_offer_text, localizedNumber((sku.drp?.emptyPerReward ?: 0).toLong())), color = Color(0xFF424242), fontSize = 16.sp)
+            sku.drp?.let { rule ->
+                // the offer's date range, when the bundle carries one (the Apsis popup shows "Nov 25, 2025 -> Dec 30, 2025"); nothing is invented when it does not
+                if (rule.validFrom != null && rule.validTo != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(rule.validFrom, color = Color(0xFFC62828), fontSize = 14.sp, modifier = Modifier.testTag(SlideTags.OFFER_FROM))
+                    Text("→", color = Color(0xFF2E9E8A), fontSize = 18.sp)
+                    Text(rule.validTo, color = Color(0xFFC62828), fontSize = 14.sp, modifier = Modifier.testTag(SlideTags.OFFER_TO))
+                }
+            }
+            Box(Modifier.fillMaxWidth().heightIn(min = 120.dp))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(AronLook.ButtonRadius)).background(Color(0xFFE08A00)).clickable(role = Role.Button, onClick = onClose),
+                Modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFB81C)).clickable(role = Role.Button, onClick = onClose),
                 contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.slide_close), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
+            ) { Text(stringResource(R.string.slide_glyph_close) + "  " + stringResource(R.string.slide_close), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(AronTokens.Space.M)) }
         }
     }
 }
@@ -191,7 +212,7 @@ private fun QuickAddDialog(sku: SaleSku, start: Long, onSave: (Long) -> Unit, on
 
 @Composable
 private fun QuickButton(text: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = AronLook.Touch).clip(RoundedCornerShape(12.dp)).background(Color(0xFF00695C)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = AronLook.Touch).clip(RoundedCornerShape(12.dp)).background(Color(0xFF4DAF9C)).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }

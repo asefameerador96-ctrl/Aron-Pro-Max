@@ -80,7 +80,7 @@ object StarFormat {
     }
 
     /** Whole taka with the "Tk" unit ("5,700 Tk"); a dash and the unit when null (no slab reached: "— Tk"). */
-    fun tk(mtk: Long?, locale: UiLocale, unit: String): String = (if (mtk == null) Percent.DASH else Formats.digits(com.aktcl.aron.rules.Money.formatTaka(mtk, 0), locale)) + " " + unit
+    fun tk(mtk: Long?, locale: UiLocale, unit: String, plainDash: Boolean = false): String = (if (mtk == null) (if (plainDash) "-" else Percent.DASH) else Formats.digits(com.aktcl.aron.rules.Money.formatTaka(mtk, 0), locale)) + " " + unit
 
     /** True when last month has NOT fully closed at the figures' cut: [throughDate] is before the last day of the month before [month] (LMS and LMADS are then partial). */
     fun lastMonthOpen(month: String, throughDate: String): Boolean = runCatching { throughDate < java.time.LocalDate.parse("$month-01").minusDays(1).toString() }.getOrDefault(false)
@@ -108,8 +108,11 @@ fun StarScreen(stars: List<RouteStar>, locale: UiLocale, modifier: Modifier = Mo
     }
 }
 
-@Composable private fun StarCard(s: RouteStar, locale: UiLocale, today: StarToday? = null) {
+@Composable private fun StarCard(s: RouteStar, appLocale: UiLocale, today: StarToday? = null) {
     val look = LocalAronLook.current
+    // Apsis 62 is English with Latin digits whatever the app language (G2, G7): the SR look reads every English field and prints Latin digits
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val locale = if (manual) UiLocale.EN else appLocale
     val deep = Color(0xFF3F1A9E)
     val tk = stringResource(R.string.pg_star_tk)
     val names = stringArrayResource(R.array.pg_months_full)
@@ -123,7 +126,7 @@ fun StarScreen(stars: List<RouteStar>, locale: UiLocale, modifier: Modifier = Mo
             Text("$programme ($monthLabel)", Modifier.testTag(StarTags.TITLE), style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Medium, color = look.ink, textAlign = TextAlign.Center))
             Text(stringResource(R.string.pg_star_sr_name, s.srName ?: Percent.DASH, s.srCode ?: Percent.DASH), style = TextStyle(fontSize = 15.sp, color = look.inkMuted, textAlign = TextAlign.Center))
             Text(stringResource(R.string.pg_star_sr_route, s.routeName), style = TextStyle(fontSize = 15.sp, color = look.inkMuted, textAlign = TextAlign.Center))
-            Text(
+            if (!manual) Text(
                 if (fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(s.throughDate, locale)),
                 Modifier.testTag(StarTags.THROUGH), style = TextStyle(fontSize = 13.sp, color = look.inkMuted, textAlign = TextAlign.Center),
             )
@@ -153,7 +156,7 @@ fun StarScreen(stars: List<RouteStar>, locale: UiLocale, modifier: Modifier = Mo
         val pills = listOf(
             Triple(stringResource(R.string.pg_star_status), status, StarTags.STATUS),
             Triple(stringResource(R.string.pg_star_slab), s.achievedSlab ?: Percent.DASH, StarTags.SLAB),
-            Triple(stringResource(R.string.pg_star_slab_amount), StarFormat.tk(s.slabAmountMtk, locale, tk), StarTags.SLAB_AMOUNT),
+            Triple(stringResource(R.string.pg_star_slab_amount), StarFormat.tk(s.slabAmountMtk, locale, tk, manual), StarTags.SLAB_AMOUNT),
         )
         if (large) Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { pills.forEach { (l, v, t) -> Pill(l, v, teal, t, Modifier.fillMaxWidth()) } }
         else Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { pills.forEach { (l, v, t) -> Pill(l, v, teal, t, Modifier.weight(1f)) } }
@@ -161,8 +164,8 @@ fun StarScreen(stars: List<RouteStar>, locale: UiLocale, modifier: Modifier = Mo
             Modifier.fillMaxWidth().testTag(StarTags.PROJECTED).background(Brush.horizontalGradient(listOf(Color(0xFF6B3A6E), Color(0xFFA57BA8)))).padding(vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.pg_star_projected), style = TextStyle(fontSize = 18.sp, color = Color(0xCCFFFFFF)))
-            Text(StarFormat.tk(s.projectedAmountMtk, locale, tk), style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White))
+            Text(stringResource(R.string.pg_star_projected), style = TextStyle(fontSize = if (manual) 16.sp else 18.sp, color = Color(0xCCFFFFFF)))
+            Text(StarFormat.tk(s.projectedAmountMtk, locale, tk, manual), style = TextStyle(fontSize = if (manual) 18.sp else 24.sp, fontWeight = if (manual) FontWeight.Normal else FontWeight.Bold, color = Color.White)) // Apsis 62: a plain, smaller amount
         }
         // this phone's own sales since the closed day, SEPARATE from the server's STD (never added to it) and only when the row names the SKUs it counts
         if (today != null) Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -218,8 +221,8 @@ private data class Fig(val label: String, val value: String, val fill: Color, va
     val look = LocalAronLook.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = TextStyle(fontSize = 14.sp, color = look.ink, textAlign = TextAlign.Center), maxLines = 1)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(tag).clip(RoundedCornerShape(12.dp)).background(fill).padding(vertical = 12.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            Text(value, style = TextStyle(fontSize = 15.sp, color = Color.White, textAlign = TextAlign.Center), maxLines = 2)
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).testTag(tag).clip(RoundedCornerShape(12.dp)).background(fill).padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text(value, style = TextStyle(fontSize = 14.sp, color = Color.White, textAlign = TextAlign.Center), maxLines = 2)
         }
     }
 }

@@ -60,6 +60,12 @@ class BundleService(
     private val fingerprints: FingerprintCache = FingerprintCache(),
     /** F-AMO-044: resolves the AMO and TSO reach for the zone-wide outlets and the `supervisor` section; null leaves both off. */
     private val reach: ReachResolver? = null,
+    /**
+     * The link text of a tutorial blob for a bundle of [LocalDate] (the `tutorials` section): the wiring passes a read URL with a window fixed by the date, so the
+     * same bundle date gives the same links and equal content keeps one version. The default (no storage: tests, local runs) leaves the stored path unusable, so
+     * the section is empty until a real issuer is wired.
+     */
+    private val tutorialLink: (blobPath: String, date: LocalDate) -> String? = { _, _ -> null },
 ) {
     /** F-AMO-044: pages of a bundle version stay servable for a few minutes (a syncing sale moves the seq; a page is not a rebuild). */
     private val pageCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Result, Instant>>()
@@ -212,7 +218,7 @@ class BundleService(
                 )
                 },
                 content = BundleContent.content(h, date, date.plusDays(horizonDays.toLong()), routes.flatMap { r -> r.outlets.map { it.outlet_id } }.toSet()),
-                tutorials = emptyList(),
+                tutorials = BundleTutorials.forRole(h, user.role) { path -> tutorialLink(path, date).orEmpty() }, // F-SR-048: the active tutorials of the caller's role (the same rows as GET /v1/tutorials)
                 clusters = clustersCapped.rows,
                 clusters_truncated = clustersCapped.truncated,
                 outlet_sku_stats = statsCapped.rows,
@@ -703,7 +709,7 @@ class BundleService(
                 price_type = rs.getString("price_type"), outlet_kind = rs.getString("outlet_kind"),
                 radius_m = cfg.int("cfg.geo.radius_m", chain, 100).coerceIn(minR, maxR).coerceIn(10, 5000),
                 max_accuracy_m = cfg.int("cfg.geo.max_accuracy_m", chain, 100).coerceIn(10, 1000),
-                force_sale_max_m = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.DEFAULT_M)),   // contract 1.37.0: the outlet's outer limit of a force sale (D-GEOCALL-01)
+                force_sale_max_m = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.MAX_M)),   // contract 1.37.0: the outlet's outer limit of a force sale (D-GEOCALL-01)
                 visit_sequence = rs.getObject("visit_sequence") as Int?,
                 open_due_mtk = (due?.first ?: 0L).coerceAtLeast(0L), open_due_as_of = due?.second,
                 programme_flags = emptyList(), pending_request = rs.getBoolean("pending"), suggested_qty = emptyList(),

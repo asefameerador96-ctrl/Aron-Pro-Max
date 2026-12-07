@@ -8,6 +8,7 @@ import com.aktcl.aron.feature.outlet.CaptureMetaProvider
 import com.aktcl.aron.feature.outlet.FixReading
 import com.aktcl.aron.feature.outlet.LocationFixSource
 import com.aktcl.aron.feature.outlet.VisitFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,7 +104,11 @@ class AttendanceFlow(
     private val openWork: (suspend () -> OpenWork?)? = null,
     /** D-AGATE-18: the day object's first resume result (a forgotten day closed or not) is not in yet, so check-in and check-out stay off with a "one moment" state until [settle]. Tests and TSO: false. */
     settleFirst: Boolean = false,
+    /** Where the display-only address lookup runs, off the press; tests pass an unconfined context so the result can be read at once. */
+    addressContext: kotlin.coroutines.CoroutineContext = kotlinx.coroutines.Dispatchers.Default,
 ) {
+    private val addressScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + addressContext)
+
     @Volatile private var settling = settleFirst
     /** The business date of the open check-in: the day a check-out closes, also when it is pressed after Dhaka midnight (D-AGATE-06). */
     @Volatile private var openDate: String? = null
@@ -223,7 +228,8 @@ class AttendanceFlow(
                 coords, fix.isMock,
             ).copy(busy = false).withFix(fix, coords)
             // Display only: resolved after the commit and after the button state is final; a failure keeps the coordinates.
-            if (fix.isOk) runCatching { addressResolver(fix.lat!!, fix.lng!!) }.getOrNull()?.let { ui.value = ui.value.copy(addressText = it) }
+            // S2 (owner 2026-12-07): the press returns at once; the lookup (up to its 5 s bound) finishes on its own and only fills the display line.
+            if (fix.isOk) addressScope.launch { runCatching { addressResolver(fix.lat!!, fix.lng!!) }.getOrNull()?.let { ui.value = ui.value.copy(addressText = it) } }
             return AttendanceResult.Done(event, fix)
         } finally {
             ui.value = ui.value.copy(busy = false)

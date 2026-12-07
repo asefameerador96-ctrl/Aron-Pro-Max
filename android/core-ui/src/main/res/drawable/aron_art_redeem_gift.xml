@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+<!-- Loyalty menu, Redemption tile (shot 53): a gold star coin with a curved arrow onto a teal gift box with a red ribbon; own artwork. -->
+<path android:fillColor="#FFF7B733" android:strokeColor="#FFE59A0B" android:strokeWidth="1.2" android:pathData="M13 7A8.6 8.6 0 1 0 13 24.2 8.6 8.6 0 1 0 13 7Z"/>
+<path android:fillColor="#FFFFF3C4" android:pathData="M13 10.6L14.6 13.8 18.2 14.3 15.6 16.8 16.2 20.4 13 18.7 9.8 20.4 10.4 16.8 7.8 14.3 11.4 13.8Z"/>
+<path android:strokeColor="#FF4B3FA8" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M22 8C29 7 33 12 33 18"/>
+<path android:fillColor="#FF4B3FA8" android:pathData="M29 17.5L33 23 37 17.5Z"/>
+<path android:fillColor="#FF1FB5A8" android:pathData="M15 29H41V43Q41 44.5 39.5 44.5H16.5Q15 44.5 15 43Z"/>
+<path android:fillColor="#FF19968B" android:pathData="M13 24.5H43V30H13Z"/>
+<path android:fillColor="#FFE5483E" android:pathData="M26 24.5H30V44.5H26Z"/>
+<path android:fillColor="#FFE5483E" android:pathData="M28 24.5C24 24 22 19 25 18.2 27 17.8 28 21 28 24.5ZM28 24.5C32 24 34 19 31 18.2 29 17.8 28 21 28 24.5Z"/>
+</vector>

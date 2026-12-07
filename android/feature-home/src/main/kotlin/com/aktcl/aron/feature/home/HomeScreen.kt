@@ -74,6 +74,7 @@ import com.aktcl.aron.core.ui.BannerKind
 import com.aktcl.aron.core.ui.ChipForm
 import com.aktcl.aron.core.ui.LocalAronColors
 import com.aktcl.aron.core.ui.LocalReducedMotion
+import com.aktcl.aron.core.ui.LocalSrManualLook
 import com.aktcl.aron.core.ui.SunlightToggle
 import com.aktcl.aron.core.ui.SyncChipState
 import com.aktcl.aron.core.ui.localizedDigits
@@ -259,7 +260,9 @@ fun HomeContent(
             if (hero?.dayState == HomeDayState.COMPLETE) HomeBanner(stringResource(R.string.hm_day_complete), BannerKind.Success, Modifier.testTag(HomeScreenTags.DAY_DONE))
             // the tile grid of the reference: 4 columns, one list, the order of the screenshot; fifteen tiles with Astha, Loyalty Point and Match Program (SRM-A-13)
             Column(Modifier.fillMaxWidth().padding(horizontal = HOME_GUTTER, vertical = AronTokens.Space.S).traversal(Traversal.TILES)) {
-                AronTileGrid(tiles) { rt, mod -> HomeTileItem(rt, freshness, dock, mod, onTile) }
+                // shot 09: the vendor grid has a wider side gap than the old one and a still wider row gap
+                val manual = LocalSrManualLook.current
+                AronTileGrid(tiles, gap = if (manual) com.aktcl.aron.core.ui.SrDim.TileGapH else 5.dp, rowGap = if (manual) com.aktcl.aron.core.ui.SrDim.TileGapV else 5.dp) { rt, mod -> HomeTileItem(rt, freshness, dock, mod, onTile) }
             }
             // the "Target & Achievement (SKU List)" card of the manual (screenshot 09, SRM-A-14): the STD label, the green bar with the
             // achievement (may pass 100 %), "—" until the targets lane provides the figures, and the details link to the SKU page
@@ -335,7 +338,7 @@ private fun KpiGrid(hero: HomeHero?, k: HomeKpis) {
 
 @Composable
 private fun KpiTile(label: String, value: String, modifier: Modifier) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(if (LocalSrManualLook.current) 8.dp else 12.dp) // shot 09: the vendor boxes are squarer
     val look = LocalAronLook.current
     Column(
         modifier.heightIn(min = 84.dp).clip(shape).background(look.card).border(1.dp, if (look.sunlight) look.purple else KpiOutline, shape).padding(horizontal = 4.dp, vertical = 10.dp),

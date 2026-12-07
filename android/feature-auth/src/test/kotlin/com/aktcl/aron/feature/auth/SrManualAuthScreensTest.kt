@@ -96,7 +96,7 @@ class SrManualAuthScreensTest {
     @Test fun bindRequiredShowsTheManualOtpScreenInEnglish() {
         val context = render(AppLanguage.EN, LoginOutcome.BindRequired("tok"))
         goToOtp()
-        compose.onNodeWithText("OTP verification", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("OTP যাচাইকরণ", useUnmergedTree = true).assertExists() // manual 04: the title is Bangla in both languages
         compose.onNodeWithTag(OtpTags.MANUAL_HEADING).assertTextEquals("Enter OTP")
         compose.onNodeWithText("Enter the 4-digit OTP provided by your TSO.", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(OtpTags.MANUAL_NOTICE).assertTextEquals(context.getString(R.string.otp_manual_notice))
@@ -108,8 +108,8 @@ class SrManualAuthScreensTest {
         render(AppLanguage.BN, LoginOutcome.BindRequired("tok"))
         goToOtp()
         compose.onNodeWithText("OTP যাচাইকরণ", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag(OtpTags.MANUAL_HEADING).assertTextEquals("OTP লিখুন")
-        compose.onNodeWithText("যাচাই করুন", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(OtpTags.MANUAL_HEADING).assertTextEquals("Enter OTP") // manual 04: English texts even in Bangla mode
+        compose.onNodeWithText("Verify", useUnmergedTree = true).assertExists()
     }
 
     @Test fun fourDigitsEnableVerifyAndAWrongCodeShowsTheDangerLineWithoutLeakingTheCode() {

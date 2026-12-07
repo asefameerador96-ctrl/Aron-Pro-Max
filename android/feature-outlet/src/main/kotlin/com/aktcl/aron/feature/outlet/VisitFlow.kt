@@ -136,6 +136,8 @@ class VisitFlow(
     private val onBlocked: suspend (OpenVisit) -> Unit = {},
     private val openStore: OpenVisitStore = OpenVisitStore.None,
     private val configCheck: ConfigCheck = ConfigCheck.None,
+    /** The SR (Apsis 30): an out-of-range page offers Refresh without a limit and without a counter. Off keeps the configured cap (AMO, TSO). */
+    private val unlimitedOutOfRangeRefresh: Boolean = false,
     /**
      * D-SRFIX-01: after a failed commit, the visit this phone already holds for the flow's visit uuid (a commit that landed before its failure was seen). A capture is never lost: it is resumed.
      */
@@ -234,7 +236,7 @@ class VisitFlow(
                 val cap = if (result.verdict == GeoVerdict.OUT_OF_RANGE) maxOf(policy.refreshMax, OPTIONAL_REFRESH_MAX) else policy.refreshMax
                 val st = VisitUiState.NeedsDecision(
                     outlet = o, result = result, refreshCount = refreshCount,
-                    refreshLeft = refreshCount < cap, refreshMax = cap,
+                    refreshLeft = (unlimitedOutOfRangeRefresh && result.verdict == GeoVerdict.OUT_OF_RANGE) || refreshCount < cap, refreshMax = cap,
                     forceSaleAvailable = result.action == GeoAction.FORCE_SALE && !tooFar,
                     mockWarning = result.warnRep, tooFarForForceSale = tooFar,
                     phoneLat = fix.lat.takeIf { fix.isOk }, phoneLng = fix.lng.takeIf { fix.isOk },

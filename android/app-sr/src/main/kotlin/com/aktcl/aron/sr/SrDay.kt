@@ -721,6 +721,7 @@ class SrDay(
         session = visitSession, settings = { geoSettings }, nowIso = { iso(clock.nowMs()) },
         nextSequenceNo = { nextSequence++ },
         configCheck = com.aktcl.aron.feature.outlet.ConfigCheck { launchConfigCheck() },
+        unlimitedOutOfRangeRefresh = true,
         background = background,
         // D-SRFIX-01: a failed commit first looks for the call this phone already holds (resume, never lose the capture)
         storedCall = com.aktcl.aron.feature.outlet.StoredCallLookup { uuid, outletId -> heldCall(uuid, outletId) },
@@ -976,7 +977,7 @@ class SrDay(
     fun visitOutlet(o: OutletEntity) = VisitOutlet(
         outletId = o.outletId, routeId = o.routeId, name = o.name, code = o.code, lat = o.lat ?: o.provisionalLat, lng = o.lng ?: o.provisionalLng,
         locationBasis = if ((o.lat ?: o.provisionalLat) == null || (o.lng ?: o.provisionalLng) == null) "none" else if (o.locationConfirmed) "master" else "provisional",   // D-GEOCALL-02: a provisional base the server took from the first good capture counts until an approved point exists
-        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, forceSaleMaxM = o.forceSaleMaxM,
+        radiusM = o.radiusM, maxAccuracyM = o.maxAccuracyM, forceSaleMaxM = com.aktcl.aron.rules.ForceSaleLimit.MAX_M, // SR: Force Sale at any distance (parity batch 1)
     )
 
     // ---- stock: one StockLoad per day and screen visit; the re-save guard survives a kill (SharedPreferences)
@@ -1135,7 +1136,7 @@ class SrDay(
     }, purpose, maxRetakes = if (purpose == "gift_photo") GIFT_PHOTO_RETAKES else 1, preCheck = preCheck)
 
     fun forceSaleController(capture: GeoPhotoCapture, locationGranted: () -> Boolean) =
-        ForceSaleController(visitFlow, capture, outletRequests, locationGranted)
+        ForceSaleController(visitFlow, capture, outletRequests, locationGranted, forceRequiresPhoto = { false }) // the SR's call flow takes the outlet photo after the reason (Apsis 31)
 }
 
 /** Retakes a gift photo allows before Submit (vendor: delete and retake freely; D-OWNER-FOLLOW-APSIS-01). Outlet and call photos keep one. */

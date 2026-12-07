@@ -97,6 +97,8 @@ class SrSkuTargetScreenshotTests {
     private val today = mapOf(3L to LocalToday(400, 3, 40_000, mapOf(20 to 400L)), 1L to LocalToday(50, 1, 5_000, mapOf(1 to 50L)))
 
     @Test fun sku_target_bn_k13() = shot("sku_target_bn_k13") { Frame { SkuTargetScreen(k13, UiLocale.BN) } }
+    /** Shot 10 as the SR app shows it (owner 2026-12-07): English brand names, whole numbers, no unit line, no notes. */
+    @Test fun sku_target_bn_sr_manual() = shot("sku_target_bn_sr_manual") { androidx.compose.runtime.CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { Frame { SkuTargetScreen(partWay, UiLocale.BN) } } }
     @Test fun sku_target_bn_part_way() = shot("sku_target_bn_part_way") { Frame { SkuTargetScreen(partWay, UiLocale.BN, todayBySku = today, unconfirmedEarlier = 2) } }
     @Test fun sku_target_en_part_way() = shot("sku_target_en_part_way", AppLanguage.EN) { Frame { SkuTargetScreen(partWay, UiLocale.EN, todayBySku = today, unconfirmedEarlier = 2) } }
     @Test fun sku_target_bn_sunlight() = shot("sku_target_bn_sunlight", sunlight = true) { Frame { SkuTargetScreen(partWay, UiLocale.BN, todayBySku = today) } }

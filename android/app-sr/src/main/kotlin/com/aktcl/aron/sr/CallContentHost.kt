@@ -40,6 +40,8 @@ fun CallContentHost(
     day: SrDay, visitUuid: String, outletId: Long, sunlightKey: Boolean = false,
     /** tso-manual X4a fix round (R-W-23): the survey's Save was refused by the route-day; the call's host words it. */
     onRefused: (com.aktcl.aron.core.database.repo.DayRefusal) -> Unit = {},
+    /** The title the host's frame bar shows for the page now up (the vendor titles the bar "KV", "AV" or "সার্ভে", with no band of its own). */
+    onBarTitle: (SaleBarTitle) -> Unit = {},
     onDone: () -> Unit,
 ) {
     var items by remember(visitUuid) { mutableStateOf<List<ContentItemEntity>?>(null) }
@@ -50,6 +52,7 @@ fun CallContentHost(
     val list = items ?: return
     if (index < list.size) {
         val item = list[index]
+        androidx.compose.runtime.LaunchedEffect(item.contentId) { onBarTitle(if (item.kind == "av") SaleBarTitle.AV else SaleBarTitle.KV) }
         ContentItemStep(day, visitUuid, item, item.sequence, onEnded = { index++ })
         return
     }
@@ -59,6 +62,7 @@ fun CallContentHost(
     if (!surveyChecked) return
     val s = survey
     if (s == null) { LaunchedEffect(Unit) { onDone() }; return }
+    androidx.compose.runtime.LaunchedEffect(Unit) { onBarTitle(SaleBarTitle.SURVEY) }
     SurveyStep(day, visitUuid, s.first, s.second, onRefused, onDone)
 }
 
@@ -177,7 +181,7 @@ private fun SurveyStep(
     val texts = SurveyTexts(
         bandTitle = stringResource(R.string.sr_survey_title), answerWord = stringResource(R.string.sr_survey_answer), pickHint = stringResource(R.string.sr_survey_pick), yes = yes, no = no,
         requiredInfo = stringResource(R.string.sr_survey_required_info), photo = stringResource(R.string.sr_survey_photo), photoRetake = stringResource(R.string.sr_survey_photo_retake),
-        photoTaken = stringResource(R.string.sr_survey_photo_taken), skip = stringResource(R.string.sr_survey_skip), submit = stringResource(R.string.sr_survey_submit),
+        photoTaken = stringResource(R.string.sr_survey_photo_taken), skip = "", submit = stringResource(R.string.sr_survey_submit),
     )
     val rowsUi = shown.map { (q, label) ->
         val cur = answers[q.key]

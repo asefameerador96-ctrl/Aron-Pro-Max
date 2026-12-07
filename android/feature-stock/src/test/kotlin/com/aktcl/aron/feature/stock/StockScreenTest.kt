@@ -112,13 +112,13 @@ class StockScreenTest {
         show(AppLanguage.BN, rows = rowsWithEntry)
         // without an on-hand figure the numeral is loaded today plus the increment, and the column head says so (never "stock")
         compose.onNodeWithText("লোড").assertExists(); compose.onNodeWithText("মোট লোড").assertExists() // list head and panel head
-        compose.onAllNodesWithText("১৭").assertCountEquals(2) // 400 sticks = 16 boxes of 25, plus the 1 box being entered
+        compose.onAllNodesWithText("১৭").assertCountEquals(3) // 400 sticks = 16 boxes of 25, plus the 1 box being entered: the row, the live total issued and the load
         compose.onNodeWithText("স্টক").assertDoesNotExist()
     }
 
     @Test fun keyFigureIsTheStockInTheBagWhenSupplied() {
         show(AppLanguage.BN, rows = listOf(StockRow(sku(1, "lighter", "piece"), 400, 2, stockBase = 350), StockRow(sku(2, "match", "dozen"), 400, 0, stockBase = 400)))
-        compose.onAllNodesWithText("স্টক").assertCountEquals(2); compose.onAllNodesWithText("১৬").assertCountEquals(3) // row, panel stock and panel issued (16 boxes loaded); 350 pieces = 14 boxes in the bag, plus 2 being entered
+        compose.onAllNodesWithText("স্টক").assertCountEquals(2); compose.onAllNodesWithText("১৬").assertCountEquals(2) // row and panel stock (350 pieces = 14 boxes in the bag, plus 2 being entered); the total issued is live: 16 loaded + 2 = 18
         compose.onNodeWithText("মোট লোড").assertDoesNotExist()
     }
 

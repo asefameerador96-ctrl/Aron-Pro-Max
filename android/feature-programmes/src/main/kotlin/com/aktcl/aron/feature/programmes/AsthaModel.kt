@@ -98,18 +98,30 @@ data class AsthaData(val rows: List<AsthaRow>, val asOf: String?, val truncated:
     /** The word key (`stick`, `piece`, `dozen`) of the base unit this brand's figures are stored in, or null when unknown (no SKU, or SKUs of different categories). */
     fun baseUnitKey(brandId: Long?): String? = skuUnits.filter { (sku, _) -> skuBrand[sku] == brandId }.values.map { it.category }.distinct().singleOrNull()?.let { EntryUnits.baseLabelKey(it) }
 
-    /** The route rows (no outlet), the screen of the "route info" tab. */
-    val routeRows: List<AsthaRow> get() = rows.filter { it.outletId == null }
+    /**
+     * The rows of ONE month of the route (outletId null) or of one outlet. The server's upload only ever stores OUTLET rows (an outlet and brand, or an outlet's All Brand memo row), so a route has
+     * no row of its own with `outlet_id` null: the route figure of a month with no such row is the exact sum of the enrolled outlets' rows per brand (integers, no rounding; the percentage comes from the sums).
+     * A month that does carry route rows keeps them as sent.
+     */
+    internal fun monthRows(month: String, outletId: Long?): List<AsthaRow> {
+        if (outletId != null) return rows.filter { it.outletId == outletId && it.month == month }
+        val explicit = rows.filter { it.outletId == null && it.month == month }
+        if (explicit.isNotEmpty()) return explicit
+        return rows.filter { it.outletId != null && it.month == month }.groupBy { it.brandId }.values.map(AsthaModel::sumRows)
+    }
+
+    /** The route rows (no outlet), the screen of the "route info" tab: the route's own rows, else the enrolled outlets' rows summed per month and brand. */
+    val routeRows: List<AsthaRow> get() = rows.map { it.month }.distinct().sorted().flatMap { monthRows(it, null) }
 
     /** The months the data holds for the route or an outlet, ascending ("2026-11"). */
-    fun months(outletId: Long? = null): List<String> = rows.filter { it.outletId == outletId }.map { it.month }.distinct().sorted()
+    fun months(outletId: Long? = null): List<String> = rows.filter { outletId == null || it.outletId == outletId }.map { it.month }.distinct().sorted()
 
     /** Brand rows (brand id set) of a month for the route or an outlet, ordered by brand name. */
     fun brandRows(month: String, outletId: Long? = null, locale: UiLocale = UiLocale.EN): List<AsthaRow> =
-        rows.filter { it.outletId == outletId && it.month == month && it.brandId != null }.sortedBy { brandName(it.brandId, locale) }
+        monthRows(month, outletId).filter { it.brandId != null }.sortedBy { brandName(it.brandId, locale) }
 
     /** The All Brand memo row of a month (brand id null), or null. */
-    fun allBrandRow(month: String, outletId: Long? = null): AsthaRow? = rows.firstOrNull { it.outletId == outletId && it.month == month && it.brandId == null }
+    fun allBrandRow(month: String, outletId: Long? = null): AsthaRow? = monthRows(month, outletId).firstOrNull { it.brandId == null }
 
     /**
      * The brand rows of SEVERAL months added together (manual 50: "select one month or several months"): per brand, the target, achieved, memo and value figures and each pack size's achievement are summed exactly
@@ -118,14 +130,14 @@ data class AsthaData(val rows: List<AsthaRow>, val asOf: String?, val truncated:
     fun brandRowsFor(months: List<String>, outletId: Long? = null, locale: UiLocale = UiLocale.EN): List<AsthaRow> {
         val ms = months.distinct().sorted()
         if (ms.size <= 1) return ms.firstOrNull()?.let { brandRows(it, outletId, locale) }.orEmpty()
-        return rows.filter { it.outletId == outletId && it.month in ms && it.brandId != null }.groupBy { it.brandId }.values.map(AsthaModel::sumRows).sortedBy { brandName(it.brandId, locale) }
+        return ms.flatMap { m -> monthRows(m, outletId).filter { it.brandId != null } }.groupBy { it.brandId }.values.map(AsthaModel::sumRows).sortedBy { brandName(it.brandId, locale) }
     }
 
     /** The All Brand memo row of several months added together (counts and values summed); null when none of the months has one. */
     fun allBrandRowFor(months: List<String>, outletId: Long? = null): AsthaRow? {
         val ms = months.distinct().sorted()
         if (ms.size <= 1) return ms.firstOrNull()?.let { allBrandRow(it, outletId) }
-        return rows.filter { it.outletId == outletId && it.month in ms && it.brandId == null }.takeIf { it.isNotEmpty() }?.let(AsthaModel::sumRows)
+        return ms.mapNotNull { allBrandRow(it, outletId) }.takeIf { it.isNotEmpty() }?.let(AsthaModel::sumRows)
     }
 
     fun brandName(id: Long?, locale: UiLocale): String = id?.let { brands[it]?.text(locale) } ?: id?.let { "#$it" } ?: ""

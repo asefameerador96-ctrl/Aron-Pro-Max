@@ -135,13 +135,13 @@ internal val SR_CHECKIN_GATED = setOf(SrScreen.STOCK, SrScreen.PICKER, SrScreen.
 /** The call screens, where an already open call can still be closed (that close is exempt from the gate). */
 internal val SR_CALL_SCREENS = setOf(SrScreen.VISIT, SrScreen.FORCE, SrScreen.NO_SALE)
 
-enum class SrScreen { PERMISSIONS, ROUTE_PICK, HOME, ATTENDANCE, STOCK, PICKER, VISIT, FORCE, TASKS, SETTINGS, SUPPORT, PRINTER_DIAG, OUTLET_MENU, OWN_REQUESTS, REQUEST_FORM, NO_SALE, SKIP, MEMO, EDIT, SUMMARY, SUBMIT, JOURNEY, KPI, TUTORIAL, COMING_SOON, CLUSTERS, ASTHA_MENU, ASTHA_TARGET, LOYALTY_MENU, LOYALTY_POINTS, LOYALTY_REDEEM, ASTHA_GIFT, PHOTO_MENU, PHOTO_ASTHA, PHOTO_CAMPAIGN, SKU_TARGET, KPI_BRANDS, STAR, OUTLET_TARGET }
+enum class SrScreen { PERMISSIONS, ROUTE_PICK, HOME, ATTENDANCE, STOCK, PICKER, VISIT, FORCE, TASKS, SETTINGS, PRINTER_DIAG, OUTLET_MENU, OWN_REQUESTS, REQUEST_FORM, NO_SALE, SKIP, MEMO, EDIT, SUMMARY, SUBMIT, JOURNEY, KPI, TUTORIAL, COMING_SOON, CLUSTERS, ASTHA_MENU, ASTHA_TARGET, LOYALTY_MENU, LOYALTY_POINTS, LOYALTY_REDEEM, ASTHA_GIFT, PHOTO_MENU, PHOTO_ASTHA, PHOTO_CAMPAIGN, SKU_TARGET, KPI_BRANDS, STAR, OUTLET_TARGET }
 
 /** The screen tree of the SR app: Back and the top bar's back button follow the same parent mapping; depth drives the transition direction. */
 object SrNav {
     fun parent(s: SrScreen): SrScreen = when (s) {
         SrScreen.FORCE, SrScreen.NO_SALE, SrScreen.OUTLET_TARGET -> SrScreen.VISIT
-        SrScreen.SUPPORT, SrScreen.PRINTER_DIAG -> SrScreen.SETTINGS
+        SrScreen.PRINTER_DIAG -> SrScreen.SETTINGS
         SrScreen.OWN_REQUESTS, SrScreen.REQUEST_FORM, SrScreen.CLUSTERS -> SrScreen.OUTLET_MENU
         SrScreen.SKIP -> SrScreen.PICKER
         SrScreen.ASTHA_TARGET, SrScreen.ASTHA_GIFT -> SrScreen.ASTHA_MENU
@@ -252,6 +252,8 @@ fun SrApp(
     val context = LocalContext.current
     val activity = context as? Activity
     var screen by rememberSaveable { mutableStateOf(SrScreen.HOME) }
+    // PDA to Support sends the data file at once from the Settings tile (and the Sales Submit link) and answers in a box (shots 63, 64)
+    val sendSupport = rememberSupportSend(shell, day.userId, versionText)
     var soonTile by rememberSaveable { mutableStateOf(HomeTile.ASTHA) }
     // The outlet points page is a navigation target that takes an outlet id (null = pick one): the Loyalty menu opens it with none; the Sales
     // screen entry of manual 55 is wired by lane android-parity-sr-1 by setting this and screen = LOYALTY_POINTS (docs/status/android-sr-programmes.md).
@@ -259,6 +261,11 @@ fun SrApp(
     var pointsOutlet by rememberSaveable { mutableStateOf<Long?>(null) }
     // the Points button on the Sales screen opens the points page for that outlet and Back returns to the call (D-OWNER-FOLLOW-APSIS-01); the Loyalty menu entry still goes Back to its menu
     var pointsFromVisit by rememberSaveable { mutableStateOf(false) }
+    // a letter tapped on the sale page opens the outlet list filtered by it (Apsis 19); the list reads this once when it opens
+    var pickerChipSeed by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
+    var toPicker by remember { mutableStateOf(false) }
+    // the letter the outlet was picked under stays highlighted on the sale page (Apsis 19: R, Apsis 20: All)
+    var callChip by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
     // the request form's kind lives here (saveable): the frame title AND the form read the same value after a recreate or process death
     var requestKind by rememberSaveable { mutableStateOf(day.requestKind) }
     var skipFirstBundle by rememberSaveable { mutableStateOf(false) }
@@ -334,10 +341,10 @@ fun SrApp(
     LaunchedEffect(planned, screen) {
         if (screen == SrScreen.HOME && RoutePicker.needsChoice(planned, day.chosenRouteId())) screen = SrScreen.ROUTE_PICK
     }
-    BackHandler(enabled = !SrNav.isRoot(screen)) { screen = SrNav.parent(screen) }
-    val goBack: () -> Unit = rememberSystemBack {
-        screen = if (screen == SrScreen.LOYALTY_POINTS && pointsFromVisit) { pointsFromVisit = false; SrScreen.VISIT } else SrNav.parent(screen)
-    }
+    // Points opened from the sale screen returns there; the bare tree mapping would land on the Loyalty menu and then home
+    val stepBack: () -> Unit = { screen = if (screen == SrScreen.LOYALTY_POINTS && pointsFromVisit) { pointsFromVisit = false; SrScreen.VISIT } else SrNav.parent(screen) }
+    BackHandler(enabled = !SrNav.isRoot(screen)) { stepBack() }
+    val goBack: () -> Unit = rememberSystemBack { stepBack() }
 
     // The status chip of every screen (screens-sr s0): outbox counts and the newest ack, read on resume and on every
     // screen change, never polled; connectivity is one read. Offline is a chip state, never a modal.
@@ -353,8 +360,8 @@ fun SrApp(
         }
     }
     val sync = syncSnap?.chip ?: if (user.offline) SyncChipState.Offline else null
-    var syncSheet by rememberSaveable { mutableStateOf(false) }
-    val openSync: () -> Unit = { syncSheet = true }
+    // owner 2026-12-07 (S1): no sync status anywhere in the SR; the chip sheet is gone, background sync is silent
+    val openSync: () -> Unit = { }
 
     // Home's hero, KPI row and cards: one Room pass off the main thread, keyed on the day data, attendance and the resume
     // tick; the tiles never wait for it (the hero shows a skeleton until the read lands).
@@ -412,15 +419,16 @@ fun SrApp(
         when (s) {
         SrScreen.PERMISSIONS -> {
             LaunchedEffect(permissions) { if (permissions.toAsk.isEmpty()) screen = SrScreen.HOME }
-            PermissionOnboardingContent(
-                permissions,
-                onAllow = { p ->
-                    val names = SrPermissions.manifestNames(p)
-                    if (names.isEmpty()) { SrPermissions.markAsked(context, p); activity?.let { permissions = SrPermissions.state(it) } }
-                    else { asking = p; permissionLauncher.launch(names.toTypedArray()) }
-                },
-                onOpenSettings = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },
-            )
+            // owner 2026-12-07 (D24): no rationale screen of ours; the system request opens at once, one permission after the next
+            val next = permissions.toAsk.firstOrNull()
+            LaunchedEffect(next) {
+                if (next != null) {
+                    val names = SrPermissions.manifestNames(next)
+                    if (names.isEmpty()) { SrPermissions.markAsked(context, next); activity?.let { permissions = SrPermissions.state(it) } }
+                    else { asking = next; permissionLauncher.launch(names.toTypedArray()) }
+                }
+            }
+            AronScreen(Modifier.fillMaxSize()) {}
         }
         SrScreen.ROUTE_PICK -> RoutePickerContent(planned, RoutePicker.inUse(planned, day.chosenRouteId()), onPick = { r -> scope.launch { day.chooseRoute(r.routeId); screen = SrScreen.HOME } })
         SrScreen.HOME -> if (!loaded) {
@@ -487,7 +495,13 @@ fun SrApp(
             PermissionGate(GatedFeature.ATTENDANCE, onBack = goBack) {
                 val who = HomeModel.header("SR", user.fullName, user.username, data.route?.name, data.route?.visitKind, data.businessDate)
                 // D-NIGHT-CHECKOUT-01: the local Sales Submit is read on every visit (also back from the Sales Submit screen)
-                LaunchedEffect(Unit) { day.attendance.refreshSubmit() }
+                LaunchedEffect(Unit) {
+                    day.attendance.refreshSubmit()
+                    // owner 2026-12-07 (shot 11): the street address shows as soon as the screen opens, before the check-in: one display-only balanced-power fix
+                    // per visit to the screen (never continuous), only while the screen has no location yet; offline the coordinates show, the address follows when online
+                    val st = day.attendance.state.value
+                    if (st.addressText == null && st.coordinatesText == null) day.attendance.refreshFix()
+                }
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     // what the phone did after Dhaka midnight (closed the day, ended a call): told here and on Home until the rep has seen the Attendance screen
                     com.aktcl.aron.feature.attendance.rolloverNoticeText(rollover)?.let { t ->
@@ -515,6 +529,7 @@ fun SrApp(
                             userTitle = who.title, userSubtitle = who.subtitle, // Latin digits, as in the reference
                             onOpenSalesSubmit = { screen = SrScreen.SUBMIT },
                             offline = !day.isOnline(), // read on each composition of the screen (one capabilities read, no callback)
+                            onRefreshFix = { scope.launch { day.attendance.refreshFix() } },
                         )
                     }
                 }
@@ -531,7 +546,7 @@ fun SrApp(
                 updateAvailable = update is com.aktcl.aron.core.system.update.UpdateState.Available,
                 photosWifiOnly = wifiOnly,
                 onPhotosWifiOnly = { on -> wifiOnly = on; mediaShell?.setWifiOnly(on) },
-                onSupport = shell?.let { { screen = SrScreen.SUPPORT } },
+                onSupport = sendSupport,
                 onPrinter = { screen = SrScreen.PRINTER_DIAG },
                 onUpdateConfig = {
                     // SRM-B-52 (owner question 5 default): pull the bundle and configuration now, applied in place.
@@ -548,13 +563,13 @@ fun SrApp(
                 vendorLayout = true, onConfigClose = { activity?.finishAffinity() },
             )
         }
-        SrScreen.SUPPORT -> SrFrame(stringResource(HomeR.string.set_support), goBack, sync, openSync) { shell?.let { SupportHost(it, day.userId, versionText) } }
         // D-PRINT-02: no HoldPrinter here, the diagnostics open their own link (the printer takes one at a time)
         SrScreen.PRINTER_DIAG -> SrFrame(stringResource(HomeR.string.set_printer), goBack, sync, openSync) { PrinterDiagnosticsScreen(day.printerManager, versionText) }
         SrScreen.STOCK -> SrFrame(stringResource(HomeR.string.hm_tile_stock), goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.STOCK), icon = CoreR.drawable.aron_art_stock) { StockHost(day) }
         SrScreen.PICKER -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sale) {
             PermissionGate(GatedFeature.SALE, onBack = goBack) {
-                var chip by rememberSaveable { mutableStateOf(OutletPicker.ALL_CHIP) }
+                var chip by rememberSaveable { mutableStateOf(pickerChipSeed) }
+                LaunchedEffect(Unit) { pickerChipSeed = OutletPicker.ALL_CHIP }
                 var opening by remember { mutableStateOf(false) }
                 var skipping by rememberSaveable { mutableStateOf(false) }
                 // the vendor Sale page has no skip control: shown only when cfg.sr.skip_shop_enabled is true (default off)
@@ -577,6 +592,7 @@ fun SrApp(
                             scope.launch {
                                 // tso-manual X4a (R-W-11, A3 ask 11; R-W-23): the lock or submit text, not a fix and a generic failed commit
                                 if (!day.sale.startCall(r.outlet) { lockNotice = it }) { opening = false; return@launch }
+                                callChip = chip
                                 opening = false; screen = SrScreen.VISIT
                             }
                         }
@@ -591,13 +607,19 @@ fun SrApp(
                 saleBarTitle == SaleBarTitle.QC -> stringResource(R.string.sr_bar_qc)
                 saleBarTitle == SaleBarTitle.QC_ENTRY -> stringResource(R.string.sr_bar_qc_entry)
                 saleBarTitle == SaleBarTitle.SLIDE -> stringResource(R.string.sr_bar_slide)
+                saleBarTitle == SaleBarTitle.KV -> stringResource(R.string.sr_content_kv)
+                saleBarTitle == SaleBarTitle.AV -> stringResource(R.string.sr_content_av)
+                saleBarTitle == SaleBarTitle.SURVEY -> stringResource(R.string.sr_survey_title)
+                saleBarTitle == SaleBarTitle.REVIEW -> stringResource(R.string.sr_bar_review)
                 else -> stringResource(HomeR.string.hm_tile_sale)
-            }, goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.VISIT), icon = CoreR.drawable.aron_art_sale) {
+            }, goBack, sync, openSync, printer = day.printerManager, printerAssist = printerAssistFor(SrScreen.VISIT),
+            // the vendor's QC, QC entry and slide pages carry a plain centred title, no tile art
+            icon = if (!saleData && saleBarTitle in setOf(SaleBarTitle.QC, SaleBarTitle.QC_ENTRY, SaleBarTitle.SLIDE, SaleBarTitle.KV, SaleBarTitle.AV, SaleBarTitle.SURVEY)) null else CoreR.drawable.aron_art_sale) {
             PermissionGate(GatedFeature.SALE, onBack = goBack) {
                 val st by day.visitFlow.state.collectAsState()
                 val open by day.visitSession.current.collectAsState()
                 if (open != null) {
-                    SaleHost(day, sunlight, onSunlight, onNoSale = { screen = SrScreen.NO_SALE }, onDone = { screen = SrScreen.HOME }, onSaleData = { saleData = it }, onSaleBarTitle = { saleBarTitle = it }, locale = locale, onOutletTarget = { targetOutlet = it; screen = SrScreen.OUTLET_TARGET }, onOutletPoints = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null, onOpenStock = { day.forgetStock(); screen = SrScreen.STOCK })
+                    SaleHost(day, sunlight, onSunlight, onNoSale = { screen = SrScreen.NO_SALE }, onDone = { screen = if (toPicker) { toPicker = false; SrScreen.PICKER } else SrScreen.HOME }, onPickLetter = { l -> pickerChipSeed = l; toPicker = true }, callChip = callChip, onSaleData = { saleData = it }, onSaleBarTitle = { saleBarTitle = it }, locale = locale, onOutletTarget = { targetOutlet = it; screen = SrScreen.OUTLET_TARGET }, onOutletPoints = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null, onOpenStock = { day.forgetStock(); screen = SrScreen.STOCK })
                 } else {
                     // tso-manual X4a (R-W-11): the lock landed while the fix was read, so the committer refused the call (nothing
                     // stored): the lock text instead of the generic failed commit and its retry; follow-up (R-W-23): the submit
@@ -606,8 +628,12 @@ fun SrApp(
                     var lockedOut by remember(failed) { mutableStateOf<com.aktcl.aron.core.database.repo.DayRefusal?>(null) }
                     LaunchedEffect(failed) { lockedOut = day.sale.commitRefusal(failed) }
                     lockedOut?.let { SrRefusalDialog(it, onOk = { screen = SrScreen.HOME }) }
+                    val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
+                    val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
+                    val header = srVisitHeader(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip)
+                    hist.value?.let { SaleHistoryOverlay(day, (st as? VisitUiState.NeedsDecision)?.outlet?.outletId, it) { hist.value = null }; return@PermissionGate }
                     VisitCheckContent(
-                        st, onRefresh = { scope.launch { day.visitFlow.refresh() } }, onForceSale = { screen = SrScreen.FORCE },
+                        st, srHeader = header, onRefresh = { scope.launch { day.visitFlow.refresh() } }, onForceSale = { screen = SrScreen.FORCE },
                         onRetry = { scope.launch { day.visitFlow.retryCommit() } },
                         onMap = (st as? VisitUiState.NeedsDecision)?.takeIf { it.outlet.lat != null && it.outlet.lng != null }?.let { d ->
                             { context.startActivity(OutletMapActivity.intent(context, d.outlet.name, d.outlet.lat!!, d.outlet.lng!!, d.outlet.radiusM, d.phoneLat, d.phoneLng)) }
@@ -631,29 +657,29 @@ fun SrApp(
         }
         SrScreen.EDIT -> SrFrame(stringResource(HomeR.string.hm_tile_memo), goBack, sync, openSync, icon = CoreR.drawable.aron_art_memo) { EditHost(day, editMemo, sunlight, onSunlight, onDone = { screen = SrScreen.MEMO }) }
         SrScreen.SUMMARY -> SrFrame(stringResource(com.aktcl.aron.feature.memo.R.string.summary_title), goBack, sync, openSync, printer = day.printerManager, icon = CoreR.drawable.aron_art_summary) { SummaryHost(day, sunlight, onSunlight) }
-        SrScreen.SUBMIT -> SrFrame(stringResource(HomeR.string.hm_tile_sales_submit), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_submit) { SubmitHost(day, onSupport = { screen = SrScreen.SUPPORT }) }
+        SrScreen.SUBMIT -> SrFrame(stringResource(HomeR.string.hm_tile_sales_submit), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_submit) { SubmitHost(day, onSupport = sendSupport) }
         SrScreen.JOURNEY -> SrFrame(stringResource(HomeR.string.hm_tile_sales_journey), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sales_journey) { JourneyHost(day, locale) }
-        SrScreen.KPI -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_kpi_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_kpi) { KpiDashboardHost(day, locale, offline = !day.isOnline(), onSeeAll = { kpiKind = it; screen = SrScreen.KPI_BRANDS }) }
+        SrScreen.KPI -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_kpi_title), goBack, sync, openSync) { KpiDashboardHost(day, locale, offline = !day.isOnline(), onSeeAll = { kpiKind = it; screen = SrScreen.KPI_BRANDS }) }
         SrScreen.STAR -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_star_title), goBack, sync, openSync) { StarHost(day, locale, offline = !day.isOnline()) }
-        SrScreen.KPI_BRANDS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_kpi_brands_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_kpi) { BrandKpiHost(day, locale, kpiKind, offline = !day.isOnline()) }
+        SrScreen.KPI_BRANDS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_kpi_brands_title), goBack, sync, openSync) { BrandKpiHost(day, locale, kpiKind, offline = !day.isOnline()) }
         SrScreen.TUTORIAL -> TutorialHost(day, onBack = goBack)
-        SrScreen.ASTHA_MENU -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) {
+        SrScreen.ASTHA_MENU -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync) {
             com.aktcl.aron.feature.programmes.AsthaMenuScreen(onTarget = { screen = SrScreen.ASTHA_TARGET }, onGift = { screen = SrScreen.ASTHA_GIFT })
         }
-        SrScreen.LOYALTY_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_loyalty_point), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) {
+        SrScreen.LOYALTY_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_loyalty_point), goBack, sync, openSync) {
             // the vendor menu has only Redemption: points are reached from the Sale page Points button (D-SR-PARITY V53)
             com.aktcl.aron.feature.programmes.LoyaltyMenuScreen(onPoints = null, onRedeem = { pointsOutlet = null; screen = SrScreen.LOYALTY_REDEEM })
         }
-        SrScreen.LOYALTY_POINTS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_points), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { OutletPointsHost(day, locale, pointsOutlet) { id -> pointsOutlet = id; screen = SrScreen.LOYALTY_REDEEM } }
-        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_redeem_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { RedemptionHost(day, locale, pointsOutlet) }
-        SrScreen.ASTHA_GIFT -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_tile_gift), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftSelectionHost(day, locale) }
+        SrScreen.LOYALTY_POINTS -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_loyalty_points), goBack, sync, openSync) { OutletPointsHost(day, locale, pointsOutlet) { id -> pointsOutlet = id; screen = SrScreen.LOYALTY_REDEEM } }
+        SrScreen.LOYALTY_REDEEM -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_redeem_title), goBack, sync, openSync) { RedemptionHost(day, locale, pointsOutlet) }
+        SrScreen.ASTHA_GIFT -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_tile_gift), goBack, sync, openSync) { GiftSelectionHost(day, locale) }
         SrScreen.SKU_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_tgt_title), goBack, sync, openSync) { SkuTargetHost(day, locale, offline = !day.isOnline()) }
-        SrScreen.ASTHA_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { AsthaHost(day, locale) }
-        SrScreen.PHOTO_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_photo_capture), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) {
+        SrScreen.ASTHA_TARGET -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_astha_title), goBack, sync, openSync) { AsthaHost(day, locale) }
+        SrScreen.PHOTO_MENU -> SrFrame(stringResource(HomeR.string.hm_tile_photo_capture), goBack, sync, openSync) {
             com.aktcl.aron.feature.programmes.PhotoMenuScreen(onAstha = { screen = SrScreen.PHOTO_ASTHA }, onCampaign = { screen = SrScreen.PHOTO_CAMPAIGN })
         }
-        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_astha) { GiftPhotoHost(day, locale) }
-        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign_title), goBack, sync, openSync, icon = CoreR.drawable.aron_art_loyalty_point) { CampaignPhotoHost(day, locale) }
+        SrScreen.PHOTO_ASTHA -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_astha_title), goBack, sync, openSync) { GiftPhotoHost(day, locale) }
+        SrScreen.PHOTO_CAMPAIGN -> SrFrame(stringResource(com.aktcl.aron.feature.programmes.R.string.pg_photo_campaign_title), goBack, sync, openSync) { CampaignPhotoHost(day, locale) }
         SrScreen.COMING_SOON -> SrFrame(stringResource(soonTitle(soonTile)), goBack, sync, openSync) { ComingSoonContent(onBack = goBack) }
         SrScreen.FORCE -> SrFrame(stringResource(HomeR.string.hm_tile_sale), goBack, sync, openSync, icon = CoreR.drawable.aron_art_sale) {
             val st by day.visitFlow.state.collectAsState()
@@ -666,20 +692,38 @@ fun SrApp(
                 LaunchedEffect(Unit) { screen = SrScreen.VISIT }
             } else {
                 val controller = remember { day.forceSaleController(capture) { activity?.let { SrPermissions.state(it).canOpenVisit } ?: true } }
-                ForceSaleContent(
-                    selected = reason, capture = cap, missing = missing,
-                    noOutletLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION,
-                    onReason = { reason = it }, onShutter = { scope.launch { capture.shutter() } }, manual = true,
-                    onConfirm = {
-                        scope.launch {
-                            when (val r = controller.confirm(reason, decision.outlet)) {
-                                is ForceSaleResult.Invalid -> missing = r.missing
-                                is ForceSaleResult.Started -> screen = SrScreen.VISIT
-                                ForceSaleResult.NotAvailable -> screen = SrScreen.VISIT
-                            }
+                val hist = remember { mutableStateOf<com.aktcl.aron.feature.memo.domain.SaleHistory?>(null) }
+                val pointsNav: ((Long) -> Unit)? = if (SrProgrammeNav.pointsButton(enabledTiles)) { id -> pointsOutlet = id; pointsFromVisit = true; screen = SrScreen.LOYALTY_POINTS } else null
+                val header = srVisitHeader(day, decision.outlet.outletId, { l -> pickerChipSeed = l; screen = SrScreen.PICKER }, pointsNav, hist, callChip)
+                hist.value?.let { SaleHistoryOverlay(day, decision.outlet.outletId, it) { hist.value = null }; return@SrFrame }
+                // Apsis 31: the reason buttons stay on the visit page; a tap starts the forced call at once and the normal call flow
+                // (outlet photo, sale list) follows, so the old Force Sale page is not part of the SR path
+                val startForce: (ForceReason?) -> Unit = { picked ->
+                    scope.launch {
+                        when (val r = controller.confirm(picked, decision.outlet)) {
+                            is ForceSaleResult.Invalid -> missing = r.missing
+                            is ForceSaleResult.Started -> screen = SrScreen.VISIT
+                            ForceSaleResult.NotAvailable -> screen = SrScreen.VISIT
                         }
-                    },
-                )
+                    }
+                }
+                val noLocation = decision.result.verdict == com.aktcl.aron.rules.GeoVerdict.NO_OUTLET_LOCATION
+                if (noLocation) {
+                    LaunchedEffect(Unit) { startForce(null) }
+                } else {
+                    ForceSaleContent(
+                        srHeader = header,
+                        selected = null, capture = cap, missing = missing - ForceSaleMissing.LOCATION_PERMISSION,
+                        noOutletLocation = false,
+                        onReason = { startForce(it) }, onShutter = {}, manual = true, onConfirm = {},
+                    )
+                }
+                if (ForceSaleMissing.LOCATION_PERMISSION in missing) {
+                    com.aktcl.aron.core.ui.AronManualDialog(
+                        com.aktcl.aron.core.ui.ManualDialogKind.Warning, null, stringResource(OutR.string.out_err_permission),
+                        stringResource(OutR.string.out_ok), { missing = emptySet() },
+                    )
+                }
             }
         }
         SrScreen.TASKS -> SrFrame(stringResource(R.string.sr_tasks_title), goBack, sync, openSync) {
@@ -734,15 +778,6 @@ fun SrApp(
         com.aktcl.aron.feature.attendance.DayCloseFailedScreen(f.code, tryingAgain, onTryAgain = { scope.launch { tryingAgain = true; try { day.resumeDaySafely(); day.reloadSafely() } finally { tryingAgain = false }; resumeTick++ } })
     }
     }
-
-    if (syncSheet) {
-        SrSyncSheet(
-            snapshot = syncSnap, chip = sync, sunlight = sunlight, onSunlight = onSunlight,
-            onSyncNow = { day.requestSyncNow(); resumeTick++; syncSheet = false },
-            onSupport = shell?.let { { syncSheet = false; screen = SrScreen.SUPPORT } },
-            onDismiss = { syncSheet = false },
-        )
-    }
 }
 
 /**
@@ -761,51 +796,6 @@ private fun routeKindText(wire: String?): String? = when (RouteKind.of(wire)) {
     RouteKind.THREE_F -> stringResource(R.string.sr_route_kind_3f)
     RouteKind.TWO_F -> stringResource(R.string.sr_route_kind_2f)
     null -> null
-}
-
-/**
- * The sync detail sheet (screens-sr s19): the chip's state in full, the sun switch (one tap from every screen), the
- * pending count, the newest ack, "sync now" (disabled offline with its reason) and the support shortcut. It reads the
- * same counters as the chip; no polling, no dialog, never blocking.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun SrSyncSheet(snapshot: SrSyncSnapshot?, chip: SyncChipState?, sunlight: Boolean, onSunlight: (Boolean) -> Unit, onSyncNow: () -> Unit, onSupport: (() -> Unit)?, onDismiss: () -> Unit) {
-    val c = LocalAronColors.current
-    val sheet = rememberModalBottomSheetState()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = c.surfaceSolid, contentColor = c.textPrimary) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.S), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
-            Text(stringResource(R.string.sr_sync_title), style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
-            // the same chip as the screens show (Home falls back to Offline for an offline-unlocked session before the first read)
-            AronStatusChip(chip ?: SyncChipState.Synced, form = ChipForm.Full)
-            AronListRow(
-                stringResource(HomeR.string.hm_sunlight), Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(sunlight) },
-                subtitle = stringResource(HomeR.string.set_sunlight_hint), onClick = { onSunlight(!sunlight) },
-                leading = { Icon(AronIcons.Sun, contentDescription = null, tint = c.accent, modifier = Modifier.size(AronTokens.Size.Icon)) },
-                trailingContent = {
-                    Switch(
-                        sunlight, onCheckedChange = onSunlight, modifier = Modifier.clearAndSetSemantics { },
-                        colors = SwitchDefaults.colors(checkedTrackColor = c.accent, checkedThumbColor = c.textOnAccent, uncheckedTrackColor = c.stateDisabledFill, uncheckedThumbColor = c.textSecondary, uncheckedBorderColor = c.borderSolid),
-                    )
-                },
-                flat = true,
-            )
-            val pending = snapshot?.pending ?: 0
-            Text(
-                if (pending > 0) stringResource(R.string.sr_sync_pending, localizedNumber(pending.toLong())) else stringResource(R.string.sr_sync_all_done),
-                style = MaterialTheme.typography.bodyLarge, color = c.textPrimary,
-            )
-            Text(
-                snapshot?.lastSyncText?.let { stringResource(R.string.sr_sync_last, it) } ?: stringResource(HomeR.string.hm_health_never_synced),
-                style = MaterialTheme.typography.bodySmall, color = c.textSecondary,
-            )
-            val online = snapshot?.online ?: false
-            if (!online) Text(stringResource(R.string.sr_sync_offline_reason), style = MaterialTheme.typography.bodySmall, color = c.textSecondary)
-            AronPrimaryButton(stringResource(R.string.sr_sync_now), onSyncNow, enabled = online, icon = AronIcons.Sync)
-            if (onSupport != null) AronTextButton(stringResource(HomeR.string.set_support), onSupport, Modifier.fillMaxWidth())
-            Box(Modifier.size(AronTokens.Space.Xl))
-        }
-    }
 }
 
 /** The form of a fresh request of [kind] for [o] (null for a new shop or before the outlet is chosen); the shop's own values prefilled, [uuid] the request's one client uuid. */
@@ -994,10 +984,10 @@ internal fun printerAssistFor(screen: SrScreen): Boolean = screen == SrScreen.ST
 @Composable
 internal fun SrAttendanceContent(
     attendance: AttendanceState, checkoutAtLabel: String, onCheckIn: () -> Unit, onCheckOut: () -> Unit,
-    userTitle: String?, userSubtitle: String?, onOpenSalesSubmit: () -> Unit, offline: Boolean,
+    userTitle: String?, userSubtitle: String?, onOpenSalesSubmit: () -> Unit, offline: Boolean, onRefreshFix: (() -> Unit)? = null,
 ) = AttendanceContent(
     attendance, checkoutAtLabel, onCheckIn = onCheckIn, onCheckOut = onCheckOut, userTitle = userTitle, userSubtitle = userSubtitle,
-    onOpenSalesSubmit = onOpenSalesSubmit, offline = offline, statusBoxes = true,
+    onOpenSalesSubmit = onOpenSalesSubmit, offline = offline, statusBoxes = true, onRefreshFix = onRefreshFix,
 )
 
 
@@ -1045,4 +1035,36 @@ internal fun srLockedTiles(dayGate: com.aktcl.aron.core.database.repo.Attendance
         else -> HomeTiles.OPERATIONAL
     }
     return if (submitted) byGate + HomeTiles.OPERATIONAL else byGate
+}
+
+
+/**
+ * The header of the SR's outside-range and force-reason pages (Apsis 30, 31): the outlet dropdown, the letter bar (a tap goes back to the picker) and
+ * Sale History / Points. [history] holds the history being shown; the caller draws [SaleHistoryOverlay] while it is set.
+ */
+@androidx.compose.runtime.Composable
+private fun srVisitHeader(
+    day: SrDay, outletId: Long?, onLetter: (String) -> Unit, onPoints: ((Long) -> Unit)?,
+    history: androidx.compose.runtime.MutableState<com.aktcl.aron.feature.memo.domain.SaleHistory?>, chip: String,
+): com.aktcl.aron.feature.outlet.SrOutletHeader? {
+    val outlets = day.dayData.collectAsState().value.outlets
+    val row = outlets.firstOrNull { it.outletId == outletId } ?: return null
+    val scope = rememberCoroutineScope()
+    return com.aktcl.aron.feature.outlet.SrOutletHeader(
+        label = OutletPicker.label(row), letters = OutletPicker.chips(OutletPicker.rows(outlets)), onLetter = onLetter,
+        selectedLetter = chip, dueMtk = row.openDueMtk,
+        onHistory = { scope.launch { history.value = day.sale.saleHistory(row.outletId) } },
+        onPoints = onPoints?.let { open -> { open(row.outletId) } },
+    )
+}
+
+@androidx.compose.runtime.Composable
+private fun SaleHistoryOverlay(day: SrDay, outletId: Long?, h: com.aktcl.aron.feature.memo.domain.SaleHistory, close: () -> Unit) {
+    BackHandler { close() }
+    val row = day.dayData.collectAsState().value.outlets.firstOrNull { it.outletId == outletId }
+    com.aktcl.aron.feature.memo.ui.SaleDataScreen(
+        h, today = day.businessDate(), outletLabel = row?.let { OutletPicker.label(it) }, offlineBanner = false,
+        skuName = day.sale::skuName, skuCategory = day.sale::skuCategoryCode, oldest = day.sale.historyOldest(),
+        loadOlder = { d -> day.sale.saleHistoryOn(outletId ?: 0L, d) },
+    )
 }

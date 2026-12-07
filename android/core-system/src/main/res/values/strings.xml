@@ -78,6 +78,7 @@
     <string name="update_amo_download">Download App &amp; Install</string>
     <!-- the SR app's update page (SR manual screenshots 06 and 07, SRM-A-09/10): the screenshots show these words in English (the status word in
          Bangla) on every phone, so they are the same in both languages (rule 14a, D-SR-MAN-S1-10); values only, never translated -->
+    <string name="update_sr_back">Back</string>
     <string name="update_sr_ribbon" translatable="false">NEW UPDATE</string>
     <string name="update_sr_heading" translatable="false">Update Available</string>
     <string name="update_sr_version" translatable="false">Version %1$s available</string>
@@ -89,6 +90,7 @@
     <string name="update_sr_completed" translatable="false">Download completed</string>
     <string name="update_sr_do_not_close" translatable="false">Please do not close the app while downloading</string>
     <string name="support_done_title">Success</string>
+    <string name="support_failed_title">Not sent</string>
     <string name="support_done_message">The data file has been sent.</string>
     <string name="support_done_ok">OK</string>
     <!-- D-OWNER-MDM-02: the Developer options gate (shown in Bangla and English together) -->

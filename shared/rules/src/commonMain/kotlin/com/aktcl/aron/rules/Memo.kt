@@ -174,6 +174,22 @@ data class EntrySpec(val unit: QtyUnit, val factor: Int) {
 /** Entry-unit rules of docs/34 s4.2, shared by the SR, AMO and TSO apps so they cannot drift. */
 object EntryUnits {
     /**
+     * SR parity (owner 2026-12-07, supersedes the packet entry of 2026-10-22): cigarettes and bidi are entered and shown in sticks, lighters in
+     * pieces, matches stay in dozens. The SR app switches this on at start-up; nothing is stored differently (quantities are base units either
+     * way) and the portal's own unit rules (`entry_unit_default` on the server) are untouched. Sold and issued cigarette quantities must still be
+     * whole packs: see [wholePackStep]. Off by default so the AMO and TSO apps and the shared tests keep the packet entry until they are moved.
+     */
+    @kotlin.concurrent.Volatile
+    var fieldCountsInBaseUnits: Boolean = false
+
+    /**
+     * The step a quantity of a [categoryCode] SKU moves by when it is counted in base units: cigarettes and bidi sell whole packs (a pack of
+     * [basePerPack] sticks), everything else (lighter pieces, match dozens) by one. 1 when the SKU is counted in packs already ([spec] factor above 1).
+     */
+    fun wholePackStep(categoryCode: String, basePerPack: Int, spec: EntrySpec): Int =
+        if (fieldCountsInBaseUnits && spec.factor == 1 && basePerPack > 1 && (categoryCode == "cigarette" || categoryCode == "bidi")) basePerPack else 1
+
+    /**
      * Resolves the unit from the bundle row. `pack` (and a legacy base-unit default of a multi-stick pack, unless
      * [allowLoose] is on) counts in packs of [basePerPack]; `dozen` is the base unit of matches (factor 1); a base unit with
      * `basePerPack` 1 stays that base unit.
@@ -181,6 +197,7 @@ object EntryUnits {
     fun resolve(baseUnit: String, basePerPack: Int, entryUnitDefault: String, allowLoose: Boolean = false): EntrySpec {
         require(basePerPack >= 1) { "basePerPack must be >= 1" }
         val base = QtyUnit.entries.first { it.wire == baseUnit && it != QtyUnit.PACK }
+        if (fieldCountsInBaseUnits && basePerPack > 1 && base != QtyUnit.DOZEN && (entryUnitDefault == QtyUnit.PACK.wire || entryUnitDefault == baseUnit)) return EntrySpec(base, 1)
         return when (entryUnitDefault) {
             // a "pack" of one stick or piece is not a packet or a box: it counts in the base unit
             QtyUnit.PACK.wire -> if (basePerPack > 1) EntrySpec(QtyUnit.PACK, basePerPack) else EntrySpec(base, 1)

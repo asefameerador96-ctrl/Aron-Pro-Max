@@ -180,11 +180,14 @@
     <string name="out_call_no">না</string>
     <string name="out_proceed">এগিয়ে যান</string>
     <string name="out_collect_drp">Collect DRP Discount</string>
-    <string name="out_call_first">Please start the call to continue.\nকল শুরু না করে বিক্রয় করা যাবে না।</string>
+    <string name="out_call_first">Please start the call to continue.</string>
     <string name="out_ok">ওকে</string>
     <string name="out_call_photo_title">আউটলেটের ছবি তুলুন</string>
     <string name="out_call_photo_note">এই কলের জন্য ছবি ও আপনার অবস্থান একসাথে সংরক্ষিত হবে।</string>
     <string name="out_call_photo_continue">এগিয়ে যান</string>
     <string name="out_call_photo_skip">ক্যামেরা কাজ করছে না: ছবি ছাড়াই চালিয়ে যান</string>
+    <string name="out_call_photo_failed">ছবি তোলা যায়নি। ক্যামেরার অনুমতি দিয়ে আবার চেষ্টা করুন।</string>
+    <string name="out_call_photo_ok">ওকে</string>
+    <string name="out_call_photo_retry">আবার চেষ্টা করুন</string>
     <string name="out_req_err_save_failed">সংরক্ষণ করা যায়নি। কিছু পাঠানো হয়নি; আবার চেষ্টা করুন।</string>
 </resources>

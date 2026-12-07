@@ -140,4 +140,30 @@ class AsthaModelTest {
         val mixed = withSkus("""{"id":901,"variant_id":35,"category_code":"cigarette","base_unit":"stick","base_per_pack":20,"entry_unit_default":"pack"},{"id":902,"variant_id":35,"category_code":"cigarette","base_unit":"stick","base_per_pack":20,"entry_unit_default":"stick"}""")
         assertEquals(PackKind.PACKET, mixed.packLine(15, AsthaPack(20, 40_000)).kind) // both resolve to packets of 20: the same unit, so not unknown
     }
+
+    /** The phone defect: the server stores only OUTLET rows (an outlet's brand rows and its All Brand memo row), never a row with outlet null, so the route tab showed "no data" for months that held 150 rows. */
+    @Test fun routeFigureIsTheSumOfTheEnrolledOutletsWhenNoRouteRowExists() {
+        fun r(outlet: Int, brand: String, month: String, std: String, memo: Int, value: String) =
+            """{"route_id":7,"outlet_id":$outlet,"brand_id":$brand,"month":"$month","std_target":"$std","std_achieved":"10","memo_target":$memo,"memo_achieved":${if (brand == "null") 1 else 0},"value_target_mtk":"$value","value_achieved_mtk":"5000","by_pack":[]}"""
+        val rows = listOf(
+            r(501, "11", "2026-12", "100", 0, "1000"), r(502, "11", "2026-12", "50.5", 0, "2000"), r(501, "null", "2026-12", "0", 3, "0"), r(502, "null", "2026-12", "0", 4, "0"),
+            r(501, "11", "2026-10", "7", 0, "100"),
+        ).joinToString(",")
+        val d = AsthaModel.parse("""{"astha_targets":[$rows],"astha_as_of":"2026-12-07T10:00:00Z"}""", products)!!
+        val brand = d.brandRowsFor(listOf("2026-12"), null).single()
+        assertEquals(150_500L, brand.stdTargetMilli)
+        assertEquals(20_000L, brand.stdAchievedMilli)
+        assertEquals(3000L, brand.valueTargetMtk)
+        assertEquals(7L, d.allBrandRowFor(listOf("2026-12"), null)!!.memoTarget)
+        assertEquals(2L, d.allBrandRowFor(listOf("2026-12"), null)!!.memoAchieved)
+        assertEquals(157_500L, d.brandRowsFor(listOf("2026-10", "2026-12"), null).single().stdTargetMilli) // several months add up as well
+        assertEquals(1, d.brandRows("2026-10").size)
+        assertEquals(100_000L, d.brandRows("2026-12", 501).single().stdTargetMilli) // an outlet keeps its own row
+        assertEquals(listOf("2026-10", "2026-12"), d.months())
+    }
+
+    @Test fun anExplicitRouteRowIsNeverSummedWithItsOutlets() {
+        val d = AsthaModel.parse(programmes, products)!!
+        assertEquals(2_240_000L, d.brandRows("2026-11").single().stdTargetMilli) // the route row as sent, not plus the outlet's 100
+    }
 }

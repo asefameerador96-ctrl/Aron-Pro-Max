@@ -257,6 +257,7 @@ fun AttendanceContent(
             onCancel = { hold = null },
             onConfirmed = { hold = null; if (out) onCheckOut() else onCheckIn() },
             amoStyle = boxes,
+            showCancel = !(statusBoxes && !amoStyle), // shots 11, 12: the SR sheet has no "বাতিল"; Back or a tap outside closes it
         )
     }
 }
@@ -489,7 +490,7 @@ private fun BigAction(label: String, glyph: ImageVector, onClick: () -> Unit, ta
  * stops under the host top bar (open issue for core-ui).
  */
 @Composable
-private fun HoldSheet(visible: Boolean, title: String, icon: ImageVector, timeText: String, fixLine: String, tint: Color, onCancel: () -> Unit, onConfirmed: () -> Unit, amoStyle: Boolean = false) {
+private fun HoldSheet(visible: Boolean, title: String, icon: ImageVector, timeText: String, fixLine: String, tint: Color, onCancel: () -> Unit, onConfirmed: () -> Unit, amoStyle: Boolean = false, showCancel: Boolean = true) {
     val c = LocalAronColors.current
     val reduced = LocalReducedMotion.current
     val scrim = c.surfaceScrim
@@ -512,7 +513,7 @@ private fun HoldSheet(visible: Boolean, title: String, icon: ImageVector, timeTe
                 .drawBehind { drawRect(scrim.copy(alpha = scrim.alpha * scrimT)) }
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCancel),
         ) {
-            if (amoStyle) AmoHoldSheetBody(Modifier.align(Alignment.BottomCenter).then(sheetMotion).pointerInput(Unit) { detectTapGestures { } }, title, icon, timeText, tint == c.noFill, onCancel, onConfirmed)
+            if (amoStyle) AmoHoldSheetBody(Modifier.align(Alignment.BottomCenter).then(sheetMotion).pointerInput(Unit) { detectTapGestures { } }, title, icon, timeText, tint == c.noFill, onCancel, onConfirmed, showCancel)
             else GlassSurface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -570,24 +571,57 @@ internal fun checkoutAfterLabel(hhmm: String, bangla: Boolean, periodWord: (Peri
 private val DoneGreen = Color(0xFF00642F)
 private val DoneRed = Color(0xFFB0001C)
 private val WaitOrange = Color(0xFF8A4B00)
+// the SR look of shots 11 to 13: brighter, thinner colours than the AMO ones
+private val SrDoneGreen = Color(0xFF16A34A)
+private val SrDoneRed = Color(0xFFD32F3F)
+private val SrWaitOrange = Color(0xFFE8912D)
+private val SrGoStops = listOf(Color(0xFF0EA74F), Color(0xFF5FBF8E))
+private val SrOutStops = listOf(Color(0xFFCD1D27), Color(0xFFD26B72)) // Apsis 12
 
-/** A dashed status box of the AMO attendance screen (a status, not a button): [color] border, icon and text. */
+/**
+ * A dashed status box (a status, not a button): [color] border, icon and text. [sr] is the SR look of shots 12 and 13: a thin dashed outline on the
+ * page colour (no white fill), a thin outlined glyph and a regular-weight two-line text.
+ */
 @Composable
-private fun StatusBox(text: String, icon: ImageVector, color: Color, tag: String?, modifier: Modifier = Modifier) {
+private fun StatusBox(text: String, icon: ImageVector, color: Color, tag: String?, modifier: Modifier = Modifier, sr: Boolean = false, warning: Boolean = false) {
     val look = LocalAronLook.current
-    val shape = RoundedCornerShape(12.dp)
+    val radius = if (sr) 3.dp else 12.dp
+    val shape = RoundedCornerShape(radius)
     Column(
-        modifier.heightIn(min = 100.dp).clip(shape).background(look.card)
+        modifier.heightIn(min = if (sr) 104.dp else 100.dp).clip(shape).then(if (sr) Modifier else Modifier.background(look.card))
             .drawBehind {
-                val w = 2.dp.toPx()
-                drawRoundRect(color, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(12.dp.toPx()), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))))
+                val w = (if (sr) 1.dp else 2.dp).toPx()
+                drawRoundRect(if (sr) color.copy(alpha = 0.75f) else color, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), cornerRadius = CornerRadius(radius.toPx()), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(if (sr) floatArrayOf(8f, 6f) else floatArrayOf(14f, 10f))))
             }
             .then(if (tag != null) Modifier.testTag(tag) else Modifier).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+        if (sr) ThinStatusGlyph(color, warning) else Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(6.dp))
-        Text(text, color = color, fontSize = 14.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
+        Text(text, color = color, fontSize = 14.sp, textAlign = TextAlign.Center, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium)
+    }
+}
+
+/** The thin outlined glyph of the SR status boxes (shots 12, 13): a ring with a tick, or a triangle with a bar and a dot for the amber box. Drawn, no bitmap. */
+@Composable
+private fun ThinStatusGlyph(color: Color, warning: Boolean) {
+    Canvas(Modifier.size(28.dp)) {
+        val w = 1.6.dp.toPx()
+        val st = Stroke(w, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        if (!warning) {
+            drawCircle(color, radius = size.minDimension / 2f - w, style = st)
+            val tick = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.30f, size.height * 0.52f); lineTo(size.width * 0.45f, size.height * 0.66f); lineTo(size.width * 0.72f, size.height * 0.36f)
+            }
+            drawPath(tick, color, style = st)
+        } else {
+            val tri = androidx.compose.ui.graphics.Path().apply {
+                moveTo(size.width * 0.5f, size.height * 0.10f); lineTo(size.width * 0.94f, size.height * 0.88f); lineTo(size.width * 0.06f, size.height * 0.88f); close()
+            }
+            drawPath(tri, color, style = st)
+            drawLine(color, Offset(size.width * 0.5f, size.height * 0.38f), Offset(size.width * 0.5f, size.height * 0.62f), w, StrokeCap.Round)
+            drawCircle(color, radius = w * 0.7f, center = Offset(size.width * 0.5f, size.height * 0.74f))
+        }
     }
 }
 
@@ -600,33 +634,35 @@ private fun AmoStatusRow(state: AttendanceState, checkoutAtLabel: String, checkO
     val look = LocalAronLook.current
     val bangla = LocalAppLanguage.current == AppLanguage.BN
     val morning = stringResource(R.string.att_period_morning); val noon = stringResource(R.string.att_period_noon); val evening = stringResource(R.string.att_period_evening); val night = stringResource(R.string.att_period_night)
-    val green = look.primaryStart ?: DoneGreen
-    val red = look.stopFill ?: DoneRed
+    val green = if (srLabels) SrDoneGreen else look.primaryStart ?: DoneGreen
+    val red = if (srLabels) SrDoneRed else look.stopFill ?: DoneRed
+    val inStops = if (srLabels) SrGoStops else listOf(green, green) // shot 11: the vendor check-in tile is the bright green gradient
+    val outStops = if (srLabels) SrOutStops else listOf(red, red)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         when {
             dayComplete -> {
-                StatusBox(stringResource(if (srLabels) R.string.att_amo_in_done else R.string.att_amo_already_in), AronIcons.CheckCircle, green, AttendanceTags.STATUS, Modifier.weight(1f))
-                StatusBox(stringResource(if (srLabels) R.string.att_sr_out_done else R.string.att_amo_already_out), AronIcons.CheckCircle, red, AttendanceTags.CHECKED_OUT, Modifier.weight(1f))
+                StatusBox(stringResource(if (srLabels) R.string.att_sr_in_done else R.string.att_amo_already_in), AronIcons.CheckCircle, green, AttendanceTags.STATUS, Modifier.weight(1f), sr = srLabels)
+                StatusBox(stringResource(if (srLabels) R.string.att_sr_out_done else R.string.att_amo_already_out), AronIcons.CheckCircle, red, AttendanceTags.CHECKED_OUT, Modifier.weight(1f), sr = srLabels)
             }
             checkOutPhase -> {
-                StatusBox(stringResource(R.string.att_amo_in_done), AronIcons.CheckCircle, green, AttendanceTags.STATUS, Modifier.weight(1f))
+                StatusBox(stringResource(if (srLabels) R.string.att_sr_in_done else R.string.att_amo_in_done), AronIcons.CheckCircle, green, AttendanceTags.STATUS, Modifier.weight(1f), sr = srLabels)
                 // open: the red Check Out; before the configured time (or the Sales Submit gate) the dashed orange box says when
                 if (state.checkOutEnabled && !state.busy) BigAction(
-                    stringResource(R.string.att_check_out), AronIcons.Logout, onOut, AttendanceTags.CHECK_OUT, enabled = true, enabledColors = listOf(red, red), modifier = Modifier.weight(1f),
+                    stringResource(R.string.att_check_out), AronIcons.Logout, onOut, AttendanceTags.CHECK_OUT, enabled = true, enabledColors = outStops, modifier = Modifier.weight(1f),
                 ) else if (state.checkOutTimeReached) BigAction(
                     // the time has passed: something else holds check-out (Sales Submit first, a busy flow); the notice above says what
-                    stringResource(R.string.att_check_out), AronIcons.Logout, {}, AttendanceTags.CHECK_OUT, enabled = false, enabledColors = listOf(red, red), modifier = Modifier.weight(1f),
+                    stringResource(R.string.att_check_out), AronIcons.Logout, {}, AttendanceTags.CHECK_OUT, enabled = false, enabledColors = outStops, modifier = Modifier.weight(1f),
                 ) else StatusBox(
-                    stringResource(R.string.att_amo_out_after, localizedDigits(checkoutAfterLabel(checkoutAtLabel, bangla) { when (it) { PeriodOfDay.MORNING -> morning; PeriodOfDay.NOON -> noon; PeriodOfDay.EVENING -> evening; PeriodOfDay.NIGHT -> night } })), AronIcons.Warning, if (look.sunlight) look.ink else WaitOrange,
-                    AttendanceTags.CHECK_OUT, Modifier.weight(1f),
+                    stringResource(if (srLabels) R.string.att_sr_out_after else R.string.att_amo_out_after, localizedDigits(checkoutAfterLabel(checkoutAtLabel, bangla) { when (it) { PeriodOfDay.MORNING -> morning; PeriodOfDay.NOON -> noon; PeriodOfDay.EVENING -> evening; PeriodOfDay.NIGHT -> night } })), AronIcons.Warning, if (look.sunlight) look.ink else if (srLabels) SrWaitOrange else WaitOrange,
+                    AttendanceTags.CHECK_OUT, Modifier.weight(1f), sr = srLabels, warning = true,
                 )
             }
             else -> {
                 BigAction(
                     stringResource(R.string.att_check_in), AronIcons.Login, onIn, AttendanceTags.CHECK_IN, enabled = state.checkInEnabled && !state.busy,
-                    enabledColors = listOf(green, green), modifier = Modifier.weight(1f),
+                    enabledColors = inStops, modifier = Modifier.weight(1f),
                 )
-                BigAction(stringResource(R.string.att_check_out), AronIcons.Logout, {}, AttendanceTags.CHECK_OUT, enabled = false, enabledColors = listOf(red, red), modifier = Modifier.weight(1f))
+                BigAction(stringResource(R.string.att_check_out), AronIcons.Logout, {}, AttendanceTags.CHECK_OUT, enabled = false, enabledColors = outStops, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -637,7 +673,7 @@ private fun AmoStatusRow(state: AttendanceState, checkoutAtLabel: String, checkO
  * in the colour of the action (green in, red out), and the half-dome hold button. A tap on the scrim, Back or "Cancel" closes it.
  */
 @Composable
-private fun AmoHoldSheetBody(modifier: Modifier, title: String, icon: ImageVector, timeText: String, out: Boolean, onCancel: () -> Unit, onConfirmed: () -> Unit) {
+private fun AmoHoldSheetBody(modifier: Modifier, title: String, icon: ImageVector, timeText: String, out: Boolean, onCancel: () -> Unit, onConfirmed: () -> Unit, showCancel: Boolean = true) {
     val look = LocalAronLook.current
     val color = if (out) (look.stopFill ?: DoneRed) else (look.primaryStart ?: DoneGreen)
     val light = if (look.sunlight) color else if (out) Color(0xFFF2A0A8) else Color(0xFF8FD6AE)
@@ -656,6 +692,6 @@ private fun AmoHoldSheetBody(modifier: Modifier, title: String, icon: ImageVecto
             Text(timeText, color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
         com.aktcl.aron.core.ui.aron.AronDomeHoldButton(stringResource(R.string.att_hold_label), icon, light, color, onConfirmed, Modifier.testTag(AttendanceTags.HOLD).padding(horizontal = 32.dp))
-        com.aktcl.aron.core.ui.AronTextButton(stringResource(R.string.att_cancel), onCancel, Modifier.fillMaxWidth())
+        if (showCancel) com.aktcl.aron.core.ui.AronTextButton(stringResource(R.string.att_cancel), onCancel, Modifier.fillMaxWidth()) else Spacer(Modifier.height(24.dp))
     }
 }

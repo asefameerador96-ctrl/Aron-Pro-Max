@@ -3,6 +3,7 @@
     <!-- F-SYS-030 camera and photo pipeline -->
     <string name="media_take_photo">ছবি তুলুন</string>
     <string name="media_cancel">বাতিল</string>
+    <string name="media_flip_camera">ক্যামেরা পাল্টান</string>
     <string name="media_camera_unavailable">ক্যামেরা চালু হয়নি। অন্য ক্যামেরা অ্যাপ বন্ধ করে আবার চেষ্টা করুন।</string>
     <string name="media_no_space">ছবি নেওয়ার জায়গা নেই। ফোনের অন্য ফাইল মুছে ফেলুন।</string>
     <string name="media_capture_failed">ছবি সেভ হয়নি। আবার তুলুন।</string>

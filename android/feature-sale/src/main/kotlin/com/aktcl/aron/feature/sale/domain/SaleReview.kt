@@ -103,6 +103,8 @@ sealed interface ReviewProblem {
     data class TooManyLines(val count: Int, val max: Int) : ReviewProblem
     /** A unit that is not the SKU's entry unit (docs/34 s4.2; loose base units only with `cfg.sale.allow_loose_base_units`), or not a known unit at all. */
     data class UnitNotAllowed(val skuId: Long, val unit: String) : ReviewProblem
+    /** Cigarettes and bidi counted in sticks sell whole packs only: [qty] is not a multiple of the pack of [pack] sticks. */
+    data class NotWholePacks(val skuId: Long, val qty: Long, val pack: Int) : ReviewProblem
     /** `memo_line.qty_base` is at most 10,000,000: the server would refuse the memo for good after it was saved offline. */
     data class QtyTooLarge(val skuId: Long, val qtyBase: Long) : ReviewProblem
     /**
@@ -209,9 +211,13 @@ object SaleReviewCalculator {
             val sku = catalog[e.skuId] ?: run { problems += ReviewProblem.UnknownSku(e.skuId); return@mapNotNull null }
             val unit = QtyUnit.entries.firstOrNull { it.wire == e.unit }
             // the unit must be the SKU's entry unit; loose base units only when cfg.sale.allow_loose_base_units is on (docs/34 s4.2)
-            if (unit == null || (unit != sku.entry.unit && !(sku.allowLoose && unit.wire == sku.baseUnit))) {
+            // a draft saved before the stick entry still says "pack": it is converted exactly (qty x pack), never refused
+            val legacyPack = unit == QtyUnit.PACK && sku.packFactor > 1 && sku.entry.factor == 1
+            if (unit == null || (unit != sku.entry.unit && !legacyPack && !(sku.allowLoose && unit.wire == sku.baseUnit))) {
                 problems += ReviewProblem.UnitNotAllowed(sku.skuId, e.unit); return@mapNotNull null
             }
+            val step = sku.wholePackStep
+            if (step > 1 && unit == sku.entry.unit && e.qtyEntered % step != 0L) problems += ReviewProblem.NotWholePacks(sku.skuId, e.qtyEntered, step)
             val base = Quantity.toBase(e.qtyEntered, unit, sku.packFactor.toLong())
             if (base > MAX_QTY_BASE) problems += ReviewProblem.QtyTooLarge(sku.skuId, base)
             val line = MemoLine.priced(sku.skuId, base, sku.unitPriceMtk, sku.pricePerQty.toLong(), priceType)

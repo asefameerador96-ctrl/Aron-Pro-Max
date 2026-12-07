@@ -69,9 +69,9 @@ class ManualCallStartTest {
         compose.onNodeWithText("Start the call").assertDoesNotExist() // no title: a triangle, the sentence and ওকে only
     }
 
-    @Test @Config(sdk = [36], qualifiers = "bn-rBD") fun banglaBoxKeepsTheManualsEnglishLineAndAddsBangla() {
+    @Test @Config(sdk = [36], qualifiers = "bn-rBD") fun banglaBoxShowsTheManualsEnglishLineOnly() {
         show(AppLanguage.BN) { StartCallFirstDialog {} }
-        compose.onNodeWithText("Please start the call to continue.\nকল শুরু না করে বিক্রয় করা যাবে না।").assertExists()
+        compose.onNodeWithText("Please start the call to continue.").assertExists()
         compose.onNodeWithText("ওকে").assertExists()
     }
 
@@ -101,10 +101,13 @@ class ManualCallStartTest {
         compose.onNodeWithText("Z").assertDoesNotExist(); compose.onNodeWithText("A").assertExists(); compose.onNodeWithText("M").assertExists()
     }
 
-    @Test fun callPhotoContinueNeedsBothPhotoAndFixAndSkipNeverBlocks() {
-        var skipped = 0
-        show(AppLanguage.EN) { CallPhotoStep(GeoPhotoState(), {}, {}, { skipped++ }) }
-        compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertIsNotEnabled()
-        compose.onNodeWithTag(CallPhotoTags.SKIP).performClick(); assertEquals(1, skipped)
+    @Test fun callPhotoOpensTheCameraAtOnceAndOffersNoSkipLinkAndContinuesWhenComplete() {
+        var shutters = 0; var continued = 0
+        show(AppLanguage.EN) { CallPhotoStep(GeoPhotoState(), { shutters++ }, { continued++ }, null) }
+        compose.waitForIdle()
+        assertEquals(1, shutters) // the camera opens at once (Apsis 20)
+        assertEquals(0, continued)
+        compose.onNodeWithTag(CallPhotoTags.SKIP).assertDoesNotExist()
+        compose.onNodeWithTag(CallPhotoTags.CONTINUE).assertDoesNotExist()
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -70,10 +71,16 @@ fun SearchPickerField(
     modifier: Modifier = Modifier, enabled: Boolean = true, emptyText: String? = null, isError: Boolean = false,
     /** The manual's round status marker before a chosen outlet (screenshots 43, 44); its colour only repeats what the label already says. */
     leadingDot: Color? = null,
+    /** Shot 44: the change-information retailer drop-down sits alone in its card, no label above it. */
+    showLabel: Boolean = true,
+    /** Shot 43: the empty retailer box is a plain box; the caret shows once a choice is made (the cluster box always has it). */
+    showCaret: Boolean = true,
 ) {
     val look = LocalAronLook.current
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val fieldShape = RoundedCornerShape(if (sr) 6.dp else 8.dp)
     // the old SR's form field (manual 42, 43): a white card, the label above, and the choice in a purple-outlined box with the caret
     val edge = if (isError) look.red else look.purple
     Column(
@@ -81,9 +88,9 @@ fun SearchPickerField(
         verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
     ) {
         // with nothing chosen the box repeats the label as its grey hint, so the label above is for the eye only (one spoken text, as before)
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = look.ink, modifier = if (selected == null) Modifier.clearAndSetSemantics { } else Modifier)
+        if (showLabel) Text(title, style = MaterialTheme.typography.bodyLarge, color = look.ink, modifier = if (selected == null) Modifier.clearAndSetSemantics { } else Modifier)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clip(RoundedCornerShape(8.dp)).border(1.5.dp, edge, RoundedCornerShape(8.dp))
+            Modifier.fillMaxWidth().heightIn(min = AronTokens.Touch.Min).clip(fieldShape).border(if (sr) 1.dp else 1.5.dp, edge, fieldShape)
                 .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .padding(horizontal = AronTokens.Space.L, vertical = AronTokens.Space.M).testTag(SearchPickerTags.field(tag)),
             verticalAlignment = Alignment.CenterVertically,
@@ -96,7 +103,7 @@ fun SearchPickerField(
                 style = MaterialTheme.typography.bodyLarge, color = if (selected != null) look.ink else look.inkMuted,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.ink)
+            if (showCaret) Icon(AronIcons.ExpandMore, contentDescription = null, tint = look.ink)
         }
     }
     if (open) PickerDialog(title, searchHint, items, emptyText, onDismiss = { open = false }, onPick = { open = false; onPick(it) })
@@ -119,6 +126,50 @@ fun PickerSheet(title: String, searchHint: String, items: List<PickItem>, query:
     val look = LocalAronLook.current
     val colors = com.aktcl.aron.core.ui.LocalAronColors.current
     val shown = remember(items, query) { filterPickItems(items, query) }
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) {
+        // manual 42 right: the title centred over a rule, the search row (hint centred, red cross at the right) between two rules, then the centred list
+        val rule = look.ink.copy(alpha = 0.7f)
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(28.dp)).background(if (colors.sunlight) colors.surfaceSolid else AronLook.LavenderPanel),
+        ) {
+            Text(title, Modifier.fillMaxWidth().padding(vertical = 20.dp, horizontal = 16.dp), style = MaterialTheme.typography.titleMedium, color = look.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(rule))
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.text.BasicTextField(
+                    query, onQuery, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = look.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(look.purple),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp).testTag(SearchPickerTags.DIALOG_SEARCH),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (query.isEmpty()) Text(searchHint, style = MaterialTheme.typography.bodyLarge, color = look.inkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            inner()
+                        }
+                    },
+                )
+                if (query.isNotEmpty()) {
+                    Box(Modifier.align(Alignment.CenterEnd).clickable(role = Role.Button) { onQuery("") }.semantics { contentDescription = clear }.testTag(SearchPickerTags.DIALOG_CLEAR).padding(12.dp)) {
+                        Icon(AronIcons.Close, contentDescription = null, tint = look.red)
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(rule))
+            if (shown.isEmpty()) {
+                Text(none, Modifier.fillMaxWidth().padding(AronTokens.Space.L), style = MaterialTheme.typography.bodyMedium, color = look.inkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().testTag(SearchPickerTags.DIALOG_LIST), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
+                    items(shown, key = { it.key }) { it0 ->
+                        Text(
+                            it0.label,
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button) { onPick(it0) }.padding(vertical = 14.dp, horizontal = 12.dp).testTag(SearchPickerTags.item(it0.key)),
+                            style = MaterialTheme.typography.bodyLarge, color = look.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(28.dp)).background(if (colors.sunlight) colors.surfaceSolid else AronLook.LavenderPanel).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),

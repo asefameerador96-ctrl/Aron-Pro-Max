@@ -53,6 +53,7 @@
     <string name="pg_back">Back</string>
     <string name="pg_all_shops">All shops</string>
     <string name="pg_search_hint">Search by name, code, or phone</string>
+    <string name="pg_search_hint_sr">Search by name, code, or phone</string>
     <string name="pg_no_shops">No Astha shops are on this phone.</string>
     <string name="pg_no_match">No shop matches your search.</string>
     <string name="pg_shop_name">Retailer name</string>
@@ -216,6 +217,7 @@
     <string name="pg_kpi_incomplete">Some routes have no KPI in this download or a brand list was cut: the percentages over several routes are not shown.</string>
     <string name="pg_kpi_absent_over">Warning: you were absent %1$s working days this month, more than the %2$s days allowed. An SR absent more than %2$s days in a month is not considered for that month\'s KPI bonus.</string>
     <string name="pg_kpi_absent_ok">Absent working days this month: %1$s (limit %2$s). An SR absent more than %2$s days in a month is not considered for that month\'s KPI bonus.</string>
+    <string name="pg_kpi_absent_rule">If a salesman is absent from work for more than 2 days in any month, that salesman will not be considered for that month\'s KPI bonus.</string>
     <string name="pg_kpi_all_brands">All brands</string>
     <string name="pg_kpi_detail_kpi">KPI</string>
     <string name="pg_kpi_detail_target">Target</string>
@@ -300,6 +302,7 @@
     <string name="pg_ot_col_target">Target</string>
     <string name="pg_ot_col_sold">Sales</string>
     <string name="pg_ot_col_pct">%</string>
+    <string name="pg_ot_total_word">Total %1$s</string>
     <string name="pg_ot_cat_cigarette">Cigarette</string>
     <string name="pg_ot_cat_bidi">Bidi</string>
     <string name="pg_ot_sku_missing">Some SKUs of this target are not on this phone\'s list: they are not shown.</string>
@@ -314,6 +317,7 @@
     <string name="pg_ot_today_phone_partial">Today on this phone: %1$s memo (may be incomplete; not in the figures above)</string>
     <string name="pg_ot_today_cat_partial">Today on this phone, %3$s: %1$s %2$s (may be incomplete; not in the figures above)</string>
     <string name="pg_cashback_rate">Cash-back: %1$s a point, at most %2$s points</string>
+    <string name="pg_cashback_sr">%1$s Tk cash-back for every 1 point.</string>
     <string name="pg_cashback_value">Cash %1$s</string>
     <string name="pg_cashback_no_rate">Cash-back is not available: this phone holds no cash-back rate yet.</string>
 </resources>

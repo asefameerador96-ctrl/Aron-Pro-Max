@@ -74,8 +74,10 @@ fun OutletTargetPopup(
     /** The read has not finished (loading) or failed (error): the dialog says so instead of the empty state. */
     loading: Boolean = false, failed: Boolean = false,
 ) {
-    androidx.compose.ui.window.Dialog(onDismissRequest = onOkay) {
-        OutletTargetPopupCard(outletLabel, data, locale, onOkay, modifier, offline, onDetails, loading, failed)
+    // Apsis 21: the box is a little wider than the platform default (330 dp of 360)
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onOkay, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !sr)) {
+        OutletTargetPopupCard(outletLabel, data, locale, onOkay, if (sr) modifier.padding(horizontal = 15.dp) else modifier, offline, onDetails, loading, failed)
     }
 }
 
@@ -93,7 +95,9 @@ fun OutletTargetPopupCard(
         modifier.fillMaxWidth().testTag(OutletTargetTags.POPUP).clip(RoundedCornerShape(28.dp)).background(if (c.sunlight) c.surfaceSolid else com.aktcl.aron.core.ui.AronLook.LavenderPanel).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(outletLabel, style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.textPrimary))
+        // the vendor sets the outlet in regular weight and dark grey
+        val srLook = com.aktcl.aron.core.ui.LocalSrManualLook.current
+        Text(outletLabel, style = TextStyle(fontSize = 18.sp, fontWeight = if (srLook) FontWeight.Normal else FontWeight.Bold, color = if (srLook) androidx.compose.ui.graphics.Color(0xFF222222) else c.textPrimary))
         OutletTargetPopupBody(data, locale, offline, loading, failed, Modifier.weight(1f, fill = false))
         if (onDetails != null && data != null && data.campaigns.isNotEmpty()) com.aktcl.aron.core.ui.aron.AronTextButton(stringResource(R.string.pg_ot_details), onDetails, Modifier.fillMaxWidth().testTag(OutletTargetTags.DETAILS))
         AronSolidButton(stringResource(R.string.pg_ot_okay), onOkay, Modifier.fillMaxWidth().testTag(OutletTargetTags.OKAY))
@@ -105,7 +109,7 @@ fun OutletTargetPopupCard(
 fun OutletTargetPopupBody(data: OutletTargetData?, locale: UiLocale, offline: Boolean = false, loading: Boolean = false, failed: Boolean = false, modifier: Modifier = Modifier) {
     val look = LocalAronLook.current
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (offline) Note(stringResource(R.string.pg_tgt_offline), OutletTargetTags.OFFLINE)
+        if (offline && !com.aktcl.aron.core.ui.LocalSrManualLook.current) Note(stringResource(R.string.pg_tgt_offline), OutletTargetTags.OFFLINE)
         if (loading) com.aktcl.aron.core.ui.aron.AronLoadingCard(stringResource(com.aktcl.aron.core.ui.R.string.core_ui_loading), Modifier.testTag(OutletTargetTags.LOADING))
         else if (failed) Text(stringResource(R.string.pg_ot_failed), Modifier.testTag(OutletTargetTags.FAILED), style = TextStyle(fontSize = 16.sp, color = look.ink))
         else if (data == null || data.campaigns.isEmpty()) EmptyText(data?.truncated == true)
@@ -121,12 +125,14 @@ fun OutletTargetPopupBody(data: OutletTargetData?, locale: UiLocale, offline: Bo
 @Composable
 private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current // Apsis 21: only the campaign line and the six figures, no notes or phone lines
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(campaignName(c, locale), style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = com.aktcl.aron.core.ui.LocalAronColors.current.accent))
-        Note(if (c.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(c.throughDate, locale)), OutletTargetTags.THROUGH)
+        // the vendor draws the campaign line in the purple of the app, not the accent blue
+        Text(campaignName(c, locale), style = TextStyle(fontSize = if (sr) 17.sp else 15.sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, color = if (sr) look.purple else com.aktcl.aron.core.ui.LocalAronColors.current.accent))
+        if (!sr) Note(if (c.fromFirst) stringResource(R.string.pg_tgt_through_first) else stringResource(R.string.pg_tgt_through, LoyaltyModel.dateText(c.throughDate, locale)), OutletTargetTags.THROUGH)
         // the server's STD adds base units of every category: a unit word only when the campaign has ONE unit; otherwise a short note says they are counted together
         val std: @Composable (Long, Boolean) -> String = { n, partial -> stdText(c, n, partial, locale) }
-        if (c.stdUnitKey == null) Note(stringResource(R.string.pg_ot_std_mixed), OutletTargetTags.STD_MIXED)
+        if (c.stdUnitKey == null && !sr) Note(stringResource(R.string.pg_ot_std_mixed), OutletTargetTags.STD_MIXED)
         Figure(c.programmeId, "std_t", stringResource(R.string.pg_ot_std_target), std(c.std.target, false))
         // a cut list: the server's achieved covers only the SKUs it sent, so achieved and remaining are a dash (the target is complete)
         Figure(c.programmeId, "std_a", stringResource(R.string.pg_ot_std_ach), std(c.std.achieved, c.achievedPartial))
@@ -134,13 +140,13 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
         Figure(c.programmeId, "memo_t", stringResource(R.string.pg_ot_memo_target), OutletTargetModel.countText(c.memo.target, locale))
         Figure(c.programmeId, "memo_a", stringResource(R.string.pg_ot_memo_ach), if (c.achievedPartial) Percent.DASH else OutletTargetModel.countText(c.memo.achieved, locale))
         Figure(c.programmeId, "memo_r", stringResource(R.string.pg_ot_memo_rem), if (c.achievedPartial) Percent.DASH else OutletTargetModel.countText(c.memo.remaining, locale))
-        if (c.skuMissing) Note(stringResource(R.string.pg_ot_sku_missing), OutletTargetTags.SKU_MISSING)
-        PhoneLines(c, locale)
+        if (c.skuMissing && !sr) Note(stringResource(R.string.pg_ot_sku_missing), OutletTargetTags.SKU_MISSING)
+        if (!sr) PhoneLines(c, locale)
     }
 }
 
 @Composable private fun stdText(c: OutletCampaignView, n: Long, partial: Boolean, locale: UiLocale): String =
-    if (partial) Percent.DASH else c.stdUnitKey?.let { stringResource(R.string.pg_ot_std_value, OutletTargetModel.countText(n, locale), stringResource(unitWordRes(it))) } ?: OutletTargetModel.countText(n, locale)
+    if (partial) Percent.DASH else if (com.aktcl.aron.core.ui.LocalSrManualLook.current) n.toString() /* Apsis 21: the bare number, no unit word, no separator */ else c.stdUnitKey?.let { stringResource(R.string.pg_ot_std_value, OutletTargetModel.countText(n, locale), stringResource(unitWordRes(it))) } ?: OutletTargetModel.countText(n, locale)
 
 @Composable private fun PhoneLines(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
@@ -165,8 +171,9 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
     val look = LocalAronLook.current
     Column(Modifier.testTag(OutletTargetTags.figure(programmeId, key))) {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), style = TextStyle(fontSize = 15.sp, color = look.ink))
-            Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = look.ink, textAlign = TextAlign.End))
+            val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current
+            Text(label, Modifier.weight(1f), style = TextStyle(fontSize = if (sr) 16.sp else 15.sp, color = look.ink))
+            Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = if (sr) FontWeight.Medium else FontWeight.Bold, color = look.ink, textAlign = TextAlign.End))
         }
         HorizontalDivider()
     }
@@ -188,7 +195,7 @@ private fun CampaignFigures(c: OutletCampaignView, locale: UiLocale) {
 private fun unitWordRes(key: String): Int =
     when (key) { "packet" -> R.string.pg_tgt_unit_packet; "box" -> R.string.pg_tgt_unit_box; "dozen" -> R.string.pg_tgt_unit_dozen; "piece" -> R.string.pg_tgt_unit_piece; else -> R.string.pg_tgt_unit_stick }
 
-@Composable private fun unitWord(key: String): String = stringResource(unitWordRes(key))
+@Composable private fun unitWord(key: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) "" else stringResource(unitWordRes(key)) // bare numbers in the SR (G5)
 
 @Composable private fun categoryWord(code: String) = stringResource(
     when (code) { "cigarette" -> R.string.pg_ot_cat_cigarette; "bidi" -> R.string.pg_ot_cat_bidi; "match" -> R.string.pg_kpi_cat_match; else -> R.string.pg_kpi_cat_lighter },
@@ -201,6 +208,7 @@ private fun unitWordRes(key: String): Int =
 @Composable
 fun OutletTargetScreen(outletLabel: String, routeLine: String?, data: OutletTargetData?, locale: UiLocale, modifier: Modifier = Modifier, offline: Boolean = false) {
     val look = LocalAronLook.current
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) { SrOutletTargetPage(outletLabel, routeLine, data, locale, modifier); return }
     Column(modifier.fillMaxSize().testTag(OutletTargetTags.PAGE).background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)).background(Brush.horizontalGradient(listOf(look.barStart, look.barEnd))).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text(stringResource(R.string.pg_ot_tab), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = look.onBar))
@@ -264,5 +272,55 @@ private fun Line(a: String, b: String, c: String, d: String, header: Boolean = f
         Text(b, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.End))
         Text(c, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.End))
         Text(d, Modifier.weight(0.8f).then(if (pctTag != null) Modifier.testTag(pctTag) else Modifier), style = st.copy(textAlign = TextAlign.End))
+    }
+}
+
+private val TargetPink = androidx.compose.ui.graphics.Color(0xFFF0D4D4)
+private val TargetRowGrey = androidx.compose.ui.graphics.Color(0xFFE8E8E8)
+private val TargetHeadRed = androidx.compose.ui.graphics.Color(0xFFE53935)
+
+/**
+ * Apsis 21 right: the plain "টার্গেট" page. The outlet and route lines, then one grey table per campaign: a pink head (এসকেইউ / টার্গেট / বিক্রয় / %), the SKU rows with hairlines, and pink total rows
+ * "মোট সিগারেট / মোট লাইটার / মোট ম্যাচ". No campaign pill, no notes, no unit words, no phone lines.
+ */
+@Composable
+private fun SrOutletTargetPage(outletLabel: String, routeLine: String?, data: OutletTargetData?, locale: UiLocale, modifier: Modifier) {
+    val look = LocalAronLook.current
+    Column(modifier.fillMaxSize().testTag(OutletTargetTags.PAGE).background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(outletLabel, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = look.ink))
+        routeLine?.let { Text(it, style = TextStyle(fontSize = 14.sp, color = look.inkMuted)) }
+        if (data == null || data.campaigns.isEmpty()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 140.dp), contentAlignment = Alignment.Center) { EmptyText(data?.truncated == true) }
+            return@Column
+        }
+        data.campaigns.forEach { c ->
+            Column(Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Color(0xFFB0B0B0))) {
+                SrTargetLine(stringResource(R.string.pg_ot_col_sku), stringResource(R.string.pg_ot_col_target), stringResource(R.string.pg_ot_col_sold), stringResource(R.string.pg_ot_col_pct), TargetPink, TargetHeadRed, true, null)
+                c.rows.forEach { r ->
+                    val name = if (locale == UiLocale.BN) r.nameBn ?: r.name else r.name
+                    SrTargetLine(name, OutletTargetModel.qtyText(r.targetMilli, r.factor, locale), OutletTargetModel.qtyText(r.soldMilli, r.factor, locale), OutletTargetModel.percentText(r.pct, locale), TargetRowGrey, look.ink, false, OutletTargetTags.row(r.skuId), OutletTargetTags.percent(r.skuId))
+                }
+                c.totals.forEach { t ->
+                    SrTargetLine(
+                        stringResource(R.string.pg_ot_total_word, categoryWord(t.categoryCode)), OutletTargetModel.totalText(t.targetNum, t.den, locale), OutletTargetModel.totalText(t.soldNum, t.den, locale),
+                        OutletTargetModel.percentText(t.pct, locale), TargetPink, look.ink, false, OutletTargetTags.total(t.categoryCode), OutletTargetTags.totalPct(t.categoryCode),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SrTargetLine(a: String, b: String, c: String, d: String, fill: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, head: Boolean, tag: String?, pctTag: String? = null) {
+    val st = TextStyle(fontSize = if (head) 16.sp else 16.sp, fontWeight = if (head) FontWeight.Bold else FontWeight.Normal, color = ink)
+    Column(Modifier.fillMaxWidth().background(fill).then(if (tag != null) Modifier.testTag(tag) else Modifier)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (head) 56.dp else 50.dp).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(a, Modifier.weight(1.6f), style = st)
+            Text(b, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.Center))
+            Text(c, Modifier.weight(1f), style = st.copy(textAlign = TextAlign.Center))
+            Text(d, Modifier.weight(1.1f).then(if (pctTag != null) Modifier.testTag(pctTag) else Modifier), style = st.copy(textAlign = TextAlign.End))
+        }
+        if (!head) HorizontalDivider(color = androidx.compose.ui.graphics.Color(0xFFBDBDBD))
     }
 }

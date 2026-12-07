@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="otp_manual_heading">OTP লিখুন</string>
-    <string name="otp_manual_hint">আপনার TSO-এর দেওয়া ৪ সংখ্যার OTP লিখুন।</string>
-    <string name="otp_manual_notice">মনে হচ্ছে আপনি নতুন ফোনে লগইন করছেন, তাই লগইন সম্পূর্ণ করতে এই ফোনটি যাচাই করতে হবে।</string>
+    <string name="otp_manual_heading">Enter OTP</string>
+    <string name="otp_manual_hint">Enter the 4-digit OTP provided by your TSO.</string>
+    <string name="otp_manual_notice">Its look like you are trying to login in a new device. Or you installed new version of the app. So you need to verify your device to complete the login process.</string>
+    <string name="otp_manual_title">OTP যাচাইকরণ</string>
+    <string name="otp_manual_verify">Verify</string>
 </resources>

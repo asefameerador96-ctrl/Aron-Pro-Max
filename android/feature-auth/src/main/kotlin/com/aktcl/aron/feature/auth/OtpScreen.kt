@@ -61,6 +61,7 @@ import com.aktcl.aron.core.ui.AronTokens
 import com.aktcl.aron.core.ui.BannerKind
 import com.aktcl.aron.core.ui.LocalAronColors
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.identifierDigits
 import com.aktcl.aron.core.ui.localizedDigits
 
 object OtpTags {
@@ -166,7 +167,7 @@ private fun OtpBoxes(digits: String, onDigits: (String) -> Unit, enabled: Boolea
     val c = LocalAronColors.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shown = localizedDigits(digits)
+    val shown = identifierDigits(digits) // the SR's code boxes show Latin digits (manual 04)
     val fill = if (enabled) c.surfaceSolidRaised else c.stateDisabledFill
     val idle = if (error) c.danger else outline ?: c.borderInput
     val focus = c.borderFocus
@@ -217,7 +218,7 @@ fun OtpManualContent(state: OtpState, onDigits: (String) -> Unit, onVerify: () -
     val look = LocalAronLook.current
     com.aktcl.aron.core.ui.SecureScreen() // the typed code is not in recents or screenshots
     Column(modifier.fillMaxSize().background(look.page)) {
-        com.aktcl.aron.core.ui.aron.AronTopBar(stringResource(R.string.otp_title), onBack = onBack, backLabel = stringResource(R.string.otp_back))
+        com.aktcl.aron.core.ui.aron.AronTopBar(stringResource(R.string.otp_manual_title), onBack = onBack, backLabel = stringResource(R.string.otp_back)) // manual 04: the title is Bangla in both languages, the texts below are English
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).imePadding()
@@ -259,7 +260,7 @@ fun OtpManualContent(state: OtpState, onDigits: (String) -> Unit, onVerify: () -
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    stringResource(if (state.busy) R.string.auth_logging_in else R.string.otp_verify),
+                    stringResource(if (state.busy) R.string.auth_logging_in else R.string.otp_manual_verify),
                     style = TextStyle(color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center,
                 )
             }

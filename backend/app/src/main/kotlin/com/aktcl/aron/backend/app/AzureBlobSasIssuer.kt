@@ -46,9 +46,9 @@ class AzureBlobSasIssuer internal constructor(
         fresh
     }
 
-    private fun sign(blobPath: String, expiry: OffsetDateTime, permission: BlobSasPermission): String {
+    private fun sign(blobPath: String, expiry: OffsetDateTime, permission: BlobSasPermission, validFrom: OffsetDateTime? = null): String {
         require(blobPath.isNotBlank() && !blobPath.startsWith("/") && ".." !in blobPath.split('/')) { "invalid blob path" }
-        val start = now().atOffset(ZoneOffset.UTC).minusMinutes(5)
+        val start = validFrom ?: now().atOffset(ZoneOffset.UTC).minusMinutes(5)
         val values = BlobServiceSasSignatureValues(expiry, permission).setStartTime(start).setProtocol(SasProtocol.HTTPS_ONLY)
         val blob = service.getBlobContainerClient(container).getBlobClient(blobPath)
         return blob.blobUrl + "?" + blob.generateUserDelegationSas(values, delegationKey(expiry))
@@ -103,6 +103,10 @@ class AzureBlobSasIssuer internal constructor(
         require(expiresAt.isAfter(now())) { "expiresAt must be in the future" }
         return sign(blobPath, expiresAt.atOffset(ZoneOffset.UTC), BlobSasPermission().setReadPermission(true))
     }
+
+    /** A fixed window (the bundle's tutorial links): same blob, same window, same text while the delegation key stands. */
+    override fun readUrlBetween(blobPath: String, validFrom: Instant, validUntil: Instant): String =
+        sign(blobPath, validUntil.atOffset(ZoneOffset.UTC), BlobSasPermission().setReadPermission(true), validFrom.atOffset(ZoneOffset.UTC))
 
     override fun readUrl(blobPath: String): String =
         sign(blobPath, now().plus(readTtl).atOffset(ZoneOffset.UTC), BlobSasPermission().setReadPermission(true))

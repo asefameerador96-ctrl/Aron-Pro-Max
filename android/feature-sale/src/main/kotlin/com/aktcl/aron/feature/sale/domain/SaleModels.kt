@@ -38,6 +38,9 @@ data class SaleSku(
     /** How this SKU is counted in the field: the unit typed, shown, totalled, printed and synced, and the base units per unit. */
     val entry: EntrySpec get() = EntryUnits.resolve(baseUnit, packFactor, entryUnitDefault, allowLoose)
 
+    /** Quantity step of this SKU in its entry unit: one pack of sticks for cigarettes and bidi counted in sticks (whole packs only), else 1. */
+    val wholePackStep: Int get() = EntryUnits.wholePackStep(categoryCode, packFactor, entry)
+
     /** Price of one entered unit (the packet price), exact in milli-taka; null only when the bundle price is not a whole multiple. */
     val entryPriceMtk: Long? get() = EntryUnits.entryPriceMtk(entry, unitPriceMtk, pricePerQty.toLong())
 
@@ -58,7 +61,7 @@ data class SaleSku(
 }
 
 /** `emptyPerReward` empty packets give one reward pack of the SKU, valued at the SKU price like a sale line (docs/24 s7.3). */
-data class DrpRule(val emptyPerReward: Int) {
+data class DrpRule(val emptyPerReward: Int, val validFrom: String? = null, val validTo: String? = null) {
     init { require(emptyPerReward >= 1) { "emptyPerReward must be >= 1" } }
 }
 

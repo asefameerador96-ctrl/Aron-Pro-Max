@@ -83,6 +83,20 @@ object SkuTargetModel {
         return Formats.integer(t / 10L, locale) + if (frac != 0L) Formats.digits(".$frac", locale) else ""
     }
 
+    /** [qtyText] as a whole number (the SR look, shot 10: integers only); rounded half up once. */
+    fun qtyWholeText(milli: Long?, factor: Long, locale: UiLocale): String {
+        if (milli == null) return Percent.DASH
+        val t = Qty.tenths(milli.coerceAtLeast(0L), factor * 1000L) ?: return Percent.DASH
+        return Formats.integer((t + 5L) / 10L, locale)
+    }
+
+    /** [perDayText] as a whole number (the SR look, shot 10); rounded half up once. */
+    fun perDayWholeText(numMilli: Long?, days: Int?, factor: Long, locale: UiLocale): String {
+        if (numMilli == null || days == null || days <= 0) return Percent.DASH
+        val t = Qty.tenths(numMilli.coerceAtLeast(0L), days.toLong() * factor * 1000L) ?: return Percent.DASH
+        return Formats.integer((t + 5L) / 10L, locale)
+    }
+
     /** The achievement as a whole percent, not capped ("104%"); a dash when the target is 0. [pct] is already the single rounding of the raw figures. */
     fun percentText(pct: Long?, locale: UiLocale): String = Percent.text(pct, 0, locale)
 

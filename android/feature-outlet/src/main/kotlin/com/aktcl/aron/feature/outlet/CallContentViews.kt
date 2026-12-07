@@ -64,6 +64,7 @@ object CallContentTags {
 /** The red-to-purple title band of a content or survey step (shot 35): the kit's bar brush, no status-bar inset (the frame's bar is above). */
 @Composable
 fun ContentBandView(title: String, modifier: Modifier = Modifier) {
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current) return // the SR frame's own bar carries the title (Apsis 35)
     val look = LocalAronLook.current
     Box(
         modifier.fillMaxWidth().background(look.barBrush()).heightIn(min = 48.dp).padding(horizontal = AronTokens.Space.L).testTag(CallContentTags.BAND),
@@ -135,7 +136,7 @@ fun SurveyStepView(
                 }
             }
             // the sale is never blocked: when the survey cannot be completed (no camera, no light) the SR goes on to the sale without saving it
-            AronSecondaryButton(texts.skip, onSkip, Modifier.fillMaxWidth().testTag(CallContentTags.SKIP))
+            if (texts.skip.isNotEmpty()) AronSecondaryButton(texts.skip, onSkip, Modifier.fillMaxWidth().testTag(CallContentTags.SKIP)) // Apsis 35 has no "continue without the survey"
         }
         Row(Modifier.fillMaxWidth().background(look.panel).padding(AronTokens.Space.L), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))

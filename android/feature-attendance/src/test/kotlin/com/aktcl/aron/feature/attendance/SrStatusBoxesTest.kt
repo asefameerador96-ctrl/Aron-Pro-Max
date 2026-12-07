@@ -42,19 +42,19 @@ class SrStatusBoxesTest {
 
     @Test fun beforeFiveTheDoneBoxAndTheAmberBoxShowAndCheckOutDoesNotOpen() {
         render(AppLanguage.BN, checkedIn)
-        compose.onNodeWithText("চেক ইন সম্পন্ন হয়েছে").assertExists()
-        compose.onNodeWithText("চেক আউট ৫টার পরে সক্রিয় হবে").assertExists()
+        compose.onNodeWithText("চেক ইন\nসম্পন্ন হয়েছে").assertExists()
+        compose.onNodeWithText("চেক আউট ৫টার পরে\nসক্রিয় হবে").assertExists()
         compose.onNodeWithTag(AttendanceTags.HOLD).assertDoesNotExist()
         // screenshot 12 (left): the centred check-out message is there in the amber state too, and the old day lines do not repeat the boxes
         compose.onNodeWithText("আপনি এখনো চেক আউট করেননি। আজকের কাজ শেষ করার আগে অনুগ্রহ করে চেক আউট করুন।").assertExists()
-        compose.onAllNodesWithText("চেক ইন সম্পন্ন হয়েছে").assertCountEquals(1)
+        compose.onAllNodesWithText("চেক ইন\nসম্পন্ন হয়েছে").assertCountEquals(1)
         compose.onAllNodesWithTag(AttendanceTags.STATUS).assertCountEquals(1)
     }
 
     @Test fun afterFiveTheRedCheckOutOpensTheHoldSheetWithLatinDigitTime() {
         var out = 0
         render(AppLanguage.BN, checkedIn.copy(checkOutEnabled = true, checkOutTimeReached = true), onOut = { out++ })
-        compose.onNodeWithText("চেক ইন সম্পন্ন হয়েছে").assertExists()
+        compose.onNodeWithText("চেক ইন\nসম্পন্ন হয়েছে").assertExists()
         compose.onNodeWithTag(AttendanceTags.CHECK_OUT).assertIsEnabled().performClick()
         compose.onNodeWithText("চেক আউট করা হচ্ছে").assertExists()
         compose.onNodeWithText("05:47 PM").assertExists() // 11:47 UTC is 17:47 in Dhaka; Latin digits as in screenshot 13
@@ -68,23 +68,23 @@ class SrStatusBoxesTest {
 
     @Test fun theDayDoneStateShowsBothDoneBoxesAndTheThankYouMessage() {
         render(AppLanguage.BN, checkedIn.copy(checkedOutAt = "2026-11-12T11:00:00Z"))
-        compose.onNodeWithText("চেক ইন সম্পন্ন হয়েছে").assertExists()
-        compose.onNodeWithText("চেক আউট সম্পন্ন হয়েছে").assertExists()
+        compose.onNodeWithText("চেক ইন\nসম্পন্ন হয়েছে").assertExists()
+        compose.onNodeWithText("চেক আউট\nসম্পন্ন হয়েছে").assertExists()
         compose.onNodeWithText("আপনি আজকের জন্য চেক ইন এবং চেক আউট সম্পন্ন করেছেন। সহযোগিতার জন্য ধন্যবাদ।").assertExists()
     }
 
     @Test fun noonAndMidnightReadDifferentlyInTheAmberBoxInBangla() {
         render(AppLanguage.BN, checkedIn, label = "12:00")
-        compose.onNodeWithText("চেক আউট দুপুর ১২টার পরে সক্রিয় হবে").assertExists()
+        compose.onNodeWithText("চেক আউট দুপুর ১২টার পরে\nসক্রিয় হবে").assertExists()
     }
 
     @Test fun eveningHoursCarryTheirWordInTheAmberBoxInBangla() {
         render(AppLanguage.BN, checkedIn, label = "19:00")
-        compose.onNodeWithText("চেক আউট সন্ধ্যা ৭টার পরে সক্রিয় হবে").assertExists()
+        compose.onNodeWithText("চেক আউট সন্ধ্যা ৭টার পরে\nসক্রিয় হবে").assertExists()
     }
 
     @Test fun englishLabels() {
         render(AppLanguage.EN, checkedIn.copy(checkedOutAt = "2026-11-12T11:00:00Z"))
-        compose.onNodeWithText("Check-out done").assertExists()
+        compose.onNodeWithText("Check-out\ndone").assertExists()
     }
 }

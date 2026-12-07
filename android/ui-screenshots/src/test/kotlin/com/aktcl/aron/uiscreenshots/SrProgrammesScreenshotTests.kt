@@ -212,6 +212,14 @@ class SrProgrammesScreenshotTests {
     @Test fun campaign_photo_bn_empty() = shot("campaign_photo_bn_empty") { Campaign(emptyList()) }
 
     // the awaiting-confirmation line (lost-answer rule), Bangla at font 2.0 and in Sunlight
+    // batch 3 (Apsis 52-55): the SR vendor look, populated states
+    private fun manualShot(name: String, language: AppLanguage = AppLanguage.BN, content: @Composable () -> Unit) =
+        shot(name, language) { CompositionLocalProvider(com.aktcl.aron.core.ui.LocalSrManualLook provides true) { content() } }
+    @Test fun sr_gift_selection_picked() = manualShot("sr_gift_selection_picked") { Gift(10, picked = 1) }
+    @Test fun sr_redemption_basket() = manualShot("sr_redemption_basket") { Redeem(mapOf(1L to 1)) }
+    @Test fun sr_outlet_points() = manualShot("sr_outlet_points") { Frame(ProgR.string.pg_loyalty_points) { OutletPointsScreen(pointOutlets, loyalty, UiLocale.BN, onRedeem = {}, initialOutlet = 10) } }
+    @Test fun sr_photo_menu() = manualShot("sr_photo_menu") { Frame(ProgR.string.pg_photo_astha) { com.aktcl.aron.feature.programmes.PhotoMenuScreen({}, {}) } }
+    @Test fun sr_campaign_photo_taken() = manualShot("sr_campaign_photo_taken") { Campaign(listOf(campaignGroup), ready = true, state = shot1) }
     @Test fun astha_target_bn_awaiting_font20() = shot("astha_target_bn_awaiting_font20", fontScale = 2.0f) { Frame { AsthaTargetScreen(data, UiLocale.BN, 2026, initial = picked, awaiting = 3) } }
     @Test fun astha_target_en_awaiting_sunlight() = shot("astha_target_en_awaiting_sunlight", AppLanguage.EN, sunlight = true) { Frame { AsthaTargetScreen(data, UiLocale.EN, 2026, initial = picked, awaiting = 1) } }
 }

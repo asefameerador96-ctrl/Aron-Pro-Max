@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,15 +76,18 @@ object AsthaTags {
     fun row(brandId: Long?) = "astha_row_${brandId ?: "all"}"
 }
 
+/** Short menu tiles, as the vendor shows them (shot 48: about 104 dp tall, not the full page height). */
+internal val MenuTileHeight = 104.dp
+
 /** The Astha menu (manual 48, left): two tiles, Target and Gift selection. A tile whose programme is not offered is left out, never greyed. */
 @Composable
 fun AsthaMenuScreen(onTarget: () -> Unit, onGift: (() -> Unit)?, modifier: Modifier = Modifier) {
     val look = LocalAronLook.current
     Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        AronTile(stringResource(R.string.pg_astha_tile_target), painterResource(CoreR.drawable.aron_art_astha), onTarget, Modifier.weight(1f).testTag(AsthaTags.MENU_TARGET), menu = true, labelColor = look.tileLabelOutlet)
+        AronTile(stringResource(R.string.pg_astha_tile_target), painterResource(CoreR.drawable.aron_art_astha), onTarget, Modifier.weight(1f).height(MenuTileHeight).testTag(AsthaTags.MENU_TARGET), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
         if (onGift != null) {
-            AronTile(stringResource(R.string.pg_astha_tile_gift), painterResource(CoreR.drawable.aron_art_loyalty_point), onGift, Modifier.weight(1f).testTag(AsthaTags.MENU_GIFT), menu = true, labelColor = look.tileLabelOutlet)
+            AronTile(stringResource(R.string.pg_astha_tile_gift), painterResource(CoreR.drawable.aron_art_gift_purple), onGift, Modifier.weight(1f).height(MenuTileHeight).testTag(AsthaTags.MENU_GIFT), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
         } else {
             Box(Modifier.weight(1f))
         }
@@ -167,7 +171,10 @@ private fun ColumnScope.TargetBody(data: AsthaData?, locale: UiLocale, currentYe
     val picked = chosen.split(',').filter { it.isNotEmpty() }
     val toggle: (String) -> Unit = { m -> chosen = (if (m in picked) picked - m else picked + m).distinct().sorted().joinToString(",") }
     var memoTab by rememberSaveable(outletId) { mutableStateOf(initial.memoTab) }
-        if (data == null) { EmptyNote(stringResource(R.string.pg_no_programme)); return }
+        // the SR look (shot 49): with no programme the pickers still show, and the page says "no data found" like the vendor
+        val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+        if (data == null && !manual) { EmptyNote(stringResource(R.string.pg_no_programme)); return }
+        val data = data ?: AsthaData(emptyList(), null, false, emptyMap())
         if (startMonth == null) {
             // the quarter start month is not known: no quarter is computed (never assumed to be January); the months this phone holds are listed as they are, newest first
             Text(stringResource(R.string.pg_quarter_unknown), Modifier.testTag(AsthaTags.QUARTER_UNKNOWN), style = small(look.inkMuted))
@@ -230,7 +237,8 @@ private fun ColumnScope.MonthTables(
     val brandRows = data.brandRowsFor(months, outletId, locale)
     val allBrand = data.allBrandRowFor(months, outletId)
     val known = { m: String -> m in data.fetchedMonths || data.rows.any { it.month == m } }
-    if (months.size > 1) Text(countText(R.plurals.pg_months_total, months.size, locale), Modifier.testTag(AsthaTags.MONTHS_TOTAL), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    if (months.size > 1 && !manual) Text(countText(R.plurals.pg_months_total, months.size, locale), Modifier.testTag(AsthaTags.MONTHS_TOTAL), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
     if (brandRows.isEmpty() && allBrand == null) {
         // a month the phone never downloaded is not zero: say so. A month the server was asked about and holds nothing for is "no data"; a read in progress or failed says so.
         val st = fetchState
@@ -248,9 +256,9 @@ private fun ColumnScope.MonthTables(
     if (big) StackedCards(data, brandRows, allBrand, memoTab, locale)
     else if (!memoTab) StdTable(data, brandRows, locale) else MemoTable(allBrand, locale)
     // several months: some may not be on this phone; the figures cover the others and the page says so (a month never downloaded is not zero)
-    if (months.size > 1 && months.any { !known(it) }) Text(stringResource(R.string.pg_months_partial), Modifier.testTag(AsthaTags.MONTHS_PARTIAL), style = small(look.inkMuted))
+    if (!manual && months.size > 1 && months.any { !known(it) }) Text(stringResource(R.string.pg_months_partial), Modifier.testTag(AsthaTags.MONTHS_PARTIAL), style = small(look.inkMuted))
     // the "data as of" of the OLDEST chosen month's read (the figures are only as fresh as that); the note about an open or unsettled month follows the first such month
-    val shown = months.filter { data.asOfOf(it) != null }
+    val shown = if (manual) emptyList() else months.filter { data.asOfOf(it) != null } // the vendor page has no "data as of" line
     shown.minByOrNull { data.asOfOf(it)!! }?.let { m ->
         val date = com.aktcl.aron.rules.Formats.digits(DhakaTime.dateOf(data.asOfOf(m)!!) ?: "—", locale)
         // a month read while it was still open can have grown since: say so
@@ -263,7 +271,7 @@ private fun ColumnScope.MonthTables(
     months.sumOf { m -> data.fetchedMonths[m]?.takeIf { !it.isFinal(m) }?.awaiting ?: 0 }.takeIf { it > 0 }?.let { n ->
         Text(countText(R.plurals.pg_awaiting_memos, n, locale), Modifier.testTag(AsthaTags.MONTH_AWAITING), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Medium))
     }
-    if (months.any { data.cutShort(it) }) Text(stringResource(R.string.pg_truncated), Modifier.testTag(AsthaTags.TRUNCATED), style = small(look.inkMuted))
+    if (!manual && months.any { data.cutShort(it) }) Text(stringResource(R.string.pg_truncated), Modifier.testTag(AsthaTags.TRUNCATED), style = small(look.inkMuted))
 }
 
 @Composable private fun EmptyNote(text: String, tag: String = AsthaTags.EMPTY) {
@@ -283,32 +291,43 @@ private fun ColumnScope.MonthTables(
 private fun label(c: androidx.compose.ui.graphics.Color) = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c)
 private fun small(c: androidx.compose.ui.graphics.Color) = TextStyle(fontSize = 13.sp, color = c)
 
+private val ApsisTeal = androidx.compose.ui.graphics.Color(0xFF0F7B6C)
+private val ApsisOrange = androidx.compose.ui.graphics.Color(0xFFE59A1F)
+
 private val Weights = listOf(1.7f, 1.7f, 1.7f, 1.7f, 1.6f)
 
-/** The STD target table (manual 50 left): per brand, the figure on top is the volume (STD) and below it the value in taka; percent likewise. One line per pack size under the achieved volume. */
+/** The STD target table (manual 50 left): per brand, the figure on top is the volume (STD) and below it the value in taka; percent likewise. One line per pack size under the achieved volume (not in the SR look: shot 50 has none, nor a unit word). */
 @Composable
 private fun StdTable(data: AsthaData, rows: List<AsthaRow>, locale: UiLocale) {
     val look = LocalAronLook.current
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
+    val nameLocale = if (manual) UiLocale.EN else locale // shot 50: the brands are named in English
     Column(Modifier.fillMaxWidth().testTag(AsthaTags.TABLE).clip(RoundedCornerShape(10.dp)).background(look.card)) {
         HeaderRow(listOf(R.string.pg_col_brand, R.string.pg_col_target, R.string.pg_col_achieved, R.string.pg_col_remaining, R.string.pg_col_pct), twoLine = true)
-        rows.forEach { r ->
-            Row(Modifier.fillMaxWidth().testTag(AsthaTags.row(r.brandId)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        rows.forEachIndexed { i, r ->
+            if (manual && i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(look.tileHairline))
+            Row(Modifier.fillMaxWidth().testTag(AsthaTags.row(r.brandId)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = if (manual) Alignment.CenterVertically else Alignment.Top) {
                 Column(Modifier.weight(Weights[0])) {
-                    Text(data.brandName(r.brandId, locale), style = TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
+                    Text(data.brandName(r.brandId, nameLocale), style = if (manual) TextStyle(fontSize = 15.sp, color = look.ink) else TextStyle(fontSize = 16.sp, color = look.purple, fontWeight = FontWeight.Medium))
                     // the unit of the volume figures of this row (the base unit the target and achievement are stored in), so a column never mixes sticks, pieces and dozens unmarked
-                    data.baseUnitKey(r.brandId)?.let { Text(com.aktcl.aron.core.ui.entryUnitLabel(it), Modifier.testTag(AsthaTags.UNIT), style = small(look.inkMuted)) }
+                    if (!manual) data.baseUnitKey(r.brandId)?.let { Text(com.aktcl.aron.core.ui.entryUnitLabel(it), Modifier.testTag(AsthaTags.UNIT), style = small(look.inkMuted)) }
                 }
-                Cell(AsthaModel.stdText(r.stdTargetMilli, locale), AsthaModel.valueText(r.valueTargetMtk, locale), Modifier.weight(Weights[1]))
-                Cell(AsthaModel.stdText(r.stdAchievedMilli, locale), AsthaModel.valueText(r.valueAchievedMtk, locale), Modifier.weight(Weights[2]))
-                Cell(AsthaModel.stdText(AsthaModel.remaining(r.stdTargetMilli, r.stdAchievedMilli), locale), AsthaModel.valueText(AsthaModel.remaining(r.valueTargetMtk, r.valueAchievedMtk), locale), Modifier.weight(Weights[3]))
+                Cell(AsthaModel.stdText(r.stdTargetMilli, locale), valueOf(r.valueTargetMtk, locale, manual), Modifier.weight(Weights[1]))
+                Cell(AsthaModel.stdText(r.stdAchievedMilli, locale), valueOf(r.valueAchievedMtk, locale, manual), Modifier.weight(Weights[2]))
+                Cell(AsthaModel.stdText(AsthaModel.remaining(r.stdTargetMilli, r.stdAchievedMilli), locale), valueOf(AsthaModel.remaining(r.valueTargetMtk, r.valueAchievedMtk), locale, manual), Modifier.weight(Weights[3]))
                 Cell(AsthaModel.pctText(r.stdAchievedMilli, r.stdTargetMilli, locale), AsthaModel.pctText(r.valueAchievedMtk, r.valueTargetMtk, locale), Modifier.weight(Weights[4]))
             }
-            r.byPack.forEach { p ->
+            if (!manual) r.byPack.forEach { p ->
                 Text(packText(data, r.brandId, p, locale), Modifier.padding(horizontal = 10.dp, vertical = 2.dp), style = small(look.inkMuted))
             }
         }
     }
 }
+
+/** The value line of a cell: the SR look writes the taka sign first and without a space ("৳১,৯২০", shot 50). */
+private fun valueOf(mtk: Long, locale: UiLocale, manual: Boolean): String =
+    if (!manual) AsthaModel.valueText(mtk, locale)
+    else com.aktcl.aron.rules.Formats.money(mtk, locale, decimals = if (mtk % 1000L == 0L) 0 else 2, sign = com.aktcl.aron.rules.SignPosition.LEADING).replace("৳ ", "৳")
 
 /** The memo target table (manual 50 right): one All Brand row, memos as whole counts. */
 @Composable
@@ -348,7 +367,7 @@ private fun Cell(top: String, bottom: String, modifier: Modifier) {
     val look = LocalAronLook.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(top, style = TextStyle(fontSize = 16.sp, color = look.ink, textAlign = TextAlign.Center))
-        Text(bottom, style = TextStyle(fontSize = 13.sp, color = look.inkMuted, textAlign = TextAlign.Center))
+        Text(bottom, style = TextStyle(fontSize = 13.sp, color = if (com.aktcl.aron.core.ui.LocalSrManualLook.current && bottom.startsWith("৳")) ApsisTeal else look.inkMuted, textAlign = TextAlign.Center))
     }
 }
 
@@ -392,31 +411,34 @@ private fun CardLine(labelRes: Int, figures: String) {
     }
 }
 
-/** The shop-wise list (manual 51 left): a search box (name, code or phone, typed offline) and one card per outlet. */
+/** The shop-wise list (manual 51 left): a search box (name, code or phone, typed offline) and one card per outlet. The SR look (shot 51): the English placeholder with a search icon, label left and value right, large type, Latin phone, orange tier, red geography. */
 @Composable
 private fun ShopList(shops: List<ShopInfo>, query: String, onQuery: (String) -> Unit, onOpen: (Long) -> Unit, locale: UiLocale, geography: Geography? = null) {
     val look = LocalAronLook.current
+    val manual = com.aktcl.aron.core.ui.LocalSrManualLook.current
     androidx.compose.material3.OutlinedTextField(
         query, onQuery, Modifier.fillMaxWidth().testTag(AsthaTags.SEARCH), singleLine = true,
-        placeholder = { Text(stringResource(R.string.pg_search_hint), style = TextStyle(fontSize = 15.sp, color = look.hint)) },
-        shape = RoundedCornerShape(12.dp),
+        placeholder = { Text(stringResource(if (manual) R.string.pg_search_hint_sr else R.string.pg_search_hint), style = TextStyle(fontSize = if (manual) 17.sp else 15.sp, color = look.hint)) },
+        leadingIcon = if (manual) ({ androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.Search, null, tint = look.inkMuted) }) else null,
+        shape = RoundedCornerShape(if (manual) 8.dp else 12.dp),
     )
     val shown = ShopModel.filter(shops, query)
     if (shown.isEmpty()) { EmptyNote(stringResource(if (shops.isEmpty()) R.string.pg_no_shops else R.string.pg_no_match)); return }
     shown.forEach { sh ->
         Column(
             Modifier.fillMaxWidth().testTag(AsthaTags.shop(sh.outletId)).clip(RoundedCornerShape(12.dp)).background(look.card)
-                .semantics { role = Role.Button }.clickable { onOpen(sh.outletId) }.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .semantics { role = Role.Button }.clickable { onOpen(sh.outletId) }.padding(if (manual) 14.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (manual) 8.dp else 6.dp),
         ) {
+            val phone = sh.contact?.let { if (manual) it else com.aktcl.aron.rules.Formats.digits(it, locale) }.orEmpty()
             ShopLine(R.string.pg_shop_name, sh.nameLine, look.ink)
             ShopLine(R.string.pg_shop_owner, sh.owner, look.ink)
-            ShopLine(R.string.pg_shop_contact, sh.contact?.let { com.aktcl.aron.rules.Formats.digits(it, locale) }.orEmpty(), look.ink)
-            ShopLine(R.string.pg_shop_sub, sh.subChannel ?: "—", look.red) // a dash until the server sends the tier (request N-7)
-            ShopLine(R.string.pg_shop_wing, geography?.wing?.text(locale) ?: "—", look.ink) // the user's own zone chain (request N-9); a dash until the bundle carries it
-            ShopLine(R.string.pg_shop_division, geography?.division?.text(locale) ?: "—", look.ink)
-            ShopLine(R.string.pg_shop_territory, geography?.territory?.text(locale) ?: "—", look.ink)
-            ShopLine(R.string.pg_shop_zone, geography?.zone?.text(locale) ?: "—", look.ink)
+            ShopLine(R.string.pg_shop_contact, phone, look.ink)
+            ShopLine(R.string.pg_shop_sub, sh.subChannel ?: "—", if (manual) ApsisOrange else look.red) // a dash until the server sends the tier (request N-7)
+            ShopLine(R.string.pg_shop_wing, geography?.wing?.text(locale) ?: "—", if (manual) look.red else look.ink) // the user's own zone chain (request N-9); a dash until the bundle carries it
+            ShopLine(R.string.pg_shop_division, geography?.division?.text(locale) ?: "—", if (manual) look.red else look.ink)
+            ShopLine(R.string.pg_shop_territory, geography?.territory?.text(locale) ?: "—", if (manual) look.red else look.ink)
+            ShopLine(R.string.pg_shop_zone, geography?.zone?.text(locale) ?: "—", if (manual) look.red else look.ink)
         }
     }
 }
@@ -424,6 +446,14 @@ private fun ShopList(shops: List<ShopInfo>, query: String, onQuery: (String) -> 
 @Composable
 private fun ShopLine(labelRes: Int, value: String, valueColor: androidx.compose.ui.graphics.Color) {
     val look = LocalAronLook.current
+    if (com.aktcl.aron.core.ui.LocalSrManualLook.current && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) {
+        // label on the left, value on the right (shot 51)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(labelRes), Modifier.weight(0.42f), style = TextStyle(fontSize = 17.sp, color = look.ink))
+            Text(value, Modifier.weight(0.58f), style = TextStyle(fontSize = 17.sp, color = valueColor, fontWeight = FontWeight.Bold))
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(labelRes), style = TextStyle(fontSize = 13.sp, color = look.inkMuted))
         Text(value, style = TextStyle(fontSize = 16.sp, color = valueColor, fontWeight = FontWeight.Medium))

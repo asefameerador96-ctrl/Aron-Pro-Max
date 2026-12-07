@@ -159,7 +159,7 @@ class GeoRecheckHandler : RecordHandler {
         val maxR = cfg.int("cfg.geo.radius_max_m", global, 2000).coerceIn(minR, 5000)
         val radius = cfg.int("cfg.geo.radius_m", chain, 100).coerceIn(minR, maxR).coerceIn(10, 5000)
         val maxAcc = cfg.int("cfg.geo.max_accuracy_m", chain, 100).coerceIn(10, 1000)
-        val forceMax = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.DEFAULT_M))
+        val forceMax = ForceSaleLimit.resolve(cfg.int(FORCE_SALE_MAX_KEY, chain, ForceSaleLimit.MAX_M))
         fun word(key: String, c: ScopedConfig.Chain) = cfg.value(key, c)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
         val mock = word("cfg.geo.mock_policy", chain)?.let { w -> MockPolicy.entries.firstOrNull { it.wire == w } } ?: MockPolicy.BLOCK_SALE
         val noLoc = word("cfg.geo.no_location_policy", chain)?.let { w -> NoLocationPolicy.entries.firstOrNull { it.wire == w } } ?: NoLocationPolicy.FORCE_SALE_REQUIRED

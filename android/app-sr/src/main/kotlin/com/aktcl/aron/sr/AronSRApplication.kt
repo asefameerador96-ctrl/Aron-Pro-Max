@@ -35,6 +35,7 @@ class AronSRApplication : Application(), Configuration.Provider {
             com.aktcl.aron.core.sync.ErrorReporter.dirOf(this), BuildConfig.VERSION_NAME + "+" + BuildConfig.VERSION_CODE,
             bootCount = { android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0) },
         )
+        com.aktcl.aron.rules.EntryUnits.fieldCountsInBaseUnits = true
         super.onCreate()
         // Developer options gate (D-OWNER-MDM-02): built here, before ANY activity, so ActionGate guards writes from the first moment;
         // "Sync now" on the gate screen asks for an upload at once so queued records leave the phone while the gate is up.

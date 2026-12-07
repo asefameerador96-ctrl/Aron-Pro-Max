@@ -139,7 +139,7 @@ internal fun moneyBare(mtk: Long, decimals: Int = 2): String =
     Formats.digits(Money.formatTaka(mtk, decimals), if (LocalAppLanguage.current == AppLanguage.BN) UiLocale.BN else UiLocale.EN)
 
 @Composable
-internal fun unitLabel(unit: String): String = when (unit) {
+internal fun unitLabel(unit: String): String = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) "" else when (unit) {
     QtyUnit.PIECE.wire -> stringResource(R.string.sale_unit_piece)
     QtyUnit.DOZEN.wire -> stringResource(R.string.sale_unit_dozen)
     QtyUnit.PACK.wire -> stringResource(R.string.sale_unit_pack)
@@ -284,6 +284,8 @@ fun SaleEntryScreen(
     amoSkuCard: Boolean = false,
     /** The amber "Collect DRP Discount" button of the vendor's cart bar (manual 20, 33): opens the slide step; null hides it (AMO, tests, no SKU with an offer). */
     onCollectDrp: (() -> Unit)? = null,
+    /** The SR list header (Apsis 20, 22): the outlet bar, the letter bar and the pills scroll with the list; non-null replaces the retailer pill. */
+    srListHeader: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalAronLook.current
     var askZero by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -299,11 +301,11 @@ fun SaleEntryScreen(
         Column(Modifier.weight(1f).fillMaxWidth()) {
             // the AMO reference (owner screenshot amo/24 left): the header card sits on a grey band under the bar
             if (headerCard != null) { if (amoSkuCard && !look.sunlight) Box(Modifier.fillMaxWidth().background(Color(0xFFDCDCDF)).padding(bottom = AronTokens.Space.S)) { headerCard() } else headerCard() }
-            else if (retailerLabel != null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
+            else if (retailerLabel != null && srListHeader == null) RetailerPickerField(value = retailerLabel, placeholder = "", onClick = {}, modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = AronTokens.Space.S), softCorners = quantityPopup)
             if (onPreviousSales != null) GreenButton(historyLabel ?: stringResource(R.string.sale_history), onPreviousSales, Modifier.padding(horizontal = 12.dp, vertical = AronTokens.Space.S), outlined = amoSkuCard)
             // field finding 2026-12-06: the link used to vanish at the first quantity and every row jumped up ~96 px under the rep's thumb, so
             // the next tap hit the wrong row; the room stays (an empty spacer of the link's height), only the link goes
-            if (onQcOnly != null && skus.isNotEmpty()) {
+            if (onQcOnly != null && skus.isNotEmpty() && !quantityPopup) { // the SR (popup mode) has no QC link here: Apsis 21 shows none
                 if (!hasLines) LinkText(stringResource(R.string.sale_qc_only), onQcOnly, Modifier.testTag(SaleTags.QC_ONLY))
                 else Spacer(Modifier.height(48.dp))
             }
@@ -318,13 +320,17 @@ fun SaleEntryScreen(
                         )
                     }
                     // the AMO reference (owner screenshot amo/24) has no SKU / Sale / Stock column heading above the cards; the SR keeps it
-                    if (!amoSkuCard) PackListHeader(
+                    if (!amoSkuCard && srListHeader == null) PackListHeader(
                         sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock),
                     )
                     LazyColumn(
                         Modifier.weight(1f),
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (srListHeader != null) {
+                            item(key = "sr_list_header", contentType = "srhdr") { srListHeader() }
+                            item(key = "sr_list_cols", contentType = "srcols") { PackListHeader(sku = stringResource(R.string.sale_col_sku), quantity = stringResource(R.string.sale_col_sale), stock = stringResource(R.string.sale_col_stock)) }
+                        }
                         items(ordered, key = { it.skuId }, contentType = { "sku" }) { sku -> SaleSkuRow(sku, qtyOf(sku.skuId), lines[sku.skuId], onQuantity, rewardBase = rewardBySku[sku.skuId] ?: 0L, onOpen = if (quantityPopup) ({ popupSkuId = sku.skuId }) else null, amoCard = amoSkuCard) }
                     }
                 }
@@ -343,7 +349,7 @@ fun SaleEntryScreen(
             Modifier.fillMaxWidth().background(if (amoRamp) Brush.verticalGradient(listOf(look.panelTop!!, look.panelBottom!!)) else SolidColor(look.panel)).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
+            Icon(if (com.aktcl.aron.core.ui.LocalSrManualLook.current) AronIcons.CartOutline else AronIcons.Sale, contentDescription = null, tint = look.onPanel, modifier = Modifier.size(28.dp))
             MoneyText(moneyBare(review?.totals?.grossMtk ?: 0), style = MaterialTheme.typography.headlineMedium, color = look.onPanel, modifier = Modifier.weight(1f))
             if (amoRamp) AmoGreenButton(stringResource(R.string.sale_review), { if (hasLines) onReview() else askZero = true }, Modifier.widthIn(min = 140.dp), glyph = ButtonGlyph.Arrow)
             else AronPrimaryButton(
@@ -357,7 +363,7 @@ fun SaleEntryScreen(
             stringResource(R.string.sale_zero_confirm_title), stringResource(R.string.sale_zero_confirm_message),
             stringResource(R.string.sale_yes), stringResource(R.string.sale_no),
             onConfirm = { askZero = false; if (onZeroSaleReason != null) askReason = true else onZeroSaleConfirmed() }, onDismiss = { askZero = false },
-            manual = onZeroSaleReason != null, // the SR's box of the manual (32); the AMO keeps the plain kit dialog
+            manual = onZeroSaleReason != null || quantityPopup, // the SR's box of the manual (32); the AMO keeps the plain kit dialog
         )
     }
     popupSkuId?.let { id ->
@@ -453,16 +459,17 @@ private fun SaleSkuRow(sku: SaleSku, qty: Long, line: ReviewLine?, onQuantity: (
             quantity = localizedNumber(qty), onQuantityChange = { onQuantity(sku.skuId, parseQty(it).coerceIn(0L, max)) },
             onMinus = { onQuantity(sku.skuId, (qty - 1).coerceAtLeast(0)) }, onPlus = { onQuantity(sku.skuId, (qty + 1).coerceAtMost(max)) },
             stock = entryStockText(entry, freeBase),
-            caption = sku.entryPriceMtk?.let { stringResource(R.string.sale_price_per_unit, moneyBare(it, if (it % 10L == 0L) 2 else 3), unit) },
+            caption = if (onOpen != null) null else sku.entryPriceMtk?.let { stringResource(R.string.sale_price_per_unit, moneyBare(it, if (it % 10L == 0L) 2 else 3), unit) },
             minusLabel = stringResource(R.string.sale_less) + ", " + name, plusLabel = stringResource(R.string.sale_more) + ", " + name,
             quantityLabel = stringResource(R.string.sale_qty_a11y, localizedNumber(qty), unit) + ", " + name,
+            rowOpensPopup = onOpen != null,
             packBadge = line?.takeIf { entry.unit != QtyUnit.PACK && sku.packFactor > 1 && it.packBadge.first > 0 }?.let { localizedNumber(it.packBadge.first.toLong()) },
             category = packCategoryOf(sku.categoryCode),
             minusEnabled = qty > 0, plusEnabled = qty < max, onOpen = onOpen,
         )
         // the stock stop is said in words, not only by a dead plus: how many are held, or that none are (rule 2)
         // a SKU with nothing held says nothing here: the screen's one banner says "add today's stock first"
-        if (qty >= max && max > 0L) {
+        if (qty >= max && max > 0L && onOpen == null) {
             val held = entryStockText(entry, freeBase)
             Text(
                 localizedDigits(stringResource(R.string.sale_stock_warning, held, name, unit)),
@@ -539,8 +546,11 @@ fun ReviewScreen(
             verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
         ) {
             // the review header of the manual (SR-S-33): the outlet with its code, then the route and the cluster on their own lines
-            outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
-                Text(l, color = look.ink, fontSize = if (i == 0) 17.sp else 14.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
+            // Apsis 24: the outlet line in regular weight, route and cluster grey and tight under it
+            Column(Modifier.fillMaxWidth()) {
+                outletLine?.lines()?.filter { it.isNotBlank() }?.forEachIndexed { i, l ->
+                    Text(l, color = if (i == 0) look.ink else Color(0xFF757575), fontSize = if (i == 0) 15.sp else 12.sp, fontWeight = FontWeight.Normal)
+                }
             }
             // M1 / M2: the rep is told when an edit changed the discount, or when the offers could not be applied to this outlet
             if (review.discountChanged) Text(stringResource(R.string.review_discount_changed), color = look.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -586,41 +596,45 @@ fun ReviewScreen(
                     add(SummaryTotal(stringResource(R.string.review_due), moneyGlued(review.settlement.dueMtk)))
                 }
             }
-            SummaryTable(
-                headers = listOf(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value)),
+            val grossLbl = stringResource(R.string.review_gross); val netLbl = stringResource(R.string.review_net)
+            val paidLbl = stringResource(R.string.review_paid); val dueLbl = stringResource(R.string.review_due); val qtyLbl = stringResource(R.string.review_total_qty)
+            SrReviewTable(
                 rows = byCategory.flatMap { (_, ls) ->
-                    ls.map { l -> SummaryRow(l.sku.code, listOf(entryUnitLabel(l.sku.entryLabelKey), localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
+                    ls.map { l -> SummaryRow(l.sku.code, listOf("", localizedNumber(l.entry.qtyEntered), moneyGlued(l.memoLine.grossMtk))) }
                 } + review.freeLines.map { f -> // free goods of an offer: a priced line offset by the offer row of the totals, so the net does not move
                     SummaryRow(
                         f.sku.code + " " + stringResource(R.string.review_free_suffix),
                         // a whole number of packets in the entry unit; anything else in base units, never cut down to a smaller whole number
-                        if (f.qtyBase % f.sku.entry.factor == 0L) listOf(entryUnitLabel(f.sku.entryLabelKey), localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk))
-                        else listOf(entryUnitLabel(com.aktcl.aron.rules.EntryUnits.baseLabelKey(f.sku.categoryCode)), localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
+                        if (f.qtyBase % f.sku.entry.factor == 0L) listOf("", localizedNumber(f.sku.entry.fromBase(f.qtyBase)), moneyGlued(f.memoLine.grossMtk))
+                        else listOf("", localizedNumber(f.qtyBase), moneyGlued(f.memoLine.grossMtk)),
                     )
                 },
-                // (cross-SKU free goods can sit in a category with no sale line: it still gets its subtotal)
                 subtotals = (byCategory.map { (key, ls) -> key to ls.first().sku } +
                     review.freeLines.filter { f -> byCategory.none { it.first == (f.sku.categoryCode to f.sku.entryLabelKey) } }.map { (it.sku.categoryCode to it.sku.entryLabelKey) to it.sku }.distinctBy { it.first })
                     .mapNotNull { (key, sku) ->
                         val code = key.first
                         review.categories.firstOrNull { it.categoryCode == code && it.unitKey == key.second }?.let { sub ->
-                            TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(subtotalQty(sub, sku), moneyGlued(sub.grossMtk)))
+                            TotalsLine(stringResource(R.string.review_subtotal, categoryLabel(code)), listOf(localizedNumber(sub.qtyEntered), moneyGlued(sub.grossMtk)))
                         }
                     },
-                totals = totals,
-                weights = listOf(1.2f, 1f, 1f),
+                extra = totals.filter { it.label == qtyLbl },
+                discounts = totals.filter { it.label != grossLbl && it.label != netLbl && it.label != paidLbl && it.label != dueLbl && it.label != qtyLbl },
+                net = totals.first { it.label == netLbl },
+                netQty = localizedNumber(review.categories.sumOf { it.qtyEntered }),
+                credit = totals.filter { it.label == paidLbl || it.label == dueLbl },
             )
             val showCredit = onCreditToggle != null && review.lines.isNotEmpty()
             // credit: the purple checkbox of the manual, unchecked by default; Product QC: the yellow button
             if (showCredit) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = review.settlement.isCredit, role = Role.Checkbox, onValueChange = onCreditToggle!!)
+                    Modifier.fillMaxWidth().heightIn(min = 68.dp).toggleable(value = review.settlement.isCredit, role = Role.Checkbox, onValueChange = onCreditToggle!!)
                         .clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(checked = review.settlement.isCredit, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = look.purple, uncheckedColor = look.purple, checkmarkColor = Color.White))
+                    Checkbox(checked = review.settlement.isCredit, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Color(0xFFE53935), uncheckedColor = look.ink, checkmarkColor = Color.White))
                     Text(
-                        if (review.settlement.isCredit) stringResource(R.string.review_credit_due, money(review.settlement.dueMtk)) else stringResource(R.string.review_credit_switch),
+                        // Apsis 27: "Baki ৬১ টাকা" once credit is on (whole taka, English "Baki")
+                        if (review.settlement.isCredit) stringResource(R.string.review_baki_card, localizedNumber(review.settlement.dueMtk / 1000L)) else stringResource(R.string.review_credit_switch),
                         color = look.ink, fontSize = 16.sp, modifier = Modifier.weight(1f),
                     )
                 }
@@ -630,14 +644,11 @@ fun ReviewScreen(
             // a QC-only sale (D-18): the net is below zero and is stored as a credit; the sign is shown, never hidden
             if (t.netMtk < 0) AronBanner(stringResource(R.string.review_credit_note), kind = BannerKind.Warning)
             review.problems.forEach { p -> AronBanner(problemText(p), kind = BannerKind.Error) }
-            if (printLaterCard) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER))
-            else Text(stringResource(R.string.review_print_later), color = look.inkMuted, fontSize = 13.sp)
+            // Apsis 24: Print sits directly under the Product QC button, red to purple
+            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth().height(45.dp), enabled = review.canCommit, glyph = ButtonGlyph.Print)
+            if (!com.aktcl.aron.core.ui.LocalSrManualLook.current) AronInfoCard(stringResource(R.string.review_print_later), Modifier.testTag(SaleTags.PRINT_LATER)) // Apsis 24 has no such box
         }
         if (!review.canCommit) Text(stringResource(R.string.review_problem_other), color = look.red, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(12.dp)) {
-            // on the grey page the gradient runs purple to crimson, as on the Summary screen
-            AronPrimaryButton(stringResource(R.string.review_save), onSave, Modifier.fillMaxWidth(), enabled = review.canCommit, glyph = ButtonGlyph.Print, reverse = true)
-        }
     }
 }
 
@@ -645,15 +656,20 @@ fun ReviewScreen(
 @Composable
 private fun YellowButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(AronLook.ButtonRadius)
-    Box(
-        modifier.fillMaxWidth().heightIn(min = AronLook.ButtonHeight).clip(shape).background(Color(0xFFFFC107)).clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color(0xFF1B1B1B), fontSize = 17.sp, fontWeight = FontWeight.Medium) }
+    // Apsis 24: an amber gradient with white text and the cart
+    Row(
+        modifier.fillMaxWidth().height(45.dp).clip(shape).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFFC107), Color(0xFFFF9800)))).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(AronIcons.Sale, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 /** Money with the ৳ glued to the digits and grouping as on the Summary screen ("4,687.50৳"). */
 @Composable
-internal fun moneyGlued(mtk: Long): String = moneyBare(mtk) + "৳"
+internal fun moneyGlued(mtk: Long): String = moneyBare(mtk) // Apsis 24 shows bare figures, no taka sign
 
 /** A deduction with a true minus (never colour alone): "− 80.00 ৳". */
 private fun negMoney(moneyText: String): String = "− $moneyText"
@@ -662,6 +678,7 @@ private fun negMoney(moneyText: String): String = "− $moneyText"
 internal fun problemText(p: ReviewProblem): String = when (p) {
     is ReviewProblem.TooManyLines -> localizedDigits(stringResource(R.string.review_problem_too_many_lines, p.max.toString(), p.count.toString()))
     is ReviewProblem.UnitNotAllowed -> stringResource(R.string.review_problem_unit, p.skuId.toString())
+    is ReviewProblem.NotWholePacks -> localizedDigits(stringResource(R.string.review_problem_not_whole_packs, p.pack.toString()))
     is ReviewProblem.QtyTooLarge -> stringResource(R.string.review_problem_qty_large, p.skuId.toString())
     ReviewProblem.EditTargetSuperseded -> stringResource(R.string.review_problem_edit_superseded)
     ReviewProblem.CallClosed -> stringResource(R.string.review_problem_call_closed)
@@ -687,4 +704,68 @@ private fun perUnitKindQuantity(review: SaleReview): String? {
     review.categories.forEach { c -> if (c.unitKey.isNotEmpty()) byUnit[c.unitKey] = (byUnit[c.unitKey] ?: 0L) + c.qtyEntered }
     if (byUnit.isEmpty()) return null
     return byUnit.entries.map { (unitKey, qty) -> localizedNumber(qty) + " " + entryUnitLabel(unitKey) }.joinToString("\n") // one unit kind per line: four kinds on a 360 dp phone must not squeeze the label
+}
+
+
+/**
+ * The review table as Apsis draws it (24, 27): a charcoal head row (SKU, quantity, value), plain white rows, grey "total <category>" rows, a separate
+ * discount table when there is one, and one grand-total row. Bare figures: no unit line, no taka sign.
+ */
+@Composable
+private fun SrReviewTable(rows: List<SummaryRow>, subtotals: List<TotalsLine>, discounts: List<SummaryTotal>, net: SummaryTotal, netQty: String, credit: List<SummaryTotal>, extra: List<SummaryTotal> = emptyList()) {
+    val look = LocalAronLook.current
+    val head = Color(0xFF3B3B3B)
+    val shape = RoundedCornerShape(4.dp) // Apsis 24: near-square corners
+    @Composable fun headRow(a: String, b: String?, c: String) = Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF4E4E4E), Color(0xFF383838)))).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(a, color = Color.White, fontSize = 14.sp, lineHeight = 18.sp, modifier = Modifier.weight(1.3f))
+        Text(b.orEmpty(), color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(c, color = Color.White, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M)) {
+        Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
+            headRow(stringResource(R.string.review_col_sku), stringResource(R.string.review_col_qty), stringResource(R.string.review_col_value_plain))
+            rows.forEach { r ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)) {
+                    Text(r.title, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1.3f))
+                    Text(r.values.getOrElse(1) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(r.values.getOrElse(2) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                }
+            }
+            subtotals.forEach { t ->
+                Row(Modifier.fillMaxWidth().background(look.rowAlt).padding(horizontal = 14.dp, vertical = 3.dp)) {
+                    Text(t.label, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1.3f))
+                    Text(t.values.getOrElse(0) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    Text(t.values.getOrElse(1) { "" }, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        if (discounts.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(shape).background(look.card)) {
+                headRow(stringResource(R.string.review_discount_table), null, stringResource(R.string.review_col_value_plain))
+                discounts.forEach { d ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp)) {
+                        Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(2.3f))
+                        Text(d.value, color = look.ink, fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        extra.forEach { d -> // the per-unit-kind quantity line some hosts ask for (AMO), above the grand total
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(d.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(shape).background(look.rowAlt).padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(net.label, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.3f))
+            Text(netQty, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Text(net.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
+        credit.forEach { d ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                Text(d.label, color = look.ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(d.value, color = look.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }

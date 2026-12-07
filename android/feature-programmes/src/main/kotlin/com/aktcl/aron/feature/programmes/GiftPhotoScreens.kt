@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -78,8 +79,8 @@ fun PhotoMenuScreen(onAstha: () -> Unit, onCampaign: (() -> Unit)?, modifier: Mo
     val look = LocalAronLook.current
     Box(modifier.fillMaxSize().background(look.page).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet)
-            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_loyalty_point), onCampaign, Modifier.weight(1f).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet)
+            AronTile(stringResource(R.string.pg_photo_astha), painterResource(CoreR.drawable.aron_art_astha), onAstha, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_ASTHA), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
+            if (onCampaign != null) AronTile(stringResource(R.string.pg_photo_campaign), painterResource(CoreR.drawable.aron_art_hands_line), onCampaign, Modifier.weight(1f).height(MenuTileHeight).testTag(PhotoTags.MENU_CAMPAIGN), menu = true, labelColor = look.tileLabelOutlet, iconSize = 52.dp)
             else Box(Modifier.weight(1f))
         }
     }
@@ -163,7 +164,8 @@ fun GiftPhotoScreen(
                 }
             }, canSubmit && !busy, PhotoTags.SUBMIT)
         }
-        if (saved) {
+        if (saved && com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.AronManualDialog(com.aktcl.aron.core.ui.ManualDialogKind.Success, stringResource(R.string.pg_photo_saved_done), null, stringResource(R.string.pg_ok), { saved = false })
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
@@ -266,7 +268,8 @@ fun CampaignPhotoScreen(
                 }
             }, readyGroups.isNotEmpty() && !busy, CampaignTags.SUBMIT)
         }
-        if (saved) {
+        if (saved && com.aktcl.aron.core.ui.LocalSrManualLook.current) com.aktcl.aron.core.ui.AronManualDialog(com.aktcl.aron.core.ui.ManualDialogKind.Success, stringResource(R.string.pg_campaign_saved_done), null, stringResource(R.string.pg_ok), { saved = false })
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },

@@ -10,7 +10,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import com.aktcl.aron.core.ui.AronInfoDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,15 +45,19 @@ const val CALL_PHOTO_SKIP_CAMERA = "camera_unavailable"
  * reason ([CALL_PHOTO_SKIP_CAMERA] is the first code), and link the media record to the visit.
  */
 @Composable
-fun CallPhotoStep(state: GeoPhotoState, onShutter: () -> Unit, onContinue: () -> Unit, onSkip: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun CallPhotoStep(state: GeoPhotoState, onShutter: () -> Unit, onContinue: () -> Unit, onSkip: (() -> Unit)?, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null) {
     val look = LocalAronLook.current
-    Column(
-        modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(horizontal = AronTokens.Space.Screen, vertical = AronTokens.Space.S),
-        verticalArrangement = Arrangement.spacedBy(AronTokens.Space.M),
-    ) {
-        Text(stringResource(R.string.out_call_photo_title), style = MaterialTheme.typography.titleLarge, color = look.purple)
-        GeoPhotoBlock(state, onShutter, note = stringResource(R.string.out_call_photo_note))
-        AronPrimaryButton(stringResource(R.string.out_call_photo_continue), onContinue, Modifier.fillMaxWidth().testTag(CallPhotoTags.CONTINUE), enabled = state.complete)
-        if (onSkip != null) AronTextButton(stringResource(R.string.out_call_photo_skip), onSkip, Modifier.testTag(CallPhotoTags.SKIP))
+    // Apsis 20: after হ্যাঁ the camera opens at once, with no explainer page and no skip link ([onSkip] stays in the signature for the AMO and old callers and is not shown).
+    var opened by rememberSaveable { mutableStateOf(false) }
+    var sawBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (!opened) { opened = true; onShutter() } }
+    LaunchedEffect(state.busy) { if (state.busy) sawBusy = true }
+    LaunchedEffect(state.complete) { if (state.complete) onContinue() }
+    Box(modifier.fillMaxSize().background(look.page), contentAlignment = Alignment.Center) {
+        if (state.busy || !sawBusy) CircularProgressIndicator(color = look.purple)
+    }
+    // the camera was refused or closed with no photo: a plain dialog, and the rep is still on the call screen to try again
+    if (sawBusy && !state.busy && !state.complete) {
+        AronInfoDialog(stringResource(R.string.out_call_photo_title), stringResource(R.string.out_call_photo_failed), stringResource(if (onCancel != null) R.string.out_call_photo_ok else R.string.out_call_photo_retry), onDismiss = { if (onCancel != null) onCancel() else onShutter() })
     }
 }

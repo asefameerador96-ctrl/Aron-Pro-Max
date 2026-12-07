@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +64,18 @@ internal val StatsTop = androidx.compose.ui.graphics.Color(0xFFFFC107)
 internal val StatsBottom = androidx.compose.ui.graphics.Color(0xFFFFA000)
 internal val StatsInk = androidx.compose.ui.graphics.Color(0xFF2B1700)
 
+/**
+ * The SR (Apsis) quantity dialog palette, shot 22: the lavender sheet #ECE6F0, the purple-to-red vertical panel, the orange ADS panel with white figures.
+ * White on this orange is only about 1.7:1 at the top and 2.9:1 at the bottom, below the 7:1 the legacy panel above holds; the owner asked for the vendor's
+ * tones, so they stay inside this SR-look-only palette (the legacy values and their test are untouched; Sunlight keeps the accessible panel).
+ */
+internal val SrSheet = androidx.compose.ui.graphics.Color(0xFFECE6F0)
+internal val SrPanelTop = androidx.compose.ui.graphics.Color(0xFF4D1D95)
+internal val SrPanelMid = androidx.compose.ui.graphics.Color(0xFF913270)
+internal val SrPanelBottom = androidx.compose.ui.graphics.Color(0xFFD0484C)
+internal val SrStatsTop = androidx.compose.ui.graphics.Color(0xFFFDB901)
+internal val SrStatsBottom = androidx.compose.ui.graphics.Color(0xFFEE7F05)
+
 object QtyPopupTags {
     const val POPUP = "qty_popup"
     const val FIELD = "qty_popup_field"
@@ -85,18 +98,23 @@ object QtyPopupTags {
 fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> Unit, onClose: () -> Unit) {
     val look = LocalAronLook.current
     val c = com.aktcl.aron.core.ui.LocalAronColors.current
+    val sr = com.aktcl.aron.core.ui.LocalSrManualLook.current && !c.sunlight
     var value by rememberSaveable { mutableLongStateOf(qty) }
     val unit = entryUnitLabel(sku.entryLabelKey)
     val name = skuDisplayName(sku)
+    val step = sku.wholePackStep.toLong().coerceAtLeast(1L)
+    var refused by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val usable = stats?.takeIf { it.unit == sku.entry.unit.wire }
     // an explicit 16 dp inset (not the platform width) so the box sits as the manual's does on every phone and in the goldens
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        // v941 phone against Apsis 22: the vendor box is 285 dp wide (570 px of 720), its rows tighter, and the cross sits over the top right corner, not in a row of its own
+        Box(if (sr) Modifier.width(285.dp) else Modifier) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(QtyPopupTags.POPUP).clip(RoundedCornerShape(24.dp)).background(if (c.sunlight) c.surfaceSolid else PopupTint)
-                .heightIn(max = 720.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            (if (sr) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = 16.dp)).testTag(QtyPopupTags.POPUP).clip(RoundedCornerShape(if (sr) 20.dp else 24.dp)).background(if (c.sunlight) c.surfaceSolid else if (sr) SrSheet else PopupTint)
+                .heightIn(max = 720.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(if (sr) PaddingValues(start = 11.dp, end = 11.dp, top = 24.dp, bottom = 12.dp) else PaddingValues(12.dp)),
+            verticalArrangement = Arrangement.spacedBy(if (sr) 9.dp else 10.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            if (!sr) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier.size(AronLook.Touch).clickable(role = Role.Button, onClick = onClose).testTag(QtyPopupTags.CLOSE),
                     contentAlignment = Alignment.Center,
@@ -108,19 +126,19 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (sr) 5.dp else 8.dp)) {
                 Box {
-                    PackshotImage(sku.skuId.toString(), Modifier.size(64.dp, 56.dp), null, packCategoryOf(sku.categoryCode))
+                    PackshotImage(sku.skuId.toString(), if (sr) Modifier.size(51.dp, 78.dp) else Modifier.size(64.dp, 56.dp), null, packCategoryOf(sku.categoryCode))
                     if (sku.packFactor > 1 && sku.entry.unit != com.aktcl.aron.rules.QtyUnit.PACK) PackBadge(localizedNumber(sku.packFactor.toLong()), Modifier.align(Alignment.BottomEnd))
                 }
-                Text(sku.code, color = look.purple, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                AronMinus({ value = (value - 1).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
+                Text(sku.code, color = look.purple, fontSize = (if (sr) 13f else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Medium, maxLines = if (sr) 1 else Int.MAX_VALUE, softWrap = !sr, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) // Apsis 22: one line, 13 sp
+                AronMinus({ value = (value - step).coerceAtLeast(0) }, stringResource(R.string.sale_less) + ", " + name, enabled = value > 0)
                 BasicTextField(
-                    value = if (value == 0L) "" else localizedNumber(value),
+                    value = if (value == 0L) "" else value.toString(), // Latin digits in a typed field (G2)
                     onValueChange = { typed -> value = typed.filter(Char::isDigit).take(6).fold(0L) { a, ch -> a * 10 + Character.digit(ch, 10) }.coerceAtMost(MaxLineQty) },
-                    singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.ink, textAlign = TextAlign.Center),
+                    singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = (if (sr) 22f else 22f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Bold, color = look.ink, textAlign = TextAlign.Center),
                     cursorBrush = SolidColor(look.purple), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(72.dp).heightIn(min = AronLook.Touch).testTag(QtyPopupTags.FIELD)
+                    modifier = Modifier.width(if (sr) 56.dp else 72.dp).heightIn(min = AronLook.Touch).testTag(QtyPopupTags.FIELD)
                         .semantics { contentDescription = name + ", " + unit },
                     decorationBox = { inner ->
                         // the underlined field of the manual
@@ -131,50 +149,59 @@ fun QuantityPopup(sku: SaleSku, qty: Long, stats: SkuStats?, onSave: (Long) -> U
                         ) { inner() }
                     },
                 )
-                AronPlus({ value = (value + 1).coerceAtMost(MaxLineQty) }, stringResource(R.string.sale_more) + ", " + name, enabled = value < MaxLineQty)
+                AronPlus({ value = (value + step).coerceAtMost(MaxLineQty) }, stringResource(R.string.sale_more) + ", " + name, enabled = value < MaxLineQty)
             }
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Brush.verticalGradient(listOf(look.purple, look.red))).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(if (sr) 11.dp else 12.dp)).background(if (sr) Brush.verticalGradient(listOf(SrPanelTop, SrPanelMid, SrPanelBottom)) else Brush.verticalGradient(listOf(look.purple, look.red))).padding(if (sr) 10.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (sr) 12.5.dp else 8.dp),
             ) {
                 QuickSteps.forCategory(sku.categoryCode).forEach { n ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        QuickButton(localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.plus(n))) { value = (value + n).coerceAtMost(MaxLineQty) }
-                        QuickButton("-" + localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.minus(n))) { value = (value - n).coerceAtLeast(0) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (sr) 11.dp else 10.dp)) {
+                        QuickButton(if (sr) com.aktcl.aron.core.ui.localizedDigits(n.toString()) else localizedNumber(n), Modifier.weight(1f).testTag(QtyPopupTags.plus(n)), sr) { value = (value + n).coerceAtMost(MaxLineQty) }
+                        QuickButton("-" + (if (sr) com.aktcl.aron.core.ui.localizedDigits(n.toString()) else localizedNumber(n)), Modifier.weight(1f).testTag(QtyPopupTags.minus(n)), sr) { value = (value - n).coerceAtLeast(0) }
                     }
                 }
             }
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (c.sunlight) SolidColor(c.warningContainer) else Brush.verticalGradient(listOf(StatsTop, StatsBottom))).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(if (sr) 14.dp else 12.dp)).background(if (c.sunlight) SolidColor(c.warningContainer) else if (sr) Brush.verticalGradient(listOf(SrStatsTop, SrStatsBottom)) else Brush.verticalGradient(listOf(StatsTop, StatsBottom))).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val statInk = if (c.sunlight) c.warningOnContainer else StatsInk
+                val statInk = if (c.sunlight) c.warningOnContainer else if (sr) androidx.compose.ui.graphics.Color.White else StatsInk
                 StatLine(statInk, stringResource(R.string.qty_stat_prev), usable?.previousDay?.let { localizedNumber(it) }, QtyPopupTags.PREV)
                 StatLine(statInk, stringResource(R.string.qty_stat_ads), usable?.adsHundredths?.let { hundredths(it) }, QtyPopupTags.ADS)
                 StatLine(statInk, stringResource(R.string.qty_stat_sdlw), usable?.sdlw?.let { localizedNumber(it) }, QtyPopupTags.SDLW)
             }
+            if (refused) Text(stringResource(R.string.review_problem_not_whole_packs, step.toString()), color = look.red, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             // the kit's primary button pairs its own ink with its fill in every look (Sunlight included)
             com.aktcl.aron.core.ui.aron.AronPrimaryButton(
-                stringResource(R.string.qty_popup_save), { onSave(value) }, Modifier.align(Alignment.CenterHorizontally).widthIn(min = 200.dp).testTag(QtyPopupTags.SAVE),
+                stringResource(R.string.qty_popup_save), { if (value % step != 0L) refused = true else onSave(value) }, Modifier.align(Alignment.CenterHorizontally).widthIn(min = if (sr) 144.dp else 200.dp).testTag(QtyPopupTags.SAVE),
                 glyph = com.aktcl.aron.core.ui.aron.ButtonGlyph.Save,
             )
+        }
+        if (sr) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp).size(40.dp).clickable(role = Role.Button, onClick = onClose).testTag(QtyPopupTags.CLOSE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AronIcons.Close, contentDescription = stringResource(R.string.qty_popup_close), tint = look.red, modifier = Modifier.size(16.dp).border(1.dp, look.red, CircleShape).padding(3.dp))
+        }
         }
     }
 }
 
 @Composable
-private fun QuickButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickButton(label: String, modifier: Modifier, sr: Boolean, onClick: () -> Unit) {
+    // Apsis shot 22: white cells 116 x 28 dp (x 1.14), radius 6, black regular figures at 15 sp
     Box(
-        modifier.heightIn(min = AronLook.Touch).clip(RoundedCornerShape(8.dp)).background(LocalAronLook.current.card).clickable(role = Role.Button, onClick = onClick),
+        modifier.heightIn(min = if (sr) 28.dp else AronLook.Touch).clip(RoundedCornerShape(if (sr) 6.dp else 8.dp)).background(LocalAronLook.current.card).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = LocalAronLook.current.purple, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(label, color = if (sr) androidx.compose.ui.graphics.Color(0xFF222222) else LocalAronLook.current.purple, fontSize = (if (sr) 15f else 18f).sp, fontWeight = if (sr) FontWeight.Normal else FontWeight.Bold) }
 }
 
 @Composable
 private fun StatLine(ink: androidx.compose.ui.graphics.Color, label: String, value: String?, tag: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        Text(value ?: stringResource(R.string.qty_stat_na), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag(tag))
+        Text(label, color = ink, fontSize = (if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 15f else 16f).sp, fontWeight = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) FontWeight.Normal else FontWeight.Medium)
+        Text(value ?: stringResource(R.string.qty_stat_na), color = ink, fontSize = (if (com.aktcl.aron.core.ui.LocalSrManualLook.current) 15f else 16f).sp, fontWeight = if (com.aktcl.aron.core.ui.LocalSrManualLook.current) FontWeight.Normal else FontWeight.Bold, modifier = Modifier.testTag(tag))
     }
 }
 

@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.aktcl.aron.core.ui.AronLook
+import com.aktcl.aron.core.ui.SrDim
+import com.aktcl.aron.core.ui.SrType
+import com.aktcl.aron.core.ui.srBold
+import com.aktcl.aron.core.ui.srDp
+import com.aktcl.aron.core.ui.srSp
 import com.aktcl.aron.core.ui.LocalAronLook
 
 /** The white content card of the existing app (12 dp radius, soft 2 dp shadow, 16 dp padding); [onClick] makes the whole card a button. */
@@ -102,8 +107,8 @@ fun AronListRow(
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = lookStyle(17.sp, color = look.ink, medium = true))
-            if (subtitle != null) Text(subtitle, style = lookStyle(14.sp, color = look.inkMuted))
+            Text(title, style = lookStyle(srSp(SrType.ProductName, 17f), color = look.ink, medium = true))
+            if (subtitle != null) Text(subtitle, style = lookStyle(srSp(SrType.CardSub, 14f), color = look.inkMuted))
         }
         if (trailing != null) Text(trailing, style = lookStyle(17.sp, bold = true, color = look.purple, align = TextAlign.End), modifier = Modifier.padding(start = 12.dp))
     }
@@ -142,14 +147,14 @@ fun AronField(
         else -> look.underline
     }
     Column(modifier.fillMaxWidth()) {
-        Text(label, style = lookStyle(14.sp, color = look.inkMuted))
+        Text(label, style = lookStyle(srSp(SrType.InputLabel, 14f), color = look.inkMuted))
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = singleLine,
             minLines = if (singleLine) 1 else minLines,
-            textStyle = lookStyle(18.sp, color = look.ink),
+            textStyle = lookStyle(srSp(SrType.Input, 18f), color = look.ink),
             cursorBrush = SolidColor(look.purple),
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
             keyboardActions = if (onImeAction != null) KeyboardActions(onAny = { onImeAction() }) else KeyboardActions.Default,
@@ -172,7 +177,7 @@ fun AronField(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (value.isEmpty() && placeholder != null) Text(placeholder, style = lookStyle(18.sp, color = look.underline))
+                            if (value.isEmpty() && placeholder != null) Text(placeholder, style = lookStyle(srSp(SrType.Input, 18f), color = look.underline))
                             inner()
                         }
                         if (trailing != null) trailing()
@@ -221,9 +226,9 @@ fun AronDialog(
     val look = LocalAronLook.current
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(AronLook.CardRadius)).background(look.card).padding(20.dp)) {
-            Text(title, style = lookStyle(20.sp, bold = true, color = look.purple))
+            Text(title, style = lookStyle(srSp(SrType.DialogTitle, 20f), bold = true, color = look.purple))
             Spacer(Modifier.height(12.dp))
-            Text(text, style = lookStyle(16.sp, color = look.ink))
+            Text(text, style = lookStyle(srSp(SrType.DialogBody, 16f), color = look.ink))
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (dismissText != null) AronSecondaryButton(dismissText, onDismiss, Modifier.weight(1f))
@@ -248,8 +253,8 @@ fun AronSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = lookStyle(17.sp, color = look.ink))
-            if (subtitle != null) Text(subtitle, style = lookStyle(14.sp, color = look.inkMuted))
+            Text(label, style = lookStyle(srSp(SrType.Body, 17f), color = look.ink))
+            if (subtitle != null) Text(subtitle, style = lookStyle(srSp(SrType.CardSub, 14f), color = look.inkMuted))
         }
         Switch(
             checked = checked,
@@ -265,10 +270,10 @@ fun AronLogoutButton(text: String, onClick: () -> Unit, modifier: Modifier = Mod
     val look = LocalAronLook.current
     Box(
         modifier
-            .heightIn(min = AronLook.ButtonHeight)
-            .clip(RoundedCornerShape(AronLook.ButtonRadius))
+            .heightIn(min = srDp(SrDim.ButtonHeight, AronLook.ButtonHeight))
+            .clip(RoundedCornerShape(srDp(SrDim.ButtonRadius, AronLook.ButtonRadius)))
             .background(look.red)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = lookStyle(18.sp, bold = true, color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    ) { Text(text, style = lookStyle(srSp(SrType.Button, 18f), bold = srBold(false, true), color = Color.White, align = TextAlign.Center), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
 }

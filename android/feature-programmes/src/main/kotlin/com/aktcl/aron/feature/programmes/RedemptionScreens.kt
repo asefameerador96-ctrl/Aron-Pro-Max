@@ -2,6 +2,7 @@ package com.aktcl.aron.feature.programmes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aktcl.aron.core.ui.LocalAronLook
+import com.aktcl.aron.core.ui.LocalSrManualLook
+import com.aktcl.aron.core.ui.AronIcons
+import com.aktcl.aron.core.ui.AronManualDialog
+import com.aktcl.aron.core.ui.ManualDialogKind
+import com.aktcl.aron.core.ui.aron.SolidTone
+import androidx.compose.material3.Icon
 import com.aktcl.aron.core.ui.aron.AronOutlinedButton
 import com.aktcl.aron.core.ui.aron.AronSolidButton
 import com.aktcl.aron.core.ui.aron.LetterFilterBar
@@ -98,7 +105,11 @@ fun RedemptionScreen(
     var busy by androidx.compose.runtime.remember { mutableStateOf(false) } // one save at a time: a second tap while the first is running is ignored
     val scope = rememberCoroutineScope()
     val withPoints = data?.let { d -> outlets.filter { it.outletId in d.outletIds } }.orEmpty()
-    Column(modifier.fillMaxSize().background(look.page).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val manual = LocalSrManualLook.current
+    // Apsis 53/54: the red Confirm Redemption button is pinned under the scrolling content (set below once a basket exists)
+    var pinned by androidx.compose.runtime.remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+    Column(modifier.fillMaxSize().background(look.page)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (data == null || withPoints.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(vertical = 80.dp).testTag(RedemptionTags.EMPTY), contentAlignment = Alignment.Center) {
                 Text(stringResource(if (data == null) R.string.pg_loyalty_none else R.string.pg_loyalty_no_outlets), style = TextStyle(fontSize = 18.sp, color = look.ink, textAlign = TextAlign.Center))
@@ -132,7 +143,8 @@ fun RedemptionScreen(
         if (cashRateMtk != null && cashRateMtk > 0) {
             Row(Modifier.fillMaxWidth().testTag(RedemptionTags.CASHBACK).clip(RoundedCornerShape(12.dp)).background(look.card).then(if (cash > 0) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.pg_cashback_rate, AsthaModel.valueText(cashRateMtk, locale), Formats.integer(cashMaxPoints.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.ink))
+                    if (manual) Text(stringResource(R.string.pg_cashback_sr, if (cashRateMtk % 1000L == 0L) Formats.integer(cashRateMtk / 1000L, locale) else Formats.digits(((cashRateMtk + 5L) / 10L).let { paisa -> "${paisa / 100L}.${(paisa % 100L).toString().padStart(2, '0')}" }, locale)), style = TextStyle(fontSize = 15.sp, color = look.ink))
+                    else Text(stringResource(R.string.pg_cashback_rate, AsthaModel.valueText(cashRateMtk, locale), Formats.integer(cashMaxPoints.toLong(), locale)), style = TextStyle(fontSize = 14.sp, color = look.ink))
                     if (cash > 0) Text(stringResource(R.string.pg_cashback_value, AsthaModel.valueText(basket.cashMtk(cashRateMtk), locale)), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Bold))
                 }
                 AronOutlinedButton("−", { cash = basket.minusCash().cashPoints }, Modifier.testTag(RedemptionTags.CASH_MINUS), enabled = cash > 0)
@@ -155,14 +167,32 @@ fun RedemptionScreen(
                 }
             }
         }
-        AronSolidButton(stringResource(R.string.pg_confirm_redemption), { asking = true }, Modifier.fillMaxWidth().testTag(RedemptionTags.CONFIRM), enabled = basket.canConfirm(gifts))
+        val confirmButton: @Composable () -> Unit = { AronSolidButton(stringResource(R.string.pg_confirm_redemption), { asking = true }, Modifier.fillMaxWidth().testTag(RedemptionTags.CONFIRM), tone = if (manual) SolidTone.Red else SolidTone.Purple, enabled = basket.canConfirm(gifts)) }
+        if (manual) androidx.compose.runtime.SideEffect { pinned = confirmButton } else confirmButton()
         failed?.let { f ->
             Text(
                 stringResource(when (f) { "CONFLICT" -> R.string.pg_redeem_conflict; "DAY_SUBMITTED" -> R.string.pg_day_submitted; "CHECK_IN_FIRST" -> R.string.pg_check_in_first; else -> R.string.pg_redeem_failed }),
                 Modifier.testTag(RedemptionTags.FAILED), style = TextStyle(fontSize = 14.sp, color = look.red),
             )
         }
-        if (asking) {
+        if (asking && manual) {
+            AronManualDialog(
+                ManualDialogKind.Warning, null, stringResource(R.string.pg_confirm_text), stringResource(R.string.pg_confirm_yes),
+                {
+                    asking = false
+                    if (!busy) {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val out = onConfirm(basket, gifts)
+                                if (out == SaveOutcome.SAVED || out == SaveOutcome.ALREADY_SAVED) { saved = true; failed = null; qtys = emptyMap(); cash = 0 } else failed = out.name
+                            } finally { busy = false }
+                        }
+                    }
+                },
+                stringResource(R.string.pg_confirm_no), { asking = false },
+            )
+        } else if (asking) {
             AlertDialog(
                 onDismissRequest = { asking = false },
                 title = { Text(stringResource(R.string.pg_confirm_title), style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold)) },
@@ -189,7 +219,8 @@ fun RedemptionScreen(
                 dismissButton = { AronOutlinedButton(stringResource(R.string.pg_confirm_no), { asking = false }, Modifier.testTag(RedemptionTags.DIALOG_CANCEL)) },
             )
         }
-        if (saved) {
+        if (saved && manual) AronManualDialog(ManualDialogKind.Success, stringResource(R.string.pg_redeem_done), null, stringResource(R.string.pg_ok), { saved = false })
+        else if (saved) {
             AlertDialog(
                 onDismissRequest = { saved = false },
                 icon = { androidx.compose.material3.Icon(com.aktcl.aron.core.ui.AronIcons.CheckCircle, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFF4CAF50), modifier = Modifier.size(40.dp)) },
@@ -198,12 +229,15 @@ fun RedemptionScreen(
             )
         }
     }
+    if (manual) pinned?.let { Box(Modifier.fillMaxWidth().background(look.page).padding(12.dp)) { it() } }
+    }
 }
 
 @Composable
 private fun GiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> Unit, onMinus: () -> Unit, modifier: Modifier, canPlus: Boolean = qty < Basket.MAX_QTY) {
     val look = LocalAronLook.current
     val unit = stringResource(R.string.pg_pts)
+    if (LocalSrManualLook.current) { ManualGiftCard(g, qty, locale, onPlus, onMinus, modifier, canPlus); return }
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(look.card).then(if (qty > 0) Modifier.border(2.dp, look.purple, RoundedCornerShape(12.dp)) else Modifier).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(g.name(locale), style = TextStyle(fontSize = 15.sp, color = look.ink, textAlign = TextAlign.Center))
         Text(LoyaltyModel.pointsText(g.pointsCost ?: 0L, locale, unit), style = TextStyle(fontSize = 14.sp, color = look.purple, fontWeight = FontWeight.Bold))
@@ -212,5 +246,33 @@ private fun GiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> U
             Text(Formats.integer(qty.toLong(), locale), Modifier.testTag(RedemptionTags.qty(g.id)), style = TextStyle(fontSize = 18.sp, color = look.ink, fontWeight = FontWeight.Bold))
             AronOutlinedButton("+", onPlus, Modifier.testTag(RedemptionTags.plus(g.id)), enabled = canPlus)
         }
+    }
+}
+
+/** Apsis 53: a white card with the gift icon, the bold name, a star chip with the cost and a grey/green stepper with the Latin count. */
+@Composable
+private fun ManualGiftCard(g: LoyaltyGift, qty: Int, locale: UiLocale, onPlus: () -> Unit, onMinus: () -> Unit, modifier: Modifier, canPlus: Boolean) {
+    val look = LocalAronLook.current
+    val grey = androidx.compose.ui.graphics.Color(0xFFBDBDBD)
+    val green = androidx.compose.ui.graphics.Color(0xFF4CAF50)
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(look.card).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(AronIcons.Gift, null, tint = look.purple, modifier = Modifier.size(56.dp))
+        Text(g.name(locale), style = TextStyle(fontSize = 15.sp, color = look.ink, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold))
+        Row(Modifier.clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFFFFF3D6)).padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(AronIcons.Star, null, tint = androidx.compose.ui.graphics.Color(0xFFE59A1F), modifier = Modifier.size(16.dp))
+            Text(Formats.integer(g.pointsCost ?: 0L, UiLocale.EN), style = TextStyle(fontSize = 14.sp, color = look.ink, fontWeight = FontWeight.Bold))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StepperDot(AronIcons.Remove, if (qty > 0) green else grey, qty > 0, onMinus, Modifier.testTag(RedemptionTags.minus(g.id)))
+            Text(Formats.integer(qty.toLong(), UiLocale.EN), Modifier.testTag(RedemptionTags.qty(g.id)), style = TextStyle(fontSize = 18.sp, color = look.ink, fontWeight = FontWeight.Bold))
+            StepperDot(AronIcons.Add, if (canPlus) green else grey, canPlus, onPlus, Modifier.testTag(RedemptionTags.plus(g.id)))
+        }
+    }
+}
+
+@Composable
+private fun StepperDot(icon: androidx.compose.ui.graphics.vector.ImageVector, fill: androidx.compose.ui.graphics.Color, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Box(modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(fill).clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp))
     }
 }

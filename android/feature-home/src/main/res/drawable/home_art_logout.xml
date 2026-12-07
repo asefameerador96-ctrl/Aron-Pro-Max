@@ -1,6 +1,6 @@
 <!--
-  The "লগ আউট" Settings tile of the owner's manual (screenshots 63 to 65): a purple round badge with a white sign-out
-  arrow leaving an open door. Drawn here, in feature-home, because core-ui belongs to another lane.
+  The "লগ আউট" Settings tile of the owner's manual (screenshots 63 to 65): a magenta-to-purple round badge with a white ring that is
+  open on the right and an arrow leaving through the gap. Drawn here, in feature-home, because core-ui belongs to another lane.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -12,30 +12,29 @@
     <path android:pathData="M24 2a22 22 0 1 0 .01 0z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="10" android:startY="8" android:endX="38" android:endY="40"
+                android:startX="10" android:startY="6" android:endX="38" android:endY="42"
                 android:type="linear">
-                <item android:offset="0" android:color="#FF7A3FD0" />
-                <item android:offset="1" android:color="#FF3B1A7A" />
+                <item android:offset="0" android:color="#FFB636C4" />
+                <item android:offset="1" android:color="#FF852CA6" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- the door: three sides open towards the arrow -->
+    <!-- the ring, open on the right -->
     <path
-        android:pathData="M28 14h-9a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h9"
+        android:pathData="M32 15.2A12 12 0 1 0 32 32.8"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <!-- the arrow leaving through it -->
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+    <!-- the arrow leaving through the gap -->
     <path
-        android:pathData="M24 24h11"
+        android:pathData="M21 24h16"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M31 19.6l4.4 4.4l-4.4 4.4"
+        android:pathData="M31.5 18.5l5.5 5.5l-5.5 5.5"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.4"
+        android:strokeWidth="2.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 </vector>
