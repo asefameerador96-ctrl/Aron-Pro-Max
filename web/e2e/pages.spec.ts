@@ -174,7 +174,7 @@ test("tutorial: four manuals, and a video added in the portal appears", async ({
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
   await page.goto("/tutorial");
-  await expect(page.getByTestId("tutorial-manual").locator("li")).toHaveCount(4);
+  await expect(page.getByTestId("tutorial-manual").locator("tbody tr")).toHaveCount(4);
   await fetch(`${MOCK}/__mock/tutorial`, { method: "POST", body: JSON.stringify({ tutorial_id: 9, kind: "video", title_en: "How to final submit", title_bn: "ফাইনাল সাবমিট", url: "https://files.example/v.mp4", sort: 9 }) });
   await page.reload();
   await expect(page.getByTestId("tutorial-video")).toContainText("How to final submit");
@@ -184,6 +184,10 @@ test("routes: an AMO route shows SR Not Set", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
   await page.goto("/routes");
+  await expect(page.getByTestId("routes-table")).toHaveCount(0); // one zone at a time, read by Get Data (D-PORTAL-PARITY-03)
+  await hydrated(page.getByTestId("one-zone"));
+  await page.getByTestId("one-zone").selectOption({ label: "Banani Zone 2" });
+  await page.getByTestId("get-data").click();
   await expect(page.locator('tr[data-route="10234"] [data-col="sr"]')).toHaveText("Not Set");
   await expect(page.locator('tr[data-route="10233"] [data-col="sr"]')).toHaveText("Jamal Uddin");
 });
@@ -226,19 +230,13 @@ test("reports: filters, Get Excel link, PII masked for a TSO and for an analyst 
 test("reports: the Excel download is the screen's filter and is logged by the server", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
-  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-05");
-  const zone = page.getByTestId("geo-zone");
-  await hydrated(zone.getByRole("button").first());
-  await zone.getByRole("button").first().click();
-  await zone.getByRole("option").first().getByRole("checkbox").check();
-  const zoneId = Number(await page.getByTestId("geo-value-zone").inputValue());
-  expect(zoneId).toBeGreaterThan(0);
+  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-05&zone=3341");
   const res = await page.request.get(await excelRequest(page));
   expect(res.status()).toBe(200);
   expect(await res.text()).toContain("WATERMARK");
   const state = (await (await fetch(`${MOCK}/__mock/state`)).json()) as { exports: { query: { period: unknown; geo: unknown } }[] };
   expect(state.exports[0]!.query.period).toEqual({ from: "2026-10-01", to: "2026-10-05" });
-  expect(state.exports[0]!.query.geo).toEqual({ zone: [zoneId] });
+  expect(state.exports[0]!.query.geo).toEqual({ zone: [3341] });
 });
 
 test("an SR cannot reach the dashboards and login says so", async ({ page }) => {

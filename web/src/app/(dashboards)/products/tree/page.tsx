@@ -6,19 +6,26 @@ import { problemMessage, t, type Locale, type MessageKey } from "@/lib/i18n";
 import { n } from "@/components/dash/tiles";
 
 function Branch({ node, locale }: { node: TreeNode; locale: Locale }) {
-  const label = (
-    <span data-level={node.level} data-status={node.status}>
-      {node.label}
-      {node.level !== "root" && node.level !== "sku" ? <span className="ml-2 text-xs text-slate-500">{t(locale, `filter.product_type.${node.level}` as MessageKey)}</span> : null}
-      {node.status === "inactive" ? <span className="ml-2 text-xs text-amber-800">{t(locale, "entity.status.inactive")}</span> : null}
+  const leaf = node.children.length === 0;
+  const card = (
+    <span className="vp-node-card" data-level={node.level} data-status={node.status}>
+      {node.level === "root" ? null : <span className="vp-node-level">{t(locale, `filter.product_type.${node.level}` as MessageKey)}</span>}
+      <span className="vp-node-name">{node.label}</span>
+      {node.status === "inactive" ? <span className="vp-node-level">{t(locale, "entity.status.inactive")}</span> : null}
+      {leaf || node.level === "root" ? null : (
+        <>
+          <span className="vp-node-btn vp-node-expand">{t(locale, "pf.tree.expand")}</span>
+          <span className="vp-node-btn vp-node-collapse">{t(locale, "pf.tree.collapse")}</span>
+        </>
+      )}
     </span>
   );
-  if (node.children.length === 0) return <li className="py-0.5 pl-5 text-sm">{label}</li>;
+  if (leaf) return <li className="vp-node"><div className="vp-node-head">{card}</div></li>;
   return (
-    <li>
-      <details open={node.level === "root"} className="py-0.5">
-        <summary className="cursor-pointer text-sm font-medium">{label}</summary>
-        <ul className="ml-4 border-l border-slate-200 pl-2">
+    <li className="vp-node">
+      <details open={node.level === "root"}>
+        <summary className="vp-node-head">{card}</summary>
+        <ul className="vp-node-kids">
           {node.children.map((c) => (
             <Branch key={c.key} node={c} locale={locale} />
           ))}
@@ -42,14 +49,16 @@ export default async function ProductTreePage() {
   const all = Object.fromEntries(LEVELS.map((l, i) => [l, pages[i]!.ok ? (pages[i] as { ok: true; data: { items: Node[] } }).data.items : []])) as Record<Level, Node[]>;
   const tree = buildTree(all, skus.ok ? skus.data.items : [], t(locale, "products.all"));
   return (
-    <div className="space-y-4" data-testid="product-tree">
-      <h1 className="text-2xl font-bold">{t(locale, "menu.products.tree")}</h1>
-      <p className="text-sm text-slate-600" data-testid="tree-count">
+    <div data-testid="product-tree">
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "pf.title.products_tree")}</h1>
+      <p className="sr-only" data-testid="tree-count">
         {t(locale, "products.sku_count", { n: n(locale, countLeaves(tree)) })}
       </p>
-      <ul className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-        <Branch node={tree} locale={locale} />
-      </ul>
+      <div role="region" aria-label={t(locale, "pf.title.products_tree")} tabIndex={0} className="vp-tree focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+        <ul>
+          <Branch node={tree} locale={locale} />
+        </ul>
+      </div>
     </div>
   );
 }

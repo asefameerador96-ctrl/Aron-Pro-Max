@@ -1,6 +1,7 @@
 // Mock of the national dashboard slices (docs/ui-reference/web/dashboard-brief.md). Deterministic: the same filter always yields the
 // same figures; at "everything selected" they reproduce the owner's screenshot of 2026-10-22 (dashboard.md arithmetic checks).
 // A selection scales the national figures by the share of its zones (and products). The real slices arrive from backend-reports.
+import { GEO } from "./seed";
 import type { DashCtx } from "./dash";
 import { handleTracking } from "./tracking"; // lane national-tracking
 import { loginSubmitUsers } from "./tso-manual"; // tso-manual W1 (step 2)
@@ -299,6 +300,17 @@ export async function handleNational(x: DashCtx): Promise<boolean> {
     const terIds = new Set(zs.map((z) => z.territory));
     const houseIds = new Set(zs.map((z) => z.house));
     const bsAll = BRANDS.filter((b) => !brand || OWN_BRANDS.includes(b[0]));
+    // A user of one or more territories gets the seeded geography his routes and reports use (mock/seed.ts), so a chosen zone is one that has rows.
+    const own = user.scope.nodes.length > 0 && user.scope.nodes.every((x) => x.type === "territory") ? GEO.filter((g) => user.scope.nodes.some((x) => g.id === x.id || g.parent_id === x.id)) : [];
+    const ownTerr = own.filter((g) => g.level === "territory");
+    const up = (id: number | null) => GEO.find((g) => g.id === id)!;
+    const seeded = ownTerr.length === 0 ? {} : {
+      wings: [...new Set(ownTerr.map((g) => up(g.parent_id).parent_id))].map((id) => ({ id, code: `W${id}`, name: up(id).name })),
+      divisions: [...new Set(ownTerr.map((g) => g.parent_id))].map((id) => ({ id, code: `D${id}`, name: up(id).name, wing_id: up(id).parent_id })),
+      territories: ownTerr.map((g) => ({ id: g.id, code: String(g.id), name: g.name, wing_id: up(g.parent_id).parent_id, division_id: g.parent_id })),
+      houses: ownTerr.map((g) => ({ id: g.id * 100, code: `H${g.id}`, name: `${g.name} House`, territory_id: g.id })),
+      zones: own.filter((g) => g.level === "zone").map((g) => ({ id: g.id, code: `Z${g.id}`, name: g.name, territory_id: g.parent_id, house_id: g.parent_id! * 100 })),
+    };
     return send(200, {
       ...common,
       wings: [...new Set(divIds.map(wingOf))].map((id) => ({ id, code: `W${id}`, name: WINGS[id - 1] })),
@@ -310,6 +322,7 @@ export async function handleNational(x: DashCtx): Promise<boolean> {
       segments: SEGS.map((s) => ({ code: s[0], name: s[1], category_code: s[2] })),
       brands: bsAll.map((b) => ({ code: b[0], name: b[1], category_code: catOfSeg(b[2]), segment_code: b[2] })),
       variants: bsAll.flatMap((b) => [{ code: `${b[0]}-std`, name: `${b[1]} Standard`, brand_code: b[0] }, { code: `${b[0]}-lt`, name: `${b[1]} Light`, brand_code: b[0] }]),
+      ...seeded,
     }), true;
   }
   if (name === "freshness" && method === "GET") return send(200, { ...common, tables: [{ table: "summary_sales", last_updated_at: asOf }] }), true;

@@ -61,3 +61,21 @@ const VISIT_KIND_KEYS = { daily: "entity.visit.daily", "3f": "entity.visit.3f", 
 export function visitKindKey(kind: string | null): (typeof VISIT_KIND_KEYS)[keyof typeof VISIT_KIND_KEYS] | null {
   return kind !== null && kind in VISIT_KIND_KEYS ? VISIT_KIND_KEYS[kind as keyof typeof VISIT_KIND_KEYS] : null;
 }
+
+/** A row of Browse Routes: the zone, the route code, the assigned SR by name and the zone's AMO by login id (null = not set). */
+export interface RouteRow {
+  route_id: number;
+  kind: "sr" | "amo";
+  zone: string;
+  code: string;
+  sr: string | null;
+  amo: string | null;
+}
+
+export function routeRows(routes: readonly Schemas["Route"][], zone: string): RouteRow[] {
+  const login = (r: Schemas["Route"]) => r.assignees?.find((a) => a.role === "AMO")?.username ?? null;
+  const zoneAmo = routes.filter((r) => r.kind === "amo").map(login).find((x) => x !== null) ?? null;
+  return linesFromAssignees(routes)
+    .map((l, i) => ({ route_id: l.route_id, kind: l.kind, zone, code: l.code, sr: l.sr, amo: login(routes[i]!) ?? zoneAmo }))
+    .sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true }));
+}

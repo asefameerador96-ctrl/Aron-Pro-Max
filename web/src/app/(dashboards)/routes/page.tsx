@@ -1,70 +1,97 @@
+import { NoDataAlert } from "@/components/reports/no-data-alert";
+import { firstPath } from "@/lib/reports/geo-first";
+import { GeoSingle } from "@/components/reports/geo-single";
+import { HeaderSearch } from "@/components/reports/header-search";
+import { ReportPager } from "@/components/reports/report-pager";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
-import { getDailyTracking, listAssignments, listRoutes } from "@/lib/dash/server";
-import { joinRoutes, linesFromAssignees, visitKindKey } from "@/lib/dash/routes";
-import { businessDate, problemMessage, t } from "@/lib/i18n";
-import { n } from "@/components/dash/tiles";
+import { routeRows, type RouteRow } from "@/lib/dash/routes";
+import { listRoutes } from "@/lib/dash/server";
+import { problemMessage, t } from "@/lib/i18n";
+import { FILTER_LEVELS, type FilterLevel } from "@/lib/reports/geo-cascade";
+import { geoTree } from "@/lib/reports/server";
 
-// Route Planning: Browse Routes (F-WEB-010), read-only. Names come from the route's assignees (one call); older servers fall back to assignment joins.
-export default async function RoutesPage() {
-  const [locale, session] = await Promise.all([getLocale(), requireSession()]);
-  const today = businessDate();
-  const routes = await listRoutes(session.at, { include: "assignees" });
-  if (!routes.ok)
+type Params = Record<string, string | string[] | undefined>;
+const COLS = ["zone", "code", "sr", "amo"] as const satisfies readonly (keyof RouteRow)[];
+const PAGE = 20;
+
+// Route Planning: Browse Routes (F-WEB-010, D-PORTAL-PARITY-03), read-only: one zone at a time, its routes with the assigned SR and the zone's AMO.
+export default async function RoutesPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const [sp, locale, session] = await Promise.all([searchParams, getLocale(), requireSession()]);
+  const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) ?? "";
+  const tree = await geoTree(session.at);
+  if (!tree.ok)
     return (
       <p role="alert" className="rounded bg-red-50 p-3 text-red-900">
-        {problemMessage(locale, routes.problem.code)}
+        {problemMessage(locale, tree.problem.code)}
       </p>
     );
-  // One call with the assignees (contract v1.2). An older server omits `assignees`: then fall back to the assignment and tracking joins.
-  let lines;
-  if (routes.data.items.every((r) => r.assignees !== undefined)) lines = linesFromAssignees(routes.data.items);
-  else {
-    const [assignments, tracking] = await Promise.all([listAssignments(session.at, today), getDailyTracking(session.at, today)]);
-    const names = new Map<number, string>();
-    if (tracking.ok) for (const r of tracking.data.items) if (r.user_id && r.user_name) names.set(r.user_id, r.user_name);
-    lines = joinRoutes(routes.data.items, assignments.ok ? assignments.data.items : [], names);
-  }
-  const notSet = t(locale, "routes.not_set");
+  const wanted: Partial<Record<FilterLevel, number>> = {};
+  for (const l of FILTER_LEVELS) if (/^\d{1,15}$/.test(one(l))) wanted[l] = Number(one(l));
+  const zoneId = firstPath(tree.data, wanted).zone[0];
+  const ran = one("run") === "1" && zoneId !== undefined;
+  const routes = ran ? await listRoutes(session.at, { include: "assignees", zone_id: zoneId }) : null;
+  const zoneName = tree.data.zone.find((z) => z.id === zoneId)?.name ?? "";
+  const search = Object.fromEntries(COLS.map((c) => [c, one(`cf_${c}`).trim().slice(0, 80)])) as Record<(typeof COLS)[number], string>;
+  const all = routes?.ok ? routeRows(routes.data.items, zoneName) : [];
+  const rows = all.filter((r) => COLS.every((c) => !search[c] || (r[c] ?? "").toLowerCase().includes(search[c].toLowerCase())));
+  const pages = Math.max(1, Math.trunc((rows.length + PAGE - 1) / PAGE));
+  const page = Math.min(pages, Math.max(1, Number(one("page")) || 1));
+  const entries = Object.entries(sp).flatMap(([k, v]): [string, string][] => (v === undefined || k === "page" ? [] : [[k, Array.isArray(v) ? (v[0] ?? "") : v]]));
+  const href = (over: [string, string][], drop: string[] = []) => `/routes?${new URLSearchParams([...entries.filter(([k]) => !drop.includes(k)), ...over]).toString()}`;
   return (
-    <div className="space-y-4" data-testid="routes">
-      <h1 className="text-2xl font-bold">{t(locale, "menu.routes")}</h1>
-      {lines.length === 0 ? (
-        <p data-testid="table-empty" className="rounded border border-dashed border-slate-300 bg-white p-6 text-center text-slate-600">
-          {t(locale, "report.empty")}
-        </p>
-      ) : (
-        <div role="region" aria-label={t(locale, "menu.routes")} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
-          <table className="min-w-full divide-y divide-slate-200 text-sm" data-testid="routes-table">
-            <thead className="bg-slate-50 text-left">
-              <tr>
-                {(["tracking.col.route", "routes.col.kind", "routes.col.amo", "routes.col.sr", "routes.col.visit", "filter.status"] as const).map((k) => (
-                  <th key={k} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold text-slate-700">
-                    {t(locale, k)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {lines.map((l) => (
-                <tr key={l.route_id} data-route={l.route_id} data-kind={l.kind}>
-                  <td className="whitespace-nowrap px-3 py-2">{l.name}</td>
-                  <td className="px-3 py-2">{t(locale, l.kind === "amo" ? "routes.kind.amo" : "routes.kind.sr")}</td>
-                  <td className="px-3 py-2" data-col="amo">
-                    {l.amo ?? notSet}
-                  </td>
-                  <td className="px-3 py-2" data-col="sr">
-                    {l.sr ?? notSet}
-                  </td>
-                  <td className="px-3 py-2">{l.visit_kind === null ? "—" : (() => { const k = visitKindKey(l.visit_kind); return k ? t(locale, k) : l.visit_kind; })()}</td>
-                  <td className="px-3 py-2">{t(locale, l.status === "active" ? "entity.status.active" : "entity.status.inactive")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="px-3 py-2 text-xs text-slate-500">{t(locale, "report.rows", { n: n(locale, lines.length) })}</p>
+    <div className="space-y-4 pt-4" data-testid="routes">
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "menu.routes")}</h1>
+      <form method="get" className="vp-filter" data-testid="routes-filter">
+        <input type="hidden" name="run" value="1" />
+        <div className="vp-fields">
+          <GeoSingle tree={tree.data} initial={wanted} />
         </div>
-      )}
+        <div className="vp-actions">
+          <button type="submit" className="vp-btn vp-btn-data vp-btn-short" data-testid="get-data">
+            {t(locale, "report.get_data")}
+          </button>
+        </div>
+      </form>
+      {routes && !routes.ok ? (
+        <p role="alert" className="rounded bg-red-50 p-3 text-red-900">
+          {problemMessage(locale, routes.problem.code)}
+        </p>
+      ) : null}
+      {routes?.ok && all.length === 0 ? (
+        <>
+          <p data-testid="table-empty" className="sr-only">{t(locale, "report.empty")}</p>
+          <NoDataAlert />
+        </>
+      ) : null}
+      {routes?.ok && all.length > 0 ? (
+        <>
+          <div role="region" aria-label={t(locale, "menu.routes")} tabIndex={0} className="overflow-x-auto bg-(--vp-surface) focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+            <table className="vp-table vp-table-lg min-w-full" data-testid="routes-table">
+              <thead>
+                <tr>
+                  {COLS.map((c) => (
+                    <th key={c} scope="col">
+                      {t(locale, `pf.routes.${c}`)}
+                      <HeaderSearch column={c} label={t(locale, `pf.routes.${c}`)} value={search[c]} hidden={entries.filter(([k]) => k !== `cf_${c}`)} resetHref={href([], [`cf_${c}`])} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice((page - 1) * PAGE, page * PAGE).map((r) => (
+                  <tr key={r.route_id} data-route={r.route_id} data-kind={r.kind}>
+                    {COLS.map((c) => (
+                      <td key={c} data-col={c}>{r[c] ?? t(locale, "routes.not_set")}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ReportPager locale={locale} mode="pages" page={page} size={PAGE} total={rows.length} href={(p) => href([["page", String(p)]])} hidden={[]} />
+        </>
+      ) : null}
     </div>
   );
 }
