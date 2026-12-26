@@ -1,5 +1,5 @@
 import { t, formatNumber, type Locale } from "@/lib/i18n";
-import { PII_MASK, columnLabel, formatCell, isNumeric, type Cell, type ReportColumn } from "@/lib/reports/format";
+import { PII_MASK, columnLabel, formatCell, type Cell, type ReportColumn } from "@/lib/reports/format";
 import type { ReportResult } from "@/lib/reports/server";
 import { HeaderSearch } from "./header-search";
 
@@ -16,12 +16,12 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
   if (result.rows.length === 0 && noData) {
     // The vendor's Ant "No Data" body under the kept header row.
     return (
-      <div role="region" aria-label={t(locale, "menu.group.reports")} className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-full divide-y divide-slate-200 text-sm" data-testid="report-table">
-          <thead className="bg-slate-50">
+      <div role="region" aria-label={t(locale, "menu.group.reports")} className="overflow-x-auto bg-white">
+        <table className="vp-table min-w-full" data-testid="report-table">
+          <thead>
             <tr>
               {cols.map((c) => (
-                <th key={c.key} scope="col" data-col={c.key} className="whitespace-nowrap px-3 py-2 text-left font-semibold text-slate-700">{columnLabel(locale, c)}</th>
+                <th key={c.key} scope="col" data-col={c.key}>{columnLabel(locale, c)}</th>
               ))}
             </tr>
           </thead>
@@ -39,15 +39,15 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
   }
   const show = (c: ReportColumn, v: Cell) => (c.pii && !pii ? PII_MASK : formatCell(locale, c, v, labels));
   return (
-    <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
-      <table className="min-w-full divide-y divide-slate-200 text-sm" data-testid="report-table">
+    <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="overflow-x-auto bg-white focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+      <table className="vp-table min-w-full" data-testid="report-table">
         <caption className="sr-only">{t(locale, "report.table")}</caption>
-        <thead className="bg-slate-50">
+        <thead>
           <tr>
             {cols.map((c) => (
-              <th key={c.key} scope="col" data-col={c.key} className={`whitespace-nowrap px-3 py-2 font-semibold text-slate-700 ${isNumeric(c) ? "text-right" : "text-left"}`}>
+              <th key={c.key} scope="col" data-col={c.key}>
                 {extras?.action && c.key === extras.action.column ? t(locale, "natrep.action") : columnLabel(locale, c)}
-                {c.unit ? <span className="ml-1 font-normal text-slate-500">({c.unit})</span> : null}
+                {c.unit ? <span className="ml-1 font-normal">({c.unit})</span> : null}
                 {extras?.search && !(extras.action && c.key === extras.action.column) ? (
                   <HeaderSearch column={c.key} label={columnLabel(locale, c)} value={extras.search.values[c.key] ?? ""} hidden={extras.search.hidden.filter(([k]) => k !== `cf_${c.key}`)} resetHref={extras.search.resetHref(c.key)} />
                 ) : null}
@@ -55,11 +55,11 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody>
           {result.rows.map((r, i) => (
-            <tr key={i} className="hover:bg-slate-50">
+            <tr key={i}>
               {cols.map((c) => (
-                <td key={c.key} data-col={c.key} data-pii={c.pii && !pii ? "masked" : undefined} className={`whitespace-nowrap px-3 py-2 ${isNumeric(c) ? "text-right tabular-nums" : "text-left"}`}>
+                <td key={c.key} data-col={c.key} data-pii={c.pii && !pii ? "masked" : undefined}>
                   {extras?.action && c.key === extras.action.column ? (
                     <a href={extras.action.href(r as Record<string, Cell>)} aria-label={t(locale, "natrep.edit")} title={t(locale, "natrep.edit")} className="text-brand-700" data-testid="edit-pencil">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -80,10 +80,10 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
           ))}
         </tbody>
         {result.totals ? (
-          <tfoot className="bg-slate-50 font-semibold" data-testid="report-totals">
+          <tfoot data-testid="report-totals">
             <tr>
               {cols.map((c, i) => (
-                <td key={c.key} data-col={c.key} className={`whitespace-nowrap px-3 py-2 ${isNumeric(c) ? "text-right tabular-nums" : "text-left"}`}>
+                <td key={c.key} data-col={c.key}>
                   {i === 0 && result.totals?.[c.key] === undefined ? t(locale, "report.totals") : show(c, result.totals?.[c.key] as Cell)}
                 </td>
               ))}

@@ -18,12 +18,13 @@ const fileFor = (px: number): number => FILES.find((f) => f >= px) ?? FILES[FILE
 /** Share of the plate's diameter the logo box takes. */
 const INNER = 0.88;
 
-export function BrandMark({ size = 36, priority = false, className = "" }: { size?: number; priority?: boolean; className?: string }) {
+/** `plain` drops the white plate: the head of the sidebar shows the logo on the gradient itself, as the current portal does (D-PORTAL-PARITY-01). */
+export function BrandMark({ size = 36, priority = false, plain = false, className = "" }: { size?: number; priority?: boolean; plain?: boolean; className?: string }) {
   const inner = Math.round(size * INNER);
   // 1x, 2x and 3x candidates; a file that covers several densities is listed once per density (valid, and exact).
   const srcSet = [1, 2, 3].map((d) => `${url(fileFor(inner * d))} ${d}x`).join(", ");
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center rounded-full bg-on-rail ${className}`.trim()} style={{ width: size, height: size }} aria-hidden="true">
+    <span className={`inline-flex shrink-0 items-center justify-center ${plain ? "" : "rounded-full bg-on-rail "}${className}`.trim()} style={{ width: size, height: size }} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element -- see the note at the top of this file */}
       <img src={url(fileFor(inner))} srcSet={srcSet} width={inner} height={inner} alt="" decoding="async" fetchPriority={priority ? "high" : undefined} draggable={false} className="object-contain" />
     </span>

@@ -21,7 +21,7 @@ export function LogoutButton({ variant = "bar" }: { variant?: "bar" | "rail" }) 
       }}
       className={
         rail
-          ? "rail-logout flex min-h-(--ctl-h) w-full items-center justify-center gap-2 rounded-chip bg-rail-danger px-3 text-body-strong !text-on-rail hover:bg-rail-danger-hover focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:opacity-70"
+          ? "rail-logout flex min-h-(--ctl-h) w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[4px] bg-(--vp-logout) px-2 text-[13px] font-bold !text-on-rail hover:brightness-95 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:opacity-70"
           : "inline-flex min-h-(--ctl-h) items-center gap-2 rounded-full border border-divider bg-raised px-3 text-label text-accent hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:bg-disabled-fill aria-disabled:text-disabled-label"
       }
     >

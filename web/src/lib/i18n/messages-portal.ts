@@ -25,6 +25,12 @@ const pairs = {
   "pf.geo.route_hint": ["Choose 1 to {n} zones first", "আগে ১ থেকে {n}টি জোন বাছুন"],
   "pf.geo.route_failed": ["Routes could not be read", "রুট পড়া যায়নি"],
 
+  "pf.rep.date_range": ["Choose Date Range", "তারিখ বাছুন"],
+  "pf.rep.start_date": ["Start date", "শুরুর তারিখ"],
+  "pf.rep.end_date": ["End date", "শেষের তারিখ"],
+  "pf.rep.open_calendar": ["Open the calendar", "ক্যালেন্ডার খুলুন"],
+  "pf.rep.prev_month": ["Previous month", "আগের মাস"],
+  "pf.rep.next_month": ["Next month", "পরের মাস"],
   "pf.rep.press_get_data": ["Choose the filters and press Get Data to see the report.", "ফিল্টার বেছে «তথ্য দেখুন» চাপলে রিপোর্ট দেখা যাবে।"],
 
   // Target > Set Target, Target Allocation Report, Target Approve List, Target Revise List

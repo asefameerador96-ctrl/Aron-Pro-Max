@@ -38,7 +38,7 @@ test("the page is the flat light grey of the existing dashboard: no gradient, no
   }));
   expect(probe.body).toBe("rgba(0, 0, 0, 0)");
   expect(probe.layer).not.toContain("gradient");
-  expect(probe.solid.trim().toLowerCase()).toBe("#e8e8e8");
+  expect(probe.solid.trim().toLowerCase()).toBe("#f5f5f5");
   const corner = pixel(await page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 }, animations: "disabled" }));
   expect(corner, `corner pixel ${corner} is the flat --bg-solid ${probe.solid}`).toEqual(hex(probe.solid));
 });

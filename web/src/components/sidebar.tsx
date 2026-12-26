@@ -8,7 +8,7 @@ import { NAV_KEY } from "@/lib/ui/theme";
 import { BrandMark } from "./brand-mark";
 import { useI18n } from "./i18n-provider";
 import { Icon } from "./kit/icons";
-import { navIconFor } from "./nav-icons";
+import { NavIcon, navIconFor, parentIconFor } from "./nav-icons";
 import { IconButton } from "./kit/button";
 import { LocaleSwitch } from "./locale-switch";
 import { LogoutButton } from "./logout-button";
@@ -40,12 +40,13 @@ function Group({ s, current, onNavigate }: { s: NavSection; current: string | nu
   const [open, setOpen] = useState(s.items.some((i) => i.href === current));
   const id = useId();
   return (
-    <div className="mb-2" data-testid={`nav-group-${s.id}`}>
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="rail-group flex min-h-(--ctl-h) w-full cursor-pointer items-center justify-between rounded-chip px-3 text-start text-label text-on-rail/85 hover:bg-on-rail/15 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
-        <span>{s.label}</span>
+    <div data-testid={`nav-group-${s.id}`}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="rail-group flex w-full cursor-pointer items-center text-start hover:bg-on-rail/8 focus-visible:outline-(length:--focus-w) focus-visible:-outline-offset-2 outline-focus">
+        <NavIcon name={parentIconFor(s.id)} />
+        <span className="min-w-0 flex-1">{s.label}</span>
         <Icon name="chevron-down" size={16} className={`transition-transform duration-fast ${open ? "rotate-180" : ""}`} />
       </button>
-      <ul id={id} className="nav-items space-y-0.5" data-open={open}>
+      <ul id={id} className="nav-items" data-open={open}>
         {s.items.map((i) => (
           <li key={i.id}>
             <NavLink href={i.href} icon={navIconFor(i.id)} label={i.label} onNavigate={onNavigate} current={i.href === current} />
@@ -63,7 +64,7 @@ function Groups({ sections, onNavigate }: { sections: NavSection[]; onNavigate?:
     <>
       {sections.map((s) =>
         s.label === null ? (
-          <div key={s.id} className="mb-1">
+          <div key={s.id}>
             <NavLink href={s.items[0]!.href} icon={navIconFor(s.items[0]!.id)} label={s.items[0]!.label} onNavigate={onNavigate} current={s.items[0]!.href === current} />
           </div>
         ) : (
@@ -91,19 +92,17 @@ export function Sidebar({ sections, appName, tagline }: { sections: NavSection[]
     }
   }
   return (
-    <div className="shell-rail aron-rail fixed inset-y-0 start-0 z-30 hidden flex-col md:flex" data-testid="sidebar">
-      <div className="rail-head flex min-h-16 shrink-0 items-center gap-3 px-4">
-        <BrandMark />
-        <div className="rail-wordmark min-w-0 flex-1">
-          <p className="truncate text-heading text-on-rail">{appName}</p>
-          <p className="truncate text-caption text-on-rail/85">{tagline}</p>
-        </div>
-        <IconButton icon={rail ? "chevrons-right" : "chevrons-left"} label={t(rail ? "nav.expand" : "nav.collapse")} aria-expanded={!rail} onClick={toggle} data-testid="nav-collapse" className="hidden !text-on-rail hover:!bg-on-rail/15 lg:inline-flex" />
+    <div className="shell-rail aron-rail fixed inset-y-0 start-0 z-[31] hidden flex-col md:flex" data-testid="sidebar">
+      <div className="rail-head flex h-20 shrink-0 items-center justify-center" title={`${appName} · ${tagline}`}>
+        <BrandMark size={72} plain />
       </div>
-      <nav aria-label={t("nav.sidebar")} className="min-h-0 flex-1 overflow-y-auto px-3 py-2 [scrollbar-width:thin]">
+      <button type="button" aria-label={t(rail ? "nav.expand" : "nav.collapse")} title={t(rail ? "nav.expand" : "nav.collapse")} aria-expanded={!rail} onClick={toggle} data-testid="nav-collapse" className="rail-toggle hidden focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus lg:flex">
+        <Icon name={rail ? "chevron-right" : "chevron-left"} size={20} />
+      </button>
+      <nav aria-label={t("nav.sidebar")} className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
         <Groups sections={sections} />
       </nav>
-      <div className="shrink-0 p-3">
+      <div className="flex shrink-0 justify-center px-2 pb-8 pt-3">
         <LogoutButton variant="rail" />
       </div>
     </div>

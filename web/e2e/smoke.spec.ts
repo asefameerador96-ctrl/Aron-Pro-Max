@@ -100,7 +100,8 @@ test("TSO logs in and sees an empty dashboard scoped by the server, in Bangla th
   await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
   await expect(page.getByTestId("business-date")).not.toHaveText(/[০-৯]/);
-  await expect(page.getByTestId("who")).toContainText("Territory sales officer");
+  await expect(page.getByTestId("who")).toHaveText("Rahim Uddin"); // the bar shows the name only, the role is in the user menu (D-PORTAL-PARITY-01)
+  await expect(page.getByTestId("who-role")).toContainText("Territory sales officer");
 });
 
 test("wrong password shows a localised error and no session", async ({ page }) => {

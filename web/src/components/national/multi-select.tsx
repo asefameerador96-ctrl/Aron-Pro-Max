@@ -9,7 +9,7 @@ export interface Opt {
   name: string;
 }
 
-export function MultiSelect({ label, options, value, onChange, allText, someText, clearLabel, searchLabel, noneText, testId }: { label: string; options: Opt[]; value: string[]; onChange: (v: string[]) => void; allText: string; someText: (n: number) => string; clearLabel: string; searchLabel: string; noneText: string; testId: string }) {
+export function MultiSelect({ label, options, value, onChange, allText, someText, clearLabel, searchLabel, noneText, testId, showNames = false }: { label: string; options: Opt[]; value: string[]; onChange: (v: string[]) => void; allText: string; someText: (n: number) => string; clearLabel: string; searchLabel: string; noneText: string; testId: string; /** Read "Agrabad," like the report filters of the current portal, not "1 Selected". */ showNames?: boolean }) {
   const [open, setOpen] = useState(false);
   const [needle, setNeedle] = useState("");
   const root = useRef<HTMLDivElement>(null);
@@ -25,17 +25,17 @@ export function MultiSelect({ label, options, value, onChange, allText, someText
   }, [open]);
   const shown = useMemo(() => options.filter((o) => o.name.toLowerCase().includes(needle.trim().toLowerCase())), [options, needle]);
   const chosen = value.filter((v) => options.some((o) => o.id === v));
-  const text = chosen.length === 0 || chosen.length === options.length ? allText : someText(chosen.length);
+  const text = chosen.length === 0 || chosen.length === options.length ? allText : showNames ? options.filter((o) => chosen.includes(o.id)).map((o) => `${o.name},`).join(" ") : someText(chosen.length);
   const toggle = (id: string) => onChange(chosen.includes(id) ? chosen.filter((v) => v !== id) : [...chosen, id]);
   return (
     <div ref={root} className="relative" data-testid={testId} onKeyDown={(e) => { if (e.key === "Escape" && open) { setOpen(false); btn.current?.focus(); } }}>
-      <span className="mb-1 block text-label font-semibold text-accent" id={`${lid}-l`}>{label}</span>
-      <div className="flex min-h-(--ctl-h) items-center rounded-chip border border-input bg-raised text-body text-primary">
-        <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-labelledby={`${lid}-l ${lid}-t`} onClick={() => setOpen((o) => !o)} className="flex min-h-(--ctl-h) min-w-0 flex-1 items-center px-3 text-start focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+      <span className="ms-label mb-1 block text-label font-semibold text-accent" id={`${lid}-l`}>{label}</span>
+      <div className="ms-box flex min-h-(--ctl-h) items-center rounded-chip border border-input bg-raised text-body text-primary">
+        <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-labelledby={`${lid}-l ${lid}-t`} onClick={() => setOpen((o) => !o)} className="ms-open flex min-h-(--ctl-h) min-w-0 flex-1 items-center px-3 text-start focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
           <span id={`${lid}-t`} className="truncate" data-testid={`${testId}-text`}>{text}</span>
         </button>
         {chosen.length > 0 && chosen.length < options.length ? (
-          <button type="button" aria-label={`${clearLabel}: ${label}`} onClick={() => onChange([])} data-testid={`${testId}-clear`} className="flex size-(--ctl-h) shrink-0 items-center justify-center rounded-full text-secondary hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+          <button type="button" aria-label={`${clearLabel}: ${label}`} onClick={() => onChange([])} data-testid={`${testId}-clear`} className="ms-clear flex size-(--ctl-h) shrink-0 items-center justify-center rounded-full text-secondary hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
             <Icon name="close" size={16} />
           </button>
         ) : null}

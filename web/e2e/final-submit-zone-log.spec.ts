@@ -1,4 +1,5 @@
 // The vendor Final Submit Log (docs/reports/06, lane reports-sr): one date, one row per zone, the Done / Not Done filter; against the contract mock.
+import { excelRequest } from "./excel-request";
 import { expect, test } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
@@ -24,7 +25,7 @@ test("Final Submit Log: the chosen status is kept in the page address and the Ex
   await page.getByRole("link", { name: "English" }).click();
   await page.goto("/reports/final-submit-zone-log?run=1&submit=not_done");
   await expect(page.getByTestId("filter-submit-status")).toHaveValue("not_done");
-  await expect(page.getByTestId("get-excel")).toHaveAttribute("href", /submit=not_done/);
+  expect(await excelRequest(page)).toMatch(/submit=not_done/);
 });
 
 test("Final Submit Log: a user with no data in reach gets the empty state", async ({ page }) => {

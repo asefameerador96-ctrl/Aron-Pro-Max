@@ -74,6 +74,13 @@ const BY_ID: Record<string, NavIconName> = {
   "target-set": "target", "admin-territory-targets": "table", "target-approve": "check", "target-revise": "history", "admin-kpi-payout": "gauge", "admin-sales-plan": "clipboard",
 };
 
+/** The icon of a menu parent (its entries carry none in the full sidebar). */
+const PARENT: Record<string, NavIconName> = {
+  retailer: "store", products: "box", route: "calendar", "data-entry": "edit", reports: "file", target: "target", outlet: "clipboard", "astha-gift": "gift", superstar: "trophy", trimax: "trend",
+  qc: "shieldCheck", supervisory: "users", "more-reports": "table", more: "list", administration: "gear",
+};
+export const parentIconFor = (id: string): NavIconName => PARENT[id] ?? "file";
+
 export const navIconFor = (id: string): NavIconName => BY_ID[id] ?? (id.startsWith("report-") ? "file" : "dot");
 
 export function NavIcon({ name, size = 20, ...rest }: { name: NavIconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name">) {

@@ -1,4 +1,5 @@
 import { formatNumber, t, type Locale } from "@/lib/i18n";
+import { Icon } from "@/components/kit/icons";
 import { PageSizeSelect } from "./page-size-select";
 
 /** The page numbers to draw: the first, the last and two either side of the current one, with a gap marker between runs. */
@@ -23,28 +24,28 @@ export function ReportPager({ locale, mode, page, size, total: rows, href, hidde
   const from = rows === 0 ? 0 : (page - 1) * size + 1;
   const to = Math.min(rows, page * size);
   return (
-    <nav className="flex flex-wrap items-center gap-3 text-sm" aria-label={t(locale, "report.paging")} data-testid="report-pager" data-mode={mode}>
+    <nav className="vp-pager" aria-label={t(locale, "report.paging")} data-testid="report-pager" data-mode={mode}>
       {mode === "pages" ? null : (
         <span data-testid="pager-text">{t(locale, mode === "items" ? "natrep.pager.items" : "natrep.pager.count", { from: formatNumber(locale, from), to: formatNumber(locale, to), total: formatNumber(locale, rows) })}</span>
       )}
-      <ul className="flex items-center gap-1">
-        {page > 1 ? (
-          <li><a href={href(page - 1)} data-testid="prev-page" className="rounded border border-slate-300 px-2 py-0.5">{"<"}</a></li>
-        ) : null}
+      <ul>
+        <li>
+          {page > 1 ? <a href={href(page - 1)} aria-label={t(locale, "common.previous")} data-testid="prev-page" className="vp-page"><Icon name="chevron-left" size={16} /></a> : <span aria-hidden="true" className="vp-page vp-page-off"><Icon name="chevron-left" size={16} /></span>}
+        </li>
         {pageWindow(page, pages).map((p, i) =>
           p === "gap" ? (
             <li key={`g${i}`} aria-hidden="true">…</li>
           ) : (
             <li key={p}>
-              <a href={href(p)} aria-current={p === page ? "page" : undefined} aria-label={t(locale, "natrep.pager.page", { n: p })} className={`rounded border px-2 py-0.5 ${p === page ? "border-brand-700 font-bold text-brand-700" : "border-slate-300"}`} data-testid={p === page ? "page-current" : undefined}>
+              <a href={href(p)} aria-current={p === page ? "page" : undefined} aria-label={t(locale, "natrep.pager.page", { n: p })} className="vp-page" data-testid={p === page ? "page-current" : undefined}>
                 {formatNumber(locale, p)}
               </a>
             </li>
           ),
         )}
-        {page < pages ? (
-          <li><a href={href(page + 1)} data-testid="next-page" className="rounded border border-slate-300 px-2 py-0.5">{">"}</a></li>
-        ) : null}
+        <li>
+          {page < pages ? <a href={href(page + 1)} aria-label={t(locale, "common.next")} data-testid="next-page" className="vp-page"><Icon name="chevron-right" size={16} /></a> : <span aria-hidden="true" className="vp-page vp-page-off"><Icon name="chevron-right" size={16} /></span>}
+        </li>
       </ul>
       {mode === "pages" ? null : (
         <form method="get" data-testid="page-size-form">

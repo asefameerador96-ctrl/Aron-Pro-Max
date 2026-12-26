@@ -8,7 +8,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --bg-gradient: none;
-  --bg-solid: #e8e8e8;
+  --bg-solid: #f5f5f5;
   --surface-glass: #ffffff;
   --surface-glass-field: #ffffff;
   --strong-rgb: 255 255 255;
@@ -343,7 +343,7 @@
 
 /* Type (web-glass s4): Bangla line heights are at least 1.40 em, so the line-height roles are variables that :lang(bn) raises. */
 :root {
-  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali Variable", sans-serif;
+  --font-ui: Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali Variable", sans-serif;
   --font-bengali: "Noto Sans Bengali Variable", system-ui, sans-serif;
   --fs-caption: 0.8125rem;
   --lh-caption: 1.125rem;
@@ -367,7 +367,7 @@
 
 /* Density (web-glass s8.2) and the coarse-pointer floor (48 px for every control). */
 :root {
-  --topbar-h: 56px;
+  --topbar-h: 80px;
   --toolbar-h: 56px;
   --footer-h: 48px;
   --row-h-base: 44px;
@@ -412,6 +412,30 @@ html:lang(bn)[data-density="compact"] {
     --ctl-h: max(var(--ctl-h-base), 48px);
     --row-h: max(var(--row-h-base), 48px);
   }
+}
+
+/* The current portal's look, measured on its rendered pages (owner ruling: "exactly as it is"; D-PORTAL-PARITY-01). One place, so every
+   page inherits it. Sizes: Tahoma 12 px in tables, 13 px in filters and buttons, 14 px in the menu, 18 px bold for the page title. */
+:root {
+  --vp-blue: #01529c;
+  --vp-ink: #01529c;
+  --vp-surface: #ffffff;
+  --vp-rail-top: #c84352;
+  --vp-rail-bottom: #491b99;
+  --vp-rail-active: #32003b;
+  --vp-logout: #cf3a59;
+  --vp-field-border: #cccccc;
+  --vp-field-text: #495057;
+  --vp-cell-line: #f0f0f0;
+  --vp-head-line: #7ca5ca;
+  --vp-page-border: #d9d9d9;
+  --vp-page-active: #1890ff;
+  /* The portal's own values are #5cb85c and #017efa. White on them is 2.48:1 and 3.91:1, below the 4.5:1 the axe gate holds, so these
+     are the same hues darkened just enough to pass. */
+  --vp-get-data: #368036;
+  --vp-get-excel: #0171e1;
+  --vp-filter-from: #ee7b20;
+  --vp-filter-to: #ffbb00;
 }
 
 /* Motion (web-glass s11). */
