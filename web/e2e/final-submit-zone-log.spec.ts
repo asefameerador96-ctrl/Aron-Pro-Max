@@ -14,7 +14,7 @@ test("Final Submit Log: title, Submit status filter, table and Excel", async ({ 
   await page.goto("/reports/final-submit-zone-log?run=1");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Final Submit Log Report");
   await expect(page.getByTestId("filter-submit-status")).toBeVisible();
-  await expect(page.getByTestId("filter-submit-status").locator("option")).toHaveText(["All", "Done", "Not Done"]);
+  await expect(page.getByTestId("filter-submit-status").locator("option")).toHaveText(["Select Status", "Done", "Not Done"]);
   await expect(page.getByTestId("report-table")).toBeVisible();
   await expect(page.getByTestId("get-excel")).toBeVisible();
 });
