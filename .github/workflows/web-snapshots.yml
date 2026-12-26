@@ -67,4 +67,4 @@ jobs:
           path: web/e2e/**/*-snapshots/*.png
           if-no-files-found: error
           retention-days: 7
-# Re-recorded on lane/portal-familiarity after the menu and top bar change (2026-12-05).
+# Re-recorded on lane/portal-parity after the shell, filter box and table restyle (2026-12-27).

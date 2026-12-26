@@ -17,7 +17,7 @@ import { TopBarTitle } from "./top-bar-title";
 
 /** The Aron shell (PARITY-SPEC s4, owner directive 2026-10-18): crimson-purple gradient sidebar with the red Logout at its foot, a solid white top bar
  *  (page title in blue, scope, connection, and the avatar and name that open the user menu: language, search, theme; lane portal-familiarity), white cards on a light grey page. Shared by the dashboards and the admin portal.
- *  Below md the scope badge wraps to a second line of the same bar (one node, so tests and screen readers see it once). */
+ *  The scope badge sits in the user menu: the bar holds the title and the avatar only (D-PORTAL-PARITY-01). */
 export function Shell({ session, locale, children, allowedMenus = null, grants = null, deviceManagement = false }: { session: SessionData; locale: Locale; children: ReactNode; allowedMenus?: ReadonlySet<string> | null; grants?: ModuleGrants | null; /** Me.device_management: false (the default) leaves the parked enrolment and device pages out of the menu. */ deviceManagement?: boolean }) {
   const sections: NavSection[] = arrangeNav(menuFor(session.user.role, undefined, allowedMenus, grants, deviceManagement), session.user.role).map((n) => ({ id: n.id, label: n.labelKey ? t(locale, n.labelKey) : null, items: n.items.map((i) => ({ id: i.id, href: i.href, label: t(locale, i.labelKey) })) }));
   const appName = t(locale, "app.name");
@@ -29,19 +29,17 @@ export function Shell({ session, locale, children, allowedMenus = null, grants =
       </a>
       <Sidebar sections={sections} appName={appName} tagline={t(locale, "app.tagline")} />
       <div className="shell-main flex min-h-dvh flex-col">
-        <header className="glass-bar sticky top-0 z-30 flex min-h-(--topbar-h) flex-wrap items-center gap-x-2 gap-y-1 border-b border-transparent px-3 py-1 data-[scrolled]:border-divider data-[scrolled]:shadow-card sm:gap-x-3 sm:px-4" data-testid="top-bar">
+        <header className="glass-bar sticky top-0 z-30 flex min-h-(--topbar-h) flex-wrap items-center gap-x-2 gap-y-1 border-b border-transparent px-3 py-1 data-[scrolled]:border-divider data-[scrolled]:shadow-card sm:gap-x-3 md:ps-[34px] md:pe-3" data-testid="top-bar">
           <NavDrawer sections={sections} appName={appName} who={who} />
           <span className="flex items-center gap-2 md:hidden">
             <BrandMark size={32} />
             <span className="text-heading text-primary">{appName}</span>
           </span>
           <TopBarTitle sections={sections} />
-          <div className="order-last min-w-0 basis-full pb-1 md:order-none md:basis-auto md:pb-0">
-            <ScopeBadge scope={session.scope} locale={locale} />
-          </div>
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <ConnectionChip />
-            <UserMenu initial={Array.from(session.user.full_name.trim())[0]?.toUpperCase() ?? "?"} who={who}>
+            <UserMenu name={session.user.full_name} who={who}>
+              <ScopeBadge scope={session.scope} locale={locale} />
               <LocaleSwitch />
               <SearchField />
             </UserMenu>
@@ -51,7 +49,7 @@ export function Shell({ session, locale, children, allowedMenus = null, grants =
           </div>
         </header>
         <TopBarSentinel />
-        <main id="content" tabIndex={-1} className="page-in mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 md:px-6 xl:px-8">
+        <main id="content" tabIndex={-1} className="page-in w-full flex-1 px-4 pb-4 pt-1.5">
           {children}
         </main>
       </div>

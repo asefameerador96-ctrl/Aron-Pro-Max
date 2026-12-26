@@ -11,7 +11,7 @@ export function HeaderSearch({ column, label, value, hidden, resetHref }: { colu
   const [open, setOpen] = useState(false);
   return (
     <span className="relative ml-1 inline-block font-normal">
-      <button type="button" aria-expanded={open} aria-label={t("natrep.search.open", { column: label })} onClick={() => setOpen((o) => !o)} className={`px-1 ${value ? "text-brand-700" : "text-slate-500"}`} data-testid={`search-icon-${column}`}>
+      <button type="button" aria-expanded={open} aria-label={t("natrep.search.open", { column: label })} onClick={() => setOpen((o) => !o)} className={`px-1 text-on-rail ${value ? "rounded-sm outline outline-1 outline-current" : ""}`} data-testid={`search-icon-${column}`}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
           <circle cx="10" cy="10" r="7" />
           <line x1="15" y1="15" x2="22" y2="22" />

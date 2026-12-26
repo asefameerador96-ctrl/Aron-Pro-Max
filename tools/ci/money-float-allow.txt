@@ -16,4 +16,3 @@ android/core-ui/src/main/kotlin/com/aktcl/aron/core/ui/Money.kt | ProgressBarRan
 android/feature-amo/src/main/kotlin/com/aktcl/aron/feature/amo/LiveDashboard.kt | val strikeRatePct: Double? | ok | KPI percentage beside grossMtk/netMtk (Long)
 android/feature-amo/src/main/kotlin/com/aktcl/aron/feature/amo/Reports.kt | val cprPct: Double? | ok | KPI percentage beside netMtk (Long)
 web/src/lib/admin/taka.ts | Math.round(Math.log10(scale)) | ok | the decimal count of a power-of-ten scale, not an amount
-web/src/app/(dashboards)/reports/[slug]/page.tsx | Math.ceil(result.data.total_rows / size) | ok | page count of a report ("total" is rows), not money

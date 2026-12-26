@@ -68,7 +68,7 @@ const getDensity = (): Density => {
 /** The user menu of the top bar (lane portal-familiarity, D-PORTAL-FAM-12): the avatar and name open one menu that holds what used to sit
  *  in the bar itself: the language, the search box (passed as children) and the theme and density choices. The bar keeps the page title,
  *  the scope and the connection state, as the current portal's bar does. */
-export function UserMenu({ initial, who, children }: { initial: string; who: string; children?: ReactNode }) {
+export function UserMenu({ name, who, children }: { /** Shown under the avatar. */ name: string; /** Name and role. */ who: string; children?: ReactNode }) {
   const { t } = useI18n();
   const theme = useSyncExternalStore(subscribe, getTheme, () => "light" as Theme);
   const density = useSyncExternalStore(subscribe, getDensity, () => "regular" as Density);
@@ -105,16 +105,16 @@ export function UserMenu({ initial, who, children }: { initial: string; who: str
   const option = "flex min-h-(--ctl-h) w-full items-center gap-2 rounded-chip px-3 text-body text-secondary hover:bg-pressed aria-[checked=true]:bg-accent-container aria-[checked=true]:text-accent-on-container aria-[checked=true]:font-semibold";
   return (
     <details ref={details} className="relative" data-testid="user-menu">
-      <summary className="flex min-h-(--ctl-h) cursor-pointer list-none items-center gap-2 rounded-full px-1 text-secondary hover:bg-pressed [&::-webkit-details-marker]:hidden" title={who} aria-label={t("pf.user_menu", { who })}>
-        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-container text-body-strong text-accent-on-container" aria-hidden="true">
-          {initial}
+      <summary className="flex min-h-(--ctl-h) cursor-pointer list-none flex-col items-center justify-center gap-1 px-1 text-secondary [&::-webkit-details-marker]:hidden" title={who} aria-label={t("pf.user_menu", { who })}>
+        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-(--vp-ink) text-(--vp-ink)" aria-hidden="true">
+          <Icon name="user" size={32} />
         </span>
-        <span className="hidden max-w-56 truncate text-caption text-primary lg:inline" data-testid="who" title={who}>
-          {who}
+        <span className="hidden max-w-56 truncate text-[13px] leading-4 text-primary lg:inline" data-testid="who" title={who}>
+          {name}
         </span>
-        <Icon name="chevron-down" size={16} className="hidden text-secondary lg:inline" />
       </summary>
-      <div className="glass-pop absolute end-0 top-[calc(var(--ctl-h)+8px)] z-40 w-72 p-2" role="group" aria-label={t("pf.user_menu", { who })} data-testid="user-menu-panel">
+      <div className="glass-pop absolute end-0 top-full z-40 w-72 p-2" role="group" aria-label={t("pf.user_menu", { who })} data-testid="user-menu-panel">
+        <p className="px-3 py-1 text-caption text-primary" data-testid="who-role">{who}</p>
         <p className="truncate px-3 pb-2 pt-2 text-caption text-primary lg:hidden">{who}</p>
         {children ? <div className="space-y-2 px-3 pb-2">{children}</div> : null}
         <p className="px-3 pb-1 pt-2 text-label text-secondary">{t("theme.label")}</p>

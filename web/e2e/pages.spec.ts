@@ -1,5 +1,6 @@
 // Dashboard pages in a real browser against the seeded mock: login (F-WEB-043), credentials (F-WEB-033), tracking (F-WEB-038/039/028),
 // sync health (F-WEB-045), exceptions (F-WEB-057), leave (F-WEB-046), tutorial (F-WEB-035), routes (F-WEB-010), products, reports.
+import { excelRequest } from "./excel-request";
 import { expect, test, type Page } from "@playwright/test";
 import { MOCK, login, loginOk, resetMock, hydrated, openNav } from "./helpers";
 
@@ -209,7 +210,7 @@ test("reports: filters, Get Excel link, PII masked for a TSO and for an analyst 
   await page.goto("/reports/retailers?run=1");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveText("••••");
   await expect(page.locator('td[data-col="phone"]').first()).toHaveAttribute("data-pii", "masked");
-  await expect(page.getByTestId("get-excel")).toHaveAttribute("href", /\/api\/bff\/reports\/retailers\/export\?.*format=xlsx/);
+  expect(await excelRequest(page)).toMatch(/\/api\/bff\/reports\/retailers\/export\?.*format=xlsx/);
   // The scope filter shows territory 334 as fixed and offers its zones only.
   await expect(page.getByTestId("geo-locked-territory")).toContainText("Banani");
   await expect(page.getByTestId("geo-zone")).toBeVisible(); // the zones of his territory, as a multi-select (lane portal-familiarity)
@@ -225,14 +226,19 @@ test("reports: filters, Get Excel link, PII masked for a TSO and for an analyst 
 test("reports: the Excel download is the screen's filter and is logged by the server", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
-  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-05&zone=3341");
-  const href = await page.getByTestId("get-excel").getAttribute("href");
-  const res = await page.request.get(href!);
+  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-05");
+  const zone = page.getByTestId("geo-zone");
+  await hydrated(zone.getByRole("button").first());
+  await zone.getByRole("button").first().click();
+  await zone.getByRole("option").first().getByRole("checkbox").check();
+  const zoneId = Number(await page.getByTestId("geo-value-zone").inputValue());
+  expect(zoneId).toBeGreaterThan(0);
+  const res = await page.request.get(await excelRequest(page));
   expect(res.status()).toBe(200);
   expect(await res.text()).toContain("WATERMARK");
   const state = (await (await fetch(`${MOCK}/__mock/state`)).json()) as { exports: { query: { period: unknown; geo: unknown } }[] };
   expect(state.exports[0]!.query.period).toEqual({ from: "2026-10-01", to: "2026-10-05" });
-  expect(state.exports[0]!.query.geo).toEqual({ zone: [3341] });
+  expect(state.exports[0]!.query.geo).toEqual({ zone: [zoneId] });
 });
 
 test("an SR cannot reach the dashboards and login says so", async ({ page }) => {

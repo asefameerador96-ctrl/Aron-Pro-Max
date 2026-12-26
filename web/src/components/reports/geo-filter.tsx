@@ -56,18 +56,16 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
   const chosenRoutes = zoneKey === "" ? [] : routeReady ? routeIds.filter((id) => routeOpts.some((o) => o.id === id)) : routeIds;
 
   const label = (lvl: FilterLevel | "route") => t(`pf.geo.${lvl}`);
-  const common = { someText: (n: number) => t("nat.f.some_selected", { n }), clearLabel: t("nat.f.clear"), searchLabel: t("nat.f.search"), noneText: t("nat.f.none_found") };
+  const common = { someText: (n: number) => t("nat.f.some_selected", { n }), clearLabel: t("nat.f.clear"), searchLabel: t("nat.f.search"), noneText: t("nat.f.none_found"), showNames: true };
   return (
-    <fieldset className="space-y-2" data-testid="geo-filter">
-      <legend className="mb-1 text-sm font-semibold text-secondary">{t("filter.scope")}</legend>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div role="group" aria-label={t("filter.scope")} className="contents" data-testid="geo-filter">
         {[...FILTER_LEVELS, "route" as const].map((lvl) => {
           const fixed = locked.find((l) => l.level === lvl);
           if (fixed)
             return (
-              <div key={lvl} data-testid={`geo-locked-${lvl}`}>
-                <span className="mb-1 block text-label font-semibold text-accent">{label(lvl)}</span>
-                <span className="flex min-h-(--ctl-h) items-center rounded-chip border border-input bg-pressed px-3 text-body text-primary" title={t("filter.scope.fixed")}>
+              <div key={lvl} className="vp-item-geo" data-testid={`geo-locked-${lvl}`}>
+                <span className="vp-label">{label(lvl)}</span>
+                <span className="vp-field vp-field-locked" title={t("filter.scope.fixed")}>
                   <span className="truncate">{fixed.text}</span>
                 </span>
               </div>
@@ -75,7 +73,7 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
           if (lvl === "route") {
             if (!routes) return null;
             return (
-              <div key={lvl}>
+              <div key={lvl} className="vp-item-geo">
                 <MultiSelect
                   testId="geo-route"
                   label={label("route")}
@@ -92,7 +90,7 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
           if (!free.includes(lvl)) return null;
           const opts = options[lvl];
           return (
-            <div key={lvl}>
+            <div key={lvl} className="vp-item-geo">
               <MultiSelect
                 testId={`geo-${lvl}`}
                 label={label(lvl)}
@@ -106,7 +104,6 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
             </div>
           );
         })}
-      </div>
-    </fieldset>
+    </div>
   );
 }

@@ -95,11 +95,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     : undefined;
 
   return (
-    <div className="space-y-4" data-testid={`report-${report.key}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
-        {result?.ok ? <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /> : null}
-      </div>
+    <div className="vp-card space-y-4" data-testid={`report-${report.key}`}>
+      {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
       {report.family ? (
         <nav aria-label={t(locale, "report.sheets")} className="flex flex-wrap gap-1 text-sm" data-testid="report-sheets">
           {WEB_REPORTS.filter((f) => f.family === report.family && canSeeReport(f, session.user.role)).map((f) => (
@@ -148,12 +146,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {report.excel === false || report.outletCount || report.excelOnly ? null : (
-              <a href={exportHref("xlsx")} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-excel">
-                {t(locale, "report.get_excel")}
-              </a>
-            )}
+          <div className="flex flex-wrap gap-2 empty:hidden">
             {report.workbook && report.excel !== false ? (
               <a href={`/api/bff/reports/${slug}/export${qs({ format: "xlsx", book: "1" }, ["page", "job"]).slice(`/reports/${slug}`.length)}`} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-workbook">
                 {t(locale, "report.get_workbook")}
@@ -211,23 +204,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
-          {report.pager ? (
-            <ReportPager locale={locale} mode={report.pager} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
-          ) : (
-          <nav className="flex items-center gap-3 text-sm" aria-label={t(locale, "report.paging")}>
-            {page > 1 ? (
-              <a href={qs({ page: String(page - 1) })} data-testid="prev-page" className="underline">
-                {t(locale, "common.previous")}
-              </a>
-            ) : null}
-            <span>{t(locale, "report.page_of", { page: formatNumber(locale, page), pages: formatNumber(locale, Math.max(1, Math.ceil(result.data.total_rows / size))) })}</span>
-            {page * size < result.data.total_rows ? (
-              <a href={qs({ page: String(page + 1) })} data-testid="next-page" className="underline">
-                {t(locale, "common.next")}
-              </a>
-            ) : null}
-          </nav>
-          )}
+          <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
+          <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} />
         </>
       )}
     </div>

@@ -12,7 +12,7 @@ export function PageSizeSelect({ size }: { size: number }) {
       defaultValue={size}
       aria-label={t("filter.page_size")}
       onChange={(e) => e.currentTarget.form?.requestSubmit()}
-      className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+      className="vp-page-size"
       data-testid="page-size"
     >
       {SIZES.map((n) => (

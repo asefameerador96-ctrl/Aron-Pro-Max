@@ -20,7 +20,7 @@ test("a report opens with its filters and no data until Get Data is pressed", as
   await expect(page.getByTestId("report-filters")).toBeVisible();
   await expect(page.getByTestId("report-waiting")).toBeVisible();
   await expect(page.getByTestId("report-table")).toHaveCount(0);
-  await expect(page.getByTestId("get-excel")).toHaveCount(0);
+  await expect(page.getByTestId("get-excel")).toBeVisible(); // in the filter box from the start, as on the current portal (D-PORTAL-PARITY-01)
   await page.getByTestId("get-data").click();
   await expect(page).toHaveURL(/run=1/);
   await expect(page.getByTestId("report-waiting")).toHaveCount(0);
@@ -46,6 +46,7 @@ test("the geography filter cascades in the browser and Get Data carries the choi
   };
   const allDivisions = await options("division");
   await wing.getByRole("button").first().click();
+  const wingName = (await wing.getByRole("option").first().innerText()).trim();
   await wing.getByRole("option").first().getByRole("checkbox").check();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("geo-value-wing")).toHaveCount(1);
@@ -55,7 +56,7 @@ test("the geography filter cascades in the browser and Get Data carries the choi
   expect(page.url()).toBe(before); // no page load per level
   await page.getByTestId("get-data").click();
   await expect(page).toHaveURL(/wing=\d+/);
-  await expect(page.getByTestId("geo-wing-text")).toContainText("1"); // the choice is kept after the page comes back
+  await expect(page.getByTestId("geo-wing-text")).toHaveText(`${wingName},`); // the choice is kept after the page comes back
 });
 
 test("a TSO sees his own territory filled in and locked", async ({ page }) => {
@@ -92,4 +93,21 @@ test("language, search and theme are in the user menu, not in the bar", async ({
   await expect(panel.getByRole("radiogroup").first()).toBeVisible();
   await panel.getByRole("link", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("the date range is picked from the calendar and Get Data carries it", async ({ page }) => {
+  await loginOk(page, "analyst1", "analyst-pass-1");
+  await english(page);
+  await page.goto("/reports/route-std?from=2026-10-01&to=2026-10-01");
+  const open = page.getByTestId("date-range-open");
+  await hydrated(open);
+  await open.click();
+  const panel = page.getByTestId("date-range-panel");
+  await panel.locator('[data-date="2026-10-07"]').click();
+  await panel.locator('[data-date="2026-10-04"]').click(); // an earlier second day becomes the start
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId("date-range").locator('input[name="from"]')).toHaveValue("2026-10-04");
+  await expect(page.getByTestId("date-range").locator('input[name="to"]')).toHaveValue("2026-10-07");
+  await page.getByTestId("get-data").click();
+  await expect(page).toHaveURL(/from=2026-10-04&to=2026-10-07/);
 });

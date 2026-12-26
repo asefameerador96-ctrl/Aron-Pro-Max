@@ -10,7 +10,7 @@ export function TopBarTitle({ sections }: { sections: NavSection[] }) {
   const hit = items.find((i) => (i.href === "/" ? path === "/" || path.startsWith("/drill/") : path === i.href || path.startsWith(`${i.href}/`)));
   if (!hit) return null;
   return (
-    <p className="hidden max-w-72 truncate text-heading text-accent md:block" data-testid="top-bar-title" title={hit.label}>
+    <p className="hidden min-w-0 truncate text-[18px] font-bold leading-6 text-(--vp-ink) md:block" data-testid="top-bar-title" title={hit.label}>
       {hit.label}
     </p>
   );
