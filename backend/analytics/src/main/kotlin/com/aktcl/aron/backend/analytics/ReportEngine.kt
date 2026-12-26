@@ -132,7 +132,7 @@ class ReportEngine(
         // A workbook key (xlsx only) refuses another format only after the scope checks below, so a selector outside the reach is 403 whatever the format (authz audit).
         val formatRefused = q.output.format !in def.formats
         if (formatRefused && handler(key) !is WorkbookHandler) bad("output.format", "not_supported")
-        if (q.output.page_size !in setOf(10, 25, 50, 100, 500)) bad("output.page_size")
+        if (q.output.page_size !in setOf(10, 20, 25, 50, 100, 500)) bad("output.page_size")
         if (q.output.page < 1) bad("output.page")
         // `year` and `std_memo_type` (contract 1.72.0) are choices of the STD Memo Report only
         if (q.date_grouping !in setOf("total", "day", "week", "month") && !(key == "std-memo-by-route" && q.date_grouping == "year")) bad("date_grouping")

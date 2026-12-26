@@ -14,6 +14,7 @@ import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatNumber, problemMessage, t } from "@/lib/i18n";
 import { canSeeReport, hasProductGroup, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
 import { buildReportQuery } from "@/lib/reports/query";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
 import { vendorColumns } from "@/lib/reports/vendor-table";
 import { getExportJob, getMe, runReportJson, type GeoOption } from "@/lib/reports/server";
 import { getGeoValidation, listProductNodes, listSkus } from "@/lib/dash/server";
@@ -52,7 +53,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
   // Excel-only pages (lane national-reports) never read the table (the Astha and Discount pages keep theirs); Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
   const keepsTable = Boolean(report.astha || report.discount); // these two pages had a table before lane national-reports and keep it beside Get Excel
-  const ran = (!report.excelOnly || keepsTable) && !sp.xl && Object.keys(sp).some((k) => sp[k] !== undefined);
+  const ran = (!report.excelOnly || keepsTable) && !sp.xl && (Boolean(report.openList) || Object.keys(sp).some((k) => sp[k] !== undefined));
   const countOnly = Boolean(report.outletCount && sp.count);
   const emptyExport = Boolean((report.excelOnly || report.buttons) && sp.empty);
   // The pick-lists of the national pages (campaign / programme, promotion): data-driven rows of the report engine, in the vendor's order (the first is the default).
@@ -125,7 +126,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </nav>
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
-      <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />
+      {report.openList ? (
+        <div className="flex justify-end">
+          <a href={exportHref("xlsx")} className="vp-btn vp-btn-excel" data-testid="get-excel">{tv(locale, "rv.export_excel")}</a>
+        </div>
+      ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />}
       {emptyExport ? (
         <>
           <p role="status" className="sr-only" data-testid="export-empty">
@@ -201,6 +206,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             const pts = report.chart ? chartPoints(result.data.rows, report.chart.label, report.chart.value) : null;
             return pts ? <BarChart locale={locale} title={t(locale, "report.chart")} rows={pts} /> : null;
           })()}
+          {report.heading && result.data.rows.length > 0 ? <h2 className="text-[18px] font-bold text-(--vp-ink)">{t(locale, report.pageTitleKey ?? report.titleKey)}</h2> : null}
           {report.splitBy && result.data.rows.length > 0 && result.data.columns.some((c) => c.key === report.splitBy) ? (
             [...new Set(result.data.rows.map((r) => String(r[report.splitBy!] ?? "")))].map((v) => (
               <section key={v} data-testid={`split-${v}`}>

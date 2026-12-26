@@ -81,6 +81,8 @@ export function formatCell(locale: Locale, col: ReportColumn, v: Cell, labels: {
 export function formatVendorCell(locale: Locale, col: ReportColumn, v: Cell, labels: { yes: string; no: string }): string {
   if (typeof v === "number" && col.type === "integer") return formatNumber(locale, v, { maximumFractionDigits: 0, useGrouping: false });
   if (typeof v === "number" && col.unit === "ratio") return `${formatNumber(locale, v * 100, { maximumFractionDigits: 2, useGrouping: false })}%`;
+  // A price without its closing zeros: 9.2, 7.935.
+  if (typeof v === "number" && col.type === "mtk") return formatCell(locale, col, v, labels).replace(/([.][0-9০-৯]*?)[0০]+$/, "$1").replace(/[.]$/, "");
   return formatCell(locale, col, v, labels);
 }
 

@@ -10855,7 +10855,7 @@ export interface components {
                  * @default 50
                  * @enum {integer}
                  */
-                page_size: 10 | 25 | 50 | 100 | 500;
+                page_size: 10 | 20 | 25 | 50 | 100 | 500;
                 sort?: {
                     col: string;
                     /** @enum {string} */

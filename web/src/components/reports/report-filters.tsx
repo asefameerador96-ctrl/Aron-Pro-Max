@@ -171,7 +171,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.submit_status")}</span>
             <select name="submit" defaultValue={val(params, "submit")} className={input} data-testid="filter-submit-status">
-              <option value="">{t(locale, "common.all")}</option>
+              <option value="">{report.slug === "final-submit-zone-log" ? tv(locale, "rv.select_status") : t(locale, "common.all")}</option>
               <option value="done">{t(locale, "filter.submit_status.done")}</option>
               <option value="not_done">{t(locale, "filter.submit_status.not_done")}</option>
             </select>
@@ -212,8 +212,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {has("gift_status") ? (
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.gift_status")}</span>
-            <select name="gift" defaultValue={val(params, "gift")} className={input} data-testid="filter-gift-status">
-              <option value="">{t(locale, "common.all")}</option>
+            <select name="gift" defaultValue={val(params, "gift") || "yes"} className={input} data-testid="filter-gift-status">
               <option value="yes">{t(locale, "filter.gift_status.yes")}</option>
               <option value="no">{t(locale, "filter.gift_status.no")}</option>
             </select>
@@ -246,7 +245,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               return <AsthaFilter year={a.year} quarter={a.quarter} months={a.months} type={val(params, "atype") || "all"} />;
             })()
           : null}
-        {has("outlet_code") ? (
+        {has("outlet_code") && report.slug !== "task-planner" ? (
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.outlet_code")}</span>
             <input type="text" name="outlet_code" maxLength={32} defaultValue={val(params, "outlet_code")} className={input} />

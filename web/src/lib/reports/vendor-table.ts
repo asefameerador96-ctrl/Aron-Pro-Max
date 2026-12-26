@@ -22,6 +22,8 @@ const VIEWS: Record<string, View> = {
   "download-upload-log": { order: PLACES.flatMap((p) => [p, `${p}_code`]), hide: ["route_type"], label: (k) => LOG_LABEL[k] },
   "final-submit-zone-log": { hide: ["submit_type"], label: (k) => (k === "submit_count" ? "COUNT" : k.toUpperCase()) },
   "outlet-reach": {},
+  "free-sample": {},
+  skus: { hide: ["code", "category", "base_unit", "per_base_qty", "status"] },
   "trend-setter": {},
   "maxim-trend-setter": {},
 };

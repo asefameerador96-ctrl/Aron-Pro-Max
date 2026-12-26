@@ -425,7 +425,7 @@ Source: contract/openapi.yaml, version 1.72.0.
 - `schemas/ReportDefinition.yaml` (1608 B)
 - `schemas/ReportDefinitionList.yaml` (199 B)
 - `schemas/Criteria.yaml` (225 B)
-- `schemas/ReportQuery.yaml` (7780 B)
+- `schemas/ReportQuery.yaml` (7795 B)
 - `schemas/ReportResult.yaml` (824 B)
 - `schemas/ExportJob.yaml` (762 B)
 - `schemas/QuarantineItem.yaml` (2603 B)

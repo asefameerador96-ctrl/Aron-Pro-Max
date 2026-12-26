@@ -38,18 +38,23 @@ object SkuListReport : ReportHandler {
     override val definition = definition(
         "sku-list", "SKU List", "sales", "sku",
         listOf(
-            col("code", "Code", "string"), col("name", "Name", "string"), col("category", "Category", "string"), col("base_unit", "Unit", "string"),
-            col("retail_price_mtk", "Retail price", "mtk", unit = "mtk"), col("trade_price_mtk", "Trade price", "mtk", pii = true, unit = "mtk"),
+            col("product", "Product Name", "string"), col("name", "SKU Name", "string"), col("short_name", "Short Name", "string"), col("pack_size", "Pack Size", "integer"),
+            col("pack_type", "Pack Type", "string"), col("sort", "Sort", "integer"), col("retail_price_mtk", "Outlet price", "mtk", unit = "mtk"),
+            col("cc_price_mtk", "C&c price", "mtk", unit = "mtk"), col("trade_price_mtk", "Distributor price", "mtk", pii = true, unit = "mtk"),
+            col("code", "Code", "string"), col("category", "Category", "string"), col("base_unit", "Unit", "string"),
             col("per_base_qty", "Price per", "integer"), col("status", "Status", "string"),
         ),
         listOf("active_status"),
     )
+    /** The catalogue's own order, as the current portal lists it (D-PORTAL-PARITY-07). */
+    override val defaultSort: List<Pair<String, String>> get() = listOf("sort" to "asc")
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT s.code, s.name, s.category_code AS category, s.base_unit, rp.amount_mtk AS retail_price_mtk, tp.amount_mtk AS trade_price_mtk,
-               coalesce(rp.per_base_qty, tp.per_base_qty) AS per_base_qty, s.status
-          FROM app.sku s
+        SELECT coalesce(vn.name, s.name) AS product, s.name, s.short_name, s.base_per_pack AS pack_size, s.pack_type, s.sort, rp.amount_mtk AS retail_price_mtk, cp.amount_mtk AS cc_price_mtk,
+               tp.amount_mtk AS trade_price_mtk, s.code, s.category_code AS category, s.base_unit, coalesce(rp.per_base_qty, tp.per_base_qty) AS per_base_qty, s.status
+          FROM app.sku s LEFT JOIN app.product_node vn ON vn.id = s.variant_id
+          LEFT JOIN app.sku_price cp ON cp.sku_id = s.id AND cp.price_type = 'cc' AND cp.valid_from <= :to AND (cp.valid_to IS NULL OR cp.valid_to > :to)
           LEFT JOIN app.sku_price rp ON rp.sku_id = s.id AND rp.price_type = 'outlet' AND rp.valid_from <= :to AND (rp.valid_to IS NULL OR rp.valid_to > :to)
           LEFT JOIN app.sku_price tp ON tp.sku_id = s.id AND tp.price_type = 'distributor' AND tp.valid_from <= :to AND (tp.valid_to IS NULL OR tp.valid_to > :to)
          WHERE (:astatus = 'all' OR (:astatus = 'active' AND s.status = 'active') OR (:astatus = 'inactive' AND s.status <> 'active'))

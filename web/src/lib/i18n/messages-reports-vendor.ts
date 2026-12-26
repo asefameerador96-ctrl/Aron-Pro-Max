@@ -23,6 +23,8 @@ const pairs = {
   "rv.std_memo_type.std_memo": ["STD MEMO", "এসটিডি ও মেমো"],
   "rv.std_memo_type.std": ["STD", "এসটিডি"],
   "rv.std_memo_type.memo": ["MEMO", "মেমো"],
+  "rv.select_status": ["Select Status", "অবস্থা নির্বাচন করুন"],
+  "rv.export_excel": ["Export Excel", "এক্সেল নিন"],
   "rv.products": ["Select Products", "পণ্য নির্বাচন করুন"],
 } satisfies Record<string, readonly [string, string]>;
 

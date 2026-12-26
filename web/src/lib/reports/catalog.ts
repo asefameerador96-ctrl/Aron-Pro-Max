@@ -62,6 +62,12 @@ export interface WebReport {
   pager?: "items" | "count" | "pages";
   /** A paged report that finds nothing says so in the Error box, not in an empty table (the pages with a product filter group). */
   emptyBox?: boolean;
+  /** A plain list: no filter box, read as the page opens, "Export Excel" above it; `size` a page in the order of the `sort` column (Browse SKUs). */
+  openList?: { size: 20; sort: string };
+  /** Rows on the one page of a report the current portal draws without a pager. */
+  size?: 500;
+  /** The page title again above the table. */
+  heading?: boolean;
   /** The file name comes from the server (its sheet layout carries the vendor name with the campaign, location or promotion in it). */
   serverFileName?: boolean;
   /** The location filter has no "All": it opens on this level. */
@@ -101,8 +107,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-002", slug: "retailers", key: "retailer-list", titleKey: "report.retailers", area: "outlet", filters: ["geo", "active_status", "sub_channels", "category", "outlet_code"], menu: false },
   // lane national-reports: Browse Retailer as the vendor draws it (Outlets: 25 columns, header search, Outlet Count, the pencil to Edit Retailer)
   { row: "NAT-07", slug: "browse-retailer", key: "browse-retailer", titleKey: "natrep.browse_retailer", pageTitleKey: "natrep.browse_retailer.page", area: "outlet", filters: ["geo", "outlet_code", "column_filters"], roles: NO_BRAND, pager: "count", outletCount: true, headerSearch: true, editAction: true },
-  { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: ["active_status", "category", "products"] },
-  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...RANGE, "outlet_code"], buttons: "data" }, // tso-manual W1 (XA-03): the server's outlet code filter
+  { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: [], openList: { size: 20, sort: "sort" }, pager: "pages" },
+  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...DAY, "outlet_code"], singleDate: true, buttons: "data" }, // tso-manual W1 (XA-03): the server's outlet code filter
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
   { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
   { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
@@ -114,7 +120,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-021", slug: "gigo", key: "gigo", titleKey: "report.gigo", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"], buttons: "download" },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
-  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: [...RANGE, "products"] },
+  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, heading: true },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: RANGE },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
@@ -179,7 +185,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
-  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
+  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: ["geo", "gift_status"], roles: NO_BRAND, buttons: "excel" },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },
   { row: "GAP-00-3", slug: "product-categories", key: "product-categories", titleKey: "report.product_categories", area: "sales", filters: [], roles: NO_BRAND },

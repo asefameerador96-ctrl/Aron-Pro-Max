@@ -12,7 +12,7 @@ export const GEO_LEVELS = ["wing", "division", "territory", "zone", "route"] as 
 export type GeoLevel = (typeof GEO_LEVELS)[number];
 /** The levels a report query can name: the five of the scope plus House (contract 1.67.0), which sits between territory and zone. */
 export type GeoPick = Partial<Record<GeoLevel | "house", number[]>>;
-export const PAGE_SIZES = [10, 25, 50, 100, 500] as const;
+export const PAGE_SIZES = [10, 20, 25, 50, 100, 500] as const;
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -228,7 +228,7 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   if (has("gift_status")) {
     const g = first(params.gift);
-    q.gift_status = g === "yes" || g === "no" ? g : "all";
+    q.gift_status = g === "no" || g === "all" ? g : "yes"; // the current portal opens on Yes and has no All; a link may still ask for all
   }
   if (has("sub_channels")) {
     const s = ids(params.sub_channels, 20);
@@ -250,8 +250,9 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   const ps = Number(first(params.size));
   // The national pages with a footer open on 10 a page (the vendor's "10 / page"); the page-numbers-only pager is fixed at 10.
-  const dflt = report.pager ? 10 : 50;
-  q.output.page_size = report.pager === "pages" ? 10 : (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : dflt;
+  const dflt = report.size ?? (report.pager ? 10 : 50);
+  if (report.openList) q.output.sort = [{ col: report.openList.sort, dir: "asc" }];
+  q.output.page_size = report.openList ? report.openList.size : report.pager === "pages" ? 10 : (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : dflt;
   const page = Number(first(params.page));
   q.output.page = Number.isInteger(page) && page >= 1 && page <= 100_000 ? page : 1;
   return q;

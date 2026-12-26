@@ -250,6 +250,7 @@ ReportQuery:
           type: integer
           enum:
           - 10
+          - 20
           - 25
           - 50
           - 100

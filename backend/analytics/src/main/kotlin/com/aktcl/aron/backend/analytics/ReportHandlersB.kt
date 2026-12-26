@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.analytics
 
+import org.jdbi.v3.core.Handle
 import com.aktcl.aron.contract.Role
 
 /** Report handlers, batch B (N-051) and the AMO app's sales summary (F-API-017b). Programme reports (Target, Astha, gifts, leagues) stay out: docs/27. */
@@ -382,29 +383,33 @@ object DiscountReport : ReportHandler {
     }
 }
 
-/** `free-sample`: free-sample quantities (line_kind free_sample) by route and SKU. */
+/**
+ * `free-sample` (D-PORTAL-PARITY-07): the current portal's "Sample Entry Report": one row per route that gave a sample in the period (Wing, Division, Territory, Zone,
+ * Route Name), one column per SKU in catalogue order with the base units given (memo lines of kind free_sample).
+ */
 object FreeSampleReport : ReportHandler {
-    override val definition = definition(
-        "free-sample", "Free Sample", "sales", "route x SKU",
-        listOf(
-            col("route_code", "Route", "string"), col("route_name", "Route name", "string"), col("sku_code", "SKU", "string"), col("sku_name", "SKU name", "string"),
-            col("base_unit", "Unit", "string"), col("qty_base", "Free sample quantity", "integer"), col("memos", "Memos", "integer"),
-        ),
-        listOf("period", "geo", "category", "product_type", "products"),
-    )
+    private val ID = listOf(col("wing", "Wing", "string"), col("division", "Division", "string"), col("territory", "Territory", "string"), col("zone", "Zone", "string"), col("route", "Route Name", "string"))
+    override val definition = definition("free-sample", "Sample Entry Report", "sales", "route x SKU", ID, listOf("period", "geo", "category", "product_type", "products"))
+    override val dynamicColumns: Boolean get() = true
+
+    override fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx.withWide(resolveWide(h, ctx))
+
+    override fun columns(ctx: ReportContext): List<ReportColumn> = ID + (ctx.wide?.products.orEmpty().map { col("p${it.id}_qty", it.name, "integer") })
 
     override fun spec(ctx: ReportContext): SqlSpec {
-        val (prod, binds) = productClause(ctx, "p")
+        val ws = ctx.wide ?: error("prepare was not run")
+        val key = levelKey(ws.level, "p")
+        val values = ws.products.map { "coalesce(sum(ml.qty_base) FILTER (WHERE $key = ${it.id}), 0)::bigint AS p${it.id}_qty" }
         return SqlSpec(
             """
-            SELECT g.route_code, g.route_name, p.sku_code, p.short_name AS sku_name, p.base_unit, sum(ml.qty_base)::bigint AS qty_base, count(DISTINCT m.memo_client_uuid)::int AS memos
+            SELECT ${(listOf("min(g.wing_name) AS wing", "min(g.division_name) AS division", "min(g.territory_name) AS territory", "min(g.zone_name) AS zone", "min(g.route_name) AS route") + values).joinToString(", ")}
               FROM app.memo_line ml JOIN dw.fact_memo m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
               JOIN dw.dim_geo g ON g.route_id = m.route_id ${AsWasSql.product("p", "ml.sku_id", "ml.business_date", "JOIN", lo = ":from", hi = ":to")}
              WHERE ${ctx.dateClause("ml.business_date")} AND ml.line_kind = 'free_sample' AND ml.voided_at IS NULL AND m.status = 'active' AND m.line_count > 0
-               AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND $prod
-             GROUP BY 1, 2, 3, 4, 5
+               AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
+             GROUP BY g.wing_id, g.division_id, g.territory_id, g.zone_id, g.route_id
             """,
-            binds, listOf("qty_base"),
+            totalColumns = ws.products.map { "p${it.id}_qty" },
         )
     }
 }

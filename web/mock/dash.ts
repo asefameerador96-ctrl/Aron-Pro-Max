@@ -199,9 +199,9 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     return { columns, rows: rows.map((o) => ({ code: o.code, name: o.name, owner_name: pii ? o.owner_name : null, phone: pii ? o.phone : null, sub_channel: o.sub_channel, status: o.status, visits: 1, memos: 1, dues_mtk: 12_500 })), totals: null };
   }
   if (key === "sku-list") {
-    const columns = [c("code", "SKU", "string"), c("name", "Name", "string"), c("retail_price_mtk", "Retail price", "mtk"), ...(pii ? [c("trade_price_mtk", "Trade price", "mtk")] : []), c("status", "Status", "string")];
+    const columns = [c("product", "Product Name", "string"), c("name", "SKU Name", "string"), c("short_name", "Short Name", "string"), c("pack_size", "Pack Size", "integer"), c("sort", "Sort", "integer"), c("retail_price_mtk", "Outlet price", "mtk"), ...(pii ? [c("trade_price_mtk", "Distributor price", "mtk")] : []), c("code", "Code", "string"), c("status", "Status", "string")];
     const rows = SKUS.filter((s) => !q.active_status || q.active_status === "all" || s.status === q.active_status);
-    return { columns, rows: rows.map((s) => ({ code: s.code, name: s.name, retail_price_mtk: s.retail_mtk, ...(pii ? { trade_price_mtk: s.trade_mtk } : {}), status: s.status })), totals: null };
+    return { columns, rows: rows.map((s, i) => ({ product: s.name, name: s.name, short_name: s.name, pack_size: 20, sort: i + 1, code: s.code, retail_price_mtk: s.retail_mtk, ...(pii ? { trade_price_mtk: s.trade_mtk } : {}), status: s.status })), totals: null };
   }
   if (key === "geofence-calibration") {
     const reach = inScope(user, q);
