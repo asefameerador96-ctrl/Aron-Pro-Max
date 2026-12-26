@@ -132,9 +132,11 @@ class ReportEngine(
         // A workbook key (xlsx only) refuses another format only after the scope checks below, so a selector outside the reach is 403 whatever the format (authz audit).
         val formatRefused = q.output.format !in def.formats
         if (formatRefused && handler(key) !is WorkbookHandler) bad("output.format", "not_supported")
-        if (q.output.page_size !in setOf(10, 25, 50, 100, 500)) bad("output.page_size")
+        if (q.output.page_size !in setOf(10, 20, 25, 50, 100, 500)) bad("output.page_size")
         if (q.output.page < 1) bad("output.page")
-        if (q.date_grouping !in setOf("total", "day", "week", "month")) bad("date_grouping")
+        // `year` and `std_memo_type` (contract 1.72.0) are choices of the STD Memo Report only
+        if (q.date_grouping !in setOf("total", "day", "week", "month") && !(key == "std-memo-by-route" && q.date_grouping == "year")) bad("date_grouping")
+        if (q.std_memo_type !in setOf("std_memo", "std", "memo")) bad("std_memo_type")
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
         if (q.submit_status !in setOf("all", "done", "not_done")) bad("submit_status")
@@ -146,7 +148,7 @@ class ReportEngine(
         if (q.qc_source !in setOf("all", "market", "warehouse")) bad("qc_source")
         if (q.gift_status !in setOf("all", "yes", "no")) bad("gift_status")
         // `house` (contract 1.59.0) is a location of the Promotion Report only (the vendor's Location Type list)
-        q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user") && !(key == "promotion" && it == "house")) bad("location") }
+        q.location?.let { if (it !in setOf("wing", "division", "territory", "zone", "route", "outlet", "user") && !(it == "house" && key in setOf("promotion", "std-memo-by-route"))) bad("location") }
         q.promotion?.let { if (it < 1) bad("promotion") }
         // Contract 1.68.0 (lane national-reports): one programme, the pick-list the pick-list report serves, and a header search per column.
         q.programme?.let { if (it < 1) bad("programme") }

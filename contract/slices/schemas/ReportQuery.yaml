@@ -26,7 +26,9 @@ ReportQuery:
       - day
       - week
       - month
+      - year
       default: total
+      description: '`year` from contract 1.72.0, for `std-memo-by-route` only; another report answers 400.'
     location:
       type: string
       enum:
@@ -38,9 +40,10 @@ ReportQuery:
       - outlet
       - user
       - house
-      description: '`house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing,
-        division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code,
-        <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.'
+      description: '`house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`.
+        On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with
+        `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its
+        xlsx is the vendor sheet.'
     promotion:
       allOf:
       - $ref: '#/components/schemas/Id'
@@ -149,6 +152,15 @@ ReportQuery:
       - not_done
       default: all
       description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).'
+    std_memo_type:
+      type: string
+      enum:
+      - std_memo
+      - std
+      - memo
+      default: std_memo
+      description: 'Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default,
+        unchanged); std or memo = that column only.'
     report_type:
       type: string
       enum:
@@ -238,6 +250,7 @@ ReportQuery:
           type: integer
           enum:
           - 10
+          - 20
           - 25
           - 50
           - 100

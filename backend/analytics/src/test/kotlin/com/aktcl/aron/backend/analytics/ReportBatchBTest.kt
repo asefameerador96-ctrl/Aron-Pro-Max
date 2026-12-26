@@ -119,7 +119,9 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         assertEquals(1, dsc.rows().size); assertEquals("drp", dsc.rows().single().str("kind")); assertEquals(500, dsc.total("value_mtk"))
         assertEquals(0, run(14, Role.TSO, "discount").result().rows().size)
         val fs = run(10, Role.ANALYST, "free-sample").result().rows().single()
-        assertEquals("R1", fs.str("route_code")); assertEquals("SKU2", fs.str("sku_code")); assertEquals(2, fs.num("qty_base").toInt()); assertEquals(1, fs.num("memos").toInt())
+        val s2 = fresh.db.jdbi.withHandle<Long, Exception> { it.createQuery("SELECT id FROM app.sku WHERE code = 'SKU2'").mapTo(Long::class.java).one() }
+        assertEquals(2, fs.num("p${s2}_qty").toInt(), "one row per route, a column per SKU")
+        assertEquals(2, fs.entries.filter { it.key.endsWith("_qty") }.sumOf { fs.num(it.key).toInt() }, "the other SKUs are zero, not blank")
         val ss = run(10, Role.ANALYST, "sales-summary").result()
         assertEquals(4, ss.rows().size)
         val r1 = ss.rows().filter { it.str("route_code") == "R1" }

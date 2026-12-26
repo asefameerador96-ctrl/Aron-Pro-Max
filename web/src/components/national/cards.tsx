@@ -10,7 +10,7 @@ import { formatNumber, problemMessage, t, type Locale, type MessageKey } from "@
 import { channelShareText, clock, dailyRingTenths, pctBp, pctTenths, pctText, qty } from "@/lib/national/fmt"; // tso-manual W1: rings from the integers; X3: channel shares
 import type { BreakdownBy, BreakdownMeasure, BreakdownSlice, CategoryCode, ChannelCode, ChannelSlice, CprSlice, FinalSubmitSlice, GeoFencingSlice, LoginSubmitSlice, SalesSlice } from "@/lib/national/types";
 import { InfoPopup } from "./info-popup";
-import { BigRing, CardError, CHANNEL_COLOR, channelOrder, Figure, NatCard } from "./parts";
+import { BigRing, CardError, CHANNEL_COLOR, CHANNEL_INK, channelOrder, Figure, NatCard } from "./parts";
 import { ChannelPie, ChannelRadial } from "./channel-charts";
 
 type Slot<T> = ApiOutcome<T>;
@@ -33,7 +33,7 @@ export function SalesCards({ slot, locale }: { slot: Slot<SalesSlice>; locale: L
       {cats.map((cat) => {
         const title = t(locale, `nat.sales.${cat}` as MessageKey);
         return (
-          <NatCard key={cat} id={`sales-${cat}`} title={title} className="min-h-60 xl:col-span-3">
+          <NatCard key={cat} id={`sales-${cat}`} title={title} className="nat-row1 xl:col-span-3">
             <Body slot={slot} locale={locale}>
               {(d) => {
                 const c = d.cards.find((x) => x.category === cat);
@@ -46,11 +46,11 @@ export function SalesCards({ slot, locale }: { slot: Slot<SalesSlice>; locale: L
                 const rows = c.daily_target === null ? null : [{ label: t(locale, "nat.info.daily_target"), value: qty(locale, c.daily_target) }];
                 return (
                   <>
-                    <div className="flex items-center justify-between gap-3 pb-8">
-                      <Figure value={qty(locale, c.total)} caption={t(locale, "nat.total_sales")} testId={`sales-total-${cat}`} />
+                    <div className="flex items-center justify-around gap-3 pb-5">
+                      <Figure value={qty(locale, c.total)} caption={t(locale, "nat.total_sales")} testId={`sales-total-${cat}`} big />
                       <BigRing bp={p} text={ring} label={title} testId={`sales-ring-${cat}`} />
                     </div>
-                    <InfoPopup testId={`sales-info-${cat}`} openLabel={t(locale, "nat.info.open", { card: title })} title={t(locale, "nat.info.title")} rows={rows} emptyText={t(locale, "nat.info.no_target")} closeLabel={t(locale, "nat.info.close")} />
+                    <InfoPopup testId={`sales-info-${cat}`} openLabel={t(locale, "nat.info.open", { card: title })} title={t(locale, "nat.info.title")} rows={rows} emptyText={t(locale, "nat.info.no_target")} />
                   </>
                 );
               }}
@@ -73,11 +73,11 @@ export function CprCard({ slot, locale }: { slot: Slot<CprSlice>; locale: Locale
           return (
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-5">
-                <Figure value={qty(locale, d.target_outlets)} caption={t(locale, "nat.cpr.target")} testId="cpr-target" />
+                <Figure value={qty(locale, d.target_outlets)} caption={t(locale, "nat.cpr.target")} captionTone="green" testId="cpr-target" />
                 <Figure value={qty(locale, d.successful_calls)} caption={t(locale, "nat.cpr.calls")} testId="cpr-calls" />
               </div>
               {/* tso-manual W1 (D-TSO-MAN-10): tenths from the counts, rounded once: 29 of 1,186 prints 2.4% as the phone */}
-              <BigRing bp={p} text={pctText(locale, pctTenths(d.successful_calls, d.target_outlets), 1)} label={t(locale, "nat.cpr")} tone="green" testId="cpr-ring" />
+              <BigRing bp={p} text={pctText(locale, pctTenths(d.successful_calls, d.target_outlets), 1)} label={t(locale, "nat.cpr")} tone="green" size={136} testId="cpr-ring" />
             </div>
           );
         }}
@@ -90,14 +90,14 @@ export function CprCard({ slot, locale }: { slot: Slot<CprSlice>; locale: Locale
 // the rounded share_pct_bp; the pie prints the same text on its slices.
 function ChannelLegend({ rows, locale, valueOf, testPrefix, denominator }: { rows: { code: ChannelCode; value: number }[]; locale: Locale; valueOf: (n: number) => string; testPrefix: string; denominator: number }) {
   return (
-    <ul className="space-y-1.5 text-center" aria-label={testPrefix}>
+    <ul className="nat-legend" aria-label={testPrefix}>
       {rows.map((r) => (
-        <li key={r.code} data-testid={`${testPrefix}-${r.code}`} data-value={r.value}>
-          <p className="flex items-center justify-center gap-1.5 text-body-strong tabular-nums text-primary">
-            <span className="size-2.5 shrink-0 rounded-full" style={{ background: CHANNEL_COLOR[r.code] }} aria-hidden="true" />
+        <li key={r.code} data-testid={`${testPrefix}-${r.code}`} data-value={r.value} style={{ color: CHANNEL_INK[r.code] }}>
+          <p className="tabular-nums">
+            <span className="nat-key" style={{ background: CHANNEL_COLOR[r.code] }} aria-hidden="true" />
             {valueOf(r.value)} ({channelShareText(locale, r.value, denominator)})
           </p>
-          <p className="text-caption text-secondary">{channelName(locale, r.code)}</p>
+          <p>{channelName(locale, r.code)}</p>
         </li>
       ))}
     </ul>
@@ -143,9 +143,9 @@ export function FinalSubmitCard({ slot, locale }: { slot: Slot<FinalSubmitSlice>
               </div>
               <div className="flex flex-col items-center gap-1">
                 {/* tso-manual W1 (D-TSO-MAN-10): final submits over service zones, tenths rounded once */}
-                <BigRing bp={p} text={pctText(locale, pctTenths(d.submitted, d.service_zone), 1)} label={t(locale, "nat.final")} tone="plain" size={120} testId="final-ring" />
-                <p className="text-body-strong text-cyan">{t(locale, "nat.final.submitted")}</p>
-                <p className="text-body-strong tabular-nums" data-testid="final-submitted">{formatNumber(locale, d.submitted)}</p>
+                <BigRing bp={p} text={pctText(locale, pctTenths(d.submitted, d.service_zone), 1)} label={t(locale, "nat.final")} tone="plain" size={84} testId="final-ring" />
+                <p className="text-[13px] font-bold text-cyan">{t(locale, "nat.final.submitted")}</p>
+                <p className="text-[18px] leading-5 font-bold tabular-nums" data-testid="final-submitted">{formatNumber(locale, d.submitted)}</p>
               </div>
             </div>
           );
@@ -158,21 +158,23 @@ export function FinalSubmitCard({ slot, locale }: { slot: Slot<FinalSubmitSlice>
 function StatusBlock({ icon, title, bp, part, whole, pairs, locale, testId }: { icon: "download" | "upload"; title: string; bp: number | null; part: number; whole: number; pairs: [string, string][]; locale: Locale; testId: string }) {
   const text = pctText(locale, pctTenths(part, whole), 1); // tso-manual W1: from the counts, rounded once (the bp only draws the bar)
   return (
-    <div data-testid={testId}>
-      <div className="flex items-center gap-2">
-        <Icon name={icon} size={24} className="text-accent" />
-        <p className="flex-1 text-body-strong text-accent">{title}</p>
-        <p className="text-body-strong tabular-nums" data-testid={`${testId}-pct`}>{text}</p>
+    <div data-testid={testId} className="flex items-start gap-2">
+      <Icon name={icon} size={28} className="shrink-0 text-accent" />
+      <div className="min-w-0 flex-1 text-[13px] leading-4 text-accent">
+        <div className="flex items-center justify-between gap-2 font-bold">
+          <p>{title}</p>
+          <p className="tabular-nums" data-testid={`${testId}-pct`}>{text}</p>
+        </div>
+        <Meter pct={bp === null ? null : bp / 100} valueText={text} label={title} className="nat-meter" />
+        <dl className="mt-1.5 grid grid-cols-2 gap-2 leading-[13px]">
+          {pairs.map(([label, value]) => (
+            <div key={label}>
+              <dd className="font-bold tabular-nums">{value}</dd>
+              <dt>{label}</dt>
+            </div>
+          ))}
+        </dl>
       </div>
-      <Meter pct={bp === null ? null : bp / 100} valueText={text} label={title} className="mt-1 !h-3" />
-      <dl className="mt-2 grid grid-cols-2 gap-2 text-caption">
-        {pairs.map(([label, value]) => (
-          <div key={label}>
-            <dd className="text-body-strong tabular-nums text-primary">{value}</dd>
-            <dt className="text-accent">{label}</dt>
-          </div>
-        ))}
-      </dl>
     </div>
   );
 }
@@ -184,7 +186,7 @@ export function LoginSubmitCard({ slot, locale }: { slot: Slot<LoginSubmitSlice>
     <NatCard id="login" title={t(locale, "nat.login")} className="xl:col-span-3">
       <Body slot={slot} locale={locale}>
         {(d) => (
-          <div className="space-y-4">
+          <div className="space-y-7">
             <StatusBlock locale={locale} testId="login-status" icon="download" title={t(locale, "nat.login.status")} bp={d.login_pct_bp} part={d.logged_in} whole={d.target_routes} pairs={[[t(locale, "nat.login.target_route"), formatNumber(locale, d.target_routes)], [t(locale, "nat.login.successful"), formatNumber(locale, d.logged_in)]]} />
             <StatusBlock locale={locale} testId="submit-status" icon="upload" title={t(locale, "nat.submit.status")} bp={d.submit_pct_bp} part={d.submitted} whole={d.logged_in} pairs={[[t(locale, "nat.submit.logged_in"), formatNumber(locale, d.logged_in)], [t(locale, "nat.submit.done"), formatNumber(locale, d.submitted)]]} />
           </div>
@@ -194,11 +196,11 @@ export function LoginSubmitCard({ slot, locale }: { slot: Slot<LoginSubmitSlice>
   );
 }
 
-/** By Channel STD: cigarette only; list at the left, flat pie at the right (the original's 3D pie is flat here, UI-WEB-08). */
+/** By Channel STD: cigarette only; list at the left, the raised pie of the current portal at the right (D-PORTAL-PARITY-04). */
 export function ChannelStdCard({ slot, locale }: { slot: Slot<ChannelSlice>; locale: Locale }) {
   if (!visible(slot)) return null;
   return (
-    <NatCard id="ch-std" title={t(locale, "nat.ch_std")} className="min-h-80 md:col-span-1 xl:col-span-4">
+    <NatCard id="ch-std" title={t(locale, "nat.ch_std")} className="nat-row3 min-h-80 md:col-span-1 xl:col-span-4">
       <Body slot={slot} locale={locale}>
         {(d) => {
           const rows = sorted(d);
@@ -214,6 +216,8 @@ export function ChannelStdCard({ slot, locale }: { slot: Slot<ChannelSlice>; loc
   );
 }
 
+/** The bar colours of the current portal, in its order. */
+const BAR_COLORS = ["var(--bar-1)", "var(--bar-2)", "var(--bar-3)", "var(--bar-4)", "var(--bar-5)", "var(--bar-6)"] as const;
 const MODES: { measure: BreakdownMeasure; by: BreakdownBy; label: MessageKey }[] = [
   { measure: "std", by: "segment", label: "nat.by_segment" }, { measure: "std", by: "brand", label: "nat.by_brand" }, { measure: "std", by: "variant", label: "nat.by_variant" },
   { measure: "memo", by: "segment", label: "nat.by_segment" }, { measure: "memo", by: "brand", label: "nat.by_brand" }, { measure: "memo", by: "variant", label: "nat.by_variant" },
@@ -227,14 +231,14 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
       <summary aria-label={t(locale, "nat.gear")} title={t(locale, "nat.gear")} className="flex size-(--ctl-h) cursor-pointer list-none items-center justify-center rounded-full text-accent hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus [&::-webkit-details-marker]:hidden">
         <Icon name="config" size={26} />
       </summary>
-      <div className="glass-pop absolute end-0 top-11 z-30 w-52 p-2 text-body" role="menu" aria-label={t(locale, "nat.gear")}>
+      <div className="nat-menu absolute end-0 top-full z-30" role="menu" aria-label={t(locale, "nat.gear")}>
         {(["std", "memo"] as const).map((m) => (
-          <div key={m} className="mb-2 last:mb-0">
-            <p className="px-2 py-1 text-secondary">{t(locale, m === "std" ? "nat.by_std" : "nat.by_memo")}</p>
+          <div key={m}>
+            <p>{t(locale, m === "std" ? "nat.by_std" : "nat.by_memo")}</p>
             {MODES.filter((x) => x.measure === m).map((x) => {
               const on = x.measure === measure && x.by === by;
               return (
-                <a key={x.by} role="menuitemradio" aria-checked={on} aria-current={on ? "true" : undefined} href={hrefFor(x.measure, x.by)} data-testid={`breakdown-${x.measure}-${x.by}`} className={`block min-h-(--ctl-h) rounded-chip px-3 py-2 ${on ? "bg-accent text-on-accent" : "bg-pressed text-primary hover:brightness-95"} mb-1 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus`}>
+                <a key={x.by} role="menuitemradio" aria-checked={on} aria-current={on ? "true" : undefined} href={hrefFor(x.measure, x.by)} data-testid={`breakdown-${x.measure}-${x.by}`} className="nat-menu-item">
                   {t(locale, x.label)}
                 </a>
               );
@@ -251,8 +255,8 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
     </span>
   );
   return (
-    <section data-testid="nat-breakdown" aria-label={`${t(locale, "nat.breakdown")} ${t(locale, measure === "std" ? "nat.std" : "nat.memo")}`} className="glass-data relative flex min-h-80 flex-col gap-2 p-(--card-pad) text-primary md:col-span-2 xl:col-span-8">
-      <div className="flex items-center justify-between gap-2 border-b border-accent-graphic/40 pb-1">
+    <section data-testid="nat-breakdown" aria-label={`${t(locale, "nat.breakdown")} ${t(locale, measure === "std" ? "nat.std" : "nat.memo")}`} className="nat-card nat-row3 glass-data relative flex min-h-80 flex-col gap-2 p-(--card-pad) text-primary md:col-span-2 xl:col-span-8">
+      <div className="nat-card-head flex items-center justify-between gap-2 border-b border-accent-graphic/40 pb-1">
         <h2 className="min-w-0 flex-1 truncate text-body-strong text-accent" data-testid="breakdown-title">{title}</h2>
         {gear}
       </div>
@@ -263,7 +267,7 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
             <p className="py-10 text-center text-body text-secondary">{t(locale, "nat.empty")}</p>
           ) : (
             <>
-              <ColumnChart testId="breakdown-chart" label={t(locale, "nat.breakdown")} height={220} axisText={(v) => qty(locale, v)} rows={d.rows.map((r) => ({ key: r.key, label: r.label, value: r.value, valueText: qty(locale, r.value), sub: mixed && r.unit ? t(locale, `nat.unit.${r.unit}` as MessageKey) : undefined }))} />
+              <ColumnChart testId="breakdown-chart" label={t(locale, "nat.breakdown")} height={250} colors={BAR_COLORS} axisText={(v) => qty(locale, v)} rows={d.rows.map((r) => ({ key: r.key, label: r.label, value: r.value, valueText: qty(locale, r.value), sub: mixed && r.unit ? t(locale, `nat.unit.${r.unit}` as MessageKey) : undefined }))} />
               {mixed ? <p className="text-caption text-secondary" data-testid="breakdown-unit-note">{t(locale, "nat.breakdown.unit_note")}</p> : null}
             </>
           );
@@ -277,14 +281,14 @@ export function BreakdownCard({ slot, locale, hrefFor, measure, by }: { slot: Sl
 export function GeoCard({ slot, locale }: { slot: Slot<GeoFencingSlice>; locale: Locale }) {
   if (!visible(slot)) return null;
   return (
-    <NatCard id="geo" title={t(locale, "nat.geo")} titleHref="/reports/geo-fencing" className="min-h-80 md:col-span-1 xl:col-span-4">
+    <NatCard id="geo" title={t(locale, "nat.geo")} titleHref="/reports/geo-fencing" className="nat-row4 min-h-80 md:col-span-1 xl:col-span-4">
       <Body slot={slot} locale={locale}>
         {(d) => {
           const p = d.geo_pct_bp;
           return (
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-8">
-                <Figure value={qty(locale, d.geo_validation)} caption={t(locale, "nat.geo.valid")} testId="geo-valid" />
+                <Figure value={qty(locale, d.geo_validation)} caption={t(locale, "nat.geo.valid")} captionTone="green" testId="geo-valid" />
                 <Figure value={qty(locale, d.total_calls)} caption={t(locale, "nat.geo.total")} testId="geo-total" />
               </div>
               <BigRing bp={p} text={pctBp(locale, p, 2)} label={t(locale, "nat.geo")} tone="green" size={190} testId="geo-ring" />

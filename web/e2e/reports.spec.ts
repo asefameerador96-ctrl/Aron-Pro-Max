@@ -14,7 +14,7 @@ const start = async (page: Page, user = "tso334", pw = "tso-pass-1") => {
 test("SKU shows prices to three decimals and only the price types the role may see, with Excel", async ({ page, context }) => {
   await start(page);
   await page.goto("/reports/skus?run=1");
-  await expect(page.locator('tbody tr', { hasText: "SKU-001" }).locator('[data-col="retail_price_mtk"]')).toHaveText("7.935");
+  await expect(page.locator('tbody tr', { hasText: "Sample King 20s" }).locator('[data-col="retail_price_mtk"]')).toHaveText("7.935");
   await expect(page.locator('th[data-col="trade_price_mtk"]')).toHaveCount(0);
   await expect(page.getByTestId("get-excel")).toBeVisible();
   await context.clearCookies();

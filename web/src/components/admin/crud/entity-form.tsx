@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { MessageKey } from "@/lib/i18n";
-import { en } from "@/lib/i18n/messages-en";
+import { hasMessage } from "@/lib/i18n";
 import type { Problem } from "@/contract/types";
 import type { AssetPurpose } from "@/lib/admin/tutorials";
 import { fileProblem, uploadAsset } from "../asset-upload";
@@ -59,7 +59,7 @@ function fieldMessage(t: ReturnType<typeof useI18n>["t"], code: string): string 
 
 /** The form of the CRUD generator: one input per writable field of the metadata, plus the mandatory reason. */
 export function EntityForm({ mode, slug, action, submitLabel, reasonStored = true, id, version: initialVersion, fields, initial, listHref, preview }: Props) {
-  const { t, problem, dateTime } = useI18n();
+  const { t, problem, dateTime, locale } = useI18n();
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>(initial);
   const [reason, setReason] = useState("");
@@ -172,7 +172,7 @@ export function EntityForm({ mode, slug, action, submitLabel, reasonStored = tru
         <dl className="space-y-1">
           {Object.entries(shown).map(([k, v]) => (
             <div key={k}>
-              <dt className="text-xs text-slate-600">{`shown.${k}` in en ? t(`shown.${k}` as MessageKey) : k}</dt>
+              <dt className="text-xs text-slate-600">{hasMessage(locale, `shown.${k}`) ? t(`shown.${k}` as MessageKey) : k}</dt>
               <dd className="font-mono text-lg" data-testid={`once-${k}`}>
                 {/^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? dateTime(String(v)) : String(v ?? "")}
               </dd>

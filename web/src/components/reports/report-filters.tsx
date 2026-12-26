@@ -6,6 +6,9 @@ import { AsthaFilter } from "./astha-filter";
 import type { GeoOption } from "@/lib/reports/server";
 import { DateRange } from "./date-range";
 import { MultiField } from "./multi-field";
+import { ProductGroup, type ProductGroupText } from "./product-group";
+import { PRODUCT_LEVELS, type ProductLevel, type ProductOptions } from "@/lib/reports/product-options";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
 import { ReportGeoFilter } from "./scope-filter";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -14,12 +17,37 @@ const val = (p: Params, k: string): string => {
   return (Array.isArray(v) ? v[0] : v) ?? "";
 };
 const input = "vp-control";
+const level = (v: string): ProductLevel => PRODUCT_LEVELS.find((l) => l === v) ?? "category";
+const groupText = (locale: Locale): ProductGroupText => ({
+  category: tv(locale, "rv.category"),
+  productType: tv(locale, "rv.product_type"),
+  levels: { category: tv(locale, "rv.product_type.category"), segment: tv(locale, "rv.product_type.segment"), brand: tv(locale, "rv.product_type.brand"), variant: tv(locale, "rv.product_type.variant"), sku: tv(locale, "rv.product_type.sku") },
+  activeStatus: tv(locale, "rv.active_status"),
+  all: tv(locale, "rv.active_status.all"),
+  active: tv(locale, "rv.active_status.active"),
+  products: tv(locale, "rv.products"),
+});
 
 /** The filter bar of a report page: a plain GET form, so a filtered report is a shareable link and works without client JS. */
-export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today, campaigns = [], promotions = [] }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string; campaigns?: GeoOption[]; promotions?: GeoOption[] }) {
+export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today, campaigns = [], promotions = [], productGroup }:  { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string; campaigns?: GeoOption[]; promotions?: GeoOption[]; productGroup?: ProductOptions }) {
   const has = (f: string) => report.filters.includes(f as never);
   const picked = (k: string) => new Set((Array.isArray(params[k]) ? (params[k] as string[]) : String(params[k] ?? "").split(",")).filter(Boolean));
   const excelButtonOnly = report.buttons === "excel" || report.buttons === "download";
+  // CPR & BSR has Location after the products; every other page before the date grouping.
+  const locationLast = report.filters.indexOf("location") > report.filters.indexOf("products") && has("products");
+  const location = has("location") ? (
+          <label className="vp-item">
+            <span className="vp-label">{t(locale, report.discount ? "natrep.filter.location_type" : report.locationDefault ? "natrep.filter.location_plain" : "filter.location")}</span>
+            <select name="location" defaultValue={val(params, "location") || report.locationDefault || ""} className={input} data-testid="filter-location">
+              {report.locationDefault ? null : <option value="">{t(locale, "common.all")}</option>}
+              {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
+                <option key={l} value={l}>
+                  {l === "house" && has("std_memo_type") ? tv(locale, "rv.location.house") : t(locale, `filter.location.${l}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null;
   return (
     <form method="get" className="vp-filter" data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
@@ -30,64 +58,71 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {has("period") ? (
           report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
+        {locationLast ? null : location}
         {has("date_grouping") ? (
           <label className="vp-item">
-            <span className="vp-label">{t(locale, report.discount ? "natrep.filter.date_grouping" : "filter.grouping")}</span>
+            <span className="vp-label">{t(locale, report.discount || isVendorPage(report) ? "natrep.filter.date_grouping" : "filter.grouping")}</span>
             <select name="group" defaultValue={val(params, "group") || report.grouping || "total"} className={input}>
-              {(report.discount ? (["day", "total"] as const) : (["total", "day", "week", "month"] as const)).map((g) => (
+              {(report.discount ? (["day", "total"] as const) : has("std_memo_type") ? (["total", "day", "week", "month", "year"] as const) : (["total", "day", "week", "month"] as const)).map((g) => (
                 <option key={g} value={g}>
-                  {report.discount ? t(locale, g === "day" ? "natrep.filter.by_date" : "natrep.filter.total") : t(locale, `filter.grouping.${g}`)}
+                  {report.discount ? t(locale, g === "day" ? "natrep.filter.by_date" : "natrep.filter.total") : has("std_memo_type") ? tv(locale, `rv.group.${g}`) : t(locale, `filter.grouping.${g as Exclude<typeof g, "year">}`)}
                 </option>
               ))}
             </select>
           </label>
         ) : null}
-        {has("location") ? (
+        {productGroup ? (
+          <ProductGroup options={productGroup} text={groupText(locale)} initial={{ category: val(params, "category").split(",").filter(Boolean), level: level(val(params, "product_type")), active: val(params, "status") === "active", products: [...picked("products")] }} />
+        ) : (
+          <>
+            {has("category") ? (
+              <label className="vp-item">
+                <span className="vp-label">{t(locale, "filter.category")}</span>
+                <select name="category" defaultValue={val(params, "category") || (report.discount ? String(categories.find((c) => /cigarette/i.test(c.label))?.id ?? categories[0]?.id ?? "") : "")} className={input} data-testid="filter-category">
+                  {report.discount ? null : <option value="">{t(locale, "common.all")}</option>}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {has("product_type") ? (
+              <label className="vp-item">
+                <span className="vp-label">{t(locale, "filter.product_type")}</span>
+                <select name="product_type" defaultValue={val(params, "product_type")} className={input}>
+                  <option value="">{t(locale, "common.all")}</option>
+                  {(["category", "segment", "brand", "variant", "sku"] as const).map((l) => (
+                    <option key={l} value={l}>
+                      {t(locale, `filter.product_type.${l}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {has("active_status") ? (
+              <label className="vp-item">
+                <span className="vp-label">{t(locale, "filter.status")}</span>
+                <select name="status" defaultValue={val(params, "status")} className={input}>
+                  <option value="">{t(locale, "common.all")}</option>
+                  <option value="active">{t(locale, "entity.status.active")}</option>
+                  <option value="inactive">{t(locale, "entity.status.inactive")}</option>
+                </select>
+              </label>
+            ) : null}
+          </>
+        )}
+        {locationLast ? location : null}
+        {has("std_memo_type") ? (
           <label className="vp-item">
-            <span className="vp-label">{t(locale, report.discount ? "natrep.filter.location_type" : report.locationDefault ? "natrep.filter.location_plain" : "filter.location")}</span>
-            <select name="location" defaultValue={val(params, "location") || report.locationDefault || ""} className={input} data-testid="filter-location">
-              {report.locationDefault ? null : <option value="">{t(locale, "common.all")}</option>}
-              {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
-                <option key={l} value={l}>
-                  {t(locale, `filter.location.${l}`)}
+            <span className="vp-label">{tv(locale, "rv.std_memo_type")}</span>
+            <select name="smtype" defaultValue={val(params, "smtype") || "std_memo"} className={input} data-testid="filter-std-memo-type">
+              {(["std_memo", "std", "memo"] as const).map((x) => (
+                <option key={x} value={x}>
+                  {tv(locale, `rv.std_memo_type.${x}`)}
                 </option>
               ))}
-            </select>
-          </label>
-        ) : null}
-        {has("category") ? (
-          <label className="vp-item">
-            <span className="vp-label">{t(locale, "filter.category")}</span>
-            <select name="category" defaultValue={val(params, "category") || (report.discount ? String(categories.find((c) => /cigarette/i.test(c.label))?.id ?? categories[0]?.id ?? "") : "")} className={input} data-testid="filter-category">
-              {report.discount ? null : <option value="">{t(locale, "common.all")}</option>}
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {has("product_type") ? (
-          <label className="vp-item">
-            <span className="vp-label">{t(locale, "filter.product_type")}</span>
-            <select name="product_type" defaultValue={val(params, "product_type")} className={input}>
-              <option value="">{t(locale, "common.all")}</option>
-              {(["category", "segment", "brand", "variant", "sku"] as const).map((l) => (
-                <option key={l} value={l}>
-                  {t(locale, `filter.product_type.${l}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {has("active_status") ? (
-          <label className="vp-item">
-            <span className="vp-label">{t(locale, "filter.status")}</span>
-            <select name="status" defaultValue={val(params, "status")} className={input}>
-              <option value="">{t(locale, "common.all")}</option>
-              <option value="active">{t(locale, "entity.status.active")}</option>
-              <option value="inactive">{t(locale, "entity.status.inactive")}</option>
             </select>
           </label>
         ) : null}
@@ -136,7 +171,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.submit_status")}</span>
             <select name="submit" defaultValue={val(params, "submit")} className={input} data-testid="filter-submit-status">
-              <option value="">{t(locale, "common.all")}</option>
+              <option value="">{report.slug === "final-submit-zone-log" ? tv(locale, "rv.select_status") : t(locale, "common.all")}</option>
               <option value="done">{t(locale, "filter.submit_status.done")}</option>
               <option value="not_done">{t(locale, "filter.submit_status.not_done")}</option>
             </select>
@@ -177,8 +212,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {has("gift_status") ? (
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.gift_status")}</span>
-            <select name="gift" defaultValue={val(params, "gift")} className={input} data-testid="filter-gift-status">
-              <option value="">{t(locale, "common.all")}</option>
+            <select name="gift" defaultValue={val(params, "gift") || "yes"} className={input} data-testid="filter-gift-status">
               <option value="yes">{t(locale, "filter.gift_status.yes")}</option>
               <option value="no">{t(locale, "filter.gift_status.no")}</option>
             </select>
@@ -211,7 +245,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               return <AsthaFilter year={a.year} quarter={a.quarter} months={a.months} type={val(params, "atype") || "all"} />;
             })()
           : null}
-        {has("outlet_code") ? (
+        {has("outlet_code") && report.slug !== "task-planner" ? (
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.outlet_code")}</span>
             <input type="text" name="outlet_code" maxLength={32} defaultValue={val(params, "outlet_code")} className={input} />
@@ -234,7 +268,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </div>
           ) : null,
         )}
-        {has("products") ? <MultiField name="products" testId="filter-products" label={t(locale, "filter.products")} options={skus} initial={[...picked("products")]} /> : null}
+        {has("products") && !productGroup ? <MultiField name="products" testId="filter-products" label={t(locale, "filter.products")} options={skus} initial={[...picked("products")]} /> : null}
         {has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null}
       </div>
       <div className="vp-actions">

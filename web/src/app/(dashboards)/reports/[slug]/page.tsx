@@ -12,10 +12,13 @@ import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatNumber, problemMessage, t } from "@/lib/i18n";
-import { canSeeReport, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
+import { canSeeReport, hasProductGroup, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
 import { buildReportQuery } from "@/lib/reports/query";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
+import { vendorColumns } from "@/lib/reports/vendor-table";
 import { getExportJob, getMe, runReportJson, type GeoOption } from "@/lib/reports/server";
-import { getGeoValidation } from "@/lib/dash/server";
+import { getGeoValidation, listProductNodes, listSkus } from "@/lib/dash/server";
+import { defaultCategory, productOptions, type ProductOptions } from "@/lib/reports/product-options";
 import { pctText, n } from "@/components/dash/tiles";
 import type { Schemas } from "@/contract/types";
 
@@ -31,18 +34,26 @@ function link(slug: string, params: Params, extra: Record<string, string>, drop:
   return `${slug}?${u.toString()}`;
 }
 
+async function loadProductOptions(token: string): Promise<ProductOptions> {
+  const [skus, ...pages] = await Promise.all([listSkus(token), ...(["category", "segment", "brand", "variant"] as const).map((l) => listProductNodes(token, l))]);
+  return productOptions(pages.flatMap((p) => (p.ok ? p.data.items : [])), skus.ok ? skus.data.items : []);
+}
+
 export default async function ReportPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Params> }) {
-  const [{ slug }, sp, locale, session] = await Promise.all([params, searchParams, getLocale(), requireSession()]);
+  const [{ slug }, asked, locale, session] = await Promise.all([params, searchParams, getLocale(), requireSession()]);
   const report = reportBySlug(slug);
   if (!report || !canSeeReport(report, session.user.role)) notFound();
   const today = businessDate();
+  // The product filter group opens on Cigarette, as on the current portal; a page without a chosen category reads with that same choice (D-PORTAL-PARITY-05).
+  const productGroup = hasProductGroup(report) ? await loadProductOptions(session.at) : undefined;
+  const sp: Params = productGroup && asked.category === undefined && Object.keys(asked).length > 0 ? { ...asked, category: defaultCategory(productGroup) } : asked;
   const query = buildReportQuery(report, sp, session.scope, "json", today);
   const token = session.at;
   // Lane portal-familiarity (D-PORTAL-FAM-07): a report opens with its filters and no data, as on the current portal. It is read once
   // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
   // Excel-only pages (lane national-reports) never read the table (the Astha and Discount pages keep theirs); Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
   const keepsTable = Boolean(report.astha || report.discount); // these two pages had a table before lane national-reports and keep it beside Get Excel
-  const ran = (!report.excelOnly || keepsTable) && !sp.xl && Object.keys(sp).some((k) => sp[k] !== undefined);
+  const ran = (!report.excelOnly || keepsTable) && !sp.xl && (Boolean(report.openList) || Object.keys(sp).some((k) => sp[k] !== undefined));
   const countOnly = Boolean(report.outletCount && sp.count);
   const emptyExport = Boolean((report.excelOnly || report.buttons) && sp.empty);
   // The pick-lists of the national pages (campaign / programme, promotion): data-driven rows of the report engine, in the vendor's order (the first is the default).
@@ -60,10 +71,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const [me, result, cats, skus, job, geo, amoRows, subs] = await Promise.all([
     getMe(token),
     ran ? runReportJson(token, report.key, query) : Promise.resolve(null),
-    report.filters.includes("category")
+    report.filters.includes("category") && !productGroup
       ? rawRequest<{ items: Schemas["ProductNode"][] }>({ method: "GET", path: "/v1/admin/product-nodes/category", token, query: { status: "active", limit: 100 } })
       : Promise.resolve(null),
-    report.filters.includes("products") ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
+    report.filters.includes("products") && !productGroup ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
     typeof sp.job === "string" && /^[0-9a-f-]{36}$/.test(sp.job) ? getExportJob(token, sp.job) : Promise.resolve(null),
     ran && report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
     ran && amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
@@ -115,7 +126,11 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </nav>
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
-      <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />
+      {report.openList ? (
+        <div className="flex justify-end">
+          <a href={exportHref("xlsx")} className="vp-btn vp-btn-excel" data-testid="get-excel">{tv(locale, "rv.export_excel")}</a>
+        </div>
+      ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />}
       {emptyExport ? (
         <>
           <p role="status" className="sr-only" data-testid="export-empty">
@@ -191,6 +206,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             const pts = report.chart ? chartPoints(result.data.rows, report.chart.label, report.chart.value) : null;
             return pts ? <BarChart locale={locale} title={t(locale, "report.chart")} rows={pts} /> : null;
           })()}
+          {report.heading && result.data.rows.length > 0 ? <h2 className="text-[18px] font-bold text-(--vp-ink)">{t(locale, report.pageTitleKey ?? report.titleKey)}</h2> : null}
           {report.splitBy && result.data.rows.length > 0 && result.data.columns.some((c) => c.key === report.splitBy) ? (
             [...new Set(result.data.rows.map((r) => String(r[report.splitBy!] ?? "")))].map((v) => (
               <section key={v} data-testid={`split-${v}`}>
@@ -203,14 +219,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               result={result.data}
               locale={locale}
               pii={pii}
-              noData={Boolean(report.pager)}
+              noData={Boolean(report.pager) && !report.emptyBox}
+              slug={report.slug}
               extras={tableExtras}
               drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
-          {result.data.total_rows === 0 && !report.pager ? <NoDataAlert /> : null}
+          {result.data.total_rows === 0 && (!report.pager || report.emptyBox) ? <NoDataAlert /> : null}
           <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
-          <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} />
+          {/* The current portal prints no date line under its tables: there it stays for screen readers. */}
+          <div className={vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>
         </>
       )}
     </div>

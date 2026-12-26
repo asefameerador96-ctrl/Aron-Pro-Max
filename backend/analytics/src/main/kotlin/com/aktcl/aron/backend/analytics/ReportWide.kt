@@ -50,10 +50,15 @@ private fun levelName(level: String, alias: String): String = when (level) {
  * Column order (M-31, D-REPORTS-PARITY-05): the product master's, as the current portal prints it: category (Cigarette, Bidi, Lighter, Match), then the SKU's `Sort`
  * (`app.sku.sort`, read from the master itself so it cannot drift; 0 = not set), ties by the SKU id of the previous system (a numeric `app.sku.external_ref`), then
  * our id. A level above the SKU takes the position of its first SKU.
+ *
+ * `active_status` narrows the list as the current portal's Active Status does: only products with a SKU of that status today are shown (D-PORTAL-PARITY-05).
+ * It never changes the figures under a product that is shown. [productStatus] false: the report uses the filter for its outlets (docs/reports/03).
  */
-internal fun resolveWide(h: Handle, ctx: ReportContext): WideSet {
+internal fun resolveWide(h: Handle, ctx: ReportContext, productStatus: Boolean = true): WideSet {
     val level = ctx.query.product_type ?: "sku"
-    val (prod, binds) = productClause(ctx, "p")
+    val (chosen, binds) = productClause(ctx, "p")
+    val status = when (if (productStatus) ctx.query.active_status else "all") { "active" -> " AND EXISTS (SELECT 1 FROM app.sku a WHERE a.id = p.sku_id AND a.status = 'active')"; "inactive" -> " AND EXISTS (SELECT 1 FROM app.sku a WHERE a.id = p.sku_id AND a.status <> 'active')"; else -> "" }
+    val prod = "($chosen)$status"
     fun <T> run(sql: String, map: (java.sql.ResultSet) -> T): List<T> {
         val q = h.createQuery(sql)
         binds.forEach { (k, v) -> if (v is Array<*>) q.bindArray(k, Long::class.javaObjectType, v.map { it as Long }) else q.bind(k, v) }

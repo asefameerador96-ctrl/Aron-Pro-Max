@@ -54,23 +54,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   }
 
   return (
-    <div className="space-y-4" data-testid="national-dashboard">
+    <div className="nat-dash" data-testid="national-dashboard">
       <h1 className="sr-only">{t(locale, "nat.title")}</h1>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-secondary" data-testid="nat-stamp">
-        <p>
-          <time dateTime={q.date} data-testid="nat-date">{formatBusinessDate(locale, q.date)}</time>
-          {asOf ? <span data-testid="nat-last-updated"> · {t(locale, "nat.last_updated", { time: clock(locale, asOf) })}</span> : null}
-          <AutoRefresh label={t(locale, "dash.refreshed")} locale={locale} />
-        </p>
-        <p>{live ? t(locale, "nat.till_time", { time: clock(locale, asOf ?? new Date().toISOString()) }) : t(locale, "nat.final_day")}</p>
-      </div>
       {filters.ok ? <FilterPanel filters={filters.data} initial={q} today={today} /> : (
         <Banner tone="danger" role="alert" testId="nat-filters-error">
           <span className="flex flex-wrap items-center gap-3">{problemMessage(locale, filters.problem.code)}<RetryButton msg={t(locale, "nat.card_retry")} /></span>
         </Banner>
       )}
       {productOnly ? <p className="text-caption text-secondary" data-testid="nat-product-only">{t(locale, "nat.card_hidden_note")}</p> : null}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12" data-testid="nat-grid">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-12" data-testid="nat-grid">
         <SalesCards slot={sales} locale={locale} />
         <CprCard slot={cpr} locale={locale} />
         <ChannelCallsCard slot={chCalls} locale={locale} />
@@ -80,6 +72,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <BreakdownCard slot={breakdown} locale={locale} hrefFor={hrefFor} measure={measure} by={by} />
         <GeoCard slot={geo} locale={locale} />
         {productOnly || (!geo.ok && geo.status === 403) ? null : <FfGeoCard search={toSearch(q).toString()} date={q.date} mapsEnabled={mapsKey() !== null} />}
+      </div>
+      {/* Ours, not on the current portal: the time of the figures, kept under the cards so the top of the page is the same. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 pt-4 text-caption text-secondary" data-testid="nat-stamp">
+        <p>
+          <time dateTime={q.date} data-testid="nat-date">{formatBusinessDate(locale, q.date)}</time>
+          {asOf ? <span data-testid="nat-last-updated"> · {t(locale, "nat.last_updated", { time: clock(locale, asOf) })}</span> : null}
+          <AutoRefresh label={t(locale, "dash.refreshed")} locale={locale} />
+        </p>
+        <p>{live ? t(locale, "nat.till_time", { time: clock(locale, asOf ?? new Date().toISOString()) }) : t(locale, "nat.final_day")}</p>
       </div>
     </div>
   );

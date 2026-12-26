@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
-import { en, type MessageKey } from "@/lib/i18n/messages-en";
+import { hasMessage } from "@/lib/i18n";
+import type { MessageKey } from "@/lib/i18n/messages-en";
 import { rowIssuesOf } from "@/lib/admin/row-pointer";
 import { inputClass } from "./kit/field";
 import { ReasonField, REASON_MIN_LENGTH } from "./kit/reason-field";
@@ -88,7 +89,7 @@ export interface SheetImportConfig<P extends PreviewBase> {
 }
 
 export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportConfig<P> }) {
-  const { t, problem, number } = useI18n();
+  const { t, problem, number, locale } = useI18n();
   const router = useRouter();
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -188,13 +189,13 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
 
   const issueText = (i: SheetIssue) => {
     const key = cfg.problemKey(i.code);
-    return t((key in en ? key : "rt.problem.generic") as MessageKey);
+    return t((hasMessage(locale, key) ? key : "rt.problem.generic") as MessageKey);
   };
   const colText = (c: string) => cfg.columnLabel(c) ?? c; // a column the catalogue does not know shows as the server named it
   const warningTotal = preview?.warnings_by_code ? Object.values(preview.warnings_by_code).reduce((a, b) => a + b, 0) : (preview?.warnings?.length ?? 0);
   const warnText = (code: string) => {
     const key = cfg.warningKey?.(code);
-    return key && key in en ? t(key as MessageKey) : code;
+    return key && hasMessage(locale, key) ? t(key as MessageKey) : code;
   };
   const sheetRowOf = (n: number) => parsed?.sheetRows[n - 1] ?? n;
   const serverIssues = [...(preview?.errors ?? []), ...refused];

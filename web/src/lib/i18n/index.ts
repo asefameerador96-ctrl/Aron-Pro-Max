@@ -1,15 +1,16 @@
-import { bn } from "./messages-bn";
-import { en, type MessageKey } from "./messages-en";
+import { catalogueOf } from "#i18n-catalogues";
+import type { MessageKey } from "./messages-en";
 import type { Locale } from "./types";
 
 export type { MessageKey } from "./messages-en";
 export { DEFAULT_LOCALE, LOCALES, LOCALE_COOKIE, isLocale, type Locale } from "./types";
 
-const catalogues: Record<Locale, Record<MessageKey, string>> = { bn, en };
+/** Whether a text is a key of the catalogue (both languages hold the same keys). */
+export const hasMessage = (locale: Locale, key: string): key is MessageKey => Object.prototype.hasOwnProperty.call(catalogueOf(locale), key);
 
 /** Translate a catalogue key; `{name}` placeholders are replaced from `vars`. Values are formatted per locale. */
 export function t(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
-  const raw = catalogues[locale][key] ?? en[key];
+  const raw = catalogueOf(locale)[key] ?? key;
   if (!vars) return raw;
   return raw.replace(/\{(\w+)\}/g, (_m, name: string) => {
     const v = vars[name];
@@ -19,8 +20,8 @@ export function t(locale: Locale, key: MessageKey, vars?: Record<string, string 
 
 /** Message for a problem `code`, falling back to the generic text. Clients branch on `code` only (docs/24 s3.4). */
 export function problemMessage(locale: Locale, code: string | undefined): string {
-  const key = `error.${code ?? ""}` as MessageKey;
-  return key in en ? t(locale, key) : t(locale, "error.generic");
+  const key = `error.${code ?? ""}`;
+  return t(locale, hasMessage(locale, key) ? key : "error.generic");
 }
 
 const numberLocale: Record<Locale, string> = { bn: "bn-BD-u-nu-beng", en: "en-US" };

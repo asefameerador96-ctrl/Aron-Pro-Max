@@ -26,7 +26,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
       active_status: "all",
       field_force_type: "all",
       submit_status: "all",
-      report_type: "detail",
+      std_memo_type: "std_memo", report_type: "detail",
       report_by: "date",
       request_type: "all",
       request_status: "all",

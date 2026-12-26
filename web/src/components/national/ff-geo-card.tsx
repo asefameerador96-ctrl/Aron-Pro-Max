@@ -120,11 +120,11 @@ function FfGeoInner({ search, date, mapsEnabled, onRetry }: { search: string; da
   const showList = load.s === "ok" && pins.length > 0 && phase !== "ready" && phase !== "idle";
 
   return (
-    <section data-testid="nat-ffgeo" aria-labelledby="nat-ffgeo-h" className="glass-data relative flex min-h-80 flex-col gap-3 p-(--card-pad) text-primary md:col-span-2 xl:col-span-8">
+    <section data-testid="nat-ffgeo" aria-labelledby="nat-ffgeo-h" className="nat-card nat-row4 nat-ff glass-data relative flex min-h-80 flex-col gap-3 p-(--card-pad) text-primary md:col-span-2 xl:col-span-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="nat-ffgeo-h" className="text-title text-accent">{t("nat.ff")}</h2>
+        <h2 id="nat-ffgeo-h" className="text-[17px] font-bold text-accent">{t("nat.ff")}</h2>
         <div className="flex items-center gap-2">
-          <div className="w-52">
+          <div>
             <MultiSelect testId="ff-colors" label={t("nat.ff.filter_color")} options={colorOptions} value={colors} onChange={setColors} allText={t("nat.ff.all_colors")} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { t, formatNumber, type Locale } from "@/lib/i18n";
-import { PII_MASK, columnLabel, formatCell, type Cell, type ReportColumn } from "@/lib/reports/format";
+import { PII_MASK, columnLabel, formatCell, formatVendorCell, type Cell, type ReportColumn } from "@/lib/reports/format";
 import type { ReportResult } from "@/lib/reports/server";
+import { vendorColumns, type HeadCell } from "@/lib/reports/vendor-table";
 import { HeaderSearch } from "./header-search";
 
 /** Browse Retailer extras: a header search on every column but the action, and the pencil of the action column. */
@@ -10,20 +11,23 @@ export interface TableExtras {
 }
 
 /** Result table. PII columns are masked here as well as on the server unless the caller holds the PII permission (defence in depth). */
-export function ReportTable({ result, locale, pii, drill, extras, noData }: { result: ReportResult; locale: Locale; pii: boolean; drill?: { column: string; idColumn: string; href: (id: string) => string }; extras?: TableExtras; noData?: boolean }) {
+export function ReportTable({ result, locale, pii, drill, extras, noData, slug }: { /** The page: one that follows the current portal's table takes its columns, headings and numbers from there. */ slug?: string; result: ReportResult; locale: Locale; pii: boolean; drill?: { column: string; idColumn: string; href: (id: string) => string }; extras?: TableExtras; noData?: boolean }) {
   const labels = { yes: t(locale, "common.yes"), no: t(locale, "common.no") };
-  const cols: ReportColumn[] = result.columns;
+  const head = slug ? vendorColumns(slug, result.columns) : null;
+  const cols: ReportColumn[] = head ? head.map((h) => h.column) : result.columns;
   if (result.rows.length === 0 && noData) {
     // The vendor's Ant "No Data" body under the kept header row.
     return (
       <div role="region" aria-label={t(locale, "menu.group.reports")} className="overflow-x-auto bg-white">
         <table className="vp-table min-w-full" data-testid="report-table">
           <thead>
-            <tr>
-              {cols.map((c) => (
-                <th key={c.key} scope="col" data-col={c.key}>{columnLabel(locale, c)}</th>
-              ))}
-            </tr>
+            {head ? <VendorHead head={head} locale={locale} /> : (
+              <tr>
+                {cols.map((c) => (
+                  <th key={c.key} scope="col" data-col={c.key}>{columnLabel(locale, c)}</th>
+                ))}
+              </tr>
+            )}
           </thead>
         </table>
         <p data-testid="table-empty" className="p-6 text-center text-slate-500">{t(locale, "natrep.no_data")}</p>
@@ -37,13 +41,13 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
       </p>
     );
   }
-  const show = (c: ReportColumn, v: Cell) => (c.pii && !pii ? PII_MASK : formatCell(locale, c, v, labels));
+  const show = (c: ReportColumn, v: Cell) => (c.pii && !pii ? PII_MASK : (head ? formatVendorCell : formatCell)(locale, c, v, labels));
   return (
     <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="relative overflow-x-auto bg-white focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
       <table className="vp-table min-w-full" data-testid="report-table">
         <caption className="sr-only">{t(locale, "report.table")}</caption>
         <thead>
-          <tr>
+          {head ? <VendorHead head={head} locale={locale} /> : <tr>
             {cols.map((c) => (
               <th key={c.key} scope="col" data-col={c.key}>
                 {extras?.action && c.key === extras.action.column ? t(locale, "natrep.action") : columnLabel(locale, c)}
@@ -53,7 +57,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
                 ) : null}
               </th>
             ))}
-          </tr>
+          </tr>}
         </thead>
         <tbody>
           {result.rows.map((r, i) => (
@@ -79,7 +83,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
             </tr>
           ))}
         </tbody>
-        {result.totals ? (
+        {result.totals && !head ? (
           <tfoot data-testid="report-totals">
             <tr>
               {cols.map((c, i) => (
@@ -97,5 +101,27 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
         </p>
       )}
     </div>
+  );
+}
+
+/** The heading of a table that follows the current portal: one row, or two when columns stand under a shared heading (a product, DOWNLOAD, UPLOAD). */
+function VendorHead({ head, locale }: { head: HeadCell[]; locale: Locale }) {
+  const text = (h: HeadCell) => h.label ?? columnLabel(locale, h.column);
+  if (!head.some((h) => h.group)) return <tr>{head.map((h) => <th key={h.column.key} scope="col" data-col={h.column.key}>{text(h)}</th>)}</tr>;
+  const spans: { h: HeadCell; n: number }[] = [];
+  for (const h of head) {
+    const last = spans[spans.length - 1];
+    if (h.group && last?.h.group === h.group) last.n += 1;
+    else spans.push({ h, n: 1 });
+  }
+  return (
+    <>
+      <tr>
+        {spans.map(({ h, n }) => h.group ? <th key={h.column.key} scope="colgroup" colSpan={n} className="text-center">{h.group}</th> : <th key={h.column.key} scope="col" rowSpan={2} data-col={h.column.key}>{text(h)}</th>)}
+      </tr>
+      <tr>
+        {head.filter((h) => h.group).map((h) => <th key={h.column.key} scope="col" data-col={h.column.key}>{text(h)}</th>)}
+      </tr>
+    </>
   );
 }

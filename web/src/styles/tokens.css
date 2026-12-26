@@ -62,8 +62,8 @@
   --elev-dialog: 0 4px 8px rgb(11 27 51 / 0.1), 0 8px 32px rgb(11 27 51 / 0.18);
   --chart-baseline: rgb(11 27 51 / 0.22);
   --cyan: #0a7d9c;
-  --ring-from: #1565c0;
-  --ring-to: #00b8d9;
+  --ring-from: #004f9f;
+  --ring-to: #2bc5e7;
   --filter-fill: #c2570c;
   --viz-1: #2a78d6;
   --viz-2: #eb6834;
@@ -436,6 +436,28 @@ html:lang(bn)[data-density="compact"] {
   --vp-get-excel: #0171e1;
   --vp-filter-from: #ee7b20;
   --vp-filter-to: #ffbb00;
+  /* Channels and bars of the dashboard. The drawings carry the portal's own colours; --*-ink are the same hues for words, dark enough
+     for 4.5:1 on white. */
+  --ch-gt: #004f9f;
+  --ch-dcc: #50af47;
+  --ch-astha: #f08c1f;
+  --ch-rcc: #dc6967;
+  --ch-mt: #6794dc;
+  --ch-horeca: #c767dc;
+  --ch-gt-ink: #004f9f;
+  --ch-dcc-ink: #2f7d27;
+  --ch-astha-ink: #ad5700;
+  --ch-rcc-ink: #b93c39;
+  --ch-mt-ink: #3b66ad;
+  --ch-horeca-ink: #9c35b3;
+  --bar-1: #028946;
+  --bar-2: #f2994a;
+  --bar-3: #9b51e0;
+  --bar-4: #004f9f;
+  --bar-5: #e72582;
+  --bar-6: #82a80a;
+  --ring-green-from: #28961d;
+  --ring-green-to: #6bee5e;
 }
 
 /* Motion (web-glass s11). */

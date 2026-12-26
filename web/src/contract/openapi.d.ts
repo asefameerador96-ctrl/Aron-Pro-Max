@@ -5810,7 +5810,7 @@ export interface components {
          * @description Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
          * @enum {string}
          */
-        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "outlet-requests" | "dss-by-route" | "sr-efficiency-workbook" | "online-offline-workbook" | "report-pick-list" | "trend-setter" | "maxim-trend-setter" | "superstar-reward" | "tri-max-reward" | "outlet-reach" | "match-box-lifting-star" | "unique-memo" | "browse-retailer";
+        ReportKey: "std-memo" | "sr-efficiency" | "route-std" | "route-memo" | "route-bsr-cpr" | "data-entry-log" | "final-submit-log" | "final-submit-status" | "by-outlet" | "by-outlet-by-day" | "gigo" | "attendance" | "discount" | "online-offline" | "tso-top-sheet" | "daily-tracking" | "sr-outlets" | "leaderboard" | "suspicious-location" | "sync-health" | "ds-rrs" | "dss" | "amo-call" | "dues-ageing" | "settlement" | "qc-report" | "stock-summary" | "memo-number-gaps" | "sales-summary" | "task-planner" | "by-route-geo-capture" | "free-sample" | "target-allocation" | "route-qc" | "geofence-calibration" | "astha" | "astha-gift-choice" | "campaign-gift-redemption" | "diamond-league" | "superstar-campaign" | "retailer-list" | "sku-list" | "tso-visit-log" | "posm-survey" | "std-memo-by-route" | "by-outlet-product" | "cpr-bsr-by-route" | "online-offline-sales" | "online-offline-calls" | "geo-fencing-progression" | "by-outlet-geo-capture" | "by-outlet-zero-memo-reasoning" | "by-outlet-no-internet-memo" | "sr-air-summary" | "sr-air-top-division" | "sr-air-top-territory" | "sr-air-top-zone" | "sr-air-top-sr" | "sr-air-raw" | "sr-air-first-call" | "sr-air-memo-one-sku" | "sr-air-memo-two-sku" | "sr-air-memo-no-blm" | "sr-air-memo-no-internet" | "sr-air-short-calls" | "sr-air-outside-geo" | "download-upload-log" | "final-submit-zone-log" | "promotion" | "product-guide" | "product-master" | "product-categories" | "product-segments" | "product-brands" | "product-variants" | "product-tree" | "product-price-types" | "product-data-issues" | "outlet-requests" | "dss-by-route" | "sr-efficiency-workbook" | "online-offline-workbook" | "report-pick-list" | "trend-setter" | "maxim-trend-setter" | "superstar-reward" | "tri-max-reward" | "outlet-reach" | "match-box-lifting-star" | "unique-memo" | "browse-retailer" | "route-std-live";
         /** @description RFC 9457 problem details with Aron extension members. */
         Problem: {
             /**
@@ -10747,12 +10747,13 @@ export interface components {
                 month?: components["schemas"]["Month"];
             };
             /**
+             * @description `year` from contract 1.72.0, for `std-memo-by-route` only; another report answers 400.
              * @default total
              * @enum {string}
              */
-            date_grouping: "total" | "day" | "week" | "month";
+            date_grouping: "total" | "day" | "week" | "month" | "year";
             /**
-             * @description `house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
+             * @description `house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
              * @enum {string}
              */
             location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user" | "house";
@@ -10798,6 +10799,12 @@ export interface components {
              * @enum {string}
              */
             submit_status: "all" | "done" | "not_done";
+            /**
+             * @description Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.
+             * @default std_memo
+             * @enum {string}
+             */
+            std_memo_type: "std_memo" | "std" | "memo";
             /**
              * @description Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.
              * @default detail
@@ -10848,7 +10855,7 @@ export interface components {
                  * @default 50
                  * @enum {integer}
                  */
-                page_size: 10 | 25 | 50 | 100 | 500;
+                page_size: 10 | 20 | 25 | 50 | 100 | 500;
                 sort?: {
                     col: string;
                     /** @enum {string} */

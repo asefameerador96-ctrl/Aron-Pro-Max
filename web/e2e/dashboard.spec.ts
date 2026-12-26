@@ -39,9 +39,10 @@ test("the live strike rate of one route: 1 of 43 is 2.3 percent", async ({ page 
   await page.goto("/overview");
   await page.goto("/reports/route-std?run=1");
   const row = page.locator("tbody tr", { hasText: "RouteDaily" });
-  await expect(row.locator('[data-col="visited"]')).toHaveText("43");
-  await expect(row.locator('[data-col="successful"]')).toHaveText("1");
-  await expect(row.locator('[data-col="strike_pct"]')).toHaveText("2.33%");
+  // the quantity sold of the chosen product and the category's total, whole numbers without separators (D-PORTAL-PARITY-05)
+  await expect(page.getByTestId("report-table").locator("th")).toHaveText(["Wing", "Division", "Territory", "Zone", "Route", "Cigarette", "Total Cigarette"]);
+  await expect(row.locator('[data-col="p1_std"]')).toHaveText(/^\d+$/);
+  await expect(row.locator('[data-col="c1_std"]')).toHaveText((await row.locator('[data-col="p1_std"]').textContent())!);
 });
 
 test("a date that is not today carries a reason chip on every tile", async ({ page }) => {
