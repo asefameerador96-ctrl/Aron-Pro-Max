@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { I18nProvider } from "@/components/i18n-provider";
+import { MessagesLoader } from "@/components/messages-loader";
 import { getLocale } from "@/lib/auth/service";
 import { t } from "@/lib/i18n";
 import { THEME_SCRIPT } from "@/lib/ui/theme";
@@ -25,7 +26,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {/* One fixed full-viewport gradient layer with the two glows, so scrolling never repaints it (web-glass s2.2). */}
         <div className="bg-page fixed inset-0 -z-10" aria-hidden="true" />
-        <I18nProvider locale={locale}>{children}</I18nProvider>
+        <MessagesLoader locale={locale}>
+          <I18nProvider locale={locale}>{children}</I18nProvider>
+        </MessagesLoader>
       </body>
     </html>
   );

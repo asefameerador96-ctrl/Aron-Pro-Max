@@ -1,5 +1,6 @@
 node_modules/
 .next/
+.i18n/
 out/
 coverage/
 test-results/

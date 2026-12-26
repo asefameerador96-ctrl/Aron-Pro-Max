@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#i18n-catalogues": {
+      "browser": "./src/lib/i18n/catalogues.browser.ts",
+      "default": "./src/lib/i18n/catalogues.ts"
+    },
+    "#messages/*": "./.i18n/*.json"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -37,14 +44,15 @@
     "vitest": "^5.0.3"
   },
   "scripts": {
-    "dev": "next dev -p 3000",
+    "gen:messages": "tsx scripts/gen-messages.ts",
+    "dev": "npm run gen:messages && next dev -p 3000",
     "mock": "tsx mock/server.ts",
     "gen:contract": "openapi-typescript ../contract/openapi.yaml -o src/contract/openapi.d.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prebuild": "npm run lint",
-    "build": "next build",
+    "build": "npm run gen:messages && next build",
     "test:e2e": "playwright test",
     "ci": "bash scripts/ci.sh all",
     "start": "node scripts/start-standalone.mjs"
