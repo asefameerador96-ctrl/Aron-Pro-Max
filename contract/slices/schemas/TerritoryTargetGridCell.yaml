@@ -1,0 +1,50 @@
+TerritoryTargetGridCell:
+  type: object
+  required:
+  - variant_id
+  - sales
+  - avg
+  - cont
+  - prefilled
+  - memos
+  - memo_target
+  additionalProperties: false
+  properties:
+    variant_id:
+      $ref: '#/components/schemas/Id'
+    sales:
+      type: array
+      minItems: 3
+      maxItems: 3
+      description: Sold in each month of `months`, base units.
+      items:
+        type: integer
+        format: int64
+        minimum: 0
+    avg:
+      type: number
+      minimum: 0
+    cont:
+      type: number
+      minimum: 0
+      maximum: 1
+      description: Share of the territory average, six decimals.
+    prefilled:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0
+    memos:
+      type: array
+      minItems: 3
+      maxItems: 3
+      description: Memos with a line of the variant in each month.
+      items:
+        type: integer
+        format: int64
+        minimum: 0
+    memo_target:
+      type: integer
+      format: int64
+      minimum: 0

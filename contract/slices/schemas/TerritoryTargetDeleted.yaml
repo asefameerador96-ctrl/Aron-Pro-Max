@@ -1,0 +1,20 @@
+TerritoryTargetDeleted:
+  type: object
+  required:
+  - set_id
+  - territory_id
+  - month
+  - deleted
+  - replayed
+  additionalProperties: false
+  properties:
+    set_id:
+      $ref: '#/components/schemas/Id'
+    territory_id:
+      $ref: '#/components/schemas/Id'
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    deleted:
+      type: boolean
+    replayed:
+      type: boolean

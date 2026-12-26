@@ -4,13 +4,14 @@ operation:
   tags:
   - admin-targets
   operationId: getTerritoryTargetTemplate
-  summary: The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth
-    formula (1.61.0).
-  description: 'Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant,
-    Category, Unit, Last Month Target, Last Month Sale, New Month Target and Growth % (a real formula cell: (new
-    - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the month.
-    Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller''s
-    reach must cover the territory.'
+  summary: The target grid of one territory and month as the workbook the TSO fills (1.61.0; the current portal's
+    layout from 1.73.0).
+  description: 'The figures of `getTerritoryTargetGrid`. Sheet `Target Setting Sample`: the configuration name in
+    row 5, the territory targets in row 9, one mother header per variant, brand total and category total in row
+    10, eleven sub headers under each in row 11 (three months, Avg, Cont, the prefilled target, Edited By TSO, three
+    months of memos, the memo target), the routes from row 12 with a subtotal per zone and the territory total.
+    Only `Edited By TSO` is typed; it holds the figures of the current target if there is one. The hidden sheet
+    `Grid` carries `grid_sha256`, `territory_id` and `month`. Base units. The caller''s reach must cover the territory.'
   parameters:
   - name: territory_id
     in: query

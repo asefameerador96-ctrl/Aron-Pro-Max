@@ -327,6 +327,8 @@ class ContractConformanceTest {
                 n.putArray("rows").addObject().put("route_code", "MIR-SR-D").put("variant_id", variant).put("qty_base", 100)
             }),
             "GET /v1/admin/territory-target-sets/template" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
+            // Lane portal-parity (contract 1.73.0): the prepared grid of the same territory. No set exists in this world: revise and delete answer 404.
+            "GET /v1/admin/territory-target-sets/grid" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
             // N-5: the KPI target upload previews one brand row of the throwaway month (dry run).
             "PUT /v1/admin/route-kpi-targets" to Fx(body = { n, _, _ ->
                 n.put("dry_run", true); n.remove("change_reason"); n.remove("month_rows")

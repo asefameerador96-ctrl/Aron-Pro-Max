@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.72.0
+  version: 1.73.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -131,6 +131,7 @@ info:
     - 1.67.0 (lane portal-familiarity, D-PORTAL-FAM-01..12; no migration; additive; request file `docs/requests/contract-1.67-portal-familiarity.md`): the portal as the users know it. `ReportQuery.geo` gains `house` (the House level of the report filter: Wing, Division, Territory, House, Zone, Route), with the scope rule of the other selectors (403 `ERR_FORBIDDEN` for an unknown id and for a house outside the reach, alike). `putTerritoryTargetSet` no longer needs `change_reason` on the commit: without one the fixed text `Monthly target submitted for approval` is recorded; a reject still needs its reason. No schema is removed, no enum changes, no phone-facing schema changes.
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
+    - 1.73.0 (lane portal-parity, D-TARGET-ENGINE-01..05; migration V0425; additive except TWO response-enum widenings, see `docs/requests/contract-1.73-target-engine.md`): the target grid and its engine. New `getTerritoryTargetGrid`, `deleteTerritoryTargetSet`, `requestTerritoryTargetRevise`, `listTerritoryTargetRevisions`; `TerritoryTargetSetWrite.grid_sha256`; `TerritoryTargetAllocationRow` gains `reject_count`, `revise_status`, `can_delete`, `can_revise`, `can_delete_target`; `TerritoryTargetSetRowError.code` gains `missing_route` and `variant_not_in_grid`, with `route_code`; the workbook of `getTerritoryTargetTemplate` is the grid in the current portal's layout; NATIONAL may decide an approval level a policy lists it for.
     - 1.70.0 (lane park-devices, owner instruction of 2026-12-05, D-OWNER-PARK-DEVICES-01; no migration; additive; it adds to everything in 1.69.0; 1.68.0 and 1.69.0 belong to lanes national-reports and national-tracking): enrolment and device management are PARKED behind ONE server switch (`ARON_DEVICE_MGMT_ENABLED`, default off in every environment). `LoginResponse.device_management` and `Me.device_management` (boolean) say whether the switch is on. While it is off: a field app signs in with username and password alone on any phone (no `bind_required`, no 403 `ERR_DEVICE_NOT_ENROLLED`, `ERR_DEVICE_SUSPENDED` or `ERR_DEVICE_REVOKED`; an unknown phone is recorded at its first login), and these operations answer 404 `ERR_NOT_FOUND` before any other check: `enrolDevice`, the device nonce, policy, status and command operations under `/v1/devices` (not `registerPushToken`), `bindDevice`, everything under `/v1/admin/devices`, `/v1/admin/enrolment-tokens`, `/v1/admin/device-otps`, `/v1/supervisor/device-otps` and `/v1/admin/mdm`. No operation, schema or code is removed. See docs/parked-enrolment-device-management.md.
     - 1.69.0 (lane national-tracking, D-NATTRACK-01..; migration V0417; additive; 1.68.0 belongs to lane national-reports; no request file): the Daily Tracking route-by-brand grid (`getTrackingRouteBrandGrid`, `exportTrackingRouteBrandGrid`) and the Performance Leaderboard (`getLeaderboardPerformance`, `getLeaderboardByProduct`) with their schemas. No schema is removed, no enum changes, no phone-facing schema changes.
     - 1.68.0 (lane national-reports, D-NATIONAL-REPORTS-01..08; no migration; additive; request file `docs/requests/contract-1.68-national-reports.md`): the national portal's missing report pages. `ReportQuery` gains `programme` (one programme id of the report''s family), `pick_list` (the option list a pick-list request returns) and `column_filters` (a per-column header search: output column key to text, case-insensitive substring, at most 30 entries). `ReportKey` gains `report-pick-list`, `trend-setter`, `maxim-trend-setter`, `superstar-reward`, `tri-max-reward`, `outlet-reach`, `match-box-lifting-star`, `unique-memo` and `browse-retailer` (`superstar-campaign` and `campaign-gift-redemption` now have handlers). `ReportDefinition.filters` gains `programme`, `pick_list` and `column_filters`. A report may keep a personal column in place with null cells for a caller without the reveal (Browse Retailer). No schema is removed, no phone-facing schema changes.
@@ -6835,7 +6836,7 @@ paths:
       tags: [admin-approvals]
       operationId: putApprovalPolicy
       summary: Save a new version of the policy of one subject type (SUPERADMIN only).
-      description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.'
+      description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, NATIONAL from 1.73.0, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.'
       parameters:
         - { name: subject_type, in: path, required: true, schema: { $ref: '#/components/schemas/ApprovalSubjectType' }, description: Subject type key. }
         - $ref: '#/components/parameters/IfMatch'
@@ -7063,7 +7064,7 @@ paths:
         an active SKU; quantities are base units, integers 0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`);
         a month before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine (subject type
         `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with `approval_request_id`, or `approved` when a direct policy
-        is stored. A new submission by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes the lines to
+        is stored. A new submission by the same maker supersedes his pending one while no level has approved it (409 `approval_started` from 1.73.0); a pending one of another maker is 409; an approved target is 409 `revise_required` until it was revised and deleted. The final approval writes the lines to
         the route targets the dashboards read (a variant target on the variant's first active SKU) as a full snapshot of the territory and month. Idempotent by
         `batch_uuid` (the same content replays with `replayed: true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry
         exactly the previewed content (409).
@@ -7090,11 +7091,12 @@ paths:
     get:
       tags: [admin-targets]
       operationId: getTerritoryTargetTemplate
-      summary: The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth formula (1.61.0).
+      summary: The target grid of one territory and month as the workbook the TSO fills (1.61.0; the current portal's layout from 1.73.0).
       description: >-
-        Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant, Category, Unit, Last Month Target, Last Month Sale, New
-        Month Target and Growth % (a real formula cell: (new - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the
-        month. Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller's reach must cover the territory.
+        The figures of `getTerritoryTargetGrid`. Sheet `Target Setting Sample`: the configuration name in row 5, the territory targets in row 9, one mother header per
+        variant, brand total and category total in row 10, eleven sub headers under each in row 11 (three months, Avg, Cont, the prefilled target, Edited By TSO, three
+        months of memos, the memo target), the routes from row 12 with a subtotal per zone and the territory total. Only `Edited By TSO` is typed; it holds the figures
+        of the current target if there is one. The hidden sheet `Grid` carries `grid_sha256`, `territory_id` and `month`. Base units. The caller's reach must cover the territory.
       parameters:
         - { name: territory_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
         - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
@@ -7108,6 +7110,105 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/territory-target-sets/grid:
+    get:
+      tags: [admin-targets]
+      operationId: getTerritoryTargetGrid
+      summary: The prepared target grid of one territory and month (1.73.0).
+      description: >-
+        One row per active selling route, one cell per active variant: the sales and the memos of the three months before `month`, the average, the contribution
+        (route average / territory average, 0 when the territory sold nothing), the prefilled target (contribution x the territory's variant target of the level above,
+        null when there is none; the routes add up to that target exactly) and the memo target (highest month, plus the uplift, never above the cap of the planned
+        visits). Quantities are base units. The answer is one stored snapshot named by `grid_sha256`: the workbook and the check of a submission use the same one. It
+        is prepared again on another day, and stays while a pending or approved target was filled from it. `set` holds the figures of the current target. The caller's
+        reach must cover the territory.
+      parameters:
+        - { name: territory_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
+      responses:
+        '200':
+          description: The grid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetGrid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/territory-target-sets/{set_id}:
+    delete:
+      tags: [admin-targets]
+      operationId: deleteTerritoryTargetSet
+      summary: Delete a territory target, before any level approved it or after an approved revise request (1.73.0).
+      description: >-
+        A pending target is deleted by its maker while no level has approved it (409 afterwards). An approved target is deleted by a user who may enter targets for the
+        territory once its revise request was approved by every level (409 `revise_required` otherwise): its route targets and memo targets become no target in the
+        same transaction. The next submission is a new revision. Deleting a deleted target answers the same with `replayed: true`.
+      parameters:
+        - { name: set_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The target is deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetDeleted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /v1/admin/territory-target-sets/{set_id}/revise:
+    post:
+      tags: [admin-targets]
+      operationId: requestTerritoryTargetRevise
+      summary: Ask to revise an approved territory target (1.73.0).
+      description: >-
+        One request of the approval engine (subject type `territory_target_revise`, subject id the set id) through the levels of the target itself: DMO, Wing Manager,
+        National. Only an approved target of the current month or later, one open request at a time (409). Idempotent by `request_uuid`. The last approval lets the
+        maker delete the target; a rejection ends the request.
+      parameters:
+        - { name: set_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TerritoryTargetReviseWrite' }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetReviseResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /v1/admin/territory-target-sets/revisions:
+    get:
+      tags: [admin-targets]
+      operationId: listTerritoryTargetRevisions
+      summary: The revise requests of the territories in the caller's reach, newest first (Target Revise List) (1.73.0).
+      description: Requests for targets of the current Dhaka month and later. `can_decide` says whether the caller could decide the level the request waits at (`decideApproval` with `approval_request_id`).
+      parameters:
+        - { name: wing_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: division_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: territory_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetRevisionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /v1/admin/territory-target-sets/allocation-report:
     get:
@@ -21270,6 +21371,159 @@ components:
         dry_run: { type: boolean }
         preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         change_reason: { oneOf: [ { $ref: '#/components/schemas/ChangeReason' }, { type: 'null' } ], description: 'Optional from 1.67.0; absent or null records the fixed text `Monthly target submitted for approval`.' }
+        grid_sha256: { oneOf: [ { $ref: '#/components/schemas/ContentHash' }, { type: 'null' } ], description: 'From 1.73.0: the grid the figures were typed into (`getTerritoryTargetGrid`, or the hidden sheet of the workbook). Every route of it must be in `rows` (`missing_route`), no variant outside it (`variant_not_in_grid`), and its memo targets are applied with the sales targets. A hash that is not a grid of the territory and month is 409.' }
+    TerritoryTargetGridCell:
+      type: object
+      required: [variant_id, sales, avg, cont, prefilled, memos, memo_target]
+      additionalProperties: false
+      properties:
+        variant_id: { $ref: '#/components/schemas/Id' }
+        sales: { type: array, minItems: 3, maxItems: 3, description: 'Sold in each month of `months`, base units.', items: { type: integer, format: int64, minimum: 0 } }
+        avg: { type: number, minimum: 0 }
+        cont: { type: number, minimum: 0, maximum: 1, description: 'Share of the territory average, six decimals.' }
+        prefilled: { type: [integer, 'null'], format: int64, minimum: 0 }
+        memos: { type: array, minItems: 3, maxItems: 3, description: 'Memos with a line of the variant in each month.', items: { type: integer, format: int64, minimum: 0 } }
+        memo_target: { type: integer, format: int64, minimum: 0 }
+    TerritoryTargetGridRoute:
+      type: object
+      required: [id, code, name, zone_id, zone, house, frequency, service_day, sr, planned_visits, cells]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        code: { type: string }
+        name: { type: string }
+        zone_id: { $ref: '#/components/schemas/Id' }
+        zone: { type: string }
+        house: { type: string }
+        frequency: { type: integer, minimum: 0, maximum: 6, description: 'Visit days a week, without Friday.' }
+        service_day: { type: string, description: '`(Sat, Mon, Wed)`.' }
+        sr: { type: string }
+        planned_visits: { type: integer, format: int64, minimum: 0, description: 'Active outlets x visit days of the month.' }
+        cells: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridCell' }, description: 'One per variant, in the order of `variants`.' }
+    TerritoryTargetGridVariant:
+      type: object
+      required: [id, name, unit, category, brand_id, brand, territory_target]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        unit: { type: string, enum: [stick, piece, dozen] }
+        category: { type: string, enum: [cigarette, bidi, lighter, match] }
+        brand_id: { $ref: '#/components/schemas/Id' }
+        brand: { type: string }
+        territory_target: { type: [integer, 'null'], format: int64, minimum: 0 }
+    TerritoryTargetGrid:
+      type: object
+      required: [territory, division, wing, month, target_name, months, memo_uplift_pct, memo_cap_pct, grid_sha256, variants, routes, set]
+      additionalProperties: false
+      properties:
+        territory:
+          type: object
+          required: [id, code, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            code: { type: string }
+            name: { type: string }
+        division: { type: string }
+        wing: { type: string }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        target_name: { type: string, maxLength: 200 }
+        months: { type: array, minItems: 3, maxItems: 3, items: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The three months of history, oldest first.' }
+        memo_uplift_pct: { type: integer, minimum: 0, maximum: 100 }
+        memo_cap_pct: { type: integer, minimum: 1, maximum: 100 }
+        grid_sha256: { $ref: '#/components/schemas/ContentHash' }
+        variants: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridVariant' } }
+        routes: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridRoute' } }
+        set:
+          oneOf:
+            - { $ref: '#/components/schemas/TerritoryTargetGridSet' }
+            - { type: 'null' }
+    TerritoryTargetGridSet:
+      type: object
+      required: [set_id, status, lines]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [pending_approval, approved, rejected] }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [route_id, variant_id, qty_base]
+            additionalProperties: false
+            properties:
+              route_id: { $ref: '#/components/schemas/Id' }
+              variant_id: { $ref: '#/components/schemas/Id' }
+              qty_base: { type: integer, format: int64, minimum: 0 }
+    TerritoryTargetDeleted:
+      type: object
+      required: [set_id, territory_id, month, deleted, replayed]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        territory_id: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        deleted: { type: boolean }
+        replayed: { type: boolean }
+    TerritoryTargetReviseWrite:
+      type: object
+      required: [request_uuid]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+    TerritoryTargetReviseResult:
+      type: object
+      required: [set_id, revise_status, approval_request_id, replayed]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        revise_status: { type: string, enum: [pending_approval, approved, rejected, closed] }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        replayed: { type: boolean }
+    TerritoryTargetRevision:
+      type: object
+      required: [id, set_id, target_name, month, territory, division, wing, status, approved_level, current_level, approval_request_id, approval_row_version, can_decide]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        set_id: { $ref: '#/components/schemas/Id' }
+        target_name: { type: string, maxLength: 200 }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        territory:
+          type: object
+          required: [id, code, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            code: { type: string }
+            name: { type: string }
+        division:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        wing:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        status: { type: string, enum: [pending_approval, approved, rejected, closed] }
+        approved_level: { type: integer, minimum: 0, maximum: 5, description: 'The highest level that has approved; 0 = none.' }
+        current_level: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        approval_row_version: { type: [integer, 'null'], minimum: 1 }
+        can_decide: { type: boolean }
+    TerritoryTargetRevisionList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetRevision' } }
     TerritoryTargetSetRowError:
       type: object
       required: [row, column, code]
@@ -21279,7 +21533,8 @@ components:
         column: { type: string, enum: [route, variant, quantity, month] }
         code:
           type: string
-          enum: [unknown_route, not_selling_route, route_not_in_territory, unknown_variant, invalid_quantity, duplicate_row, past_month]
+          enum: [unknown_route, not_selling_route, route_not_in_territory, unknown_variant, invalid_quantity, duplicate_row, past_month, missing_route, variant_not_in_grid]
+        route_code: { type: string, description: 'From 1.73.0: the route of a `missing_route` error (row 0).' }
     TerritoryTargetSetResult:
       type: object
       required: [batch_uuid, dry_run, territory_id, month, rows, content_sha256, replayed]
@@ -21316,7 +21571,7 @@ components:
         replayed: { type: boolean }
     TerritoryTargetAllocationRow:
       type: object
-      required: [territory, division, wing, month, target_name, start_date, end_date, set_id, revision_no, status, dmo_status, wm_status, national_status, upload_status, uploaded_at, lines, total_qty_base, approval_request_id, approval_row_version, current_level, reject_reason, can_decide, can_submit]
+      required: [territory, division, wing, month, target_name, start_date, end_date, set_id, revision_no, status, dmo_status, wm_status, national_status, upload_status, uploaded_at, lines, total_qty_base, approval_request_id, approval_row_version, current_level, reject_reason, can_decide, can_submit, reject_count, revise_status, can_delete, can_revise, can_delete_target]
       additionalProperties: false
       properties:
         territory:
@@ -21360,7 +21615,12 @@ components:
         current_level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The level a pending request waits at.' }
         reject_reason: { type: [string, 'null'], maxLength: 500 }
         can_decide: { type: boolean }
-        can_submit: { type: boolean }
+        can_submit: { type: boolean, description: 'False once a level has approved (1.73.0): the target is deleted or revised first.' }
+        reject_count: { type: integer, minimum: 0, description: 'Rejected submissions of the territory and month (1.73.0).' }
+        revise_status: { type: [string, 'null'], description: 'State of the latest revise request of an approved target: `pending_approval`, `approved`, `rejected` or `closed`; null when there is none (1.73.0).' }
+        can_delete: { type: boolean, description: 'The caller submitted it and no level has approved it (1.73.0).' }
+        can_revise: { type: boolean, description: 'The caller may ask to revise the approved target (1.73.0).' }
+        can_delete_target: { type: boolean, description: 'The revise request was approved: the caller may delete the target (1.73.0).' }
     TerritoryTargetAllocationList:
       type: object
       required: [month, start_date, end_date, items]
@@ -21682,8 +21942,8 @@ components:
       enum: [pending, approved, rejected, withdrawn, superseded, expired]
     ApprovalRole:
       type: string
-      enum: [TSO, DMO, WM, ADMIN, SUPERADMIN]
-      description: 'Portal levels that may be named as approvers (NATIONAL reads only; BRAND has no inbox). An ADMIN decides only with `approvals:w`.'
+      enum: [TSO, DMO, WM, NATIONAL, ADMIN, SUPERADMIN]
+      description: 'Portal levels that may be named as approvers (NATIONAL from 1.73.0; BRAND has no inbox). An ADMIN decides only with `approvals:w`.'
     ApprovalLevel:
       type: object
       required: [roles]

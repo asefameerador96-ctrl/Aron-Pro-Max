@@ -24,8 +24,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Lane targets-parity (owner ruling 2 of 2026-12-04, D-TARGET-SET-01..): the territory target set. The semi-filled workbook with last month's figures and a real
- * Excel growth formula, the upload preview and commit, the chain DMO, Wing Manager, Target Portal Owner through the approval engine with the scope judged on the
+ * Lane targets-parity (owner ruling 2 of 2026-12-04, D-TARGET-SET-01..): the territory target set. The workbook of the grid, the upload preview and commit, the chain DMO, Wing Manager, Target Portal Owner through the approval engine with the scope judged on the
  * server (a TSO cannot upload another territory, a DMO cannot approve another division), the rejection that returns the set to the TSO, the apply into
  * app.route_monthly_target and the Target Allocation Report with its status cells. Routes: GET and PUT /v1/admin/territory-target-sets,
  * GET /v1/admin/territory-target-sets/template, GET /v1/admin/territory-target-sets/allocation-report.
@@ -93,24 +92,20 @@ class TerritoryTargetSetsTest {
     }
 
     @Test
-    fun theWorkbookIsSemiFilledWithLastMonthAndCarriesARealGrowthFormula() = app {
+    fun theWorkbookHasTheCurrentPortalsLayoutAndItsFormulas() = app {
         val m = thisMonth.plusMonths(3)
-        val prev = m.minusMonths(1)
-        // Last month's target of one route and variant, written the way the route-target upload writes it.
-        val u = UUID.randomUUID()
-        env.exec("INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) SELECT '$u', decode(repeat('ab', 32), 'hex'), 1, id FROM app.app_user WHERE username = 'admin1001'")
-        env.exec("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) SELECT r.id, $carrier, date '${prev.atDay(1)}', 4321, '$u' FROM app.route r WHERE r.code = 'MIR-SR-D'")
         val r = sendA3(HttpMethod.Get, "$base/template?territory_id=$terDhk&month=$m", env.tok("tso1001"))
         assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
         assertTrue(r.headers["Content-Type"]!!.startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
         val xml = xlsxText(r.readRawBytes())
-        for (h in TerritoryTargetSheet.HEADERS) assertTrue(xml.contains(h), "header $h")
+        for (h in TargetGridXlsx.FIXED + listOf("Configuration Name :", "Criteria : ", "Grouping : ", "VARIANT", "Avg", "Cont", "Edited By TSO")) assertTrue(xml.contains(h), "header $h")
+        assertTrue(xml.contains(TargetGridXlsx.SHEET) && xml.contains(TargetGridXlsx.META_SHEET) && xml.contains("state=\"hidden\""), "the sheet of the current portal and the hidden sheet of the grid")
         assertTrue(xml.contains("MIR-SR-D") && xml.contains("MIR-SR-3F"), "the routes of the territory")
         assertFalse(xml.contains("FAR-SR-1") || xml.contains("OTH-SR-1") || xml.contains("MIR-AMO-1"), "no route of another territory and no AMO route")
-        assertTrue(xml.contains("<v>4321</v>"), "last month's target is filled in")
-        // A real formula cell (not a typed number): growth % = (new - last) / last, empty until a new target is typed.
-        assertTrue(Regex("<f>IF\\(AND\\(ISNUMBER\\(J2\\),H2(>|&gt;)0\\),\\(J2-H2\\)/H2,(\"\"|&quot;&quot;)\\)</f>").containsMatchIn(xml), "the growth formula of the first data row: " + xml.substringAfter("<f>", "none").take(120))
-        assertTrue(xml.contains("Territory - Dhaka North  - Route Wise Target of -  ${m.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}-${m.year}"), "the target name on the Info sheet")
+        assertTrue(xml.contains("<f>AVERAGE(K12:M12)</f>"), "the average of the first route is a formula over its three months")
+        assertTrue(xml.contains("Territory - Dhaka North  - Route Wise Target of -  ${m.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)}-${m.year}"), "the configuration name")
+        val hash = env.scalar("SELECT content_sha256 FROM app.territory_target_grid WHERE territory_id = $terDhk AND month = date '${m.atDay(1)}' ORDER BY id DESC LIMIT 1")!!
+        assertTrue(xml.contains(hash), "the hidden sheet names the grid the figures belong to")
         // Scope: the TSO and the DMO of another division do not get the workbook of this territory; the DMO of the division and the Wing Manager do.
         assertEquals(HttpStatusCode.Forbidden, sendA3(HttpMethod.Get, "$base/template?territory_id=$terDhk&month=$m", env.tok("tso3001")).status)
         assertEquals(HttpStatusCode.Forbidden, sendA3(HttpMethod.Get, "$base/template?territory_id=$terDhk&month=$m", env.tok("dmo3001")).status)
@@ -191,7 +186,7 @@ class TerritoryTargetSetsTest {
         // The Target Portal Owner may not override the TSO's pending set with his own.
         val other = put(body(terDhk, m, rows, false), "admin1001")
         assertEquals(HttpStatusCode.Conflict, other.status, other.bodyAsText())
-        // The downloaded workbook now carries what was submitted in the New Month Target column.
+        // The downloaded workbook now carries what was submitted under Edited By TSO.
         val xml = xlsxText(sendA3(HttpMethod.Get, "$base/template?territory_id=$terDhk&month=$m", env.tok("dmo1001")).readRawBytes())
         assertTrue(xml.contains("<v>1200</v>"), "the pending target is in the workbook the approver downloads")
     }
@@ -251,10 +246,10 @@ class TerritoryTargetSetsTest {
         assertTrue(xml.contains(done.strA3("target_name")) && xml.contains(done.strA3("national_status")) && xml.contains("Uploaded") && xml.contains("Not Uploaded"), "the approved territory and the one without a set")
         val farXml = xlsxText(sendA3(HttpMethod.Get, "$base/allocation-report?month=$m", farDmo).readRawBytes())
         assertTrue(farXml.contains("Far territory") && !farXml.contains("Dhaka North"), "the report is cut to the caller's division")
-        // A later revision of the approved month goes through the same chain; the approved set stays live until then.
+        // An approved target is not replaced by a new submission: it is revised and deleted first (TerritoryTargetGridTest).
         val next = put(body(terDhk, m, listOf(row("MIR-SR-D", variant, 13000)), false))
-        assertEquals(HttpStatusCode.OK, next.status, next.bodyAsText())
-        assertEquals("approved|pending_approval", env.scalar("SELECT string_agg(status, '|' ORDER BY revision_no) FROM app.territory_target_set WHERE territory_id = $terDhk AND month = date '${m.atDay(1)}'"))
+        assertEquals(HttpStatusCode.Conflict, next.status, next.bodyAsText()); assertTrue(next.bodyAsText().contains("revise_required"))
+        assertEquals("approved", env.scalar("SELECT string_agg(status, '|' ORDER BY revision_no) FROM app.territory_target_set WHERE territory_id = $terDhk AND month = date '${m.atDay(1)}'"))
         assertEquals(12000L, monthTargets(m)["MIR-SR-D" to carrier])
     }
 

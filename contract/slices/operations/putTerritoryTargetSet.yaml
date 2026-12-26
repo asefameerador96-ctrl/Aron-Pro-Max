@@ -17,11 +17,12 @@ operation:
     (`empty_set`); a month before the current Dhaka month is refused (`past_month`). The submission is one request
     of the approval engine (subject type `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status`
     `pending_approval` with `approval_request_id`, or `approved` when a direct policy is stored. A new submission
-    by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes
-    the lines to the route targets the dashboards read (a variant target on the variant''s first active SKU) as
-    a full snapshot of the territory and month. Idempotent by `batch_uuid` (the same content replays with `replayed:
-    true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry exactly the
-    previewed content (409).'
+    by the same maker supersedes his pending one while no level has approved it (409 `approval_started` from 1.73.0);
+    a pending one of another maker is 409; an approved target is 409 `revise_required` until it was revised and
+    deleted. The final approval writes the lines to the route targets the dashboards read (a variant target on the
+    variant''s first active SKU) as a full snapshot of the territory and month. Idempotent by `batch_uuid` (the
+    same content replays with `replayed: true`, other content under the same uuid is 409). A commit that names `preview_sha256`
+    must carry exactly the previewed content (409).'
   requestBody:
     required: true
     content:

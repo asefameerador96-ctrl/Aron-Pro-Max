@@ -1,0 +1,42 @@
+path: /v1/admin/territory-target-sets/{set_id}/revise
+method: post
+operation:
+  tags:
+  - admin-targets
+  operationId: requestTerritoryTargetRevise
+  summary: Ask to revise an approved territory target (1.73.0).
+  description: 'One request of the approval engine (subject type `territory_target_revise`, subject id the set id)
+    through the levels of the target itself: DMO, Wing Manager, National. Only an approved target of the current
+    month or later, one open request at a time (409). Idempotent by `request_uuid`. The last approval lets the maker
+    delete the target; a rejection ends the request.'
+  parameters:
+  - name: set_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/TerritoryTargetReviseWrite'
+  responses:
+    '200':
+      description: The request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TerritoryTargetReviseResult'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '503':
+      $ref: '#/components/responses/ServiceUnavailable'

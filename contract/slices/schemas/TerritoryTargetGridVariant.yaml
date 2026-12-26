@@ -1,0 +1,39 @@
+TerritoryTargetGridVariant:
+  type: object
+  required:
+  - id
+  - name
+  - unit
+  - category
+  - brand_id
+  - brand
+  - territory_target
+  additionalProperties: false
+  properties:
+    id:
+      $ref: '#/components/schemas/Id'
+    name:
+      type: string
+    unit:
+      type: string
+      enum:
+      - stick
+      - piece
+      - dozen
+    category:
+      type: string
+      enum:
+      - cigarette
+      - bidi
+      - lighter
+      - match
+    brand_id:
+      $ref: '#/components/schemas/Id'
+    brand:
+      type: string
+    territory_target:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 0

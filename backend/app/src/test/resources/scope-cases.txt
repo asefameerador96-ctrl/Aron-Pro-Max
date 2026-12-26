@@ -223,6 +223,10 @@ PUT /v1/admin/route-targets -> case RouteTargetsTest#roleMatrix
 GET /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
 PUT /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
 GET /v1/admin/territory-target-sets/template -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
+GET /v1/admin/territory-target-sets/grid -> case TerritoryTargetGridTest#theGridIsPreparedFromThreeMonthsAndTheRoutesAddUpToTheTerritoryTarget
+GET /v1/admin/territory-target-sets/revisions -> case TerritoryTargetGridTest#anApprovedTargetIsRevisedThroughThreeLevelsThenDeletedAndEnteredAgain
+POST /v1/admin/territory-target-sets/{set_id}/revise -> case TerritoryTargetGridTest#anApprovedTargetIsRevisedThroughThreeLevelsThenDeletedAndEnteredAgain
+DELETE /v1/admin/territory-target-sets/{set_id} -> case TerritoryTargetGridTest#aPendingTargetIsDeletedByItsMakerUntilALevelApproves
 GET /v1/admin/territory-target-sets/allocation-report -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
 GET /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
 PUT /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds

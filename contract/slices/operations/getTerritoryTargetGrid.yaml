@@ -1,0 +1,42 @@
+path: /v1/admin/territory-target-sets/grid
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: getTerritoryTargetGrid
+  summary: The prepared target grid of one territory and month (1.73.0).
+  description: 'One row per active selling route, one cell per active variant: the sales and the memos of the three
+    months before `month`, the average, the contribution (route average / territory average, 0 when the territory
+    sold nothing), the prefilled target (contribution x the territory''s variant target of the level above, null
+    when there is none; the routes add up to that target exactly) and the memo target (highest month, plus the uplift,
+    never above the cap of the planned visits). Quantities are base units. The answer is one stored snapshot named
+    by `grid_sha256`: the workbook and the check of a submission use the same one. It is prepared again on another
+    day, and stays while a pending or approved target was filled from it. `set` holds the figures of the current
+    target. The caller''s reach must cover the territory.'
+  parameters:
+  - name: territory_id
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: month
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: Month as YYYY-MM; default the current Dhaka month.
+  responses:
+    '200':
+      description: The grid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TerritoryTargetGrid'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

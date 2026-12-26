@@ -1,0 +1,34 @@
+TerritoryTargetGridSet:
+  type: object
+  required:
+  - set_id
+  - status
+  - lines
+  additionalProperties: false
+  properties:
+    set_id:
+      $ref: '#/components/schemas/Id'
+    status:
+      type: string
+      enum:
+      - pending_approval
+      - approved
+      - rejected
+    lines:
+      type: array
+      items:
+        type: object
+        required:
+        - route_id
+        - variant_id
+        - qty_base
+        additionalProperties: false
+        properties:
+          route_id:
+            $ref: '#/components/schemas/Id'
+          variant_id:
+            $ref: '#/components/schemas/Id'
+          qty_base:
+            type: integer
+            format: int64
+            minimum: 0

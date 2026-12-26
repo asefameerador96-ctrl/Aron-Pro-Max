@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 215 | 3396 |
+| `app` | 218 | 3422 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -188,6 +188,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.route_planned`](#approute_planned) | table | backend:masterdata | ONLINE | master | none | Planned visit days of a route, effective-dated. |
 | [`app.route_programme_target`](#approute_programme_target) | table | backend:admin | ONLINE | master | none | Monthly target of a route for a programme (Match Box Lifting Star, kind superstar) in the programme unit as an exact decimal. |
 | [`app.route_target_batch`](#approute_target_batch) | table | backend:admin | ONLINE | master | none | One committed route-target upload: the idempotency record (same uuid and content replays, other content conflicts). |
+| [`app.route_variant_memo_target`](#approute_variant_memo_target) | table | backend:masterdata | ONLINE | master | none | One row is the approved memo target of a route and variant for a month, written by the final approval of a territory target set; the KPI engine reads it. |
 | [`app.route_zone_history`](#approute_zone_history) | table | db | SERVER | master | none | One row is a period in which a route belonged to a zone; written by triggers on app.route. |
 | [`app.rubric`](#apprubric) | table | backend:masterdata | ONLINE | master | none | One row is a scoring rubric (joint call or retailer questionnaire); its current version is in rubric_version. |
 | [`app.rubric_version`](#apprubric_version) | table | backend:masterdata | ONLINE | master | none | One row is an immutable published version of a rubric: its scored criteria; assessments reference it. |
@@ -221,6 +222,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.task_event`](#apptask_event) | table | backend:notify | OFFLINE | transaction | personal | Resolve or reopen of a task by its assignee. |
 | [`app.territory`](#appterritory) | table | backend:masterdata | ONLINE | master | none | Geography level below a division; groups zones. |
 | [`app.territory_history`](#appterritory_history) | table | db | SERVER | master | none | One row is a period of the division a territory belonged to and its status (V0119); written by the history trigger on app.territory, seeded from app.audit_log. |
+| [`app.territory_target_grid`](#appterritory_target_grid) | table | backend:masterdata | ONLINE | master | none | One row is one prepared target grid of a territory and month: the history and the engine figures the screen, the workbook and the upload check share. |
+| [`app.territory_target_revise`](#appterritory_target_revise) | table | backend:masterdata | ONLINE | master | none | One row is one request to revise an approved territory target set; after its last approval the maker may delete the set and submit a corrected one. |
 | [`app.territory_target_set`](#appterritory_target_set) | table | backend:masterdata | ONLINE | master | none | One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval. |
 | [`app.tutorial`](#apptutorial) | table | backend:masterdata | ONLINE | master | none | One row is a tutorial video or manual shown to the listed roles in the apps and on the web. |
 | [`app.user_admin_profile`](#appuser_admin_profile) | table | backend:masterdata | ONLINE | master | none | The role preset an ADMIN user is bound to and the account-management limits that hold for that user. No row = the limits ADMIN users had before V0393 (every role below ADMIN, no ADMIN users, up to wing scope, no daily limit). Dropped when the user leaves the ADMIN role (V0393). |
@@ -4918,6 +4921,26 @@ Keys: `PRIMARY KEY (batch_uuid)`
 
 References: `FOREIGN KEY (committed_by) REFERENCES app.app_user(id)`
 
+## app.route_variant_memo_target
+
+One row is the approved memo target of a route and variant for a month, written by the final approval of a territory target set; the KPI engine reads it.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `route_id` | bigint | not null |  | Route (app.route id). |
+| `variant_id` | bigint | not null |  | Variant node of the product tree (app.product_node, level variant). |
+| `month` | date | not null |  | The month the target is for, as its first day. |
+| `memo_target` | integer | not null |  | Memos with at least one line of the variant to reach in the month. |
+| `batch_uuid` | uuid | not null |  | Submission that wrote the row (app.route_target_batch). |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last write. |
+| `updated_by` | bigint | null |  | User who submitted the set (app.app_user id). |
+
+Keys: `PRIMARY KEY (route_id, variant_id, month)`
+
+References: `FOREIGN KEY (batch_uuid) REFERENCES app.route_target_batch(batch_uuid)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (variant_id) REFERENCES app.product_node(id)`
+
 ## app.route_zone_history
 
 One row is a period in which a route belonged to a zone; written by triggers on app.route.
@@ -5872,6 +5895,47 @@ Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (territory_id) REFERENCES app.territory(id) ON DELETE CASCADE`
 
+## app.territory_target_grid
+
+One row is one prepared target grid of a territory and month: the history and the engine figures the screen, the workbook and the upload check share.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `territory_id` | bigint | not null |  | The territory the grid is for (app.territory id). |
+| `month` | date | not null |  | The month the targets are for, as its first day. |
+| `content` | jsonb | not null |  | The grid as JSON: months, settings, variants and routes with their cells (base units); never changed after it is written. |
+| `content_sha256` | text | not null |  | Hash of the canonical content, lowercase hex; a workbook carries it and an upload names it. |
+| `prepared_at` | timestamp with time zone | not null |  | UTC instant the grid was last prepared with this content. |
+
+Keys: `UNIQUE (territory_id, month, content_sha256)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+
+## app.territory_target_revise
+
+One row is one request to revise an approved territory target set; after its last approval the maker may delete the set and submit a corrected one.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `set_id` | bigint | not null |  | The approved set to revise (app.territory_target_set id). |
+| `request_uuid` | uuid | not null |  | Client-generated id of the request (idempotency key). |
+| `status` | text | not null |  | pending_approval, approved (the set may be deleted), rejected, or closed (the set was deleted or the request ended without a decision). |
+| `approval_request_id` | bigint | null |  | The approval request (app.approval_request id); null when the policy was direct. |
+| `created_by` | bigint | not null |  | User who asked for the revision (app.app_user id). |
+| `created_at` | timestamp with time zone | not null |  | When the revision was asked for (UTC). |
+| `business_date` | date | not null |  | Asia/Dhaka date of the request. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the request was rejected or closed; null while pending or approved and unused. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
+
 ## app.territory_target_set
 
 One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval.
@@ -5901,10 +5965,14 @@ One row is one submission of the route-wise monthly target of a territory (route
 | `business_date` | date | not null |  | Asia/Dhaka date of the submission. |
 | `applied_at` | timestamp with time zone | null |  | UTC instant the lines were written to app.route_monthly_target; null until the final approval. |
 | `closed_at` | timestamp with time zone | null |  | UTC instant the set was rejected or superseded; null while pending or live. |
+| `grid_id` | bigint | null |  | The prepared grid the set was filled from (app.territory_target_grid id); null for a set sent as plain rows. |
+| `memo_lines` | jsonb | null |  | The memo targets of the grid as JSON: route_id, variant_id and memo_target; null for a set without a grid. |
+| `deleted_at` | timestamp with time zone | null |  | UTC instant the maker deleted the set: before any approval, or after an approved revise request; null otherwise. |
+| `deleted_by` | bigint | null |  | User who deleted the set (app.app_user id). |
 
 Keys: `UNIQUE (batch_uuid)`; `UNIQUE (territory_id, month, revision_no)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (deleted_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (grid_id) REFERENCES app.territory_target_grid(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
 
 ## app.tutorial
 

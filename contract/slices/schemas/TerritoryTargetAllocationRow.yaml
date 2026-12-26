@@ -24,6 +24,11 @@ TerritoryTargetAllocationRow:
   - reject_reason
   - can_decide
   - can_submit
+  - reject_count
+  - revise_status
+  - can_delete
+  - can_revise
+  - can_delete_target
   additionalProperties: false
   properties:
     territory:
@@ -147,3 +152,23 @@ TerritoryTargetAllocationRow:
       type: boolean
     can_submit:
       type: boolean
+      description: 'False once a level has approved (1.73.0): the target is deleted or revised first.'
+    reject_count:
+      type: integer
+      minimum: 0
+      description: Rejected submissions of the territory and month (1.73.0).
+    revise_status:
+      type:
+      - string
+      - 'null'
+      description: 'State of the latest revise request of an approved target: `pending_approval`, `approved`, `rejected`
+        or `closed`; null when there is none (1.73.0).'
+    can_delete:
+      type: boolean
+      description: The caller submitted it and no level has approved it (1.73.0).
+    can_revise:
+      type: boolean
+      description: The caller may ask to revise the approved target (1.73.0).
+    can_delete_target:
+      type: boolean
+      description: 'The revise request was approved: the caller may delete the target (1.73.0).'
