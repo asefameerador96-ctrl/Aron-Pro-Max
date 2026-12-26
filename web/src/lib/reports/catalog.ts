@@ -5,7 +5,8 @@ import { WEB_ROLES, type RoleList } from "@/lib/auth/roles";
 import type { MessageKey } from "@/lib/i18n";
 
 export type ReportKey = Schemas["ReportKey"];
-export type FilterId = Schemas["ReportDefinition"]["filters"][number];
+/** The filters a report names in the contract, and the choice only the STD Memo page draws (contract 1.72.0, a query field). */
+export type FilterId = Schemas["ReportDefinition"]["filters"][number] | "std_memo_type";
 
 export type ReportArea = "sales" | "field_force" | "outlet" | "day_control" | "geo" | "finance" | "ops";
 
@@ -81,7 +82,6 @@ export type PickListName = NonNullable<Schemas["ReportQuery"]["pick_list"]>;
 
 export type LocationLevel = NonNullable<Schemas["ReportQuery"]["location"]>;
 
-const PLACE_LEVELS = ["wing", "division", "territory", "zone", "route"] as const satisfies readonly LocationLevel[];
 
 /** Roles of the geo and call reports: the report roles without BRAND (see the entries below). */
 const GEO_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT" && r !== "BRAND");
@@ -130,7 +130,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-064", slug: "memo-number-gaps", key: "memo-number-gaps", titleKey: "report.memo_gaps", area: "ops", filters: RANGE },
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // lane reports-sales (docs/reports/02, 03, 07, 11, D-REPORTS-SALES-01): wide reports, the column list follows the product level; the server refuses BRAND on all five
-  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "location", "date_grouping", ...PRODUCT_GROUP], locations: PLACE_LEVELS, locationDefault: "wing", grouping: "total", buttons: "excel" },
+  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "location", "date_grouping", ...PRODUCT_GROUP, "std_memo_type"], locations: ["wing", "division", "territory", "house", "zone", "route"], locationDefault: "wing", grouping: "total", buttons: "excel" },
   { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"], buttons: "download" },
   { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP, "location"], locations: ["route", "zone", "territory", "division", "wing"], locationDefault: "route", pager: "pages", emptyBox: true },
   { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: RANGE, buttons: "excel", family: "online-offline", workbook: "online-offline-workbook" },

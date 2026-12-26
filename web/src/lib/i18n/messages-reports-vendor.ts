@@ -13,6 +13,16 @@ const pairs = {
   "rv.active_status": ["Active Status", "সক্রিয় অবস্থা"],
   "rv.active_status.all": ["All", "সব"],
   "rv.active_status.active": ["Currently Active", "বর্তমানে সক্রিয়"],
+  "rv.location.house": ["Distribution House", "ডিস্ট্রিবিউশন হাউস"],
+  "rv.group.total": ["Total", "মোট"],
+  "rv.group.day": ["By Day", "দিন অনুযায়ী"],
+  "rv.group.week": ["By Week", "সপ্তাহ অনুযায়ী"],
+  "rv.group.month": ["By Month", "মাস অনুযায়ী"],
+  "rv.group.year": ["By Year", "বছর অনুযায়ী"],
+  "rv.std_memo_type": ["Report Type", "রিপোর্টের ধরন"],
+  "rv.std_memo_type.std_memo": ["STD MEMO", "এসটিডি ও মেমো"],
+  "rv.std_memo_type.std": ["STD", "এসটিডি"],
+  "rv.std_memo_type.memo": ["MEMO", "মেমো"],
   "rv.products": ["Select Products", "পণ্য নির্বাচন করুন"],
 } satisfies Record<string, readonly [string, string]>;
 

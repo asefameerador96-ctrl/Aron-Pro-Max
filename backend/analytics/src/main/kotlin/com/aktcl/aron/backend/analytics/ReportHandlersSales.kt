@@ -36,41 +36,53 @@ private fun order02(ws: WideSet): List<Pair<String, String>> {
     return ws.products.filter { it.id !in placed }.map { "p${it.id}" to it.name } + out
 }
 
-private fun idColumns02(level: String, byDay: Boolean): List<ReportColumn> {
-    val i = GEO_LEVELS.indexOf(level)
+/** The location levels of report 02, the Distribution House between territory and zone (the current portal's Location list). */
+private val LEVELS_02 = listOf("wing", "division", "territory", "house", "zone", "route")
+
+private fun idColumns02(level: String, grouping: String): List<ReportColumn> {
+    val i = LEVELS_02.indexOf(level)
     val out = mutableListOf(col("wing_code", "Wing_Code", "string"), col("wing", "Wing", "string"))
     if (i >= 1) { out += col("division_code", "Division_Code", "string"); out += col("division", "Division", "string") }
     if (i >= 2) { out += col("territory_code", "Territory_Code", "string"); out += col("territory", "Territory", "string") }
-    if (i >= 3) {
-        out += col("house_code", "House_Code", "string"); out += col("house", "House", "string")
+    if (i >= 3) { out += col("house_code", "House_Code", "string"); out += col("house", "House", "string") }
+    if (i >= 4) {
         out += col("zone_code", "Zone_Code", "string"); out += col("zone", "Zone", "string")
     }
-    if (i >= 4) {
+    if (i >= 5) {
         out += col("route_code", "Route_Code", "string"); out += col("route", "Route", "string")
         out += col("username", "Username", "string"); out += col("sr_name", "Sr_Name", "string", pii = true)
     }
-    if (byDay) out += col("business_date", "Date", "date")
+    // A week is named by its first day, a month 2026-12, a year 2026; the period total has no date.
+    when (grouping) {
+        "day" -> out += col("business_date", "Date", "date")
+        "week", "month", "year" -> out += col("business_date", "Date", "string")
+    }
     return out
 }
 
 private class IdSql(val select: List<String>, val group: List<String>)
 
-private fun idSql02(level: String, byDay: Boolean): IdSql {
-    val i = GEO_LEVELS.indexOf(level)
+private fun idSql02(level: String, grouping: String): IdSql {
+    val i = LEVELS_02.indexOf(level)
     val sel = mutableListOf("min(wg.code) AS wing_code", "min(g.wing_name) AS wing")
     val grp = mutableListOf("g.wing_id")
     if (i >= 1) { sel += "min(dv.code) AS division_code"; sel += "min(g.division_name) AS division"; grp += "g.division_id" }
     if (i >= 2) { sel += "min(tr.code) AS territory_code"; sel += "min(g.territory_name) AS territory"; grp += "g.territory_id" }
-    if (i >= 3) {
-        sel += "min(hs.code) AS house_code"; sel += "min(g.house_name) AS house"; sel += "min(zn.code) AS zone_code"; sel += "min(g.zone_name) AS zone"
-        grp += "g.house_id"; grp += "g.zone_id"
-    }
-    if (i >= 4) {
+    if (i >= 3) { sel += "min(hs.code) AS house_code"; sel += "min(g.house_name) AS house"; grp += "g.house_id" }
+    if (i >= 4) { sel += "min(zn.code) AS zone_code"; sel += "min(g.zone_name) AS zone"; grp += "g.zone_id" }
+    if (i >= 5) {
         sel += "min(g.route_code) AS route_code"; sel += "min(g.route_name) AS route"
         sel += "${srAgg("username")} AS username"; sel += "${srAgg("full_name")} AS sr_name"
         grp += "g.route_id"
     }
-    if (byDay) { sel += "b.business_date AS business_date"; grp += "b.business_date" }
+    val period = when (grouping) {
+        "day" -> "b.business_date"
+        "week" -> "to_char(date_trunc('week', b.business_date), 'YYYY-MM-DD')"
+        "month" -> "to_char(b.business_date, 'YYYY-MM')"
+        "year" -> "to_char(b.business_date, 'YYYY')"
+        else -> null
+    }
+    if (period != null) { sel += "$period AS business_date"; grp += period }
     return IdSql(sel, grp)
 }
 
@@ -81,20 +93,24 @@ private fun idSql02(level: String, byDay: Boolean): IdSql {
 object StdMemoByRouteReport : ReportHandler {
     override val roles = SALES_ROLES
     override val definition = definition(
-        "std-memo-by-route", "STD Memo Report", "sales", "route x day x product", idColumns02("route", true),
+        "std-memo-by-route", "STD Memo Report", "sales", "route x day x product", idColumns02("route", "day"),
         listOf("period", "date_grouping", "location", "geo", "category", "product_type", "active_status", "products"), bn = "রুট অনুযায়ী এসটিডি ও মেমো",
     )
 
-    private fun byDay(ctx: ReportContext) = ctx.query.date_grouping == "day"
+    /** The current portal's Report Type: both columns per product (the default), STD only or Memo only. */
+    private fun std(ctx: ReportContext) = ctx.query.std_memo_type != "memo"
+    private fun memo(ctx: ReportContext) = ctx.query.std_memo_type != "std"
 
     override fun prepare(h: Handle, ctx: ReportContext): ReportContext {
-        geoLevel(ctx)
+        geoLevel(ctx, LEVELS_02)
         return ctx.withWide(resolveWide(h, ctx))
     }
 
     override fun columns(ctx: ReportContext): List<ReportColumn> {
         val ws = ctx.wide ?: return definition.columns
-        return idColumns02(geoLevel(ctx), byDay(ctx)) + order02(ws).flatMap { (k, name) -> listOf(col("${k}_std", "$name STD", "integer"), col("${k}_memo", "$name Memo", "integer")) }
+        return idColumns02(geoLevel(ctx, LEVELS_02), ctx.query.date_grouping) + order02(ws).flatMap { (k, name) ->
+            listOfNotNull(if (std(ctx)) col("${k}_std", "$name STD", "integer") else null, if (memo(ctx)) col("${k}_memo", "$name Memo", "integer") else null)
+        }
     }
 
     /**
@@ -103,25 +119,30 @@ object StdMemoByRouteReport : ReportHandler {
      */
     override fun xlsxSubtotals(ctx: ReportContext): ReportOutputs.SubtotalSpec? {
         val ws = ctx.wide ?: return null
-        val level = geoLevel(ctx)
+        val level = geoLevel(ctx, LEVELS_02)
         if (!ctx.settings.stdMemoSubtotals || level !in setOf("route", "zone") || ctx.query.output.sort.isNotEmpty()) return null
         val levels = listOf(
             ReportOutputs.SubtotalLevel("WING", "wing_code", "wing"), ReportOutputs.SubtotalLevel("DIVISION", "division_code", "division"),
             ReportOutputs.SubtotalLevel("TERRITORY", "territory_code", "territory"),
         ) + (if (level == "route") listOf(ReportOutputs.SubtotalLevel("ZONE", "zone_code", "zone")) else emptyList())
-        return ReportOutputs.SubtotalSpec(levels, sumCols(ws, std = true, memo = true), "wing_code")
+        return ReportOutputs.SubtotalSpec(levels, sumCols(ws, std(ctx), memo(ctx)), "wing_code")
     }
 
     /** The vendor sheet (docs/reports/02): sheet `STD & Memo Report`, column A empty, the title above, the header on row 9 and the data from row 10. */
-    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout =
-        ReportOutputs.XlsxLayout("STD & Memo Report", "STD & Memo Report ( ${ctx.from} to ${ctx.to} )", 8, 1, "STD Memo Report ( ${ctx.from} to ${ctx.to} ).xlsx")
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
+        fun words(s: String) = s.replaceFirstChar(Char::uppercase)
+        val type = when (ctx.query.std_memo_type) { "std" -> "STD"; "memo" -> "MEMO"; else -> "STD MEMO" }
+        // The file name says the choices, as the current portal's does.
+        val name = "By ${words(geoLevel(ctx, LEVELS_02))} By ${words(ctx.wide?.level ?: "sku")} By Total Classification By ${words(ctx.query.date_grouping)} Date By $type (${ctx.from} - ${ctx.to}).xlsx"
+        return ReportOutputs.XlsxLayout("STD & Memo Report", "STD & Memo Report ( ${ctx.from} to ${ctx.to} )", 8, 1, name)
+    }
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val ws = ctx.wide ?: error("prepare was not run")
-        val level = geoLevel(ctx)
-        val day = byDay(ctx)
-        val id = idSql02(level, day)
-        val select = id.select + order02(ws).flatMap { (k, _) -> listOf("${k}_std", "${k}_memo") }.map { "coalesce(sum(${if (it.startsWith("p")) "pv" else "cv"}.$it), 0)::bigint AS $it" }
+        val level = geoLevel(ctx, LEVELS_02)
+        val day = ctx.query.date_grouping == "day"
+        val id = idSql02(level, ctx.query.date_grouping)
+        val select = id.select + order02(ws).flatMap { (k, _) -> listOfNotNull(if (std(ctx)) "${k}_std" else null, if (memo(ctx)) "${k}_memo" else null) }.map { "coalesce(sum(${if (it.startsWith("p")) "pv" else "cv"}.$it), 0)::bigint AS $it" }
         val pv = (listOf("f.route_id", "f.business_date") + productPivot(ws, "f", "k", "std", "memo")).joinToString(", ")
         val cv = (listOf("c.route_id", "c.business_date") + categoryPivot(ws, "c", "cat", "std", "memo")).joinToString(", ")
         val sql = """
@@ -138,7 +159,7 @@ object StdMemoByRouteReport : ReportHandler {
              WHERE ${ctx.zoneClause("g.zone_id")}
              GROUP BY ${id.group.joinToString(", ")}
         """.trimIndent()
-        return SqlSpec(sql, totalColumns = sumCols(ws, std = true, memo = true))
+        return SqlSpec(sql, totalColumns = sumCols(ws, std(ctx), memo(ctx)))
     }
 }
 

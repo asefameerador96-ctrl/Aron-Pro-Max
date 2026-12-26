@@ -10747,12 +10747,13 @@ export interface components {
                 month?: components["schemas"]["Month"];
             };
             /**
+             * @description `year` from contract 1.72.0, for `std-memo-by-route` only; another report answers 400.
              * @default total
              * @enum {string}
              */
-            date_grouping: "total" | "day" | "week" | "month";
+            date_grouping: "total" | "day" | "week" | "month" | "year";
             /**
-             * @description `house` from contract 1.59.0, for the `promotion` report only. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
+             * @description `house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
              * @enum {string}
              */
             location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user" | "house";
@@ -10798,6 +10799,12 @@ export interface components {
              * @enum {string}
              */
             submit_status: "all" | "done" | "not_done";
+            /**
+             * @description Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.
+             * @default std_memo
+             * @enum {string}
+             */
+            std_memo_type: "std_memo" | "std" | "memo";
             /**
              * @description Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.
              * @default detail

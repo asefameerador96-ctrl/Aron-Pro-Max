@@ -60,6 +60,12 @@ describe("the product filter group", () => {
     expect(buildReportQuery(reportBySlug("cpr-bsr-by-route")!, {}, null).location).toBe("route");
     expect(buildReportQuery(reportBySlug("std-memo-by-route")!, {}, null).location).toBe("wing");
   });
+  it("STD Memo takes the current portal's groupings, the Distribution House and one kind of column", () => {
+    const r = reportBySlug("std-memo-by-route")!;
+    expect(buildReportQuery(r, {}, null)).toMatchObject({ date_grouping: "total", std_memo_type: "std_memo" });
+    expect(buildReportQuery(r, { group: "year", location: "house", smtype: "memo" }, null)).toMatchObject({ date_grouping: "year", location: "house", std_memo_type: "memo" });
+    expect(buildReportQuery(reportBySlug("std-memo")!, { group: "year" }, null).date_grouping).not.toBe("year");
+  });
   it("has its words in both languages", () => {
     expect(tv("en", "rv.active_status.active")).toBe("Currently Active");
     expect(tv("bn", "rv.products")).toBe("পণ্য নির্বাচন করুন");

@@ -137,7 +137,7 @@ export function columnFiltersFromParams(params: Params): Record<string, string> 
 
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -163,7 +163,7 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   if (has("date_grouping")) {
     const g = first(params.group);
-    q.date_grouping = g === "day" || g === "week" || g === "month" || g === "total" ? g : (report.grouping ?? "total");
+    q.date_grouping = g === "day" || g === "week" || g === "month" || g === "total" || (g === "year" && has("std_memo_type")) ? g : (report.grouping ?? "total");
   }
   if (has("location")) {
     const levels = report.locations ?? ["wing", "division", "territory", "zone", "route", "outlet", "user"];
@@ -203,6 +203,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   if (has("submit_status")) {
     const s = first(params.submit);
     q.submit_status = s === "done" || s === "not_done" ? s : "all";
+  }
+  if (has("std_memo_type")) {
+    const s = first(params.smtype);
+    q.std_memo_type = s === "std" || s === "memo" ? s : "std_memo";
   }
   if (has("report_type")) q.report_type = first(params.rtype) === "summary" ? "summary" : "detail";
   if (has("report_by")) q.report_by = first(params.by) === "month" ? "month" : "date";

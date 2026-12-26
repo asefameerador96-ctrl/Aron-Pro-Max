@@ -154,6 +154,22 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
         assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "std-memo-by-route", q(from = "2026-10-05", to = "2026-10-03")).status)
     }
 
+    /** D-PORTAL-PARITY-06: week, month and year are rows of their own (they came back as one total before), the house is a level, and the report type drops a column of each pair. */
+    @Test
+    fun stdMemoByRouteGroupsByWeekMonthAndYearByHouseAndByReportType() = app {
+        val s1 = sku("SKU1")
+        suspend fun periods(g: String) = run(10, Role.ANALYST, "std-memo-by-route", q(""","date_grouping":"$g"""", from = "2026-10-03", to = "2026-10-05")).result().rows().filter { it.str("route_code") == "R1" }
+        assertEquals(setOf("2026"), periods("year").map { it.str("business_date") }.toSet())
+        assertEquals(setOf("2026-10"), periods("month").map { it.str("business_date") }.toSet())
+        assertTrue(periods("week").all { it.str("business_date")!!.matches(Regex("""\d{4}-\d{2}-\d{2}""")) })
+        for (g in listOf("week", "month", "year")) assertEquals(40, periods(g).sumOf { it.num("p${s1}_std").toLong() }, "$g adds up to the total")
+        val house = run(10, Role.ANALYST, "std-memo-by-route", q(""","location":"house","std_memo_type":"std"""")).result()
+        assertTrue("house" in keys(house) && "zone" !in keys(house) && "p${s1}_std" in keys(house) && keys(house).none { it.endsWith("_memo") })
+        assertTrue(keys(run(10, Role.ANALYST, "std-memo-by-route", q(""","std_memo_type":"memo"""")).result()).none { it.endsWith("_std") })
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "std-memo-by-route", q(""","std_memo_type":"x"""")).status)
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "route-memo", q(""","date_grouping":"year"""")).status)
+    }
+
     @Test
     fun theSalesReportsRefuseABrandUser() = app {
         fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES (16, 'user16', 'User 16', 'BRAND', false)") }

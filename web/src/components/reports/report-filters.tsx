@@ -42,7 +42,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               {report.locationDefault ? null : <option value="">{t(locale, "common.all")}</option>}
               {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
                 <option key={l} value={l}>
-                  {t(locale, `filter.location.${l}`)}
+                  {l === "house" && has("std_memo_type") ? tv(locale, "rv.location.house") : t(locale, `filter.location.${l}`)}
                 </option>
               ))}
             </select>
@@ -63,9 +63,9 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           <label className="vp-item">
             <span className="vp-label">{t(locale, report.discount || isVendorPage(report) ? "natrep.filter.date_grouping" : "filter.grouping")}</span>
             <select name="group" defaultValue={val(params, "group") || report.grouping || "total"} className={input}>
-              {(report.discount ? (["day", "total"] as const) : (["total", "day", "week", "month"] as const)).map((g) => (
+              {(report.discount ? (["day", "total"] as const) : has("std_memo_type") ? (["total", "day", "week", "month", "year"] as const) : (["total", "day", "week", "month"] as const)).map((g) => (
                 <option key={g} value={g}>
-                  {report.discount ? t(locale, g === "day" ? "natrep.filter.by_date" : "natrep.filter.total") : t(locale, `filter.grouping.${g}`)}
+                  {report.discount ? t(locale, g === "day" ? "natrep.filter.by_date" : "natrep.filter.total") : has("std_memo_type") ? tv(locale, `rv.group.${g}`) : t(locale, `filter.grouping.${g as Exclude<typeof g, "year">}`)}
                 </option>
               ))}
             </select>
@@ -114,6 +114,18 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </>
         )}
         {locationLast ? location : null}
+        {has("std_memo_type") ? (
+          <label className="vp-item">
+            <span className="vp-label">{tv(locale, "rv.std_memo_type")}</span>
+            <select name="smtype" defaultValue={val(params, "smtype") || "std_memo"} className={input} data-testid="filter-std-memo-type">
+              {(["std_memo", "std", "memo"] as const).map((x) => (
+                <option key={x} value={x}>
+                  {tv(locale, `rv.std_memo_type.${x}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {has("field_force_type") ? (
           <label className="vp-item">
             <span className="vp-label">{t(locale, "filter.ff")}</span>
