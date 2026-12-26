@@ -1,6 +1,6 @@
 import type { ScopeSummary } from "@/contract/types";
 import { t, type Locale } from "@/lib/i18n";
-import type { WebReport } from "@/lib/reports/catalog";
+import { isVendorPage, type WebReport } from "@/lib/reports/catalog";
 import { asthaPeriod } from "@/lib/reports/query";
 import { AsthaFilter } from "./astha-filter";
 import type { GeoOption } from "@/lib/reports/server";
@@ -19,11 +19,14 @@ const input = "vp-control";
 export async function ReportFilters({ report, locale, params, token, scope, categories, skus, amos = [], subChannels = [], today, campaigns = [], promotions = [] }: { report: WebReport; locale: Locale; params: Params; token: string; scope: ScopeSummary | null; categories: GeoOption[]; skus: GeoOption[]; subChannels?: GeoOption[]; amos?: GeoOption[]; today: string; campaigns?: GeoOption[]; promotions?: GeoOption[] }) {
   const has = (f: string) => report.filters.includes(f as never);
   const picked = (k: string) => new Set((Array.isArray(params[k]) ? (params[k] as string[]) : String(params[k] ?? "").split(",")).filter(Boolean));
+  const excelButtonOnly = report.buttons === "excel" || report.buttons === "download";
   return (
     <form method="get" className="vp-filter" data-testid="report-filters">
-      <input type="hidden" name="run" value="1" />
+      {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
+      <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
+      {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}
       <div className="vp-fields">
-        {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} /> : null}
+        {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} route={!isVendorPage(report)} /> : null}
         {has("period") ? (
           report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
@@ -240,14 +243,14 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             {t(locale, "natrep.outlet_count")}
           </button>
         ) : null}
-        {report.excelOnly ? null : (
+        {report.excelOnly || excelButtonOnly ? null : (
           <button type="submit" className="vp-btn vp-btn-data" data-testid="get-data">
             {t(locale, "report.get_data")}
           </button>
         )}
-        {report.excel !== false ? (
+        {report.excel !== false && report.buttons !== "data" ? (
           <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className="vp-btn vp-btn-excel" data-testid="get-excel">
-            {t(locale, "natrep.get_excel")}
+            {t(locale, report.buttons === "download" ? "pf.rep.download_report" : "natrep.get_excel")}
           </button>
         ) : null}
       </div>

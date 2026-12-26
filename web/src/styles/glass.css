@@ -863,3 +863,62 @@ dialog.sheet-start::backdrop {
     height: 48px;
   }
 }
+
+/* The report "no data" box and the loading spinner (D-PORTAL-PARITY-02). */
+.vp-alert {
+  margin: auto;
+  width: min(512px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 5px;
+  padding: 24px 24px 20px;
+  background: var(--vp-surface);
+  text-align: center;
+  color: var(--vp-field-text);
+}
+.vp-alert::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.vp-alert-icon {
+  margin: 8px auto 20px;
+  stroke: #d33131;
+}
+.vp-alert h2 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.vp-alert p {
+  margin: 12px 0 24px;
+  font-size: 18px;
+}
+.vp-alert-ok {
+  min-width: 72px;
+  min-height: 44px;
+  border-radius: 4px;
+  background: #6a5fd0;
+  font-size: 16px;
+  color: #ffffff;
+}
+.vp-loading {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+}
+.vp-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--vp-cell-line);
+  border-top-color: var(--vp-blue);
+  border-radius: 50%;
+  animation: vp-spin 0.9s linear infinite;
+}
+@keyframes vp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-spinner {
+    animation-duration: 3s;
+  }
+}

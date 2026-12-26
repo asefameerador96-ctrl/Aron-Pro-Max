@@ -73,6 +73,6 @@ test("DS-RRS has Get Data, Get Excel and a Print view", async ({ page }) => {
 test("a report in Bangla uses Bengali digits and the Bangla title", async ({ page }) => {
   await loginOk(page, "tso334", "tso-pass-1");
   await page.goto("/reports/route-std?run=1");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("রুট অনুযায়ী এসটিডি");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("রুট অনুযায়ী লাইভ এসটিডি রিপোর্ট");
   await expect(page.getByTestId("row-count")).toContainText(/[০-৯]/);
 });

@@ -68,7 +68,7 @@ type Params = Record<string, string | string[] | undefined>;
 /** The geography filter of a report page (lane portal-familiarity, D-PORTAL-FAM-06): the whole tree in reach is read once and the five
  *  levels (Wing, Division, Territory, House, Zone) cascade in the browser as multi-selects, then Route. The levels the caller own scope
  *  fixes are shown filled in and locked. When the tree cannot be read for this caller the one-level-at-a-time filter is shown instead. */
-export async function ReportGeoFilter({ token, scope, locale, params }: { token: string; scope: ScopeSummary | null; locale: Locale; params: Params }) {
+export async function ReportGeoFilter({ token, scope, locale, params, route = true }: { token: string; scope: ScopeSummary | null; locale: Locale; params: Params; /** Offer the Route level; a link that already carries a route shows it anyway, so the choice is never hidden. */ route?: boolean }) {
   const tree = await geoTree(token);
   if (!tree.ok) return <ScopeFilter token={token} scope={scope} locale={locale} params={params} />;
   const bound = bindGeo(scope);
@@ -95,5 +95,5 @@ export async function ReportGeoFilter({ token, scope, locale, params }: { token:
     if (own) data[lvl] = data[lvl].filter((o) => own.includes(o.id));
   }
   const ownZones = nodes.filter((n) => n.type === "zone").map((n) => n.id);
-  return <GeoFilter tree={data} locked={locked} free={free} initial={initial} initialRoutes={routeBound ? [] : (chosen.route ?? [])} routes={!routeBound} ownZones={ownZones} />;
+  return <GeoFilter tree={data} locked={locked} free={free} initial={initial} initialRoutes={routeBound ? [] : (chosen.route ?? [])} routes={!routeBound && (route || (chosen.route ?? []).length > 0)} ownZones={ownZones} />;
 }
