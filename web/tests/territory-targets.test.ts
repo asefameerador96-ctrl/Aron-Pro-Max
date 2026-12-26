@@ -1,40 +1,14 @@
-// Territory target set (lane targets-parity, contract 1.61.0): the sheet parser, the proxy's shape rules, the lane's strings and the
+// Territory target set (lane targets-parity, contract 1.61.0): the proxy's shape rules (the workbook reader: target-grid.test.ts), the lane's strings and the
 // mock's chain (DMO, Wing Manager, Target Portal Owner) with reach, which the e2e and the page run against.
 import { describe, expect, it } from "vitest";
 import type { Role, ScopeSummary } from "@/contract/types";
-import { idOf, monthOr, parseTerritorySheet, statusTone, territoryTargetRules, wholeOf } from "@/lib/admin/territory-targets";
+import { geoOf, idOf, monthOr, pickedRows, statusCell, statusTone, territoryTargetRules, wholeOf } from "@/lib/admin/territory-targets";
 import { tp, tpBn, tpEn } from "@/lib/i18n/messages-targets-parity";
 import { dhakaStamp, freshTerritoryTargetStore, handleTerritoryTargets, territoryTargetName, type TerritoryTargetCtx } from "../mock/territory-targets";
 
-const HEAD = ["Route Code", "Route Name", "SR", "Variant ID", "Variant", "Category", "Unit", "Last Month Target", "Last Month Sale", "New Month Target", "Growth %"];
-const line = (route: unknown, variant: unknown, qty: unknown) => [route, "name", "sr", variant, "v", "c", "stick", 1000, 900, qty, null];
 const BATCH = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-describe("parseTerritorySheet", () => {
-  it("reads the three columns of the workbook, leaves out rows with no new month target and keeps a typed zero", () => {
-    const p = parseTerritorySheet([HEAD, line("R-334-01", 11, 1200), line("R-334-01", 12, null), line("R-334-02", 11, 0), line("R-334-02", 12, "২৫০")]);
-    expect(p.issues).toEqual([]);
-    expect(p.rows).toEqual([
-      { route_code: "R-334-01", variant_id: 11, qty_base: 1200 },
-      { route_code: "R-334-02", variant_id: 11, qty_base: 0 },
-      { route_code: "R-334-02", variant_id: 12, qty_base: 250 },
-    ]);
-    expect(p.sheetRows).toEqual([2, 4, 5]);
-  });
-
-  it("reports a missing column, a decimal, a missing variant, a duplicate and an empty sheet by row and column", () => {
-    expect(parseTerritorySheet([["Route Code", "Variant ID"], ["R-334-01", 11]]).issues).toEqual([{ row: 1, column: "quantity", code: "missing_header" }]);
-    const p = parseTerritorySheet([HEAD, line("R-334-01", 11, 1.5), line("R-334-01", "", 10), line("", 12, 10), line("R-334-02", 11, 5), line("R-334-02", 11, 6)]);
-    expect(p.issues).toEqual([
-      { row: 2, column: "quantity", code: "invalid" },
-      { row: 3, column: "variant", code: "required" },
-      { row: 4, column: "route", code: "required" },
-      { row: 6, column: "route", code: "duplicate" },
-    ]);
-    expect(p.rows).toHaveLength(1);
-    expect(parseTerritorySheet([HEAD, line("R-334-01", 11, null)]).issues).toEqual([{ row: 1, column: "sheet", code: "no_rows" }]);
-  });
-
+describe("wholeOf", () => {
   it("wholeOf takes whole base units only", () => {
     expect(wholeOf(12, 100)).toBe(12);
     expect(wholeOf("12", 100)).toBe(12);
@@ -50,6 +24,8 @@ describe("territoryTargetRules (BFF shape check)", () => {
   it("accepts a well-formed body and the preview hash on a commit only", () => {
     expect(territoryTargetRules("validate", ok)).toEqual([]);
     expect(territoryTargetRules("commit", { ...ok, preview_sha256: "a".repeat(64) })).toEqual([]);
+    expect(territoryTargetRules("validate", { ...ok, grid_sha256: "a".repeat(64) })).toEqual([]);
+    expect(territoryTargetRules("commit", { ...ok, grid_sha256: "x" })).toEqual([{ pointer: "/grid_sha256", code: "invalid" }]);
     expect(territoryTargetRules("validate", { ...ok, preview_sha256: "a".repeat(64) })).toEqual([{ pointer: "/preview_sha256", code: "invalid" }]);
   });
   it("refuses members the browser must not set, a bad month, a bad territory and a bad row", () => {
@@ -74,6 +50,22 @@ describe("small helpers and strings", () => {
     expect(statusTone("pending")).toBe("wait");
     expect(statusTone("-")).toBe("none");
   });
+  it("a level that waits or is not reached reads Pending; an answer is shown as it came", () => {
+    expect(statusCell({ status: "pending_approval" }, "pending")).toBeNull();
+    expect(statusCell({ status: "pending_approval" }, "-")).toBeNull();
+    expect(statusCell({ status: "rejected" }, "-")).toBe("-");
+    expect(statusCell({ status: "pending_approval" }, "approved (2026-12-05 03:15 PM)")).toBe("approved (2026-12-05 03:15 PM)");
+  });
+  it("the filter takes id lists per level, all of a level when nothing is chosen, and lists only what the rows hold", () => {
+    const row = (w: number, d: number, t: number) => ({ wing: { id: w, name: `W${w}` }, division: { id: d, name: `D${d}` }, territory: { id: t, code: `T-${t}`, name: `T${t}` } });
+    const rows = [row(1, 10, 334), row(1, 10, 335), row(2, 20, 999)];
+    expect(pickedRows(rows, {})).toHaveLength(3);
+    expect(pickedRows(rows, { wing: "1", territory: "335,999" }).map((r) => r.territory.id)).toEqual([335]);
+    expect(pickedRows(rows, { division: "20" }).map((r) => r.territory.id)).toEqual([999]);
+    const tree = geoOf(rows);
+    expect(tree.wing).toEqual([{ id: 1, name: "W1", parent: null }, { id: 2, name: "W2", parent: null }]);
+    expect(tree.territory.map((t) => t.parent)).toEqual([10, 10, 20]);
+  });
   it("every key has an English and a Bangla text with the same placeholders", () => {
     const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(",");
     for (const k of Object.keys(tpEn) as (keyof typeof tpEn)[]) {
@@ -81,7 +73,7 @@ describe("small helpers and strings", () => {
       expect(tpBn[k].length, k).toBeGreaterThan(0);
       expect(holes(tpBn[k]), k).toBe(holes(tpEn[k]));
     }
-    expect(tp("en", "tts.reject_reason", { reason: "too high" })).toBe("Returned: too high");
+    expect(tp("en", "tgt.returned", { reason: "too high" })).toBe("Returned: too high");
   });
   it("the target name and the status stamp read like the owner's report", () => {
     expect(territoryTargetName("Banani", "2026-12")).toBe("Territory - Banani  - Route Wise Target of -  December-2026");
@@ -100,6 +92,7 @@ describe("mock chain: DMO, then Wing Manager, then the Target Portal Owner", () 
     dmoOther: { id: 4, role: "DMO" as Role, scope: node("division", 20) },
     wm: { id: 5, role: "WM" as Role, scope: node("wing", 1) },
     owner: { id: 6, role: "ADMIN" as Role, scope: national },
+    national: { id: 7, role: "NATIONAL" as Role, scope: national },
   };
   const store = freshTerritoryTargetStore();
   const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
@@ -149,12 +142,31 @@ describe("mock chain: DMO, then Wing Manager, then the Target Portal Owner", () 
     expect(row.status).toBe("approved");
   });
 
+  it("an approved target is not replaced: a revise request passes the three levels, then it is deleted and set again", async () => {
+    const again = await call(USERS.tso, "PUT", "/v1/admin/territory-target-sets", { batch_uuid: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", territory_id: 334, month, dry_run: false, rows: [{ route_code: "R-334-01", variant_id: 11, qty_base: 5 }] });
+    expect(again.status).toBe(409);
+    const row = await rowOf(USERS.tso);
+    expect(row).toMatchObject({ can_revise: true, can_delete: false, can_delete_target: false });
+    expect((await call(USERS.tso, "DELETE", `/v1/admin/territory-target-sets/${row.set_id}`)).status).toBe(409);
+    const ask = await call(USERS.tso, "POST", `/v1/admin/territory-target-sets/${row.set_id}/revise`, { request_uuid: BATCH });
+    expect(ask.body).toMatchObject({ revise_status: "pending_approval", replayed: false });
+    const id = ask.body.approval_request_id as number;
+    expect((await call(USERS.dmoOther, "GET", "/v1/admin/territory-target-sets/revisions")).body.items).toEqual([]);
+    expect((await call(USERS.dmo, "GET", "/v1/admin/territory-target-sets/revisions")).body.items[0]).toMatchObject({ approved_level: 0, current_level: 1, can_decide: true });
+    expect((await decide(USERS.wm, id, 1, "approve")).status).toBe(403);
+    for (const [u, v] of [[USERS.dmo, 1], [USERS.wm, 2], [USERS.national, 3]] as const) expect((await decide(u, id, v, "approve")).status).toBe(200);
+    expect(await rowOf(USERS.tso)).toMatchObject({ revise_status: "approved", can_delete_target: true });
+    expect((await call(USERS.tso, "DELETE", `/v1/admin/territory-target-sets/${row.set_id}`)).body).toMatchObject({ deleted: true, replayed: false });
+    expect((await call(USERS.tso, "DELETE", `/v1/admin/territory-target-sets/${row.set_id}`)).body.replayed).toBe(true);
+    expect(await rowOf(USERS.tso)).toMatchObject({ status: "not_uploaded", can_submit: true });
+  });
+
   it("a rejection needs a reason and returns the set to the TSO with it", async () => {
     const again = await call(USERS.tso, "PUT", "/v1/admin/territory-target-sets", { batch_uuid: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", territory_id: 334, month, dry_run: false, change_reason: "A corrected December target", rows: [{ route_code: "R-334-01", variant_id: 11, qty_base: 900 }] });
     const id = again.body.approval_request_id as number;
     expect((await decide(USERS.dmo, id, 1, "reject", "short")).status).toBe(400);
     expect((await decide(USERS.dmo, id, 1, "reject", "The route 1 target is too low")).status).toBe(200);
-    expect(await rowOf(USERS.tso)).toMatchObject({ status: "rejected", reject_reason: "The route 1 target is too low", revision_no: 2 });
+    expect(await rowOf(USERS.tso)).toMatchObject({ status: "rejected", reject_reason: "The route 1 target is too low", revision_no: 1, reject_count: 1 });
     expect((await rowOf(USERS.tso)).dmo_status).toMatch(/^rejected \(/);
   });
 });

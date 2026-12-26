@@ -43,7 +43,7 @@ describe("the TSO menu is the vendor's TSO tree", () => {
 });
 
 describe("the head-office menu is the vendor's national tree, narrowed by role", () => {
-  it("NATIONAL: the vendor's order; Target without Set Target and Approve List; monitoring under Administration", () => {
+  it("NATIONAL: the vendor's order; Target without Set Target; monitoring under Administration", () => {
     const n = nav("NATIONAL");
     expect(parents(n)).toEqual([
       "Dashboard", "Retailer", "Products", "Route Planning", "Reports", "Target", "Outlet", "Credentials", "Astha Gift Panel", "Tutorial", "Performance Leaderboard",
@@ -57,7 +57,7 @@ describe("the head-office menu is the vendor's national tree, narrowed by role",
     ]);
     expect(under(n, "superstar")).toEqual(["Superstar Reward", "Superstar Campaign Report"]);
     expect(under(n, "trimax")).toEqual(["Reward Report (october)"]);
-    expect(under(n, "target")).toEqual(["Target Allocation Report", "Target Revise List"]);
+    expect(under(n, "target")).toEqual(["Target Allocation Report", "Target Approve List", "Target Revise List"]); // the National level approves last (D-TARGET-ENGINE)
     expect(under(n, "administration")).toEqual(["Sync health", "Exceptions", "Flagged memos", "Calls"]);
   });
   it("DMO and Wing Manager: the national tree plus their approve lists, no Administration", () => {

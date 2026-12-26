@@ -1110,7 +1110,7 @@ Source: contract/openapi.yaml, version 1.73.0.
 - `operations/deleteTerritoryTargetSet.yaml`  DELETE /v1/admin/territory-target-sets/{set_id} (1385 B)
 - `operations/requestTerritoryTargetRevise.yaml`  POST /v1/admin/territory-target-sets/{set_id}/revise (1420 B)
 - `operations/listTerritoryTargetRevisions.yaml`  GET /v1/admin/territory-target-sets/revisions (1156 B)
-- `operations/getTargetAllocationReport.yaml`  GET /v1/admin/territory-target-sets/allocation-report (1498 B)
+- `operations/getTargetAllocationReport.yaml`  GET /v1/admin/territory-target-sets/allocation-report (2242 B)
 - `operations/listRouteKpiTargets.yaml`  GET /v1/admin/route-kpi-targets (971 B)
 - `operations/putRouteKpiTargets.yaml`  PUT /v1/admin/route-kpi-targets (2021 B)
 - `operations/listKpiMeasures.yaml`  GET /v1/admin/kpi-measures (790 B)

@@ -2,8 +2,6 @@
 // file names, target grid and approval words). Dates here are working days; Friday is the weekly day off and is only ever
 // reached by counting weekdays, never written down.
 import { describe, expect, it } from "vitest";
-import { approvalStatusKey, growthBp } from "@/lib/admin/territory-targets";
-import { cellKey, gridOfSheet } from "@/lib/admin/territory-target-grid";
 import { defaultWorkDate } from "@/lib/dates";
 import { en } from "@/lib/i18n/messages-en";
 import { bn } from "@/lib/i18n/messages-bn";
@@ -130,33 +128,6 @@ describe("the name of a downloaded workbook", () => {
       expect(name, slug).toMatch(/^[\x20-\x7E]+\.xlsx$/);
       expect(name, slug).not.toMatch(/["\\/:*?<>|]/);
     }
-  });
-});
-
-describe("the target grid and the approval words", () => {
-  const header = ["Route Code", "Route Name", "SR", "Variant ID", "Variant", "Category", "Unit", "Last Month Target", "Last Month Sale", "New Month Target", "Growth %"];
-  it("reads routes, variants and cells from the workbook rows", () => {
-    const g = gridOfSheet([header, ["R1", "Route one", "SR one", 7, "Variant A", "cigarette", "stick", 1000, 900, 1200, 20], ["R1", "Route one", "SR one", 8, "Variant B", "cigarette", "stick", 0, 0, null, null], ["R2", "Route two", "SR two", 7, "Variant A", "cigarette", "stick", 500, 450, "", ""]])!;
-    expect(g.routes.map((r) => r.code)).toEqual(["R1", "R2"]);
-    expect(g.variants.map((v) => v.id)).toEqual([7, 8]);
-    expect(g.cells[cellKey("R1", 7)]).toEqual({ lastTarget: 1000, lastSale: 900, qty: 1200 });
-    expect(g.cells[cellKey("R1", 8)]).toBeUndefined();
-    expect(g.cells[cellKey("R2", 7)]).toEqual({ lastTarget: 500, lastSale: 450, qty: null });
-  });
-  it("refuses a sheet that is not the target workbook", () => {
-    expect(gridOfSheet([["Route Code", "Something else"]])).toBeNull();
-  });
-  it("names the approval step the way the current portal does", () => {
-    expect(approvalStatusKey({ status: "pending_approval", current_level: 1 })).toBe("pending_1");
-    expect(approvalStatusKey({ status: "pending_approval", current_level: 2 })).toBe("pending_2");
-    expect(approvalStatusKey({ status: "pending_approval", current_level: 3 })).toBe("pending_3");
-    expect(approvalStatusKey({ status: "approved", current_level: null })).toBe("approved");
-    expect(pfEn["pf.tgt.st.pending_2"]).toBe("WMO approval pending");
-  });
-  it("growth is integer hundredths of a percent, and absent without a target last month", () => {
-    expect(growthBp(1200, 1000)).toBe(2000);
-    expect(growthBp(900, 1000)).toBe(-1000);
-    expect(growthBp(500, 0)).toBeNull();
   });
 });
 

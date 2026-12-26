@@ -16,6 +16,7 @@ Changed, additive:
 - `TerritoryTargetSetWrite.grid_sha256` (optional): without it a submission is judged as before.
 - `TerritoryTargetAllocationRow`: `reject_count`, `revise_status`, `can_delete`, `can_revise`, `can_delete_target`.
 - `TerritoryTargetSetRowError.route_code`.
+- `getTargetAllocationReport`: `from`, `to` (a date range, as the current portal asks it) and `territory_ids`; the workbook has the title in A1 and the columns in row 4, as the portal's own file.
 - `ApprovalRole` gains `NATIONAL`: the third level of a territory target is the National level.
 
 Response enums that widen (an old reader must tolerate them): `TerritoryTargetSetRowError.code` gains `missing_route` and `variant_not_in_grid`; `ApprovalRole` gains `NATIONAL`. The web portal is the only reader of both; no phone app reads either.

@@ -246,6 +246,11 @@ class TerritoryTargetSetsTest {
         assertTrue(xml.contains(done.strA3("target_name")) && xml.contains(done.strA3("national_status")) && xml.contains("Uploaded") && xml.contains("Not Uploaded"), "the approved territory and the one without a set")
         val farXml = xlsxText(sendA3(HttpMethod.Get, "$base/allocation-report?month=$m", farDmo).readRawBytes())
         assertTrue(farXml.contains("Far territory") && !farXml.contains("Dhaka North"), "the report is cut to the caller's division")
+        // A date range takes every month it touches; `territory_ids` narrows the rows inside the reach and never widens it.
+        val two = xlsxText(sendA3(HttpMethod.Get, "$base/allocation-report?from=${m.minusMonths(1).atDay(1)}&to=${m.atEndOfMonth()}&territory_ids=$terDhk", dmo).readRawBytes())
+        assertTrue(two.contains("Target Allocation Report (${m.minusMonths(1).atDay(1)} To ${m.atEndOfMonth()})") && two.contains("Not Uploaded") && two.contains(done.strA3("target_name")), "the title and both months")
+        assertTrue(!xlsxText(sendA3(HttpMethod.Get, "$base/allocation-report?month=$m&territory_ids=$terDhk", farDmo).readRawBytes()).contains("Dhaka North"), "a territory outside the reach stays outside")
+        for (q in listOf("from=${m.atDay(1)}", "from=${m.atDay(2)}&to=${m.atDay(1)}", "from=${m.minusMonths(12).atDay(1)}&to=${m.atDay(1)}", "territory_ids=x")) assertEquals(HttpStatusCode.BadRequest, sendA3(HttpMethod.Get, "$base/allocation-report?$q", dmo).status, q)
         // An approved target is not replaced by a new submission: it is revised and deleted first (TerritoryTargetGridTest).
         val next = put(body(terDhk, m, listOf(row("MIR-SR-D", variant, 13000)), false))
         assertEquals(HttpStatusCode.Conflict, next.status, next.bodyAsText()); assertTrue(next.bodyAsText().contains("revise_required"))

@@ -133,7 +133,7 @@ export const TEAM_OPS = {
   // F-WEB-052 / F-WEB-060 market and warehouse QC entry (warehouse needs a reason and the warehouse QC permission)
   // approval-core: decide or withdraw an approval request. The approver levels (TSO, DMO, WM) work outside the admin portal group, so these two go through the team-op proxy; the API judges the level, scope and separation of duties.
   // The comment (10 to 500 characters) is required to reject; the page enforces that, the API repeats it. If-Match is the request row_version.
-  "approval.decide": { method: "POST", path: "/v1/admin/approvals/{request_id}/decide", roles: ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"], reason: "comment", reasonOptional: true, ifMatch: true },
+  "approval.decide": { method: "POST", path: "/v1/admin/approvals/{request_id}/decide", roles: ["TSO", "DMO", "WM", "NATIONAL", "ADMIN", "SUPERADMIN"], reason: "comment", reasonOptional: true, ifMatch: true },
   "approval.withdraw": { method: "POST", path: "/v1/admin/approvals/{request_id}/withdraw", roles: ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"], reason: "comment", reasonOptional: true },
   "qc-entry.save": { method: "POST", path: "/v1/web-entry/qc", roles: ["TSO", "ADMIN", "SUPERADMIN"], reason: "reason", reasonOptional: true },
 } as const satisfies Record<string, OpDef>;

@@ -4706,8 +4706,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The Target Allocation Report of one month as a workbook, one row per territory in the caller's reach (1.61.0).
-         * @description Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status; the rows and status cells of `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`.
+         * The Target Allocation Report of a month or a date range as a workbook, one row per territory in the caller's reach (1.61.0).
+         * @description Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status; the rows and status cells of `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`. The title is in A1, the columns in row 4. From 1.73.0 `from` and `to` (both or none, at most 12 months) take every month they touch, one row per territory and month.
          */
         get: operations["getTargetAllocationReport"];
         put?: never;
@@ -24424,6 +24424,12 @@ export interface operations {
                 wing_id?: components["schemas"]["Id"];
                 division_id?: components["schemas"]["Id"];
                 territory_id?: components["schemas"]["Id"];
+                /** @description First day of the range; with `to`. `month` is then ignored. */
+                from?: string;
+                /** @description Last day of the range; with `from`. */
+                to?: string;
+                /** @description Only these territories of the reach, ids separated by commas. */
+                territory_ids?: string;
             };
             header?: never;
             path?: never;

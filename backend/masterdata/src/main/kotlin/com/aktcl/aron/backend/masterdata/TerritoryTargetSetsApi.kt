@@ -598,19 +598,35 @@ private fun setList(call: ApplicationCall, d: RouteTargetDeps): JsonElement {
     }
 }
 
-/** The Target Allocation Report as the workbook the current portal exports: the ten columns of the owner's sample, one row per territory in reach. */
+private const val REPORT_MONTHS_MAX = 12L
+
+/**
+ * The Target Allocation Report as the workbook the current portal exports: the title in A1, the ten columns of the owner's sample in row 4, one row per territory in
+ * reach and month from row 5. `from` and `to` (dates, both or none) take every month they touch; without them the report is of `month`. `territory_ids` narrows it.
+ */
 private fun allocationReport(call: ApplicationCall, d: RouteTargetDeps): Pair<String, ByteArray> {
     val c = readCtx(call, d)
     val (wing, division, territory) = geoFilters(call)
-    val rows = d.db.jdbi.withHandle<List<JsonObject>, Exception> { h -> allocationRows(h, c, wing, division, territory) }
+    val from = AdminSupport.queryDate(call, "from")
+    val to = AdminSupport.queryDate(call, "to")
+    if ((from == null) != (to == null)) bad(if (from == null) "query.from" else "query.to", "required")
+    if (from != null && to != null && (to.isBefore(from) || !to.isBefore(from.withDayOfMonth(1).plusMonths(REPORT_MONTHS_MAX)))) bad("query.to", "out_of_range")
+    val picked = call.request.queryParameters["territory_ids"]?.let { raw -> raw.split(',').map { it.toLongOrNull()?.takeIf { v -> v >= 1 } ?: bad("query.territory_ids") }.toSet() }
+    val first = from ?: c.month
+    val last = to ?: YearMonth.from(c.month).atEndOfMonth()
+    val months = generateSequence(first.withDayOfMonth(1)) { it.plusMonths(1) }.takeWhile { !it.isAfter(last) }.toList()
+    val rows = d.db.jdbi.withHandle<List<JsonObject>, Exception> { h ->
+        months.flatMap { m -> allocationRows(h, ReadCtx(c.p, c.reach, c.today, m), wing, division, territory) }
+            .filter { o -> picked == null || ((o.getValue("territory") as JsonObject).getValue("id") as JsonPrimitive).content.toLong() in picked }
+    }
     fun text(o: JsonObject, k: String) = (o.getValue(k) as JsonPrimitive).content
-    val ym = YearMonth.from(c.month)
     val out = ByteArrayOutputStream()
     Workbook(out, "Aron", "1.0").use { wb ->
         val ws = wb.newWorksheet("Target Allocation Report")
-        TerritoryTargetSheet.REPORT_HEADERS.forEachIndexed { i, hd -> ws.value(0, i, hd); ws.style(0, i).bold().set() }
+        ws.value(0, 0, "Target Allocation Report ($first To $last)"); ws.range(0, 0, 0, 5).merge(); ws.style(0, 0).bold().set()
+        TerritoryTargetSheet.REPORT_HEADERS.forEachIndexed { i, hd -> ws.value(3, i, hd); ws.style(3, i).bold().set() }
         rows.forEachIndexed { n, o ->
-            val r = n + 1
+            val r = n + 4
             ws.value(r, 0, TerritoryTargetSheet.text(text(o.getValue("wing") as JsonObject, "name")))
             ws.value(r, 1, TerritoryTargetSheet.text(text(o.getValue("division") as JsonObject, "name")))
             ws.value(r, 2, TerritoryTargetSheet.text(text(o.getValue("territory") as JsonObject, "name")))
@@ -619,9 +635,9 @@ private fun allocationReport(call: ApplicationCall, d: RouteTargetDeps): Pair<St
             ws.value(r, 4, if (has) text(o, "start_date") else ""); ws.value(r, 5, if (has) text(o, "end_date") else "")
             ws.value(r, 6, text(o, "dmo_status")); ws.value(r, 7, text(o, "wm_status")); ws.value(r, 8, text(o, "national_status")); ws.value(r, 9, text(o, "upload_status"))
         }
-        listOf(18.0, 18.0, 22.0, 60.0, 12.0, 12.0, 30.0, 30.0, 30.0, 14.0).forEachIndexed { i, w -> ws.width(i, w) }
+        listOf(22.0, 22.0, 22.0, 40.0, 28.0, 20.0, 22.0, 22.0, 22.0, 40.0).forEachIndexed { i, w -> ws.width(i, w) }
     }
-    return "Target Allocation Report($ym-01 to ${ym.atEndOfMonth()}).xlsx" to out.toByteArray()
+    return "Target Allocation Report($first to $last).xlsx" to out.toByteArray()
 }
 
 /** The grid of one territory and month as the workbook the TSO fills ([TargetGridXlsx]), with the figures of the territory's current set typed in. */
