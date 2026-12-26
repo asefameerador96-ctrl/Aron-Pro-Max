@@ -31,7 +31,7 @@ async function adminRevealed(open: boolean) {
 
 // Reports whose figures are a straight sum over the seeded route-days: column -> control total key.
 const SUMS: Record<string, [string, "visited" | "successful" | "memos" | "net_mtk" | "target_outlets"]> = {
-  "route-std": ["visited", "visited"],
+  // route-std-live: quantities by product, not a route-day sum
   "route-memo": ["memos", "memos"],
   "std-memo": ["net_mtk", "net_mtk"],
   "sr-efficiency": ["target_outlets", "target_outlets"],

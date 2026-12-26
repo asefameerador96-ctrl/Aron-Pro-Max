@@ -77,6 +77,13 @@ export function formatCell(locale: Locale, col: ReportColumn, v: Cell, labels: {
   }
 }
 
+/** A cell as the current portal prints it: whole numbers without separators, a ratio as a percentage with at most two decimals (57.5%). */
+export function formatVendorCell(locale: Locale, col: ReportColumn, v: Cell, labels: { yes: string; no: string }): string {
+  if (typeof v === "number" && col.type === "integer") return formatNumber(locale, v, { maximumFractionDigits: 0, useGrouping: false });
+  if (typeof v === "number" && col.unit === "ratio") return `${formatNumber(locale, v * 100, { maximumFractionDigits: 2, useGrouping: false })}%`;
+  return formatCell(locale, col, v, labels);
+}
+
 export function isNumeric(col: ReportColumn): boolean {
   return col.type === "integer" || col.type === "decimal" || col.type === "mtk" || col.type === "pct";
 }

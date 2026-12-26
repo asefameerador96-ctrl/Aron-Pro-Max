@@ -1,0 +1,21 @@
+// Words of the report filters as the current portal writes them (lane portal-parity, D-PORTAL-PARITY-05). Each key holds [English, Bangla].
+// Server components read this file through `tv` and hand the text down as props, so none of it is in the JavaScript a dashboard loads.
+import type { Locale } from "./types";
+
+const pairs = {
+  "rv.category": ["Category", "ক্যাটাগরি"],
+  "rv.product_type": ["Product Type", "প্রোডাক্ট টাইপ"],
+  "rv.product_type.category": ["Category", "ক্যাটাগরি"],
+  "rv.product_type.segment": ["Segment", "সেগমেন্ট"],
+  "rv.product_type.brand": ["Brand", "ব্র্যান্ড"],
+  "rv.product_type.variant": ["Variant", "ভ্যারিয়েন্ট"],
+  "rv.product_type.sku": ["SKU", "এসকেইউ"],
+  "rv.active_status": ["Active Status", "সক্রিয় অবস্থা"],
+  "rv.active_status.all": ["All", "সব"],
+  "rv.active_status.active": ["Currently Active", "বর্তমানে সক্রিয়"],
+  "rv.products": ["Select Products", "পণ্য নির্বাচন করুন"],
+} satisfies Record<string, readonly [string, string]>;
+
+export type TvKey = keyof typeof pairs;
+
+export const tv = (locale: Locale, key: TvKey): string => pairs[key][locale === "bn" ? 1 : 0];

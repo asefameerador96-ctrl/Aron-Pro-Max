@@ -155,14 +155,51 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
     }
 
     @Test
-    fun theFiveSalesReportsRefuseABrandUser() = app {
+    fun theSalesReportsRefuseABrandUser() = app {
         fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES (16, 'user16', 'User 16', 'BRAND', false)") }
         reaches[16] = Reach(16, Role.BRAND, day, true, emptySet(), emptySet(), false, emptyList())
-        for (key in listOf("std-memo-by-route", "by-outlet-product", "cpr-bsr-by-route", "online-offline-sales", "online-offline-calls")) {
+        for (key in listOf("std-memo-by-route", "by-outlet-product", "cpr-bsr-by-route", "route-std-live", "online-offline-sales", "online-offline-calls")) {
             val r = run(16, Role.BRAND, key, q())
             assertEquals(HttpStatusCode.Forbidden, r.status, key)
             assertTrue(r.bodyAsText().contains("ERR_FORBIDDEN"), key)
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------------------ route-std-live
+
+    @Test
+    fun routeStdLiveHasOneRowPerRouteWithTheSoldQuantityOfEachProductAndTheCategoryTotal() = app {
+        val s1 = sku("SKU1"); val s2 = sku("SKU2")
+        val r = run(10, Role.ANALYST, "route-std-live", q()).result()
+        val cat = keys(r).last()
+        assertEquals(listOf("wing", "division", "territory", "zone", "route", "p${s1}_std", "p${s2}_std", cat), keys(r))
+        assertTrue(cat.startsWith("c") && cat.endsWith("_std"))
+        val rows = r.rows().associateBy { it.str("route") }
+        assertEquals(4, rows.size)
+        fun figures(route: String) = listOf("p${s1}_std", "p${s2}_std", cat).map { rows.getValue(route).num(it).toLong() }
+        assertEquals(listOf(40L, 10L, 50L), figures("Route1")); assertEquals(listOf(0L, 5L, 5L), figures("Route2"))
+        assertEquals(listOf(30L, 0L, 30L), figures("Route3")); assertEquals(listOf(80L, 25L, 105L), figures("Route4"))
+        // the category level: one product column and its total, the same figure
+        val c = run(10, Role.ANALYST, "route-std-live", q(""","product_type":"category"""")).result()
+        assertEquals(7, keys(c).size)
+        for (x in c.rows()) assertEquals(x.num(keys(c)[5]).toLong(), x.num(keys(c)[6]).toLong())
+        // scope: a TSO reads his own routes, and a zone outside is refused
+        assertEquals(listOf("Route1", "Route2", "Route4"), run(11, Role.TSO, "route-std-live", q()).result().rows().map { it.str("route")!! }.sorted())
+        assertEquals(HttpStatusCode.Forbidden, run(11, Role.TSO, "route-std-live", q(""","geo":{"zone":[${one("SELECT id FROM app.zone WHERE code = 'Z2'")}]}""")).status)
+    }
+
+    @Test
+    fun activeStatusNarrowsTheProductColumnsAndLeavesTheFiguresAlone() = app {
+        val s1 = sku("SKU1"); val s2 = sku("SKU2")
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.sku SET status = 'inactive' WHERE code = 'SKU2'") }
+        for (key in listOf("route-std-live", "std-memo-by-route", "cpr-bsr-by-route")) {
+            val active = keys(run(10, Role.ANALYST, key, q(""","active_status":"active"""")).result())
+            assertTrue(active.any { it.startsWith("p${s1}_") }, key); assertFalse(active.any { it.startsWith("p${s2}_") }, key)
+            val inactive = keys(run(10, Role.ANALYST, key, q(""","active_status":"inactive"""")).result())
+            assertTrue(inactive.any { it.startsWith("p${s2}_") }, key); assertFalse(inactive.any { it.startsWith("p${s1}_") }, key)
+        }
+        val r1 = run(10, Role.ANALYST, "route-std-live", q(""","active_status":"active"""")).result().rows().single { it.str("route") == "Route1" }
+        assertEquals(40, r1.num("p${s1}_std").toLong())
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------------------ 07

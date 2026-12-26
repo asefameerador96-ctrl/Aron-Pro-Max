@@ -3,7 +3,7 @@
 // selectors only narrow, and levels at or above the caller's own reach are dropped (F-WEB-041, docs/24 s8.5).
 import type { Schemas, ScopeSummary } from "@/contract/types";
 import { businessDate } from "@/lib/i18n";
-import type { WebReport } from "./catalog";
+import { hasProductGroup, type WebReport } from "./catalog";
 
 export type ReportQuery = Schemas["ReportQuery"];
 export type OutputFormat = ReportQuery["output"]["format"];
@@ -190,6 +190,7 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   if (has("product_type")) {
     const p = first(params.product_type);
     if (p && ["category", "segment", "brand", "variant", "sku"].includes(p)) q.product_type = p as NonNullable<ReportQuery["product_type"]>;
+    else if (hasProductGroup(report)) q.product_type = "category"; // the current portal opens on Category
   }
   if (has("products")) {
     const p = ids(params.products, 500);

@@ -66,13 +66,17 @@ describe("scope binding (F-WEB-041)", () => {
 
 describe("query builder", () => {
   const rep = reportBySlug("route-std")!;
+  const plain = reportBySlug("route-memo")!; // a page of our own: 50 rows, with a choice of size
+  it("a page that follows the current portal shows 10 rows, whatever size is asked", () => {
+    expect(buildReportQuery(rep, { size: "100" }, null).output.page_size).toBe(10);
+  });
   it("defaults to today's Dhaka business date and 50 rows", () => {
-    const q = buildReportQuery(rep, {}, terr(334), "json", "2026-10-07");
+    const q = buildReportQuery(plain, {}, terr(334), "json", "2026-10-07");
     expect(q.period).toEqual({ from: "2026-10-07", to: "2026-10-07" });
     expect(q.output).toMatchObject({ format: "json", page: 1, page_size: 50 });
   });
   it("swaps an inverted range and ignores junk", () => {
-    const q = buildReportQuery(rep, { from: "2026-10-09", to: "2026-10-01", size: "7", page: "-3", category: "x,5" }, null, "json", "2026-10-07");
+    const q = buildReportQuery(plain, { from: "2026-10-09", to: "2026-10-01", size: "7", page: "-3", category: "x,5" }, null, "json", "2026-10-07");
     expect(q.period).toEqual({ from: "2026-10-01", to: "2026-10-09" });
     expect(q.output.page_size).toBe(50);
     expect(q.output.page).toBe(1);
@@ -159,7 +163,7 @@ describe("export route", () => {
     expect(text.split("\n")[0]).toContain("WATERMARK");
     const log = (await (await fetch(`${base}/__mock/state`)).json()) as { exports: { reportKey: string; format: string; query: { geo?: unknown } }[] };
     expect(log.exports).toHaveLength(1);
-    expect(log.exports[0]).toMatchObject({ reportKey: "route-std", format: "xlsx" });
+    expect(log.exports[0]).toMatchObject({ reportKey: "route-std-live", format: "xlsx" });
     expect(log.exports[0]!.query.geo).toEqual({ zone: [3341] });
   });
   it("refuses an unknown report and a user without a session", async () => {

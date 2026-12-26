@@ -82,7 +82,7 @@ object StdMemoByRouteReport : ReportHandler {
     override val roles = SALES_ROLES
     override val definition = definition(
         "std-memo-by-route", "STD Memo Report", "sales", "route x day x product", idColumns02("route", true),
-        listOf("period", "date_grouping", "location", "geo", "category", "product_type", "products"), bn = "রুট অনুযায়ী এসটিডি ও মেমো",
+        listOf("period", "date_grouping", "location", "geo", "category", "product_type", "active_status", "products"), bn = "রুট অনুযায়ী এসটিডি ও মেমো",
     )
 
     private fun byDay(ctx: ReportContext) = ctx.query.date_grouping == "day"
@@ -142,6 +142,49 @@ object StdMemoByRouteReport : ReportHandler {
     }
 }
 
+/**
+ * `route-std-live` (D-PORTAL-PARITY-05): the current portal's "Route Wise Live STD Report": Wing, Division, Territory, Zone, Route, the quantity sold of each chosen
+ * product, then each category's total, one row per route of the period. Quantities are base units. `route-std` (route x SKU rows) stays as it is: the AMO app reads it.
+ * The total of a category is the sum over the category, whatever products are chosen, as in `std-memo-by-route`.
+ */
+object RouteStdLiveReport : ReportHandler {
+    override val roles = SALES_ROLES
+    private val ID = listOf(col("wing", "Wing", "string"), col("division", "Division", "string"), col("territory", "Territory", "string"), col("zone", "Zone", "string"), col("route", "Route", "string"))
+    override val definition = definition(
+        "route-std-live", "Route Wise Live STD Report", "sales", "route x product", ID,
+        listOf("period", "geo", "category", "product_type", "active_status", "products"), bn = "রুট অনুযায়ী লাইভ এসটিডি রিপোর্ট",
+    )
+    override val dynamicColumns: Boolean get() = true
+
+    override fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx.withWide(resolveWide(h, ctx))
+
+    override fun columns(ctx: ReportContext): List<ReportColumn> {
+        val ws = ctx.wide ?: return definition.columns
+        return ID + order02(ws).map { (k, name) -> col("${k}_std", name, "integer") }
+    }
+
+    override fun spec(ctx: ReportContext): SqlSpec {
+        val ws = ctx.wide ?: error("prepare was not run")
+        val values = order02(ws).map { (k, _) -> "coalesce(sum(${if (k.startsWith("p")) "pv" else "cv"}.${k}_std), 0)::bigint AS ${k}_std" }
+        val pv = (listOf("f.route_id", "f.business_date") + productPivot(ws, "f", "k", "std", null)).joinToString(", ")
+        val cv = (listOf("c.route_id", "c.business_date") + categoryPivot(ws, "c", "cat", "std", null)).joinToString(", ")
+        val sql = """
+            WITH base AS (${routeDayBase(ctx, false)}),
+            ${categoryFacts(ctx, ws.categories.isNotEmpty())},
+            f AS (${levelFacts(ws.level, ctx)}),
+            pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
+            cv AS (SELECT $cv FROM cat c GROUP BY c.route_id, c.business_date)
+            SELECT ${(listOf("min(g.wing_name) AS wing", "min(g.division_name) AS division", "min(g.territory_name) AS territory", "min(g.zone_name) AS zone", "min(g.route_name) AS route") + values).joinToString(", ")}
+              FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
+              LEFT JOIN pv ON pv.route_id = b.route_id AND pv.business_date = b.business_date
+              LEFT JOIN cv ON cv.route_id = b.route_id AND cv.business_date = b.business_date
+             WHERE ${ctx.zoneClause("g.zone_id")}
+             GROUP BY g.wing_id, g.division_id, g.territory_id, g.zone_id, g.route_id
+        """.trimIndent()
+        return SqlSpec(sql, totalColumns = ws.products.map { pKey(it, "std") } + ws.categories.map { cKey(it, "std") })
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 // 07 CPR and BSR
 
@@ -168,7 +211,7 @@ object CprBsrByRouteReport : ReportHandler {
     override val roles = SALES_ROLES
     override val definition = definition(
         "cpr-bsr-by-route", "CPR and BSR by Route", "sales", "route x product", idColumns07("route"),
-        listOf("period", "location", "geo", "category", "product_type", "products"), bn = "রুট অনুযায়ী সিপিআর ও বিএসআর",
+        listOf("period", "location", "geo", "category", "product_type", "active_status", "products"), bn = "রুট অনুযায়ী সিপিআর ও বিএসআর",
     )
 
     override fun prepare(h: Handle, ctx: ReportContext): ReportContext {
@@ -377,7 +420,7 @@ object ByOutletProductReport : ReportHandler {
         listOf("period", "geo", "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"), bn = "আউটলেট ও পণ্য অনুযায়ী",
     )
 
-    override fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx.withWide(resolveWide(h, ctx))
+    override fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx.withWide(resolveWide(h, ctx, productStatus = false))
 
     override fun columns(ctx: ReportContext): List<ReportColumn> {
         val ws = ctx.wide ?: return definition.columns

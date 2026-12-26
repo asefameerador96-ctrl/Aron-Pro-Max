@@ -59,6 +59,8 @@ export interface WebReport {
   buttons?: "excel" | "data" | "download";
   /** Footer of the table: "1-10 of N items" with a size changer, "1-10 of N" with a size changer, or page numbers only (10 a page). */
   pager?: "items" | "count" | "pages";
+  /** A paged report that finds nothing says so in the Error box, not in an empty table (the pages with a product filter group). */
+  emptyBox?: boolean;
   /** The file name comes from the server (its sheet layout carries the vendor name with the campaign, location or promotion in it). */
   serverFileName?: boolean;
   /** The location filter has no "All": it opens on this level. */
@@ -79,6 +81,8 @@ export type PickListName = NonNullable<Schemas["ReportQuery"]["pick_list"]>;
 
 export type LocationLevel = NonNullable<Schemas["ReportQuery"]["location"]>;
 
+const PLACE_LEVELS = ["wing", "division", "territory", "zone", "route"] as const satisfies readonly LocationLevel[];
+
 /** Roles of the geo and call reports: the report roles without BRAND (see the entries below). */
 const GEO_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT" && r !== "BRAND");
 /** Roles that may open report pages at all (the server's own ACL narrows further). */
@@ -87,6 +91,8 @@ export const REPORT_ROLES: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT"); 
 const NO_BRAND: RoleList = REPORT_ROLES.filter((r) => r !== "BRAND");
 
 const RANGE = ["period", "geo"] as const satisfies readonly FilterId[];
+/** The product filter group of the current portal: Category, Product Type, Active Status, Select Products (drawn by ProductGroup when a report has all four). */
+const PRODUCT_GROUP = ["category", "product_type", "active_status", "products"] as const satisfies readonly FilterId[];
 const DAY = ["period", "geo"] as const satisfies readonly FilterId[];
 
 // Lane portal-familiarity (D-PORTAL-FAM-06): one menu entry per vendor report name. Where two layouts answered to one name, the layout built from the
@@ -100,7 +106,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
   { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
   { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
-  { row: "F-WEB-015", slug: "route-std", key: "route-std", titleKey: "report.route_std", pageTitleKey: "pf.title.route_std", area: "sales", filters: [...RANGE, "category", "product_type", "products"] },
+  { row: "F-WEB-015", slug: "route-std", key: "route-std-live", titleKey: "report.route_std", pageTitleKey: "pf.title.route_std", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP], roles: NO_BRAND, pager: "pages", emptyBox: true },
   { row: "F-WEB-016", slug: "data-entry-log", key: "data-entry-log", titleKey: "report.data_entry_log", area: "ops", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
@@ -124,9 +130,9 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-064", slug: "memo-number-gaps", key: "memo-number-gaps", titleKey: "report.memo_gaps", area: "ops", filters: RANGE },
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // lane reports-sales (docs/reports/02, 03, 07, 11, D-REPORTS-SALES-01): wide reports, the column list follows the product level; the server refuses BRAND on all five
-  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total", buttons: "excel" },
+  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "location", "date_grouping", ...PRODUCT_GROUP], locations: PLACE_LEVELS, locationDefault: "wing", grouping: "total", buttons: "excel" },
   { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"], buttons: "download" },
-  { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, "location", "category", "product_type", "products"] },
+  { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP, "location"], locations: ["route", "zone", "territory", "division", "wing"], locationDefault: "route", pager: "pages", emptyBox: true },
   { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: RANGE, buttons: "excel", family: "online-offline", workbook: "online-offline-workbook" },
   { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], family: "online-offline", menu: false, workbook: "online-offline-workbook" },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
@@ -192,6 +198,8 @@ const VENDOR_PAGES: ReadonlySet<string> = new Set([
   "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "astha-gift-choice",
   "superstar-reward", "superstar-campaign", "tri-max-reward",
 ]);
+/** True for a report whose filter box has the product filter group. `by-outlet-product` keeps its own fields: its Active Status is the outlet's (docs/reports/03). */
+export const hasProductGroup = (r: WebReport): boolean => r.key !== "by-outlet-product" && PRODUCT_GROUP.every((f) => r.filters.includes(f));
 export const isVendorPage = (r: WebReport): boolean => VENDOR_PAGES.has(r.slug);
 
 export function reportBySlug(slug: string): WebReport | undefined {

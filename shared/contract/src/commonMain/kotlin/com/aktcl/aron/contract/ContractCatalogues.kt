@@ -219,6 +219,8 @@ enum class ReportKey(val wire: String) {
     @SerialName("match-box-lifting-star") MATCH_BOX_LIFTING_STAR("match-box-lifting-star"),
     @SerialName("unique-memo") UNIQUE_MEMO("unique-memo"),
     @SerialName("browse-retailer") BROWSE_RETAILER("browse-retailer"),
+    // contract 1.71.0, lane portal-parity
+    @SerialName("route-std-live") ROUTE_STD_LIVE("route-std-live"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

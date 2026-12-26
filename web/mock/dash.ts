@@ -249,6 +249,14 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     });
     return { columns, rows, totals: null };
   }
+  // lane portal-parity (D-PORTAL-PARITY-05): one row per route, a column per product of the level, then the category total. A memo is ten sticks here.
+  if (key === "route-std-live") {
+    const products = PRODUCT_NODES.filter((n) => n.level === (q.product_type ?? "category") && (!q.products?.length || q.products.includes(n.id)) && (n.level !== "category" || !q.category?.length || q.category.includes(n.id)));
+    const columns = [c("wing", "Wing", "string"), c("division", "Division", "string"), c("territory", "Territory", "string"), c("zone", "Zone", "string"), c("route", "Route", "string"), ...products.map((p) => c(`p${p.id}_std`, p.name, "integer")), c("c1_std", "Total Cigarette", "integer")];
+    const place = (id: number, level: string) => GEO.find((g) => g.level === level && g.id === id)?.name ?? String(id);
+    const rows = inScope(user, q).map((r): Row => ({ wing: place(r.wing_id, "wing"), division: place(r.division_id, "division"), territory: place(r.territory_id, "territory"), zone: place(r.zone_id, "zone"), route: r.route_name, ...Object.fromEntries(products.map((p, i) => [`p${p.id}_std`, i === 0 ? r.memos * 1_000 : 0])), c1_std: r.memos * 1_000 }));
+    return { columns, rows, totals: { c1_std: sum(rows, (x) => Number(x.c1_std)) } };
+  }
   if (key === "astha-gift-choice") {
     const columns = [c("sl", "SL", "integer"), c("territory_code", "Territory Code", "string"), c("route", "Route", "string"), c("outlet_code", "Outlet Code", "string"), c("outlet_name", "Outlet Name", "string"), c("tier", "Tier", "string"), c("quarter", "Quarter", "string"), c("gift", "Gift", "string"), c("chosen_at", "Chosen At", "timestamp"), c("locked", "Locked", "string")];
     const all = inScope(user, q).filter((r) => r.kind === "sr").map((r, i): Row => ({ sl: i + 1, territory_code: `T${r.territory_id}`, route: r.route_name, outlet_code: `A-${r.route_id}`, outlet_name: `Astha Outlet ${r.route_id}`, tier: "Gold", quarter: "2026-Q4", gift: i % 2 === 0 ? "Steel Flask" : null, chosen_at: i % 2 === 0 ? "2026-11-02T05:00:00.000Z" : null, locked: "No" }));
@@ -277,7 +285,7 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
   return { columns, rows: out, totals };
 }
 
-const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log", "geo-fencing-progression", "by-outlet-geo-capture", "by-outlet-zero-memo-reasoning", "by-outlet-no-internet-memo", "promotion", "astha", "astha-gift-choice", "product-guide", "product-master", "product-categories", "product-segments", "product-brands", "product-variants", "product-tree", "product-price-types", "product-data-issues"]; // tso-manual W1: the first two; reports-geo: the last four
+const REPORT_KEYS = [...Object.keys(ROUTE_REPORTS), "route-std-live", "retailer-list", "by-outlet", "sku-list", "task-planner", "tso-visit-log", "geo-fencing-progression", "by-outlet-geo-capture", "by-outlet-zero-memo-reasoning", "by-outlet-no-internet-memo", "promotion", "astha", "astha-gift-choice", "product-guide", "product-master", "product-categories", "product-segments", "product-brands", "product-variants", "product-tree", "product-price-types", "product-data-issues"]; // tso-manual W1: the first two; reports-geo: the last four
 
 function listDefs(): Schemas["ReportDefinition"][] {
   return REPORT_KEYS.map((k) => ({ report_key: k as Schemas["ReportKey"], title_en: k, area: "sales", grain: "route-day", formats: ["json", "xlsx", "print"], columns: [], filters: ["period", "geo"], columns_known: true }));

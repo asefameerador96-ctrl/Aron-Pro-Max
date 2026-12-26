@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { defaultCategory, productOptions } from "@/lib/reports/product-options";
+import { formatVendorCell, type ReportColumn } from "@/lib/reports/format";
+import { hasProductGroup, reportBySlug } from "@/lib/reports/catalog";
+import { buildReportQuery } from "@/lib/reports/query";
+import { vendorColumns } from "@/lib/reports/vendor-table";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
+
+const col = (key: string, label_en = key, type: ReportColumn["type"] = "string", unit?: string): ReportColumn => ({ key, label_en, type, ...(unit ? { unit } : {}) });
+const yn = { yes: "Yes", no: "No" };
+
+describe("the table of a page that follows the current portal (D-PORTAL-PARITY-05)", () => {
+  it("puts each name before its code, heads the download and upload columns, and leaves our route type to the Excel file", () => {
+    const got = vendorColumns("download-upload-log", ["wing_code", "wing", "route_code", "route", "download_max", "download_count", "upload_min", "upload_source", "route_type"].map((k) => col(k)))!;
+    expect(got.map((h) => h.column.key)).toEqual(["wing", "wing_code", "route", "route_code", "download_max", "download_count", "upload_min", "upload_source"]);
+    expect(got.map((h) => h.label)).toEqual(["Wing", "Wing Code", "Route", "Route Code", "MAX", "Count", "MIN", "Source"]);
+    expect(got.map((h) => h.group)).toEqual([undefined, undefined, undefined, undefined, "DOWNLOAD", "DOWNLOAD", "UPLOAD", "UPLOAD"]);
+  });
+  it("heads the Memo and BSR columns with their product", () => {
+    const got = vendorColumns("cpr-bsr-by-route", [col("cpr", "CPR", "decimal", "ratio"), col("p5_memo", "Black Diamond Memo", "integer"), col("p5_bsr", "Black Diamond BSR", "decimal", "ratio")])!;
+    expect(got.map((h) => [h.group, h.label])).toEqual([[undefined, undefined], ["Black Diamond", "Memo"], ["Black Diamond", "BSR"]]);
+  });
+  it("leaves every other report alone", () => {
+    expect(vendorColumns("dss", [col("a")])).toBeNull();
+  });
+  it("prints whole numbers without separators and a ratio as a percentage", () => {
+    expect(formatVendorCell("en", col("x", "x", "integer"), 13_540, yn)).toBe("13540");
+    expect(formatVendorCell("bn", col("x", "x", "integer"), 13_540, yn)).toBe("১৩৫৪০");
+    expect(formatVendorCell("en", col("x", "x", "decimal", "ratio"), 0.575, yn)).toBe("57.5%");
+    expect(formatVendorCell("en", col("x", "x", "decimal", "ratio"), 0.526316, yn)).toBe("52.63%");
+  });
+});
+
+describe("the product filter group", () => {
+  const nodes = [
+    { id: 2, level: "category", parent_id: null, name: "Bidi", sort: 2 }, { id: 1, level: "category", parent_id: null, name: "Cigarette", sort: 1 },
+    { id: 11, level: "segment", parent_id: 1, name: "Low" }, { id: 12, level: "segment", parent_id: 2, name: "Bidi" },
+    { id: 21, level: "brand", parent_id: 11, name: "A" }, { id: 22, level: "brand", parent_id: 12, name: "B" }, { id: 23, level: "brand", parent_id: 11, name: "No SKU" },
+    { id: 31, level: "variant", parent_id: 21, name: "A1" }, { id: 32, level: "variant", parent_id: 22, name: "B1" },
+  ];
+  const skus = [
+    { id: 1, code: "a", short_name: "A 20s", variant_id: 31, status: "inactive" }, { id: 2, code: "a10", short_name: "A 10s", variant_id: 31, status: "active" },
+    { id: 3, code: "b", short_name: "B 25s", variant_id: 32, status: "inactive" }, { id: 4, code: "lost", short_name: "Lost", variant_id: 99, status: "active" },
+  ];
+  it("lists every product with its category and whether it still sells", () => {
+    const o = productOptions(nodes, skus);
+    expect(o.category.map((x) => [x.name, x.active])).toEqual([["Cigarette", true], ["Bidi", false]]);
+    expect(o.brand).toEqual([{ id: 21, name: "A", category: 1, active: true }, { id: 22, name: "B", category: 2, active: false }]);
+    expect(o.sku.map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(defaultCategory(o)).toBe("1");
+  });
+  it("is on the three pages the current portal has it on, and they read by category when nothing is chosen", () => {
+    for (const slug of ["route-std", "cpr-bsr-by-route", "std-memo-by-route"]) {
+      const r = reportBySlug(slug)!;
+      expect(hasProductGroup(r), slug).toBe(true);
+      expect(buildReportQuery(r, {}, null).product_type, slug).toBe("category");
+      expect(buildReportQuery(r, { product_type: "sku", status: "active", category: "1,2" }, null)).toMatchObject({ product_type: "sku", active_status: "active", category: [1, 2] });
+    }
+    expect(hasProductGroup(reportBySlug("by-outlet-product")!)).toBe(false);
+    expect(buildReportQuery(reportBySlug("cpr-bsr-by-route")!, {}, null).location).toBe("route");
+    expect(buildReportQuery(reportBySlug("std-memo-by-route")!, {}, null).location).toBe("wing");
+  });
+  it("has its words in both languages", () => {
+    expect(tv("en", "rv.active_status.active")).toBe("Currently Active");
+    expect(tv("bn", "rv.products")).toBe("পণ্য নির্বাচন করুন");
+  });
+});

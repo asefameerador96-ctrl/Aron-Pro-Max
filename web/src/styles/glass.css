@@ -529,6 +529,10 @@ dialog.sheet-start::backdrop {
     max-width: none !important;
     padding: 0 !important;
   }
+  /* The dashboard reaches 10 px into the page padding, which paper does not have. */
+  .nat-dash {
+    margin: 0 !important;
+  }
   .glass-card,
   .glass-data {
     background: #fff !important;
@@ -635,6 +639,9 @@ dialog.sheet-start::backdrop {
 }
 .vp-item-range {
   flex-basis: 282px;
+}
+.vp-item-products {
+  flex-basis: 162px;
 }
 .vp-item-geo {
   flex: 0 0 100%;
@@ -1057,6 +1064,7 @@ dialog.sheet-start::backdrop {
 }
 @media (pointer: coarse) {
   .vp-control,
+  .vp-date-input,
   .vp-field,
   .vp-btn,
   .vp-filter .ms-box,
