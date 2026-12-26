@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, monthDays } from "@/components/reports/date-range";
+import { addMonths, monthDays } from "@/components/reports/month-days";
 
 describe("the calendar of the report date range", () => {
   it("starts each month on its weekday, Sunday first", () => {

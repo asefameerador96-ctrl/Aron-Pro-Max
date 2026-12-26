@@ -5,7 +5,6 @@ export const nationalBn: Record<keyof typeof nationalEn, string> = {
   "nat.title": "ড্যাশবোর্ড",
   "nat.filter.toggle": "ফিল্টার",
   "nat.filter.apply": "ফিল্টার প্রয়োগ করুন",
-  "nat.filter.reset": "রিসেট",
   "nat.filter.panel": "ড্যাশবোর্ড ফিল্টার",
   "nat.f.wing": "উইং",
   "nat.f.division": "ডিভিশন",
@@ -43,11 +42,7 @@ export const nationalBn: Record<keyof typeof nationalEn, string> = {
   "nat.info.open": "{card}: মোট টার্গেট",
   "nat.info.title": "মোট টার্গেট",
   "nat.info.daily_target": "মোট টার্গেট",
-  "nat.info.sales_so_far": "এ পর্যন্ত বিক্রয়",
-  "nat.info.remaining": "বাকি",
   "nat.info.no_target": "এই নির্বাচনের জন্য কোনো টার্গেট লোড করা নেই।",
-  "nat.info.close": "বন্ধ করুন",
-  "nat.ring.no_target": "টার্গেট নেই",
 
   "nat.cpr": "লাইভ সিপিআর",
   "nat.cpr.target": "টার্গেট আউটলেট",
@@ -110,8 +105,6 @@ export const nationalBn: Record<keyof typeof nationalEn, string> = {
   "nat.pop.miss": "মিস শতাংশ",
   "nat.pop.open": "লাইভ মানচিত্র দেখুন",
 
-  "nat.map.map": "মানচিত্র",
-  "nat.map.satellite": "স্যাটেলাইট",
   "nat.back": "ড্যাশবোর্ডে ফিরুন",
   "nat.rm.title": "মানচিত্রের বিবরণ",
   "nat.rm.header": "এসআর-এর অবস্থানের লাইভ মানচিত্র",

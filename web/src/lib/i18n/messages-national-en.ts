@@ -4,7 +4,6 @@ export const nationalEn = {
   "nat.title": "Dashboard",
   "nat.filter.toggle": "Filter",
   "nat.filter.apply": "Apply Filter",
-  "nat.filter.reset": "Reset",
   "nat.filter.panel": "Dashboard filters",
   "nat.f.wing": "Wing",
   "nat.f.division": "Division",
@@ -42,11 +41,7 @@ export const nationalEn = {
   "nat.info.open": "Total target of {card}",
   "nat.info.title": "Total Target",
   "nat.info.daily_target": "Total Target",
-  "nat.info.sales_so_far": "Sales so far",
-  "nat.info.remaining": "Remaining",
   "nat.info.no_target": "No target is loaded for this selection.",
-  "nat.info.close": "Close",
-  "nat.ring.no_target": "No target",
 
   "nat.cpr": "Live CPR",
   "nat.cpr.target": "Target Outlet",
@@ -109,8 +104,6 @@ export const nationalEn = {
   "nat.pop.miss": "Miss Percentage",
   "nat.pop.open": "View Live Map",
 
-  "nat.map.map": "Map",
-  "nat.map.satellite": "Satellite",
   "nat.back": "Back to the dashboard",
   "nat.rm.title": "Map Details",
   "nat.rm.header": "View Live Map Of SR Position",
