@@ -14,7 +14,7 @@ describe("the national pages are in the catalogue as captured", () => {
     expect(report("trend-setter").pager).toBeUndefined();
     expect(report("maxim-trend-setter").filters).toEqual(["period", "geo", "programme"]);
     expect(report("maxim-trend-setter").pager).toBe("items");
-    expect(report("superstar-campaign").filters).toEqual(["period", "programme"]);
+    expect(report("superstar-campaign").filters).toEqual(["period", "geo", "programme"]); // the page has the five geography lists too (captured 2026-12-04)
     expect(report("outlet-reach").pager).toBe("pages");
     expect(report("browse-retailer").pager).toBe("count");
     expect(report("browse-retailer").outletCount && report("browse-retailer").headerSearch && report("browse-retailer").editAction).toBe(true);

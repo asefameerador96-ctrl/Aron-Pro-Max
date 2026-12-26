@@ -18,7 +18,8 @@ export interface NavSection {
   id: string;
   /** null = a single entry shown as a plain link, not a collapsible parent. */
   label: string | null;
-  items: { id: string; href: string; label: string }[];
+  /** `title`: the page title when it is not the menu name (the current portal often has two). */
+  items: { id: string; href: string; label: string; title?: string }[];
 }
 
 function subscribeNav(cb: () => void): () => void {

@@ -39,7 +39,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
   }
   const show = (c: ReportColumn, v: Cell) => (c.pii && !pii ? PII_MASK : formatCell(locale, c, v, labels));
   return (
-    <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="overflow-x-auto bg-white focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+    <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="relative overflow-x-auto bg-white focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
       <table className="vp-table min-w-full" data-testid="report-table">
         <caption className="sr-only">{t(locale, "report.table")}</caption>
         <thead>
@@ -92,7 +92,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData }: { re
         ) : null}
       </table>
       {noData ? null : (
-        <p className="px-3 py-2 text-xs text-slate-500" data-testid="row-count">
+        <p className="sr-only" data-testid="row-count">
           {t(locale, "report.rows", { n: formatNumber(locale, result.total_rows) })}
         </p>
       )}

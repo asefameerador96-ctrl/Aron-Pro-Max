@@ -31,6 +31,9 @@ test("the geography filter cascades in the browser and Get Data carries the choi
   await loginOk(page, "analyst1", "analyst-pass-1");
   await english(page);
   await page.goto("/reports/route-std");
+  await expect(page.getByTestId("geo-zone")).toBeVisible();
+  await expect(page.getByTestId("geo-route")).toHaveCount(0); // the current portal has no Route list (D-PORTAL-PARITY-02); our own reports keep it
+  await page.goto("/reports/route-memo");
   const filter = page.getByTestId("geo-filter");
   await expect(filter).toBeVisible();
   for (const lvl of ["wing", "division", "territory", "house", "zone", "route"]) await expect(page.getByTestId(`geo-${lvl}`)).toBeVisible();
@@ -57,6 +60,28 @@ test("the geography filter cascades in the browser and Get Data carries the choi
   await page.getByTestId("get-data").click();
   await expect(page).toHaveURL(/wing=\d+/);
   await expect(page.getByTestId("geo-wing-text")).toHaveText(`${wingName},`); // the choice is kept after the page comes back
+});
+
+test("a report that finds nothing says so in the Error box, and Ok closes it", async ({ page }) => {
+  await loginOk(page, "tso999", "tso-pass-3");
+  await english(page);
+  await page.goto("/reports/route-std?run=1");
+  const box = page.getByTestId("no-data-alert");
+  await expect(box).toBeVisible();
+  await expect(box).toContainText("No data found on your selected Date");
+  await page.getByTestId("no-data-ok").click();
+  await expect(box).toBeHidden();
+});
+
+test("a page with Get Excel alone has no Get Data, and a link to its table still works", async ({ page }) => {
+  await loginOk(page, "tso334", "tso-pass-1");
+  await english(page);
+  await page.goto("/reports/std-memo-by-route");
+  await expect(page.getByTestId("get-excel")).toBeVisible();
+  await expect(page.getByTestId("get-data")).toHaveCount(0);
+  await expect(page.getByTestId("report-table")).toHaveCount(0);
+  await page.goto("/reports/std-memo-by-route?run=1");
+  await expect(page.getByTestId("report-table")).toBeVisible();
 });
 
 test("a TSO sees his own territory filled in and locked", async ({ page }) => {

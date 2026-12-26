@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   if (!format) return auth.finish(problemResponse(400, "ERR_VALIDATION"));
   const q = withFormat(buildReportQuery(report, sp, auth.session.scope), format);
   // Excel-only pages (lane national-reports): an export with no rows is not handed out as an empty file; the page says "No data found on your selected Date".
-  if (report.excelOnly && format === "xlsx" && !book) {
+  if ((report.excelOnly || report.buttons) && format === "xlsx" && !book) {
     const probe = await runReportRaw(auth.session.at, report.key, { ...buildReportQuery(report, sp, auth.session.scope), output: { format: "json", page: 1, page_size: 10 } });
     if (probe.ok) {
       const body = (await probe.response.json().catch(() => null)) as { total_rows?: number } | null;

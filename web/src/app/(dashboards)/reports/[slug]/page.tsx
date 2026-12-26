@@ -4,6 +4,7 @@ import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
 import { ReportTable, type TableExtras } from "@/components/reports/report-table";
 import { ReportPager } from "@/components/reports/report-pager";
+import { NoDataAlert } from "@/components/reports/no-data-alert";
 import { ClosableAlert } from "@/components/reports/closable-alert";
 import { TileMeta } from "@/components/reports/tile-meta";
 import { loadRefOptionsChecked } from "@/components/admin/crud/server";
@@ -41,9 +42,9 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   // "Get Data" is pressed (the form sends `run=1`) or when a link carries a choice (a drill, a page, a shared link).
   // Excel-only pages (lane national-reports) never read the table (the Astha and Discount pages keep theirs); Browse Retailer reads only after a button ("Outlet Count" or "Get Data").
   const keepsTable = Boolean(report.astha || report.discount); // these two pages had a table before lane national-reports and keep it beside Get Excel
-  const ran = (!report.excelOnly || keepsTable) && Object.keys(sp).some((k) => sp[k] !== undefined);
+  const ran = (!report.excelOnly || keepsTable) && !sp.xl && Object.keys(sp).some((k) => sp[k] !== undefined);
   const countOnly = Boolean(report.outletCount && sp.count);
-  const emptyExport = Boolean(report.excelOnly && sp.empty);
+  const emptyExport = Boolean((report.excelOnly || report.buttons) && sp.empty);
   // The pick-lists of the national pages (campaign / programme, promotion): data-driven rows of the report engine, in the vendor's order (the first is the default).
   const pickQuery = (list: PickListName) => ({ ...buildReportQuery({ ...report, filters: [] }, {}, null, "json", today), pick_list: list, output: { format: "json" as const, page: 1, page_size: 500 as const } });
   const pickOptions = async (list: PickListName | undefined): Promise<GeoOption[]> => {
@@ -98,7 +99,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     <div className="vp-card space-y-4" data-testid={`report-${report.key}`}>
       {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
-      {report.family ? (
+      {report.family && result ? (
         <nav aria-label={t(locale, "report.sheets")} className="flex flex-wrap gap-1 text-sm" data-testid="report-sheets">
           {WEB_REPORTS.filter((f) => f.family === report.family && canSeeReport(f, session.user.role)).map((f) => (
             <a
@@ -116,9 +117,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
       <ReportFilters report={report} locale={locale} params={sp} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />
       {emptyExport ? (
-        <p role="status" className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="export-empty">
-          {t(locale, "report.empty")}
-        </p>
+        <>
+          <p role="status" className="sr-only" data-testid="export-empty">
+            {t(locale, "report.empty")}
+          </p>
+          <NoDataAlert />
+        </>
       ) : null}
       {job?.ok ? (
         <p role="status" className="rounded bg-sky-50 p-3 text-sm text-sky-900" data-testid="export-job">
@@ -132,8 +136,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </p>
       ) : null}
       {!result ? (
-        report.excelOnly && !keepsTable ? null : (
-          <p className="rounded border border-slate-200 bg-white p-4 text-sm text-slate-700" data-testid="report-waiting">
+        (report.excelOnly && !keepsTable) || (report.buttons && report.buttons !== "data") ? null : (
+          <p className="sr-only" data-testid="report-waiting">
             {t(locale, "pf.rep.press_get_data")}
           </p>
         )
@@ -204,6 +208,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
+          {result.data.total_rows === 0 && !report.pager ? <NoDataAlert /> : null}
           <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
           <TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} />
         </>

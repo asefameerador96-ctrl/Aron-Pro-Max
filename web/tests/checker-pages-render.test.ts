@@ -14,6 +14,10 @@ vi.mock("@/lib/dash/server", async (orig) => {
   return { ...real, getDailyTracking: stub.tracking, listRoutes: stub.routes, listAssignments: stub.assignments, listTutorials: stub.tutorials };
 });
 
+vi.mock("@/lib/reports/server", () => ({
+  geoTree: async () => ({ ok: true, status: 200, data: { wing: [{ id: 1, name: "W", parent: null }], division: [{ id: 1, name: "D", parent: 1 }], territory: [{ id: 1, name: "T", parent: 1 }], house: [{ id: 1, name: "H", parent: 1 }], zone: [{ id: 1, name: "Z", parent: 1, house: 1 }] } }),
+}));
+
 import DailyTracking from "@/app/(dashboards)/daily-tracking/routes/page";
 import RoutesPage from "@/app/(dashboards)/routes/page";
 import Tutorial from "@/app/(dashboards)/tutorial/page";
@@ -56,7 +60,8 @@ describe("F-WEB-010 browse routes page", () => {
     stub.routes.mockResolvedValue(ok({ items: [{ id: 5, code: "C5", name: "Inactive SR route", kind: "sr", zone_id: 1, status: "inactive" }], next_cursor: null }));
     stub.assignments.mockResolvedValue(ok({ items: [{ id: 1, route_id: 5, user_id: 777, kind: "primary", valid_from: "2026-01-01", created_at: "x" }], next_cursor: null }));
     stub.tracking.mockResolvedValue(page([]));
-    const h = await render(RoutesPage() as Promise<ReactElement>);
+    const h = await render(RoutesPage({ searchParams: Promise.resolve({ run: "1" }) }) as Promise<ReactElement>);
+    expect(h).toContain('data-route="5"');
     expect(h).not.toContain("#777");
   });
 });

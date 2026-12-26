@@ -863,3 +863,223 @@ dialog.sheet-start::backdrop {
     height: 48px;
   }
 }
+
+/* The report "no data" box and the loading spinner (D-PORTAL-PARITY-02). */
+.vp-alert {
+  margin: auto;
+  width: min(512px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 5px;
+  padding: 24px 24px 20px;
+  background: var(--vp-surface);
+  text-align: center;
+  color: var(--vp-field-text);
+}
+.vp-alert::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.vp-alert-icon {
+  margin: 8px auto 20px;
+  stroke: #d33131;
+}
+.vp-alert h2 {
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.vp-alert p {
+  margin: 12px 0 24px;
+  font-size: 18px;
+}
+.vp-alert-ok {
+  min-width: 72px;
+  min-height: 44px;
+  border-radius: 4px;
+  background: #6a5fd0;
+  font-size: 16px;
+  color: #ffffff;
+}
+.vp-loading {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+}
+.vp-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--vp-cell-line);
+  border-top-color: var(--vp-blue);
+  border-radius: 50%;
+  animation: vp-spin 0.9s linear infinite;
+}
+@keyframes vp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vp-spinner {
+    animation-duration: 3s;
+  }
+}
+
+/* Products, Routes and Tutorial (D-PORTAL-PARITY-03). */
+.vp-table-lg {
+  font-size: 13px;
+}
+.vp-table-lg th {
+  height: 54px;
+}
+.vp-table-lg td {
+  height: 39px;
+}
+.vp-btn-short {
+  width: 101px;
+  font-weight: 400;
+}
+.vp-badge {
+  display: inline-block;
+  border-radius: 4px;
+  background: #1f7a55;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #ffffff;
+}
+.vp-badge[data-status="inactive"] {
+  background: #6b7280;
+}
+.vp-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  border: 1px solid var(--vp-page-border);
+  border-radius: 2px;
+  background: var(--vp-surface);
+  padding: 0 15px;
+}
+.vp-link-btn:hover {
+  border-color: var(--vp-page-active);
+}
+.vp-tree {
+  overflow-x: auto;
+  padding: 48px 16px;
+}
+.vp-tree > ul {
+  width: max-content;
+  min-width: 100%;
+}
+.vp-node {
+  position: relative;
+  flex: none;
+  padding: 0 8px;
+}
+.vp-node-head {
+  position: relative;
+  display: block;
+  width: 206px;
+  margin: 0 auto;
+  padding: 24px 0 40px 34px;
+  list-style: none;
+}
+summary.vp-node-head {
+  cursor: pointer;
+}
+summary.vp-node-head::-webkit-details-marker {
+  display: none;
+}
+.vp-node-head::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 9px;
+  top: 12px;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid #000000;
+  border-radius: 50%;
+  background: #777777;
+}
+.vp-node-kids .vp-node-head::after,
+details[open] > .vp-node-head::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 19.5px;
+  top: 0;
+  bottom: 0;
+  border-inline-start: 1px solid currentColor;
+}
+.vp-node-kids .vp-node-head::after {
+  bottom: auto;
+  height: 14px;
+}
+.vp-node-kids details[open] > .vp-node-head::after {
+  bottom: 0;
+  height: auto;
+}
+.vp-tree > ul > .vp-node > details[open] > .vp-node-head::after {
+  top: 24px;
+}
+.vp-node-kids {
+  display: flex;
+  justify-content: center;
+}
+.vp-node-kids > .vp-node::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  border-top: 1px solid currentColor;
+}
+.vp-node-kids > .vp-node:first-child::before {
+  inset-inline-start: calc(50% - 83.5px);
+}
+.vp-node-kids > .vp-node:last-child::before {
+  inset-inline-end: calc(50% + 83.5px);
+}
+.vp-node-kids > .vp-node:only-child::before {
+  display: none;
+}
+.vp-node-card {
+  display: block;
+  border-radius: 6px;
+  background: #faeee5;
+  padding: 6px;
+  text-align: center;
+  color: #3d3d3d;
+}
+.vp-node-level {
+  display: block;
+  font-size: 14px;
+  color: #666260;
+}
+.vp-node-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.vp-node-btn {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 22px;
+  color: #ffffff;
+}
+.vp-node-expand {
+  background: var(--vp-get-excel);
+}
+.vp-node-collapse {
+  display: none;
+  background: #cf2f37;
+}
+details[open] > summary .vp-node-expand {
+  display: none;
+}
+details[open] > summary .vp-node-collapse {
+  display: block;
+}
+@media (pointer: coarse) {
+  .vp-link-btn {
+    min-height: 48px;
+  }
+}

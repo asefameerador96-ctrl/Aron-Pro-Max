@@ -54,6 +54,9 @@ export interface WebReport {
   campaign?: { list: PickListName; label: MessageKey; none?: boolean };
   /** Filters and "Get Excel" only: no on-screen table, no Get Data button. An empty export says so on the page instead of handing out an empty file. */
   excelOnly?: boolean;
+  /** The buttons of the filter box when they are not "Get Data" and "Get Excel": Get Excel alone, Get Data alone, or one "Download Report" (D-PORTAL-PARITY-02).
+   *  A page without Get Data still draws its table for a link that asks for it (`run=1`: a drill, a sheet tab). */
+  buttons?: "excel" | "data" | "download";
   /** Footer of the table: "1-10 of N items" with a size changer, "1-10 of N" with a size changer, or page numbers only (10 a page). */
   pager?: "items" | "count" | "pages";
   /** The file name comes from the server (its sheet layout carries the vendor name with the campaign, location or promotion in it). */
@@ -93,20 +96,20 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // lane national-reports: Browse Retailer as the vendor draws it (Outlets: 25 columns, header search, Outlet Count, the pencil to Edit Retailer)
   { row: "NAT-07", slug: "browse-retailer", key: "browse-retailer", titleKey: "natrep.browse_retailer", pageTitleKey: "natrep.browse_retailer.page", area: "outlet", filters: ["geo", "outlet_code", "column_filters"], roles: NO_BRAND, pager: "count", outletCount: true, headerSearch: true, editAction: true },
   { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: ["active_status", "category", "products"] },
-  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...RANGE, "outlet_code"] }, // tso-manual W1 (XA-03): the server's outlet code filter
+  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...RANGE, "outlet_code"], buttons: "data" }, // tso-manual W1 (XA-03): the server's outlet code filter
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
   { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
   { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
-  { row: "F-WEB-015", slug: "route-std", key: "route-std", titleKey: "report.route_std", area: "sales", filters: [...RANGE, "category", "product_type", "products"] },
+  { row: "F-WEB-015", slug: "route-std", key: "route-std", titleKey: "report.route_std", pageTitleKey: "pf.title.route_std", area: "sales", filters: [...RANGE, "category", "product_type", "products"] },
   { row: "F-WEB-016", slug: "data-entry-log", key: "data-entry-log", titleKey: "report.data_entry_log", area: "ops", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
   { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"], menu: false },
   { row: "F-WEB-021", slug: "gigo", key: "gigo", titleKey: "report.gigo", area: "field_force", filters: DAY, singleDate: true },
-  { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"] },
+  { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"], buttons: "download" },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
-  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", area: "sales", filters: [...RANGE, "products"] },
-  { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", area: "field_force", filters: RANGE },
+  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: [...RANGE, "products"] },
+  { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: RANGE },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
   { row: "F-WEB-044", slug: "suspicious-location", key: "suspicious-location", titleKey: "report.suspicious_location", area: "geo", filters: [...RANGE, "date_grouping"], grouping: "day", geoStrip: true, chart: { label: "business_date", value: "suspicious" } },
@@ -121,25 +124,25 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-064", slug: "memo-number-gaps", key: "memo-number-gaps", titleKey: "report.memo_gaps", area: "ops", filters: RANGE },
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // lane reports-sales (docs/reports/02, 03, 07, 11, D-REPORTS-SALES-01): wide reports, the column list follows the product level; the server refuses BRAND on all five
-  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total" },
-  { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"] },
+  { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "date_grouping", "location", "category", "product_type", "products"], grouping: "total", buttons: "excel" },
+  { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"], buttons: "download" },
   { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, "location", "category", "product_type", "products"] },
-  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: [...RANGE, "location"], family: "online-offline", workbook: "online-offline-workbook" },
+  { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: RANGE, buttons: "excel", family: "online-offline", workbook: "online-offline-workbook" },
   { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], family: "online-offline", menu: false, workbook: "online-offline-workbook" },
   // tso-manual W1 (XA-02, R-F-12): the TSO's visit plans with the two answers of the retailer questionnaire and the delegated task
   { row: "XA-02", slug: "tso-visit-log", key: "tso-visit-log", titleKey: "tsoman.report.tso_visit_log", area: "field_force", filters: RANGE },
   // reports-geo (docs/reports/01, 10, 12; contract 1.42.0). Outlet-level call facts cannot be cut by brand, so the BRAND level is not offered them (the server answers 403).
   { row: "GEO-01", slug: "geo-progression", key: "geo-fencing-progression", titleKey: "report.geo_progression", area: "geo", filters: [...RANGE, "location"], locations: ["route", "territory"], roles: GEO_ROLES, family: "geo-progression", menu: false },
   // The vendor's "By Route Geo Capture" is the route view of Geo Fencing Progression (outlets called inside the radius / outlets per route and day; D-OWNER-FOLLOW-APSIS-01 row 71).
-  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES, family: "geo-progression" },
+  { row: "GEO-01R", slug: "by-route-geo-capture", key: "geo-fencing-progression", titleKey: "report.by_route_geo_capture", area: "geo", filters: [...RANGE, "geo"], locations: ["route"], roles: GEO_ROLES, family: "geo-progression", buttons: "excel" },
   { row: "GEO-10", slug: "by-outlet-geo-capture", key: "by-outlet-geo-capture", titleKey: "report.by_outlet_geo_capture", area: "geo", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12A", slug: "zero-memo-reasoning", key: "by-outlet-zero-memo-reasoning", titleKey: "report.zero_memo_reasoning", area: "field_force", filters: RANGE, roles: GEO_ROLES },
   { row: "GEO-12B", slug: "no-internet-memo", key: "by-outlet-no-internet-memo", titleKey: "report.no_internet_memo", area: "field_force", filters: RANGE, roles: GEO_ROLES },
   // lane reports-sr (D-REPORTS-LOG-01): the vendor Download and Upload Log (per route) and Final Submit Log (per zone, with the Done / Not Done filter)
-  { row: "R-05", slug: "download-upload-log", key: "download-upload-log", titleKey: "report.download_upload_log", area: "ops", filters: DAY, singleDate: true },
+  { row: "R-05", slug: "download-upload-log", key: "download-upload-log", titleKey: "report.download_upload_log", pageTitleKey: "pf.title.download_upload_log", area: "ops", filters: DAY, singleDate: true },
   { row: "R-06", slug: "final-submit-zone-log", key: "final-submit-zone-log", titleKey: "report.final_submit_zone_log", area: "day_control", filters: [...DAY, "submit_status"], singleDate: true },
   // lane reports-sr (D-REPORTS-SRAIR-01): the vendor SR Efficiency (AIR) workbook, one page per sheet, tabs between them; only the Summary is a menu entry
-  { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook" },
+  { row: "R-04-01", slug: "sr-air-summary", key: "sr-air-summary", titleKey: "report.sr_air.summary", area: "field_force", filters: RANGE, buttons: "excel", family: "sr-air", workbook: "sr-efficiency-workbook" },
   { row: "R-04-02", slug: "sr-air-top-division", key: "sr-air-top-division", titleKey: "report.sr_air.top_division", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
   { row: "R-04-03", slug: "sr-air-top-territory", key: "sr-air-top-territory", titleKey: "report.sr_air.top_territory", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
   { row: "R-04-04", slug: "sr-air-top-zone", key: "sr-air-top-zone", titleKey: "report.sr_air.top_zone", area: "field_force", filters: RANGE, family: "sr-air", workbook: "sr-efficiency-workbook", menu: false },
@@ -157,7 +160,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // lane national-reports (D-NATIONAL-REPORTS-01..08, contract 1.68.0): the programme and reach pages of the national menu. BRAND is refused by the server (not brand-cut reports).
   { row: "NAT-01", slug: "trend-setter", key: "trend-setter", titleKey: "natrep.trend_setter", pageTitleKey: "natrep.trend_setter.page", area: "sales", filters: RANGE, roles: NO_BRAND },
   { row: "NAT-02", slug: "maxim-trend-setter", key: "maxim-trend-setter", titleKey: "natrep.maxim_trend_setter", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "maxim_trend_setter", label: "natrep.filter.campaign_list" }, pager: "items" },
-  { row: "NAT-03", slug: "superstar-campaign", key: "superstar-campaign", titleKey: "natrep.superstar_campaign", pageTitleKey: "natrep.superstar_campaign.page", area: "sales", filters: ["period", "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, pager: "items" },
+  { row: "NAT-03", slug: "superstar-campaign", key: "superstar-campaign", titleKey: "natrep.superstar_campaign", pageTitleKey: "natrep.superstar_campaign.page", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, pager: "items" },
   { row: "NAT-04", slug: "outlet-reach", key: "outlet-reach", titleKey: "natrep.outlet_reach", pageTitleKey: "natrep.outlet_reach.page", area: "field_force", filters: RANGE, roles: NO_BRAND, pager: "pages" },
   { row: "NAT-05A", slug: "campaign-gift-redemption", key: "campaign-gift-redemption", titleKey: "natrep.gift_redemption", pageTitleKey: "natrep.gift_redemption.page", area: "outlet", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "gift_redemption", label: "natrep.filter.campaign", none: true }, excelOnly: true, serverFileName: true },
   { row: "NAT-05B", slug: "match-box-lifting-star", key: "match-box-lifting-star", titleKey: "natrep.match_box", pageTitleKey: "natrep.match_box.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "match_box_lifting_star", label: "natrep.filter.program_list" }, excelOnly: true, serverFileName: true },
@@ -170,7 +173,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
-  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
+  { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: [...RANGE, "gift_status"], roles: NO_BRAND },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-2", slug: "product-master", key: "product-master", titleKey: "report.product_master", area: "sales", filters: ["active_status"], roles: NO_BRAND },
   { row: "GAP-00-3", slug: "product-categories", key: "product-categories", titleKey: "report.product_categories", area: "sales", filters: [], roles: NO_BRAND },
@@ -181,6 +184,15 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "GAP-00-8", slug: "product-price-types", key: "product-price-types", titleKey: "report.product_price_types", area: "sales", filters: [], roles: NO_BRAND },
   { row: "GAP-00-9", slug: "product-data-issues", key: "product-data-issues", titleKey: "report.product_data_issues", area: "sales", filters: [], roles: NO_BRAND },
 ];
+
+/** The report pages of the current portal's menu: their filter box has the five levels Wing to Zone and no Route. Our own reports keep Route. */
+const VENDOR_PAGES: ReadonlySet<string> = new Set([
+  "browse-retailer", "by-route-geo-capture", "task-planner", "std-memo-by-route", "sr-air-summary", "route-std", "download-upload-log", "final-submit-zone-log",
+  "cpr-bsr-by-route", "by-outlet-product", "astha-outlet", "trend-setter", "gigo", "campaign-gift-redemption", "promotion", "by-outlet-by-day", "online-offline-sales",
+  "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "astha-gift-choice",
+  "superstar-reward", "superstar-campaign", "tri-max-reward",
+]);
+export const isVendorPage = (r: WebReport): boolean => VENDOR_PAGES.has(r.slug);
 
 export function reportBySlug(slug: string): WebReport | undefined {
   return WEB_REPORTS.find((r) => r.slug === slug);
