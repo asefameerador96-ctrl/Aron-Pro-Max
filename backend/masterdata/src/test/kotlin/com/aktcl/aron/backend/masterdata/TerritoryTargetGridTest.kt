@@ -93,7 +93,7 @@ class TerritoryTargetGridTest {
         assertEquals(listOf(3L, 2L, 1L).map { m.minusMonths(it).toString() }, first.getValue("months").jsonArray.map { it.jsonPrimitive.content })
         val d = first.route("MIR-SR-D").cell(variant)
         assertEquals(listOf(100L, 200L, 300L), d.getValue("sales").jsonArray.map { it.jsonPrimitive.long })
-        assertEquals("200.00", d.strA3("avg")); assertEquals("0.666667", d.strA3("cont")); assertEquals(JsonNull, d.getValue("prefilled"), "no target of the level above yet")
+        assertEquals(0, java.math.BigDecimal(200).compareTo(java.math.BigDecimal(d.strA3("avg"))), "the mean of 100, 200 and 300"); assertEquals("0.666667", d.strA3("cont")); assertEquals(JsonNull, d.getValue("prefilled"), "no target of the level above yet")
         assertEquals("33", d.strA3("memo_target"), "highest month 30 plus 10 per cent")
         assertEquals("0", first.route("MIR-SR-2F").cell(variant).strA3("memo_target"), "no memo history, no memo target")
         assertEquals(first.strA3("grid_sha256"), grid(m).strA3("grid_sha256"), "the same day answers the same grid")

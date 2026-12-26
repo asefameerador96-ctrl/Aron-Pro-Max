@@ -29,6 +29,11 @@ class TargetGridXlsxTest {
         }
     }
 
+    /** The library keeps merged ranges in a hash set, so their order in the file changes from run to run; every range is still compared. */
+    private fun ordered(xml: String): String = Regex("<mergeCells>(.*?)</mergeCells>").replace(xml) { m ->
+        "<mergeCells>" + Regex("<mergeCell [^>]*/>").findAll(m.groupValues[1]).map { it.value }.sorted().joinToString("") + "</mergeCells>"
+    }
+
     private fun write(): ByteArray {
         val grid = TargetGrid.Snapshot(1, "a".repeat(64), Json.parseToJsonElement(File(dir, "target-grid.json").readText()).jsonObject)
         return TargetGridXlsx.write(TerritoryTargets.Territory(334, "T-334", "Banani", "Dhaka North", "Dhaka Wing", setOf(7, 8)), LocalDate.of(2026, 12, 1), grid, mapOf((1L to 11L) to 700L, (3L to 13L) to 9L))
@@ -41,7 +46,7 @@ class TargetGridXlsxTest {
         File("build").takeIf { it.isDirectory }?.let { File(it, "target-grid.xlsx").writeBytes(now) }
         val (want, got) = parts(file.readBytes()) to parts(now)
         assertEquals(want.keys, got.keys)
-        for ((name, xml) in want) assertEquals(xml, got[name], name)
+        for ((name, xml) in want) assertEquals(ordered(xml), ordered(got.getValue(name)), name)
     }
 
     @Test

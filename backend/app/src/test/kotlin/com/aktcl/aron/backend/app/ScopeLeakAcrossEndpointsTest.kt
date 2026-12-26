@@ -142,6 +142,7 @@ class ScopeLeakAcrossEndpointsTest {
             // Record paths named by uuid or row id are aimed at the other division's rows (the other-path variant).
             world.otherPathValues["request_uuid"] = otherRequestUuid
             world.otherPathValues["task_uuid"] = otherTaskUuid
+            world.otherPathValues["set_id"] = seededTargetSetId // the target set of the other division: revise and delete by a scoped caller answer 404
             world.otherPathValues["request_id"] = seededApprovalId // approval engine: the other division's pending request
             // getCallDetail (contract 1.40.0): one stored sr_call of the other division's SR, so a scoped caller's request for it is judged (404) and the national control sees it.
             h.createQuery("SELECT client_uuid::text FROM app.visit WHERE user_id = :u AND visit_kind = 'sr_call' AND voided_at IS NULL ORDER BY id LIMIT 1").bind("u", other.userId).mapTo(String::class.java).findOne()
@@ -312,6 +313,13 @@ class ScopeLeakAcrossEndpointsTest {
             h.execute("INSERT INTO app.programme_enrolment (programme_id, outlet_id, league_label, valid_from) SELECT id, $outlet, 'LKX seeded league', '$day'::date FROM app.programme WHERE code = 'LKX-PRG'")
             h.execute("INSERT INTO app.gift (programme_id, code, name_en, points_cost) SELECT id, 'lkx_gift', 'LKX seeded gift', 100 FROM app.programme WHERE code = 'LKX-PRG'")
             h.execute("INSERT INTO app.entry_unlock (scope_type, scope_id, from_date, to_date, reason, expires_at, created_by) VALUES ('zone', $zone, '$day'::date, '$day'::date, 'LKX seeded unlock', now() + interval '1 day', ${p.userId})")
+            // Target sets (contract 1.73.0): an approved set of the other division's territory with an open revise request; the Target Revise List is judged by it.
+            seededTargetSetId = h.createQuery(
+                "INSERT INTO app.territory_target_set (territory_id, month, revision_no, name, status, source, batch_uuid, content_sha256, lines, lines_count, total_qty_base, change_reason, created_by, business_date, applied_at) " +
+                    "SELECT z.territory_id, date_trunc('month', '$day'::date)::date, 1, 'LKX seeded target', 'approved', 'grid', gen_random_uuid(), repeat('0', 64), '[]'::jsonb, 1, 0, 'LKX seeded target set', $tso, '$day'::date, now() " +
+                    "FROM app.zone z WHERE z.id = $zone RETURNING id",
+            ).mapTo(Long::class.java).one().toString()
+            h.execute("INSERT INTO app.territory_target_revise (set_id, request_uuid, status, created_by, business_date) VALUES ($seededTargetSetId, gen_random_uuid(), 'approved', $tso, '$day'::date)")
             // DMO and WM read enrolment tokens of their zones (D-AUTHZ-ENROL-READ): one of the other division's zone.
             h.execute("INSERT INTO app.enrolment_token (token_sha256, token_prefix, flavour, lockdown_level, max_uses, zone_id, expires_at, created_by) VALUES (sha256(convert_to('$entry', 'UTF8')), 'LKXtok', 'sr', 'dev', 1, $zone, now() + interval '1 day', ${p.userId})")
             // Approval engine (D-APPROVAL-CORE): a pending request of the other division (its zone, marked summary); the inbox and the detail read are judged by it.
@@ -346,6 +354,7 @@ class ScopeLeakAcrossEndpointsTest {
 
     private lateinit var otherRequestUuid: String
     private lateinit var seededApprovalId: String
+    private lateinit var seededTargetSetId: String
     private lateinit var seededApprovalUuid: String
     private lateinit var otherTaskUuid: String
     /** Client uuids of the generated records the server accepted, by type. */

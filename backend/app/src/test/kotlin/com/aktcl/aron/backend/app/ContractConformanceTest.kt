@@ -267,6 +267,24 @@ class ContractConformanceTest {
             h.createQuery("SELECT z.territory_id FROM app.route r JOIN app.zone z ON z.id = r.zone_id WHERE r.code = 'MIR-SR-D'").mapTo(Long::class.java).one()
         }.toString()
 
+        /**
+         * An approved target set of the home territory, [monthsAhead] of the harness month, inserted once: the approval engine applies a set only after three people approved it,
+         * which this one-pass run cannot do. [reviseApproved] adds the approved revise request a delete needs.
+         */
+        private fun approvedSet(x: Ctx, monthsAhead: Long, reviseApproved: Boolean): String = x["target_set_$monthsAhead"] ?: x.world.fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            val month = java.time.LocalDate.parse(ApiWorld.BUSINESS_DATE).withDayOfMonth(1).plusMonths(monthsAhead)
+            val maker = "(SELECT id FROM app.app_user WHERE username = 'tso1001')"
+            val id = h.createQuery(
+                "INSERT INTO app.territory_target_set (territory_id, month, revision_no, name, status, source, batch_uuid, content_sha256, lines, lines_count, total_qty_base, change_reason, created_by, business_date, applied_at) " +
+                    "VALUES (:t, :m, 1, 'Conformance target', 'approved', 'grid', gen_random_uuid(), repeat('0', 64), '[]'::jsonb, 1, 0, 'Conformance fixture', $maker, :d, now()) RETURNING id",
+            ).bind("t", mirTerritory(x).toLong()).bind("m", month).bind("d", java.time.LocalDate.parse(ApiWorld.BUSINESS_DATE)).mapTo(Long::class.java).one()
+            if (reviseApproved) {
+                h.createUpdate("INSERT INTO app.territory_target_revise (set_id, request_uuid, status, created_by, business_date) VALUES (:s, gen_random_uuid(), 'approved', $maker, :d)")
+                    .bind("s", id).bind("d", java.time.LocalDate.parse(ApiWorld.BUSINESS_DATE)).execute()
+            }
+            id
+        }.toString().also { x["target_set_$monthsAhead"] = it }
+
         private fun mdmPhoneId(x: Ctx): String = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h ->
             h.createQuery("SELECT id FROM app.device WHERE device_uuid = CAST(:u AS uuid)").bind("u", ApiWorld.PROOF_PHONE).mapTo(Long::class.java).one()
         }.toString()
@@ -327,8 +345,10 @@ class ContractConformanceTest {
                 n.putArray("rows").addObject().put("route_code", "MIR-SR-D").put("variant_id", variant).put("qty_base", 100)
             }),
             "GET /v1/admin/territory-target-sets/template" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
-            // Lane portal-parity (contract 1.73.0): the prepared grid of the same territory. No set exists in this world: revise and delete answer 404.
+            // Lane portal-parity (contract 1.73.0): the prepared grid of the same territory; an approved set is asked to be revised, and one whose revise request was approved is deleted.
             "GET /v1/admin/territory-target-sets/grid" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
+            "POST /v1/admin/territory-target-sets/{}/revise" to Fx(path = { _, x -> mapOf("set_id" to approvedSet(x, 4, false)) }),
+            "DELETE /v1/admin/territory-target-sets/{}" to Fx(path = { _, x -> mapOf("set_id" to approvedSet(x, 5, true)) }),
             // N-5: the KPI target upload previews one brand row of the throwaway month (dry run).
             "PUT /v1/admin/route-kpi-targets" to Fx(body = { n, _, _ ->
                 n.put("dry_run", true); n.remove("change_reason"); n.remove("month_rows")

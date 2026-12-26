@@ -320,7 +320,9 @@ class SchemaV1aTest {
             // Value net of the offer discount in programme and KPI figures (V0290, D-MONEY-05, rows 45 and 58): off by default.
             "cfg.kpi.value_net_of_discount",
             // Ladder promotions (V0371, lane promo-engine-2, D-PROMO2-08): the kill switch and who may activate an offer.
-            "cfg.promo.engine2_enabled", "cfg.promo.offer_activation")
+            "cfg.promo.engine2_enabled", "cfg.promo.offer_activation",
+            // The memo target of the territory target grid (V0425, D-TARGET-ENGINE-03): the uplift on the best month and the cap on planned visits.
+            "cfg.target.memo_uplift_pct", "cfg.target.memo_cap_pct")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))
