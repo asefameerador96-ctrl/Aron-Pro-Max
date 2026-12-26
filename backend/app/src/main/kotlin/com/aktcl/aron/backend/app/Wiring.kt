@@ -384,7 +384,7 @@ class Wiring(
             val hikari = db.write as? com.zaxxer.hikari.HikariDataSource
             val admission = com.aktcl.aron.backend.analytics.AdmissionControl(
                 ingestCapacity = runCatching { config.int("cfg.api.inflight_batches_per_replica") }.getOrDefault(64),
-                dbWaiting = { hikari?.hikariPoolMXBean?.threadsAwaitingConnection ?: 0 },
+                dbWaiting = { hikari?.hikariPoolMXBean?.threadsAwaitingConnection ?: 0 }, readQueueWaitMs = 4_000,
             )
             // D-MDM-01: the MDM section and the phone's command channel. It follows the one device-management switch (its own ARON_MDM_ENABLED is retired:
             // the device_command migration landed as V0102); while parked its routes answer 404 like the rest (DeviceManagement.PARKED_PREFIXES).

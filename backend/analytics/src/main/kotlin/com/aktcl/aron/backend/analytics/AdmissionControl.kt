@@ -8,6 +8,7 @@ import io.ktor.server.application.call
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.http.decodeURLPart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ThreadLocalRandom
@@ -25,11 +26,13 @@ enum class LoadClass { INGEST, READ, OTHER }
  * @param readCapacity concurrent dashboard and report requests per replica
  * @param ingestQueueWaitMs how long a batch may wait for a slot before it is refused (the buffer)
  * @param readShedAtIngestFraction reads are refused once this share of the ingest slots is busy
+ * @param readQueueWaitMs how long a read may wait for a slot and for a pool without waiters (one dashboard load is nine reads at once, more than a small pool serves
+ *   together); 0 refuses at once. Ingest pressure is never waited out: it refuses a read immediately, also one that is waiting.
  * @param dbWaiting callers currently waiting for a database connection (Hikari `threadsAwaitingConnection`); reads are shed when above 0
  */
 class AdmissionControl(
     val ingestCapacity: Int = 64, val readCapacity: Int = 16, val ingestQueueWaitMs: Long = 750, val readShedAtIngestFraction: Double = 0.5,
-    private val dbWaiting: () -> Int = { 0 },
+    private val dbWaiting: () -> Int = { 0 }, val readQueueWaitMs: Long = 0,
 ) {
     private val ingest = Semaphore(ingestCapacity)
     private val reads = Semaphore(readCapacity)
@@ -70,15 +73,21 @@ class AdmissionControl(
                 return { ingest.release() }
             }
             LoadClass.READ -> {
-                val ingestBusy = ingestCapacity - ingest.availablePermits
-                // A failing pool probe never fails a dashboard: it counts as no waiters.
-                val waiting = runCatching { dbWaiting() }.getOrDefault(0)
-                if (ingestBusy >= ingestCapacity * readShedAtIngestFraction || waiting > 0 || !reads.tryAcquire()) throw refuse(cls, 30, 60)
+                val until = System.nanoTime() + readQueueWaitMs * 1_000_000
+                while (true) {
+                    if (ingestCapacity - ingest.availablePermits >= ingestCapacity * readShedAtIngestFraction) throw refuse(cls, 30, 60)
+                    // A failing pool probe never fails a dashboard: it counts as no waiters.
+                    if (runCatching { dbWaiting() }.getOrDefault(0) <= 0 && reads.tryAcquire()) break
+                    if (System.nanoTime() >= until) throw refuse(cls, 30, 60)
+                    delay(READ_POLL_MS)
+                }
                 admitted.getValue(cls).incrementAndGet()
                 return { reads.release() }
             }
         }
     }
+
+    private companion object { const val READ_POLL_MS = 25L }
 
     private fun refuse(cls: LoadClass, minS: Int, maxS: Int): ApiProblem {
         shed.getValue(cls).incrementAndGet()
