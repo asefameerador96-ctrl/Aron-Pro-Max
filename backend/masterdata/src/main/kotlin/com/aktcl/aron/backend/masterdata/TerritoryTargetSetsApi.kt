@@ -305,11 +305,12 @@ private suspend fun setPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
             val sub = approvals.submit(h, p, SubmitInput(uuid, TERRITORY_TARGET_SET_SUBJECT, TerritoryTargets.subjectId(t.id, month), null, payload, reason, null), call.requestId) as? SubmitOutcome.Submitted
             val revision = h.createQuery("SELECT COALESCE(max(revision_no), 0) + 1 FROM app.territory_target_set WHERE territory_id = :t AND month = :m").bind("t", t.id).bind("m", month).mapTo(Int::class.java).one()
             val setId = h.createQuery(
-                "INSERT INTO app.territory_target_set (territory_id, month, revision_no, name, status, source, batch_uuid, content_sha256, lines, lines_count, total_qty_base, change_reason, approval_request_id, created_by, business_date, grid_id, memo_lines) " +
-                    "VALUES (:t, :m, :rev, :name, 'pending_approval', :src, :u, :hash, CAST(:lines AS jsonb), :n, :total, :reason, :req, :by, :bd, :grid, CAST(:memo AS jsonb)) RETURNING id",
+                "INSERT INTO app.territory_target_set (territory_id, month, revision_no, name, status, source, batch_uuid, content_sha256, lines, lines_count, total_qty_base, change_reason, approval_request_id, created_by, business_date) " +
+                    "VALUES (:t, :m, :rev, :name, 'pending_approval', :src, :u, :hash, CAST(:lines AS jsonb), :n, :total, :reason, :req, :by, :bd) RETURNING id",
             ).bind("t", t.id).bind("m", month).bind("rev", revision).bind("name", name).bind("src", source).bind("u", uuid).bind("hash", hash).bind("lines", lines.toString()).bind("n", c.lines.size)
-                .bind("total", c.lines.sumOf { it.qty }).bind("reason", reason).bind("req", sub?.request?.id).bind("by", p.userId).bind("bd", today)
-                .bind("grid", grid?.id).bind("memo", grid?.let { TargetGrid.memoJson(TargetGrid.memoLines(it)).toString() }).mapTo(Long::class.java).one()
+                .bind("total", c.lines.sumOf { it.qty }).bind("reason", reason).bind("req", sub?.request?.id).bind("by", p.userId).bind("bd", today).mapTo(Long::class.java).one()
+            if (grid != null) h.createUpdate("INSERT INTO app.territory_target_set_grid (set_id, grid_id, memo_lines) VALUES (:s, :g, CAST(:memo AS jsonb))")
+                .bind("s", setId).bind("g", grid.id).bind("memo", TargetGrid.memoJson(TargetGrid.memoLines(grid)).toString()).execute()
             // A direct policy (stored by the SUPERADMIN in the portal) commits at once; the default chain leaves the set pending.
             if (sub == null) applySet(h, setId, p, null, call.requestId, LogCtx(null, TargetPortal.lockAfterStart(d.config), today))
             answer(t, c, false, mapOf(
@@ -327,7 +328,7 @@ private suspend fun setPut(call: ApplicationCall, d: RouteTargetDeps): JsonEleme
  */
 private fun applySet(h: Handle, setId: Long, actor: AronPrincipal, requestRowId: Long?, requestId: String?, lc: LogCtx) {
     class Stored(val territoryId: Long, val month: LocalDate, val batch: UUID, val hash: String, val lines: String, val reason: String, val maker: Long, val status: String, val memo: String?)
-    val s = h.createQuery("SELECT territory_id, month, batch_uuid, content_sha256, lines::text, change_reason, created_by, status, memo_lines::text FROM app.territory_target_set WHERE id = :i FOR UPDATE").bind("i", setId)
+    val s = h.createQuery("SELECT territory_id, month, batch_uuid, content_sha256, lines::text, change_reason, created_by, status, (SELECT g.memo_lines::text FROM app.territory_target_set_grid g WHERE g.set_id = :i) FROM app.territory_target_set WHERE id = :i FOR UPDATE").bind("i", setId)
         .map { rs, _ -> Stored(rs.getLong(1), rs.getObject(2, LocalDate::class.java), rs.getObject(3, UUID::class.java), rs.getString(4), rs.getString(5), rs.getString(6), rs.getLong(7), rs.getString(8), rs.getString(9)) }.one()
     if (s.status != "pending_approval") throw ApiProblem(ProblemCode.ERR_CONFLICT, "the target set is already ${s.status}")
     val lines = linesOf(s.lines)
@@ -529,7 +530,7 @@ private fun allocationRows(h: Handle, c: ReadCtx, wing: Long?, division: Long?, 
             "(SELECT v.status FROM app.territory_target_revise v WHERE v.set_id = s.id ORDER BY v.id DESC LIMIT 1) AS revise, " +
             "${levelCell(1)} AS l1, ${levelCell(2)} AS l2, ${levelCell(3)} AS l3 " +
             "FROM app.territory t JOIN app.division d ON d.id = t.division_id JOIN app.wing w ON w.id = d.wing_id " +
-            "LEFT JOIN LATERAL (SELECT x.* FROM app.territory_target_set x WHERE x.territory_id = t.id AND x.month = :m AND x.deleted_at IS NULL ORDER BY x.revision_no DESC LIMIT 1) s ON true " +
+            "LEFT JOIN LATERAL (SELECT x.* FROM app.territory_target_set x WHERE x.territory_id = t.id AND x.month = :m AND NOT EXISTS (SELECT 1 FROM app.territory_target_set_deletion y WHERE y.set_id = x.id) ORDER BY x.revision_no DESC LIMIT 1) s ON true " +
             "LEFT JOIN app.approval_request r ON r.id = s.approval_request_id " +
             "LEFT JOIN app.approval_decision d1 ON d1.request_id = r.id AND d1.level = 1 LEFT JOIN app.approval_decision d2 ON d2.request_id = r.id AND d2.level = 2 " +
             "LEFT JOIN app.approval_decision d3 ON d3.request_id = r.id AND d3.level = 3 " +

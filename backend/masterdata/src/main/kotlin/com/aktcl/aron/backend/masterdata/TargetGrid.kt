@@ -63,7 +63,7 @@ internal object TargetGrid {
      * the level above changed after it; else it is prepared again. Preparing the same content again keeps the stored row.
      */
     fun prepare(h: Handle, t: TerritoryTargets.Territory, month: LocalDate, today: LocalDate, config: ServerConfig?): Snapshot {
-        map(h, "JOIN app.territory_target_set s ON s.grid_id = g.id WHERE s.territory_id = :t AND s.month = :m AND s.status IN ('pending_approval', 'approved') ORDER BY s.revision_no DESC LIMIT 1") {
+        map(h, "JOIN app.territory_target_set_grid l ON l.grid_id = g.id JOIN app.territory_target_set s ON s.id = l.set_id WHERE s.territory_id = :t AND s.month = :m AND s.status IN ('pending_approval', 'approved') ORDER BY s.revision_no DESC LIMIT 1") {
             it.bind("t", t.id).bind("m", month)
         }?.let { return it }
         map(

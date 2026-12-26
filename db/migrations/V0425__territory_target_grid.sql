@@ -1,7 +1,8 @@
 -- V0425 the target grid and its engine (lane portal-parity, D-TARGET-ENGINE-01..). Forward-only; no data change.
 -- app.territory_target_grid: the prepared grid of a territory and month (three months of sales and memos per route and variant, the average, the contribution,
 -- the prefilled sales target and the memo target). The screen, the workbook and the check of an upload read this one snapshot. Its content never changes.
--- app.territory_target_set gains the grid a set was filled from, its memo lines and who deleted it. app.territory_target_revise is the request to open an approved
+-- app.territory_target_set_grid links a set to the grid it was filled from and keeps its memo lines; app.territory_target_set_deletion says who deleted a set (two new
+-- tables, so the existing one is not altered or locked). app.territory_target_revise is the request to open an approved
 -- set again (approval subject territory_target_revise, the same three levels). app.route_variant_memo_target is where the final approval writes the memo lines.
 SET lock_timeout = '5s';
 
@@ -25,16 +26,29 @@ COMMENT ON COLUMN app.territory_target_grid.content IS 'The grid as JSON: months
 COMMENT ON COLUMN app.territory_target_grid.content_sha256 IS 'Hash of the canonical content, lowercase hex; a workbook carries it and an upload names it.';
 COMMENT ON COLUMN app.territory_target_grid.prepared_at IS 'UTC instant the grid was last prepared with this content.';
 
-ALTER TABLE app.territory_target_set ADD COLUMN grid_id bigint REFERENCES app.territory_target_grid(id);
-ALTER TABLE app.territory_target_set ADD COLUMN memo_lines jsonb CHECK (memo_lines IS NULL OR jsonb_typeof(memo_lines) = 'array');
-ALTER TABLE app.territory_target_set ADD COLUMN deleted_at timestamptz;
-ALTER TABLE app.territory_target_set ADD COLUMN deleted_by bigint REFERENCES app.app_user(id);
-CREATE INDEX territory_target_set_grid ON app.territory_target_set (grid_id);
-CREATE INDEX territory_target_set_deleted_by ON app.territory_target_set (deleted_by);
-COMMENT ON COLUMN app.territory_target_set.grid_id IS 'The prepared grid the set was filled from (app.territory_target_grid id); null for a set sent as plain rows.';
-COMMENT ON COLUMN app.territory_target_set.memo_lines IS 'The memo targets of the grid as JSON: route_id, variant_id and memo_target; null for a set without a grid.';
-COMMENT ON COLUMN app.territory_target_set.deleted_at IS 'UTC instant the maker deleted the set: before any approval, or after an approved revise request; null otherwise.';
-COMMENT ON COLUMN app.territory_target_set.deleted_by IS 'User who deleted the set (app.app_user id).';
+CREATE TABLE app.territory_target_set_grid (
+  set_id     bigint NOT NULL PRIMARY KEY REFERENCES app.territory_target_set(id),
+  grid_id    bigint NOT NULL REFERENCES app.territory_target_grid(id),
+  memo_lines jsonb  NOT NULL CHECK (jsonb_typeof(memo_lines) = 'array')
+);
+CREATE INDEX territory_target_set_grid_grid ON app.territory_target_set_grid (grid_id);
+COMMENT ON TABLE app.territory_target_set_grid IS 'One row links a territory target set to the prepared grid it was filled from and keeps its memo targets; a set sent as plain rows has none.
+owner: backend:masterdata | capture: ONLINE | retention: master | pii: none';
+COMMENT ON COLUMN app.territory_target_set_grid.set_id IS 'The target set (app.territory_target_set id).';
+COMMENT ON COLUMN app.territory_target_set_grid.grid_id IS 'The prepared grid the set was filled from (app.territory_target_grid id).';
+COMMENT ON COLUMN app.territory_target_set_grid.memo_lines IS 'The memo targets of the grid as JSON: route_id, variant_id and memo_target.';
+
+CREATE TABLE app.territory_target_set_deletion (
+  set_id     bigint NOT NULL PRIMARY KEY REFERENCES app.territory_target_set(id),
+  deleted_at timestamptz NOT NULL DEFAULT now(),
+  deleted_by bigint NOT NULL REFERENCES app.app_user(id)
+);
+CREATE INDEX territory_target_set_deletion_by ON app.territory_target_set_deletion (deleted_by);
+COMMENT ON TABLE app.territory_target_set_deletion IS 'One row says that the maker deleted a target set: before any approval, or after an approved revise request. The set itself stays as history.
+owner: backend:masterdata | capture: ONLINE | retention: master | pii: none';
+COMMENT ON COLUMN app.territory_target_set_deletion.set_id IS 'The deleted target set (app.territory_target_set id).';
+COMMENT ON COLUMN app.territory_target_set_deletion.deleted_at IS 'UTC instant of the deletion.';
+COMMENT ON COLUMN app.territory_target_set_deletion.deleted_by IS 'User who deleted the set (app.app_user id).';
 
 CREATE TABLE app.territory_target_revise (
   id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

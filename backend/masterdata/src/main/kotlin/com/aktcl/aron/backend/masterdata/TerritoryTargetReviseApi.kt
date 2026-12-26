@@ -77,7 +77,7 @@ internal fun setGrid(call: ApplicationCall, d: RouteTargetDeps): JsonElement {
 
 /** The set the territory and month hold now: the latest one that is pending, approved or rejected (a rejected target is corrected from what was typed). */
 internal fun liveLines(h: Handle, territoryId: Long, month: LocalDate): Triple<Long, String, List<SetLine>>? =
-    h.createQuery("SELECT id, status, lines::text FROM app.territory_target_set WHERE territory_id = :t AND month = :m AND deleted_at IS NULL AND status IN ('pending_approval', 'approved', 'rejected') ORDER BY revision_no DESC LIMIT 1")
+    h.createQuery("SELECT id, status, lines::text FROM app.territory_target_set s WHERE territory_id = :t AND month = :m AND NOT EXISTS (SELECT 1 FROM app.territory_target_set_deletion y WHERE y.set_id = s.id) AND status IN ('pending_approval', 'approved', 'rejected') ORDER BY revision_no DESC LIMIT 1")
         .bind("t", territoryId).bind("m", month).map { rs, _ -> Triple(rs.getLong(1), rs.getString(2), linesOf(rs.getString(3))) }.findOne().orElse(null)
 
 private class SetRef(val id: Long, val territory: TerritoryTargets.Territory, val month: LocalDate, val status: String, val batch: UUID, val maker: Long, val requestId: Long?, val name: String, val deleted: Boolean)
@@ -91,7 +91,7 @@ private fun setRef(h: Handle, call: ApplicationCall, d: RouteTargetDeps, p: Aron
     val t = TerritoryTargets.territory(h, head.first) ?: throw missing()
     if (!TerritoryTargets.inReach(t, TargetPortal.callerReach(d.reach, p, today))) throw missing()
     TerritoryTargets.lock(h, t.id, head.second)
-    return h.createQuery("SELECT status, batch_uuid, created_by, approval_request_id, name, deleted_at IS NOT NULL FROM app.territory_target_set WHERE id = :i FOR UPDATE").bind("i", id)
+    return h.createQuery("SELECT status, batch_uuid, created_by, approval_request_id, name, EXISTS (SELECT 1 FROM app.territory_target_set_deletion y WHERE y.set_id = :i) FROM app.territory_target_set WHERE id = :i FOR UPDATE").bind("i", id)
         .map { rs, _ -> SetRef(id, t, head.second, rs.getString(1), rs.getObject(2, UUID::class.java), rs.getLong(3), rs.getObject(4) as Long?, rs.getString(5), rs.getBoolean(6)) }.one()
 }
 
@@ -113,7 +113,8 @@ internal fun setDelete(call: ApplicationCall, d: RouteTargetDeps): JsonElement {
                 "approved" -> removeApplied(h, s, p, today, call.requestId, d.config)
                 else -> throw ApiProblem(ProblemCode.ERR_CONFLICT, "the target is already ${s.status}")
             }
-            h.createUpdate("UPDATE app.territory_target_set SET status = 'superseded', closed_at = COALESCE(closed_at, now()), deleted_at = now(), deleted_by = :by WHERE id = :i").bind("by", p.userId).bind("i", s.id).execute()
+            h.createUpdate("UPDATE app.territory_target_set SET status = 'superseded', closed_at = COALESCE(closed_at, now()) WHERE id = :i").bind("i", s.id).execute()
+            h.createUpdate("INSERT INTO app.territory_target_set_deletion (set_id, deleted_by) VALUES (:i, :by)").bind("i", s.id).bind("by", p.userId).execute()
             AuditWriter.write(h, p, "territory_target_set", s.id.toString(), "delete", buildJsonObject { put("status", s.status) }, buildJsonObject { put("status", "superseded") }, null, call.requestId)
             deleted(s, false)
         }

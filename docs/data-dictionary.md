@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 218 | 3422 |
+| `app` | 220 | 3424 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -225,6 +225,8 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.territory_target_grid`](#appterritory_target_grid) | table | backend:masterdata | ONLINE | master | none | One row is one prepared target grid of a territory and month: the history and the engine figures the screen, the workbook and the upload check share. |
 | [`app.territory_target_revise`](#appterritory_target_revise) | table | backend:masterdata | ONLINE | master | none | One row is one request to revise an approved territory target set; after its last approval the maker may delete the set and submit a corrected one. |
 | [`app.territory_target_set`](#appterritory_target_set) | table | backend:masterdata | ONLINE | master | none | One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval. |
+| [`app.territory_target_set_deletion`](#appterritory_target_set_deletion) | table | backend:masterdata | ONLINE | master | none | One row says that the maker deleted a target set: before any approval, or after an approved revise request. The set itself stays as history. |
+| [`app.territory_target_set_grid`](#appterritory_target_set_grid) | table | backend:masterdata | ONLINE | master | none | One row links a territory target set to the prepared grid it was filled from and keeps its memo targets; a set sent as plain rows has none. |
 | [`app.tutorial`](#apptutorial) | table | backend:masterdata | ONLINE | master | none | One row is a tutorial video or manual shown to the listed roles in the apps and on the web. |
 | [`app.user_admin_profile`](#appuser_admin_profile) | table | backend:masterdata | ONLINE | master | none | The role preset an ADMIN user is bound to and the account-management limits that hold for that user. No row = the limits ADMIN users had before V0393 (every role below ADMIN, no ADMIN users, up to wing scope, no daily limit). Dropped when the user leaves the ADMIN role (V0393). |
 | [`app.user_brand_scope`](#appuser_brand_scope) | table | backend:authz | ONLINE | master | none | Brands a BRAND user may see (D-ROLES-02, docs/34 s1); carried in the web token as the brands claim; product-based reports and dashboard cards are filtered to them on the server. |
@@ -5965,14 +5967,42 @@ One row is one submission of the route-wise monthly target of a territory (route
 | `business_date` | date | not null |  | Asia/Dhaka date of the submission. |
 | `applied_at` | timestamp with time zone | null |  | UTC instant the lines were written to app.route_monthly_target; null until the final approval. |
 | `closed_at` | timestamp with time zone | null |  | UTC instant the set was rejected or superseded; null while pending or live. |
-| `grid_id` | bigint | null |  | The prepared grid the set was filled from (app.territory_target_grid id); null for a set sent as plain rows. |
-| `memo_lines` | jsonb | null |  | The memo targets of the grid as JSON: route_id, variant_id and memo_target; null for a set without a grid. |
-| `deleted_at` | timestamp with time zone | null |  | UTC instant the maker deleted the set: before any approval, or after an approved revise request; null otherwise. |
-| `deleted_by` | bigint | null |  | User who deleted the set (app.app_user id). |
 
 Keys: `UNIQUE (batch_uuid)`; `UNIQUE (territory_id, month, revision_no)`; `PRIMARY KEY (id)`
 
-References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (deleted_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (grid_id) REFERENCES app.territory_target_grid(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+
+## app.territory_target_set_deletion
+
+One row says that the maker deleted a target set: before any approval, or after an approved revise request. The set itself stays as history.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `set_id` | bigint | not null |  | The deleted target set (app.territory_target_set id). |
+| `deleted_at` | timestamp with time zone | not null |  | UTC instant of the deletion. |
+| `deleted_by` | bigint | not null |  | User who deleted the set (app.app_user id). |
+
+Keys: `PRIMARY KEY (set_id)`
+
+References: `FOREIGN KEY (deleted_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
+
+## app.territory_target_set_grid
+
+One row links a territory target set to the prepared grid it was filled from and keeps its memo targets; a set sent as plain rows has none.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `set_id` | bigint | not null |  | The target set (app.territory_target_set id). |
+| `grid_id` | bigint | not null |  | The prepared grid the set was filled from (app.territory_target_grid id). |
+| `memo_lines` | jsonb | not null |  | The memo targets of the grid as JSON: route_id, variant_id and memo_target. |
+
+Keys: `PRIMARY KEY (set_id)`
+
+References: `FOREIGN KEY (grid_id) REFERENCES app.territory_target_grid(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
 
 ## app.tutorial
 
