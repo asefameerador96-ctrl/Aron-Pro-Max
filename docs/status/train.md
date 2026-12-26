@@ -490,6 +490,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-08 05:05 | see git log | train: row for train 183 (SR: stock-short warning, visit page exit, Sales Submit outlet count and note; portal: maps loader) |
 | 2026-12-08 06:10 | see git log | train: row for train 184 (portal maps: ready callback) |
 | 2026-12-27 03:16 | see git log | train: row for train 185 (portal shell, report filters and table; CI run 52007732625 green) |
+| 2026-12-27 03:44 | see git log | train: row for train 186 (portal report pages, routes, products, tutorial; CI run 52011121529 green) |
 
 ## Open reds
 
