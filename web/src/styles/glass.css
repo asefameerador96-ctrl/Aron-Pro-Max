@@ -755,6 +755,11 @@ dialog.sheet-start::backdrop {
   gap: 16px;
   margin-top: 8px;
 }
+a.vp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .vp-btn {
   width: 150px;
   min-height: 36px;
