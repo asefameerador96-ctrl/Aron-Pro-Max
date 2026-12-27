@@ -498,6 +498,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-27 13:59 | see git log | train: row for train 191 (lane/portal-parity 93115c253: contract 1.77.0 sub_channel list, Outlet Approval Panel for admins, Leaderboard, target report, month field, Edit Retailer; CI run 52076502639 green) |
 | 2026-12-27 16:14 | see git log | train: row for train 192 (lane/portal-parity 82cb3b7ab: By Outlet reports faster, spinner on Get Data; CI run 52090925159 green) |
 | 2026-12-27 17:26 | see git log | train: row for train 193 (lane/portal-parity d85a3942d: Next.js 16.4.6 security release; CI run 52099499859 green) |
+| 2026-12-27 20:46 | see git log | train: row for train 194 (lane/portal-parity 935a0dfec: every page at the current portal's measured layout, Sign in waits for the page, stand-in font, patched developer packages; CI run 52123006824 green) |
 
 ## Open reds
 
