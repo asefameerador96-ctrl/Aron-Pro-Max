@@ -285,6 +285,14 @@ class ContractConformanceTest {
             id
         }.toString().also { x["target_set_$monthsAhead"] = it }
 
+        /** The SR of one prepared and calculated KPI engine month, December 2026 of the owner's KPI sheet (contract 1.74.0). */
+        private fun kpiEngineSr(x: Ctx): String = x["kpi_engine_sr"] ?: x.world.fresh.db.let { db ->
+            val month = java.time.LocalDate.parse("2026-12-01")
+            check(db.jdbi.withHandle<Boolean, Exception> { h -> h.createQuery("SELECT app.seed_kpi_engine_plan(:m)").bind("m", month).mapTo(Boolean::class.java).one() }) { "the seeded brands do not match the KPI sheet" }
+            com.aktcl.aron.backend.analytics.KpiEngineService(db, x.world.clock).also { it.prepare(month); it.calculate(month, month.plusDays(30)) }
+            db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT min(user_id) FROM app.kpi_prepared_sr").mapTo(Long::class.java).one() }.toString()
+        }.also { x["kpi_engine_sr"] = it }
+
         private fun mdmPhoneId(x: Ctx): String = x.world.fresh.db.jdbi.withHandle<Long, Exception> { h ->
             h.createQuery("SELECT id FROM app.device WHERE device_uuid = CAST(:u AS uuid)").bind("u", ApiWorld.PROOF_PHONE).mapTo(Long::class.java).one()
         }.toString()
@@ -464,6 +472,10 @@ class ContractConformanceTest {
             "POST /v1/admin/kpi-plans/{}/copy" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), path = { _, _ -> mapOf("month" to java.time.YearMonth.parse(ApiWorld.BUSINESS_DATE.substring(0, 7)).plusMonths(1).toString()) }, body = { n, _, _ ->
                 n.removeAll(); n.put("from_month", ApiWorld.BUSINESS_DATE.substring(0, 7)); n.put("multiplier_bp", 20000); n.put("change_reason", "Conformance run of the contract suite")
             }),
+            // Lane portal-parity (contract 1.74.0): the runs of an engine month, "Run preparation again" for it, and one SR's lines.
+            "GET /v1/admin/kpi-plans/{}/runs" to Fx(path = { _, x -> kpiEngineSr(x); mapOf("month" to "2026-12") }),
+            "POST /v1/admin/kpi-plans/{}/runs" to Fx(path = { _, x -> kpiEngineSr(x); mapOf("month" to "2026-12") }),
+            "GET /v1/dashboards/kpi-payout/srs/{}" to Fx(path = { _, x -> mapOf("user_id" to kpiEngineSr(x)) }, query = { _, _ -> mapOf("month" to "2026-12") }),
             "GET /v1/dashboards/kpi-payout/months" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}")),
             "GET /v1/dashboards/kpi-payout" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), query = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }),
             "GET /v1/dashboards/kpi-payout/xlsx" to Fx(after = listOf("PUT /v1/admin/kpi-plans/{}"), query = { _, _ -> mapOf("month" to ApiWorld.BUSINESS_DATE.substring(0, 7)) }),

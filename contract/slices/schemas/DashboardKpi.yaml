@@ -53,14 +53,14 @@ DashboardKpi:
       - 'null'
       format: int64
       minimum: 0
-      description: Always null until the owner defines achieved KPI money.
+      description: Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
     achievement_bp:
       type:
       - integer
       - 'null'
       format: int64
       minimum: 0
-      description: Always null until the owner defines achieved KPI money.
+      description: Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
     volume:
       oneOf:
       - $ref: '#/components/schemas/KpiTotal'

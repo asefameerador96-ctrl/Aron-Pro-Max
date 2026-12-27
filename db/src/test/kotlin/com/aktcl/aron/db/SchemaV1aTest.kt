@@ -322,7 +322,9 @@ class SchemaV1aTest {
             // Ladder promotions (V0371, lane promo-engine-2, D-PROMO2-08): the kill switch and who may activate an offer.
             "cfg.promo.engine2_enabled", "cfg.promo.offer_activation",
             // The memo target of the territory target grid (V0425, D-TARGET-ENGINE-03): the uplift on the best month and the cap on planned visits.
-            "cfg.target.memo_uplift_pct", "cfg.target.memo_cap_pct")
+            "cfg.target.memo_uplift_pct", "cfg.target.memo_cap_pct",
+            // The hour of the daily KPI calculation (V0426, D-KPI-ENGINE-05).
+            "cfg.kpi.engine_hour")
         assertEquals(specKeys + ruled, dbKeys)
         db.connect().use { c ->
             assertEquals("100", c.scalar("SELECT default_value::text FROM app.cfg_key WHERE key = 'cfg.geo.radius_m'"))

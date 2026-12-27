@@ -59,3 +59,10 @@ KpiPlanWrite:
       maxItems: 20000
       items:
         $ref: '#/components/schemas/KpiPlanAmount'
+    rules:
+      oneOf:
+      - $ref: '#/components/schemas/KpiEngineRules'
+      - type: 'null'
+      description: 'Given: the KPI engine prepares and calculates the months of this plan, up to the next plan that
+        has rules (1.74.0). Then no zone or SR amount, no typed target and no `include_today`. Absent or null: calculated
+        on read as before.'

@@ -66,7 +66,7 @@ DashboardKpiBrand:
       - 'null'
       format: int64
       minimum: 0
-      description: Null until the owner defines it.
+      description: Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.
     by_pack:
       type: array
       maxItems: 40

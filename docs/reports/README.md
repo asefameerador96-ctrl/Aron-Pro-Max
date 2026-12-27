@@ -29,6 +29,8 @@ Sanitised specs of the reports the current Aron portal produces, written from th
 | 11 | Online Offline Sales | [11-online-offline-sales.md](11-online-offline-sales.md) | `11 Online Offline Sales - Logic.docx` | `11 Online Offline Sales - Report.xlsx` (1.9 MB) | Territory Sales(Cigarette), Route Sales(Cigarette), Territory Wise Call, Route Wise Call | 291; 11,269; 291; 11,269 | built as `online-offline-sales` and `online-offline-calls` (Web Entry has no flag, left out); the older `online-offline` stays |
 | 12 | SR Call Details | [12-sr-call-details.md](12-sr-call-details.md) | `12 SR Call Details - Logic.docx` | `12a` Zero Memo Reasoning (53 MB), `12b` No Internet Memo (12.5 MB) | By Outlet Zero Memo Reasoning; By Outlet No Internet Memo | 254,842; 37,124 | built (see docs/requests/contract-1.42-geo-call-reports.md) |
 | 13 | Web Portal Dashboard | [13-web-portal-dashboard.md](13-web-portal-dashboard.md) | `13 Web Portal Dashboard - Logic.docx` | none (screenshots inside the document) | - | - | built (every card has an endpoint and a page; look not re-checked here) |
+| 14 | Territory target | [14-territory-target.md](14-territory-target.md) | the owner's target process | the owner's route-wise target sheet | Target Setting Sample | - | built (Target Engine, V0425) |
+| 15 | FF-KPI | [15-ff-kpi.md](15-ff-kpi.md) | the owner's KPI module document and KPI sheet | none | KPI Report | - | built (KPI engine, V0426) |
 
 "Status" is strict: "built" only where an endpoint or page that produces the report's grain and columns was seen in the code. Evidence paths are in each spec.
 

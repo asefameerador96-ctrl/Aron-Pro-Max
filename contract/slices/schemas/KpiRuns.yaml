@@ -1,0 +1,116 @@
+KpiRuns:
+  type: object
+  description: The preparations of a KPI month, newest first, and the last run requests (1.74.0).
+  required:
+  - month
+  - preparations
+  - requests
+  additionalProperties: false
+  properties:
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    preparations:
+      type: array
+      items:
+        type: object
+        required:
+        - version
+        - current
+        - plan_month
+        - plan_version
+        - sr_count
+        - prepared_at
+        - prepared_by
+        - closed_at
+        - calculation
+        additionalProperties: false
+        properties:
+          version:
+            type: integer
+            minimum: 1
+          current:
+            type: boolean
+            description: The version every reader shows.
+          plan_month:
+            $ref: '#/components/schemas/RouteTargetMonth'
+          plan_version:
+            type: integer
+            minimum: 0
+          sr_count:
+            type: integer
+            minimum: 0
+          prepared_at:
+            $ref: '#/components/schemas/Timestamp'
+          prepared_by:
+            type:
+            - string
+            - 'null'
+            description: Username; null for the scheduled run.
+          closed_at:
+            oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+            description: The month is final and locked.
+          calculation:
+            type:
+            - object
+            - 'null'
+            description: The last calculation; null before the first.
+            required:
+            - through_date
+            - days_elapsed
+            - days_total
+            - rows
+            - duration_ms
+            - finished_at
+            additionalProperties: false
+            properties:
+              through_date:
+                $ref: '#/components/schemas/BusinessDate'
+              days_elapsed:
+                type: integer
+                minimum: 0
+              days_total:
+                type: integer
+                minimum: 0
+              rows:
+                type: integer
+                minimum: 0
+              duration_ms:
+                type: integer
+                minimum: 0
+              finished_at:
+                $ref: '#/components/schemas/Timestamp'
+    requests:
+      type: array
+      items:
+        type: object
+        required:
+        - request_uuid
+        - reason
+        - requested_by
+        - requested_at
+        - outcome
+        - finished_at
+        additionalProperties: false
+        properties:
+          request_uuid:
+            $ref: '#/components/schemas/Uuid'
+          reason:
+            type: string
+          requested_by:
+            type: string
+          requested_at:
+            $ref: '#/components/schemas/Timestamp'
+          outcome:
+            type: string
+            enum:
+            - waiting
+            - done
+            - no_plan
+            - closed
+            - failed
+          finished_at:
+            oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'

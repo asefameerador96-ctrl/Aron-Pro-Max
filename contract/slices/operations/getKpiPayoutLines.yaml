@@ -1,0 +1,38 @@
+path: /v1/dashboards/kpi-payout/srs/{user_id}
+method: get
+operation:
+  tags:
+  - dashboards
+  operationId: getKpiPayoutLines
+  summary: One SR's KPI month line by line, with the reason of every amount (1.74.0).
+  description: 'Only for a month the KPI engine prepared, as stored: target, actual, days, projection, achievement,
+    amount, bonus and the territory decision of every line, removed brands included. The readers of `getKpiPayoutReport`
+    except BRAND (403). An SR outside the caller''s reach is 404, like one that has no result.'
+  parameters:
+  - name: user_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+    description: The SR.
+  - name: month
+    in: query
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: The KPI month as YYYY-MM.
+  responses:
+    '200':
+      description: The lines.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiPayoutLines'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'

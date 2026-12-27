@@ -1,0 +1,14 @@
+KpiRunWrite:
+  type: object
+  description: A request to run the preparation of a KPI month again (1.74.0).
+  required:
+  - request_uuid
+  - reason
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'
+    reason:
+      type: string
+      minLength: 10
+      maxLength: 500

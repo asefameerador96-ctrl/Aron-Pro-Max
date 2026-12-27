@@ -31,7 +31,7 @@ import java.time.YearMonth
  *   totals 1,102 and 397 are NOT reproduced by a test, the claim of D-TKPI-06 is withdrawn in D-TKPI-10); the volume totals count the cigarette brands only, the
  *   bidi, lighter and match volume is the `categories` list (BLM rows), each brand and category also by pack size (`by_pack`, base units);
  * - percentages are integer basis points, rounded once, null when the target is 0 (the screenshot's dash);
- * - `achieved_mtk`, `achievement_bp` and each brand's `kpi_today_mtk` are null: the owner has not defined them (question Q-F), so nothing is invented.
+ * - `achieved_mtk`, `achievement_bp` and each brand's `kpi_today_mtk` are null here; [SrKpiStored] fills them in a month the KPI engine calculated.
  * WHAT IS SHOWN IS DATA (lane kpi-registry, D-KPI-REG-01): the definitions in force on the bundle date ([KpiRegistry], `app.kpi_def_version`) say which of the members exist for the
  * [audience] role (brand rows, volume total, memo total, the category rows with their order, the month allocation, the CPR block), which categories, brands and SKUs the volume total
  * counts, which brands the memo total sums and which brand rows are listed. The seeded definitions (V0314) are exactly what this code did before: volume total = cigarette SKUs,

@@ -1,0 +1,109 @@
+KpiEngineRules:
+  type: object
+  description: The settings of the KPI engine in a plan (1.74.0; docs/reports/15-ff-kpi.md). A key names a line
+    of the plan.
+  required:
+  - working_days
+  - leading_pair
+  - leading_halve_below
+  - kept_pair
+  - min_sales
+  - memo_pair
+  - cpr
+  additionalProperties: false
+  properties:
+    working_days:
+      type:
+      - integer
+      - 'null'
+      minimum: 1
+      maximum: 31
+      description: Total working days of the month; null means 26.
+    leading_pair:
+      type:
+      - array
+      - 'null'
+      minItems: 2
+      maxItems: 2
+      items:
+        type: string
+        minLength: 2
+        maxLength: 40
+      description: 'Two cigarette sales lines: the higher seller of last month in the territory leads, the first
+        one on a tie; the other is removed. The leading line also gets the amounts of the lines that are not eligible.'
+    leading_halve_below:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 1000000000
+      description: The own amount of the leading line is halved below these sales, base units.
+    kept_pair:
+      type:
+      - array
+      - 'null'
+      minItems: 2
+      maxItems: 2
+      items:
+        type: string
+        minLength: 2
+        maxLength: 40
+      description: 'Two cigarette sales lines: only the higher seller stays, the first one on a tie.'
+    min_sales:
+      type: array
+      maxItems: 60
+      description: The least sales of last month that make a cigarette sales line eligible; a line without an entry
+        needs 1.
+      items:
+        type: object
+        required:
+        - component_key
+        - min_sales
+        additionalProperties: false
+        properties:
+          component_key:
+            type: string
+            minLength: 2
+            maxLength: 40
+          min_sales:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 1000000000
+    memo_pair:
+      type:
+      - array
+      - 'null'
+      minItems: 2
+      maxItems: 2
+      items:
+        type: string
+        minLength: 2
+        maxLength: 40
+      description: 'Two cigarette memo lines: the higher seller carries the amount, the first one on a tie; the
+        other shows 0.'
+    cpr:
+      type: object
+      description: The CPR target from the CPR of the previous month, basis points.
+      required:
+      - floor_bp
+      - raise_bp
+      - keep_above_bp
+      - cap_bp
+      additionalProperties: false
+      properties:
+        floor_bp:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        raise_bp:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        keep_above_bp:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        cap_bp:
+          type: integer
+          minimum: 0
+          maximum: 10000

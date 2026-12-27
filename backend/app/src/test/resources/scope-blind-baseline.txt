@@ -70,5 +70,4 @@ GET /v1/admin/role-presets/{}/users  # global by design: the holders of a preset
 GET /v1/admin/kpi-plans  # global by design: the KPI plan of a month is company-wide configuration, no geography rows (lane kpi-payout)
 GET /v1/admin/kpi-plans/{}  # global by design: company-wide KPI plan configuration, no geography rows (lane kpi-payout)
 GET /v1/dashboards/kpi-payout/months  # global by design: the published KPI months, no geography rows (lane kpi-payout)
-GET /v1/dashboards/kpi-payout  # the harness world has no published KPI plan, so the read is 404 for every caller; reach proven by KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity (lane kpi-payout)
 GET /v1/dashboards/kpi-payout/xlsx  # binary workbook; reach proven by KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity (lane kpi-payout)

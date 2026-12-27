@@ -1955,7 +1955,8 @@ export interface paths {
          *     day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month has no achievement). Without `level` and `node_id` the node
          *     is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes one level down (national: wings, wing: divisions, division:
          *     territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only; match and lighter volume is `categories`. Percentages are integer
-         *     basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the owner has not defined achieved KPI money.
+         *     basis points (rounded half up, null when the target is 0). In a month the KPI engine calculated, `allocated_mtk`, `achieved_mtk` and `achievement_bp` are the stored KPI money of the SRs of the node (a route child has it only when
+         *     its SR holds no other route); in any other month the last two are null.
          *     A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk` and `volume` (no brand dimension) are null and `categories`
          *     is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
          */
@@ -2029,6 +2030,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/kpi-plans/{month}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The preparations of a KPI month and the requests to run one again (1.74.0).
+         * @description Admin module `kpi` (read); ADMIN and SUPERADMIN. Company-wide, the same for every reach. A month without a preparation answers empty lists.
+         */
+        get: operations["listKpiRuns"];
+        put?: never;
+        /**
+         * Run the preparation of a KPI month again (1.74.0).
+         * @description Admin module `kpi` (write); ADMIN and SUPERADMIN. The worker takes the request within a minute or two: it reads the targets, the amounts and the assignments as they are then, stores the month as a new version (the earlier one is kept) and calculates it up to yesterday. Idempotent by `request_uuid`. 404 when no engine plan applies to the month, 409 when the month is closed, 400 `in_the_future` before the month starts.
+         */
+        post: operations["requestKpiRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/kpi-payout/srs/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One SR's KPI month line by line, with the reason of every amount (1.74.0).
+         * @description Only for a month the KPI engine prepared, as stored: target, actual, days, projection, achievement, amount, bonus and the territory decision of every line, removed brands included. The readers of `getKpiPayoutReport` except BRAND (403). An SR outside the caller's reach is 404, like one that has no result.
+         */
+        get: operations["getKpiPayoutLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dashboards/kpi-payout/months": {
         parameters: {
             query?: never;
@@ -2058,7 +2103,7 @@ export interface paths {
         };
         /**
          * The KPI Report of a published month, one row per SR of a node of the caller's reach (1.65.0).
-         * @description Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read from the daily aggregates.
+         * @description Per SR and component: Monthly_Projection = actual x days of the month / elapsed days (today is not counted unless the plan says so; once the month is over the projection is the actual and `final` is true); achievement = projection / target; earned = amount x achievement, capped at the plan's cap and zero below its threshold, from the unrounded ratio and rounded once half up to a whole paisa. The CPR is a rate and is not projected. `printed_bp` is what the report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users, and then reads only the components of its own brands. A month whose plan has engine `rules` shows what the KPI engine stored (nothing is calculated on read; `days_total` is then the working days of the month and 404 is answered until the month is prepared); any other month is computed on read from the daily aggregates.
          */
         get: operations["getKpiPayoutReport"];
         put?: never;
@@ -8262,7 +8307,7 @@ export interface components {
             kpi_alloc_mtk: number;
             /**
              * Format: int64
-             * @description Null until the owner defines it.
+             * @description Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.
              */
             kpi_today_mtk: number | null;
             /** @description Target and achieved per pack size (`base_per_pack` of the SKUs), base units, ordered by pack_factor, only sizes with a target or a sale; the phone shows one line per pack size (20s and 10s apart, owner rule 5). The entries add up to volume_target and volume_achieved. */
@@ -8324,7 +8369,7 @@ export interface components {
             kpi_alloc_mtk: number;
             /**
              * Format: int64
-             * @description Null until the owner defines it.
+             * @description Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.
              */
             kpi_today_mtk: number | null;
             /** @description Target and achieved per pack size and category, base units (as the SR KPI), only entries with a target or a sale. */
@@ -8340,12 +8385,12 @@ export interface components {
             allocated_mtk: number | null;
             /**
              * Format: int64
-             * @description Always null until the owner defines achieved KPI money.
+             * @description Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
              */
             achieved_mtk: number | null;
             /**
              * Format: int64
-             * @description Always null until the owner defines achieved KPI money.
+             * @description Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
              */
             achievement_bp: number | null;
             volume: components["schemas"]["KpiTotal"] | null;
@@ -8371,12 +8416,12 @@ export interface components {
             allocated_mtk: number | null;
             /**
              * Format: int64
-             * @description Always null until the owner defines achieved KPI money.
+             * @description Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
              */
             achieved_mtk: number | null;
             /**
              * Format: int64
-             * @description Always null until the owner defines achieved KPI money.
+             * @description Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.
              */
             achievement_bp: number | null;
             /** @description Cigarette volume total in base units; null for a BRAND user. */
@@ -14427,6 +14472,8 @@ export interface components {
             change_reason: string;
             components: components["schemas"]["KpiPlanComponent"][];
             amounts: components["schemas"]["KpiPlanAmount"][];
+            /** @description Given: the KPI engine prepares and calculates the months of this plan, up to the next plan that has rules (1.74.0). Then no zone or SR amount, no typed target and no `include_today`. Absent or null: calculated on read as before. */
+            rules?: components["schemas"]["KpiEngineRules"] | null;
         };
         /** @description The plan of a KPI month as stored (1.65.0). */
         KpiPlan: {
@@ -14449,6 +14496,136 @@ export interface components {
             updated_at: string | null;
             components: components["schemas"]["KpiPlanComponent"][];
             amounts: components["schemas"]["KpiPlanAmount"][];
+            /** @description The engine rules (1.74.0); null for a plan that is calculated on read. */
+            rules?: components["schemas"]["KpiEngineRules"] | null;
+        };
+        /** @description The settings of the KPI engine in a plan (1.74.0; docs/reports/15-ff-kpi.md). A key names a line of the plan. */
+        KpiEngineRules: {
+            /** @description Total working days of the month; null means 26. */
+            working_days: number | null;
+            /** @description Two cigarette sales lines: the higher seller of last month in the territory leads, the first one on a tie; the other is removed. The leading line also gets the amounts of the lines that are not eligible. */
+            leading_pair: string[] | null;
+            /**
+             * Format: int64
+             * @description The own amount of the leading line is halved below these sales, base units.
+             */
+            leading_halve_below: number;
+            /** @description Two cigarette sales lines: only the higher seller stays, the first one on a tie. */
+            kept_pair: string[] | null;
+            /** @description The least sales of last month that make a cigarette sales line eligible; a line without an entry needs 1. */
+            min_sales: {
+                component_key: string;
+                /** Format: int64 */
+                min_sales: number;
+            }[];
+            /** @description Two cigarette memo lines: the higher seller carries the amount, the first one on a tie; the other shows 0. */
+            memo_pair: string[] | null;
+            /** @description The CPR target from the CPR of the previous month, basis points. */
+            cpr: {
+                floor_bp: number;
+                raise_bp: number;
+                keep_above_bp: number;
+                cap_bp: number;
+            };
+        };
+        /** @description A request to run the preparation of a KPI month again (1.74.0). */
+        KpiRunWrite: {
+            request_uuid: components["schemas"]["Uuid"];
+            reason: string;
+        };
+        /** @description The preparations of a KPI month, newest first, and the last run requests (1.74.0). */
+        KpiRuns: {
+            month: components["schemas"]["RouteTargetMonth"];
+            preparations: {
+                version: number;
+                /** @description The version every reader shows. */
+                current: boolean;
+                plan_month: components["schemas"]["RouteTargetMonth"];
+                plan_version: number;
+                sr_count: number;
+                prepared_at: components["schemas"]["Timestamp"];
+                /** @description Username; null for the scheduled run. */
+                prepared_by: string | null;
+                /** @description The month is final and locked. */
+                closed_at: components["schemas"]["Timestamp"] | null;
+                /** @description The last calculation; null before the first. */
+                calculation: {
+                    through_date: components["schemas"]["BusinessDate"];
+                    days_elapsed: number;
+                    days_total: number;
+                    rows: number;
+                    duration_ms: number;
+                    finished_at: components["schemas"]["Timestamp"];
+                } | null;
+            }[];
+            requests: {
+                request_uuid: components["schemas"]["Uuid"];
+                reason: string;
+                requested_by: string;
+                requested_at: components["schemas"]["Timestamp"];
+                /** @enum {string} */
+                outcome: "waiting" | "done" | "no_plan" | "closed" | "failed";
+                finished_at: components["schemas"]["Timestamp"] | null;
+            }[];
+        };
+        /** @description One SR's KPI month as the KPI engine stored it (1.74.0). */
+        KpiPayoutLines: {
+            month: components["schemas"]["RouteTargetMonth"];
+            name: string;
+            sr_user_id: components["schemas"]["Id"];
+            username: string;
+            fullname: string;
+            zone: string;
+            territory: string;
+            version: number;
+            prepared_at: components["schemas"]["Timestamp"];
+            closed_at: components["schemas"]["Timestamp"] | null;
+            /** @description The last counted Dhaka day; null before the first calculation. */
+            through_date: string | null;
+            days_total: number;
+            days_elapsed: number;
+            /** @description CPR of the previous month; null without call records. */
+            previous_cpr_bp: number | null;
+            lines: {
+                key: string;
+                /** @enum {string} */
+                section: "cig_sales" | "cig_memo" | "blm" | "cpr";
+                label_en: string;
+                label_bn: string | null;
+                /**
+                 * @description `no_calls`: no call record in the previous month, so there is no CPR KPI.
+                 * @enum {string}
+                 */
+                reason: "eligible" | "not_eligible" | "removed" | "leading" | "halved" | "no_calls";
+                /**
+                 * Format: int64
+                 * @description Sales of the brand in the territory in the previous month, base units; null for BLM and CPR.
+                 */
+                previous_sales: number | null;
+                /** Format: int64 */
+                target: number;
+                /** Format: int64 */
+                actual: number;
+                /** Format: int64 */
+                projection_milli: number | null;
+                /** Format: int64 */
+                raw_bp: number;
+                /** Format: int64 */
+                printed_bp: number;
+                /**
+                 * Format: int64
+                 * @description Halving and bonus included.
+                 */
+                amount_mtk: number;
+                /** Format: int64 */
+                bonus_mtk: number;
+                /** Format: int64 */
+                earned_mtk: number;
+                /** @enum {string} */
+                status: "no_target" | "not_started" | "no_amount" | "below_threshold" | "earning" | "capped";
+                threshold_bp: number;
+                cap_bp: number;
+            }[];
         };
         KpiPlanSummary: {
             month: components["schemas"]["RouteTargetMonth"];
@@ -19113,6 +19290,94 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listKpiRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuns"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    requestKpiRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiRunWrite"];
+            };
+        };
+        responses: {
+            /** @description Accepted; the runs of the month with the waiting request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiRuns"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getKpiPayoutLines: {
+        parameters: {
+            query: {
+                /** @description The KPI month as YYYY-MM. */
+                month: components["schemas"]["RouteTargetMonth"];
+            };
+            header?: never;
+            path: {
+                /** @description The SR. */
+                user_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KpiPayoutLines"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listKpiPayoutMonths: {

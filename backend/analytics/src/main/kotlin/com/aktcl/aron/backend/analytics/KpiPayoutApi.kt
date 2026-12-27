@@ -14,6 +14,7 @@ import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -82,6 +83,22 @@ fun Route.kpiPayoutRoutes(d: KpiPayoutDeps) {
             planRole(call)
             val body = call.receiveStrict(JsonObject.serializer(), 16L * 1024)
             respondPlan(call, d.service.copyPlan(call.principal, call.parameters["month"], body, call.requestId))
+        }
+        get("/admin/kpi-plans/{month}/runs") {
+            planRole(call)
+            call.respond(d.service.runs(call.parameters["month"]))
+        }
+        post("/admin/kpi-plans/{month}/runs") {
+            planRole(call)
+            val body = call.receiveStrict(JsonObject.serializer(), 16L * 1024)
+            call.respond(HttpStatusCode.Accepted, d.service.requestRun(call.principal, call.parameters["month"], body, call.requestId))
+        }
+        get("/dashboards/kpi-payout/srs/{user_id}") {
+            reportRole(call)
+            val p = call.principal
+            val id = call.parameters["user_id"]?.toLongOrNull()?.takeIf { it >= 1 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad user_id", errors = listOf(FieldError("path.user_id", "invalid_value")))
+            val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate())
+            call.respond(d.service.explain(reach, p.role, call.request.queryParameters["month"], id))
         }
         get("/dashboards/kpi-payout/months") {
             reportRole(call)

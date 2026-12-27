@@ -1,0 +1,169 @@
+KpiPayoutLines:
+  type: object
+  description: One SR's KPI month as the KPI engine stored it (1.74.0).
+  required:
+  - month
+  - name
+  - sr_user_id
+  - username
+  - fullname
+  - zone
+  - territory
+  - version
+  - prepared_at
+  - closed_at
+  - through_date
+  - days_total
+  - days_elapsed
+  - previous_cpr_bp
+  - lines
+  additionalProperties: false
+  properties:
+    month:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    name:
+      type: string
+    sr_user_id:
+      $ref: '#/components/schemas/Id'
+    username:
+      type: string
+    fullname:
+      type: string
+    zone:
+      type: string
+    territory:
+      type: string
+    version:
+      type: integer
+      minimum: 1
+    prepared_at:
+      $ref: '#/components/schemas/Timestamp'
+    closed_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    through_date:
+      type:
+      - string
+      - 'null'
+      description: The last counted Dhaka day; null before the first calculation.
+    days_total:
+      type: integer
+      minimum: 0
+    days_elapsed:
+      type: integer
+      minimum: 0
+    previous_cpr_bp:
+      type:
+      - integer
+      - 'null'
+      minimum: 0
+      description: CPR of the previous month; null without call records.
+    lines:
+      type: array
+      items:
+        type: object
+        required:
+        - key
+        - section
+        - label_en
+        - label_bn
+        - reason
+        - previous_sales
+        - target
+        - actual
+        - projection_milli
+        - raw_bp
+        - printed_bp
+        - amount_mtk
+        - bonus_mtk
+        - earned_mtk
+        - status
+        - threshold_bp
+        - cap_bp
+        additionalProperties: false
+        properties:
+          key:
+            type: string
+          section:
+            type: string
+            enum:
+            - cig_sales
+            - cig_memo
+            - blm
+            - cpr
+          label_en:
+            type: string
+          label_bn:
+            type:
+            - string
+            - 'null'
+          reason:
+            type: string
+            enum:
+            - eligible
+            - not_eligible
+            - removed
+            - leading
+            - halved
+            - no_calls
+            description: '`no_calls`: no call record in the previous month, so there is no CPR KPI.'
+          previous_sales:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            minimum: 0
+            description: Sales of the brand in the territory in the previous month, base units; null for BLM and
+              CPR.
+          target:
+            type: integer
+            format: int64
+            minimum: 0
+          actual:
+            type: integer
+            format: int64
+            minimum: 0
+          projection_milli:
+            type:
+            - integer
+            - 'null'
+            format: int64
+          raw_bp:
+            type: integer
+            format: int64
+            minimum: 0
+          printed_bp:
+            type: integer
+            format: int64
+            minimum: 0
+          amount_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+            description: Halving and bonus included.
+          bonus_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          earned_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          status:
+            type: string
+            enum:
+            - no_target
+            - not_started
+            - no_amount
+            - below_threshold
+            - earning
+            - capped
+          threshold_bp:
+            type: integer
+            minimum: 0
+            maximum: 20000
+          cap_bp:
+            type: integer
+            minimum: 10000
+            maximum: 100000

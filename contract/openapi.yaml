@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.73.0
+  version: 1.74.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -131,6 +131,7 @@ info:
     - 1.67.0 (lane portal-familiarity, D-PORTAL-FAM-01..12; no migration; additive; request file `docs/requests/contract-1.67-portal-familiarity.md`): the portal as the users know it. `ReportQuery.geo` gains `house` (the House level of the report filter: Wing, Division, Territory, House, Zone, Route), with the scope rule of the other selectors (403 `ERR_FORBIDDEN` for an unknown id and for a house outside the reach, alike). `putTerritoryTargetSet` no longer needs `change_reason` on the commit: without one the fixed text `Monthly target submitted for approval` is recorded; a reject still needs its reason. No schema is removed, no enum changes, no phone-facing schema changes.
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
+    - 1.74.0 (lane portal-parity, D-KPI-ENGINE-01..08; migration V0426; additive; no enum widens; request file `docs/requests/contract-1.74-kpi-engine.md`): the KPI engine. A KPI plan may carry engine `rules` (`KpiEngineRules`); its months are prepared and calculated by the worker and every reader shows what was stored. New `listKpiRuns`, `requestKpiRun` and `getKpiPayoutLines`; `KpiPlan` and `KpiPlanWrite` gain the optional `rules`; `achieved_mtk`, `achievement_bp` and `kpi_today_mtk` have values in a month the engine calculated.
     - 1.73.0 (lane portal-parity, D-TARGET-ENGINE-01..05; migration V0425; additive except TWO response-enum widenings, see `docs/requests/contract-1.73-target-engine.md`): the target grid and its engine. New `getTerritoryTargetGrid`, `deleteTerritoryTargetSet`, `requestTerritoryTargetRevise`, `listTerritoryTargetRevisions`; `TerritoryTargetSetWrite.grid_sha256`; `TerritoryTargetAllocationRow` gains `reject_count`, `revise_status`, `can_delete`, `can_revise`, `can_delete_target`; `TerritoryTargetSetRowError.code` gains `missing_route` and `variant_not_in_grid`, with `route_code`; the workbook of `getTerritoryTargetTemplate` is the grid in the current portal's layout; NATIONAL may decide an approval level a policy lists it for.
     - 1.70.0 (lane park-devices, owner instruction of 2026-12-05, D-OWNER-PARK-DEVICES-01; no migration; additive; it adds to everything in 1.69.0; 1.68.0 and 1.69.0 belong to lanes national-reports and national-tracking): enrolment and device management are PARKED behind ONE server switch (`ARON_DEVICE_MGMT_ENABLED`, default off in every environment). `LoginResponse.device_management` and `Me.device_management` (boolean) say whether the switch is on. While it is off: a field app signs in with username and password alone on any phone (no `bind_required`, no 403 `ERR_DEVICE_NOT_ENROLLED`, `ERR_DEVICE_SUSPENDED` or `ERR_DEVICE_REVOKED`; an unknown phone is recorded at its first login), and these operations answer 404 `ERR_NOT_FOUND` before any other check: `enrolDevice`, the device nonce, policy, status and command operations under `/v1/devices` (not `registerPushToken`), `bindDevice`, everything under `/v1/admin/devices`, `/v1/admin/enrolment-tokens`, `/v1/admin/device-otps`, `/v1/supervisor/device-otps` and `/v1/admin/mdm`. No operation, schema or code is removed. See docs/parked-enrolment-device-management.md.
     - 1.69.0 (lane national-tracking, D-NATTRACK-01..; migration V0417; additive; 1.68.0 belongs to lane national-reports; no request file): the Daily Tracking route-by-brand grid (`getTrackingRouteBrandGrid`, `exportTrackingRouteBrandGrid`) and the Performance Leaderboard (`getLeaderboardPerformance`, `getLeaderboardByProduct`) with their schemas. No schema is removed, no enum changes, no phone-facing schema changes.
@@ -2966,7 +2967,8 @@ paths:
         day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month has no achievement). Without `level` and `node_id` the node
         is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes one level down (national: wings, wing: divisions, division:
         territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only; match and lighter volume is `categories`. Percentages are integer
-        basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the owner has not defined achieved KPI money.
+        basis points (rounded half up, null when the target is 0). In a month the KPI engine calculated, `allocated_mtk`, `achieved_mtk` and `achievement_bp` are the stored KPI money of the SRs of the node (a route child has it only when
+        its SR holds no other route); in any other month the last two are null.
         A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk` and `volume` (no brand dimension) are null and `categories`
         is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
       parameters:
@@ -3081,6 +3083,72 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /v1/admin/kpi-plans/{month}/runs:
+    get:
+      tags: [admin-kpi-plans]
+      operationId: listKpiRuns
+      summary: The preparations of a KPI month and the requests to run one again (1.74.0).
+      description: Admin module `kpi` (read); ADMIN and SUPERADMIN. Company-wide, the same for every reach. A month without a preparation answers empty lists.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      responses:
+        '200':
+          description: The runs, newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiRuns' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-kpi-plans]
+      operationId: requestKpiRun
+      summary: Run the preparation of a KPI month again (1.74.0).
+      description: >-
+        Admin module `kpi` (write); ADMIN and SUPERADMIN. The worker takes the request within a minute or two: it reads the targets, the amounts and the assignments
+        as they are then, stores the month as a new version (the earlier one is kept) and calculates it up to yesterday. Idempotent by `request_uuid`. 404 when no engine
+        plan applies to the month, 409 when the month is closed, 400 `in_the_future` before the month starts.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KpiRunWrite' }
+      responses:
+        '202':
+          description: Accepted; the runs of the month with the waiting request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiRuns' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/dashboards/kpi-payout/srs/{user_id}:
+    get:
+      tags: [dashboards]
+      operationId: getKpiPayoutLines
+      summary: One SR's KPI month line by line, with the reason of every amount (1.74.0).
+      description: >-
+        Only for a month the KPI engine prepared, as stored: target, actual, days, projection, achievement, amount, bonus and the territory decision of every line, removed
+        brands included. The readers of `getKpiPayoutReport` except BRAND (403). An SR outside the caller's reach is 404, like one that has no result.
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, description: 'The SR.' }
+        - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      responses:
+        '200':
+          description: The lines.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPayoutLines' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/dashboards/kpi-payout/months:
     get:
       tags: [dashboards]
@@ -3109,7 +3177,8 @@ paths:
         report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the
         last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside
         the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users,
-        and then reads only the components of its own brands. Computed on read from the daily aggregates.
+        and then reads only the components of its own brands. A month whose plan has engine `rules` shows what the KPI engine stored (nothing is calculated on read;
+        `days_total` is then the working days of the month and 404 is answered until the month is prepared); any other month is computed on read from the daily aggregates.
       parameters:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
         - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
@@ -12375,7 +12444,7 @@ components:
         memo_achieved: { type: integer, format: int64, minimum: 0, description: 'Memos containing the brand, once per memo.' }
         memo_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
         kpi_alloc_mtk: { type: integer, format: int64, minimum: 0 }
-        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Null until the owner defines it. }
+        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.' }
         by_pack:
           type: array
           maxItems: 20
@@ -12421,7 +12490,7 @@ components:
         memo_achieved: { type: integer, format: int64, minimum: 0, description: 'Memos containing the brand, once per memo, summed over the routes.' }
         memo_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
         kpi_alloc_mtk: { type: integer, format: int64, minimum: 0 }
-        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Null until the owner defines it. }
+        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.' }
         by_pack:
           type: array
           maxItems: 40
@@ -12437,8 +12506,8 @@ components:
         sr_name: { type: [string, 'null'], maxLength: 120, description: 'Only on a route node: the SR assigned to the route on the date the figures run to.' }
         routes: { type: integer, minimum: 0 }
         allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
-        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
-        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
         volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }] }
         memo: { $ref: '#/components/schemas/KpiTotal' }
         cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
@@ -12455,8 +12524,8 @@ components:
         routes: { type: integer, minimum: 0, description: 'All routes of the node in the caller''s reach, active or not (a retired route can still carry a month''s memos).' }
         routes_with_kpi: { type: integer, minimum: 0, description: Routes that have any KPI target or sale in the month. }
         allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sum of the routes'' month allocations; null when no route has one and for a BRAND user.' }
-        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
-        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
         volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }], description: 'Cigarette volume total in base units; null for a BRAND user.' }
         memo: { $ref: '#/components/schemas/KpiTotal' }
         cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
@@ -21145,6 +21214,7 @@ components:
         change_reason: { type: string, minLength: 10, maxLength: 500 }
         components: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
         amounts: { type: array, maxItems: 20000, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+        rules: { oneOf: [{ $ref: '#/components/schemas/KpiEngineRules' }, { type: 'null' }], description: 'Given: the KPI engine prepares and calculates the months of this plan, up to the next plan that has rules (1.74.0). Then no zone or SR amount, no typed target and no `include_today`. Absent or null: calculated on read as before.' }
     KpiPlan:
       type: object
       description: The plan of a KPI month as stored (1.65.0).
@@ -21166,6 +21236,138 @@ components:
         updated_at: { type: [string, 'null'] }
         components: { type: array, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
         amounts: { type: array, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+        rules: { oneOf: [{ $ref: '#/components/schemas/KpiEngineRules' }, { type: 'null' }], description: 'The engine rules (1.74.0); null for a plan that is calculated on read.' }
+    KpiEngineRules:
+      type: object
+      description: The settings of the KPI engine in a plan (1.74.0; docs/reports/15-ff-kpi.md). A key names a line of the plan.
+      required: [working_days, leading_pair, leading_halve_below, kept_pair, min_sales, memo_pair, cpr]
+      additionalProperties: false
+      properties:
+        working_days: { type: [integer, 'null'], minimum: 1, maximum: 31, description: 'Total working days of the month; null means 26.' }
+        leading_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette sales lines: the higher seller of last month in the territory leads, the first one on a tie; the other is removed. The leading line also gets the amounts of the lines that are not eligible.' }
+        leading_halve_below: { type: integer, format: int64, minimum: 0, maximum: 1000000000, description: 'The own amount of the leading line is halved below these sales, base units.' }
+        kept_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette sales lines: only the higher seller stays, the first one on a tie.' }
+        min_sales:
+          type: array
+          maxItems: 60
+          description: The least sales of last month that make a cigarette sales line eligible; a line without an entry needs 1.
+          items:
+            type: object
+            required: [component_key, min_sales]
+            additionalProperties: false
+            properties:
+              component_key: { type: string, minLength: 2, maxLength: 40 }
+              min_sales: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        memo_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette memo lines: the higher seller carries the amount, the first one on a tie; the other shows 0.' }
+        cpr:
+          type: object
+          description: The CPR target from the CPR of the previous month, basis points.
+          required: [floor_bp, raise_bp, keep_above_bp, cap_bp]
+          additionalProperties: false
+          properties:
+            floor_bp: { type: integer, minimum: 0, maximum: 10000 }
+            raise_bp: { type: integer, minimum: 0, maximum: 10000 }
+            keep_above_bp: { type: integer, minimum: 0, maximum: 10000 }
+            cap_bp: { type: integer, minimum: 0, maximum: 10000 }
+    KpiRunWrite:
+      type: object
+      description: A request to run the preparation of a KPI month again (1.74.0).
+      required: [request_uuid, reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    KpiRuns:
+      type: object
+      description: The preparations of a KPI month, newest first, and the last run requests (1.74.0).
+      required: [month, preparations, requests]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        preparations:
+          type: array
+          items:
+            type: object
+            required: [version, current, plan_month, plan_version, sr_count, prepared_at, prepared_by, closed_at, calculation]
+            additionalProperties: false
+            properties:
+              version: { type: integer, minimum: 1 }
+              current: { type: boolean, description: The version every reader shows. }
+              plan_month: { $ref: '#/components/schemas/RouteTargetMonth' }
+              plan_version: { type: integer, minimum: 0 }
+              sr_count: { type: integer, minimum: 0 }
+              prepared_at: { $ref: '#/components/schemas/Timestamp' }
+              prepared_by: { type: [string, 'null'], description: 'Username; null for the scheduled run.' }
+              closed_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }], description: The month is final and locked. }
+              calculation:
+                type: [object, 'null']
+                description: The last calculation; null before the first.
+                required: [through_date, days_elapsed, days_total, rows, duration_ms, finished_at]
+                additionalProperties: false
+                properties:
+                  through_date: { $ref: '#/components/schemas/BusinessDate' }
+                  days_elapsed: { type: integer, minimum: 0 }
+                  days_total: { type: integer, minimum: 0 }
+                  rows: { type: integer, minimum: 0 }
+                  duration_ms: { type: integer, minimum: 0 }
+                  finished_at: { $ref: '#/components/schemas/Timestamp' }
+        requests:
+          type: array
+          items:
+            type: object
+            required: [request_uuid, reason, requested_by, requested_at, outcome, finished_at]
+            additionalProperties: false
+            properties:
+              request_uuid: { $ref: '#/components/schemas/Uuid' }
+              reason: { type: string }
+              requested_by: { type: string }
+              requested_at: { $ref: '#/components/schemas/Timestamp' }
+              outcome: { type: string, enum: [waiting, done, no_plan, closed, failed] }
+              finished_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+    KpiPayoutLines:
+      type: object
+      description: One SR's KPI month as the KPI engine stored it (1.74.0).
+      required: [month, name, sr_user_id, username, fullname, zone, territory, version, prepared_at, closed_at, through_date, days_total, days_elapsed, previous_cpr_bp, lines]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        name: { type: string }
+        sr_user_id: { $ref: '#/components/schemas/Id' }
+        username: { type: string }
+        fullname: { type: string }
+        zone: { type: string }
+        territory: { type: string }
+        version: { type: integer, minimum: 1 }
+        prepared_at: { $ref: '#/components/schemas/Timestamp' }
+        closed_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        through_date: { type: [string, 'null'], description: 'The last counted Dhaka day; null before the first calculation.' }
+        days_total: { type: integer, minimum: 0 }
+        days_elapsed: { type: integer, minimum: 0 }
+        previous_cpr_bp: { type: [integer, 'null'], minimum: 0, description: 'CPR of the previous month; null without call records.' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [key, section, label_en, label_bn, reason, previous_sales, target, actual, projection_milli, raw_bp, printed_bp, amount_mtk, bonus_mtk, earned_mtk, status, threshold_bp, cap_bp]
+            additionalProperties: false
+            properties:
+              key: { type: string }
+              section: { type: string, enum: [cig_sales, cig_memo, blm, cpr] }
+              label_en: { type: string }
+              label_bn: { type: [string, 'null'] }
+              reason: { type: string, enum: [eligible, not_eligible, removed, leading, halved, no_calls], description: '`no_calls`: no call record in the previous month, so there is no CPR KPI.' }
+              previous_sales: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sales of the brand in the territory in the previous month, base units; null for BLM and CPR.' }
+              target: { type: integer, format: int64, minimum: 0 }
+              actual: { type: integer, format: int64, minimum: 0 }
+              projection_milli: { type: [integer, 'null'], format: int64 }
+              raw_bp: { type: integer, format: int64, minimum: 0 }
+              printed_bp: { type: integer, format: int64, minimum: 0 }
+              amount_mtk: { type: integer, format: int64, minimum: 0, description: 'Halving and bonus included.' }
+              bonus_mtk: { type: integer, format: int64, minimum: 0 }
+              earned_mtk: { type: integer, format: int64, minimum: 0 }
+              status: { type: string, enum: [no_target, not_started, no_amount, below_threshold, earning, capped] }
+              threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+              cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
     KpiPlanSummary:
       type: object
       required: [month, name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, copied_from, multiplier_bp, change_reason, version, updated_at, components, amount_rows, default_total_mtk]

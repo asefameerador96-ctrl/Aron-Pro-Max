@@ -137,6 +137,7 @@ class ScopeLeakAcrossEndpointsTest {
                 .bind("u", other.userId).mapTo(String::class.java).list()
             otherUuids += seedOtherRows(h, other)
             otherUuids += seedOtherTicket(h) // tso-manual B1
+            seedKpiEngineMonth(h, other.userId)
             // getFlaggedMemos (contract 1.8.0) reads only flagged memos: one stored memo of each division carries a flag.
             h.execute("UPDATE app.memo SET server_flags = '{price_mismatch}' WHERE id IN (SELECT max(id) FROM app.memo WHERE user_id IN (${own.userId}, ${other.userId}) GROUP BY user_id)")
             // Record paths named by uuid or row id are aimed at the other division's rows (the other-path variant).
@@ -686,6 +687,17 @@ class ScopeLeakAcrossEndpointsTest {
      * qaroutetso1001 covering SIB-SR-D (every route of Z-SIB) and MIR-SR-D (one of the routes of Z-MIR), and
      * qapartialtso1001 covering MIR-SR-D only (part of one zone).
      */
+    /**
+     * The KPI engine month the contract's sample month names (November 2026), prepared and calculated for both divisions, and a run request of the other division's user: the KPI
+     * Report, the lines of one SR and the run list are judged by them.
+     */
+    private fun seedKpiEngineMonth(h: org.jdbi.v3.core.Handle, otherUser: Long) {
+        val month = java.time.LocalDate.parse("2026-11-01")
+        check(h.createQuery("SELECT app.seed_kpi_engine_plan(:m)").bind("m", month).mapTo(Boolean::class.java).one()) { "the seeded brands do not match the KPI sheet" }
+        com.aktcl.aron.backend.analytics.KpiEngineService(world.fresh.db, world.clock).also { it.prepare(month); it.calculate(month, month.plusDays(29)) }
+        h.execute("INSERT INTO app.kpi_run_request (request_uuid, month, reason, requested_by, outcome, finished_at) VALUES (gen_random_uuid(), DATE '2026-11-01', 'LKX seeded run request', $otherUser, 'done', now())")
+    }
+
     private fun seedTsoLevels(h: org.jdbi.v3.core.Handle) {
         h.execute(
             """
