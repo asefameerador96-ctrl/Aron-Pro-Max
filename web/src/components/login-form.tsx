@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { Problem } from "@/contract/types";
 import { ChangePasswordForm } from "./change-password-form";
 import { useI18n } from "./i18n-provider";
@@ -13,6 +13,17 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; data: R
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return { ok: res.ok, data };
+}
+
+const never = () => () => {};
+/** Sign in stays disabled until the page's script runs: an earlier press would be lost. */
+function SignInButton({ busy, className, children }: { busy: boolean; className: string; children: ReactNode }) {
+  const ready = useSyncExternalStore(never, () => true, () => false);
+  return (
+    <button type="submit" disabled={busy || !ready} aria-busy={busy || undefined} className={className}>
+      {children}
+    </button>
+  );
 }
 
 export function LoginForm({ next }: { next: string }) {
@@ -95,10 +106,11 @@ export function LoginForm({ next }: { next: string }) {
     );
   }
 
+  // The forms POST: a press before the script runs must never put the password in the address.
   return (
     <div>
       {step === "password" ? (
-        <form onSubmit={onPassword} className="space-y-4" data-testid="login-form">
+        <form method="post" onSubmit={onPassword} className="space-y-4" data-testid="login-form">
           <label className={label}>
             {t("auth.username")}
             <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={40} className={input} />
@@ -116,12 +128,12 @@ export function LoginForm({ next }: { next: string }) {
             <input type="checkbox" name="remember" defaultChecked={false} data-testid="remember-me" className="size-5 accent-accent-graphic" />
             {t("auth.remember")}
           </label>
-          <button type="submit" disabled={busy} aria-busy={busy || undefined} className={button}>
+          <SignInButton busy={busy} className={button}>
             {t("auth.submit")}
-          </button>
+          </SignInButton>
         </form>
       ) : (
-        <form onSubmit={onMfa} className="space-y-4" data-testid="mfa-form">
+        <form method="post" onSubmit={onMfa} className="space-y-4" data-testid="mfa-form">
           <h2 className="text-heading text-primary">{t("auth.mfa.title")}</h2>
           <p className="text-body text-secondary">{t("auth.mfa.hint")}</p>
           <label className={label}>

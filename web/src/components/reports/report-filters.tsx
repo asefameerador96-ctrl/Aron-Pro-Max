@@ -1,3 +1,4 @@
+import { Icon } from "@/components/kit/icons";
 import type { ScopeSummary } from "@/contract/types";
 import { t, type Locale } from "@/lib/i18n";
 import { isVendorPage, type WebReport } from "@/lib/reports/catalog";
@@ -81,7 +82,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null;
   const subs = has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={report.outletGroup ? tv(locale, "rv.sub_channel") : t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null;
   return (
-    <form method="get" className={report.boxOnly ? "vp-filter vp-filter-box" : report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : "vp-filter"} data-testid="report-filters">
+    <form method="get" className={report.boxOnly ? "vp-filter vp-filter-box" : report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : report.astha || (report.bare && report.campaign) || report.slug === "outlet-approval" ? "vp-filter vp-filter-wide" : report.slug === "free-sample" ? "vp-filter vp-filter-sample" : "vp-filter"} data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
       <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
       {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}
@@ -91,7 +92,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {has("period") && !report.brandChoice && !report.outletGroup ? (
           report.monthPicker ? (
             <MonthField value={val(params, "month")} max={today.slice(0, 7)} required label={tv(locale, "rv.select_month")} placeholder={tv(locale, "rv.select_month")} testId="filter-month" />
-          ) : report.singleDate ? <DateRange single label={report.boxOnly ? tv(locale, "rv.date") : undefined} from={val(params, "date") || today} /> : report.slug === "outlet-requests" ? <DateRange required label={tv(locale, "rv.date_range")} from={val(params, "from")} to={val(params, "to")} />
+          ) : report.singleDate ? <DateRange single label={tv(locale, report.boxOnly ? "rv.date" : "rv.choose_date")} from={val(params, "date") || today} /> : report.slug === "outlet-requests" ? <DateRange required label={tv(locale, "rv.date_range")} from={val(params, "from")} to={val(params, "to")} />
             : <DateRange label={report.slug === "free-sample" ? tv(locale, "rv.date_range") : undefined} from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
         {locationLast ? null : location}
@@ -317,6 +318,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         )}
         {report.excel !== false && report.buttons !== "data" ? (
           <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className={`vp-btn ${report.buttons === "download" ? "vp-btn-data" : "vp-btn-excel"}`} data-testid="get-excel">
+            {report.buttons === "download" ? <Icon name="download" size={14} /> : null}
             {t(locale, report.buttons === "download" ? "pf.rep.download_report" : "natrep.get_excel")}
           </button>
         ) : null}

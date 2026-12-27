@@ -38,6 +38,7 @@ const pairs = {
   "rv.select_month": ["Select month", "মাস নির্বাচন করুন"],
   "rv.sort_by": ["Sort", "সাজান"],
   "rv.outlet_type": ["Outlet Type", "আউটলেটের ধরন"],
+  "rv.choose_date": ["Choose Date", "তারিখ নির্বাচন করুন"],
   "rv.select_outlet_type": ["Select Outlet Type", "আউটলেটের ধরন নির্বাচন করুন"],
   "rv.pw.title": ["Change Password", "পাসওয়ার্ড পরিবর্তন"],
   "rv.pw.guideline": ["Password Changing Guideline", "পাসওয়ার্ড পরিবর্তনের নিয়ম"],

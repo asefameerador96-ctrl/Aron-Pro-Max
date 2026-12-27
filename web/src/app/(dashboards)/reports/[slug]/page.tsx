@@ -173,7 +173,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           {pii && result.problem.code === "ERR_RATE_LIMITED" ? t(locale, "pii.limited") : problemMessage(locale, result.problem.code)}
         </p>
       ) : (
-        <div className={report.cards ? "vp-card vp-card-fit space-y-4" : report.grades || report.outletGroup ? "space-y-5" : "space-y-4"}>
+        <div className={report.cards || report.slug === "free-sample" ? "vp-card vp-card-fit space-y-4" : report.grades || report.outletGroup ? "space-y-5" : "space-y-4"}>
           <div className="flex flex-wrap gap-2 empty:hidden">
             {report.workbook && report.excel !== false ? (
               <a href={`/api/bff/reports/${slug}/export${qs({ format: "xlsx", book: "1" }, ["page", "job"]).slice(`/reports/${slug}`.length)}`} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-workbook">

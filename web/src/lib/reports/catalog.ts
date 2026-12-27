@@ -130,7 +130,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // lane national-reports: Browse Retailer as the vendor draws it (Outlets: 25 columns, header search, Outlet Count, the pencil to Edit Retailer)
   { row: "NAT-07", slug: "browse-retailer", key: "browse-retailer", titleKey: "natrep.browse_retailer", pageTitleKey: "natrep.browse_retailer.page", area: "outlet", filters: ["geo", "column_filters"], roles: NO_BRAND, pager: "count", outletCount: true, headerSearch: true, editAction: true },
   { row: "F-WEB-008", slug: "skus", key: "sku-list", titleKey: "report.skus", area: "sales", filters: [], openList: { size: 20, sort: "sort" }, pager: "pages" },
-  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...DAY, "outlet_code"], singleDate: true, buttons: "data" }, // tso-manual W1 (XA-03): the server's outlet code filter
+  { row: "F-WEB-011", slug: "task-planner", key: "task-planner", titleKey: "report.task_planner", area: "field_force", filters: [...DAY, "outlet_code"], singleDate: true, buttons: "data", bare: true }, // tso-manual W1 (XA-03): the server's outlet code filter
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
   { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
   { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
@@ -144,7 +144,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-021A", slug: "gigo-attendance", key: "gigo", titleKey: "report.gigo_attendance", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
-  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, empty: "text", heading: true },
+  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, empty: "text", heading: true, bare: true },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: ["geo", "products", "location", "period"], locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "route", brandChoice: true, monthToDate: true, grades: true, size: 500 },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },

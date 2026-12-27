@@ -300,14 +300,36 @@ html[data-overlay] .table-scroll thead th {
   font-weight: 400;
   box-shadow: none;
 }
-/* Entries under a parent: text only, 48 px in; the page on screen sits on a dark plum bar that starts 24 px in and runs to the edge. */
+/* Entries under a parent: text only, 48 px in, on a dark plum panel that starts 24 px in and runs to the edge; the page on screen has a blue bar at the end. */
+.aron-rail .nav-items {
+  margin-inline-start: 24px;
+  background-color: var(--vp-rail-active);
+}
 .aron-rail .nav-items .nv {
   min-height: max(40px, var(--ctl-h));
-  margin-inline-start: 24px;
   padding-inline-start: 24px;
 }
 .aron-rail .nav-items .nv[aria-current="page"] {
-  background-color: var(--vp-rail-active);
+  border-inline-end: 3px solid var(--vp-page-active);
+}
+/* The icon rail has no parent names: its entries stand on the gradient itself, the page on screen on the plum. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .aron-rail.shell-rail .nav-items {
+    margin-inline-start: 0;
+    background-color: transparent;
+  }
+  .shell-rail .nav-items .nv[aria-current="page"] {
+    background-color: var(--vp-rail-active);
+  }
+}
+@media (min-width: 64rem) {
+  :root[data-nav="rail"] .aron-rail.shell-rail .nav-items {
+    margin-inline-start: 0;
+    background-color: transparent;
+  }
+  :root[data-nav="rail"] .shell-rail .nav-items .nv[aria-current="page"] {
+    background-color: var(--vp-rail-active);
+  }
 }
 /* The round toggle rides on the edge between the sidebar and the top bar. */
 .rail-toggle {
@@ -615,7 +637,7 @@ dialog.sheet-start::backdrop {
 
 /* Report pages in the current portal's look (D-PORTAL-PARITY-01): a white card, a blue filter box, a blue table head, square page boxes. */
 .vp-card {
-  min-height: calc(100dvh - var(--topbar-h) - 22px);
+  min-height: 500px;
   border-radius: 4px;
   background: var(--vp-surface);
   padding: 20px;
@@ -688,7 +710,17 @@ dialog.sheet-start::backdrop {
 }
 .vp-control {
   display: block;
-  padding: 0 8px;
+  padding: 0 10px;
+}
+/* The one-choice list of the current portal: a light divider and a light chevron at its end. */
+select.vp-control {
+  appearance: none;
+  padding-inline-end: 40px;
+  text-overflow: ellipsis;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b8b8b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center / 19px 19px,
+    linear-gradient(#cccccc, #cccccc) no-repeat right 36px center / 1px calc(100% - 16px),
+    #ffffff;
 }
 .vp-control option {
   background: #ffffff;
@@ -701,7 +733,79 @@ dialog.sheet-start::backdrop {
 }
 .vp-filter .ms-box svg,
 .vp-filter .ms-clear {
-  color: #6c757d;
+  color: #aaaaaa;
+}
+.vp-filter .ms-box svg {
+  width: 22px;
+  height: 22px;
+}
+/* The geography lists are a little taller and rounder than the other fields. */
+.vp-filter .vp-item-geo .ms-box {
+  min-height: 40px;
+  border-radius: 6px;
+}
+.vp-item-range .vp-field,
+.vp-item > .vp-field {
+  border-radius: 6px;
+}
+.vp-field > span[aria-hidden="true"] {
+  color: #bfbfbf;
+}
+/* Pages whose fields stand five to a row, further apart, with smaller buttons. */
+.vp-filter-wide .vp-fields {
+  row-gap: 24px;
+}
+@media (min-width: 64rem) {
+  .vp-filter-wide .vp-item {
+    flex: 0 0 calc((100% - 96px) / 5);
+  }
+}
+@media (min-width: 64rem) {
+  .vp-cards .vp-filter-wide .vp-item:not(.vp-item-geo) {
+    flex-basis: calc((100% - 96px) / 5);
+  }
+  .vp-filter-wide .vp-item:not(:last-child, .vp-item-geo) {
+    margin-inline-end: 8px;
+  }
+}
+.vp-filter-wide .vp-btn {
+  width: 110px;
+}
+.vp-filter-wide .vp-actions,
+.vp-filter-five .vp-actions {
+  margin-top: 25px;
+}
+.vp-filter-sample .vp-fields {
+  row-gap: 24px;
+}
+.vp-filter-sample .vp-actions {
+  gap: 8px;
+  margin-top: 29px;
+}
+@media (min-width: 64rem) {
+  .vp-filter-sample {
+    margin: 24px 18px;
+  }
+}
+.vp-filter-sample {
+  box-shadow: var(--elev-card);
+}
+.vp-filter-sample .vp-btn {
+  width: 102px;
+  font-weight: 400;
+}
+.vp-filter-five {
+  border-radius: 20px;
+  padding: 20px;
+}
+.vp-filter-five .vp-btn {
+  display: inline-flex;
+  width: 142px;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 400;
 }
 .vp-filter .ms-open {
   min-height: 37px;
@@ -731,7 +835,7 @@ dialog.sheet-start::backdrop {
   cursor: pointer;
   align-items: center;
   justify-content: center;
-  color: #6c757d;
+  color: #b0b0b0;
 }
 .vp-day {
   display: inline-flex;
@@ -1097,7 +1201,7 @@ a.vp-btn {
   margin: 0 -10px;
 }
 .nat-filter {
-  padding-bottom: 16px;
+  padding-bottom: 13px;
 }
 .nat-orange {
   display: inline-flex;
@@ -1172,7 +1276,53 @@ a.vp-btn {
   box-shadow: 0 2px 22px rgb(0 0 0 / 0.16);
 }
 .nat-dash .nat-row1 {
-  min-height: 206px;
+  min-height: 207px;
+}
+/* Ring cards: the figures centred on the left 42 percent, the ring on the right, sized by the card as on the current portal. */
+.nat-ring {
+  aspect-ratio: 1;
+  container-type: inline-size;
+}
+.nat-split {
+  display: grid;
+  grid-template-columns: 42% 52%;
+  justify-content: space-between;
+  align-items: center;
+}
+.nat-split > :first-child {
+  justify-self: center;
+  align-items: center;
+}
+.nat-split-wide {
+  grid-template-columns: 42% 54.6%;
+}
+.nat-split-sales {
+  padding: 4px 0 19px;
+}
+.nat-split-sales > :first-child {
+  transform: translateY(12px);
+}
+.nat-calls,
+.nat-std {
+  display: grid;
+  grid-template-columns: minmax(45%, max-content) minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+}
+.nat-std {
+  grid-template-columns: minmax(43%, max-content) minmax(0, 1fr);
+}
+.nat-calls .nat-legend {
+  gap: 15.5px;
+  line-height: 14.5px;
+}
+.nat-std .nat-legend {
+  gap: 12.5px;
+  line-height: 13.5px;
+}
+.nat-off {
+  font-weight: 400;
+  color: var(--text-primary);
 }
 .nat-dash .nat-row3 {
   min-height: 395px;
@@ -1208,13 +1358,30 @@ a.vp-btn {
   display: none;
 }
 .nat-dash .nat-meter {
+  margin-top: 1.5px;
   height: 18px;
 }
 .nat-dash .nat-meter > div {
   background: linear-gradient(90deg, var(--ring-to), var(--ring-from));
 }
 .nat-dash .nat-bar {
-  max-width: 24px;
+  width: 60%;
+  max-width: none;
+}
+/* The third row splits at one third of the page, the fourth on the twelve columns, as on the current portal. */
+@media (min-width: 80rem) {
+  .nat-dash [data-testid="nat-ch-std"] {
+    margin-inline-end: -8px;
+  }
+  .nat-dash [data-testid="nat-breakdown"] {
+    margin-inline-start: 8px;
+  }
+}
+.nat-dash [data-testid="y-axis"] > span {
+  font-size: 11px;
+}
+.nat-dash [data-testid="breakdown-chart"] .border-divider {
+  border-color: color-mix(in srgb, var(--border-divider) 35%, transparent);
 }
 .nat-bars > li {
   width: 38px;
@@ -1229,8 +1396,8 @@ a.vp-btn {
   line-height: 13px;
 }
 .nat-dash .nat-card-head summary {
-  width: 28px;
-  height: 28px;
+  width: 31px;
+  height: 31px;
 }
 .nat-ff .ms-label::after {
   content: ":";
@@ -1297,6 +1464,7 @@ a.vp-btn {
 }
 :root:not([data-theme="light"]) {
   --vp-ink: var(--accent);
+  --nat-grey: var(--text-primary);
   --ch-gt-ink: var(--accent);
   --ch-dcc-ink: var(--text-primary);
   --ch-astha-ink: var(--text-primary);

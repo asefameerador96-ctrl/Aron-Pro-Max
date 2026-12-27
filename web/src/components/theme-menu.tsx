@@ -105,11 +105,11 @@ export function UserMenu({ name, who, children }: { /** Shown under the avatar. 
   const option = "flex min-h-(--ctl-h) w-full items-center gap-2 rounded-chip px-3 text-body text-secondary hover:bg-pressed aria-[checked=true]:bg-accent-container aria-[checked=true]:text-accent-on-container aria-[checked=true]:font-semibold";
   return (
     <details ref={details} className="relative" data-testid="user-menu">
-      <summary className="flex min-h-(--ctl-h) cursor-pointer list-none flex-col items-center justify-center gap-1 px-1 text-secondary [&::-webkit-details-marker]:hidden" title={who} aria-label={t("pf.user_menu", { who })}>
+      <summary className="flex min-h-(--ctl-h) cursor-pointer list-none flex-col items-center justify-center gap-1 px-1 lg:items-end lg:px-0 text-secondary [&::-webkit-details-marker]:hidden" title={who} aria-label={t("pf.user_menu", { who })}>
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-(--vp-ink) text-(--vp-ink)" aria-hidden="true">
           <Icon name="user" size={32} />
         </span>
-        <span className="hidden max-w-56 truncate text-[13px] leading-4 text-primary lg:inline" data-testid="who" title={who}>
+        <span className="hidden max-w-56 truncate text-[13px] leading-4 text-(--nat-grey) lg:inline" data-testid="who" title={who}>
           {name}
         </span>
       </summary>

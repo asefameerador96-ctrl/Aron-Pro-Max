@@ -73,7 +73,7 @@ export function ChangePasswordForm({ endpoint = "/api/bff/password", onResponse,
     </label>
   );
   return (
-    <form onSubmit={onSubmit} noValidate className={page ? "mx-auto w-full max-w-[360px] space-y-6" : "max-w-md space-y-4"} data-testid="password-form">
+    <form method="post" onSubmit={onSubmit} noValidate className={page ? "mx-auto w-full max-w-[360px] space-y-6" : "max-w-md space-y-4"} data-testid="password-form">
       {page ? (
         <>
           {pageField("old", "rv.pw.old", "current-password")}

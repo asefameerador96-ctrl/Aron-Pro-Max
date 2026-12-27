@@ -60,6 +60,8 @@ test("the 'i' button shows the Total Target (the one-day target of the date), po
 
 test("filters change the cards only when Apply Filter is pressed, and the House level exists", async ({ page }) => {
   await open(page);
+  await expect(page.getByTestId("filter-panel")).toBeHidden(); // closed first, as on the current portal
+  await page.getByTestId("filter-toggle").click();
   await expect(page.getByTestId("filter-house")).toBeVisible();
   const before = await page.getByTestId("sales-total-cigarette").innerText();
   await page.getByTestId("filter-wing").getByRole("button", { name: /All Selected/ }).click();

@@ -31,7 +31,7 @@ const PROD: { key: ProdKey; list: keyof NationalFilters; parent: ProdKey | null 
 export function FilterPanel({ filters, initial, today }: { filters: NationalFilters; initial: NationalQuery; today: string }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [shown, setShown] = useState(true);
+  const [shown, setShown] = useState(false); // closed until the Filter button is pressed, as on the current portal
   const [geo, setGeo] = useState<Record<GeoKey, string[]>>(() => Object.fromEntries(GEO.map((g) => [g.key, (initial[g.key] ?? []).map(String)])) as Record<GeoKey, string[]>);
   const [prod, setProd] = useState<Record<ProdKey, string[]>>(() => Object.fromEntries(PROD.map((g) => [g.key, initial[g.key] ?? []])) as Record<ProdKey, string[]>);
 
@@ -117,7 +117,7 @@ export function FilterPanel({ filters, initial, today }: { filters: NationalFilt
         <div className="nat-apply">
           <button type="submit" data-testid="filter-apply" className="nat-orange">
             {t("nat.filter.apply")}
-            <Icon name="filter" size={16} />
+            <Icon name="funnel" size={16} />
           </button>
         </div>
       </form>

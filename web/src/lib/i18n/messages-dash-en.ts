@@ -45,7 +45,7 @@ export const dashEn = {
   "report.download_upload_log": "Data Entry Log",
   "report.final_submit_zone_log": "Final Submit Log Report",
   "report.sheets": "Sheets of this report",
-  "filter.submit_status": "Submit status",
+  "filter.submit_status": "Submit Status",
   "filter.submit_status.done": "Done",
   "filter.submit_status.not_done": "Not Done",
   "filter.report_type": "Report type",
