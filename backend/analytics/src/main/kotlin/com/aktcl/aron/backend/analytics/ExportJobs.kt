@@ -65,9 +65,9 @@ class ExportJobService(
     fun runNext(): Boolean {
         val now = OffsetDateTime.ofInstant(clock.now(), ZoneOffset.UTC)
         val job = db.jdbi.inTransaction<Claimed?, Exception> { h ->
-            // A job that was started long ago and has lost its worker again is given up: a file that kills its worker would otherwise be retried for ever.
-            h.createUpdate("UPDATE app.report_export SET status = 'failed', error = 'the export could not be finished; narrow the filters', finished_at = :n WHERE status = 'running' AND claimed_at < :t AND started_at < :g")
-                .bind("n", now).bind("t", now.minusSeconds(leaseS)).bind("g", now.minusSeconds(giveUpS)).execute()
+            // A job still losing its worker 45 minutes after its first start is given up: a file that kills its worker would otherwise be retried for ever.
+            h.createUpdate("UPDATE app.report_export SET status = 'failed', error = 'the export could not be finished; narrow the filters', finished_at = :n WHERE status = 'running' AND claimed_at < :t AND claimed_at >= started_at + make_interval(secs => :g)")
+                .bind("n", now).bind("t", now.minusSeconds(leaseS)).bind("g", giveUpS.toDouble()).execute()
             // A job whose worker vanished (lease over) goes back to the queue before the claim.
             h.createUpdate("UPDATE app.report_export SET status = 'queued', claimed_by = NULL, claimed_at = NULL WHERE status = 'running' AND claimed_at < :t")
                 .bind("t", now.minusSeconds(leaseS)).execute()
