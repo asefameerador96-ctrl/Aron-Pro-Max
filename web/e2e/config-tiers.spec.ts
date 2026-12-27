@@ -14,7 +14,7 @@ async function enter(page: Page, tier: Tier, user: "admin1" | "super1"): Promise
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await loginOk(page, user, user === "admin1" ? "admin-pass-1" : "super-pass-1", "123456");
-  await page.context().addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+  await page.context().addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
   if (tier === "C") {
     // Chromium has no emulateMedia switch for reduced transparency, so use the DevTools protocol (the media query is the dependable C path).
     const cdp = await page.context().newCDPSession(page);

@@ -19,7 +19,7 @@ test.beforeEach(async () => {
 });
 
 async function english(context: BrowserContext) {
-  await context.addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+  await context.addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
 }
 
 // Login stores the user's own language (Bangla); the journeys read English labels, so switch the cookie after login.

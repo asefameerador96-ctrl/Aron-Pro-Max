@@ -40,7 +40,7 @@ test.beforeEach(async () => {
 });
 
 async function english(context: BrowserContext) {
-  await context.addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+  await context.addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
 }
 
 for (const scheme of ["light", "dark"] as const) {

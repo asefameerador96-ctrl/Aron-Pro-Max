@@ -5,7 +5,6 @@ import { problemResponse, sameOrigin } from "@/lib/api/guard";
 import { MFA_COOKIE } from "@/lib/auth/cookies";
 import { WEB_ROLES, hasRole } from "@/lib/auth/roles";
 import { extractRefreshToken, readMfaToken, sessionFromLogin, setAuthCookies } from "@/lib/auth/service";
-import { LOCALE_COOKIE } from "@/lib/i18n/types";
 
 // Matches MfaVerifyRequest.code in the contract: 6 digits (TOTP) or XXXX-XXXX (recovery code).
 const Body = z.object({ code: z.string().regex(/^([0-9]{6}|[A-Z0-9]{4}-[A-Z0-9]{4})$/) }).strict();
@@ -25,6 +24,5 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({ status: "ok", user: session.user, scope: session.scope });
   setAuthCookies(res, { session, refreshToken: extractRefreshToken(r.response, r.data.refresh_token), refreshExpiresAt: r.data.refresh_expires_at ?? null });
-  res.cookies.set(LOCALE_COOKIE, session.user.locale, { path: "/", sameSite: "lax", maxAge: 365 * 86_400 });
   return res;
 }

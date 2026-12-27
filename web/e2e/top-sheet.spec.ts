@@ -9,7 +9,7 @@ test.beforeEach(async () => {
 
 test("top sheet: opens with its legend, reads by route on Total, then by zone", async ({ page }) => {
   await loginOk(page, "nat1", "nat-pass-1");
-  await page.context().addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+  await page.context().addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
   await page.goto("/reports/tso-top-sheet");
   await expect(page.getByTestId("grade-legend").getByRole("listitem")).toHaveCount(4);
   await expect(page.getByTestId("report-table")).toHaveCount(0);

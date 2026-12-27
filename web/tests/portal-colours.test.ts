@@ -1,4 +1,4 @@
-// D-PORTAL-PARITY-11 (owner ruling 2026-12-27): the light theme carries the current portal's exact colours, also under 4.5:1. The other
+// D-PORTAL-PARITY-18 (owner ruling 2026-12-27): the light theme carries the current portal's exact colours, also under 4.5:1. The other
 // themes stay readable: there every label on a portal button keeps 4.5:1.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

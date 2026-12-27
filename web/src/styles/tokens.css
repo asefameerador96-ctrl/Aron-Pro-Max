@@ -460,7 +460,7 @@ html:lang(bn)[data-density="compact"] {
   --vp-head-line: #7ca5ca;
   --vp-page-border: #d9d9d9;
   --vp-page-active: #1890ff;
-  /* Owner ruling 2026-12-27 (D-PORTAL-PARITY-11): the portal's exact colours, also where they are under 4.5:1. They hold in the light
+  /* Owner ruling 2026-12-27 (D-PORTAL-PARITY-18): the portal's exact colours, also where they are under 4.5:1. They hold in the light
      theme only; dark and High contrast keep the readable shades (glass.css, :root:not([data-theme="light"])). */
   --vp-grade-a: #5cb85c;
   --vp-grade-b: #ffbb00;

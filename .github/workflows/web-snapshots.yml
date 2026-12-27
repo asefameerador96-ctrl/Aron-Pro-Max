@@ -67,4 +67,4 @@ jobs:
           path: web/e2e/**/*-snapshots/*.png
           if-no-files-found: error
           retention-days: 7
-# Last re-record: 2026-12-27, the exact portal colours (D-PORTAL-PARITY-11).
+# Last re-record: 2026-12-27, the exact portal colours (D-PORTAL-PARITY-18).
