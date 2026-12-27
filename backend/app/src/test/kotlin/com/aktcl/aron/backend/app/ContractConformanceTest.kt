@@ -347,7 +347,10 @@ class ContractConformanceTest {
             "GET /v1/admin/territory-target-sets/template" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
             // Lane portal-parity (contract 1.73.0): the prepared grid of the same territory; an approved set is asked to be revised, and one whose revise request was approved is deleted.
             "GET /v1/admin/territory-target-sets/grid" to Fx(query = { _, x -> mapOf("territory_id" to mirTerritory(x)) }),
-            "POST /v1/admin/territory-target-sets/{}/revise" to Fx(path = { _, x -> mapOf("set_id" to approvedSet(x, 4, false)) }),
+            "POST /v1/admin/territory-target-sets/{}/revise" to Fx(
+                path = { _, x -> mapOf("set_id" to approvedSet(x, 4, false)) },
+                body = { n, c, _ -> n.put("request_uuid", ApiWorld.v4("target-revise/${c.user}")) }, // the sample uuid is taken by the requests of the other approval subjects
+            ),
             "DELETE /v1/admin/territory-target-sets/{}" to Fx(path = { _, x -> mapOf("set_id" to approvedSet(x, 5, true)) }),
             // N-5: the KPI target upload previews one brand row of the throwaway month (dry run).
             "PUT /v1/admin/route-kpi-targets" to Fx(body = { n, _, _ ->
