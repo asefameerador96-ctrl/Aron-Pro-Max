@@ -3071,6 +3071,7 @@ details[open] > summary .vp-node-collapse {
   --trk-pill-a: #3c763d;
   --trk-pill-b: #1f6fc4;
   --trk-pill-c: #b4530a;
+  --trk-pill-d: #cf3a59;
   --trk-badge-b: #1f6fc4;
   --trk-count: var(--text-primary);
   --trk-hint: var(--text-secondary);
