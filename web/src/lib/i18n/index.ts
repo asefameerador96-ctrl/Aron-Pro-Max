@@ -12,9 +12,10 @@ export const hasMessage = (locale: Locale, key: string): key is MessageKey => Ob
 export function t(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
   const raw = catalogueOf(locale)[key] ?? key;
   if (!vars) return raw;
-  return raw.replace(/\{(\w+)\}/g, (_m, name: string) => {
+  // "{n:plain}" prints a number without thousands commas, as the filter counts of the current portal: "All Selected (1054)".
+  return raw.replace(/\{(\w+)(:plain)?\}/g, (_m, name: string, plain?: string) => {
     const v = vars[name];
-    return v === undefined ? `{${name}}` : typeof v === "number" ? formatNumber(locale, v) : v;
+    return v === undefined ? `{${name}}` : typeof v === "number" ? formatNumber(locale, v, plain ? { useGrouping: false } : undefined) : v;
   });
 }
 

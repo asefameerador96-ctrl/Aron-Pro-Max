@@ -17,7 +17,8 @@ import { lbHref, parseLb } from "@/lib/leaderboard/query";
 import { DASHBOARD_MENU } from "@/lib/menu/menu";
 import { NATIONAL_TREE } from "@/lib/menu/nav-tree";
 import { WEB_REPORTS } from "@/lib/reports/catalog";
-import { achText, bandOfBp, packRow, pickBrands, shareText, shareWidth, unpackValues, whole, windowOf } from "@/lib/tracking/format";
+import { achText, bandOfBp, packRow, pickBrands, plain, shareText, shareWidth, unpackValues, whole, windowOf } from "@/lib/tracking/format";
+import { t } from "@/lib/i18n";
 import { parseTracking, trackingSearch } from "@/lib/tracking/query";
 
 const html = (el: ReactElement, locale: "en" | "bn" = "en") => renderToStaticMarkup(<I18nProvider locale={locale}>{el}</I18nProvider>);
@@ -42,6 +43,8 @@ describe("tracking format", () => {
   it("numbers carry comma thousands", () => {
     expect(whole("en", 18420)).toBe("18,420");
     expect(whole("en", 1308)).toBe("1,308");
+    expect([plain("en", 6953), plain("bn", 6953)]).toEqual(["6953", "৬৯৫৩"]);
+    expect([t("en", "nat.f.all_selected", { n: 1054 }), t("bn", "nat.f.all_selected", { n: 1054 })]).toEqual(["All Selected (1054)", "সব নির্বাচিত (১০৫৪)"]); // the filter counts too
   });
   it("keeps the six cells of the chosen brands only", () => {
     const v = Array.from({ length: 18 }, (_, i) => i + 1);

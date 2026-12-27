@@ -40,7 +40,7 @@ export function AllocationDownload({ rows, tree, from, to }: { rows: Pick<Alloca
         <div className="vp-fields vp-fields-3">
           <GeoFilter tree={tree} locked={[]} free={["wing", "division", "territory"]} initial={emptySelection()} initialRoutes={[]} routes={false} ownZones={[]} />
         </div>
-        <div className="vp-target-row" data-end="">
+        <div className="vp-target-row vp-target-row-report" data-end="">
           <DateRange label={`${tp(locale, "tgt.rep.range")} :-`} from={from} to={to} />
           <button type="submit" className="vp-btn vp-btn-data" disabled={busy} aria-busy={busy} data-testid="target-report-download">{tp(locale, "tgt.rep.download")}</button>
         </div>

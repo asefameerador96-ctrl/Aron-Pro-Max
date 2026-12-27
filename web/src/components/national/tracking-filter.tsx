@@ -26,7 +26,7 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
   const { t } = useI18n();
   const router = useRouter();
   const [shown, setShown] = useState(false);
-  const [bad, setBad] = useState(false);
+  const [bad, setBad] = useState<"trk.range_bad" | "trk.range_month" | null>(null);
   const [geo, setGeo] = useState<Record<GeoKey, string[]>>(() => Object.fromEntries(GEO.map((g) => [g.key, (initial[g.key] ?? []).map(String)])) as Record<GeoKey, string[]>);
 
   const options = useMemo(() => {
@@ -56,8 +56,10 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
     const a = inline ? from : String(form.get("from") ?? "");
     const b = inline ? to : String(form.get("to") ?? "");
     const wrong = !inline && !(a <= b && b <= today && (Date.parse(b) - Date.parse(a)) / 86_400_000 <= 92);
-    setBad(wrong);
-    if (wrong) return;
+    // The current portal keeps one month at a time here.
+    const problem = wrong ? "trk.range_bad" : !inline && a.slice(0, 7) !== b.slice(0, 7) ? "trk.range_month" : null;
+    setBad(problem);
+    if (problem) return;
     const picked: Partial<Record<GeoKey, number[]>> = {};
     for (const g of GEO) {
       const all = (filters[g.list] as Option[]).length;
@@ -81,7 +83,7 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
             <MultiSelect key={g.key} testId={`${inline ? "lb-geo" : "trk-filter"}-${g.key}`} label={t(`nat.f.${g.key}` as never)} options={options[g.key].map((o) => ({ id: String(o.id), name: o.name }))} value={geo[g.key]} onChange={(v) => setLevel(g.key, v)} allText={t("nat.f.all_selected", { n: options[g.key].length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} alwaysClear />
           ))}
         </div>
-        {bad ? <p role="alert" className="text-caption text-danger-on-container" data-testid="trk-range-bad">{t("trk.range_bad")}</p> : null}
+        {bad ? <p role="alert" className="text-caption text-danger-on-container" data-testid="trk-range-bad">{t(bad)}</p> : null}
         <div className={inline ? "flex justify-end" : "trk-filter-end"}>
           {inline ? null : <DateRange from={from} to={to} label={t("trk.range")} />}
           <button type="submit" data-testid={inline ? "lb-geo-apply" : "trk-filter-apply"} className={inline ? "lb-apply" : "trk-orange"}>
