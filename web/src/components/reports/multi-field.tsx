@@ -9,7 +9,7 @@ export function MultiField({ name, label, options, initial, testId, fallback }: 
   const [value, setValue] = useState(fallback !== undefined && initial.length === 0 ? [fallback] : initial);
   return (
     <div className="vp-item">
-      <MultiSelect testId={testId} label={label} options={options.map((o) => ({ id: String(o.id), name: o.label }))} value={value} onChange={(v) => setValue(fallback !== undefined && v.length === 0 ? [fallback] : v)} allText={t("nat.f.all_selected", { n: options.length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} showNames />
+      <MultiSelect defaulted={fallback !== undefined} testId={testId} label={label} options={options.map((o) => ({ id: String(o.id), name: o.label }))} value={value} onChange={(v) => setValue(fallback !== undefined && v.length === 0 ? [fallback] : v)} allText={t("nat.f.all_selected", { n: options.length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} showNames />
       {value.length > 0 ? <input type="hidden" name={name} value={value.join(",")} /> : null}
     </div>
   );

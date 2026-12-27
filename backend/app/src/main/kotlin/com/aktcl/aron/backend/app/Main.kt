@@ -128,6 +128,7 @@ fun apiServer(w: Wiring, port: Int, callThreads: Int? = null) =
             connectors.add(io.ktor.server.engine.EngineConnectorBuilder().apply { this.port = port })
             shutdownGracePeriod = 3_000
             shutdownTimeout = 25_000
+            maxInitialLineLength = 16_384   // a filter of every zone but one is 1,048 ids in the query string (Netty's own limit is 4 KB)
             callThreads?.let { callGroupSize = it }
         },
     ) {

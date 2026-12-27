@@ -49,8 +49,12 @@ test("the geography filter cascades in the browser and Get Data carries the choi
   };
   const allDivisions = await options("division");
   await wing.getByRole("button").first().click();
-  const wingName = (await wing.getByRole("option").first().innerText()).trim();
-  await wing.getByRole("option").first().getByRole("checkbox").check();
+  // The names must be readable: the list hangs from the blue panel, whose own text is white.
+  expect(await wing.getByRole("option").nth(1).evaluate((el) => getComputedStyle(el).color)).not.toBe("rgb(255, 255, 255)");
+  await wing.getByTestId("geo-wing-all").getByRole("checkbox").uncheck();
+  await expect(page.getByTestId("geo-wing-text")).toHaveText("No Items Selected");
+  const wingName = (await wing.getByRole("option").nth(1).innerText()).trim();
+  await wing.getByRole("option").nth(1).getByRole("checkbox").check();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("geo-value-wing")).toHaveCount(1);
   const underWing = await options("division");

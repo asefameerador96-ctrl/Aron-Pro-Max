@@ -63,6 +63,7 @@ test("filters change the cards only when Apply Filter is pressed, and the House 
   await expect(page.getByTestId("filter-house")).toBeVisible();
   const before = await page.getByTestId("sales-total-cigarette").innerText();
   await page.getByTestId("filter-wing").getByRole("button", { name: /All Selected/ }).click();
+  await page.getByRole("option", { name: "Select All" }).locator("input").uncheck(); // every box starts ticked, as on the current portal
   await page.getByRole("option", { name: "Dhaka", exact: true }).locator("input").check();
   await expect(page.getByTestId("sales-total-cigarette")).toHaveText(before); // nothing refreshed yet
   await page.getByTestId("filter-apply").click();
@@ -87,6 +88,7 @@ test("FF Geo lists the routes with colours when no Maps key is set, and Filter b
   const all = await page.getByTestId("ff-list").locator("li").count();
   expect(all).toBeGreaterThan(5);
   await page.getByTestId("ff-colors").getByRole("button", { name: /All Colors/ }).click();
+  await page.getByRole("option", { name: "Select All" }).locator("input").uncheck();
   await page.getByRole("option", { name: /Red/ }).locator("input").check();
   const red = page.getByTestId("ff-list").locator("li");
   expect(await red.count()).toBeLessThan(all);

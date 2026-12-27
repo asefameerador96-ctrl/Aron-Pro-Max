@@ -1,12 +1,13 @@
 import { GeoFilter } from "@/components/reports/geo-filter";
 import { geoOf, idOf, type AllocationRow } from "@/lib/admin/territory-targets";
 import type { Locale } from "@/lib/i18n";
+import { unpackIds } from "@/lib/id-list";
 import { tp } from "@/lib/i18n/messages-targets-parity";
 import { emptySelection } from "@/lib/reports/geo-cascade";
 
 /** The blue panel of the two target lists: Wing, Division, Territory, the month where the list has one, and a green View. A plain GET form. */
 export function PanelFilter({ rows, geo, month, locale }: { rows: Pick<AllocationRow, "wing" | "division" | "territory">[]; geo: Partial<Record<"wing" | "division" | "territory", string>>; month?: string; locale: Locale }) {
-  const ids = (v: string | undefined) => (v ?? "").split(",").map(idOf).filter((x): x is number => x !== undefined);
+  const ids = (v: string | undefined) => unpackIds(v ?? "", 2_000).map(String).map(idOf).filter((x): x is number => x !== undefined);
   return (
     <form method="get" className="vp-filter" aria-label={tp(locale, "tgt.panel")} data-testid="target-filter">
       <div className="vp-fields vp-fields-3">

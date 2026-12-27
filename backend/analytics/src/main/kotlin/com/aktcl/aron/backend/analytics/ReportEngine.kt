@@ -285,10 +285,11 @@ class ReportEngine(
         // Requested sort first (else the report's own default, e.g. the AIR ranking), then every column by position: a total order, so paging never repeats or skips a row.
         ((if (q.output.sort.isNotEmpty()) q.output.sort.map { it.col to it.dir } else handler.defaultSort).map { "\"${it.first}\" ${it.second}" } + (1..columns.size).map { it.toString() }).joinToString(", ")
 
-    private fun wrapped(handler: ReportHandler, ctx: ReportContext): Pair<String, SqlSpec> {
+    /** [only]: a fixed condition of our own code on the output columns (a rule sheet of a workbook), never text from a request. */
+    private fun wrapped(handler: ReportHandler, ctx: ReportContext, only: String? = null): Pair<String, SqlSpec> {
         val spec = handler.spec(ctx)
         val searches = ctx.query.column_filters.entries.toList()
-        if (searches.isEmpty()) return "(${spec.sql}) r" to spec
+        if (searches.isEmpty()) return (if (only == null) "(${spec.sql}) r" else "(${spec.sql}) r WHERE $only") to spec
         // Header search (contract 1.68.0): a case-insensitive "contains" on the output column, as text. The key is checked against COLUMN_KEY and against the run's columns in
         // [context]; the value is a bind, with the LIKE wildcards escaped, so it is never part of the SQL text.
         val cols = handler.columns(ctx).map { it.key }.toSet()
@@ -297,7 +298,7 @@ class ReportEngine(
             "r.\"${e.key}\"::text ILIKE :cf$i"
         }.joinToString(" AND ")
         val binds = spec.binds + searches.mapIndexed { i, e -> "cf$i" to "%" + e.value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" }
-        return "(${spec.sql}) r WHERE $where" to SqlSpec(spec.sql, binds, spec.totalColumns)
+        return "(${spec.sql}) r WHERE $where${if (only == null) "" else " AND $only"}" to SqlSpec(spec.sql, binds, spec.totalColumns)
     }
 
     private fun query(h: Handle, sql: String, ctx: ReportContext, spec: SqlSpec): Query {
@@ -309,8 +310,8 @@ class ReportEngine(
     }
 
     /** Row count without fetching rows (used to choose inline or job and to refuse oversized exports). */
-    fun count(h: Handle, key: String, ctx: ReportContext): Int {
-        val (from, spec) = wrapped(handler(key), ctx)
+    fun count(h: Handle, key: String, ctx: ReportContext, only: String? = null): Int {
+        val (from, spec) = wrapped(handler(key), ctx, only)
         return query(h, "SELECT count(*) FROM $from", ctx, spec).mapTo(Int::class.java).one()
     }
 
@@ -331,9 +332,9 @@ class ReportEngine(
     }
 
     /** Streams every row (all pages) to [sink]; the caller has already checked the size against cfg.ops.report_export_max_rows. */
-    fun stream(h: Handle, key: String, ctx: ReportContext, sink: (Map<String, JsonElement>) -> Unit): Int {
+    fun stream(h: Handle, key: String, ctx: ReportContext, only: String? = null, sink: (Map<String, JsonElement>) -> Unit): Int {
         val handler = handler(key); val cols = handler.columns(ctx)
-        val (from, spec) = wrapped(handler, ctx)
+        val (from, spec) = wrapped(handler, ctx, only)
         var n = 0
         // Inside a transaction: in autocommit the PostgreSQL driver ignores the fetch size and loads the whole result into the heap. With a transaction the rows come
         // through a server cursor, 1,000 at a time, so a national monthly file costs the file and not the heap (D-REPORTS-PARITY-02).

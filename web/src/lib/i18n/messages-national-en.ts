@@ -18,6 +18,8 @@ export const nationalEn = {
   "nat.f.all_selected": "All Selected ({n})",
   "nat.f.all": "All",
   "nat.f.some_selected": "{n} Selected",
+  "nat.f.select_all": "Select All",
+  "nat.f.none_selected": "No Items Selected",
   "nat.f.clear": "Clear selection",
   "nat.f.search": "Search",
   "nat.f.none_found": "Nothing found",

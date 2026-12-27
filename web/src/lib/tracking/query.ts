@@ -1,6 +1,7 @@
 // The Daily Tracking filter as URL parameters: `from`, `to` and comma lists of ids per geography level. Parsed on the server (only known
 // members pass), built by the filter form and by the Excel link; the server re-checks scope from the token.
 import { isCalendarDate } from "@/lib/dates";
+import { packIds, unpackIds } from "@/lib/id-list";
 
 type Geo = "wing" | "division" | "territory" | "house" | "zone";
 export const GEO_PARAMS: readonly Geo[] = ["wing", "division", "territory", "house", "zone"];
@@ -17,7 +18,7 @@ export interface TrackingQuery {
 }
 
 const ids = (v: string | undefined): number[] | undefined => {
-  const out = (v ?? "").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+  const out = unpackIds(v ?? "", 2_000).filter((n) => n > 0);
   return out.length > 0 ? out : undefined;
 };
 
@@ -46,7 +47,7 @@ export function trackingSearch(from: string, to: string, geo: TrackingQuery["geo
   const p = new URLSearchParams({ from, to });
   for (const k of GEO_PARAMS) {
     const v = geo[k];
-    if (v && v.length > 0) p.set(k, v.join(","));
+    if (v && v.length > 0) p.set(k, packIds(v));
   }
   for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== "") p.set(k, v);
   return p;
