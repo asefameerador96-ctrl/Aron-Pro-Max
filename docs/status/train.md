@@ -493,6 +493,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-27 03:44 | see git log | train: row for train 186 (portal report pages, routes, products, tutorial; CI run 52011121529 green) |
 | 2026-12-27 05:25 | see git log | train: row for train 187 (portal dashboard, report pages, Browse SKUs, Sample Entry, Task Planner; CI run 52022189643 green) |
 | 2026-12-27 08:41 | see git log | train: row for train 188 (portal Target and FF-KPI modules, Top Sheet, outlet reports, GIGO, SR Daily, Leaderboard, Daily Tracking, faster lists; CI run 52043733427 green) |
+| 2026-12-27 10:00 | see git log | train: row for train 189 (portal national Excel exports, export waiting screen, faster Sync Health; CI run 52052190596 green) |
 
 ## Open reds
 
