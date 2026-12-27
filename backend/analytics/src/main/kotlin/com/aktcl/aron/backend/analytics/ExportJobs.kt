@@ -32,6 +32,8 @@ interface ExportStore {
     fun put(path: String, bytes: ByteArray)
     /** Stores a finished file from disk. The default reads it into memory (the test stores); the Azure store uploads the file itself. */
     fun put(path: String, file: java.nio.file.Path) = put(path, java.nio.file.Files.readAllBytes(file))
+    /** The same with the [name] the file is downloaded under (the vendor's file name), when the report has one of its own. */
+    fun put(path: String, file: java.nio.file.Path, name: String?) = put(path, file)
     fun readUrl(path: String, expiresAt: Instant): String
 
     /** No store configured: jobs finish as failed with a clear error instead of pretending (infra: ARON_BLOB_* environment). */
@@ -50,7 +52,7 @@ interface ExportStore {
 class ExportJobService(
     private val db: Database, private val engine: ReportEngine, private val reach: ReachResolver, private val store: ExportStore,
     private val clock: AronClock = AronClock.SYSTEM, private val workerId: String = "export-" + UUID.randomUUID().toString().take(8),
-    private val leaseS: Long = 900, private val linkTtl: Duration = Duration.ofHours(24),
+    private val leaseS: Long = 900, private val giveUpS: Long = 2_700, private val linkTtl: Duration = Duration.ofHours(24),
 ) : ExportJobs {
 
     override fun enqueue(key: String, format: String, ctx: ReportContext, rows: Int): ExportJob {
@@ -63,6 +65,9 @@ class ExportJobService(
     fun runNext(): Boolean {
         val now = OffsetDateTime.ofInstant(clock.now(), ZoneOffset.UTC)
         val job = db.jdbi.inTransaction<Claimed?, Exception> { h ->
+            // A job still losing its worker 45 minutes after its first start is given up: a file that kills its worker would otherwise be retried for ever.
+            h.createUpdate("UPDATE app.report_export SET status = 'failed', error = 'the export could not be finished; narrow the filters', finished_at = :n WHERE status = 'running' AND claimed_at < :t AND claimed_at >= started_at + make_interval(secs => :g)")
+                .bind("n", now).bind("t", now.minusSeconds(leaseS)).bind("g", giveUpS.toDouble()).execute()
             // A job whose worker vanished (lease over) goes back to the queue before the claim.
             h.createUpdate("UPDATE app.report_export SET status = 'queued', claimed_by = NULL, claimed_at = NULL WHERE status = 'running' AND claimed_at < :t")
                 .bind("t", now.minusSeconds(leaseS)).execute()
@@ -81,7 +86,7 @@ class ExportJobService(
             val out = produce(job)
             file = out.file
             val expires = clock.now().plus(linkTtl)
-            store.put(out.path, out.file)
+            store.put(out.path, out.file, out.name)
             // Only the worker that still holds the lease may finish the job; one whose lease was swept (a takeover is running or done) drops its result.
             db.jdbi.useHandle<Exception> { h ->
                 h.createUpdate("UPDATE app.report_export SET status = 'done', row_count = :n, blob_path = :p, finished_at = :f, expires_at = :e WHERE export_id = CAST(:id AS uuid) AND status = 'running' AND claimed_by = :w")
@@ -114,7 +119,7 @@ class ExportJobService(
     }
 
     private class Claimed(val id: String, val key: String, val userId: Long, val format: String, val filters: String, val pii: Boolean)
-    private class Produced(val file: java.nio.file.Path, val path: String, val rows: Int)
+    private class Produced(val file: java.nio.file.Path, val path: String, val rows: Int, val name: String?)
 
     /** Rows between two lease renewals: a national file takes longer than the lease, and without the renewal another worker would take the job over and produce it twice. */
     private val heartbeatEvery = 20_000
@@ -147,6 +152,7 @@ class ExportJobService(
             try {
                 var n = 0
                 var seen = 0
+                var name: String? = null
                 val beat = { seen++; if (seen % heartbeatEvery == 0) heartbeat(job.id) }
                 java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(file)).use { out ->
                     if (handler is WorkbookHandler) {
@@ -155,10 +161,12 @@ class ExportJobService(
                         val rows = engine.count(h, job.key, ctx)
                         if (rows > max) throw ExportRefused("the report has $rows rows; narrow the filters")
                         val cols = engine.visibleColumns(job.key, ctx)
-                        ReportOutputs.XlsxWriter(out, def, cols, watermark, handler.xlsxLayout(h, ctx), handler.xlsxSubtotals(ctx)).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it); beat() } }
+                        val layout = handler.xlsxLayout(h, ctx)
+                        name = layout?.fileName
+                        ReportOutputs.XlsxWriter(out, def, cols, watermark, layout, handler.xlsxSubtotals(ctx)).use { w -> n = engine.stream(h, job.key, ctx) { w.row(it); beat() } }
                     }
                 }
-                Produced(file, "exports/$today/${job.id}.xlsx", n)
+                Produced(file, "exports/$today/${job.id}.xlsx", n, name)
             } catch (e: Exception) {
                 runCatching { java.nio.file.Files.deleteIfExists(file) }
                 throw e

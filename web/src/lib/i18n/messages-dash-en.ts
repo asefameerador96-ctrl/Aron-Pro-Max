@@ -129,7 +129,7 @@ export const dashEn = {
   "report.paging": "Pages",
   "report.page_of": "Page {page} of {pages}",
   "report.export.ready": "Your export is ready. Download it.",
-  "report.export.queued": "Your export is being prepared. Reload this page in a minute.",
+  "report.export.queued": "Your export is being prepared. It downloads by itself when it is ready.",
 
   "filter.scope": "Scope",
   "filter.scope.fixed": "Set by your assignment",

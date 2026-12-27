@@ -4,7 +4,7 @@ import { businessDate } from "@/lib/i18n";
 import { authenticate, problemResponse } from "@/lib/api/guard";
 import { canSeeReport, reportBySlug } from "@/lib/reports/catalog";
 import { buildReportQuery, withFormat } from "@/lib/reports/query";
-import { runReportRaw } from "@/lib/reports/server";
+import { getExportJob, runReportRaw } from "@/lib/reports/server";
 
 // GET /api/bff/reports/<slug>/export?<same filters as the screen>&format=xlsx|print|pdf
 // Builds the query with the same function as the page (so the export equals the screen), asks the server for the workbook
@@ -15,6 +15,25 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const { slug } = await ctx.params;
   const report = reportBySlug(slug);
   if (!report || !canSeeReport(report, auth.session.user.role)) return auth.finish(problemResponse(404, "ERR_NOT_FOUND"));
+  // job=<id>: the state of an export job of this user (state=1), or its finished file under the report's name.
+  const jobId = req.nextUrl.searchParams.get("job");
+  if (jobId !== null) {
+    if (!/^[0-9a-f-]{36}$/.test(jobId)) return auth.finish(problemResponse(400, "ERR_VALIDATION"));
+    const job = await getExportJob(auth.session.at, jobId);
+    if (!job.ok) return auth.finish(NextResponse.json(job.problem, { status: job.status, headers: { "Content-Type": "application/problem+json" } }));
+    if (job.data.report_key !== report.key && job.data.report_key !== report.workbook) return auth.finish(problemResponse(404, "ERR_NOT_FOUND"));
+    if (req.nextUrl.searchParams.get("state") === "1") return auth.finish(NextResponse.json({ status: job.data.status }, { headers: { "Cache-Control": "no-store" } }));
+    if (job.data.status !== "done" || !job.data.download_url) return auth.finish(problemResponse(404, "ERR_NOT_FOUND"));
+    const file = await fetch(job.data.download_url, { cache: "no-store" }).catch(() => null);
+    if (!file?.ok || !file.body) return auth.finish(problemResponse(503, "ERR_SERVICE_UNAVAILABLE", { retryable: true }));
+    const params: Record<string, string | string[]> = {};
+    for (const k of new Set(req.nextUrl.searchParams.keys())) params[k] = req.nextUrl.searchParams.getAll(k);
+    const own = /filename="([^"]+)"/.exec(file.headers.get("content-disposition") ?? "")?.[1];
+    const name = own ? safeFileName(own) : excelFileName(report, buildReportQuery(report, params, auth.session.scope), businessDate(), job.data.report_key === report.workbook);
+    return auth.finish(new NextResponse(file.body, { status: 200, headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    } }));
+  }
   const sp: Record<string, string | string[]> = {};
   for (const k of new Set(req.nextUrl.searchParams.keys())) sp[k] = req.nextUrl.searchParams.getAll(k);
   const fmt = req.nextUrl.searchParams.get("format");

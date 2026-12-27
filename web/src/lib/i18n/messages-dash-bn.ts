@@ -131,7 +131,7 @@ export const dashBn: Record<keyof typeof dashEn, string> = {
   "report.paging": "পৃষ্ঠা",
   "report.page_of": "পৃষ্ঠা {page} / {pages}",
   "report.export.ready": "আপনার এক্সপোর্ট তৈরি। নামিয়ে নিন।",
-  "report.export.queued": "আপনার এক্সপোর্ট তৈরি হচ্ছে। এক মিনিট পর পাতাটি রিলোড করুন।",
+  "report.export.queued": "আপনার এক্সপোর্ট তৈরি হচ্ছে। তৈরি হলে নিজে থেকেই ডাউনলোড হবে।",
 
   "filter.scope": "এলাকা",
   "filter.scope.fixed": "আপনার দায়িত্ব অনুযায়ী ঠিক করা",

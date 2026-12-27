@@ -36,9 +36,13 @@ export interface DashCtx {
   raw: (status: number, contentType: string, body: string | Buffer, headers?: Record<string, string>) => void;
   problem: (status: number, code: ProblemCode, extra?: Partial<Problem>) => Problem;
   store: DashStore;
+  /** Where this mock listens, for links to its own files. */
+  origin: string;
 }
 
 export interface DashStore {
+  /** Reads of the scripted export job. */
+  exportReads?: number;
   /** Simulated "now" (ISO), so the 17:00 take-action rule is testable. */
   now: string | null;
   actions: Schemas["TrackingAction"][];
@@ -373,6 +377,14 @@ export async function handleDash(x: DashCtx): Promise<boolean> {
   }
 
   const ej = /^\/v1\/report-exports\/([0-9a-f-]{36})$/.exec(path);
+  // Two scripted jobs: 00000000-... works for its first two reads and is then done with a real file, 0000000f-... fails.
+  if (ej && method === "GET" && ej[1]!.startsWith("0000000")) {
+    const base = { export_id: ej[1]!, report_key: "dss", created_at: nowIso } as const;
+    if (ej[1]!.startsWith("0000000f")) return send(200, { ...base, status: "failed", error: "the export could not be finished" } satisfies Schemas["ExportJob"]), true;
+    store.exportReads = (store.exportReads ?? 0) + 1;
+    if (store.exportReads <= 2) return send(200, { ...base, status: "running" } satisfies Schemas["ExportJob"]), true;
+    return send(200, { ...base, status: "done", download_url: `${x.origin}/mock-blob/export.xlsx` } satisfies Schemas["ExportJob"]), true;
+  }
   if (ej && method === "GET") return send(200, { export_id: ej[1]!, report_key: "dss", status: "done", row_count: 6, created_at: nowIso, download_url: "https://files.example/export.xlsx", expires_at: nowIso } satisfies Schemas["ExportJob"]), true;
 
   if (path === "/v1/dashboards/summary") {

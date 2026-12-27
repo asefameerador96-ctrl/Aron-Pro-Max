@@ -27,7 +27,7 @@ async function allPages<P extends { items: unknown[]; next_cursor: string | null
   }
   return first!;
 }
-export const getDailyTracking = (token: string, date: string) => allPages<Schemas["DailyTrackingPage"]>(token, "/v1/dashboards/daily-tracking", { business_date: date, limit: 500 });
+export const getDailyTracking = (token: string, date: string, node: Q = {}) => allPages<Schemas["DailyTrackingPage"]>(token, "/v1/dashboards/daily-tracking", { business_date: date, limit: 500, ...node });
 export const getSyncHealth = (token: string, date: string, q: Q = {}) => allPages<Schemas["SyncHealthPage"]>(token, "/v1/dashboards/sync-health", { business_date: date, limit: 500, ...q });
 export const listLeave = (token: string, status?: string) => get<Schemas["LeavePage"]>(token, "/v1/leave", { status, limit: 200 });
 export const listTutorials = (token: string) => get<Schemas["TutorialList"]>(token, "/v1/tutorials");

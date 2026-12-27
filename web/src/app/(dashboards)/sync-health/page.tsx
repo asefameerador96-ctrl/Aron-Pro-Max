@@ -25,10 +25,16 @@ export default async function SyncHealthPage({ searchParams }: { searchParams: P
   const zone = sp.zone && ID.test(sp.zone) ? Number(sp.zone) : null;
   const route = sp.route && ID.test(sp.route) ? Number(sp.route) : null;
   const token = session.at;
-  const [tracking, health, summary] = await Promise.all([getDailyTracking(token, date), getSyncHealth(token, date), getSummary(token, { from: date, to: date })]);
+  const [health, summary, zoneRoutes] = await Promise.all([
+    getSyncHealth(token, date),
+    getSummary(token, { from: date, to: date }),
+    zone === null ? null : getDailyTracking(token, date, { level: "zone", node_id: zone }),
+  ]);
+  // The route list is read for the opened zone only: the whole country is 6,950 routes. All of it is needed just when an older server sends no by_zone.
+  const tracking = zoneRoutes ?? (health.ok && !health.data.by_zone ? await getDailyTracking(token, date) : null);
   // SUPPORT may read sync health but not the daily-tracking or summary dashboards (docs/24 s8.5): the page then runs on the
   // sync-health read alone (zone table from by_zone) and says "not available" for the figures that need the route roll-up.
-  if (!health.ok || (!tracking.ok && !health.data.by_zone))
+  if (!health.ok || (!health.data.by_zone && !tracking?.ok))
     return (
       <p role="alert" className="rounded bg-red-50 p-3 text-red-900" data-testid="sync-error">
         {problemMessage(locale, (!health.ok ? health : (tracking as { problem: { code: string } })).problem.code)}
@@ -42,9 +48,13 @@ export default async function SyncHealthPage({ searchParams }: { searchParams: P
     sm.pending_photos === undefined ? getPendingPhotos(token) : Promise.resolve(null),
   ]);
   const byZone = health.data.by_zone;
-  const items = tracking.ok ? tracking.data.items : [];
+  const items = tracking?.ok ? tracking.data.items : [];
   const zones = rollupByZone(items);
-  const tot = tracking.ok ? totalsOf(zones) : { login_pct: null, submit_pct: null, zones_done: (byZone ?? []).filter((z) => z.final_submitted).length, zones: (byZone ?? []).length };
+  const k = summary.ok ? summary.data.kpis : null;
+  const tot = !byZone ? totalsOf(zones) : k ? {
+    login_pct: k.login_pct, submit_pct: k.submit_pct_of_logged_in,
+    zones_done: k.zones_final_submitted ?? byZone.filter((z) => z.final_submitted).length, zones: k.zones_with_target_routes ?? byZone.length,
+  } : { login_pct: null, submit_pct: null, zones_done: byZone.filter((z) => z.final_submitted).length, zones: byZone.length };
   const lat = latency(health.data.items);
   const names = new Map((summary.ok ? summary.data.children : []).map((c) => [c.node.id, c.node.name ?? String(c.node.id)]));
   const d = { businessDate: date, asOf: health.data.as_of, today };
@@ -70,8 +80,8 @@ export default async function SyncHealthPage({ searchParams }: { searchParams: P
         </form>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4" data-testid="sync-tiles">
-        {cell("sync.login_pct", "login", tracking.ok ? pctText(locale, tot.login_pct) : NA(locale))}
-        {cell("sync.submit_pct", "submit", tracking.ok ? pctText(locale, tot.submit_pct) : NA(locale))}
+        {cell("sync.login_pct", "login", tot.login_pct !== null || k ? pctText(locale, tot.login_pct) : NA(locale))}
+        {cell("sync.submit_pct", "submit", tot.submit_pct !== null || k ? pctText(locale, tot.submit_pct) : NA(locale))}
         {cell("sync.final_submit", "final", t(locale, "sync.zones_done", { done: n(locale, tot.zones_done), total: n(locale, tot.zones) }))}
         {cell("sync.trickle", "trickle", lat.worst === null ? NA(locale) : t(locale, "sync.seconds_worst_median", { worst: n(locale, lat.worst), median: n(locale, lat.median ?? 0) }))}
         {cell("sync.quarantine", "quarantine", n(locale, sm.quarantine_backlog ?? sm.quarantined))}

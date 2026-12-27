@@ -76,3 +76,17 @@ test("a report in Bangla uses Bengali digits and the Bangla title", async ({ pag
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("রুট অনুযায়ী লাইভ এসটিডি রিপোর্ট");
   await expect(page.getByTestId("row-count")).toContainText(/[০-৯]/);
 });
+
+test("an export job: the page waits, downloads the file by itself once and drops the job from its address; a failed one says so", async ({ page }) => {
+  await start(page);
+  const download = page.waitForEvent("download");
+  await page.goto("/reports/dss?job=00000000-0000-4000-8000-000000000001");
+  const box = page.getByTestId("export-job");
+  await expect(box).toHaveAttribute("data-state", "running");
+  expect((await download).suggestedFilename()).toBe("Named by the report.xlsx");
+  await expect(box.getByRole("link")).toBeVisible();
+  expect(page.url()).not.toContain("job=");
+  await page.goto("/reports/dss?job=0000000f-0000-4000-8000-000000000002");
+  await expect(box).toHaveAttribute("data-state", "failed");
+  await expect(box).toHaveAttribute("role", "alert");
+});

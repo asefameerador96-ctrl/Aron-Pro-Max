@@ -6,6 +6,7 @@ import { ReportTable, type TableExtras } from "@/components/reports/report-table
 import { ReportPager } from "@/components/reports/report-pager";
 import { NoDataAlert } from "@/components/reports/no-data-alert";
 import { ClosableAlert } from "@/components/reports/closable-alert";
+import { ExportWait } from "@/components/reports/export-wait";
 import { GradeLegend } from "@/components/reports/grade-legend";
 import { TileMeta } from "@/components/reports/tile-meta";
 import { loadRefOptionsChecked } from "@/components/admin/crud/server";
@@ -149,15 +150,12 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </>
       ) : null}
       {job?.ok ? (
-        <p role="status" className="rounded bg-sky-50 p-3 text-sm text-sky-900" data-testid="export-job">
-          {job.data.status === "done" && job.data.download_url ? (
-            <a className="font-semibold underline" href={job.data.download_url}>
-              {t(locale, "report.export.ready")}
-            </a>
-          ) : (
-            t(locale, "report.export.queued")
-          )}
-        </p>
+        <ExportWait
+          key={job.data.export_id}
+          initial={job.data.status}
+          href={`${exportHref("xlsx")}&job=${job.data.export_id}`}
+          text={{ queued: t(locale, "report.export.queued"), ready: t(locale, "report.export.ready"), failed: tv(locale, "rv.export_failed") }}
+        />
       ) : null}
       {!result ? (
         (report.excelOnly && !keepsTable) || (report.buttons && report.buttons !== "data") ? null : (
