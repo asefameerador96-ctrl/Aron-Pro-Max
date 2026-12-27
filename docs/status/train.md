@@ -501,6 +501,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-27 20:46 | see git log | train: row for train 194 (lane/portal-parity 935a0dfec: every page at the current portal's measured layout, Sign in waits for the page, stand-in font, patched developer packages; CI run 52123006824 green) |
 | 2026-12-27 21:59 | see git log | train: row for train 195 (lane/portal-parity 735347da1: Daily Tracking counts the planned routes only, sales ring stops at 100%, plain filter counts, report cards at the measured widths; CI run 52131631204 green) |
 | 2026-12-27 23:20 | see git log | train: row for train 196 (lane/portal-parity 7742cc790: the current portal's exact colours in the light theme by owner ruling D-PORTAL-PARITY-11, four colours in the By-Product table, tall cards on Route wise STD and Match Box; CI run 52142084228 green) |
+| 2026-12-28 00:30 | see git log | train: row for train 197 (lane/portal-parity ba41bc6eb: the leaderboard's remaining colours and weights, grey cells on Daily Tracking, Change Password borders and icons, an axe scan of the leaderboard; CI run 52150586552 green) |
 
 ## Open reds
 
