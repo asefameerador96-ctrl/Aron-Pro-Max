@@ -282,7 +282,8 @@ object CprBsrByRouteReport : ReportHandler {
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               $GEO_CODE_JOINS
               LEFT JOIN pv ON pv.route_id = b.route_id AND pv.business_date = b.business_date
-             WHERE ${ctx.zoneClause("g.zone_id")} AND g.route_class = 'normal' AND g.route_kind = 'sr'
+             -- One boolean, not two comparisons: on these computed columns the planner expects 1 row from two equalities and loops over the base rows (24 s instead of 1 s for the country).
+             WHERE ${ctx.zoneClause("g.zone_id")} AND coalesce(g.route_class = 'normal' AND g.route_kind = 'sr', false)
              GROUP BY ${grp.joinToString(", ")}
         """.trimIndent()
         return SqlSpec(sql, totalColumns = listOf("target_outlets", "successful_calls") + ws.products.map { pKey(it, "memo") })
