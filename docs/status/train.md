@@ -496,6 +496,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-27 10:00 | see git log | train: row for train 189 (portal national Excel exports, export waiting screen, faster Sync Health; CI run 52052190596 green) |
 | 2026-12-27 13:23 | see git log | train: row for train 190 (portal: filter lists with Select All, Sync Health in one query, smaller export steps; CI run 52072625013 green) |
 | 2026-12-27 13:59 | see git log | train: row for train 191 (lane/portal-parity 93115c253: contract 1.77.0 sub_channel list, Outlet Approval Panel for admins, Leaderboard, target report, month field, Edit Retailer; CI run 52076502639 green) |
+| 2026-12-27 16:14 | see git log | train: row for train 192 (lane/portal-parity 82cb3b7ab: By Outlet reports faster, spinner on Get Data; CI run 52090925159 green) |
 
 ## Open reds
 
