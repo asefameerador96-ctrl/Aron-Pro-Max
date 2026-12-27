@@ -140,3 +140,31 @@ test("the date range is picked from the calendar and Get Data carries it", async
   await page.getByTestId("get-data").click();
   await expect(page).toHaveURL(/from=2026-10-04&to=2026-10-07/);
 });
+
+test("Get Data puts a spinner in the place of the table at once; Get Excel leaves the table", async ({ page }) => {
+  await loginOk(page, "analyst1", "analyst-pass-1");
+  await english(page);
+  await page.goto("/reports/route-std?run=1&from=2026-10-01&to=2026-10-01");
+  await expect(page.getByTestId("report-table")).toBeVisible();
+  await hydrated(page.getByTestId("date-range-open"));
+  const file = page.waitForEvent("download");
+  await page.getByTestId("get-excel").click();
+  await file;
+  await expect(page.getByTestId("report-reading")).toHaveCount(0);
+  await expect(page.getByTestId("report-table")).toBeVisible();
+  // Playwright waits while a page is being left, so the page itself notes what it showed until the answer came.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      const table = document.querySelector('[data-testid="report-table"]');
+      if (document.querySelector('[data-testid="report-reading"]')) sessionStorage.setItem("reading", table && table.checkVisibility() ? "table left" : "table gone");
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.route(/\/reports\/route-std\?/, async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.continue();
+  });
+  await page.getByTestId("get-data").click();
+  await expect(page.getByTestId("report-table")).toBeVisible();
+  await expect(page.getByTestId("report-reading")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("reading"))).toBe("table gone");
+});
