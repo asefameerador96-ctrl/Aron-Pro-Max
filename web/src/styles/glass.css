@@ -300,6 +300,11 @@ html[data-overlay] .table-scroll thead th {
   font-weight: 400;
   box-shadow: none;
 }
+/* The entry of the page on screen: a plum bar with a blue end. The Dashboard has none, as on the current portal. */
+.aron-rail .nv[aria-current="page"]:not([href="/"]) {
+  border-inline-end: 3px solid var(--vp-page-active);
+  background-color: var(--vp-rail-active);
+}
 /* Entries under a parent: text only, 48 px in, on a dark plum panel that starts 24 px in and runs to the edge; the page on screen has a blue bar at the end. */
 .aron-rail .nav-items {
   margin-inline-start: 24px;
@@ -308,9 +313,6 @@ html[data-overlay] .table-scroll thead th {
 .aron-rail .nav-items .nv {
   min-height: max(40px, var(--ctl-h));
   padding-inline-start: 24px;
-}
-.aron-rail .nav-items .nv[aria-current="page"] {
-  border-inline-end: 3px solid var(--vp-page-active);
 }
 /* The icon rail has no parent names: its entries stand on the gradient itself, the page on screen on the plum. */
 @media (min-width: 48rem) and (max-width: 63.99rem) {
@@ -1985,14 +1987,110 @@ a.vp-btn {
 }
 
 /* Products, Routes and Tutorial (D-PORTAL-PARITY-03). */
-.vp-table-lg {
-  font-size: 13px;
+.vp-table-lg,
+.vp-open-list .vp-table {
+  font-size: 14px;
 }
-.vp-table-lg th {
-  height: 54px;
+.vp-table-lg th,
+.vp-open-list .vp-table th {
+  height: 55px;
 }
-.vp-table-lg td {
+.vp-table-lg td,
+.vp-open-list .vp-table td {
   height: 39px;
+}
+@media (min-width: 48rem) {
+  .vp-open-list {
+    padding-inline: 16px;
+  }
+}
+.vp-filter-inset .vp-actions,
+.vp-filter-routes .vp-actions {
+  margin-top: 23px;
+}
+@media (min-width: 48rem) {
+  .vp-filter-routes {
+    margin-inline: -2px;
+  }
+}
+.vp-filter-inset .vp-btn-count {
+  width: 97px;
+}
+@media (min-width: 64rem) {
+  .vp-filter-inset {
+    margin-top: 31px;
+  }
+}
+/* The target pages: the filter box and the white card under it are two boxes. */
+.vp-filter-panel {
+  border-radius: 4px;
+  padding: 20px;
+}
+.vp-filter-panel .vp-target-row {
+  margin-top: 24px;
+}
+.vp-filter-panel .vp-btn {
+  width: auto;
+  min-width: 77px;
+  padding: 0 14px;
+  font-weight: 400;
+}
+.vp-empty {
+  display: flex;
+  min-height: 174px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 4px;
+  background: var(--vp-surface);
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+.vp-card-list {
+  min-height: 0;
+  border-radius: 2px;
+  padding: 25px;
+}
+/* Change Password: a white page, the guideline, then the grey panel with its key. */
+.vp-pw-page {
+  background: var(--vp-surface);
+}
+@media (min-width: 48rem) {
+  .vp-pw-page {
+    min-height: calc(100dvh - var(--topbar-h) - 6px);
+    margin: -6px -16px 0;
+    padding: 6px;
+  }
+}
+.vp-pw-page .vp-guide h2 {
+  margin-bottom: 5px;
+}
+.vp-pw-card {
+  position: relative;
+  margin: 18px 8px;
+  background: #fafafa;
+  padding: 48px 16px;
+}
+.vp-pw-art {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: 0;
+  width: 176px;
+  height: 176px;
+  color: #ededed;
+}
+@media (max-width: 63.99rem) {
+  .vp-pw-art {
+    display: none;
+  }
+}
+.vp-pw-btn {
+  width: 141px;
+  min-height: 32px;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 400;
 }
 .vp-btn-short {
   width: 101px;
@@ -2026,6 +2124,11 @@ a.vp-btn {
   overflow-x: auto;
   padding: 48px 16px;
 }
+@media (min-width: 64rem) {
+  .vp-tree {
+    padding: 156px 136px 48px 16px;
+  }
+}
 .vp-tree > ul {
   width: max-content;
   min-width: 100%;
@@ -2033,14 +2136,15 @@ a.vp-btn {
 .vp-node {
   position: relative;
   flex: none;
-  padding: 0 8px;
+  padding: 0 32.5px;
 }
 .vp-node-head {
   position: relative;
   display: block;
   width: 206px;
   margin: 0 auto;
-  padding: 24px 0 40px 34px;
+  min-height: 164px;
+  padding: 24px 0 0 34px;
   list-style: none;
 }
 summary.vp-node-head {
@@ -2061,6 +2165,13 @@ summary.vp-node-head::-webkit-details-marker {
   border-radius: 50%;
   background: #777777;
 }
+.vp-node-kids .vp-node-head {
+  min-height: 280px;
+  padding-top: 140px;
+}
+.vp-node-kids .vp-node-head::before {
+  top: 129px;
+}
 .vp-node-kids .vp-node-head::after,
 details[open] > .vp-node-head::after {
   content: "";
@@ -2072,7 +2183,7 @@ details[open] > .vp-node-head::after {
 }
 .vp-node-kids .vp-node-head::after {
   bottom: auto;
-  height: 14px;
+  height: 130px;
 }
 .vp-node-kids details[open] > .vp-node-head::after {
   bottom: 0;
@@ -2104,7 +2215,7 @@ details[open] > .vp-node-head::after {
 .vp-node-card {
   display: block;
   border-radius: 6px;
-  background: #faeee5;
+  background: #f7efe6;
   padding: 6px;
   text-align: center;
   color: #3d3d3d;
@@ -2112,6 +2223,7 @@ details[open] > .vp-node-head::after {
 .vp-node-level {
   display: block;
   font-size: 14px;
+  font-weight: 700;
   color: #666260;
 }
 .vp-node-name {
@@ -2148,7 +2260,7 @@ details[open] > summary .vp-node-collapse {
 /* Performance Leaderboard (portal capture 042): white cards with thin slate edges, 135 degree gradients, small text. */
 .lb-card {
   border: 1px solid var(--border-hairline);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--vp-surface);
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
   color: var(--text-primary);
@@ -2213,6 +2325,14 @@ details[open] > summary .vp-node-collapse {
   align-items: center;
   gap: 8px;
 }
+@media (min-width: 96rem) {
+  .lb-viewbar .lb-mode {
+    padding: 0 18px;
+  }
+  .lb-viewbar .lb-range {
+    margin-inline: auto 16px;
+  }
+}
 .lb-range .vp-item-range {
   width: 220px;
   flex: none;
@@ -2228,8 +2348,8 @@ details[open] > summary .vp-node-collapse {
 .lb-apply {
   min-height: 38px;
   cursor: pointer;
-  border-radius: 6px;
-  padding: 0 18px;
+  border-radius: 8px;
+  padding: 0 20px;
   font-size: 13px;
   font-weight: 700;
 }
@@ -2755,15 +2875,24 @@ details[open] > summary .vp-node-collapse {
 }
 .trk-bar {
   width: 84px;
-  height: 8px;
+  height: 10px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 999px;
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 .trk-bar > div {
   height: 100%;
   border-radius: 4px;
   background: repeating-linear-gradient(135deg, var(--tone) 0 6px, color-mix(in srgb, var(--tone) 65%, white) 6px 12px);
+}
+@media (min-width: 110rem) {
+  .trk-bar {
+    width: 170px;
+  }
+  .trk-panel.trk-panel {
+    border-radius: 4px;
+    padding: 20px;
+  }
 }
 .trk-panel {
   background: var(--vp-surface);

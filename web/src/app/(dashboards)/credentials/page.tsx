@@ -9,7 +9,7 @@ const EXAMPLE = "NodiTeNouka27Bd";
 export default async function CredentialsPage() {
   const locale = await getLocale();
   return (
-    <div className="space-y-5 md:-mx-2.5" data-testid="credentials">
+    <div className="vp-pw-page" data-testid="credentials">
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{tv(locale, "rv.pw.title")}</h1>
       <section className="vp-guide" data-testid="password-guideline">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="M12 11v6M12 7v1" /></svg>
@@ -21,7 +21,10 @@ export default async function CredentialsPage() {
           </ul>
         </div>
       </section>
-      <section className="vp-card vp-card-fit"><div className="bg-[#fafafa] px-4 py-12"><ChangePasswordForm page /></div></section>
+      <section className="vp-pw-card">
+        <ChangePasswordForm page />
+        <svg className="vp-pw-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" aria-hidden="true"><path d="M16 42H4v18h56V42H42" /><path d="M14 51h1M24 51h22" /><circle cx="45" cy="17" r="12" /><path d="m36 25-17 17v7h9l15-15" /><path d="M48 14h1" /></svg>
+      </section>
     </div>
   );
 }

@@ -79,7 +79,7 @@ export function ChangePasswordForm({ endpoint = "/api/bff/password", onResponse,
           {pageField("old", "rv.pw.old", "current-password")}
           {pageField("next", "rv.pw.new", "new-password")}
           {pageField("confirm", "rv.pw.confirm", "new-password")}
-          <div className="flex justify-center pt-10"><button type="submit" disabled={busy} className="vp-btn vp-btn-excel">{tv(locale, "rv.pw.title")}</button></div>
+          <div className="flex justify-center pt-[42px]"><button type="submit" disabled={busy} className="vp-btn vp-btn-excel vp-pw-btn">{tv(locale, "rv.pw.title")}</button></div>
         </>
       ) : (
         <>

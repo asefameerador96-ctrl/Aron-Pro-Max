@@ -42,7 +42,7 @@ export default async function RoutesPage({ searchParams }: { searchParams: Promi
   return (
     <div className="space-y-4 pt-4" data-testid="routes">
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "menu.routes")}</h1>
-      <form method="get" className="vp-filter" data-testid="routes-filter">
+      <form method="get" className="vp-filter vp-filter-routes" data-testid="routes-filter">
         <input type="hidden" name="run" value="1" />
         <div className="vp-fields">
           <GeoSingle tree={tree.data} initial={wanted} />

@@ -20,9 +20,10 @@ export default async function TargetAllocationReportPage() {
   if (!list.ok) return onApiFailure(list.status, list.problem, locale);
   const rows = list.data.items.map(({ wing, division, territory }) => ({ wing, division, territory }));
   return (
-    <div className="vp-card space-y-4" data-testid="target-report">
+    <div className="space-y-4" data-testid="target-report">
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "pf.title.target_report")}</h1>
       <AllocationDownload rows={rows} tree={geoOf(rows)} from={list.data.start_date} to={list.data.end_date} />
+      <div className="vp-card" aria-hidden="true" />
     </div>
   );
 }

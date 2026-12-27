@@ -35,7 +35,7 @@ export default async function ProductLevelPage({ params, searchParams }: { param
   const last = Math.max(1, Math.trunc((rows.length + PAGE - 1) / PAGE));
   const page = Math.min(last, Math.max(1, Number(sp.page) || 1));
   return (
-    <div className="space-y-4 px-2 pt-6" data-testid={`products-${level}`}>
+    <div className="space-y-4 px-1.5 pt-6" data-testid={`products-${level}`}>
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, `menu.products.${level}` as MessageKey)}</h1>
       {rows.length === 0 ? (
         <p data-testid="table-empty" className="bg-(--vp-surface) p-6 text-center">

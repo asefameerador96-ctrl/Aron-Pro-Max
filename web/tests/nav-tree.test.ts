@@ -56,7 +56,7 @@ describe("the head-office menu is the vendor's national tree, narrowed by role",
       "Outlet Reach Report",
     ]);
     expect(under(n, "superstar")).toEqual(["Superstar Reward", "Superstar Campaign Report"]);
-    expect(under(n, "trimax")).toEqual(["Reward Report (october)"]);
+    expect(under(n, "trimax")).toEqual(["Reward Report"]);
     expect(under(n, "target")).toEqual(["Target Allocation Report", "Target Approve List", "Target Revise List"]); // the National level approves last (D-TARGET-ENGINE)
     expect(under(n, "administration")).toEqual(["Sync health", "Exceptions", "Flagged memos", "Calls"]);
   });

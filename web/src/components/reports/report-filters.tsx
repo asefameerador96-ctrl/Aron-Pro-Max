@@ -82,7 +82,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null;
   const subs = has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={report.outletGroup ? tv(locale, "rv.sub_channel") : t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null;
   return (
-    <form method="get" className={report.boxOnly ? "vp-filter vp-filter-box" : report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : report.astha || (report.bare && report.campaign) || report.slug === "outlet-approval" ? "vp-filter vp-filter-wide" : report.slug === "free-sample" ? "vp-filter vp-filter-sample" : "vp-filter"} data-testid="report-filters">
+    <form method="get" className={report.boxOnly ? "vp-filter vp-filter-box" : report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : report.astha || ["campaign-gift-redemption", "outlet-approval", "outlet-requests"].includes(report.slug) ? "vp-filter vp-filter-wide" : report.outletCount ? "vp-filter vp-filter-inset" : report.slug === "free-sample" ? "vp-filter vp-filter-sample" : "vp-filter"} data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
       <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
       {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}

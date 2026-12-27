@@ -12,7 +12,7 @@ export default async function TutorialPage() {
   const items = r.ok ? [...r.data.items].sort((a, b) => a.sort - b.sort) : [];
   const group = (kind: "manual" | "video") => items.filter((i) => i.kind === kind);
   return (
-    <div className="vp-card space-y-6" data-testid="tutorial">
+    <div className="vp-card vp-card-list space-y-6 md:-mx-2.5" data-testid="tutorial">
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "pf.title.tutorial")}</h1>
       {!r.ok ? (
         <p role="alert" className="rounded bg-red-50 p-3 text-red-900">
