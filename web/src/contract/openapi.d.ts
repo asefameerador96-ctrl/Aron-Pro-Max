@@ -10878,7 +10878,7 @@ export interface components {
              */
             date_grouping: "total" | "day" | "week" | "month" | "year";
             /**
-             * @description `house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.
+             * @description `house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet. On `tso-top-sheet` a location (wing to route) asks for the graded layout (D-PORTAL-PARITY-10): places, total_routes, then per block (id 0 = Total, else a brand of `products`) `p<id>_sales_a` to `_d` and `p<id>_memo_a` to `_d` as ratios; `product_type` brand with `products` leaves the Total out.
              * @enum {string}
              */
             location?: "wing" | "division" | "territory" | "zone" | "route" | "outlet" | "user" | "house";

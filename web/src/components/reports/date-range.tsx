@@ -22,7 +22,7 @@ export function addMonths(month: string, by: number): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
 }
 
-export function DateRange({ from, to, single = false }: { from: string; to?: string; /** One date (name="date") instead of from and to. */ single?: boolean }) {
+export function DateRange({ from, to, single = false, label }: { from: string; to?: string; /** The field's name when it is not "Choose Date Range". */ label?: string; /** One date (name="date") instead of from and to. */ single?: boolean }) {
   const { t, locale } = useI18n();
   const [range, setRange] = useState<[string, string]>([from, to ?? from]);
   const [open, setOpen] = useState(false);
@@ -69,7 +69,7 @@ export function DateRange({ from, to, single = false }: { from: string; to?: str
   const months = single ? [month] : [month, addMonths(month, 1)];
   return (
     <div ref={root} className={single ? "vp-item relative" : "vp-item vp-item-range relative"} data-testid="date-range" onKeyDown={(e) => { if (e.key === "Escape" && open) close(); }}>
-      <span className="vp-label">{t(single ? "filter.date" : "pf.rep.date_range")}</span>
+      <span className="vp-label">{label ?? t(single ? "filter.date" : "pf.rep.date_range")}</span>
       <div className="vp-field">
         {text(0, single ? "date" : "from", t(single ? "filter.date" : "pf.rep.start_date"))}
         {single ? null : (

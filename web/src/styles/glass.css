@@ -820,6 +820,105 @@ a.vp-btn {
 .vp-table tfoot td {
   font-weight: 700;
 }
+/* The Top Sheet's filter box: its three fields take a sixth of the row each and the buttons stand at the end of the same row. */
+@media (min-width: 80rem) {
+  .vp-filter-line .vp-item:not(.vp-item-geo) {
+    flex: 0 0 calc(100% / 6 - 16px);
+  }
+  .vp-filter-line .vp-item-range:not(.vp-item-geo) {
+    flex-basis: 260px;
+  }
+  .vp-filter-line .vp-actions {
+    width: fit-content;
+    margin: -37px 0 0 auto;
+    gap: 8px;
+  }
+  .vp-filter-line .vp-btn {
+    width: 120px;
+  }
+}
+/* The Top Sheet: three rows of headings, the last in the colours of the grades; places bold on the left, figures centred. */
+.vp-graded th {
+  height: auto;
+  padding: 1px 8px;
+  text-align: center;
+}
+.vp-graded th[rowspan] {
+  min-width: 130px;
+}
+.vp-graded th[rowspan][data-col="total_routes"] {
+  min-width: 90px;
+}
+.vp-graded th[data-grade] {
+  min-width: 56px;
+}
+.vp-graded td {
+  height: 40px;
+  padding: 8px 10px;
+  text-align: center;
+  color: var(--vp-field-text);
+}
+.vp-graded td:is([data-col="wing"], [data-col="division"], [data-col="territory"], [data-col="zone"], [data-col="route"]) {
+  text-align: left;
+  font-weight: 600;
+}
+.vp-table th[data-grade],
+.vp-grade[data-grade] {
+  background: var(--grade);
+  color: var(--vp-grade-ink);
+}
+[data-grade="a"] {
+  --grade: var(--vp-grade-a);
+}
+[data-grade="b"] {
+  --grade: var(--vp-grade-b);
+}
+[data-grade="c"] {
+  --grade: var(--vp-grade-c);
+}
+[data-grade="d"] {
+  --grade: var(--vp-grade-d);
+}
+.vp-table th[data-grade="d"],
+.vp-grade[data-grade="d"] {
+  color: #ffffff;
+}
+.vp-legend {
+  border: 1px solid var(--vp-cell-line);
+  border-radius: 6px;
+  background: var(--vp-surface);
+  padding: 14px 18px;
+  font-size: 12px;
+  color: var(--vp-field-text);
+}
+.vp-legend h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vp-ink);
+}
+.vp-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 8px;
+}
+.vp-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vp-grade {
+  display: inline-flex;
+  width: 23px;
+  height: 23px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-weight: 700;
+}
 .vp-pager {
   display: flex;
   flex-wrap: wrap;

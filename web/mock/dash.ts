@@ -257,6 +257,29 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     const rows = inScope(user, q).map((r): Row => ({ wing: place(r.wing_id, "wing"), division: place(r.division_id, "division"), territory: place(r.territory_id, "territory"), zone: place(r.zone_id, "zone"), route: r.route_name, ...Object.fromEntries(products.map((p, i) => [`p${p.id}_std`, i === 0 ? r.memos * 1_000 : 0])), c1_std: r.memos * 1_000 }));
     return { columns, rows, totals: { c1_std: sum(rows, (x) => Number(x.c1_std)) } };
   }
+  // lane portal-parity (D-PORTAL-PARITY-10): with a location the Top Sheet grades each route: its achievement in the column of its grade, the share of routes above a route.
+  if (key === "tso-top-sheet" && q.location) {
+    const levels = ["wing", "division", "territory", "zone", "route"].slice(0, ["wing", "division", "territory", "zone", "route"].indexOf(q.location) + 1);
+    const brands = PRODUCT_NODES.filter((n) => n.level === "brand" && q.products?.includes(n.id)).map((n) => ({ id: n.id, name: n.name }));
+    const blocks = q.product_type === "brand" && brands.length ? brands : [{ id: 0, name: "Total" }, ...brands];
+    const place = (id: number, level: string) => GEO.find((g) => g.level === level && g.id === id)?.name ?? String(id);
+    const label = (r: SeedRoute, l: string) => (l === "route" ? r.route_name : place(Number(r[`${l}_id` as "zone_id"]), l));
+    const groups = new Map<string, SeedRoute[]>();
+    for (const r of inScope(user, q).filter((x) => x.kind === "sr")) {
+      const k = levels.map((l) => r[`${l}_id` as "zone_id"]).join("/");
+      groups.set(k, [...(groups.get(k) ?? []), r]);
+    }
+    const ach = { sales: (r: SeedRoute) => (r.route_id * 37 % 80) / 100 + 0.4, memo: (r: SeedRoute) => Math.min(r.memos, 9) / 100 };
+    const grade = (v: number) => (v >= 1 ? "a" : v >= 0.9 ? "b" : v >= 0.8 ? "c" : "d");
+    const cells = (rs: SeedRoute[], id: number): Row => Object.fromEntries((["sales", "memo"] as const).flatMap((m) => ["a", "b", "c", "d"].map((g) => {
+      const hit = rs.filter((r) => grade(ach[m](r)) === g);
+      return [`p${id}_${m}_${g}`, Math.round((q.location === "route" ? (hit[0] ? ach[m](hit[0]) : 0) : hit.length / rs.length) * 100) / 100];
+    })));
+    const columns = [...levels.map((l) => c(l, l[0]!.toUpperCase() + l.slice(1), "string")), c("total_routes", "Total Routes", "integer"),
+      ...blocks.flatMap((b) => ["Sales", "Memo"].flatMap((m) => ["A", "B", "C", "D"].map((g) => c(`p${b.id}_${m.toLowerCase()}_${g.toLowerCase()}`, `${b.name} ${m} ${g}`, "decimal", { unit: "ratio" }))))];
+    const rows = [...groups.values()].map((rs): Row => ({ ...Object.fromEntries(levels.map((l) => [l, label(rs[0]!, l)])), total_routes: rs.length, ...Object.assign({}, ...blocks.map((b) => cells(rs, b.id))) }));
+    return { columns, rows, totals: null };
+  }
   if (key === "astha-gift-choice") {
     const columns = [c("sl", "SL", "integer"), c("territory_code", "Territory Code", "string"), c("route", "Route", "string"), c("outlet_code", "Outlet Code", "string"), c("outlet_name", "Outlet Name", "string"), c("tier", "Tier", "string"), c("quarter", "Quarter", "string"), c("gift", "Gift", "string"), c("chosen_at", "Chosen At", "timestamp"), c("locked", "Locked", "string")];
     const all = inScope(user, q).filter((r) => r.kind === "sr").map((r, i): Row => ({ sl: i + 1, territory_code: `T${r.territory_id}`, route: r.route_name, outlet_code: `A-${r.route_id}`, outlet_name: `Astha Outlet ${r.route_id}`, tier: "Gold", quarter: "2026-Q4", gift: i % 2 === 0 ? "Steel Flask" : null, chosen_at: i % 2 === 0 ? "2026-11-02T05:00:00.000Z" : null, locked: "No" }));

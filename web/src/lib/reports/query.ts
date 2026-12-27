@@ -135,6 +135,9 @@ export function columnFiltersFromParams(params: Params): Record<string, string> 
   return out;
 }
 
+/** The day the date range of a report opens on. */
+export const periodStart = (report: WebReport, today: string): string => (report.monthToDate ? `${today.slice(0, 8)}01` : today);
+
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
   const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
@@ -148,7 +151,7 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     const month = validMonth(m) ? m : undefined;
     if (report.singleDate) q.period = { date: date ?? today };
     else if (month) q.period = { month };
-    else q.period = { from: from ?? today, to: to ?? from ?? today };
+    else q.period = { from: from ?? periodStart(report, today), to: to ?? from ?? today };
     if (q.period.from && q.period.to && q.period.from > q.period.to) q.period = { from: q.period.to, to: q.period.from };
   } else {
     q.period = { date: today };
@@ -193,8 +196,13 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     else if (hasProductGroup(report)) q.product_type = "category"; // the current portal opens on Category
   }
   if (has("products")) {
-    const p = ids(params.products, 500);
-    if (p) q.products = p;
+    const p = ids(params.products, report.brandChoice ? 31 : 500);
+    if (report.brandChoice) {
+      // "Total" travels as 0: the brands alone, the Total before the brands, or the Total only (also when nothing is chosen).
+      const brands = p?.filter((id) => id > 0).slice(0, 30) ?? [];
+      if (brands.length) q.products = brands;
+      if (brands.length && !p?.includes(0)) q.product_type = "brand";
+    } else if (p) q.products = p;
   }
   if (has("active_status")) {
     const s = first(params.status);

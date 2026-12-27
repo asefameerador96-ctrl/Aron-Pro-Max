@@ -35,7 +35,7 @@ const SUMS: Record<string, [string, "visited" | "successful" | "memos" | "net_mt
   "route-memo": ["memos", "memos"],
   "std-memo": ["net_mtk", "net_mtk"],
   "sr-efficiency": ["target_outlets", "target_outlets"],
-  "tso-top-sheet": ["successful", "successful"],
+  // tso-top-sheet: achievement per grade, not a route-day sum
   "route-bsr-cpr": ["visited", "visited"],
   dss: ["memos", "memos"],
   "dss-by-route": ["memos", "memos"],

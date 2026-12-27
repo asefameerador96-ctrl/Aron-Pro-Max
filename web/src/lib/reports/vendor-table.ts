@@ -25,6 +25,7 @@ const VIEWS: Record<string, View> = {
   "free-sample": {},
   skus: { hide: ["code", "category", "base_unit", "per_base_qty", "status"] },
   "trend-setter": {},
+  "tso-top-sheet": {},
   "maxim-trend-setter": {},
 };
 
@@ -32,6 +33,10 @@ export interface HeadCell {
   column: ReportColumn;
   /** The heading above the column, shared with its neighbours; undefined for a column of its own. */
   group?: string;
+  /** The heading above the group (the brand or Total of the Top Sheet). */
+  block?: string;
+  /** The grade of an achievement column, which colours its heading. */
+  grade?: "a" | "b" | "c" | "d";
   /** The column's own heading when the portal words it differently (English in both languages, as there). */
   label?: string;
 }
@@ -48,6 +53,11 @@ export function vendorColumns(slug: string, columns: readonly ReportColumn[]): H
     const product = /^p\d+_(memo|bsr)$/.exec(column.key);
     const words = column.label_en.lastIndexOf(" ");
     if (product && words > 0) return { column, group: column.label_en.slice(0, words), label: column.label_en.slice(words + 1) };
+    const graded = /^p\d+_(sales|memo)_([abcd])$/.exec(column.key);
+    if (graded) {
+      const [group, grade] = [graded[1] === "sales" ? "Sales" : "Memo", graded[2] as "a" | "b" | "c" | "d"];
+      return { column, block: column.label_en.replace(new RegExp(` ${group} ${grade.toUpperCase()}$`), ""), group, grade, label: grade.toUpperCase() };
+    }
     return { column, label: view.label?.(column.key) };
   });
 }

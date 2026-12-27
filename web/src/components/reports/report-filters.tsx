@@ -5,6 +5,7 @@ import { asthaPeriod } from "@/lib/reports/query";
 import { AsthaFilter } from "./astha-filter";
 import type { GeoOption } from "@/lib/reports/server";
 import { DateRange } from "./date-range";
+import { periodStart } from "@/lib/reports/query";
 import { MultiField } from "./multi-field";
 import { ProductGroup, type ProductGroupText } from "./product-group";
 import { PRODUCT_LEVELS, type ProductLevel, type ProductOptions } from "@/lib/reports/product-options";
@@ -37,7 +38,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
   const locationLast = report.filters.indexOf("location") > report.filters.indexOf("products") && has("products");
   const location = has("location") ? (
           <label className="vp-item">
-            <span className="vp-label">{t(locale, report.discount ? "natrep.filter.location_type" : report.locationDefault ? "natrep.filter.location_plain" : "filter.location")}</span>
+            <span className="vp-label">{report.brandChoice ? tv(locale, "rv.location_level") : t(locale, report.discount ? "natrep.filter.location_type" : report.locationDefault ? "natrep.filter.location_plain" : "filter.location")}</span>
             <select name="location" defaultValue={val(params, "location") || report.locationDefault || ""} className={input} data-testid="filter-location">
               {report.locationDefault ? null : <option value="">{t(locale, "common.all")}</option>}
               {(report.locations ?? (["wing", "division", "territory", "zone", "route", "outlet", "user"] as const)).map((l) => (
@@ -49,13 +50,13 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </label>
         ) : null;
   return (
-    <form method="get" className="vp-filter" data-testid="report-filters">
+    <form method="get" className={report.brandChoice ? "vp-filter vp-filter-line" : "vp-filter"} data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
       <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
       {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}
       <div className="vp-fields">
         {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} route={!isVendorPage(report)} /> : null}
-        {has("period") ? (
+        {has("period") && !report.brandChoice ? (
           report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
         {locationLast ? null : location}
@@ -113,7 +114,9 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             ) : null}
           </>
         )}
+        {report.brandChoice ? <MultiField name="products" testId="filter-brand" label={tv(locale, "rv.product_type.brand")} options={skus} initial={[...picked("products")]} fallback="0" /> : null}
         {locationLast ? location : null}
+        {report.brandChoice ? <DateRange label={tv(locale, "rv.date")} from={val(params, "from") || periodStart(report, today)} to={val(params, "to") || val(params, "from") || today} /> : null}
         {has("std_memo_type") ? (
           <label className="vp-item">
             <span className="vp-label">{tv(locale, "rv.std_memo_type")}</span>
@@ -268,7 +271,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </div>
           ) : null,
         )}
-        {has("products") && !productGroup ? <MultiField name="products" testId="filter-products" label={t(locale, "filter.products")} options={skus} initial={[...picked("products")]} /> : null}
+        {has("products") && !productGroup && !report.brandChoice ? <MultiField name="products" testId="filter-products" label={t(locale, "filter.products")} options={skus} initial={[...picked("products")]} /> : null}
         {has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null}
       </div>
       <div className="vp-actions">

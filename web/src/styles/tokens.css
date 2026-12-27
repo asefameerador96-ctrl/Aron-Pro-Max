@@ -432,6 +432,12 @@ html:lang(bn)[data-density="compact"] {
   --vp-page-active: #1890ff;
   /* The portal's own values are #5cb85c and #017efa. White on them is 2.48:1 and 3.91:1, below the 4.5:1 the axe gate holds, so these
      are the same hues darkened just enough to pass. */
+  /* The grades A to D of the Top Sheet, the portal's own colours. White on the green and the orange is 2.5:1 and 2.8:1, so their letter is dark, as on the yellow. */
+  --vp-grade-a: #5cb85c;
+  --vp-grade-b: #ffbb00;
+  --vp-grade-c: #ee7b20;
+  --vp-grade-d: #cf3a59;
+  --vp-grade-ink: #1a1a1a;
   --vp-get-data: #368036;
   --vp-get-excel: #0171e1;
   --vp-filter-from: #ee7b20;

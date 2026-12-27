@@ -72,6 +72,12 @@ export interface WebReport {
   serverFileName?: boolean;
   /** The location filter has no "All": it opens on this level. */
   locationDefault?: LocationLevel;
+  /** The product list is "Total" and the brands; it opens on Total (Top Sheet). */
+  brandChoice?: boolean;
+  /** The period opens on the first of the current month up to today. */
+  monthToDate?: boolean;
+  /** The legend of the grades A to D above the table. */
+  grades?: boolean;
   /** Discount Report controls: Category (first real category by default), Promotion pick-list, Location Type, Date Grouping (By Date / Total). */
   discount?: boolean;
   /** Astha Report controls: Year, Quarter, Month (multi-select) and Report Type; they set the period. */
@@ -121,7 +127,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"], buttons: "download" },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
   { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, heading: true },
-  { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: RANGE },
+  { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: ["geo", "products", "location", "period"], locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "route", brandChoice: true, monthToDate: true, grades: true, size: 500 },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
   { row: "F-WEB-044", slug: "suspicious-location", key: "suspicious-location", titleKey: "report.suspicious_location", area: "geo", filters: [...RANGE, "date_grouping"], grouping: "day", geoStrip: true, chart: { label: "business_date", value: "suspicious" } },

@@ -25,6 +25,14 @@ const pairs = {
   "rv.std_memo_type.memo": ["MEMO", "মেমো"],
   "rv.select_status": ["Select Status", "অবস্থা নির্বাচন করুন"],
   "rv.export_excel": ["Export Excel", "এক্সেল নিন"],
+  "rv.date": ["Date", "তারিখ"],
+  "rv.location_level": ["Location Level", "লোকেশন লেভেল"],
+  "rv.total": ["Total", "মোট"],
+  "rv.grades": ["Legend — What A, B, C and D Mean", "নির্দেশিকা — A, B, C ও D-এর অর্থ"],
+  "rv.grade.a": [">=100% Achievement", "১০০% বা বেশি অর্জন"],
+  "rv.grade.b": ["90% - <100% Achievement", "৯০% থেকে ১০০%-এর কম অর্জন"],
+  "rv.grade.c": ["80% - <90% Achievement", "৮০% থেকে ৯০%-এর কম অর্জন"],
+  "rv.grade.d": ["Below 80% Achievement", "৮০%-এর কম অর্জন"],
   "rv.products": ["Select Products", "পণ্য নির্বাচন করুন"],
 } satisfies Record<string, readonly [string, string]>;
 
