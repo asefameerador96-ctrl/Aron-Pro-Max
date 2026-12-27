@@ -20,6 +20,7 @@ export interface RetailerFacts {
   wing: string;
   division: string;
   territory: string;
+  house: string;
   zone: string;
   routeCode: string;
   route: string;
@@ -144,7 +145,7 @@ export function EditRetailerForm({ facts, canEdit }: { facts: RetailerFacts; can
         <div className="er-wide">
           <h3>{t("natrep.edit.zone_points")}</h3>
           <dl className="er-points" data-testid="zone-points">
-            {([["wing", facts.wing], ["division", facts.division], ["territory", facts.territory], ["zone", facts.zone]] as const).map(([k, x]) => (
+            {([["wing", facts.wing], ["division", facts.division], ["territory", facts.territory], ["house", facts.house], ["zone", facts.zone]] as const).map(([k, x]) => (
               <div key={k}>
                 <dt>{t(`nat.f.${k}` as const)}</dt>
                 <dd>{x}</dd>

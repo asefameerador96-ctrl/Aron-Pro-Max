@@ -4,7 +4,15 @@ import { hasRole, OUTLET_REQUEST_RAISE_ROLES } from "@/lib/auth/roles";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, problemMessage, t } from "@/lib/i18n";
-import { runReportJson } from "@/lib/reports/server";
+import type { GeoTree } from "@/lib/reports/geo-cascade";
+import { geoTree, runReportJson } from "@/lib/reports/server";
+
+/** The house that serves the zone, from the caller's own geography lists; empty when the zone names none. */
+function houseOf(tree: GeoTree | null, territory: string, zone: string): string {
+  const inTerritory = new Set(tree?.territory.filter((x) => x.name === territory).map((x) => x.id));
+  const houses = new Set(tree?.zone.filter((z) => z.name === zone && z.parent !== null && inTerritory.has(z.parent)).map((z) => z.house));
+  return houses.size === 1 ? (tree?.house.find((h) => houses.has(h.id))?.name ?? "") : "";
+}
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v));
 
@@ -18,7 +26,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
   const code = (Array.isArray(sp.code) ? sp.code[0] : sp.code) ?? "";
   if (!/^[1-9][0-9]{0,17}$/.test(id) || !/^[A-Za-z0-9_.-]{1,32}$/.test(code)) notFound();
   const today = businessDate();
-  const [result] = await Promise.all([
+  const [result, geo] = await Promise.all([
     runReportJson(session.at, "browse-retailer", {
       period: { date: today },
       date_grouping: "total",
@@ -36,6 +44,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
       outlet_code: code,
       output: { format: "json", page: 1, page_size: 10 },
     }),
+    geoTree(session.at),
   ]);
   if (!result.ok) {
     return (
@@ -67,6 +76,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
     wing: str(row.wing),
     division: str(row.division),
     territory: str(row.territory),
+    house: houseOf(geo.ok ? geo.data : null, str(row.territory), str(row.zone_name)),
     zone: str(row.zone_name),
     routeCode: str(row.route_code),
     route: str(row.route),

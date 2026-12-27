@@ -37,7 +37,7 @@ export function Shell({ session, locale, children, allowedMenus = null, grants =
             <BrandMark size={32} />
             <span className="text-heading text-primary">{appName}</span>
           </span>
-          <TopBarTitle sections={sections} />
+          <TopBarTitle sections={sections} detail={[{ href: "/retailer/editretailer", title: t(locale, "natrep.edit.title") }, { href: "/overview", title: t(locale, "dashboard.title") }]} />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <div id={TOP_BAR_SLOT} className="vp-pii relative me-2 empty:hidden" />
             <ConnectionChip />
