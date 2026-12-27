@@ -249,6 +249,11 @@ const PARKED_API = ["/v1/devices/enrol", "/v1/devices/nonce", "/v1/devices/me/po
 async function handle(state: State, reset: () => void, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? "/", "http://mock");
   const path = url.pathname;
+  if (path === "/mock-blob/export.xlsx") { // the storage account: no token, the name the worker gave the file
+    res.writeHead(200, { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": 'attachment; filename="Named by the report.xlsx"' });
+    res.end("xlsx");
+    return;
+  }
   const method = req.method ?? "GET";
 
   if (path.startsWith("/__mock/blob/")) {
@@ -475,6 +480,7 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
     piiOpen: revealer && a.piiUntil !== null,
     user: { role: user.summary.role, scope: user.scope, id: user.summary.user_id, name: user.summary.full_name, password: state.dash.passwords[user.summary.user_id] ?? user.password },
     method, path, url, store: state.dash, problem,
+    origin: `http://${req.headers.host}`,
     body: () => readJson(req),
     send: (status, body, headers) => send(res, status, body, headers),
     raw: (status, contentType, body, headers) => {

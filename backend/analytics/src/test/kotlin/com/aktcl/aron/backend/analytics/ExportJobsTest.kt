@@ -110,6 +110,15 @@ class ExportJobsTest : ReportFixture() {
     }
 
     @Test
+    fun aJobThatKeepsLosingItsWorkerIsGivenUpInsteadOfRetriedForEver() = app {
+        val id = run(10, Role.ANALYST, "route-memo", body(format = "xlsx")).result().str("export_id")!!
+        fresh.db.jdbi.useHandle<Exception> { it.execute("UPDATE app.report_export SET status = 'running', claimed_by = 'dead', started_at = TIMESTAMPTZ '2026-10-04 10:00Z', claimed_at = TIMESTAMPTZ '2026-10-04 11:00Z' WHERE export_id = '$id'") }
+        assertEquals(0, exports.runUntilIdle())
+        val j = Json.parseToJsonElement(job(10, Role.ANALYST, id).bodyAsText()).jsonObject
+        assertEquals("failed", j.str("status")); assertEquals("the export could not be finished; narrow the filters", j.str("error"))
+    }
+
+    @Test
     fun theHourlyPiiBudgetRefusesAReadThatWouldPassItWithoutCountingIt() = app {
         // sr-efficiency has a personal column (full_name); the budget is 4 rows an hour; the seeded day has 3 SRs.
         assertEquals(HttpStatusCode.OK, run(10, Role.ANALYST, "sr-efficiency", pii = true).status)            // 3 of 4

@@ -169,7 +169,8 @@ object ReportOutputs {
         val p = v as? JsonPrimitive
         when {
             v == null || v is JsonNull || p == null -> Unit
-            p.isString -> ws.value(r, c, sanitize(p.content))
+            // Written into the sheet itself: a shared string stays in the heap until the workbook closes, and a national file has 739,000 outlets of distinct text.
+            p.isString -> ws.inlineString(r, c, sanitize(p.content))
             p.content == "true" || p.content == "false" -> ws.value(r, c, p.content.toBoolean())
             // An xlsx number is a double: integers up to 2^53 stay numeric; a larger or non-integer value is written as text,
             // never through toDouble (QA-MNY-03: money is never a float).

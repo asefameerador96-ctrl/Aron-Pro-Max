@@ -19,6 +19,7 @@ const pairs = {
   "rv.group.week": ["By Week", "সপ্তাহ অনুযায়ী"],
   "rv.group.month": ["By Month", "মাস অনুযায়ী"],
   "rv.group.year": ["By Year", "বছর অনুযায়ী"],
+  "rv.export_failed": ["The export could not be made. Choose a smaller area or a shorter period and try again.", "এক্সপোর্ট তৈরি করা যায়নি। ছোট এলাকা বা কম দিনের সময় বেছে আবার চেষ্টা করুন।"],
   "rv.list.more": ["Show more ({shown} of {total})", "আরও দেখুন ({total}-এর মধ্যে {shown})"],
   "rv.team.search": ["Search by User ID or name", "ইউজার আইডি বা নাম দিয়ে খুঁজুন"],
   "rv.classification": ["Classification Type", "শ্রেণিবিন্যাসের ধরন"],
