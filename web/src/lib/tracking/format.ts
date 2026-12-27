@@ -19,9 +19,6 @@ export function bandOfBp(bp: number | null | undefined): Band {
 
 /** The dot colours of the vendor grid (portal capture 2026-12-05). */
 export const BAND_DOT: Record<Band, string> = { A: "rgb(92,184,92)", B: "rgb(255,187,0)", C: "rgb(238,123,32)", D: "rgb(207,58,89)" };
-/** The colour of the four band cards, in the order of `TrackingBands.counts`, and the tint behind the share pill. */
-export const BAND_CARD: readonly string[] = ["rgb(92,184,92)", "rgb(56,170,225)", "rgb(238,123,32)", "rgb(207,58,89)"];
-export const BAND_TINT: readonly string[] = ["rgba(92,184,92,0.15)", "rgba(56,170,225,0.15)", "rgba(238,123,32,0.15)", "rgba(207,58,89,0.15)"];
 
 /** A whole number with thousands commas. */
 export function whole(locale: Locale, n: number): string {

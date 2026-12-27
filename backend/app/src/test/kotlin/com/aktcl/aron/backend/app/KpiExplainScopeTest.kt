@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.app
 
+import com.aktcl.aron.backend.analytics.Aggregator
 import com.aktcl.aron.backend.analytics.KpiEngineService
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
@@ -35,6 +36,7 @@ class KpiExplainScopeTest {
         world = ApiWorld(File(System.getProperty("aron.repoRoot") ?: "../.."), mirrors = listOf(ApiWorld.OTHER))
         val db = world.fresh.db
         db.jdbi.useHandle<Exception> { h -> check(h.createQuery("SELECT app.seed_kpi_engine_plan(:m)").bind("m", month).mapTo(Boolean::class.java).one()) }
+        db.jdbi.useHandle<Exception> { h -> Aggregator.refreshDimensions(h) } // the worker fills the geography the scope check reads
         KpiEngineService(db, world.clock).also { it.prepare(month); it.calculate(month, month.plusDays(30)) }
         sr = db.jdbi.withHandle<Long, Exception> { h ->
             h.createQuery("SELECT min(p.user_id) FROM app.kpi_prepared_sr p JOIN app.zone z ON z.id = p.zone_id WHERE z.code = 'Z-MIR'").mapTo(Long::class.java).one()

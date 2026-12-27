@@ -294,6 +294,32 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
 
     // ------------------------------------------------------------------------------------------------------------------------------------------ 03
 
+    /** D-PORTAL-PARITY-15: a row per channel or sub channel; the quantities add up to the row of `total` at every product level, and the Web Entry (no outlet) is not classified. */
+    @Test
+    fun stdMemoByRouteSplitsByChannelAndSubChannelAndAddsUpToTheTotal() = app {
+        val s1 = sku("SKU1"); val s2 = sku("SKU2")
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.sub_channel (channel, code, name) VALUES ('GT', 'SR-TEST', 'Test Sub Channel')")
+            h.execute("UPDATE dw.dim_outlet SET sub_channel_id = (SELECT id FROM app.sub_channel WHERE code = 'SR-TEST') WHERE outlet_code = 'O2'")
+        }
+        for (level in listOf("sku", "brand", "category")) for (place in listOf("route", "wing")) {
+            val more = ""","product_type":"$level","location":"$place""""
+            val total = run(10, Role.ANALYST, "std-memo-by-route", q(more)).result()
+            for (by in listOf("channel", "sub_channel")) {
+                val split = run(10, Role.ANALYST, "std-memo-by-route", q("""$more,"classification":"$by"""")).result()
+                assertTrue("classification" in keys(split) && "classification" !in keys(total))
+                for (k in keys(total).filter { it.endsWith("_std") }) assertEquals(total.rows().sumOf { it.num(k).toLong() }, split.rows().sumOf { it.num(k).toLong() }, "$k by $by, $level per $place")
+            }
+        }
+        val r1 = run(10, Role.ANALYST, "std-memo-by-route", q(""","classification":"sub_channel"""")).result().rows().filter { it.str("route_code") == "R1" }.associateBy { it.str("classification")!! }
+        assertEquals(setOf("Not classified", "Test Sub Channel"), r1.keys)
+        assertEquals(40, r1.getValue("Not classified").num("p${s1}_std").toLong()); assertEquals(0, r1.getValue("Not classified").num("p${s2}_std").toLong())
+        assertEquals(10, r1.getValue("Test Sub Channel").num("p${s2}_std").toLong()); assertEquals(1, r1.getValue("Test Sub Channel").num("p${s2}_memo").toLong())
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "std-memo-by-route", q(""","classification":"x"""")).status)
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "route-memo", q(""","classification":"channel"""")).status)
+        assertEquals(listOf("R3"), run(14, Role.TSO, "std-memo-by-route", q(""","classification":"channel"""")).result().rows().map { it.str("route_code")!! }.distinct())
+    }
+
     /**
      * D-PORTAL-PARITY-12, by hand. O1 gets one memo and one visit on 2026-09-06 made from those of 2026-10-04: net and quantity x 0.9, opened two hours earlier.
      * Three-month averages: net 0.3 of October's (+233.33 %, a spike), SKU1 18 / 3 = 6 against 20 (a spike, all of its products), one memo a buying day in both, time off by 2 h.

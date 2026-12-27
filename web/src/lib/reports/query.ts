@@ -140,7 +140,7 @@ export const periodStart = (report: WebReport, today: string): string => (report
 
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", classification: "total", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -217,6 +217,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     const s = first(params.smtype);
     // 1 and 2 are the two boxes of the By Outlet Report; both or none is both columns
     q.std_memo_type = s === "std" || s === "1" ? "std" : s === "memo" || s === "2" ? "memo" : "std_memo";
+  }
+  if (report.classification) {
+    const c = first(params.cls);
+    if (c === "channel" || c === "sub_channel") q.classification = c;
   }
   if (has("report_type")) q.report_type = first(params.rtype) === "summary" ? "summary" : "detail";
   if (has("report_by")) q.report_by = first(params.by) === "month" ? "month" : "date";

@@ -248,7 +248,7 @@ describe("leaderboard rendering", () => {
       from: "2026-11-01", to: "2026-11-30", level: "division", total: 50, selected: 0, categories: ["cigarette", "bidi", "lighter", "match"], as_of: "2026-11-30T10:00:00Z",
       items: [{ id: 1, name: "North", parent: "Dhaka", cells: [{ actual: 80516000, pace_target: 1, mtd_bp: 12000 }, { actual: 45500, pace_target: 1, mtd_bp: 9000 }, { actual: 999, pace_target: 1, mtd_bp: null }, { actual: 0, pace_target: 0, mtd_bp: null }] }],
     };
-    const h = html(<ByProduct data={data} tabHref={{ division: "/a", territory: "/b" }} filter={null} />);
-    for (const s of ["By-Product Leaderboard", "Division", "Territory", "0/50", "Cigarette", "Bidi", "Lighter", "Match", "805.16L", "100%+", "45.5K", "90%", "▼", "⇅"]) expect(h, s).toContain(s);
+    const h = html(<ByProduct data={{ ...data, selected: 2 }} tabHref={{ division: "/a", territory: "/b" }} filter={null} />);
+    for (const s of ["By-Product Leaderboard", "Division", "Territory", "2/50", "Cigarette", "Bidi", "Lighter", "Match", "805.16L", "100%+", "45.5K", "90%", "▼", "⇅"]) expect(h, s).toContain(s);
   });
 });

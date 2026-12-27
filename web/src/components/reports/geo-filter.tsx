@@ -56,7 +56,7 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
   const chosenRoutes = zoneKey === "" ? [] : routeReady ? routeIds.filter((id) => routeOpts.some((o) => o.id === id)) : routeIds;
 
   const label = (lvl: FilterLevel | "route") => t(`pf.geo.${lvl}`);
-  const common = { someText: (n: number) => t("nat.f.some_selected", { n }), clearLabel: t("nat.f.clear"), searchLabel: t("nat.f.search"), noneText: t("nat.f.none_found"), showNames: true };
+  const common = { someText: (n: number) => t("nat.f.some_selected", { n }), clearLabel: t("nat.f.clear"), searchLabel: t("nat.f.search"), noneText: t("nat.f.none_found"), showNames: true, alwaysClear: true };
   return (
     <div role="group" aria-label={t("filter.scope")} className="contents" data-testid="geo-filter">
         {[...FILTER_LEVELS, "route" as const].map((lvl) => {

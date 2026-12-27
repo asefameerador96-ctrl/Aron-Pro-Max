@@ -22,12 +22,12 @@ export default async function DailyTrackingPage({ searchParams }: { searchParams
   const q = parseTracking(sp, defaultWorkDate(today), today);
   const [filters, grid] = await Promise.all([getFilters(session.at), getTrackingGrid(session.at, q.from, q.to, { date: q.to, ...q.geo })]);
   return (
-    <div className="min-w-0 max-w-full space-y-4" data-testid="national-tracking">
-      <h1 className="text-2xl font-bold">{t(locale, "menu.daily_tracking")}</h1>
+    <div className="trk-page min-w-0 max-w-full md:-mx-2.5" data-testid="national-tracking">
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "menu.daily_tracking")}</h1>
       {filters.ok ? <TrackingFilter filters={filters.data} from={q.from} to={q.to} today={today} initial={q.geo} /> : null}
       {grid.ok ? (
         <>
-          <p className="text-caption text-secondary" data-testid="trk-stamp">{t(locale, "trk.as_of", { time: clock(locale, grid.data.as_of) })}</p>
+          <p className="sr-only" data-testid="trk-stamp">{t(locale, "trk.as_of", { time: clock(locale, grid.data.as_of) })}</p>
           <BandRow locale={locale} id="sales" title={t(locale, "trk.sales_section")} bands={grid.data.sales_bands} />
           <BandRow locale={locale} id="memo" title={t(locale, "trk.memo_section")} bands={grid.data.memo_bands} />
           <TrackingBoard grid={grid.data} excelQuery={trackingSearch(q.from, q.to, q.geo).toString()} />

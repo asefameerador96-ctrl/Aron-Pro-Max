@@ -27,10 +27,10 @@ test("daily tracking: filter pill, eight band cards, the grid with a pinned TOTA
   await page.setViewportSize({ width: 1600, height: 1000 });
   await open(page, "/daily-tracking", "national-tracking");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Daily Tracking Dashboard");
-  await expect(page.getByTestId("trk-filter-panel")).toBeVisible();
-  await page.getByTestId("trk-filter-toggle").click();
+  // The current portal opens with the filter closed.
   await expect(page.getByTestId("trk-filter-panel")).toBeHidden();
   await page.getByTestId("trk-filter-toggle").click();
+  await expect(page.getByTestId("trk-filter-panel")).toBeVisible();
   await expect(page.getByTestId("trk-filter-apply")).toHaveText("Apply Filter");
   for (const id of ["sales", "memo"]) {
     await expect(page.getByTestId(`trk-${id}-bands`).locator("[data-band-card]")).toHaveCount(4);
@@ -129,25 +129,31 @@ test("leaderboard: the by-product table sorts by a product header and the tabs k
   await open(page, "/leaderboard", "national-leaderboard");
   const block = page.getByTestId("lb-by-product");
   await expect(block).toContainText("By-Product Leaderboard");
-  await expect(block.getByTestId("lb-counter")).toHaveText("0/3");
+  await expect(block.getByTestId("lb-counter")).toHaveCount(0); // nothing picked: no counter
   await expect(block.getByTestId("lb-sort-0")).toContainText("▼");
   await expect(block.getByTestId("lb-sort-1")).toContainText("⇅");
   await block.getByTestId("lb-sort-2").click();
   await expect(block.getByTestId("lb-sort-2")).toContainText("▼");
   await expect(block.getByTestId("lb-sort-0")).toContainText("⇅");
   await block.getByTestId("lb-tab-territory").click();
-  await expect(page.getByTestId("lb-counter")).toHaveText("0/4");
+  await expect(page.getByTestId("lb-tab-territory")).toHaveAttribute("aria-current", "page");
   for (const h of ["#", "NAME"]) await expect(page.getByTestId("lb-by-product").getByRole("columnheader", { name: h })).toBeVisible();
 });
 
 test("leaderboard: a new date range needs Apply and keeps the view", async ({ page }) => {
   await open(page, "/leaderboard?m=full", "national-leaderboard");
   await expect(page.getByTestId("lb-mode-full")).toHaveAttribute("aria-current", "true");
-  const from = await page.getByTestId("lb-from").inputValue();
-  await page.getByTestId("lb-from").fill(from);
+  // The field reads "01 Dec 26" and is chosen in the calendar only.
+  const form = page.getByTestId("lb-range-form");
+  await expect(form.getByRole("textbox", { name: "Start date" })).toHaveValue(/^\d{2} \w{3} \d{2}$/);
+  const from = await form.locator('input[name="from"]').inputValue();
+  await form.getByTestId("date-range-open").click();
+  await form.locator(`[data-date="${from}"]`).click();
+  await form.locator(`[data-date="${from}"]`).click();
+  await expect(form.locator('input[name="to"]')).toHaveValue(from);
   await page.getByTestId("lb-apply").click();
   await expect(page).toHaveURL(/m=full/);
-  await expect(page).toHaveURL(/from=/);
+  await expect(page).toHaveURL(new RegExp(`from=${from}&to=${from}`));
 });
 
 test("Bangla: both pages render their labels in Bangla", async ({ page }) => {

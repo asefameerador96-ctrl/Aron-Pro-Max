@@ -19,7 +19,7 @@ export function ViewButton({ node }: { node: LbNode }) {
   const cells = [node.wing ?? "-", node.division ?? "-", node.territory ?? "-", whole(locale, node.monthly_target), whole(locale, node.pace_target), whole(locale, node.actual), bpText(locale, node.mtd_bp), node.projection === null ? "-" : whole(locale, node.projection)];
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={t("lb.view_aria", { name: node.name })} data-testid={`lb-view-${node.id}`} className="rounded-chip border border-input px-3 py-1 text-caption font-semibold text-accent hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+      <button type="button" onClick={() => setOpen(true)} aria-label={t("lb.view_aria", { name: node.name })} data-testid={`lb-view-${node.id}`} className="lb-view">
         {t("lb.view")}
       </button>
       {open ? (

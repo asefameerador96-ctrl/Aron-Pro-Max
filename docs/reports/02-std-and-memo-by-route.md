@@ -92,3 +92,5 @@ The source document carries acceptance totals per category and reconciliation ch
 
 - None listed as open by the source (business answers confirmed).
 - For us: whether the wide Excel layout is required or a long (row per route-day-product) export is acceptable.
+
+**Update 2026-12-27 (D-PORTAL-PARITY-15).** `classification` = `channel` or `sub_channel` gives one row more per class of the outlets, with the column `classification` after the place. Quantity without an outlet (Web Entry) or without a sub channel is "Not classified"; the rows add up to Total. No subtotal rows in that layout.

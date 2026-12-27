@@ -143,6 +143,7 @@ class ReportEngine(
         // `year` and `std_memo_type` (contract 1.72.0) are choices of the STD Memo Report only
         if (q.date_grouping !in setOf("total", "day", "week", "month") && !(key == "std-memo-by-route" && q.date_grouping == "year")) bad("date_grouping")
         if (q.std_memo_type !in setOf("std_memo", "std", "memo")) bad("std_memo_type")
+        if (q.classification !in setOf("total", "channel", "sub_channel") || (q.classification != "total" && key != "std-memo-by-route")) bad("classification")
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
         if (q.submit_status !in setOf("all", "done", "not_done")) bad("submit_status")

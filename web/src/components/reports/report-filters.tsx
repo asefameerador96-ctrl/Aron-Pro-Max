@@ -150,6 +150,19 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
           </>
         ) : has("std_memo_type") ? (
+          <>
+          {report.classification ? (
+            <label className="vp-item">
+              <span className="vp-label">{tv(locale, "rv.classification")}</span>
+              <select name="cls" defaultValue={val(params, "cls") || "total"} className={input} data-testid="filter-classification">
+                {(["channel", "sub_channel", "total"] as const).map((x) => (
+                  <option key={x} value={x}>
+                    {tv(locale, `rv.classification.${x}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="vp-item">
             <span className="vp-label">{tv(locale, "rv.std_memo_type")}</span>
             <select name="smtype" defaultValue={val(params, "smtype") || "std_memo"} className={input} data-testid="filter-std-memo-type">
@@ -160,6 +173,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               ))}
             </select>
           </label>
+          </>
         ) : null}
         {has("field_force_type") ? (
           <label className="vp-item">
@@ -243,7 +257,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </label>
         ) : null}
         {has("promotion") ? (
-          <label className="vp-item">
+          <label className="vp-item vp-item-campaign">
             <span className="vp-label">{t(locale, "natrep.filter.promotion")}</span>
             <select name="promotion" defaultValue={val(params, "promotion") || String(promotions[0]?.id ?? "")} className={input} data-testid="filter-promotion">
               {promotions.map((p) => (
@@ -254,7 +268,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null}
         {report.discount ? <>{location}{grouping}</> : null}
         {has("programme") && report.campaign ? (
-          <label className="vp-item">
+          <label className="vp-item vp-item-campaign">
             <span className="vp-label">{t(locale, report.campaign.label)}</span>
             <select name="programme" defaultValue={val(params, "programme") || (report.campaign.none ? "" : String(campaigns[0]?.id ?? ""))} className={input} data-testid="filter-programme">
               {report.campaign.none ? <option value="">{report.slug === "campaign-gift-redemption" ? tv(locale, "rv.select_campaign") : t(locale, "natrep.filter.select")}</option> : null}

@@ -4,6 +4,7 @@ import { Banner } from "@/components/kit/banner";
 import { ByProduct } from "@/components/leaderboard/lb-by-product";
 import { LevelSelect } from "@/components/leaderboard/lb-controls";
 import { Bars, PerformerCards } from "@/components/leaderboard/lb-sections";
+import { DateRange } from "@/components/reports/date-range";
 import { TrackingFilter } from "@/components/national/tracking-filter";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
@@ -17,7 +18,6 @@ import { parseTracking } from "@/lib/tracking/query";
 
 const BASE = "/leaderboard";
 const MODE_ICON = { mtd: "📆", full: "🎯", vol: "📦" } as const;
-const NAVY = "rgb(1,82,156)";
 
 // Performance Leaderboard of the national user (lane national-tracking): the vendor page rebuilt. Three view modes, a date range with Apply,
 // the product level and pills, the breadcrumb down Wing, Division and Territory, bars, the orange hero banner, performer cards with the
@@ -38,8 +38,8 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
   if (!view.ok) {
     return (
-      <div className="space-y-4" data-testid="national-leaderboard">
-        <h1 className="text-2xl font-bold">{t(locale, "report.leaderboard")}</h1>
+      <div className="space-y-[14px] md:-mx-2.5" data-testid="national-leaderboard">
+        <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "report.leaderboard")}</h1>
         <Banner tone="danger" role="alert" testId="lb-error">
           <span className="flex flex-wrap items-center gap-3">{view.status === 403 ? t(locale, "lb.node_denied") : problemMessage(locale, view.problem.code)}<RetryButton msg={t(locale, "nat.card_retry")} /><Link href={BASE} className="underline">{t(locale, "lb.all_wings")}</Link></span>
         </Banner>
@@ -71,46 +71,39 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const tabHref = (level: "division" | "territory") => lbHref(BASE, window, p, { bp: level === "division" ? undefined : level }, geoQ);
 
   return (
-    <div className="space-y-4" data-testid="national-leaderboard">
-      <h1 className="text-2xl font-bold">{t(locale, "report.leaderboard")}</h1>
+    <div className="space-y-[14px] md:-mx-2.5" data-testid="national-leaderboard">
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "report.leaderboard")}</h1>
 
-      <div className="flex flex-wrap items-end justify-between gap-3 rounded-card bg-raised p-4 shadow-card" data-testid="lb-viewbar">
-        <div>
-          <p className="mb-1 text-label font-bold tracking-wide text-secondary">{t(locale, "lb.view_mode")}</p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t(locale, "lb.view_mode")}>
-            {LB_MODES.map((m) => (
-              <Link key={m} href={href({ m: m === "mtd" ? undefined : m })} aria-current={m === mode ? "true" : undefined} data-testid={`lb-mode-${m}`} className={`inline-flex min-h-(--ctl-h) items-center gap-2 rounded-chip px-4 text-body-strong focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus ${m === mode ? "text-white" : "bg-black/5 text-primary"}`} style={m === mode ? { background: NAVY } : undefined}>
-                <span aria-hidden="true">{MODE_ICON[m]}</span>
-                {t(locale, `lb.mode.${m}` as never)}
-              </Link>
-            ))}
-          </div>
+      <div className="lb-card lb-viewbar" data-testid="lb-viewbar">
+        <span className="lb-caption">{t(locale, "lb.view_mode")}</span>
+        <div className="lb-modes" role="group" aria-label={t(locale, "lb.view_mode")}>
+          {LB_MODES.map((m) => (
+            <Link key={m} href={href({ m: m === "mtd" ? undefined : m })} aria-current={m === mode ? "true" : undefined} data-testid={`lb-mode-${m}`} data-mode={m} className="lb-mode">
+              <span aria-hidden="true">{MODE_ICON[m]}</span> {t(locale, `lb.mode.${m}` as never)}
+            </Link>
+          ))}
         </div>
-        <form method="get" action={BASE} className="flex flex-wrap items-end gap-2" data-testid="lb-range-form">
+        <form method="get" action={BASE} className="lb-range" data-testid="lb-range-form">
           {Object.entries(Object.fromEntries(new URL(href(), "http://x").searchParams)).filter(([k]) => k !== "from" && k !== "to").map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
-          <span className="text-label font-semibold text-secondary">📅 {t(locale, "lb.date_range")}</span>
-          <input type="date" name="from" aria-label={t(locale, "lb.from")} defaultValue={win.from} max={today} data-testid="lb-from" className="min-h-(--ctl-h) rounded-chip border border-input bg-raised px-2 text-body text-primary focus-visible:outline-(length:--focus-w) outline-focus" />
-          <input type="date" name="to" aria-label={t(locale, "lb.to")} defaultValue={win.to} max={today} data-testid="lb-to" className="min-h-(--ctl-h) rounded-chip border border-input bg-raised px-2 text-body text-primary focus-visible:outline-(length:--focus-w) outline-focus" />
-          <button type="submit" data-testid="lb-apply" className="min-h-(--ctl-h) rounded-chip px-5 text-body-strong text-white hover:brightness-110 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" style={{ background: NAVY }}>{t(locale, "lb.apply")}</button>
+          <span className="font-semibold text-secondary">📅 {t(locale, "lb.date_range")}</span>
+          <DateRange key={`${win.from}-${win.to}`} short from={win.from} to={win.to} label={t(locale, "lb.date_range")} />
+          <button type="submit" data-testid="lb-apply" className="lb-apply">{t(locale, "lb.apply")}</button>
         </form>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-card bg-raised p-4 shadow-card" data-testid="lb-products">
+      <div className="lb-card flex flex-wrap items-center gap-3 px-[14px] py-[10px]" data-testid="lb-products">
         <LevelSelect value={v.product_level as ProductLevel} hrefs={Object.fromEntries(PRODUCT_LEVELS.map((l) => [l, href({ pl: l === "category" ? undefined : l, pc: undefined })])) as Record<ProductLevel, string>} />
         <ul className="flex flex-wrap gap-2" aria-label={t(locale, "lb.products")}>
-          {v.options.map((o) => {
-            const on = o.code === v.product_code;
-            return (
-              <li key={o.code}>
-                <Link href={href({ pc: o.code })} aria-current={on ? "true" : undefined} data-testid={`lb-pill-${o.code}`} className={`inline-flex min-h-(--ctl-h) items-center rounded-full px-4 text-body-strong focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus ${on ? "text-white" : "bg-black/5 text-primary"}`} style={on ? { background: "linear-gradient(90deg, rgb(251,146,60), rgb(234,88,12))" } : undefined}>{o.name}</Link>
-              </li>
-            );
-          })}
+          {v.options.map((o) => (
+            <li key={o.code}>
+              <Link href={href({ pc: o.code })} aria-current={o.code === v.product_code ? "true" : undefined} data-testid={`lb-pill-${o.code}`} className="lb-product">{o.name}</Link>
+            </li>
+          ))}
         </ul>
       </div>
 
-      <nav aria-label={t(locale, "lb.crumbs")} className="flex flex-wrap items-center gap-2 rounded-card bg-raised p-3 shadow-card text-caption" data-testid="lb-crumbs">
-        <Link href={href({ lv: undefined, nd: undefined, tr: undefined }, reset({ level: "national", nodeId: undefined, trail: [] }))} className="font-semibold text-accent hover:underline" aria-current={national ? "page" : undefined}>🌐 {t(locale, "lb.all_wings")}</Link>
+      <nav aria-label={t(locale, "lb.crumbs")} className="lb-card lb-crumbs" data-testid="lb-crumbs">
+        <Link href={href({ lv: undefined, nd: undefined, tr: undefined }, reset({ level: "national", nodeId: undefined, trail: [] }))} className="text-accent hover:underline" aria-current={national ? "page" : undefined}>🌐 {t(locale, "lb.all_wings")}</Link>
         {here.map((c, i) => (
           <span key={`${c.level}-${c.id}`} className="inline-flex items-center gap-2">
             <span aria-hidden="true">›</span>
@@ -124,16 +117,16 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
       <Bars locale={locale} view={v} mode={mode} hrefOf={hrefOf} />
 
-      <section aria-label={modeLabel} data-testid="lb-hero" className="flex flex-wrap items-center justify-between gap-4 rounded-card p-5 text-white shadow-card" style={{ background: "linear-gradient(90deg, rgb(251,146,60), rgb(234,88,12))" }}>
+      <section aria-label={modeLabel} data-testid="lb-hero" className="lb-hero">
         <div>
-          <p className="text-label font-bold tracking-wide opacity-90" data-testid="lb-hero-caption">{`${levelWord} · ${productName} · ${modeLabel}`.toUpperCase()}</p>
-          <p className="text-3xl font-bold">{national ? t(locale, "lb.all_wings") : node.name}</p>
-          {mode === "vol" ? <p className="text-caption opacity-90">{t(locale, "lb.total_volume_scope")}</p> : null}
+          <p className="lb-hero-caption" data-testid="lb-hero-caption">{`${levelWord} · ${productName} · ${modeLabel}`.toUpperCase()}</p>
+          <p className="text-[22px] font-bold leading-8">{national ? t(locale, "lb.all_wings") : node.name}</p>
+          {mode === "vol" ? <p className="text-[12px]">{t(locale, "lb.total_volume_scope")}</p> : null}
         </div>
-        <div className="text-right">
-          <p className="text-label font-bold tracking-wide opacity-90">{t(locale, mode === "vol" ? "lb.total_volume" : "lb.achievement_pct")}</p>
-          <p className="text-4xl font-bold tabular-nums" data-testid="lb-hero-value">{heroValue}</p>
-          <p className="text-caption opacity-90">{mode === "vol" ? t(locale, "lb.product_achievement", { p: productName }) : t(locale, "lb.achieved_of", { a: volText(locale, node.actual), b: volText(locale, achieved) })}</p>
+        <div className="text-end">
+          <p className="lb-hero-caption">{t(locale, mode === "vol" ? "lb.total_volume" : "lb.achievement_pct")}</p>
+          <p className="text-[36px] font-extrabold leading-9 tabular-nums" data-testid="lb-hero-value">{heroValue}</p>
+          <p className="text-[12px]">{mode === "vol" ? t(locale, "lb.product_achievement", { p: productName }) : t(locale, "lb.achieved_of", { a: volText(locale, node.actual), b: volText(locale, achieved) })}</p>
         </div>
       </section>
 

@@ -10931,6 +10931,12 @@ export interface components {
              */
             std_memo_type: "std_memo" | "std" | "memo";
             /**
+             * @description Contract 1.76.0: std-memo-by-route. channel or sub_channel = one row more per channel or sub channel of the outlets, with the column classification; quantity without an outlet stands under Not classified.
+             * @default total
+             * @enum {string}
+             */
+            classification: "total" | "channel" | "sub_channel";
+            /**
              * @description Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.
              * @default detail
              * @enum {string}

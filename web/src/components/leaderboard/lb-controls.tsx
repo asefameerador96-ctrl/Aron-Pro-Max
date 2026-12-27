@@ -9,7 +9,7 @@ export function LevelSelect({ value, hrefs }: { value: ProductLevel; hrefs: Reco
   const { t } = useI18n();
   const router = useRouter();
   return (
-    <select aria-label={t("lb.product_level")} value={value} onChange={(e) => router.push(hrefs[e.target.value as ProductLevel])} data-testid="lb-level-select" className="min-h-(--ctl-h) rounded-chip border border-input bg-raised px-3 text-body text-primary focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+    <select aria-label={t("lb.product_level")} value={value} onChange={(e) => router.push(hrefs[e.target.value as ProductLevel])} data-testid="lb-level-select" className="lb-select">
       {PRODUCT_LEVELS.map((l) => (
         <option key={l} value={l}>{t(`lb.level.${l}` as never)}</option>
       ))}

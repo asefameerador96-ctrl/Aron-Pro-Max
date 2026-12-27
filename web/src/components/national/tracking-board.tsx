@@ -43,12 +43,12 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
   const brandIds = picked.length === 0 ? [] : keep.map((i) => grid.brands[i]!.id);
 
   const cell = (n: number, key: string, bold = false) => (
-    <div key={key} role="gridcell" className={`flex items-center justify-end px-2 text-caption tabular-nums ${bold ? "font-bold" : ""}`} style={{ width: W.cell, minWidth: W.cell, height: "100%" }}>
+    <div key={key} role="gridcell" className={`trk-cell flex items-center justify-center px-2 tabular-nums ${bold ? "font-bold" : ""}`} style={{ width: W.cell, minWidth: W.cell, height: "100%" }}>
       {whole(locale, n)}
     </div>
   );
   const pct = (bp: number, key: string, bold = false) => (
-    <div key={key} role="gridcell" className={`flex items-center justify-end whitespace-nowrap px-2 text-caption tabular-nums ${bold ? "font-bold" : ""}`} style={{ width: W.cell, minWidth: W.cell, height: "100%" }}>
+    <div key={key} role="gridcell" className={`trk-cell flex items-center justify-center whitespace-nowrap px-2 tabular-nums ${bold ? "font-bold" : ""}`} style={{ width: W.cell, minWidth: W.cell, height: "100%" }}>
       {achText(locale, bp)}
       {bp >= 0 ? <Dot band={bandOfBp(bp)} label={t("trk.below_info")} /> : null}
     </div>
@@ -57,34 +57,35 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
     heads.flatMap((h, b) => [cell(v[b * 6]!, `${h.id}-st`, bold), cell(v[b * 6 + 1]!, `${h.id}-sa`, bold), pct(v[b * 6 + 2]!, `${h.id}-sp`, bold), cell(v[b * 6 + 3]!, `${h.id}-mt`, bold), cell(v[b * 6 + 4]!, `${h.id}-ma`, bold), pct(v[b * 6 + 5]!, `${h.id}-mp`, bold)]);
   const frozen = (bg: string, a: string, b: string, c: string, bold = false) => (
     <>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: 0, width: W.territory, minWidth: W.territory, background: bg, height: "100%" }} title={a}>{a}</div>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption ${bold ? "font-bold" : ""}`} style={{ left: W.territory, width: W.name, minWidth: W.name, background: bg, height: "100%" }} title={b}>{b}</div>
-      <div role="gridcell" className={`sticky z-[2] flex items-center truncate px-2 text-caption tabular-nums ${bold ? "font-bold" : ""}`} style={{ left: W.territory + W.name, width: W.code, minWidth: W.code, background: bg, height: "100%" }} title={c}>{c}</div>
+      <div role="gridcell" className={`trk-cell sticky z-[2] flex items-center truncate px-2 ${bold ? "font-bold" : ""}`} style={{ left: 0, width: W.territory, minWidth: W.territory, background: bg, height: "100%" }} title={a}>{a}</div>
+      <div role="gridcell" className={`trk-cell sticky z-[2] flex items-center truncate px-2 ${bold ? "font-bold" : ""}`} style={{ left: W.territory, width: W.name, minWidth: W.name, background: bg, height: "100%" }} title={b}>{b}</div>
+      <div role="gridcell" className={`trk-cell sticky z-[2] flex items-center justify-center truncate px-2 tabular-nums ${bold ? "font-bold" : ""}`} style={{ left: W.territory + W.name, width: W.code, minWidth: W.code, background: bg, height: "100%" }} title={c}>{c}</div>
     </>
   );
   const headCell = (text: string, w: number, key: string, extra = "") => (
-    <div key={key} role="columnheader" className={`flex items-center justify-center truncate border-r border-white/20 px-1 text-center text-caption font-semibold text-white ${extra}`} style={{ width: w, minWidth: w, height: HEAD_H, background: HEAD_BG }}>
+    <div key={key} role="columnheader" className={`flex items-center justify-center border-b border-r border-white/70 px-1 text-center text-[12px] leading-tight text-white ${extra}`} style={{ width: w, minWidth: w, height: HEAD_H, background: HEAD_BG }}>
       {text}
     </div>
   );
 
   return (
-    <section aria-labelledby="trk-table-title" className="min-w-0 max-w-full rounded-card bg-raised p-4 shadow-card" data-testid="trk-table-card">
+    <section aria-labelledby="trk-table-title" className="min-w-0 max-w-full" data-testid="trk-table-card">
+      <div className="trk-panel"><div className="trk-panel-in">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="trk-table-title" className="text-body-strong text-primary">{t("trk.table_title")}</h2>
-        <div className="no-print flex items-end gap-2">
-          <div className="w-56">
+        <h2 id="trk-table-title" className="trk-title">{t("trk.table_title")}</h2>
+        <div className="no-print flex items-center gap-2">
+          <div className="trk-brand">
             <MultiSelect testId="trk-brand-select" label={t("trk.brand")} options={grid.brands.map((b) => ({ id: String(b.id), name: b.name }))} value={picked} onChange={setPicked} allText={t("trk.all_brands")} someText={(n) => t("trk.n_brands", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
           </div>
-          <a href={`/api/bff/tracking/xlsx?${excelQuery}${brandIds.length > 0 ? `&brands=${brandIds.join(",")}` : ""}`} download data-testid="trk-download" aria-label={t("trk.download")} title={t("trk.download")} className="inline-flex h-(--ctl-h) w-(--ctl-h) items-center justify-center rounded-chip text-white hover:brightness-110 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" style={{ background: HEAD_BG }}>
-            <Icon name="download" size={20} />
+          <a href={`/api/bff/tracking/xlsx?${excelQuery}${brandIds.length > 0 ? `&brands=${brandIds.join(",")}` : ""}`} download data-testid="trk-download" aria-label={t("trk.download")} title={t("trk.download")} className="trk-download">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M8 11l4 4 4-4M4 15v4h16v-4" /></svg>
           </a>
         </div>
       </div>
       {grid.rows.length === 0 ? (
         <p className="py-8 text-center text-secondary" data-testid="trk-empty">{t("trk.empty")}</p>
       ) : (
-        <div className="relative overflow-auto rounded border border-input" style={{ height: VIEW_H }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} role="grid" aria-label={t("trk.grid_label")} aria-rowcount={grid.rows.length + 4} aria-colcount={3 + heads.length * 6} data-testid="trk-grid" tabIndex={0}>
+        <div className="trk-grid relative overflow-auto" style={{ height: Math.min(VIEW_H, 3 * HEAD_H + (grid.rows.length + 1) * ROW_H + 18) }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} role="grid" aria-label={t("trk.grid_label")} aria-rowcount={grid.rows.length + 4} aria-colcount={3 + heads.length * 6} data-testid="trk-grid" tabIndex={0}>
           <div style={{ width, minWidth: width }}>
             <div className="sticky top-0 z-[3]" role="rowgroup" style={{ width }}>
               <div role="presentation" className="flex" style={{ height: 3 * HEAD_H }}>
@@ -103,15 +104,15 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
             <div role="rowgroup" style={{ height: grid.rows.length * ROW_H, position: "relative" }}>
               <div style={{ transform: `translateY(${first * ROW_H}px)` }}>
                 {grid.rows.slice(first, last).map((r, i) => (
-                  <div key={r.route_id} role="row" aria-rowindex={first + i + 4} data-route={r.route_id} className="flex border-b border-input bg-raised" style={{ height: ROW_H, width }}>
-                    {frozen("var(--color-raised, #fff)", r.territory, r.route_name, r.route_code)}
+                  <div key={r.route_id} role="row" aria-rowindex={first + i + 4} data-route={r.route_id} className="trk-row flex" style={{ height: ROW_H, width }}>
+                    {frozen("var(--vp-surface)", r.territory, r.route_name, r.route_code)}
                     {values(pickBrands(r.v, keep))}
                   </div>
                 ))}
               </div>
             </div>
             <div role="rowgroup" className="sticky bottom-0 z-[3]" style={{ width }}>
-              <div role="row" data-testid="trk-total" className="flex border-t-2 border-input" style={{ height: ROW_H, background: TOTAL_BG, color: "rgb(20,20,20)" }}>
+              <div role="row" data-testid="trk-total" className="flex" style={{ height: ROW_H, background: TOTAL_BG, color: "rgb(20,20,20)" }}>
                 {frozen(TOTAL_BG, t("trk.total"), "", "", true)}
                 {values(grand, true)}
               </div>
@@ -119,11 +120,12 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
           </div>
         </div>
       )}
-      <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-caption text-secondary" data-testid="trk-legend" aria-label={t("trk.table_title")}>
-        {(["a", "b", "c", "d"] as const).map((k, i) => (
-          <li key={k} className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: BAND_DOT[(["A", "B", "C", "D"] as const)[i]!] }} />
-            <strong>{k.toUpperCase()}</strong> {t(`trk.legend.${k}` as never)}
+      </div></div>
+      <ul className="trk-legend" data-testid="trk-legend" aria-label={t("trk.table_title")}>
+        {(["a", "b", "c", "d"] as const).map((k) => (
+          <li key={k} data-tone={k}>
+            <span aria-hidden="true" className="trk-badge">{k.toUpperCase()}</span>
+            {t(`trk.legend.${k}` as never)}
           </li>
         ))}
       </ul>

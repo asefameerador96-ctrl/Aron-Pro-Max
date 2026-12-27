@@ -39,7 +39,7 @@ private fun order02(ws: WideSet): List<Pair<String, String>> {
 /** The location levels of report 02, the Distribution House between territory and zone (the current portal's Location list). */
 private val LEVELS_02 = listOf("wing", "division", "territory", "house", "zone", "route")
 
-private fun idColumns02(level: String, grouping: String): List<ReportColumn> {
+private fun idColumns02(level: String, grouping: String, classification: String = "total"): List<ReportColumn> {
     val i = LEVELS_02.indexOf(level)
     val out = mutableListOf(col("wing_code", "Wing_Code", "string"), col("wing", "Wing", "string"))
     if (i >= 1) { out += col("division_code", "Division_Code", "string"); out += col("division", "Division", "string") }
@@ -51,6 +51,10 @@ private fun idColumns02(level: String, grouping: String): List<ReportColumn> {
     if (i >= 5) {
         out += col("route_code", "Route_Code", "string"); out += col("route", "Route", "string")
         out += col("username", "Username", "string"); out += col("sr_name", "Sr_Name", "string", pii = true)
+    }
+    when (classification) {
+        "channel" -> out += col("classification", "Channel", "string")
+        "sub_channel" -> out += col("classification", "Sub_Channel", "string")
     }
     // A week is named by its first day, a month 2026-12, a year 2026; the period total has no date.
     when (grouping) {
@@ -108,7 +112,7 @@ object StdMemoByRouteReport : ReportHandler {
 
     override fun columns(ctx: ReportContext): List<ReportColumn> {
         val ws = ctx.wide ?: return definition.columns
-        return idColumns02(geoLevel(ctx, LEVELS_02), ctx.query.date_grouping) + order02(ws).flatMap { (k, name) ->
+        return idColumns02(geoLevel(ctx, LEVELS_02), ctx.query.date_grouping, ctx.query.classification) + order02(ws).flatMap { (k, name) ->
             listOfNotNull(if (std(ctx)) col("${k}_std", "$name STD", "integer") else null, if (memo(ctx)) col("${k}_memo", "$name Memo", "integer") else null)
         }
     }
@@ -120,7 +124,7 @@ object StdMemoByRouteReport : ReportHandler {
     override fun xlsxSubtotals(ctx: ReportContext): ReportOutputs.SubtotalSpec? {
         val ws = ctx.wide ?: return null
         val level = geoLevel(ctx, LEVELS_02)
-        if (!ctx.settings.stdMemoSubtotals || level !in setOf("route", "zone") || ctx.query.output.sort.isNotEmpty()) return null
+        if (!ctx.settings.stdMemoSubtotals || ctx.query.classification != "total" || level !in setOf("route", "zone") || ctx.query.output.sort.isNotEmpty()) return null
         val levels = listOf(
             ReportOutputs.SubtotalLevel("WING", "wing_code", "wing"), ReportOutputs.SubtotalLevel("DIVISION", "division_code", "division"),
             ReportOutputs.SubtotalLevel("TERRITORY", "territory_code", "territory"),
@@ -132,8 +136,9 @@ object StdMemoByRouteReport : ReportHandler {
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
         fun words(s: String) = s.replaceFirstChar(Char::uppercase)
         val type = when (ctx.query.std_memo_type) { "std" -> "STD"; "memo" -> "MEMO"; else -> "STD MEMO" }
+        val by = when (ctx.query.classification) { "channel" -> "Channel"; "sub_channel" -> "Sub Channel"; else -> "Total" }
         // The file name says the choices, as the current portal's does.
-        val name = "By ${words(geoLevel(ctx, LEVELS_02))} By ${words(ctx.wide?.level ?: "sku")} By Total Classification By ${words(ctx.query.date_grouping)} Date By $type (${ctx.from} - ${ctx.to}).xlsx"
+        val name = "By ${words(geoLevel(ctx, LEVELS_02))} By ${words(ctx.wide?.level ?: "sku")} By $by Classification By ${words(ctx.query.date_grouping)} Date By $type (${ctx.from} - ${ctx.to}).xlsx"
         return ReportOutputs.XlsxLayout("STD & Memo Report", "STD & Memo Report ( ${ctx.from} to ${ctx.to} )", 8, 1, name)
     }
 
@@ -143,6 +148,7 @@ object StdMemoByRouteReport : ReportHandler {
         val day = ctx.query.date_grouping == "day"
         val id = idSql02(level, ctx.query.date_grouping)
         val select = id.select + order02(ws).flatMap { (k, _) -> listOfNotNull(if (std(ctx)) "${k}_std" else null, if (memo(ctx)) "${k}_memo" else null) }.map { "coalesce(sum(${if (it.startsWith("p")) "pv" else "cv"}.$it), 0)::bigint AS $it" }
+        if (ctx.query.classification != "total") return SqlSpec(classified(ctx, ws, level, id, select), totalColumns = sumCols(ws, std(ctx), memo(ctx)))
         val pv = (listOf("f.route_id", "f.business_date") + productPivot(ws, "f", "k", "std", "memo")).joinToString(", ")
         val cv = (listOf("c.route_id", "c.business_date") + categoryPivot(ws, "c", "cat", "std", "memo")).joinToString(", ")
         val sql = """
@@ -160,6 +166,42 @@ object StdMemoByRouteReport : ReportHandler {
              GROUP BY ${id.group.joinToString(", ")}
         """.trimIndent()
         return SqlSpec(sql, totalColumns = sumCols(ws, std(ctx), memo(ctx)))
+    }
+
+    /**
+     * The Classification Type of the current portal: a row per place, period and channel (or sub channel) of the outlet. It reads the memo lines, since the route-day
+     * aggregates have no outlet, with the same Web Entry rule: a SKU the Web Entry replaces is taken from the entry. An entry names no outlet, so its quantity, and that of an
+     * outlet without a sub channel, stands in the row "Not classified"; the quantities of the rows add up to the row of `total`. Only places and classes with a sale have a row.
+     */
+    private fun classified(ctx: ReportContext, ws: WideSet, level: String, id: IdSql, select: List<String>): String {
+        val name = if (ctx.query.classification == "channel") "o.channel" else "sc.name"
+        val node = when (ws.level) { "category" -> "p.category_id"; "segment" -> "p.segment_id"; "brand" -> "p.brand_id"; "variant" -> "p.variant_id"; else -> "p.sku_id" }
+        fun facts(k: String, alias: String) = "SELECT s.route_id, s.business_date, s.cls, $k AS $alias, sum(s.qty)::bigint AS std, (count(DISTINCT s.memo) + coalesce(max(s.web_memos), 0))::bigint AS memo " +
+            "FROM src s JOIN dw.dim_product p ON p.sku_id = s.sku_id GROUP BY 1, 2, 3, 4"
+        val pv = (listOf("f.route_id", "f.business_date", "f.cls") + productPivot(ws, "f", "k", "std", "memo")).joinToString(", ")
+        val cv = (listOf("c.route_id", "c.business_date", "c.cls") + categoryPivot(ws, "c", "cat", "std", "memo")).joinToString(", ")
+        return """
+            WITH web AS (SELECT v.route_id, v.business_date, v.sku_id, v.sold_qty_base, v.memo_count FROM dw.v_route_day_sku_sales v
+                          WHERE ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("v.route_id")} AND v.source IN ('web', 'web_replaces_app')),
+            src AS (SELECT l.route_id, l.business_date, coalesce($name, 'Not classified') AS cls, l.sku_id, l.qty_base AS qty, l.memo_client_uuid AS memo, NULL::int AS web_memos
+                      FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
+                      LEFT JOIN dw.dim_outlet o ON o.outlet_id = l.outlet_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
+                      LEFT JOIN web w ON w.route_id = l.route_id AND w.business_date = l.business_date AND w.sku_id = l.sku_id
+                     WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
+                       AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND w.sku_id IS NULL
+                    UNION ALL
+                    SELECT w.route_id, w.business_date, 'Not classified', w.sku_id, w.sold_qty_base, NULL::uuid, w.memo_count FROM web w),
+            base AS (SELECT DISTINCT s.route_id, s.business_date, s.cls FROM src s),
+            pv AS (SELECT $pv FROM (${facts(node, "k")}) f GROUP BY f.route_id, f.business_date, f.cls),
+            cv AS (SELECT $cv FROM (${facts("p.category_id", "cat")}) c GROUP BY c.route_id, c.business_date, c.cls)
+            SELECT ${(id.select + "b.cls AS classification" + select.drop(id.select.size)).joinToString(", ")}
+              FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
+              $GEO_CODE_JOINS ${if (level == "route") SR_LATERAL else ""}
+              LEFT JOIN pv ON pv.route_id = b.route_id AND pv.business_date = b.business_date AND pv.cls = b.cls
+              LEFT JOIN cv ON cv.route_id = b.route_id AND cv.business_date = b.business_date AND cv.cls = b.cls
+             WHERE ${ctx.zoneClause("g.zone_id")}
+             GROUP BY ${(id.group + "b.cls").joinToString(", ")}
+        """.trimIndent()
     }
 }
 
