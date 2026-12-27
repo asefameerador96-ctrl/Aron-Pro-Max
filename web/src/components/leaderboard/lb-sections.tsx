@@ -2,7 +2,7 @@
 // (the node is in the URL); only the "View" button is a client piece. Order, sizes and colours come from `lib/leaderboard/format.ts`.
 import Link from "next/link";
 import type { Schemas } from "@/contract/types";
-import { barTone, barWidth, bpText, LIST_SIZE, ranked, targetOf, TONE, topBottom, valueOf, volText, type LbMode, type LbNode } from "@/lib/leaderboard/format";
+import { barTone, barScale, barWidth, bpText, LIST_SIZE, ranked, targetOf, TONE, topBottom, valueOf, volText, type LbMode, type LbNode } from "@/lib/leaderboard/format";
 import { t, type Locale } from "@/lib/i18n";
 import { ViewButton } from "./lb-details";
 
@@ -15,9 +15,9 @@ export function Bars({ locale, view, mode, hrefOf }: { locale: Locale; view: Vie
   const lvl = view.levels[0];
   if (!lvl) return null;
   const sorted = ranked(mode, lvl.items);
-  const highest = Math.max(0, ...sorted.map((n) => valueOf(mode, n) ?? 0));
+  const scale = barScale(mode, sorted.map((n) => valueOf(mode, n)));
   const title = t(locale, mode === "vol" ? "lb.bars_vol" : "lb.bars_ach", { level: t(locale, SINGULAR[lvl.level as keyof typeof SINGULAR]) });
-  if (highest <= 0) return null;
+  if (scale <= 0) return null;
   return (
     <section aria-labelledby="lb-bars-title" className="lb-card lb-bars" data-testid="lb-bars">
       <h2 id="lb-bars-title">{title}</h2>
@@ -29,7 +29,7 @@ export function Bars({ locale, view, mode, hrefOf }: { locale: Locale; view: Vie
             <li key={n.id} data-bar={n.id} data-tone={tone}>
               <span className="truncate">{lvl.level === "zone" ? <span>{n.name}</span> : <Link href={hrefOf(n, lvl.level)} className="hover:underline focus-visible:outline-(length:--focus-w) outline-focus">{n.name}</Link>}</span>
               <span className="lb-track" aria-hidden="true">
-                <span data-width={barWidth(v, highest)} style={{ width: `${barWidth(v, highest)}%`, background: TONE[tone].bar }} />
+                <span data-width={barWidth(v, scale)} style={{ width: `${barWidth(v, scale)}%`, background: TONE[tone].bar }} />
               </span>
               <span className="lb-bar-value" style={{ color: TONE[tone].badgeFg, background: TONE[tone].badgeBg }}>{bpText(locale, v, 1)}</span>
             </li>
@@ -40,23 +40,28 @@ export function Bars({ locale, view, mode, hrefOf }: { locale: Locale; view: Vie
   );
 }
 
-type RowProps = { locale: Locale; mode: LbMode; level: string; hrefOf: (n: LbNode, level: string) => string; showParent: boolean; low: boolean };
+type RowProps = { locale: Locale; mode: LbMode; level: string; hrefOf: (n: LbNode, level: string) => string; showParent: boolean; low: boolean; cuts: readonly [amberFrom: number, blueFrom: number] };
 
 /** Rank, name with its parent over a thin bar, and at the right the figure over the volume ("actual / target" where there is a target). */
-function Row({ locale, n, rank, mode, level, hrefOf, showParent, low }: RowProps & { n: LbNode; rank: number }) {
+function Row({ locale, n, rank, mode, level, hrefOf, showParent, low, cuts }: RowProps & { n: LbNode; rank: number }) {
   const v = valueOf(mode, n);
   const vol = mode === "vol";
-  const reached = v !== null && v >= 10000;
+  const tone = barTone(v, ...cuts);
+  const scale = barScale("mtd", [v]);
   return (
     <li className="lb-row" data-row={n.id}>
       <span className="lb-rank" data-rank={low ? "low" : rank}>{rank}</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px]">{level === "zone" ? <span>{n.name}</span> : <Link href={hrefOf(n, level)} className="hover:underline focus-visible:outline-(length:--focus-w) outline-focus">{n.name}</Link>}</p>
         {showParent && n.parent ? <p className="truncate text-[11px] text-secondary">{n.parent}</p> : null}
-        <span className="lb-line" aria-hidden="true"><span data-tone={vol ? "vol" : reached ? "green" : "red"} style={{ width: `${v === null ? 0 : Math.min(100, v / 100)}%` }} /></span>
+        <span className="lb-line" aria-hidden="true">
+          <span data-tone={vol ? "vol" : tone} style={{ width: `${barWidth(v, vol ? 10000 : scale)}%`, background: vol ? undefined : TONE[tone].bar }} />
+          {/* The dashed mark of the target. */}
+          {vol || v === null ? null : <i style={{ insetInlineStart: `${barWidth(10000, scale)}%` }} />}
+        </span>
       </div>
       <div className="lb-figure">
-        <span className="lb-pill" data-tone={vol ? "vol" : reached ? "green" : "red"}>{bpText(locale, v, vol ? 2 : 1)}</span>
+        <span className="lb-pill" data-tone={vol ? "vol" : tone} style={vol ? undefined : { color: TONE[tone].badgeFg, background: TONE[tone].badgeBg }}>{bpText(locale, v, vol ? 2 : 1)}</span>
         <span className="text-[11px] text-secondary">{vol ? t(locale, "lb.vol_suffix", { v: volText(locale, n.actual) }) : `${volText(locale, n.actual)} / ${volText(locale, targetOf(mode, n) ?? 0)}`}</span>
       </div>
       {vol || level === "zone" ? null : <ViewButton node={n} />}
@@ -92,8 +97,8 @@ export function PerformerCards({ locale, view, mode, hrefOf }: { locale: Locale;
               <h3>{t(locale, PLURAL[lvl.level as keyof typeof PLURAL])}</h3>
               <p>{sub}</p>
             </header>
-            <List locale={locale} title={`${mode === "vol" ? "📦" : "🏆"} ${t(locale, mode === "vol" ? "lb.highest" : "lb.top")}`} items={hasData ? top : []} mode={mode} level={lvl.level} hrefOf={hrefOf} showParent={lvl.level !== "wing"} low={false} />
-            <List locale={locale} title={`${mode === "vol" ? "📉" : "⚠️"} ${t(locale, mode === "vol" ? "lb.lowest" : "lb.bottom")}`} items={hasData ? bottom : []} mode={mode} level={lvl.level} hrefOf={hrefOf} showParent={lvl.level !== "wing"} low />
+            <List locale={locale} title={`${mode === "vol" ? "📦" : "🏆"} ${t(locale, mode === "vol" ? "lb.highest" : "lb.top")}`} items={hasData ? top : []} mode={mode} level={lvl.level} hrefOf={hrefOf} showParent={lvl.level !== "wing"} low={false} cuts={[view.amber_from, view.blue_from]} />
+            <List locale={locale} title={`${mode === "vol" ? "📉" : "⚠️"} ${t(locale, mode === "vol" ? "lb.lowest" : "lb.bottom")}`} items={hasData ? bottom : []} mode={mode} level={lvl.level} hrefOf={hrefOf} showParent={lvl.level !== "wing"} low cuts={[view.amber_from, view.blue_from]} />
           </section>
         );
       })}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_PORTAL_ROLES, ALL_ROLES, MFA_ROLES, WEB_ROLES, accessFor, routeGroup } from "@/lib/auth/roles";
 import { MENU, menuFor, type MenuItem } from "@/lib/menu/menu";
+import { arrangeNav } from "@/lib/menu/nav-tree";
 
 describe("route groups and role gate", () => {
   it("classifies paths", () => {
@@ -42,7 +43,13 @@ describe("menu is driven from data", () => {
     // The levels that read the outlet requests and do not decide them have the read-only list instead (D-PORTAL-PARITY-13); the deciders keep the page with the actions.
     const hrefs = (x: Parameters<typeof menuFor>[0]) => menuFor(x).flatMap((s) => s.items.map((i) => i.href));
     for (const x of ["WM", "TOP", "NATIONAL", "ANALYST"] as const) { expect(hrefs(x), x).toContain("/reports/outlet-approval"); expect(hrefs(x), x).not.toContain("/admin/outlet-requests"); }
-    for (const x of ["TSO", "DMO", "ADMIN", "SUPERADMIN"] as const) { expect(hrefs(x), x).toContain("/admin/outlet-requests"); expect(hrefs(x), x).not.toContain("/reports/outlet-approval"); }
+    for (const x of ["TSO", "DMO"] as const) { expect(hrefs(x), x).toContain("/admin/outlet-requests"); expect(hrefs(x), x).not.toContain("/reports/outlet-approval"); }
+    // An admin has both: the current portal's panel under Outlet, the page with the actions under Administration (D-PORTAL-PARITY-17).
+    for (const x of ["ADMIN", "SUPERADMIN"] as const) {
+      const nav = arrangeNav(menuFor(x), x);
+      expect(nav.find((n) => n.id === "outlet")?.items.map((i) => i.id), x).toEqual(["report-outlet-requests", "report-outlet-approval"]);
+      expect(nav.find((n) => n.id === "administration")?.items.map((i) => i.id), x).toContain("admin-outlet-requests");
+    }
     // ANALYST also reads the audit log (docs/24 s8.5, listAudit).
     expect(menuFor("ANALYST").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/kpi-payout", "/admin/audit"]);
     expect(menuFor("DMO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/territory-targets", "/admin/territory-targets/approve", "/admin/territory-targets/revise", "/admin/kpi-payout", "/admin/approvals"]);

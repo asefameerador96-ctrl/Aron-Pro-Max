@@ -146,6 +146,7 @@ const pairs = {
   "tgt.r.approved_ok": ["Revision Request Accepted Successfully.", "রিভিশন রিকোয়েস্ট সফলভাবে গৃহীত হয়েছে।"],
   "tgt.r.rejected_ok": ["Revision Request Rejected Successfully.", "রিভিশন রিকোয়েস্ট সফলভাবে বাতিল হয়েছে।"],
   // Report Target Allocation
+  "tgt.rep.range": ["Date Range", "তারিখের পরিসর"],
   "tgt.rep.download": ["Download Excel", "এক্সেল ডাউনলোড"],
   "tgt.rep.wrong": ["Something is wrong!", "কিছু একটা সমস্যা হয়েছে!"],
 } as const satisfies Record<string, readonly [string, string]>;

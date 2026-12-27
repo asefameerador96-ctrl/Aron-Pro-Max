@@ -37,11 +37,13 @@ export function AllocationDownload({ rows, tree, from, to }: { rows: Pick<Alloca
   return (
     <>
       <form ref={form} className="vp-filter" aria-label={tp(locale, "tgt.panel")} onSubmit={(e) => { e.preventDefault(); void download(); }} data-testid="target-report-filter">
-        <div className="vp-fields">
+        <div className="vp-fields vp-fields-3">
           <GeoFilter tree={tree} locked={[]} free={["wing", "division", "territory"]} initial={emptySelection()} initialRoutes={[]} routes={false} ownZones={[]} />
-          <DateRange from={from} to={to} />
         </div>
-        <div className="vp-actions"><button type="submit" className="vp-btn vp-btn-excel" disabled={busy} aria-busy={busy} data-testid="target-report-download">{tp(locale, "tgt.rep.download")}</button></div>
+        <div className="vp-target-row" data-end="">
+          <DateRange label={`${tp(locale, "tgt.rep.range")} :-`} from={from} to={to} />
+          <button type="submit" className="vp-btn vp-btn-data" disabled={busy} aria-busy={busy} data-testid="target-report-download">{tp(locale, "tgt.rep.download")}</button>
+        </div>
       </form>
       {failed ? <ErrorBox text={tp(locale, "tgt.rep.wrong")} onClose={() => setFailed(false)} /> : null}
     </>

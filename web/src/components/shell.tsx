@@ -11,6 +11,7 @@ import { LogoutButton } from "./logout-button";
 import { ScopeBadge } from "./scope-badge";
 import { SearchField } from "./search-field";
 import { NavDrawer, Sidebar, type NavSection } from "./sidebar";
+import { TOP_BAR_SLOT } from "@/components/top-bar-slot";
 import { UserMenu } from "./theme-menu";
 import { TopBarSentinel } from "./top-bar-sentinel";
 import { TopBarTitle } from "./top-bar-title";
@@ -38,6 +39,7 @@ export function Shell({ session, locale, children, allowedMenus = null, grants =
           </span>
           <TopBarTitle sections={sections} />
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
+            <div id={TOP_BAR_SLOT} className="vp-pii relative me-2 empty:hidden" />
             <ConnectionChip />
             <UserMenu name={session.user.full_name} who={who}>
               <ScopeBadge scope={session.scope} locale={locale} />

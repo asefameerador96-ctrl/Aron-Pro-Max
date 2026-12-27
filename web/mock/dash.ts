@@ -205,6 +205,10 @@ function build(key: Schemas["ReportKey"], user: DashCtx["user"], q: Schemas["Rep
     const columns = [c("code", "Outlet code", "string"), c("name", "Outlet", "string"), c("owner_name", "Owner", "string", { pii: true }), c("phone", "Phone", "string", { pii: true }), c("sub_channel", "Sub channel", "string"), c("status", "Status", "string"), ...(key === "by-outlet" ? [c("visits", "Visits", "integer"), c("memos", "Memos", "integer"), c("dues_mtk", "Dues", "mtk")] : [])];
     return { columns, rows: rows.map((o) => ({ code: o.code, name: o.name, owner_name: pii ? o.owner_name : null, phone: pii ? o.phone : null, sub_channel: o.sub_channel, status: o.status, visits: 1, memos: 1, dues_mtk: 12_500 })), totals: null };
   }
+  if (key === "report-pick-list" && q.pick_list === "sub_channel") {
+    const names = ["General trade", "Modern trade", "HoReCa"];
+    return { columns: [c("id", "Id", "integer"), c("label", "Label", "string"), c("ord", "Order", "integer")], rows: names.map((label, i) => ({ id: i + 1, label, ord: i + 1 })), totals: null };
+  }
   if (key === "sku-list") {
     const columns = [c("product", "Product Name", "string"), c("name", "SKU Name", "string"), c("short_name", "Short Name", "string"), c("pack_size", "Pack Size", "integer"), c("sort", "Sort", "integer"), c("retail_price_mtk", "Outlet price", "mtk"), ...(pii ? [c("trade_price_mtk", "Distributor price", "mtk")] : []), c("code", "Code", "string"), c("status", "Status", "string")];
     const rows = SKUS.filter((s) => !q.active_status || q.active_status === "all" || s.status === q.active_status);

@@ -469,4 +469,4 @@ private val NO_ROUTE = listOf(-2L)
 private val COLUMN_KEY = Regex("[a-z][a-z0-9_]{0,63}")
 
 /** The lists the pick-list report serves (contract 1.68.0): product categories, promotions (offers) and the programme families of the national campaign reports. */
-internal val PICK_LISTS = setOf("category", "promotion", "trend_setter", "maxim_trend_setter", "superstar", "tri_max", "match_box_lifting_star", "gift_redemption")
+internal val PICK_LISTS = setOf("category", "promotion", "trend_setter", "maxim_trend_setter", "superstar", "tri_max", "match_box_lifting_star", "gift_redemption", "sub_channel")

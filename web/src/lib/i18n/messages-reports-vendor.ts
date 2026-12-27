@@ -52,6 +52,7 @@ const pairs = {
   "rv.pw.show": ["Show", "দেখান"],
   "rv.report_category": ["Report Category", "রিপোর্টের ধরন"],
   "rv.select_campaign": ["Select Campaign", "ক্যাম্পেইন নির্বাচন করুন"],
+  "rv.data_not_found": ["Data Not Found", "তথ্য পাওয়া যায়নি"],
   "rv.date_range": ["Date Range", "তারিখের পরিসর"],
   "rv.select_category": ["Select Category", "ক্যাটাগরি নির্বাচন করুন"],
   "rv.sub_channel": ["Sub Channel", "সাব চ্যানেল"],

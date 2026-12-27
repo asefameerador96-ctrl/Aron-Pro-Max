@@ -66,6 +66,7 @@ ReportQuery:
       - tri_max
       - match_box_lifting_star
       - gift_redemption
+      - sub_channel
       description: 'Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows
         of `id` and `label`, in the vendor order (the first row is the page default).'
     column_filters:

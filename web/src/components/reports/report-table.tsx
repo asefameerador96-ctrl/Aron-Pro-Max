@@ -13,7 +13,7 @@ export interface TableExtras {
 }
 
 /** Result table. PII columns are masked here as well as on the server unless the caller holds the PII permission (defence in depth). */
-export function ReportTable({ result, locale, pii, drill, extras, noData, slug }: { /** The page: one that follows the current portal's table takes its columns, headings and numbers from there. */ slug?: string; result: ReportResult; locale: Locale; pii: boolean; drill?: { column: string; idColumn: string; href: (id: string) => string }; extras?: TableExtras; noData?: boolean }) {
+export function ReportTable({ result, locale, pii, drill, extras, noData, emptyText, slug }: { /** Said on a plain white panel when there is no row, instead of the usual sentence. */ emptyText?: string; /** The page: one that follows the current portal's table takes its columns, headings and numbers from there. */ slug?: string; result: ReportResult; locale: Locale; pii: boolean; drill?: { column: string; idColumn: string; href: (id: string) => string }; extras?: TableExtras; noData?: boolean }) {
   const labels = { yes: t(locale, "common.yes"), no: t(locale, "common.no") };
   const head = slug ? vendorColumns(slug, result.columns) : null;
   const cols: ReportColumn[] = head ? head.map((h) => h.column) : result.columns;
@@ -36,6 +36,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData, slug }
       </div>
     );
   }
+  if (result.rows.length === 0 && emptyText) return <p data-testid="table-empty" className="rounded bg-white px-6 py-20 text-center text-[14px] text-slate-600">{emptyText}</p>;
   if (result.rows.length === 0) {
     return (
       <p data-testid="table-empty" className="rounded border border-dashed border-slate-300 bg-white p-6 text-center text-slate-600">

@@ -10890,7 +10890,7 @@ export interface components {
              * @description Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows of `id` and `label`, in the vendor order (the first row is the page default).
              * @enum {string}
              */
-            pick_list?: "category" | "promotion" | "trend_setter" | "maxim_trend_setter" | "superstar" | "tri_max" | "match_box_lifting_star" | "gift_redemption";
+            pick_list?: "category" | "promotion" | "trend_setter" | "maxim_trend_setter" | "superstar" | "tri_max" | "match_box_lifting_star" | "gift_redemption" | "sub_channel";
             /** @description Contract 1.68.0: a header search per output column (Browse Retailer): column key to text, matched as a case-insensitive substring. An unknown column, or a personal column the caller has not revealed, is 422 `ERR_VALIDATION`. */
             column_filters?: {
                 [key: string]: string;

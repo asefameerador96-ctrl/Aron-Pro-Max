@@ -1422,8 +1422,39 @@ a.vp-btn {
   margin: 0;
   white-space: nowrap;
 }
-.vp-target-month .vp-control {
+.vp-target-month .vp-item-month {
   width: 170px;
+}
+/* The date range of the allocation report stands beside its caption. */
+.vp-target-row > .vp-item-range {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 24px;
+}
+.vp-target-row > .vp-item-range > .vp-label {
+  margin: 0;
+  white-space: nowrap;
+}
+.vp-target-row > .vp-item-range > .vp-field {
+  width: 282px;
+}
+/* The control that shows personal data (ours) in the top bar: its form opens under it. */
+.vp-pii form {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 8px);
+  width: 300px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--vp-surface);
+  padding: 16px;
+}
+.vp-btn-export {
+  width: 125px;
+  gap: 8px;
+  background: #4f68e0;
+  font-weight: 400;
 }
 .vp-btn:disabled,
 .vp-chip-btn:disabled {
@@ -1969,15 +2000,29 @@ details[open] > summary .vp-node-collapse {
   flex-wrap: wrap;
   gap: 8px;
 }
+@media (min-width: 96rem) {
+  .lb-mode + .lb-mode {
+    position: relative;
+    margin-inline-start: 10px;
+  }
+  .lb-mode + .lb-mode::before {
+    position: absolute;
+    inset-inline-start: -11px;
+    width: 1px;
+    height: 24px;
+    background: var(--border-hairline);
+    content: "";
+  }
+}
 .lb-mode {
   display: inline-flex;
   min-height: 42px;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--border-hairline);
+  border: 2px solid var(--border-hairline);
   border-radius: 8px;
-  background: var(--state-skeleton);
-  padding: 0 13px;
+  background: var(--vp-surface);
+  padding: 0 12px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-secondary);
@@ -2096,8 +2141,16 @@ details[open] > summary .vp-node-collapse {
   height: 14px;
 }
 .lb-line {
+  position: relative;
+  overflow: visible;
   height: 5px;
   margin-top: 5px;
+}
+.lb-line > i {
+  position: absolute;
+  top: -7px;
+  height: 19px;
+  border-inline-start: 1px dashed var(--text-secondary);
 }
 .lb-track > span,
 .lb-line > span {
@@ -2107,12 +2160,6 @@ details[open] > summary .vp-node-collapse {
 }
 .lb-line > [data-tone="vol"] {
   background: linear-gradient(90deg, #a78bfa, #7c3aed);
-}
-.lb-line > [data-tone="green"] {
-  background: #10b981;
-}
-.lb-line > [data-tone="red"] {
-  background: #e11d48;
 }
 .lb-bar-value {
   padding: 0 1px;
@@ -2222,7 +2269,6 @@ details[open] > summary .vp-node-collapse {
   background: #ede9fe;
   color: #6d28d9;
 }
-.lb-pill[data-tone="red"],
 .lb-pct[data-low] {
   background: #fee2e2;
   color: #b91c1c;
@@ -2230,12 +2276,12 @@ details[open] > summary .vp-node-collapse {
 .lb-view {
   min-height: 28px;
   cursor: pointer;
-  border: 1px solid var(--border-hairline);
-  border-radius: 6px;
-  padding: 0 10px;
+  border-radius: 4px;
+  background: var(--vp-blue);
+  padding: 0 6px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: #ffffff;
 }
 .lb-by-product {
   margin-top: 32px;
