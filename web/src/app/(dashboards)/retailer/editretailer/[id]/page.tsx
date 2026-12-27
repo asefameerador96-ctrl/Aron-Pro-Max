@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EditRetailerForm, type RetailerFacts } from "@/components/reports/edit-retailer-form";
 import { hasRole, OUTLET_REQUEST_RAISE_ROLES } from "@/lib/auth/roles";
@@ -26,7 +25,9 @@ export default async function EditRetailerPage({ params, searchParams }: { param
       active_status: "all",
       field_force_type: "all",
       submit_status: "all",
-      std_memo_type: "std_memo", classification: "total", report_type: "detail",
+      std_memo_type: "std_memo",
+      classification: "total",
+      report_type: "detail",
       report_by: "date",
       request_type: "all",
       request_status: "all",
@@ -38,7 +39,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
   ]);
   if (!result.ok) {
     return (
-      <p role="alert" className="rounded bg-red-50 p-3 text-red-900" data-testid="report-error">
+      <p role="alert" className="text-danger" data-testid="report-error">
         {problemMessage(locale, result.problem.code)}
       </p>
     );
@@ -46,7 +47,7 @@ export default async function EditRetailerPage({ params, searchParams }: { param
   const row = result.data.rows.find((r) => String(r.action) === id);
   if (!row) {
     return (
-      <p role="alert" className="rounded bg-red-50 p-3 text-red-900" data-testid="edit-not-found">
+      <p role="alert" className="text-danger" data-testid="edit-not-found">
         {t(locale, "natrep.edit.not_found")}
       </p>
     );
@@ -72,15 +73,10 @@ export default async function EditRetailerPage({ params, searchParams }: { param
   };
   const canEdit = hasRole(session.user.role, OUTLET_REQUEST_RAISE_ROLES);
   return (
-    <div className="space-y-4" data-testid="edit-retailer">
-      <div className="flex items-baseline justify-between gap-2">
-        <h1 className="text-2xl font-bold">{t(locale, "natrep.edit.title")}</h1>
-        <Link href="/reports/browse-retailer" className="text-sm underline">
-          {t(locale, "natrep.browse_retailer")}
-        </Link>
-      </div>
+    <div className="er-card md:-mx-2.5" data-testid="edit-retailer">
+      <h1 className="mb-4 text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "natrep.edit.title")}</h1>
       {canEdit ? null : (
-        <p className="rounded border border-slate-200 bg-white p-3 text-sm text-slate-700" data-testid="edit-read-only">
+        <p className="mb-4 text-[13px] text-secondary" data-testid="edit-read-only">
           {t(locale, "natrep.edit.read_only")}
         </p>
       )}

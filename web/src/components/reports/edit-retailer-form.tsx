@@ -25,21 +25,24 @@ export interface RetailerFacts {
   route: string;
 }
 
-const box = "w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm disabled:bg-slate-100";
+const box = "er-input";
 
 function Section({ title, children, testid }: { title: string; children: React.ReactNode; testid: string }) {
   return (
-    <fieldset className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-testid={testid}>
-      <legend className="px-1 text-base font-semibold">{title}</legend>
-      {children}
-    </fieldset>
+    <section aria-label={title} data-testid={testid} className="er-section">
+      <h2>{title}</h2>
+      <div className="er-fields">{children}</div>
+    </section>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, required = false, className = "", children }: { label: string; required?: boolean; className?: string; children: React.ReactNode }) {
   return (
-    <label className="block text-sm">
-      <span className="mb-1 block text-xs text-slate-500">{label}</span>
+    <label className={`er-row ${className}`}>
+      <span className="er-label">
+        {required ? <span aria-hidden="true" className="er-star">*</span> : null}
+        {label}:
+      </span>
       {children}
     </label>
   );
@@ -102,17 +105,17 @@ export function EditRetailerForm({ facts, canEdit }: { facts: RetailerFacts; can
         if (canEdit) void update();
       }}
       noValidate
-      className="space-y-4"
+      className="er-form"
       data-testid="edit-retailer-form"
     >
       <Section title={t("natrep.edit.basic")} testid="section-basic">
-        <Row label={t("natrep.edit.outlet_name")}>
+        <Row required label={t("natrep.edit.outlet_name")}>
           <input value={v.name} onChange={(e) => set("name", e.target.value)} disabled={off} className={box} data-testid="f-name" />
         </Row>
-        <Row label={t("natrep.edit.owner_name")}>
+        <Row required label={t("natrep.edit.owner_name")}>
           <input value={v.owner} onChange={(e) => set("owner", e.target.value)} disabled={off} className={box} data-testid="f-owner" />
         </Row>
-        <Row label={t("natrep.edit.contact")}>
+        <Row required label={t("natrep.edit.contact")}>
           <input value={v.contact} onChange={(e) => set("contact", e.target.value)} disabled={off} className={box} inputMode="tel" data-testid="f-contact" />
         </Row>
         <Row label={t("natrep.edit.nid")}>
@@ -120,49 +123,50 @@ export function EditRetailerForm({ facts, canEdit }: { facts: RetailerFacts; can
         </Row>
       </Section>
       <Section title={t("natrep.edit.address")} testid="section-address">
-        <Row label={t("natrep.edit.address_field")}>
+        <Row className="er-wide er-short" label={t("natrep.edit.address_field")}>
           <textarea value={v.address} onChange={(e) => set("address", e.target.value)} disabled={off} rows={3} className={box} data-testid="f-address" />
         </Row>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Row label={t("natrep.edit.longitude")}>
+          <Row className="er-short" label={t("natrep.edit.longitude")}>
             <input value={v.lng} onChange={(e) => set("lng", e.target.value)} disabled={off} className={box} inputMode="decimal" data-testid="f-lng" />
           </Row>
-          <Row label={t("natrep.edit.latitude")}>
+          <Row className="er-short" label={t("natrep.edit.latitude")}>
             <input value={v.lat} onChange={(e) => set("lat", e.target.value)} disabled={off} className={box} inputMode="decimal" data-testid="f-lat" />
           </Row>
-        </div>
-        <div>
-          <button type="button" onClick={here} disabled={off} className="rounded bg-green-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="get-location">
+        <div className="er-wide">
+          <button type="button" onClick={here} disabled={off} className="er-btn er-btn-main" data-testid="get-location">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.500-7 12-7 12z" /><circle cx="12" cy="9" r="2.500" /></svg>
             {t("natrep.edit.get_location")}
           </button>
-          <span className="ml-2 text-xs text-slate-500">{t("natrep.edit.get_location_hint")}</span>
+          <p className="mt-2 text-[12px] text-secondary">{t("natrep.edit.get_location_hint")}</p>
         </div>
       </Section>
       <Section title={t("natrep.edit.business")} testid="section-business">
-        <Row label={t("natrep.edit.zone_points")}>
-          <span className="flex flex-wrap gap-2" data-testid="zone-points">
-            {[facts.wing, facts.division, facts.territory, facts.zone].map((x, i) => (
-              <span key={i} className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-sm">
-                {x}
-              </span>
+        <div className="er-wide">
+          <h3>{t("natrep.edit.zone_points")}</h3>
+          <dl className="er-points" data-testid="zone-points">
+            {([["wing", facts.wing], ["division", facts.division], ["territory", facts.territory], ["zone", facts.zone]] as const).map(([k, x]) => (
+              <div key={k}>
+                <dt>{t(`nat.f.${k}` as const)}</dt>
+                <dd>{x}</dd>
+              </div>
             ))}
-          </span>
-          <span className="mt-1 block text-xs text-green-700" data-testid="zone-points-hint">
-            {t("natrep.edit.zone_points_hint")}
-          </span>
-        </Row>
-        <Row label={t("natrep.edit.route")}>
+          </dl>
+          <p className="mt-3 text-[11px] text-success" data-testid="zone-points-hint">{t("natrep.edit.zone_points_hint")}</p>
+        </div>
+        <Row required label={t("natrep.edit.route")}>
           <select disabled className={box} value={facts.routeCode} data-testid="f-route">
             <option value={facts.routeCode}>{facts.route ? `${facts.route} (${facts.routeCode})` : ""}</option>
           </select>
         </Row>
-        <div className="rounded border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="route-info">
-          <p className="mb-1 text-xs font-semibold text-slate-500">{t("natrep.edit.route_info")}</p>
-          {facts.routeCode ? <p>{`${facts.route} (${facts.routeCode})`}</p> : <p>{t("natrep.edit.route_none")}</p>}
+        <div className="er-wide" data-testid="route-info">
+          <h3>{t("natrep.edit.route_info")}</h3>
+          <p className="er-info">
+            {facts.routeCode ? <><strong>{t("trk.col.route_name")}:</strong> {`${facts.route} (${facts.routeCode})`}</> : t("natrep.edit.route_none")}
+          </p>
         </div>
       </Section>
       <Section title={t("natrep.edit.additional")} testid="section-additional">
-        <Row label={t("natrep.edit.outlet_code")}>
+        <Row required label={t("natrep.edit.outlet_code")}>
           <input value={facts.code} disabled readOnly className={box} data-testid="f-code" />
         </Row>
         <Row label={t("natrep.edit.tin")}>
@@ -173,15 +177,15 @@ export function EditRetailerForm({ facts, canEdit }: { facts: RetailerFacts; can
         </Row>
       </Section>
       {msg ? (
-        <p role={msg.ok ? "status" : "alert"} className={`rounded p-3 text-sm ${msg.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900"}`} data-testid="edit-message">
+        <p role={msg.ok ? "status" : "alert"} className={`mb-4 text-[14px] font-semibold ${msg.ok ? "text-success" : "text-danger"}`} data-testid="edit-message">
           {msg.text}
         </p>
       ) : null}
-      <div className="flex gap-2">
-        <button type="submit" disabled={off || busy} className="rounded bg-brand-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50" data-testid="update">
+      <div className="er-end">
+        <button type="submit" disabled={off || busy} className="er-btn er-btn-main" data-testid="update">
           {t("natrep.edit.update")}
         </button>
-        <Link href="/reports/browse-retailer" className="rounded border border-slate-300 bg-white px-4 py-1.5 text-sm font-semibold" data-testid="cancel">
+        <Link href="/reports/browse-retailer" className="er-btn" data-testid="cancel">
           {t("natrep.edit.cancel")}
         </Link>
       </div>
