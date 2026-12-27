@@ -3,12 +3,12 @@
 import type { MenuItem } from "@/lib/menu/menu";
 import { KPI_PAYOUT_ROLES, KPI_PLAN_ROLES } from "@/lib/admin/kpi-plans";
 import { TARGET_APPROVE_ROLES, TARGET_REVISE_ROLES, TERRITORY_TARGET_ROLES, TERRITORY_TARGET_SUBMIT_ROLES } from "@/lib/admin/territory-targets";
-import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_READ_ROLES, TEAM_CREDENTIAL_ROLES, WHOLESALE_MARK_ROLES } from "@/lib/auth/roles";
+import { ADMIN_PORTAL_ROLES, APPROVAL_PAGE_ROLES, AUDIT_READ_ROLES, OUTLET_REQUEST_RAISE_ROLES, OUTLET_REQUEST_ACT_ROLES, TEAM_CREDENTIAL_ROLES, WHOLESALE_MARK_ROLES } from "@/lib/auth/roles";
 
 export const ADMIN_MENU: readonly MenuItem[] = [
   { id: "admin-home", labelKey: "menu.admin.home", href: "/admin", roles: ADMIN_PORTAL_ROLES, group: "admin" },
   { id: "admin-master-data", labelKey: "menu.admin.master_data", href: "/admin/master-data", roles: ADMIN_PORTAL_ROLES, group: "admin" },
-  { id: "admin-outlet-requests", labelKey: "menu.admin.outlet_requests", href: "/admin/outlet-requests", roles: OUTLET_REQUEST_READ_ROLES, group: "admin" },
+  { id: "admin-outlet-requests", labelKey: "menu.admin.outlet_requests", href: "/admin/outlet-requests", roles: OUTLET_REQUEST_ACT_ROLES, group: "admin" },
   { id: "admin-outlet-change", labelKey: "menu.admin.outlet_change", href: "/admin/outlet-change", roles: OUTLET_REQUEST_RAISE_ROLES, group: "admin" },
   { id: "admin-team", labelKey: "menu.admin.team", href: "/admin/team", roles: TEAM_CREDENTIAL_ROLES, group: "admin" },
   { id: "admin-radius", labelKey: "menu.admin.radius", href: "/admin/radius", roles: ["TSO"], group: "admin" },

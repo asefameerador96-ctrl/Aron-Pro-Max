@@ -32,15 +32,19 @@ describe("route groups and role gate", () => {
 
 describe("menu is driven from data", () => {
   it("shows the admin group only to the portal roles", () => {
-    // TSO and ANALYST see the outlet approval panel they may read (docs/24 s8.5); a TSO also has the team password page.
+    // TSO sees the outlet approval panel, ANALYST the audit log (docs/24 s8.5); a TSO also has the team password page.
     for (const r of ["TSO", "ANALYST"] as const) {
       expect(menuFor(r).map((s) => s.group), r).toEqual(["main", "reports", "products", "admin"]);
     }
     expect(menuFor("TSO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/team", "/admin/radius", "/admin/wholesale-marking", "/admin/sales-plan", "/admin/territory-targets/set", "/admin/territory-targets", "/admin/territory-targets/approve", "/admin/kpi-payout", "/admin/approvals"] /* portal-familiarity: Set Target, Target Allocation Report and Target Approve List; reports-parity-2: + /admin/kpi-payout (docs/requests/menu-kpi-payout.md) */); // web-admin-2: + /admin/territory-targets (docs/requests/menu-targets-parity.md, D-WEBADMIN-08) // approval-core: + /admin/approvals for the approver levels; web-portal-pages: + wholesale-marking and sales-plan
-    expect(menuFor("WM").find((s) => s.group === "admin")?.items.map((i) => i.href), "WM").toEqual(["/admin/outlet-requests", "/admin/territory-targets", "/admin/territory-targets/approve", "/admin/territory-targets/revise", "/admin/kpi-payout", "/admin/approvals"]);
-    expect(menuFor("TOP").find((s) => s.group === "admin")?.items.map((i) => i.href), "TOP").toEqual(["/admin/outlet-requests"]);
+    expect(menuFor("WM").find((s) => s.group === "admin")?.items.map((i) => i.href), "WM").toEqual(["/admin/territory-targets", "/admin/territory-targets/approve", "/admin/territory-targets/revise", "/admin/kpi-payout", "/admin/approvals"]);
+    expect(menuFor("TOP").find((s) => s.group === "admin"), "TOP").toBeUndefined();
+    // The levels that read the outlet requests and do not decide them have the read-only list instead (D-PORTAL-PARITY-13); the deciders keep the page with the actions.
+    const hrefs = (x: Parameters<typeof menuFor>[0]) => menuFor(x).flatMap((s) => s.items.map((i) => i.href));
+    for (const x of ["WM", "TOP", "NATIONAL", "ANALYST"] as const) { expect(hrefs(x), x).toContain("/reports/outlet-approval"); expect(hrefs(x), x).not.toContain("/admin/outlet-requests"); }
+    for (const x of ["TSO", "DMO", "ADMIN", "SUPERADMIN"] as const) { expect(hrefs(x), x).toContain("/admin/outlet-requests"); expect(hrefs(x), x).not.toContain("/reports/outlet-approval"); }
     // ANALYST also reads the audit log (docs/24 s8.5, listAudit).
-    expect(menuFor("ANALYST").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/kpi-payout", "/admin/audit"]);
+    expect(menuFor("ANALYST").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/kpi-payout", "/admin/audit"]);
     expect(menuFor("DMO").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin/outlet-requests", "/admin/outlet-change", "/admin/territory-targets", "/admin/territory-targets/approve", "/admin/territory-targets/revise", "/admin/kpi-payout", "/admin/approvals"]);
     // tso-manual W1: /admin/tickets is in the static role list of the portal roles; the shell hides it without Me.support_desk (grantsOf, checker-tickets)
     expect(menuFor("SUPPORT").find((s) => s.group === "admin")?.items.map((i) => i.href)).toEqual(["/admin", "/admin/master-data", "/admin/team", "/admin/territory-targets", "/admin/territory-targets/revise", "/admin/audit", "/admin/tickets"]);

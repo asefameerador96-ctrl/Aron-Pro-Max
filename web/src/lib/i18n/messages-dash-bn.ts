@@ -93,6 +93,7 @@ export const dashBn: Record<keyof typeof dashEn, string> = {
   "report.zero_memo_reasoning": "আউটলেট অনুযায়ী জিরো মেমোর কারণ",
   "report.no_internet_memo": "আউটলেট অনুযায়ী ইন্টারনেট ছাড়া মেমো",
   "report.promotion": "ডিসকাউন্ট রিপোর্ট",
+  "report.outlet_approval_title": "আউটলেট অনুমোদন তালিকা",
   "report.outlet_requests": "এসআর আউটলেট রিপোর্ট",
   "filter.request_type": "অনুরোধের ধরন",
   "filter.request_type.new": "নতুন আউটলেট",

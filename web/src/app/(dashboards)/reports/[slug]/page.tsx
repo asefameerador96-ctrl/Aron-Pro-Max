@@ -101,7 +101,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   // The other params ride along as hidden inputs of the size changer and the header search (a plain GET form, so the link stays shareable).
   const hiddenParams = (drop: string[]): [string, string][] => Object.entries(sp).flatMap(([k, v]) => (drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x): [string, string] => [k, x])));
   const cfValues = Object.fromEntries(Object.entries(query.column_filters ?? {}));
-  const tableExtras: TableExtras | undefined = report.headerSearch || report.editAction
+  const sorted = report.cards ? query.output.sort?.[0] : undefined;
+  const tableExtras: TableExtras | undefined = report.cards && !report.plainHead
+    ? {
+        // A heading goes ascending, descending, then back to the report's own order.
+        sort: { col: sorted?.col, dir: sorted?.dir, href: (c) => (sorted?.col === c && sorted.dir === "desc" ? qs({}, ["page", "job", "xl", "sort"]) : qs({ sort: `${c}.${sorted?.col === c ? "desc" : "asc"}` }, ["page", "job", "xl"])) },
+      }
+    : report.headerSearch || report.editAction
     ? {
         search: report.headerSearch ? { values: cfValues, hidden: hiddenParams(["page", "count"]), resetHref: (c) => link(`/reports/${slug}`, sp, { run: "1" }, ["page", "count", `cf_${c}`]) } : undefined,
         action: report.editAction ? { column: "action", href: (row) => `/retailer/editretailer/${encodeURIComponent(String(row.action))}?code=${encodeURIComponent(String(row.outlet_code ?? ""))}` } : undefined,
@@ -109,7 +115,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     : undefined;
 
   return (
-    <div className={report.grades || report.outletGroup ? "space-y-5 md:-mx-2.5" : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
+    <div className={report.grades || report.outletGroup || report.cards ? `space-y-5 md:-mx-2.5${report.cards ? (report.plainHead ? " vp-cards vp-cards-low" : " vp-cards") : ""}` : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
       {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
       {report.family && result ? (
@@ -167,7 +173,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           {pii && result.problem.code === "ERR_RATE_LIMITED" ? t(locale, "pii.limited") : problemMessage(locale, result.problem.code)}
         </p>
       ) : (
-        <>
+        <div className={report.cards ? "vp-card vp-card-fit space-y-4" : report.grades || report.outletGroup ? "space-y-5" : "space-y-4"}>
           <div className="flex flex-wrap gap-2 empty:hidden">
             {report.workbook && report.excel !== false ? (
               <a href={`/api/bff/reports/${slug}/export${qs({ format: "xlsx", book: "1" }, ["page", "job"]).slice(`/reports/${slug}`.length)}`} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-workbook">
@@ -231,8 +237,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           {result.data.total_rows === 0 && (!report.pager || report.emptyBox) ? <NoDataAlert /> : null}
           {report.size && result.data.total_rows <= report.size ? null : <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />}
           {/* The current portal prints no date line under its tables: there it stays for screen readers. */}
-          <div className={vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>
-        </>
+          <div className={report.cards || vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>
+        </div>
       )}
     </div>
   );

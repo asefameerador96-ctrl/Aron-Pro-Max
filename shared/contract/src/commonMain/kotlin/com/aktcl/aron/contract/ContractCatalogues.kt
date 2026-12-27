@@ -225,6 +225,7 @@ enum class ReportKey(val wire: String) {
     @SerialName("gigo-outlets") GIGO_OUTLETS("gigo-outlets"),
     @SerialName("gigo-summary") GIGO_SUMMARY("gigo-summary"),
     @SerialName("gigo-workbook") GIGO_WORKBOOK("gigo-workbook"),
+    @SerialName("outlet-approval") OUTLET_APPROVAL("outlet-approval"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

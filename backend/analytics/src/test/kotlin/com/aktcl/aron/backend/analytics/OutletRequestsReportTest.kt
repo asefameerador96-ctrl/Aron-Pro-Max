@@ -68,14 +68,54 @@ UPDATE app.outlet_change_request SET status = 'approved', status_changed_at = no
         assertEquals("Rahim Mia", p.rows().single { it.str("request_type") == "info" }.str("owner_name"), "the proposed owner of an info change")
     }
 
+    private fun one(sql: String): String = fresh.db.jdbi.withHandle<String, Exception> { it.createQuery(sql).mapTo(String::class.java).one() }
+
+    /** D-PORTAL-PARITY-13: one category has the current portal's columns; an info change shows new and old values, the old ones of an approved change from its audit row. */
+    @Test
+    fun oneCategoryHasItsOwnColumnsAndAnInfoChangeItsOldValues() = app {
+        suspend fun keys(type: String, pii: Boolean = true) = run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"$type""""), pii = pii).result()["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
+        assertEquals(listOf("cluster", "request_date", "outlet_name", "owner_name", "phone_no", "latitude", "longitude", "status"), keys("new").drop(12))
+        assertEquals(listOf("cluster", "request_date", "outlet_code", "outlet_name", "latitude", "longitude", "status"), keys("close").drop(12))
+        assertEquals(listOf("cluster", "request_date", "outlet_code", "outlet_name", "old_outlet_name", "owner_name", "old_owner_name", "phone_no", "old_phone_no", "status"), keys("info").drop(12))
+        assertEquals(listOf("cluster", "request_date", "outlet_code", "outlet_name", "old_outlet_name", "status"), keys("info", pii = false).drop(12), "no owner and no phone, old or new, without the claim")
+        suspend fun info() = run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"info""""), pii = true).result().rows().single()
+        val before = info()
+        assertEquals("Rahim Mia", before.str("owner_name")); assertEquals(one("SELECT owner_name FROM app.outlet WHERE code = 'O5'"), before.str("old_owner_name")); assertEquals("Pending", before.str("status"))
+        // approved, no audit row: the old value is unknown, not the new one
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("UPDATE app.outlet_change_request SET status = 'verified', status_changed_at = now(), verified_by = (SELECT id FROM app.app_user WHERE username = 'sr002'), verified_at = now() WHERE client_uuid = '00000000-0000-4000-8000-0000000c0003'")
+            h.execute("UPDATE app.outlet_change_request SET status = 'approved', status_changed_at = now(), decided_by = (SELECT id FROM app.app_user WHERE username = 'sr002'), decided_at = now() WHERE client_uuid = '00000000-0000-4000-8000-0000000c0003'")
+        }
+        val gone = info()
+        assertEquals("Approved", gone.str("status")); assertNull(gone.str("old_owner_name")); assertEquals(gone.str("outlet_name"), gone.str("old_outlet_name"), "the request named no new name")
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.audit_log (via, entity, entity_id, action, before) SELECT 'api', 'outlet', id::text, 'update', '{\"owner_name\":\"Mia Before\"}'::jsonb FROM app.outlet WHERE code = 'O5'")
+        }
+        assertEquals("Mia Before", info().str("old_owner_name"))
+    }
+
+    /** The Outlet Approval Panel: undecided requests of every date, inside the caller's reach. */
+    @Test
+    fun theApprovalListHasTheUndecidedRequestsOfEveryDate() = app {
+        val body = """{"period":{},"output":{"format":"json","page_size":500}}"""
+        val r = run(10, Role.ANALYST, "outlet-approval", body, pii = true).result()
+        assertEquals(listOf("wing", "wing_code", "division", "division_code"), r["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }.take(4))
+        assertEquals(listOf("New Shop", "Old Shop", one("SELECT name FROM app.outlet WHERE code = 'O5'")).sorted(), r.rows().map { it.str("outlet_name")!! }.sorted(), "the approved close is decided")
+        assertTrue(r.rows().all { it.str("status") == "Pending" })
+        assertEquals(listOf("New Shop", "Old Shop"), run(11, Role.TSO, "outlet-approval", body).result().rows().map { it.str("outlet_name")!! }.sorted(), "zone 1 only")
+        assertTrue(run(10, Role.ANALYST, "outlet-approval", body).result().rows().all { "owner_name" !in it && "phone_no" !in it })
+        assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, "outlet-approval", body).status)
+    }
+
     @Test
     fun theCategoryStatusAndDateFiltersNarrowTheList() = app {
-        assertEquals(listOf("new"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"new"""")).result()))
-        assertEquals(listOf("close"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"close"""")).result()))
-        assertEquals(listOf("info"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"info"""")).result()))
+        suspend fun names(type: String) = run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"$type"""")).result().rows().map { it.str("outlet_name")!! }
+        assertEquals(listOf("New Shop"), names("new"))
+        assertEquals(listOf(one("SELECT name FROM app.outlet WHERE code = 'O1'")), names("close"))
+        assertEquals(listOf(one("SELECT name FROM app.outlet WHERE code = 'O5'")), names("info"))
         assertEquals(listOf("info", "new"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_status":"pending"""")).result()))
         assertEquals(listOf("close"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_status":"approved"""")).result()))
-        assertEquals(listOf("new"), types(run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"new"""", from = "2026-09-01", to = "2026-09-30")).result()))
+        assertEquals(listOf("Old Shop"), run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"new"""", from = "2026-09-01", to = "2026-09-30")).result().rows().map { it.str("outlet_name")!! })
         assertEquals(listOf("close", "new"), types(run(10, Role.ANALYST, "outlet-requests", q(from = "2026-10-03", to = "2026-10-04"), pii = false).result()).filter { it != "info" })
         assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "outlet-requests", q(""","request_type":"cluster"""")).status)
         assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "outlet-requests", q(""","request_status":"done"""")).status)

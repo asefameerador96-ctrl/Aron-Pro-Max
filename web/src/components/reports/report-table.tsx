@@ -1,4 +1,5 @@
 import { t, formatNumber, type Locale } from "@/lib/i18n";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
 import { PII_MASK, columnLabel, formatCell, formatVendorCell, type Cell, type ReportColumn } from "@/lib/reports/format";
 import type { ReportResult } from "@/lib/reports/server";
 import { vendorColumns, type HeadCell } from "@/lib/reports/vendor-table";
@@ -8,6 +9,7 @@ import { HeaderSearch } from "./header-search";
 export interface TableExtras {
   search?: { values: Record<string, string>; hidden: [string, string][]; resetHref: (column: string) => string };
   action?: { column: string; href: (row: Record<string, Cell>) => string };
+  sort?: { col?: string; dir?: string; href: (column: string) => string };
 }
 
 /** Result table. PII columns are masked here as well as on the server unless the caller holds the PII permission (defence in depth). */
@@ -49,9 +51,14 @@ export function ReportTable({ result, locale, pii, drill, extras, noData, slug }
         <thead>
           {head ? <VendorHead head={head} locale={locale} /> : <tr>
             {cols.map((c) => (
-              <th key={c.key} scope="col" data-col={c.key}>
+              <th key={c.key} scope="col" data-col={c.key} aria-sort={extras?.sort?.col === c.key ? (extras.sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                 {extras?.action && c.key === extras.action.column ? t(locale, "natrep.action") : columnLabel(locale, c)}
                 {c.unit ? <span className="ml-1 font-normal">({c.unit})</span> : null}
+                {extras?.sort && !(c.pii && !pii) ? (
+                  <a href={extras.sort.href(c.key)} className="vp-sort" data-dir={extras.sort.col === c.key ? extras.sort.dir : undefined} aria-label={`${tv(locale, "rv.sort_by")}: ${columnLabel(locale, c)}`} data-testid={`sort-${c.key}`}>
+                    <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M4 0 8 5H0Z" /><path d="M4 14 0 9h8Z" /></svg>
+                  </a>
+                ) : null}
                 {extras?.search && !(extras.action && c.key === extras.action.column) ? (
                   <HeaderSearch column={c.key} label={columnLabel(locale, c)} value={extras.search.values[c.key] ?? ""} hidden={extras.search.hidden.filter(([k]) => k !== `cf_${c.key}`)} resetHref={extras.search.resetHref(c.key)} />
                 ) : null}

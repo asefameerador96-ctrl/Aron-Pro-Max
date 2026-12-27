@@ -78,7 +78,7 @@ Source: contract/openapi.yaml, version 1.75.0.
 - `schemas/QuarantineStatus.yaml` (99 B)
 - `schemas/CodeListKey.yaml` (890 B)
 - `schemas/BundleSectionName.yaml` (165 B)
-- `schemas/ReportKey.yaml` (2129 B)
+- `schemas/ReportKey.yaml` (2149 B)
 - `schemas/Problem.yaml` (1487 B)
 - `schemas/FieldError.yaml` (464 B)
 - `schemas/Health.yaml` (485 B)

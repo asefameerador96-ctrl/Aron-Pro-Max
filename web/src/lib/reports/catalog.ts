@@ -76,6 +76,10 @@ export interface WebReport {
   locationDefault?: LocationLevel;
   /** The two by-outlet reports: the product group and the sub channels come before the dates, five fields to a row, and Active Status is the outlet's (docs/reports/03). */
   outletGroup?: boolean;
+  /** The filter box and the table stand as two cards on the grey page, 10 rows a page, every heading sorts. */
+  cards?: boolean;
+  /** With `cards`: the headings do not sort and the rows are low. */
+  plainHead?: boolean;
   /** The product list is "Total" and the brands; it opens on Total (Top Sheet). */
   brandChoice?: boolean;
   /** The period opens on the first of the current month up to today. */
@@ -193,7 +197,9 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // The Dashboard's Geo Fencing card opens this page: the same workbook as By Route Geo Capture (unverified), Excel only.
   { row: "NAT-08", slug: "geo-fencing", key: "geo-fencing-progression", titleKey: "natrep.geo_fencing", area: "geo", filters: RANGE, roles: GEO_ROLES, excelOnly: true, menu: false },
   // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".
-  { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type", "request_status"], roles: NO_BRAND },
+  { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type"], cards: true, roles: NO_BRAND },
+  // The Outlet Approval Panel of the people who read but do not decide; those who decide have /admin/outlet-requests.
+  { row: "WEB-S-39", slug: "outlet-approval", key: "outlet-approval", titleKey: "menu.admin.outlet_requests", pageTitleKey: "report.outlet_approval_title", area: "outlet", filters: ["geo", "request_type"], cards: true, plainHead: true, roles: ["WM", "TOP", "NATIONAL", "ANALYST"] },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
   { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: ["geo", "gift_status"], roles: NO_BRAND, buttons: "excel" },
@@ -212,7 +218,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
 const VENDOR_PAGES: ReadonlySet<string> = new Set([
   "browse-retailer", "by-route-geo-capture", "task-planner", "std-memo-by-route", "sr-air-summary", "route-std", "download-upload-log", "final-submit-zone-log",
   "cpr-bsr-by-route", "by-outlet-product", "astha-outlet", "trend-setter", "gigo", "campaign-gift-redemption", "promotion", "by-outlet-by-day", "online-offline-sales",
-  "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "astha-gift-choice",
+  "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "outlet-approval", "astha-gift-choice",
   "superstar-reward", "superstar-campaign", "tri-max-reward",
 ]);
 /** True for a report whose filter box has the product filter group. */

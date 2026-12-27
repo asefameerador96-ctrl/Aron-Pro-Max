@@ -260,7 +260,9 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   const ps = Number(first(params.size));
   // The national pages with a footer open on 10 a page (the vendor's "10 / page"); the page-numbers-only pager is fixed at 10.
-  const dflt = report.size ?? (report.pager ? 10 : 50);
+  const dflt = report.size ?? (report.pager || report.cards ? 10 : 50);
+  const sort = report.cards ? /^([a-z][a-z0-9_]{0,40})\.(asc|desc)$/.exec(first(params.sort) ?? "") : null;
+  if (sort) q.output.sort = [{ col: sort[1]!, dir: sort[2] as "asc" | "desc" }];
   if (report.openList) q.output.sort = [{ col: report.openList.sort, dir: "asc" }];
   q.output.page_size = report.openList ? report.openList.size : report.pager === "pages" ? 10 : (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : dflt;
   const page = Number(first(params.page));

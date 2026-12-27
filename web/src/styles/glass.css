@@ -820,6 +820,64 @@ a.vp-btn {
 .vp-table tfoot td {
   font-weight: 700;
 }
+/* The two arrows of a heading that sorts: the active direction is white. */
+.vp-sort {
+  display: inline-flex;
+  min-width: 24px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  vertical-align: middle;
+  fill: #b8cbe0;
+}
+@media (pointer: coarse) {
+  .vp-sort {
+    min-width: 48px;
+    min-height: 48px;
+  }
+}
+.vp-sort[data-dir="asc"] path:first-child,
+.vp-sort[data-dir="desc"] path:last-child {
+  fill: #ffffff;
+}
+.vp-sort[data-dir="asc"] path:last-child,
+.vp-sort[data-dir="desc"] path:first-child {
+  opacity: 0.4;
+}
+.vp-card-fit {
+  min-height: 0;
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: var(--elev-card);
+}
+/* Pages of two cards: the table's cells are tighter and its buttons narrower than on a page with one card. */
+.vp-cards .vp-table th {
+  height: 60px;
+  padding: 8px;
+}
+.vp-cards .vp-table td {
+  height: 53px;
+  padding: 8px;
+}
+.vp-cards-low .vp-table th {
+  height: 39px;
+}
+.vp-cards-low .vp-table td {
+  height: 31px;
+  padding: 8px 8px 0;
+}
+.vp-cards .vp-actions {
+  gap: 8px;
+}
+@media (min-width: 64rem) {
+  .vp-cards .vp-btn {
+    width: 110px;
+  }
+  .vp-cards .vp-item:not(.vp-item-geo) {
+    flex: 0 0 207px;
+  }
+}
 /* The by-outlet reports: five fields to a row, as wide as the geography above them. */
 @media (min-width: 64rem) {
   .vp-filter-five .vp-item:not(.vp-item-geo, .vp-item-range, .vp-item-criteria) {

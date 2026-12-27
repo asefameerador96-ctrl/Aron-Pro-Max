@@ -22,7 +22,7 @@ export function addMonths(month: string, by: number): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
 }
 
-export function DateRange({ from, to, single = false, label }: { from: string; to?: string; /** The field's name when it is not "Choose Date Range". */ label?: string; /** One date (name="date") instead of from and to. */ single?: boolean }) {
+export function DateRange({ from, to, single = false, label, required = false }: { from: string; to?: string; /** The field's name when it is not "Choose Date Range". */ label?: string; /** One date (name="date") instead of from and to. */ single?: boolean; /** Opens empty and must be filled. */ required?: boolean }) {
   const { t, locale } = useI18n();
   const [range, setRange] = useState<[string, string]>([from, to ?? from]);
   const [open, setOpen] = useState(false);
@@ -44,7 +44,8 @@ export function DateRange({ from, to, single = false, label }: { from: string; t
     trigger.current?.focus();
   };
   const toggle = () => {
-    if (!open && ISO.test(range[0])) setMonth(range[0].slice(0, 7));
+    // An empty field opens on this month (Dhaka).
+    if (!open) setMonth((ISO.test(range[0]) ? range[0] : new Date(Date.now() + 6 * 3600_000).toISOString()).slice(0, 7));
     setAwaitingEnd(false);
     setOpen(!open);
   };
@@ -64,7 +65,7 @@ export function DateRange({ from, to, single = false, label }: { from: string; t
   const lang = locale === "bn" ? "bn-BD" : "en-GB";
   const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang, { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
   const text = (i: 0 | 1, name: string, label: string) => (
-    <input type="text" name={name} aria-label={label} placeholder={label} value={range[i]} inputMode="numeric" autoComplete="off" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} onChange={(e) => setRange(i === 0 ? [e.target.value, single ? e.target.value : range[1]] : [range[0], e.target.value])} className="vp-date-input" />
+    <input type="text" name={name} required={required} aria-label={label} placeholder={label} value={range[i]} inputMode="numeric" autoComplete="off" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} onChange={(e) => setRange(i === 0 ? [e.target.value, single ? e.target.value : range[1]] : [range[0], e.target.value])} className="vp-date-input" />
   );
   const months = single ? [month] : [month, addMonths(month, 1)];
   return (

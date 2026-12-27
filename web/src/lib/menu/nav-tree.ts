@@ -71,7 +71,7 @@ export const NATIONAL_TREE: readonly Branch[] = [
     ],
   },
   { id: "target", labelKey: "pf.nav.target", leaves: ["target-set", "admin-territory-targets", "target-approve", "target-revise"] },
-  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "admin-outlet-requests"] },
+  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "admin-outlet-requests", "report-outlet-approval"] },
   { id: "credentials", leaves: ["credentials"] },
   { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["report-astha-gift-choice"] },
   { id: "tutorial", leaves: ["tutorial"] },
