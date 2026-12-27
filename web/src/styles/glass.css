@@ -2628,7 +2628,13 @@ details[open] > summary .vp-node-collapse {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
-:root:not([data-theme="light"]) .trk-page {
+[data-theme="sunlight"] .trk-page {
+  --trk-a: #1f5422;
+  --trk-b: #0b4a8f;
+  --trk-c: #7a3500;
+  --trk-d: #96183a;
+}
+[data-theme="dark"] .trk-page {
   --trk-a: #7fd483;
   --trk-b: #8cc4ff;
   --trk-c: #ffab66;
