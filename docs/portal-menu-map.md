@@ -86,7 +86,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Reports > Online Offline Sales | `/reports/online-offline-sales` |
 | Reports > Free Sample Report | `/reports/free-sample` |
 | Reports > TSO Top Sheet Performance Report | `/reports/tso-top-sheet` |
-| Reports > TSO Daily Tracking Report Dashboard | `/tso-daily-tracking` |
+| Reports > TSO Daily Tracking Report Dashboard | `/reports/tso-sr-daily` |
 | Reports > Match Box Lifting Star | `/reports/match-box-lifting-star` |
 | Reports > Maxim Trend Setter Campaign | `/reports/maxim-trend-setter` |
 | Reports > Unique Memo Report | `/reports/unique-memo` |

@@ -308,8 +308,9 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
         val o1 = one("SELECT id FROM app.outlet WHERE code = 'O1'")
         val old = "'00000000-0000-4000-8000-0000000000e1'::uuid"
         val day = "business_date" to "DATE '2026-09-06'"
-        copy("fact_memo_line", mapOf(day, "line_client_uuid" to "gen_random_uuid()", "memo_client_uuid" to old, "qty_base" to "qty_base * 9 / 10"), "outlet_id = $o1 AND business_date = DATE '2026-10-04' AND line_kind = 'sale'")
+        // The memo first: its trigger drops lines it does not find in app.memo_line.
         copy("fact_memo", mapOf(day, "memo_client_uuid" to old, "memo_no" to "memo_no || '-9'", "net_mtk" to "net_mtk * 9 / 10"), "outlet_id = $o1 AND business_date = DATE '2026-10-04'")
+        copy("fact_memo_line", mapOf(day, "line_client_uuid" to "gen_random_uuid()", "memo_client_uuid" to old, "qty_base" to "qty_base * 9 / 10"), "outlet_id = $o1 AND business_date = DATE '2026-10-04' AND line_kind = 'sale'")
         copy("fact_visit", mapOf(day, "visit_client_uuid" to "gen_random_uuid()", "opened_at" to "opened_at - interval '28 days 2 hours'"), "outlet_id = $o1 AND business_date = DATE '2026-10-04' AND visit_kind = 'sr_call'")
 
         val month = q(from = "2026-10-01", to = "2026-10-31")

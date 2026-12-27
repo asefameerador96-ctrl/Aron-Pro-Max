@@ -66,7 +66,7 @@ export const NATIONAL_TREE: readonly Branch[] = [
     leaves: [
       "report-by-route-geo-capture", "report-task-planner", "report-std-memo-by-route", "report-sr-air-summary", "report-route-std", "report-download-upload-log", "report-final-submit-zone-log",
       "report-cpr-bsr-by-route", "report-by-outlet-product", "report-astha-outlet", "report-trend-setter", "report-gigo", "report-campaign-gift-redemption", "report-promotion", "report-by-outlet-by-day", "admin-kpi-payout",
-      "report-online-offline-sales", "report-free-sample", "report-tso-top-sheet", "tso-daily-tracking", "report-match-box-lifting-star", "report-maxim-trend-setter",
+      "report-online-offline-sales", "report-free-sample", "report-tso-top-sheet", "report-tso-sr-daily", "report-match-box-lifting-star", "report-maxim-trend-setter",
       "report-unique-memo", "report-outlet-reach",
     ],
   },

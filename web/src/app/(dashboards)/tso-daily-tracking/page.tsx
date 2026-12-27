@@ -25,7 +25,7 @@ export default async function TsoDailyTrackingPage({ searchParams }: { searchPar
     );
   return (
     <div className="space-y-4" data-testid="tso-daily-tracking">
-      <h1 className="text-2xl font-bold">{t(locale, "menu.tso_daily_tracking")}</h1>
+      <h1 className="text-2xl font-bold">{t(locale, "pf.menu.tracking_by_route")}</h1>
       <TileMeta locale={locale} businessDate={r.data.business_date} asOf={r.data.as_of} today={today} />
       <BucketCards locale={locale} items={r.data.items} />
       <div className="grid gap-3 md:grid-cols-2">

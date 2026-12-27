@@ -80,7 +80,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         ) : null;
   const subs = has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={report.outletGroup ? tv(locale, "rv.sub_channel") : t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null;
   return (
-    <form method="get" className={report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : "vp-filter"} data-testid="report-filters">
+    <form method="get" className={report.boxOnly ? "vp-filter vp-filter-box" : report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : "vp-filter"} data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
       <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
       {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}
@@ -92,7 +92,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             <div className="vp-item vp-item-month">
               <input type="month" name="month" required defaultValue={val(params, "month") || today.slice(0, 7)} max={today.slice(0, 7)} aria-label={tv(locale, "rv.select_month")} className="vp-control" data-testid="filter-month" />
             </div>
-          ) : report.singleDate ? <DateRange single from={val(params, "date") || today} /> : report.slug === "outlet-requests" ? <DateRange required label={tv(locale, "rv.date_range")} from={val(params, "from")} to={val(params, "to")} />
+          ) : report.singleDate ? <DateRange single label={report.boxOnly ? tv(locale, "rv.date") : undefined} from={val(params, "date") || today} /> : report.slug === "outlet-requests" ? <DateRange required label={tv(locale, "rv.date_range")} from={val(params, "from")} to={val(params, "to")} />
             : <DateRange label={report.slug === "free-sample" ? tv(locale, "rv.date_range") : undefined} from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
         {locationLast ? null : location}

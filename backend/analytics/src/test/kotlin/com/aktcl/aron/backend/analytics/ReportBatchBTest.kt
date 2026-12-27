@@ -98,10 +98,7 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         assertEquals(setOf("R3"), run(14, Role.TSO, "tso-top-sheet").result().rows().map { it.str("route_code")!! }.toSet())
     }
 
-    /** D-PORTAL-PARITY-10: with a location the Top Sheet is the current portal's: the achievement in the column of its grade; above the route, the share of routes per grade. */
-    @Test
-    fun topSheetGradesRoutesAndNodes() = app {
-        // October 2026 has 26 working days, so one day's pace is a 26th of the month: R1 SKU1 25 (sold 30), SKU2 20 (sold 10); R2 SKU2 5 (sold 5); R3 has no target (sold 30).
+    private fun octoberTargets() {
         sql(
             "INSERT INTO app.route_target_batch (batch_uuid, content_sha256, row_count, committed_by) SELECT '00000000-0000-4000-8000-0000000000b2', decode(repeat('ac', 32), 'hex'), 3, id FROM app.app_user WHERE username = 'sr001'",
             """INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid)
@@ -110,6 +107,42 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
             "INSERT INTO app.route_brand_kpi_target (route_id, brand_id, month, memo_target, batch_uuid) SELECT r.id, v.parent_id, DATE '2026-10-01', 50, '00000000-0000-4000-8000-0000000000b2' " +
                 "FROM app.route r, app.sku s JOIN app.product_node v ON v.id = s.variant_id WHERE r.code = 'R1' AND s.code = 'SKU1'",
         )
+    }
+
+    /**
+     * D-PORTAL-PARITY-14, by hand on zone 1 (4 outlets, 26 working days). R1 has three outlets: BrandOne 650 / 26 / 3 = 8.33 an outlet (O1 sold 20, O2 10, O3 nothing), BrandTwo
+     * 520 / 26 / 3 = 6.67 (one outlet sold 10), together 15; memos 50 / 26 / 3 = 0.64. R2 has one outlet: BrandTwo 5 (sold 5).
+     */
+    @Test
+    fun srDailySharesATerritorysOutletsPerBrandAndListsTheMissedOnes() = app {
+        octoberTargets()
+        fun one(sql: String) = fresh.db.jdbi.withHandle<Long, Exception> { it.createQuery(sql).mapTo(Long::class.java).one() }
+        fun brand(sku: String) = one("SELECT v.parent_id FROM app.sku s JOIN app.product_node v ON v.id = s.variant_id WHERE s.code = '$sku'")
+        val z1 = one("SELECT zone_id FROM app.route WHERE code = 'R1'"); val b1 = brand("SKU1"); val b2 = brand("SKU2")
+        val zone = ""","geo":{"zone":[$z1]}"""
+        val r = run(10, Role.ANALYST, "tso-sr-daily", body(zone)).result()
+        val columns = r.getValue("columns").jsonArray.map { it.jsonObject.str("label_en") }
+        assertEquals(listOf("Territory Code", "Territory Name", "Outlets"), columns.take(3)); assertEquals(listOf("Total Sales Target Achieved", "Total Memo Target Achieved"), columns.takeLast(2))
+        val t = r.rows().single()
+        assertEquals(4, t.num("outlets").toInt())
+        assertEquals(listOf(0.5, 0.5), listOf(t.num("p${b1}_sales"), t.num("p${b1}_memo"))); assertEquals(listOf(0.5, 0.0), listOf(t.num("p${b2}_sales"), t.num("p${b2}_memo")))
+        suspend fun missed(extra: String) = run(10, Role.ANALYST, "tso-sr-daily-missed", body(zone + extra))
+        val one = missed(""","product_type":"brand","products":[$b1]""").result().rows()
+        assertEquals(listOf("O3"), one.map { it.str("outlet_code") }); assertEquals(8.33, one.single().num("sales_target")); assertEquals(0.64, one.single().num("memo_target")); assertEquals(0, one.single().num("memos").toInt())
+        assertEquals(2, missed(""","product_type":"brand","products":[$b2]""").result().rows().size, "one outlet of R1 sold BrandTwo, two did not")
+        assertTrue("O3" in missed("").result().rows().map { it.str("outlet_code") })
+        // The reach is the caller's: zone 2 has one outlet and no target, so nothing is reached and nothing is missed.
+        val far = run(14, Role.TSO, "tso-sr-daily").result().rows().single()
+        assertEquals(1, far.num("outlets").toInt()); assertEquals(0.0, far.num("p0_sales"))
+        assertEquals(0, run(14, Role.TSO, "tso-sr-daily-missed").result().rows().size)
+        assertEquals(HttpStatusCode.BadRequest, missed(""","product_type":"brand"""").status); assertEquals(HttpStatusCode.BadRequest, missed(""","product_type":"sku"""").status)
+    }
+
+    /** D-PORTAL-PARITY-10: with a location the Top Sheet is the current portal's: the achievement in the column of its grade; above the route, the share of routes per grade. */
+    @Test
+    fun topSheetGradesRoutesAndNodes() = app {
+        // October 2026 has 26 working days, so one day's pace is a 26th of the month: R1 SKU1 25 (sold 30), SKU2 20 (sold 10); R2 SKU2 5 (sold 5); R3 has no target (sold 30).
+        octoberTargets()
         fun JsonObject.grades(key: String) = "abcd".map { num("${key}_$it") }
         val total = run(10, Role.ANALYST, "tso-top-sheet", body(""","location":"route"""")).result()
         val keys = total.getValue("columns").jsonArray.map { it.jsonObject.str("key") }

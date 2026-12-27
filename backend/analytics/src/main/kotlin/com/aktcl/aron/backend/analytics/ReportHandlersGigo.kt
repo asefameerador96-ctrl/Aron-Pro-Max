@@ -48,11 +48,11 @@ internal object Gigo {
         return """
             go AS (SELECT o.outlet_id, o.outlet_code, o.outlet_name, o.route_id FROM dw.dim_outlet o
                     WHERE o.status = 'active' AND ${ctx.zoneClause("o.zone_id")} AND ${ctx.routeClause("o.route_id")}),
-            gm AS (SELECT m.outlet_id, sum(m.net_mtk) FILTER (WHERE m.business_date < $from) / 3.0 AS net0, sum(m.net_mtk) FILTER (WHERE m.business_date >= $from) AS net1,
+            gm AS (SELECT m.outlet_id, sum(m.net_mtk) FILTER (WHERE m.business_date < $from) / 3::numeric AS net0, sum(m.net_mtk) FILTER (WHERE m.business_date >= $from) AS net1,
                           count(*) FILTER (WHERE m.business_date < $from)::numeric / nullif(count(DISTINCT m.business_date) FILTER (WHERE m.business_date < $from), 0) AS freq0,
                           count(*) FILTER (WHERE m.business_date >= $from)::numeric / nullif(count(DISTINCT m.business_date) FILTER (WHERE m.business_date >= $from), 0) AS freq1
                      FROM dw.fact_memo m WHERE ${scope("m")} AND m.status = 'active' AND m.line_count > 0 GROUP BY 1),
-            gs AS (SELECT m.outlet_id, l.sku_id, sum(l.qty_base) FILTER (WHERE m.business_date < $from) / 3.0 AS q0, sum(l.qty_base) FILTER (WHERE m.business_date >= $from) AS q1
+            gs AS (SELECT m.outlet_id, l.sku_id, sum(l.qty_base) FILTER (WHERE m.business_date < $from) / 3::numeric AS q0, sum(l.qty_base) FILTER (WHERE m.business_date >= $from) AS q1
                      FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                     WHERE ${scope("m")} AND m.status = 'active' AND NOT l.voided AND l.line_kind = 'sale' GROUP BY 1, 2),
             gk AS (SELECT outlet_id, count(*) FILTER (WHERE ${spike("q1", "q0")}) AS spiked, count(*) FILTER (WHERE q1 > 0) AS sold FROM gs GROUP BY 1),

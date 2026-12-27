@@ -956,6 +956,25 @@ a.vp-btn {
     width: 120px;
   }
 }
+/* A filter box alone on the grey page: one date and the button on the last line. */
+@media (min-width: 64rem) {
+  .vp-filter-box {
+    padding: 20px;
+  }
+  .vp-filter-box .vp-item:not(.vp-item-geo) {
+    flex: 0 0 260px;
+  }
+  .vp-filter-box .vp-item:not(.vp-item-geo) .vp-label {
+    font-weight: 700;
+  }
+  .vp-filter-box .vp-actions {
+    width: fit-content;
+    margin: -34px 0 0 auto;
+  }
+  .vp-filter-box .vp-btn {
+    width: 120px;
+  }
+}
 /* The Top Sheet: three rows of headings, the last in the colours of the grades; places bold on the left, figures centred. */
 .vp-graded th {
   height: auto;

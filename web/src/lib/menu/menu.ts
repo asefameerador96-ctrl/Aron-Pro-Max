@@ -31,7 +31,7 @@ export const DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "dashboard", labelKey: "menu.dashboard", href: "/", roles: rolesFor("/"), group: "main" },
   { id: "daily-tracking", labelKey: "menu.daily_tracking", href: "/daily-tracking", roles: rolesFor("/daily-tracking"), group: "main" },
   { id: "leaderboard", labelKey: "report.leaderboard", href: "/leaderboard", roles: REPORT_ROLES, group: "main" },
-  { id: "tso-daily-tracking", labelKey: "menu.tso_daily_tracking", href: "/tso-daily-tracking", roles: rolesFor("/tso-daily-tracking"), group: "main" },
+  { id: "tso-daily-tracking", labelKey: "pf.menu.tracking_by_route", href: "/tso-daily-tracking", roles: rolesFor("/tso-daily-tracking"), group: "main" },
   { id: "final-submit", labelKey: "menu.final_submit", href: "/final-submit", roles: rolesFor("/final-submit"), group: "main" },
   { id: "sync-health", labelKey: "menu.sync_health", href: "/sync-health", roles: rolesFor("/sync-health"), group: "main" },
   { id: "exceptions", labelKey: "menu.exceptions", href: "/exceptions", roles: rolesFor("/exceptions"), group: "main" },

@@ -24,6 +24,8 @@ export interface WebReport {
   roles?: RoleList;
   /** One-day report (a single `date`) rather than a from/to range. */
   singleDate?: boolean;
+  /** The filter box stands on the grey page without a card, its last field and its button on one line (the TSO SR Daily Dashboard Report). */
+  boxOnly?: boolean;
   /** The period is one month (the GIGO Report). */
   monthPicker?: boolean;
   /** Reports of one vendor workbook share a family: the page shows tabs for every sheet (SR Efficiency, AIR). */
@@ -132,6 +134,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
   { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"], menu: false },
   { row: "F-WEB-021", slug: "gigo", key: "gigo-workbook", titleKey: "report.gigo", area: "field_force", filters: DAY, monthPicker: true, excelOnly: true, roles: NO_BRAND },
+  { row: "F-WEB-028V", slug: "tso-sr-daily", key: "tso-sr-daily-workbook", titleKey: "menu.tso_daily_tracking", pageTitleKey: "pf.title.tso_sr_daily", area: "field_force", filters: DAY, singleDate: true, excelOnly: true, boxOnly: true, roles: NO_BRAND },
   { row: "F-WEB-021A", slug: "gigo-attendance", key: "gigo", titleKey: "report.gigo_attendance", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
@@ -218,7 +221,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
 const VENDOR_PAGES: ReadonlySet<string> = new Set([
   "browse-retailer", "by-route-geo-capture", "task-planner", "std-memo-by-route", "sr-air-summary", "route-std", "download-upload-log", "final-submit-zone-log",
   "cpr-bsr-by-route", "by-outlet-product", "astha-outlet", "trend-setter", "gigo", "campaign-gift-redemption", "promotion", "by-outlet-by-day", "online-offline-sales",
-  "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "outlet-approval", "astha-gift-choice",
+  "free-sample", "tso-top-sheet", "tso-sr-daily", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "outlet-approval", "astha-gift-choice",
   "superstar-reward", "superstar-campaign", "tri-max-reward",
 ]);
 /** True for a report whose filter box has the product filter group. */

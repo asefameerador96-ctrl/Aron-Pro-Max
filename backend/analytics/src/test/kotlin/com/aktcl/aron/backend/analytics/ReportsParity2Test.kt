@@ -175,10 +175,17 @@ class WorkbookExportTest : ReportFixture() {
     }
 
     @Test
+    fun theSrDailyDashboardHasASheetPerBrandBetweenTheSummaryAndTheTotal() = app {
+        val xml = sheetNames(export("tso-sr-daily-workbook", """{"period":{"date":"2026-10-04"},"output":{"format":"xlsx","page_size":50}}"""))
+        val order = listOf("Summary", "BrandOne Target Missed Outlets", "BrandTwo Target Missed Outlets", "Cigarette Target Missed Outlets", "Total").map { xml.indexOf("name=\"$it\"") }
+        assertTrue(order.all { it >= 0 }, xml); assertEquals(order.sorted(), order)
+    }
+
+    @Test
     fun aWorkbookIsExcelOnlyAndABrandUserIsRefused() = app {
         assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "sr-efficiency-workbook").status)
         fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES (16, 'user16', 'User 16', 'BRAND', false)") }
         reaches[16] = Reach(16, Role.BRAND, day, true, emptySet(), emptySet(), false, emptyList())
-        for (k in listOf("sr-efficiency-workbook", "online-offline-workbook", "gigo-outlets", "gigo-summary", "gigo-workbook", "std-memo", "route-bsr-cpr")) assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, k, body(format = "xlsx")).status, k)
+        for (k in listOf("sr-efficiency-workbook", "online-offline-workbook", "gigo-outlets", "gigo-summary", "gigo-workbook", "tso-sr-daily", "tso-sr-daily-missed", "tso-sr-daily-workbook", "std-memo", "route-bsr-cpr")) assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, k, body(format = "xlsx")).status, k)
     }
 }
