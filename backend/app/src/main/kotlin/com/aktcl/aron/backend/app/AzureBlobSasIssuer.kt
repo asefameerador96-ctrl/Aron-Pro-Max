@@ -80,6 +80,8 @@ class AzureBlobSasIssuer internal constructor(
         require(blobPath.isNotBlank() && !blobPath.startsWith("/") && ".." !in blobPath.split('/')) { "invalid blob path" }
         val blob = service.getBlobContainerClient(container).getBlobClient(blobPath)
         val options = com.azure.storage.blob.options.BlobParallelUploadOptions(com.azure.core.util.BinaryData.fromFile(file))
+            // Small blocks, two at a time: a national file is about 100 MB and the worker has 512 MB for everything.
+            .setParallelTransferOptions(com.azure.storage.blob.models.ParallelTransferOptions().setBlockSizeLong(4L * 1024 * 1024).setMaxSingleUploadSizeLong(4L * 1024 * 1024).setMaxConcurrency(2))
             .setHeaders(com.azure.storage.blob.models.BlobHttpHeaders().setContentType(contentType)
                 .setContentDisposition(downloadName?.let { n -> "attachment; filename=\"${n.filter { c -> c in ' '..'~' && c != '"' && c != '\\' }}\"" }))
         blob.uploadWithResponse(options, Duration.ofMinutes(15), com.azure.core.util.Context.NONE)

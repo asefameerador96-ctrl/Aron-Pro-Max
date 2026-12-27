@@ -1,10 +1,6 @@
 package com.aktcl.aron.backend.analytics
 
 import com.aktcl.aron.contract.Role
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import org.jdbi.v3.core.Handle
 
 /**
@@ -79,8 +75,7 @@ internal object Gigo {
 
     fun clock(secs: String) = "to_char(make_interval(secs => round($secs)::double precision), 'HH24:MI:SS')"
 
-    private fun JsonElement?.number() = (this as? JsonPrimitive)?.doubleOrNull ?: 0.0
-    private fun over(key: String, limit: Int): (Map<String, JsonElement>) -> Boolean = { it[key].number() > limit }
+    private fun over(key: String, limit: Int) = "r.$key > $limit"
 
     /** Text cells of the Summary sheet: the chosen places by name (nothing for "all"), the date and the band over the six percentages. */
     private fun summaryCells(h: Handle, ctx: ReportContext): List<Triple<Int, Int, String>> {
@@ -91,8 +86,8 @@ internal object Gigo {
         return places.flatMapIndexed { i, (word, value) -> listOf(Triple(1 + i, 1, word), Triple(1 + i, 2, value)) } + Triple(6, 7, "Percentage of Outlets")
     }
 
-    private fun rule(name: String, keep: (Map<String, JsonElement>) -> Boolean) = WorkbookSheet("gigo-outlets", { ReportOutputs.SheetLayout(name, 1, 1) }, keep = keep)
-    private fun yes(key: String): (Map<String, JsonElement>) -> Boolean = { (it[key] as? JsonPrimitive)?.contentOrNull == "Yes" }
+    private fun rule(name: String, only: String) = WorkbookSheet("gigo-outlets", { ReportOutputs.SheetLayout(name, 1, 1) }, only = only)
+    private fun yes(key: String) = "r.$key = 'Yes'"
 
     /** The current portal's eight sheets. The rule sheets are the outlet rows that carry the flag. */
     val workbook = WorkbookHandler(

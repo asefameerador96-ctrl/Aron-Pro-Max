@@ -1,6 +1,7 @@
 // The filter of the national dashboard as URL parameters: comma lists per level, `date`, and the breakdown setting. The page reads
 // them on the server, so "cards refresh only on Apply Filter" is a plain form submit and every view is a shareable link.
 import { isCalendarDate } from "@/lib/dates";
+import { packIds, unpackIds } from "@/lib/id-list";
 import type { BreakdownBy, BreakdownMeasure, NationalQuery } from "./types";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -11,7 +12,7 @@ const PRODUCT_KEYS = ["category", "segment", "brand", "variant"] as const;
 export const FILTER_KEYS = [...GEO_KEYS, ...PRODUCT_KEYS] as const;
 
 const ids = (v: string | undefined): number[] | undefined => {
-  const out = (v ?? "").split(",").map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+  const out = unpackIds(v ?? "", 2_000).filter((n) => n > 0);
   return out.length > 0 ? out : undefined;
 };
 const codes = (v: string | undefined): string[] | undefined => {
@@ -33,11 +34,15 @@ export function parseQuery(sp: Params, today: string): NationalQuery {
   return q;
 }
 
-/** Query string for the API (and, with the same members, for the page link). Members equal to "everything" are simply left out. */
+/** Query string of the page link and of the portal's own data routes; the API gets plain lists. Members equal to "everything" are simply left out. */
 export function toSearch(q: NationalQuery, extra: Record<string, string | undefined> = {}): URLSearchParams {
   const p = new URLSearchParams();
   p.set("date", q.date);
-  for (const k of FILTER_KEYS) {
+  for (const k of GEO_KEYS) {
+    const v = q[k];
+    if (v && v.length > 0) p.set(k, packIds(v));
+  }
+  for (const k of PRODUCT_KEYS) {
     const v = q[k];
     if (v && v.length > 0) p.set(k, v.join(","));
   }

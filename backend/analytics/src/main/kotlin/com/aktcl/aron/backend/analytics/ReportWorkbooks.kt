@@ -14,10 +14,10 @@ import java.time.LocalDate
 class WorkbookSheet(
     val reportKey: String, val layout: (ReportContext) -> ReportOutputs.SheetLayout, val query: (ReportQuery) -> ReportQuery = { it },
     /** Columns of the report the sheet leaves out (the vendor's Top SR sheet has no login column). */ val dropColumns: Set<String> = emptySet(),
-    /** Rows of the report that belong on this sheet; null = all of them. */ val keep: ((Map<String, kotlinx.serialization.json.JsonElement>) -> Boolean)? = null,
+    /** Rows of the report that belong on this sheet, as a condition on its columns; null = all of them. The database applies it, so a national rule sheet reads its few rows only. */ val only: String? = null,
     /** Text cells that need the database (the names of the chosen places), besides those of [layout]. */ val cells: ((Handle, ReportContext) -> List<Triple<Int, Int, String>>)? = null,
 ) {
-    fun copyDropping(columns: Set<String>) = WorkbookSheet(reportKey, layout, query, dropColumns + columns, keep, cells)
+    fun copyDropping(columns: Set<String>) = WorkbookSheet(reportKey, layout, query, dropColumns + columns, only, cells)
 }
 
 class WorkbookHandler(
@@ -80,11 +80,11 @@ internal object ReportWorkbooks {
         for (s in wb.sheets.take(1) + wb.afterFirst?.invoke(h).orEmpty() + wb.sheets.drop(1)) {
             val q = s.query(query).let { it.copy(output = it.output.copy(format = "json", sort = emptyList())) }
             val ctx = engine.context(h, s.reportKey, q, reach, p, today)
-            val n = engine.count(h, s.reportKey, ctx)
+            val n = engine.count(h, s.reportKey, ctx, s.only)
             if (n > maxRows) throw ExportRefused("a sheet of the workbook has $n rows; narrow the filters")
             val cols = engine.visibleColumns(s.reportKey, ctx).filter { it.key !in s.dropColumns }
             val layout = s.layout(ctx).let { l -> s.cells?.let { l.plusCells(it(h, ctx)) } ?: l }
-            total += out.sheet(layout, cols) { sink -> engine.stream(h, s.reportKey, ctx) { if (s.keep == null || s.keep.invoke(it)) sink(it); beat() } }
+            total += out.sheet(layout, cols) { sink -> engine.stream(h, s.reportKey, ctx, s.only) { sink(it); beat() } }
         }
         return total
     }

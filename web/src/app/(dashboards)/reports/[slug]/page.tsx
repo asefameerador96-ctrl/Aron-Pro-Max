@@ -14,7 +14,7 @@ import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
 import { businessDate, formatNumber, problemMessage, t } from "@/lib/i18n";
-import { canSeeReport, hasProductGroup, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
+import { isVendorPage, canSeeReport, hasProductGroup, reportBySlug, WEB_REPORTS, type PickListName } from "@/lib/reports/catalog";
 import { buildReportQuery } from "@/lib/reports/query";
 import { tv } from "@/lib/i18n/messages-reports-vendor";
 import { vendorColumns } from "@/lib/reports/vendor-table";
@@ -223,7 +223,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             ))
           ) : (
             <ReportTable
-              result={result.data}
+              result={isVendorPage(report) ? { ...result.data, totals: null } : result.data}
               locale={locale}
               pii={pii}
               noData={Boolean(report.pager) && !report.emptyBox}

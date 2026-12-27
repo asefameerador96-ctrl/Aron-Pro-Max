@@ -134,6 +134,10 @@ class OpsApiTest : ReportFixture() {
         val zones = o["by_zone"]!!.jsonArray.map { it.jsonObject }
         assertEquals(2, zones.size); assertEquals(1, zones.sumOf { it.i("pending_photos") })
         assertEquals(100.0, zones.first { it.s("zone_id").toLong() == z2 }["login_pct"]!!.jsonPrimitive.content.toDouble())
+        // The zones' config ack comes from one grouped read; each equals the single-zone figure.
+        val version = fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery("SELECT coalesce(max(config_version), 0) FROM app.cfg_version").mapTo(Long::class.java).one() }
+        val ops = OpsService(fresh.db, RegistryDefaults(), AronClock { java.time.Instant.parse("2026-10-04T12:00:00Z") })
+        for (z in zones) assertEquals(ops.configAckPct(version, day, listOf(z.s("zone_id").toLong())), z["config_ack_pct"]!!.jsonPrimitive.content.toDoubleOrNull(), "zone ${z.s("zone_id")}")
         // A zone-2 TSO sees only its own zone and no photo of zone 1.
         val own = get(14, Role.TSO, "/v1/dashboards/sync-health?business_date=2026-10-04").obj()
         assertEquals(listOf(z2), own["by_zone"]!!.jsonArray.map { it.jsonObject.s("zone_id").toLong() }); assertEquals(0, own["summary"]!!.jsonObject["pending_photos"]!!.jsonObject.i("count"))

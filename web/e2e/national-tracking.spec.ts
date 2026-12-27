@@ -52,6 +52,7 @@ test("daily tracking: the brand selector narrows the columns and the Excel link 
   await open(page, "/daily-tracking", "national-tracking");
   await expect(page.getByTestId("trk-grid").getByRole("columnheader", { name: "Avon", exact: true })).toBeVisible();
   await page.getByTestId("trk-brand-select").getByRole("button", { name: /All Brands/ }).click();
+  await page.getByRole("option", { name: "Select All" }).getByRole("checkbox").uncheck();
   await page.getByRole("option", { name: "Maxim" }).getByRole("checkbox").check();
   await expect(page.getByTestId("trk-grid").getByRole("columnheader", { name: "Avon", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("trk-download")).toHaveAttribute("href", /\/api\/bff\/tracking\/xlsx\?.*brands=1/);

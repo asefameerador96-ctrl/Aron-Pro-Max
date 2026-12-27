@@ -3,6 +3,7 @@
 // selectors only narrow, and levels at or above the caller's own reach are dropped (F-WEB-041, docs/24 s8.5).
 import type { Schemas, ScopeSummary } from "@/contract/types";
 import { businessDate } from "@/lib/i18n";
+import { unpackIds } from "@/lib/id-list";
 import { hasProductGroup, type WebReport } from "./catalog";
 
 export type ReportQuery = Schemas["ReportQuery"];
@@ -33,8 +34,7 @@ const CODE = /^[A-Za-z0-9_.-]{1,32}$/;
 
 function ids(v: string | string[] | undefined, max: number): number[] | undefined {
   // The page passes one string, the export route getAll(): both may carry comma lists, so split either form.
-  const raw = (Array.isArray(v) ? v : [v ?? ""]).flatMap((s) => s.split(",")).map((s) => s.trim()).filter(Boolean);
-  const out = [...new Set(raw.filter((s) => /^\d{1,10}$/.test(s)).map(Number).filter((n) => n <= 2_147_483_647))].slice(0, max);
+  const out = unpackIds((Array.isArray(v) ? v : [v ?? ""]).join(","), max);
   return out.length ? out : undefined;
 }
 

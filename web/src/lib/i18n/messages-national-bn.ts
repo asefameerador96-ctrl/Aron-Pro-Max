@@ -19,6 +19,8 @@ export const nationalBn: Record<keyof typeof nationalEn, string> = {
   "nat.f.all_selected": "সব নির্বাচিত ({n})",
   "nat.f.all": "সব",
   "nat.f.some_selected": "{n}টি নির্বাচিত",
+  "nat.f.select_all": "সব নির্বাচন করুন",
+  "nat.f.none_selected": "কিছু নির্বাচিত নয়",
   "nat.f.clear": "নির্বাচন মুছুন",
   "nat.f.search": "খুঁজুন",
   "nat.f.none_found": "কিছু পাওয়া যায়নি",

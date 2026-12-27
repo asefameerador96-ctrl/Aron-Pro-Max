@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MultiSelect } from "@/components/national/multi-select";
 import { useI18n } from "@/components/i18n-provider";
+import { packIds } from "@/lib/id-list";
 import { cascade, FILTER_LEVELS, ROUTE_ZONE_LIMIT, type FilterLevel, type GeoSelection, type GeoTree } from "@/lib/reports/geo-cascade";
 
 export interface LockedLevel {
@@ -100,7 +101,7 @@ export function GeoFilter({ tree, locked, free, initial, initialRoutes, routes, 
                 allText={t("nat.f.all_selected", { n: opts.length })}
                 {...common}
               />
-              {selection[lvl].length > 0 ? <input type="hidden" name={lvl} value={selection[lvl].join(",")} data-testid={`geo-value-${lvl}`} /> : null}
+              {selection[lvl].length > 0 ? <input type="hidden" name={lvl} value={packIds(selection[lvl])} data-testid={`geo-value-${lvl}`} /> : null}
             </div>
           );
         })}

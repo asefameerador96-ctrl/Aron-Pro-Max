@@ -213,15 +213,31 @@ class OpsService(
         val p95 = node.bind(h.createQuery("SELECT zone_id, percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM received_at - committed_at))::float8 FROM dw.fact_memo m WHERE business_date = :d AND ${node.clause("m.zone_id", "m.route_id")} GROUP BY 1").bind("d", date))
             .map { rs, _ -> rs.getLong(1) to rs.getDouble(2) }.list().toMap()
         fun pct(n: Int, d: Int): Double? = if (d > 0) BigDecimal(n).multiply(BigDecimal(100)).divide(BigDecimal(d), 2, java.math.RoundingMode.HALF_UP).toDouble() else null
+        val acks = ackPctByZone(h, version, date, zones, node.routes)
         val byZone = zones.map { z ->
             val a = zrows[z]
-            SyncHealthZone(z, a?.let { pct(it[1], it[0]) }, a?.let { pct(it[2], it[1]) }, a?.get(3) == 1, p95[z]?.let { Math.round(it * 100) / 100.0 }, qByZone[z] ?: 0, photosByZone[z] ?: 0, ackPct(h, version, date, listOf(z), node.routes))
+            SyncHealthZone(z, a?.let { pct(it[1], it[0]) }, a?.let { pct(it[2], it[1]) }, a?.get(3) == 1, p95[z]?.let { Math.round(it * 100) / 100.0 }, qByZone[z] ?: 0, photosByZone[z] ?: 0, acks[z])
         }
         return HealthSummaryExtras(ackPct(h, version, date, if (node.routeOnly) null else zones, node.routes), photos, backlog) to byZone
     }
 
     /** Percentage of selling phones (those with a contact that day) whose latest applied config version is at least [version]; null when none sold. [routes] narrows to those routes (a route-only caller). */
     fun configAckPct(version: Long, date: LocalDate, zones: List<Long>? = null): Double? = db.readJdbi.withHandle<Double?, Exception> { h -> ackPct(h, version, date, zones) }
+
+    /** [ackPct] of each of [zones] in one read (the country has 1,049): a zone without a selling phone has no entry. */
+    private fun ackPctByZone(h: org.jdbi.v3.core.Handle, version: Long, date: LocalDate, zones: List<Long>, routes: List<Long>?): Map<Long, Double> {
+        if (zones.isEmpty() || (routes != null && routes.isEmpty())) return emptyMap()
+        return h.createQuery(
+            """
+            WITH sellers AS (SELECT DISTINCT g.zone_id, b.device_id FROM app.device_binding b JOIN app.route_day rd ON coalesce(rd.acting_user_id, rd.assigned_user_id) = b.user_id AND rd.business_date = :d AND rd.planned
+                              JOIN dw.dim_geo g ON g.route_id = rd.route_id WHERE b.status = 'active' AND g.zone_id = ANY(:zones)
+                              AND (CAST(:allr AS boolean) OR g.route_id = ANY(:routes)))
+            SELECT s.zone_id, round(100.0 * count(*) FILTER (WHERE coalesce(dv.config_version_applied, 0) >= :v) / count(*), 2)
+              FROM sellers s JOIN app.device dv ON dv.id = s.device_id WHERE (dv.last_contact_at AT TIME ZONE 'Asia/Dhaka')::date >= :d GROUP BY s.zone_id
+            """,
+        ).bind("d", date).bind("v", version).bindArray("zones", Long::class.javaObjectType, zones)
+            .bind("allr", routes == null).bindArray("routes", Long::class.javaObjectType, routes ?: listOf(-1L)).map { rs, _ -> rs.getLong(1) to rs.getBigDecimal(2).toDouble() }.list().toMap()
+    }
 
     private fun ackPct(h: org.jdbi.v3.core.Handle, version: Long, date: LocalDate, zones: List<Long>?, routes: List<Long>? = null): Double? {
         if (zones != null && zones.isEmpty()) return null
