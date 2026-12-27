@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/kit/icons";
-import { PiiRevealBar } from "@/components/dash/pii-reveal-bar";
 import { ReadingSpinner } from "@/components/reports/reading-spinner";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
@@ -135,7 +134,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           ))}
         </nav>
       ) : null}
-      <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
       {report.openList ? (
         <div className="flex justify-end pt-4">
           <a href={exportHref("xlsx")} className="vp-btn vp-btn-export" data-testid="get-excel"><Icon name="download" size={16} />{tv(locale, "rv.export_excel")}</a>

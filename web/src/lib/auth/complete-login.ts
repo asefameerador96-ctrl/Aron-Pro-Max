@@ -5,7 +5,6 @@
 import { NextResponse } from "next/server";
 import type { LoginResponse } from "@/contract/types";
 import { problemResponse } from "@/lib/api/guard";
-import { LOCALE_COOKIE } from "@/lib/i18n/types";
 import { WEB_ROLES, hasRole } from "./roles";
 import { extractRefreshToken, sessionFromLogin, setAuthCookies, setMfaCookie, setPasswordChangeCookie } from "./service";
 
@@ -27,6 +26,5 @@ export function completeLogin(response: Response, body: LoginResponse, remember:
   if (!hasRole(session.user.role, WEB_ROLES)) return NextResponse.json({ status: "no_web_access" });
   const res = NextResponse.json({ status: "ok", user: session.user, scope: session.scope });
   setAuthCookies(res, { session, refreshToken: extractRefreshToken(response, body.refresh_token), refreshExpiresAt: body.refresh_expires_at ?? null });
-  res.cookies.set(LOCALE_COOKIE, session.user.locale, { path: "/", sameSite: "lax", maxAge: 365 * 86_400 });
   return res;
 }

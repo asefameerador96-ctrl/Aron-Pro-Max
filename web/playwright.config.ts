@@ -14,7 +14,13 @@ export default defineConfig({
   // AUD-TP-6: on CI a test that passed only on its retry is flaky; the github reporter annotates it and the JSON report
   // feeds the "flaky e2e tests" step in ci.yml, so a flake never passes silently.
   reporter: process.env.CI ? [["list"], ["github"], ["json", { outputFile: "test-results/results.json" }]] : [["list"]],
-  use: { baseURL: `http://127.0.0.1:${WEB_PORT}`, trace: "retain-on-failure" },
+  // The journeys start as a user who picked Bangla: they check the Bangla screens and the switch to English. The default without a choice
+  // (English, D-PORTAL-PARITY-19) has its own spec, language-default.spec.ts.
+  use: {
+    baseURL: `http://127.0.0.1:${WEB_PORT}`,
+    trace: "retain-on-failure",
+    storageState: { cookies: [{ name: "aron_lang", value: "bn", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" }], origins: [] },
+  },
   // PW_CHROMIUM_PATH points at a pre-installed Chromium (the cloud sandbox ships one at /opt/pw-browsers/chromium); CI
   // leaves it unset and uses `npx playwright install chromium`.
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { executablePath: process.env.PW_CHROMIUM_PATH || undefined } } }],

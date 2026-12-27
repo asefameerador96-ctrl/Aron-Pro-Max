@@ -2,7 +2,7 @@
 //   aron_rt    refresh token, HttpOnly + Secure + SameSite=Strict, opaque to the browser
 //   aron_sess  sealed session (access token, expiry, user, scope), HttpOnly
 //   aron_mfa   sealed mfa_token for the second login step (5 min), HttpOnly
-//   aron_locale  the chosen language (not a secret; readable by scripts is not needed, but harmless)
+//   aron_lang  the language the user picked, English without it (not a secret; readable by scripts is not needed, but harmless)
 export const RT_COOKIE = "aron_rt";
 export const SESSION_COOKIE = "aron_sess";
 export const MFA_COOKIE = "aron_mfa";

@@ -29,7 +29,7 @@ for (const [scheme, lang] of [["light", "en"], ["dark", "en"], ["light", "bn"]] 
     test.setTimeout(240_000);
     await page.emulateMedia({ colorScheme: scheme });
     await loginOk(page, "super1", "super-pass-1", "123456");
-    await context.addCookies([{ name: "aron_locale", value: lang, url: "http://127.0.0.1:3100" }]);
+    await context.addCookies([{ name: "aron_lang", value: lang, url: "http://127.0.0.1:3100" }]);
     const failures: string[] = [];
     for (const p of PAGES) {
       const res = await page.goto(p.path);
@@ -69,7 +69,7 @@ for (const [name, path, ready] of [["programme list", "/admin/discounts", "disco
 test(`performance: ${name} on Fast 3G with 4x CPU`, async ({ page, context }, info) => {
   test.setTimeout(180_000);
   await loginOk(page, "super1", "super-pass-1", "123456");
-  await context.addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+  await context.addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
   await page.setViewportSize({ width: 360, height: 740 });
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");

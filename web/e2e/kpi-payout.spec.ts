@@ -8,7 +8,7 @@ test.beforeEach(async () => {
 });
 
 // The assertions read the English strings and Latin digits; the sign-in sets the language of the user, so the cookie follows it.
-const english = (page: Page) => page.context().addCookies([{ name: "aron_locale", value: "en", url: "http://127.0.0.1:3100" }]);
+const english = (page: Page) => page.context().addCookies([{ name: "aron_lang", value: "en", url: "http://127.0.0.1:3100" }]);
 
 test("kpi plan: copy November with a 200 % multiplier, then change the threshold and publish December", async ({ page }) => {
   await loginOk(page, "msuper1", "super-pass-1", "123456");

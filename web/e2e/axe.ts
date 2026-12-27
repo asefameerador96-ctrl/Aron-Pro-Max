@@ -1,4 +1,4 @@
-// The axe scan of every accessibility test. Owner ruling 2026-12-27 (D-PORTAL-PARITY-11): the portal's exact colours are kept where they are
+// The axe scan of every accessibility test. Owner ruling 2026-12-27 (D-PORTAL-PARITY-18): the portal's exact colours are kept where they are
 // under 4.5:1. Only those pairs of text and background are let through, and only for the contrast rule; any other pair and any other rule fails.
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
