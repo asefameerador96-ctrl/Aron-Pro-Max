@@ -112,7 +112,7 @@ export function TrackingBoard({ grid, rows, excelQuery }: { grid: Pick<Schemas["
               </div>
             </div>
             <div role="rowgroup" className="sticky bottom-0 z-[3]" style={{ width }}>
-              <div role="row" data-testid="trk-total" className="flex" style={{ height: ROW_H, background: TOTAL_BG, color: "rgb(20,20,20)" }}>
+              <div role="row" data-testid="trk-total" className="flex" style={{ height: ROW_H, background: TOTAL_BG, color: "rgb(73,80,87)" }}>
                 {frozen(TOTAL_BG, t("trk.total"), "", "", true)}
                 {values(grand, true)}
               </div>

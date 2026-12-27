@@ -1,6 +1,6 @@
 // Flagged memos page (D-WEB-FLAGGED-MEMOS-01) against the seeded mock: rows and chips, the unknown flag, filters, cursor paging,
 // role gate, Bangla at phone width and an axe pass.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock, hydrated } from "./helpers";
 
@@ -100,7 +100,7 @@ for (const width of [1366, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(DAY);
     await page.waitForLoadState("networkidle");
-    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(r.violations.map((v) => `${v.id} x${v.nodes.length} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+    const r = await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+    expect(r.map((v) => `${v.id} x${v.nodes.length} ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
   });
 }

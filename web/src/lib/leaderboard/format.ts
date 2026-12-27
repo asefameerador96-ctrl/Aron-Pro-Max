@@ -93,3 +93,6 @@ export type SortKey = 0 | 1 | 2 | 3;
 export function sortRows(rows: readonly Schemas["LbProductRow"][], key: SortKey): Schemas["LbProductRow"][] {
   return rows.map((r, i) => ({ r, i })).sort((a, b) => (b.r.cells[key]?.actual ?? -1) - (a.r.cells[key]?.actual ?? -1) || a.i - b.i).map((x) => x.r);
 }
+
+/** The colour of a percentage in the By-Product table: under 60 red, under 80 amber, under 100 blue, from 100 green. */
+export const pillTone = (bp: number | null): BarTone => (bp === null || bp < 6000 ? "red" : bp < 8000 ? "amber" : bp < 10000 ? "blue" : "green");

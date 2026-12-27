@@ -1,6 +1,6 @@
 // Quality bar of the loyalty screens (docs/31, portal-loyalty-web D-LOY-WEB-01): an axe pass (WCAG 2.x A/AA incl. colour contrast) on
 // every screen state in light and dark and in Bangla, and the dashboard's performance budget (Fast 3G, 4x CPU, phone width) on the list.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test, type Page } from "@playwright/test";
 import { BUDGET, hydrated, loginOk, resetMock } from "./helpers";
 
@@ -22,8 +22,8 @@ const PAGES = [
   { name: "gifts-new", path: "/admin/loyalty/gifts?new=1" },
 ] as const;
 async function scan(page: Page, label: string, failures: string[]) {
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  for (const v of r.violations) failures.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
+  const r = await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+  for (const v of r) failures.push(`${label}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
 }
 
 for (const [scheme, lang] of [["light", "en"], ["dark", "en"], ["light", "bn"]] as const) {

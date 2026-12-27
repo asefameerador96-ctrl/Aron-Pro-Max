@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Schemas } from "@/contract/types";
-import { pillText, sortRows, volText, type SortKey } from "@/lib/leaderboard/format";
+import { pillText, pillTone, sortRows, volText, type SortKey } from "@/lib/leaderboard/format";
 import { whole } from "@/lib/tracking/format";
 
 const CATS = [
@@ -62,7 +62,7 @@ export function ByProduct({ data, tabHref, filter }: { data: Schemas["LbByProduc
                       {cell ? (
                         <>
                           <span className="block">{volText(locale, cell.actual)}</span>
-                          <span className="lb-pct" data-low={cell.mtd_bp === null || cell.mtd_bp < 10000 ? "" : undefined}>{pillText(locale, cell.mtd_bp)}</span>
+                          <span className="lb-pct" data-tone={pillTone(cell.mtd_bp)}>{pillText(locale, cell.mtd_bp)}</span>
                         </>
                       ) : "-"}
                     </td>

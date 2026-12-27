@@ -1,6 +1,7 @@
 // The national dashboard (docs/34 s2, D-DASH-02): filter panel, the twelve cards, "i" pop-ups, gear, FF Geo, Route map and Sale Position
 // pages, role views. Figures at "everything selected" are the owner's screenshot of 2026-10-22 (docs/ui-reference/web/dashboard.md).
 // Screenshots go to the test report (and to the web-snapshots workflow); no golden is recorded locally.
+import { axeViolations } from "./axe";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
@@ -138,12 +139,11 @@ test("Bangla mode uses Bengali digits and words on the cards", async ({ page }, 
 });
 
 test("the dashboard, the route map and the sale position pass axe A/AA", async ({ page }) => {
-  const { default: AxeBuilder } = await import("@axe-core/playwright");
   await page.setViewportSize({ width: 1366, height: 900 });
   await open(page);
   const check = async (name: string) => {
-    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-    expect(r.violations.map((v) => `${name}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+    const r = await axeViolations(page, ["wcag2a", "wcag2aa"]);
+    expect(r.map((v) => `${name}: ${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
   };
   await check("dashboard");
   await page.goto("/dashboard/route-map/100");

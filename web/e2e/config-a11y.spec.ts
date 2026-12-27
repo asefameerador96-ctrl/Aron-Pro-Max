@@ -1,5 +1,5 @@
 // docs/31 quality bar: an automated axe pass (WCAG 2.x A/AA, which includes the AA colour contrast rule) on every web-config page, in light and dark.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test, type BrowserContext } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
@@ -61,8 +61,8 @@ for (const scheme of ["light", "dark"] as const) {
         failures.push(`${p.name}: redirected to ${page.url()}`); // a silent redirect to login or an error page must not be scanned as the target
         continue;
       }
-      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-      for (const v of r.violations) failures.push(`${p.name}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
+      const r = await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+      for (const v of r) failures.push(`${p.name}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
     }
     expect(failures).toEqual([]);
   });

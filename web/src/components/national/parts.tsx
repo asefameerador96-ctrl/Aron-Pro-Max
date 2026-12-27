@@ -12,7 +12,7 @@ export const CHANNEL_COLOR: Record<ChannelCode, string> = {
   MT: "var(--ch-mt)",
   HoReCa: "var(--ch-horeca)",
 };
-/** The same hues for words: darkened to 4.5:1 on white (the drawings keep the portal's own colours). */
+/** The same hues for words: the portal's own colours in the light theme, readable ones in the others. */
 export const CHANNEL_INK: Record<ChannelCode, string> = {
   GT: "var(--ch-gt-ink)",
   DCC: "var(--ch-dcc-ink)",

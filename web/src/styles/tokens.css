@@ -460,22 +460,32 @@ html:lang(bn)[data-density="compact"] {
   --vp-head-line: #7ca5ca;
   --vp-page-border: #d9d9d9;
   --vp-page-active: #1890ff;
-  /* The portal's own values are #5cb85c and #017efa. White on them is 2.48:1 and 3.91:1, below the 4.5:1 the axe gate holds, so these
-     are the same hues darkened just enough to pass. */
-  /* The grades A to D of the Top Sheet, the portal's own colours. White on the green and the orange is 2.5:1 and 2.8:1, so their letter is dark, as on the yellow. */
+  /* Owner ruling 2026-12-27 (D-PORTAL-PARITY-11): the portal's exact colours, also where they are under 4.5:1. They hold in the light
+     theme only; dark and High contrast keep the readable shades (glass.css, :root:not([data-theme="light"])). */
   --vp-grade-a: #5cb85c;
   --vp-grade-b: #ffbb00;
   --vp-grade-c: #ee7b20;
   --vp-grade-d: #cf3a59;
-  --vp-grade-ink: #1a1a1a;
-  --vp-get-data: #368036;
-  --vp-get-excel: #0171e1;
+  --vp-grade-ink: #ffffff;
+  --vp-get-data: #5cb85c;
+  --vp-get-data-2: #34c38f; /* Browse Routes, Sample Entry, Target pages, the Active badge */
+  --vp-get-excel: #017efa;
+  --vp-get-excel-2: #3b82f6; /* KPI, Astha, Campaign Gift Redemption */
+  --vp-export: #556ee6; /* Browse SKUs, Sample Entry */
+  --vp-count: #50af47;
+  --vp-action: #1890ff; /* Expand, Change Password */
+  --vp-collapse: #ff4d4f;
+  --vp-text: rgb(0 0 0 / 0.85);
+  --vp-select-text: #333333;
+  --vp-hint: #bfbfbf;
+  --vp-node-ink: #464643;
+  --vp-node-soft: #727271;
   --nat-grey: #495057; /* grey words beside the blue ones */
   --vp-rail-detail: #8fb8ff; /* the light blue detail of the menu glyphs */
   --vp-filter-from: #ee7b20;
   --vp-filter-to: #ffbb00;
-  /* Channels and bars of the dashboard. The drawings carry the portal's own colours; --*-ink are the same hues for words, dark enough
-     for 4.5:1 on white. */
+  /* Channels and bars of the dashboard. --*-ink are the words: the same colours in the light theme, plain
+     text colours in the other themes. */
   --ch-gt: #004f9f;
   --ch-dcc: #50af47;
   --ch-astha: #f08c1f;
@@ -484,11 +494,12 @@ html:lang(bn)[data-density="compact"] {
   --ch-mt: #6794dc;
   --ch-horeca: #c767dc;
   --ch-gt-ink: #004f9f;
-  --ch-dcc-ink: #2f7d27;
-  --ch-astha-ink: #ad5700;
-  --ch-rcc-ink: #b93c39;
-  --ch-mt-ink: #3b66ad;
-  --ch-horeca-ink: #9c35b3;
+  --ch-dcc-ink: #50af47;
+  --ch-astha-ink: #f08c1f;
+  --ch-rcc-ink: #dc6967;
+  --ch-mt-ink: #6794dc;
+  --ch-horeca-ink: #c767dc;
+  --ch-astha-call: #ee7b20;
   /* the light top of each bar */
   --bar-top-1: #6fe0a0;
   --bar-top-2: #ffc64c;

@@ -48,7 +48,7 @@ export default async function RoutesPage({ searchParams }: { searchParams: Promi
           <GeoSingle tree={tree.data} initial={wanted} />
         </div>
         <div className="vp-actions">
-          <button type="submit" className="vp-btn vp-btn-data vp-btn-short" data-testid="get-data">
+          <button type="submit" data-shade="2" className="vp-btn vp-btn-data vp-btn-short" data-testid="get-data">
             {t(locale, "report.get_data")}
           </button>
         </div>

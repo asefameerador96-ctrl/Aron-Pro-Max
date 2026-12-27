@@ -14,7 +14,7 @@ export default async function CredentialsPage() {
       <section className="vp-guide" data-testid="password-guideline">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="M12 11v6M12 7v1" /></svg>
         <div>
-          <h2 className="text-[16px] font-bold text-[#0b5cad]">{tv(locale, "rv.pw.guideline")}</h2>
+          <h2 className="text-[16px] font-bold text-(--vp-blue)">{tv(locale, "rv.pw.guideline")}</h2>
           <ul>
             {(["rv.pw.length", "rv.pw.mixed", "rv.pw.history", "rv.pw.wait", "rv.pw.example"] as const).map((k) => <li key={k}>{tv(locale, k)}</li>)}
             <li className="font-bold" lang="en">{EXAMPLE}</li>

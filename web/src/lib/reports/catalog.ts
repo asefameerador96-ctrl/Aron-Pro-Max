@@ -30,6 +30,10 @@ export interface WebReport {
   bare?: boolean;
   /** How far the white card runs, as measured on the current portal: "full" from the menu to the edge, "mid" 6 px short of both. Default 16 px short. */
   cardWidth?: "full" | "mid";
+  /** The white card reaches the bottom of the window (Route wise STD, Match Box). */
+  cardTall?: boolean;
+  /** Pages whose buttons have another green or blue on the current portal. */
+  shades?: { data?: "2"; excel?: "2" | "export" };
   /** The period is one month (the GIGO Report). */
   monthPicker?: boolean;
   /** Reports of one vendor workbook share a family: the page shows tabs for every sheet (SR Efficiency, AIR). */
@@ -136,7 +140,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-012", slug: "geo-capture", key: "by-route-geo-capture", titleKey: "report.geo_capture", area: "geo", filters: ["geo"], menu: false },
   { row: "F-WEB-013", slug: "std-memo", key: "std-memo", titleKey: "report.std_memo", area: "sales", filters: ["period", "geo", "category", "product_type", "products", "date_grouping", "std_criteria", "memo_criteria", "field_force_type"], grouping: "total", menu: false },
   { row: "F-WEB-014", slug: "sr-efficiency", key: "sr-efficiency", titleKey: "report.sr_efficiency", area: "field_force", filters: [...RANGE, "field_force_type"], menu: false },
-  { row: "F-WEB-015", slug: "route-std", key: "route-std-live", titleKey: "report.route_std", pageTitleKey: "pf.title.route_std", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP], roles: NO_BRAND, pager: "pages", emptyBox: true },
+  { row: "F-WEB-015", slug: "route-std", cardTall: true, key: "route-std-live", titleKey: "report.route_std", pageTitleKey: "pf.title.route_std", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP], roles: NO_BRAND, pager: "pages", emptyBox: true },
   { row: "F-WEB-016", slug: "data-entry-log", key: "data-entry-log", titleKey: "report.data_entry_log", area: "ops", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
@@ -146,7 +150,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-021A", slug: "gigo-attendance", key: "gigo", titleKey: "report.gigo_attendance", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
-  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, empty: "text", heading: true, bare: true },
+  { row: "F-WEB-026", slug: "free-sample", shades: { data: "2", excel: "export" }, key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, empty: "text", heading: true, bare: true },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: ["geo", "products", "location", "period"], locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "route", brandChoice: true, monthToDate: true, grades: true, size: 500 },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
@@ -200,8 +204,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "NAT-02", slug: "maxim-trend-setter", bare: true, key: "maxim-trend-setter", titleKey: "natrep.maxim_trend_setter", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "maxim_trend_setter", label: "natrep.filter.campaign_list" }, pager: "items" },
   { row: "NAT-03", slug: "superstar-campaign", key: "superstar-campaign", titleKey: "natrep.superstar_campaign", pageTitleKey: "natrep.superstar_campaign.page", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, pager: "items", bare: true },
   { row: "NAT-04", slug: "outlet-reach", cardWidth: "mid", key: "outlet-reach", titleKey: "natrep.outlet_reach", pageTitleKey: "natrep.outlet_reach.page", area: "field_force", filters: RANGE, roles: NO_BRAND, pager: "pages" },
-  { row: "NAT-05A", slug: "campaign-gift-redemption", key: "campaign-gift-redemption", titleKey: "natrep.gift_redemption", pageTitleKey: "natrep.gift_redemption.page", area: "outlet", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "gift_redemption", label: "natrep.filter.campaign", none: true }, excelOnly: true, serverFileName: true, bare: true },
-  { row: "NAT-05B", slug: "match-box-lifting-star", key: "match-box-lifting-star", titleKey: "natrep.match_box", pageTitleKey: "natrep.match_box.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "match_box_lifting_star", label: "natrep.filter.program_list" }, excelOnly: true, serverFileName: true },
+  { row: "NAT-05A", slug: "campaign-gift-redemption", shades: { excel: "2" }, key: "campaign-gift-redemption", titleKey: "natrep.gift_redemption", pageTitleKey: "natrep.gift_redemption.page", area: "outlet", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "gift_redemption", label: "natrep.filter.campaign", none: true }, excelOnly: true, serverFileName: true, bare: true },
+  { row: "NAT-05B", slug: "match-box-lifting-star", cardTall: true, key: "match-box-lifting-star", titleKey: "natrep.match_box", pageTitleKey: "natrep.match_box.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "match_box_lifting_star", label: "natrep.filter.program_list" }, excelOnly: true, serverFileName: true },
   { row: "NAT-05C", slug: "unique-memo", cardWidth: "full", key: "unique-memo", titleKey: "natrep.unique_memo", area: "sales", filters: [...RANGE, "location"], roles: NO_BRAND, excelOnly: true, serverFileName: true, locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "wing" },
   { row: "NAT-05D", slug: "superstar-reward", key: "superstar-reward", titleKey: "natrep.superstar_reward", pageTitleKey: "natrep.superstar_reward.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, excelOnly: true, serverFileName: true, bare: true },
   { row: "NAT-05E", slug: "tri-max-reward", key: "tri-max-reward", titleKey: "natrep.trimax_reward", pageTitleKey: "natrep.trimax_reward.page", area: "sales", filters: ["geo", "programme"], roles: NO_BRAND, campaign: { list: "tri_max", label: "natrep.filter.promotion" }, excelOnly: true, serverFileName: true, bare: true },
@@ -211,7 +215,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type"], cards: true, roles: NO_BRAND },
   // The Outlet Approval Panel as the head office knows it, read only. The TSO and the DMO decide on /admin/outlet-requests; the admins have both.
   { row: "WEB-S-39", slug: "outlet-approval", key: "outlet-approval", titleKey: "menu.admin.outlet_requests", pageTitleKey: "report.outlet_approval_title", area: "outlet", filters: ["geo", "request_type"], cards: true, plainHead: true, roles: ["WM", "TOP", "NATIONAL", "ANALYST", "ADMIN", "SUPERADMIN"] },
-  { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true, bare: true },
+  { row: "GAP-08", slug: "astha-outlet", shades: { excel: "2" }, key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true, bare: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
   { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: ["geo", "gift_status"], roles: NO_BRAND, buttons: "excel" },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },

@@ -1,6 +1,6 @@
 // docs/31 quality bar for the dashboards: an axe pass (WCAG 2.x A/AA, includes colour contrast) on every dashboard route and every
 // drill-down, in light, dark and sunlight; a keyboard-only path through the Filter and the tables; Bangla digits on the home.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
@@ -37,8 +37,8 @@ for (const [theme, width] of [["light", 1366], ["dark", 1366], ["sunlight", 1366
         failures.push(`${path}: redirected to ${page.url()}`);
         continue;
       }
-      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-      for (const v of r.violations) failures.push(`${path}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
+      const r = await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+      for (const v of r) failures.push(`${path}: ${v.id} (${v.impact}) x${v.nodes.length} e.g. ${v.nodes[0]?.target.join(" ")}`);
     }
     expect(failures).toEqual([]);
   });
@@ -49,8 +49,8 @@ test("axe: the DMO home (ranking table) has no violation", async ({ page }) => {
   await english(page);
   await page.goto("/overview");
   await expect(page.getByTestId("table-rank")).toBeVisible();
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(r.violations.map((v) => `${v.id} x${v.nodes.length}`)).toEqual([]);
+  const r = await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+  expect(r.map((v) => `${v.id} x${v.nodes.length}`)).toEqual([]);
 });
 
 test("keyboard only: Filter opens, a zone is chosen, Escape closes; tables are reachable and CSV downloads from the keyboard", async ({ page }) => {
