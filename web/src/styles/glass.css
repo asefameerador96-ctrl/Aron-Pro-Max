@@ -644,6 +644,14 @@ dialog.sheet-start::backdrop {
   background: var(--vp-surface);
   padding: 20px;
 }
+@media (min-width: 48rem) {
+  .vp-card-full {
+    margin-inline: -16px;
+  }
+  .vp-card-mid {
+    margin-inline: -10px;
+  }
+}
 .vp-filter {
   border-radius: 8px;
   background: var(--vp-blue);
