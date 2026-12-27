@@ -10,6 +10,7 @@ import { businessDate, problemMessage, t } from "@/lib/i18n";
 import { clock } from "@/lib/national/fmt";
 import { getFilters } from "@/lib/national/server";
 import { getTrackingGrid } from "@/lib/national/tracking-server";
+import { packRow } from "@/lib/tracking/format";
 import { parseTracking, trackingSearch } from "@/lib/tracking/query";
 
 // Daily Tracking Dashboard of the national user (lane national-tracking): the vendor page rebuilt, with the same title, filter pill, eight
@@ -30,7 +31,7 @@ export default async function DailyTrackingPage({ searchParams }: { searchParams
           <p className="sr-only" data-testid="trk-stamp">{t(locale, "trk.as_of", { time: clock(locale, grid.data.as_of) })}</p>
           <BandRow locale={locale} id="sales" title={t(locale, "trk.sales_section")} bands={grid.data.sales_bands} />
           <BandRow locale={locale} id="memo" title={t(locale, "trk.memo_section")} bands={grid.data.memo_bands} />
-          <TrackingBoard grid={grid.data} excelQuery={trackingSearch(q.from, q.to, q.geo).toString()} />
+          <TrackingBoard grid={{ brands: grid.data.brands, total: grid.data.total }} rows={grid.data.rows.map(packRow)} excelQuery={trackingSearch(q.from, q.to, q.geo).toString()} />
         </>
       ) : (
         <Banner tone="danger" role="alert" testId="trk-error">

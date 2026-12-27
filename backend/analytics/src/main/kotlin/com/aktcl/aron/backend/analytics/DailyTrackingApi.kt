@@ -108,7 +108,8 @@ class DailyTrackingService(private val db: Database, private val config: ServerC
                 )
             }.list()
             // Same-time-yesterday (F-WEB-038): only for the live Dhaka day; the previous day with route rows in reach, rebuilt from login time and memo commit times.
-            if (date == nowDhaka.toLocalDate()) comparator = comparator(h, node, date, nowDhaka.toLocalTime().withSecond(0).withNano(0))
+            // It is the same figure for the whole list, so only the first page carries it.
+            if (afterRoute == null && date == nowDhaka.toLocalDate()) comparator = comparator(h, node, date, nowDhaka.toLocalTime().withSecond(0).withNano(0))
             val page = rows.take(limit)
             // Lead ruling R-W-20 (tso-manual X2): the sold quantity of sale lines only, no free or DRP lines (D-TSO-MAN-09), the one
             // sales quantity of every dashboard (DashboardSummary.by_category, the national Sales card); was sold plus free.

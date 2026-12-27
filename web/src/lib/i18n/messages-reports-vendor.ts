@@ -19,6 +19,8 @@ const pairs = {
   "rv.group.week": ["By Week", "সপ্তাহ অনুযায়ী"],
   "rv.group.month": ["By Month", "মাস অনুযায়ী"],
   "rv.group.year": ["By Year", "বছর অনুযায়ী"],
+  "rv.list.more": ["Show more ({shown} of {total})", "আরও দেখুন ({total}-এর মধ্যে {shown})"],
+  "rv.team.search": ["Search by User ID or name", "ইউজার আইডি বা নাম দিয়ে খুঁজুন"],
   "rv.classification": ["Classification Type", "শ্রেণিবিন্যাসের ধরন"],
   "rv.classification.total": ["Total", "মোট"],
   "rv.classification.channel": ["Channel", "চ্যানেল"],

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { Icon } from "@/components/kit/icons";
 import type { Schemas } from "@/contract/types";
-import { achText, BAND_DOT, bandOfBp, pickBrands, whole, windowOf, type Band } from "@/lib/tracking/format";
+import { achText, BAND_DOT, bandOfBp, pickBrands, unpackValues, whole, windowOf, type Band, type PackedRow } from "@/lib/tracking/format";
 import { MultiSelect } from "./multi-select";
 
 const ROW_H = 42;
@@ -28,7 +28,7 @@ function Dot({ band, label }: { band: Band; label: string }) {
   );
 }
 
-export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGrid"]; excelQuery: string }) {
+export function TrackingBoard({ grid, rows, excelQuery }: { grid: Pick<Schemas["TrackingGrid"], "brands" | "total">; /** From `packRow`. */ rows: PackedRow[]; excelQuery: string }) {
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<string[]>([]);
   const [top, setTop] = useState(0);
@@ -38,7 +38,7 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
   }, [grid.brands, picked]);
   const heads = keep.map((i) => grid.brands[i]!);
   const width = FROZEN + heads.length * 6 * W.cell;
-  const { first, last } = windowOf(grid.rows.length, top, VIEW_H - 3 * HEAD_H - ROW_H, ROW_H);
+  const { first, last } = windowOf(rows.length, top, VIEW_H - 3 * HEAD_H - ROW_H, ROW_H);
   const grand = pickBrands(grid.total, keep);
   const brandIds = picked.length === 0 ? [] : keep.map((i) => grid.brands[i]!.id);
 
@@ -82,10 +82,10 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
           </a>
         </div>
       </div>
-      {grid.rows.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="py-8 text-center text-secondary" data-testid="trk-empty">{t("trk.empty")}</p>
       ) : (
-        <div className="trk-grid relative overflow-auto" style={{ height: Math.min(VIEW_H, 3 * HEAD_H + (grid.rows.length + 1) * ROW_H + 18) }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} role="grid" aria-label={t("trk.grid_label")} aria-rowcount={grid.rows.length + 4} aria-colcount={3 + heads.length * 6} data-testid="trk-grid" tabIndex={0}>
+        <div className="trk-grid relative overflow-auto" style={{ height: Math.min(VIEW_H, 3 * HEAD_H + (rows.length + 1) * ROW_H + 18) }} onScroll={(e) => setTop(e.currentTarget.scrollTop)} role="grid" aria-label={t("trk.grid_label")} aria-rowcount={rows.length + 4} aria-colcount={3 + heads.length * 6} data-testid="trk-grid" tabIndex={0}>
           <div style={{ width, minWidth: width }}>
             <div className="sticky top-0 z-[3]" role="rowgroup" style={{ width }}>
               <div role="presentation" className="flex" style={{ height: 3 * HEAD_H }}>
@@ -101,12 +101,12 @@ export function TrackingBoard({ grid, excelQuery }: { grid: Schemas["TrackingGri
                 </div>
               </div>
             </div>
-            <div role="rowgroup" style={{ height: grid.rows.length * ROW_H, position: "relative" }}>
+            <div role="rowgroup" style={{ height: rows.length * ROW_H, position: "relative" }}>
               <div style={{ transform: `translateY(${first * ROW_H}px)` }}>
-                {grid.rows.slice(first, last).map((r, i) => (
-                  <div key={r.route_id} role="row" aria-rowindex={first + i + 4} data-route={r.route_id} className="trk-row flex" style={{ height: ROW_H, width }}>
-                    {frozen("var(--vp-surface)", r.territory, r.route_name, r.route_code)}
-                    {values(pickBrands(r.v, keep))}
+                {rows.slice(first, last).map(([id, territory, name, code, sparse], i) => (
+                  <div key={id} role="row" aria-rowindex={first + i + 4} data-route={id} className="trk-row flex" style={{ height: ROW_H, width }}>
+                    {frozen("var(--vp-surface)", territory, name, code)}
+                    {values(pickBrands(unpackValues(sparse, grid.brands.length), keep))}
                   </div>
                 ))}
               </div>

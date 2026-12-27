@@ -13,6 +13,8 @@ export interface TeamUser {
   status: string;
 }
 type Action = "reset_password" | "unlock";
+/** Rows drawn at once; a TSO has fewer, a national admin finds the rest by search. */
+const STEP = 100;
 interface Done {
   action: Action;
   password: string | null;
@@ -20,9 +22,11 @@ interface Done {
 }
 
 /** Reset password or unlock one SR or AMO, each with a mandatory reason. The temporary password is shown once, here. */
-export function TeamCredentials({ users }: { users: TeamUser[] }) {
-  const { t, dateTime, problem } = useI18n();
+export function TeamCredentials({ users, text }: { users: TeamUser[]; /** Handed down by the page: the search label and "Show more ({shown} of {total})". */ text: { search: string; more: string } }) {
+  const { t, dateTime, problem, locale } = useI18n();
   const [pending, setPending] = useState<{ user: TeamUser; action: Action } | null>(null);
+  const [needle, setNeedle] = useState("");
+  const [limit, setLimit] = useState(STEP);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,9 +45,16 @@ export function TeamCredentials({ users }: { users: TeamUser[] }) {
     setReason("");
   }
 
+  const num = (n: number) => new Intl.NumberFormat(locale === "bn" ? "bn-BD" : "en-GB").format(n);
+  const q = needle.trim().toLowerCase();
+  const found = q ? users.filter((u) => u.username.toLowerCase().includes(q) || u.full_name.toLowerCase().includes(q)) : users;
+
   return (
     <div className="space-y-4" data-testid="team">
-      {users.length === 0 ? (
+      {users.length > STEP ? (
+        <input type="search" value={needle} onChange={(e) => { setNeedle(e.target.value); setLimit(STEP); }} aria-label={text.search} placeholder={text.search} className="min-h-(--ctl-h) w-full max-w-sm rounded border border-input bg-raised px-3 text-sm" data-testid="team-search" />
+      ) : null}
+      {found.length === 0 ? (
         <p className="text-slate-600">{t("common.empty")}</p>
       ) : (
         <table className="w-full text-left text-sm" data-testid="data-table" aria-label={t("menu.admin.team")}>
@@ -56,7 +67,7 @@ export function TeamCredentials({ users }: { users: TeamUser[] }) {
             </tr>
           </thead>
           <tbody>
-            {users.map((u) => (
+            {found.slice(0, limit).map((u) => (
               <tr key={u.id} className="border-b border-slate-100">
                 <td className="p-2">{u.username}</td>
                 <td className="p-2 break-words">{u.full_name}</td>
@@ -73,6 +84,11 @@ export function TeamCredentials({ users }: { users: TeamUser[] }) {
           </tbody>
         </table>
       )}
+      {found.length > limit ? (
+        <button type="button" onClick={() => setLimit(limit + STEP)} data-testid="team-more" className="min-h-(--ctl-h) rounded border border-input px-4 text-sm font-semibold">
+          {text.more.replace("{shown}", num(limit)).replace("{total}", num(found.length))}
+        </button>
+      ) : null}
       {pending ? (
         <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4" aria-labelledby="team-form-title">
           <h2 id="team-form-title" className="font-semibold">{`${t(`team.${pending.action}` as MessageKey)}: ${pending.user.username}`}</h2>
