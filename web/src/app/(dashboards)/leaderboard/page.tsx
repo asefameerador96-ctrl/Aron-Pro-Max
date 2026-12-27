@@ -103,7 +103,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       </div>
 
       <nav aria-label={t(locale, "lb.crumbs")} className="lb-card lb-crumbs" data-testid="lb-crumbs">
-        <Link href={href({ lv: undefined, nd: undefined, tr: undefined }, reset({ level: "national", nodeId: undefined, trail: [] }))} className="text-accent hover:underline" aria-current={national ? "page" : undefined}>🌐 {t(locale, "lb.all_wings")}</Link>
+        <Link href={href({ lv: undefined, nd: undefined, tr: undefined }, reset({ level: "national", nodeId: undefined, trail: [] }))} className="font-medium text-(--lb-crumb,var(--accent-text)) hover:underline" aria-current={national ? "page" : undefined}>🌐 {t(locale, "lb.all_wings")}</Link>
         {here.map((c, i) => (
           <span key={`${c.level}-${c.id}`} className="inline-flex items-center gap-2">
             <span aria-hidden="true">›</span>

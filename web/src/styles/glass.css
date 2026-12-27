@@ -997,6 +997,7 @@ a.vp-btn {
 }
 .vp-guide svg {
   flex: none;
+  color: #1890ff;
 }
 .vp-guide li {
   color: rgb(0 0 0 / 0.85);
@@ -1010,7 +1011,7 @@ a.vp-btn {
 .vp-pw {
   display: flex;
   margin-top: 8px;
-  border: 1px solid #8c8c8c;
+  border: 1px solid #d9d9d9;
   border-radius: 2px;
   background: #ffffff;
   color: rgb(0 0 0 / 0.85);
@@ -1027,6 +1028,7 @@ a.vp-btn {
 }
 .vp-pw button {
   display: inline-flex;
+  color: rgb(0 0 0 / 0.45);
   width: 36px;
   align-items: center;
   justify-content: center;
@@ -2329,6 +2331,13 @@ details[open] > summary .vp-node-collapse {
   --text-secondary: #64748b;
   --success: #16a34a;
   --danger: #dc2626;
+  --border-hairline: #e4e8ef;
+  --lb-soft: #f8fafc;
+  --lb-chip: #eef2f7;
+  --lb-strong: #1e293b;
+  --lb-name: #495057;
+  --lb-crumb: #1d6dd6;
+  --lb-count: #e4e8ef;
 }
 /* Performance Leaderboard (portal capture 042): white cards with thin slate edges, 135 degree gradients, small text. */
 .lb-card {
@@ -2348,7 +2357,7 @@ details[open] > summary .vp-node-collapse {
 }
 .lb-caption {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
 }
@@ -2378,10 +2387,10 @@ details[open] > summary .vp-node-collapse {
   gap: 5px;
   border: 2px solid var(--border-hairline);
   border-radius: 8px;
-  background: var(--vp-surface);
+  background: var(--lb-soft, var(--vp-surface));
   padding: 0 12px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 .lb-mode[aria-current] {
@@ -2426,6 +2435,9 @@ details[open] > summary .vp-node-collapse {
   font-size: 13px;
   font-weight: 700;
 }
+.lb-range .lb-apply {
+  background: linear-gradient(135deg, var(--vp-blue), #0369a1);
+}
 .lb-apply:hover {
   filter: brightness(1.1);
 }
@@ -2435,8 +2447,8 @@ details[open] > summary .vp-node-collapse {
   border-radius: 6px;
   background: var(--vp-surface);
   padding: 0 10px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .lb-product {
@@ -2444,13 +2456,14 @@ details[open] > summary .vp-node-collapse {
   min-height: 34px;
   align-items: center;
   border-radius: 6px;
-  background: var(--state-skeleton);
+  background: var(--lb-chip, var(--state-skeleton));
   padding: 0 16px;
   font-size: 13px;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .lb-product[aria-current] {
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  background: linear-gradient(90deg, #f59e0b, #ea580c);
   color: #ffffff;
 }
 .lb-crumbs {
@@ -2476,17 +2489,19 @@ details[open] > summary .vp-node-collapse {
 }
 .lb-hero-caption {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.06em;
 }
 .lb-bars {
   padding: 16px 18px;
   font-size: 12px;
+  font-weight: 500;
 }
 .lb-bars h2 {
   margin-bottom: 8px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--lb-strong, var(--text-primary));
 }
 .lb-bars li {
   display: grid;
@@ -2500,7 +2515,7 @@ details[open] > summary .vp-node-collapse {
   display: block;
   overflow: hidden;
   border-radius: 4px;
-  background: var(--state-skeleton);
+  background: var(--lb-chip, var(--state-skeleton));
 }
 .lb-track {
   height: 14px;
@@ -2529,17 +2544,17 @@ details[open] > summary .vp-node-collapse {
 .lb-bar-value {
   padding: 0 1px;
   text-align: end;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .lb-head {
   padding: 12px 16px;
   color: #ffffff;
-  background: linear-gradient(90deg, #8b5cf6, #6d28d9);
+  background: linear-gradient(90deg, #8b5cf6, #7c3aed);
 }
 .lb-head h3 {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 20px;
 }
 .lb-head p {
@@ -2556,10 +2571,10 @@ details[open] > summary .vp-node-collapse {
   background: linear-gradient(90deg, #f59e0b, #d97706);
 }
 .lb-strip {
-  background: var(--state-skeleton);
+  background: var(--lb-soft, var(--vp-surface));
   padding: 7px 16px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
   letter-spacing: 0.05em;
   color: var(--success);
@@ -2630,6 +2645,10 @@ details[open] > summary .vp-node-collapse {
   font-weight: 700;
   color: #15803d;
 }
+.lb-pill {
+  font-size: 11px;
+  font-weight: 600;
+}
 .lb-pill[data-tone="vol"] {
   background: #ede9fe;
   color: #6d28d9;
@@ -2647,12 +2666,13 @@ details[open] > summary .vp-node-collapse {
   color: #dc2626;
 }
 .lb-view {
-  min-height: 28px;
+  min-height: 18px;
   cursor: pointer;
   border-radius: 4px;
   background: var(--vp-blue);
-  padding: 0 6px;
-  font-size: 11px;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 9px;
   font-weight: 700;
   color: #ffffff;
 }
@@ -2668,11 +2688,22 @@ details[open] > summary .vp-node-collapse {
   gap: 8px;
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
-  background: var(--vp-surface);
+  background: var(--lb-soft, var(--vp-surface));
   padding: 0 17px;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-secondary);
+}
+.lb-tab > span {
+  border-radius: 10px;
+  background: var(--lb-count, var(--state-skeleton));
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.lb-tab[aria-current] > span {
+  background: rgb(255 255 255 / 0.22);
 }
 .lb-geo {
   display: flex;
@@ -2681,7 +2712,7 @@ details[open] > summary .vp-node-collapse {
   gap: 12px;
   border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  background: var(--vp-surface);
+  background: var(--lb-soft, var(--vp-surface));
   padding: 13px 16px 14px;
 }
 .lb-geo-fields {
@@ -2694,7 +2725,7 @@ details[open] > summary .vp-node-collapse {
 .lb-geo .ms-label {
   margin-bottom: 0;
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 .lb-geo .ms-box,
@@ -2743,12 +2774,14 @@ details[open] > summary .vp-node-collapse {
 .lb-table td {
   border-bottom: 1px solid var(--border-hairline);
   padding: 6px 12px 3px;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--lb-strong, var(--text-primary));
   line-height: 20px;
 }
 .lb-table td[data-cell] {
   text-align: end;
   font-weight: 600;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 .lb-pct {
@@ -2802,6 +2835,7 @@ details[open] > summary .vp-node-collapse {
 :root[data-theme="light"] .trk-page {
   --text-primary: #495057;
   --text-secondary: #6b7280;
+  color: #495057;
 }
 .trk-title {
   font-size: 13px;

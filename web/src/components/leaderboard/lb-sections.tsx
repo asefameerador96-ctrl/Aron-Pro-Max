@@ -52,7 +52,7 @@ function Row({ locale, n, rank, mode, level, hrefOf, showParent, low, cuts }: Ro
     <li className="lb-row" data-row={n.id}>
       <span className="lb-rank" data-rank={low ? "low" : rank}>{rank}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px]">{level === "zone" ? <span>{n.name}</span> : <Link href={hrefOf(n, level)} className="hover:underline focus-visible:outline-(length:--focus-w) outline-focus">{n.name}</Link>}</p>
+        <p className="truncate text-[13px] font-medium text-(--lb-name,var(--text-primary))">{level === "zone" ? <span>{n.name}</span> : <Link href={hrefOf(n, level)} className="hover:underline focus-visible:outline-(length:--focus-w) outline-focus">{n.name}</Link>}</p>
         {showParent && n.parent ? <p className="truncate text-[11px] text-secondary">{n.parent}</p> : null}
         <span className="lb-line" aria-hidden="true">
           <span data-tone={vol ? "vol" : tone} style={{ width: `${barWidth(v, vol ? 10000 : scale)}%`, background: vol ? undefined : TONE[tone].bar }} />
@@ -62,7 +62,7 @@ function Row({ locale, n, rank, mode, level, hrefOf, showParent, low, cuts }: Ro
       </div>
       <div className="lb-figure">
         <span className="lb-pill" data-tone={vol ? "vol" : tone} style={vol ? undefined : { color: TONE[tone].badgeFg, background: TONE[tone].badgeBg }}>{bpText(locale, v, vol ? 2 : 1)}</span>
-        <span className="text-[11px] text-secondary">{vol ? t(locale, "lb.vol_suffix", { v: volText(locale, n.actual) }) : `${volText(locale, n.actual)} / ${volText(locale, targetOf(mode, n) ?? 0)}`}</span>
+        <span className="text-[10px] text-secondary">{vol ? t(locale, "lb.vol_suffix", { v: volText(locale, n.actual) }) : `${volText(locale, n.actual)} / ${volText(locale, targetOf(mode, n) ?? 0)}`}</span>
       </div>
       {vol || level === "zone" ? null : <ViewButton node={n} />}
     </li>

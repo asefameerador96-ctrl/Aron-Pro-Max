@@ -15,6 +15,7 @@ export const PORTAL_PAIRS: ReadonlySet<string> = new Set([
   "#dc2626 on #fee2e2",
   "#64748b on #eef2f7",
   "#64748b on #f5f5f5",
+  "#64748b on #e4e8ef",
   "#c2410c on #fed7aa",
   "#b45309 on #fef3c7",
   "#a16207 on #fef9c3",

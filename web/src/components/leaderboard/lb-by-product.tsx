@@ -32,7 +32,7 @@ export function ByProduct({ data, tabHref, filter }: { data: Schemas["LbByProduc
   };
   return (
     <section aria-labelledby="lb-bp-title" className="lb-by-product" data-testid="lb-by-product">
-      <h2 id="lb-bp-title" className="text-[16px] font-bold leading-6 text-primary">📊 {t("lb.by_product")}</h2>
+      <h2 id="lb-bp-title" className="text-[16px] font-bold leading-6 text-(--lb-strong,var(--text-primary))">📊 {t("lb.by_product")}</h2>
       <div className="mt-3 mb-4 flex gap-1">{tab("division")}{tab("territory")}</div>
       {filter}
       <div className="lb-card mt-4 overflow-x-auto">

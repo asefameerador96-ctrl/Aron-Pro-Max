@@ -1,5 +1,6 @@
 // The national Daily Tracking Dashboard and Performance Leaderboard (lane national-tracking, D-NATTRACK-01..): the vendor pages rebuilt.
 // Figures come from the deterministic mock (web/mock/tracking.ts); the arithmetic itself is pinned by the backend tests and the Vitest files.
+import { axeViolations } from "./axe";
 import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock } from "./helpers";
 
@@ -180,3 +181,18 @@ test("Bangla: both pages render their labels in Bangla", async ({ page }) => {
   await page.goto("/daily-tracking");
   await expect(page.getByTestId("trk-sales-bands")).toContainText("রুট");
 });
+
+for (const theme of ["light", "dark", "sunlight"] as const) {
+  test(`axe: the leaderboard has no WCAG A/AA violation (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme === "dark" ? "dark" : "light" });
+    await page.addInitScript((th) => { try { localStorage.setItem("aron.theme", th); } catch {} }, theme);
+    const failures: string[] = [];
+    await open(page, "/leaderboard", "lb-by-product");
+    for (const path of ["/leaderboard", "/leaderboard?m=vol"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("lb-by-product")).toBeVisible();
+      for (const v of await axeViolations(page, ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])) for (const n of v.nodes) failures.push(`${path}: ${v.id} ${n.target.join(" ")} ${JSON.stringify(n.any[0]?.data ?? {}).slice(0, 140)}`);
+    }
+    expect(failures).toEqual([]);
+  });
+}
