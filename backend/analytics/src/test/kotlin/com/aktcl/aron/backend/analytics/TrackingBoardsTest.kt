@@ -51,6 +51,17 @@ class TrackingBoardsTest {
                   JOIN app.route r ON r.code = d.rc JOIN app.product_node b ON b.level = 'brand' AND b.code = d.bc
                 """,
             )
+            // Planned routes: R1, R2 and R4 on 24 October, R3 only on the 25th; on the 26th R2 runs on an approved exception and is not a planned route.
+            h.execute(
+                """
+                INSERT INTO dw.agg_daily_route (business_date, route_id, zone_id, planned, exception_approved)
+                SELECT d.bd::date, r.id, r.zone_id, d.pl, d.ex FROM (VALUES
+                  ('2026-10-24', 'R1', true, false), ('2026-10-24', 'R2', true, false), ('2026-10-24', 'R3', false, false), ('2026-10-24', 'R4', true, false), ('2026-10-25', 'R3', true, false),
+                  ('2026-10-26', 'R1', true, false), ('2026-10-26', 'R2', true, true),
+                  ('2026-11-02', 'R1', true, false), ('2026-11-02', 'R2', true, false), ('2026-11-02', 'R3', true, false), ('2026-11-02', 'R4', true, false)) d(bd, rc, pl, ex)
+                  JOIN app.route r ON r.code = d.rc
+                """,
+            )
             h.execute(
                 """
                 INSERT INTO app.route_brand_kpi_target (route_id, brand_id, month, memo_target, batch_uuid)
@@ -106,6 +117,16 @@ class TrackingBoardsTest {
         // Sales: every route is far below 80 % of its pace target over all brands. Memo: R1 (4 memos against 2) and R2 (1 against 1) reach 100 %; R3 and R4 have no target.
         assertEquals(TrackingBands(listOf(0, 0, 0, 4), listOf(0L, 0L, 0L, 10000L)), g.sales_bands)
         assertEquals(TrackingBands(listOf(2, 0, 0, 2), listOf(5000L, 0L, 0L, 5000L)), g.memo_bands)
+    }
+
+    @Test
+    fun onlyTheRoutesPlannedInTheWindowAreListedAndCounted() {
+        val one = grid("2026-10-24", "2026-10-24")
+        assertEquals(listOf("Route R1", "Route R2", "Route R4"), one.rows.map { it.route_name }, "R3 is not planned on the 24th")
+        assertEquals(3, one.routes); assertEquals(3, one.sales_bands.counts.sum()); assertEquals(3, one.memo_bands.counts.sum())
+        assertEquals(4, grid("2026-10-24", "2026-10-25").routes, "a route planned on any day of the window counts once")
+        assertEquals(listOf("Route R1"), grid("2026-10-26", "2026-10-26").rows.map { it.route_name }, "an approved exception is not a planned route")
+        assertEquals(0, grid("2026-10-23", "2026-10-23").routes, "a day without planned routes")
     }
 
     @Test

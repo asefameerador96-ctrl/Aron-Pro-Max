@@ -178,7 +178,15 @@ class TrackingBoards(private val svc: NationalDashboardService) {
             ).map { rs, _ -> TrackingBrandHead(rs.getLong(1), rs.getString(2)) }.list()
             val brands = allBrands.filter { (caller.brandIds == null || it.id in caller.brandIds) && (req.brand_ids.isEmpty() || it.id in req.brand_ids) }
             val routes = sql.bind(
-                h.createQuery("SELECT g.route_id, g.route_code, g.route_name, g.territory_name FROM dw.dim_geo g WHERE $VENDOR_CPR_ROUTE ${sql.geo} ORDER BY g.territory_id, g.route_code, g.route_id"),
+                // Only the routes planned on a day of the window, as on the current portal (seen 2026-12-27: its bands add up to the dashboard's Target Route,
+                // and one territory reads 26 routes for one day and 27 for two), in the order territory, zone, code.
+                h.createQuery(
+                    """
+                    SELECT g.route_id, g.route_code, g.route_name, g.territory_name FROM dw.dim_geo g
+                      JOIN (SELECT DISTINCT a.route_id FROM dw.agg_daily_route a WHERE a.business_date BETWEEN :f AND :t AND a.planned AND NOT a.exception_approved) pl ON pl.route_id = g.route_id
+                     WHERE $VENDOR_CPR_ROUTE ${sql.geo} ORDER BY g.territory_id, g.zone_id, g.route_code, g.route_id
+                    """,
+                ).bind("f", from).bind("t", to),
             ).map { rs, _ -> TrackingGridRow(rs.getLong(1), rs.getString(4), rs.getString(3), rs.getString(2), emptyList()) }.list()
 
             // route -> brand -> [sold, memos]

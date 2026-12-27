@@ -2,7 +2,7 @@
 // each with a count, the word "Routes", a share pill with two decimals and a progress bar filled to that share.
 import type { Schemas } from "@/contract/types";
 import { t, type Locale } from "@/lib/i18n";
-import { shareText, shareWidth, whole } from "@/lib/tracking/format";
+import { plain, shareText, shareWidth } from "@/lib/tracking/format";
 
 const KEYS = ["trk.band.a", "trk.band.b", "trk.band.c", "trk.band.d"] as const;
 const TONES = ["a", "b", "c", "d"] as const;
@@ -23,7 +23,7 @@ export function BandRow({ locale, id, title, bands }: { locale: Locale; id: "sal
               </span>
               <div className="min-w-0 flex-1">
                 <p className="trk-band-name">{t(locale, key)}</p>
-                <p className="trk-band-count" data-testid={`trk-${id}-count-${i}`}>{whole(locale, bands.counts[i] ?? 0)}</p>
+                <p className="trk-band-count" data-testid={`trk-${id}-count-${i}`}>{plain(locale, bands.counts[i] ?? 0)}</p>
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-[12px] text-secondary">{t(locale, "trk.routes")}</p>
                   <div className="trk-bar" aria-hidden="true">

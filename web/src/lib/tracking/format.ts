@@ -25,6 +25,11 @@ export function whole(locale: Locale, n: number): string {
   return formatNumber(locale, n, { maximumFractionDigits: 0 });
 }
 
+/** The route counts of the band cards: digits without commas, as on the current portal ("6953"). */
+export function plain(locale: Locale, n: number): string {
+  return formatNumber(locale, n, { maximumFractionDigits: 0, useGrouping: false });
+}
+
 /** Ach. % of a cell: one decimal and the percent sign, half up on basis points; "-" when the target is 0. */
 export function achText(locale: Locale, bp: number | null | undefined): string {
   if (bp === null || bp === undefined || bp < 0 || !Number.isSafeInteger(bp)) return DASH_TEXT;

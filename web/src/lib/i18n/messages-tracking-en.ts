@@ -30,6 +30,7 @@ export const trackingEn = {
   "trk.range": "Date",
   "trk.range_from": "From",
   "trk.range_to": "To",
+  "trk.range_month": "Start Date and End Date must be within the same month.",
   "trk.range_bad": "The end date is before the start date, or the range is longer than 93 days.",
   "trk.grid_label": "Route wise sales and memo performance",
   "trk.as_of": "Data as of {time}",

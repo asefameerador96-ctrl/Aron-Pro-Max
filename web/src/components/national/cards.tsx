@@ -41,7 +41,10 @@ export function SalesCards({ slot, locale }: { slot: Slot<SalesSlice>; locale: L
                 const p = c.pct_bp;
                 // tso-manual W1 (D-TSO-MAN-10, s4.2): ring tenths(total x W, monthly target), rounded once; W = 0 or no target "—"
                 // (R-F-13). The bp at one decimal only for a server that does not send monthly_target_qty yet.
-                const ring = c.monthly_target_qty === undefined || d.working_days === undefined ? pctBp(locale, p) : pctText(locale, dailyRingTenths(c.total, c.monthly_target_qty, d.working_days), 1);
+                const tenths = c.monthly_target_qty === undefined || d.working_days === undefined ? null : dailyRingTenths(c.total, c.monthly_target_qty, d.working_days);
+                // Past its target the current portal stops the ring at a plain "100%" (seen 2026-12-27: 2.48 lakh sold of 1.99 lakh).
+                const over = c.monthly_target_qty === undefined || d.working_days === undefined ? p !== null && p >= 10000 : tenths !== null && tenths >= 1000;
+                const ring = over ? pctText(locale, 100, 0) : c.monthly_target_qty === undefined || d.working_days === undefined ? pctBp(locale, p) : pctText(locale, tenths, 1);
                 // Portal re-capture N5 (2026-12-05): the "i" shows one more value and the label "Total Target" (the one-day target of the date).
                 const rows = c.daily_target === null ? null : [{ label: t(locale, "nat.info.daily_target"), value: qty(locale, c.daily_target) }];
                 return (

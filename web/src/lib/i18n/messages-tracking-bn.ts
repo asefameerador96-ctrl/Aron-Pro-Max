@@ -32,6 +32,7 @@ export const trackingBn: Record<keyof typeof trackingEn, string> = {
   "trk.range": "তারিখ",
   "trk.range_from": "শুরু",
   "trk.range_to": "শেষ",
+  "trk.range_month": "শুরুর ও শেষের তারিখ একই মাসের মধ্যে হতে হবে।",
   "trk.range_bad": "শেষের তারিখ শুরুর আগে, অথবা সময়সীমা ৯৩ দিনের বেশি।",
   "trk.grid_label": "রুট অনুযায়ী বিক্রয় ও মেমো পারফরম্যান্স",
   "trk.as_of": "তথ্য {time} পর্যন্ত",

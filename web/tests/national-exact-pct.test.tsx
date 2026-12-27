@@ -67,9 +67,11 @@ describe("rendered national cards", () => {
     };
     const m = html(<SalesCards slot={ok(d)} locale="en" />);
     expect(ringText(m, "sales-ring-cigarette")).toBe("2.4%");
-    expect(ringText(m, "sales-ring-bidi")).toBe("287.6%");
+    expect(ringText(m, "sales-ring-bidi")).toBe("100%"); // past the target the current portal stops at a plain 100% (seen 2026-12-27)
     expect(ringText(m, "sales-ring-lighter")).toBe("0.0%");
     expect(ringText(m, "sales-ring-match")).toBe("—");
+    const near = (total: number) => ringText(html(<SalesCards slot={ok({ ...d, working_days: 1, cards: [{ category: "bidi", ...card, total, pct_bp: null, monthly_target_qty: 1000 }] })} locale="en" />), "sales-ring-bidi");
+    expect([near(999), near(1000), near(1246)]).toEqual(["99.9%", "100%", "100%"]);
     const noDay = html(<SalesCards slot={ok({ ...d, working_days: 0 })} locale="en" />);
     expect(ringText(noDay, "sales-ring-cigarette")).toBe("—");
   });

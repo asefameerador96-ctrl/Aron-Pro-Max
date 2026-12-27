@@ -141,6 +141,21 @@ test("leaderboard: the by-product table sorts by a product header and the tabs k
   for (const h of ["#", "NAME"]) await expect(page.getByTestId("lb-by-product").getByRole("columnheader", { name: h })).toBeVisible();
 });
 
+test("daily tracking: a range over two months is refused with the current portal's words", async ({ page }) => {
+  await open(page, "/daily-tracking", "national-tracking");
+  await page.getByTestId("trk-filter-toggle").click();
+  const panel = page.getByTestId("trk-filter-panel");
+  const to = await panel.locator('input[name="to"]').inputValue();
+  const before = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10); // the last day of the month before
+  await panel.locator('input[name="from"]').fill(before);
+  await page.getByTestId("trk-filter-apply").click();
+  await expect(page.getByTestId("trk-range-bad")).toHaveText("Start Date and End Date must be within the same month.");
+  await expect(page).not.toHaveURL(/from=/);
+  await panel.locator('input[name="from"]').fill(`${to.slice(0, 8)}01`);
+  await page.getByTestId("trk-filter-apply").click();
+  await expect(page).toHaveURL(new RegExp(`from=${to.slice(0, 8)}01&to=${to}`));
+});
+
 test("leaderboard: a new date range needs Apply and keeps the view", async ({ page }) => {
   await open(page, "/leaderboard?m=full", "national-leaderboard");
   await expect(page.getByTestId("lb-mode-full")).toHaveAttribute("aria-current", "true");
