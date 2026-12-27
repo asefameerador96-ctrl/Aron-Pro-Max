@@ -96,8 +96,8 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Target > Target Approve List | `/admin/territory-targets/approve` |
 | Target > Target Revise List | `/admin/territory-targets/revise` |
 | Outlet > SR Outlets Reports | `/reports/outlet-requests` |
-| Outlet > Outlet Approval Panel | `/admin/outlet-requests` |
 | Outlet > Outlet Approval Panel | `/reports/outlet-approval` |
+| Outlet > Outlet Approval Panel | `/admin/outlet-requests` |
 | Credentials | `/credentials` |
 | Astha Gift Panel > Astha Gift Choice Report | `/reports/astha-gift-choice` |
 | Tutorial | `/tutorial` |

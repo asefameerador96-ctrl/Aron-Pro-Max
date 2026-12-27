@@ -12,7 +12,7 @@ import { ByProduct } from "@/components/leaderboard/lb-by-product";
 import { Bars, PerformerCards } from "@/components/leaderboard/lb-sections";
 import { I18nProvider } from "@/components/i18n-provider";
 import type { Schemas } from "@/contract/types";
-import { barTone, barWidth, bpText, LIST_SIZE, pillText, ranked, sortRows, topBottom, valueOf, volText, type LbNode } from "@/lib/leaderboard/format";
+import { barScale, barTone, barWidth, bpText, LIST_SIZE, pillText, ranked, sortRows, topBottom, valueOf, volText, type LbNode } from "@/lib/leaderboard/format";
 import { lbHref, parseLb } from "@/lib/leaderboard/query";
 import { DASHBOARD_MENU } from "@/lib/menu/menu";
 import { NATIONAL_TREE } from "@/lib/menu/nav-tree";
@@ -101,7 +101,10 @@ describe("leaderboard format", () => {
     expect(barTone(6999, 70, 90)).toBe("red");
     expect(barTone(7000, 50, 70)).toBe("blue");
   });
-  it("bar length is the value over the highest value", () => {
+  it("achievement bars stand on 100 % or the highest value above it, share bars on the highest share", () => {
+    expect([barScale("mtd", [8660, 90, null]), barScale("full", [11230, 5000]), barScale("vol", [1640, 200]), barScale("mtd", [null, 0])]).toEqual([10000, 11230, 1640, 0]);
+  });
+  it("bar length is the value over the scale", () => {
     expect([barWidth(5000, 10000), barWidth(10000, 10000), barWidth(null, 10000), barWidth(5, 0)]).toEqual([50, 100, 0, 0]);
   });
   it("list sizes: Wings 2, Divisions 5, Territories 10", () => {

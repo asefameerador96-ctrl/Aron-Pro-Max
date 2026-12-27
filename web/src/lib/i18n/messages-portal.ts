@@ -57,6 +57,8 @@ const pairs = {
   "pf.rep.start_date": ["Start date", "শুরুর তারিখ"],
   "pf.rep.end_date": ["End date", "শেষের তারিখ"],
   "pf.rep.open_calendar": ["Open the calendar", "ক্যালেন্ডার খুলুন"],
+  "pf.rep.prev_year": ["Previous year", "আগের বছর"],
+  "pf.rep.next_year": ["Next year", "পরের বছর"],
   "pf.rep.prev_month": ["Previous month", "আগের মাস"],
   "pf.rep.next_month": ["Next month", "পরের মাস"],
   "pf.rep.press_get_data": ["Choose the filters and press Get Data to see the report.", "ফিল্টার বেছে «তথ্য দেখুন» চাপলে রিপোর্ট দেখা যাবে।"],

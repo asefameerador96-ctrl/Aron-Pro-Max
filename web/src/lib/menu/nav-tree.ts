@@ -71,7 +71,7 @@ export const NATIONAL_TREE: readonly Branch[] = [
     ],
   },
   { id: "target", labelKey: "pf.nav.target", leaves: ["target-set", "admin-territory-targets", "target-approve", "target-revise"] },
-  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "admin-outlet-requests", "report-outlet-approval"] },
+  { id: "outlet", labelKey: "nav.outlet", leaves: ["report-outlet-requests", "report-outlet-approval", "admin-outlet-requests"] },
   { id: "credentials", leaves: ["credentials"] },
   { id: "astha-gift", labelKey: "pf.nav.astha_gift", leaves: ["report-astha-gift-choice"] },
   { id: "tutorial", leaves: ["tutorial"] },
@@ -100,7 +100,8 @@ export function arrangeNav(sections: readonly MenuSection[], role: Role): NavNod
     for (const leaf of b.leaves) {
       const [id, label] = typeof leaf === "string" ? [leaf, undefined] : leaf;
       const item = byId.get(id);
-      if (!item) continue;
+      // An admin has the read-only panel here and the page with the actions under Administration.
+      if (!item || (id === "admin-outlet-requests" && byId.has("report-outlet-approval"))) continue;
       placed.add(id);
       items.push(label ? { ...item, labelKey: label } : item);
     }

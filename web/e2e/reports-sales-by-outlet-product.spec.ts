@@ -17,6 +17,7 @@ test("the page shows the rows of the caller's reach with the filters, the totals
   await page.goto(PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("By Outlet Report"); // the current portal's name (lane portal-familiarity)
   await expect(page.getByTestId("report-filters")).toBeVisible();
+  await expect(page.getByTestId("filter-sub-channels")).toContainText("All Selected (3)"); // every sub channel, by the id the outlets carry
   await expect(page.getByTestId("report-table")).toBeVisible();
   await expect(page.getByTestId("row-count")).toBeVisible();
   await expect(page.getByTestId("get-excel")).toBeVisible();

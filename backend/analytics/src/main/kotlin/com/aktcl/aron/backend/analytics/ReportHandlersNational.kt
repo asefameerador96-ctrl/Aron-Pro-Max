@@ -114,6 +114,9 @@ object ReportPickList : ReportHandler {
         val sql = when {
             list == "category" ->
                 "SELECT n.id AS id, n.name AS label, (row_number() OVER (ORDER BY n.sort, n.id))::int AS ord FROM app.product_node n WHERE n.level = 'category' AND n.status = 'active'"
+            // Every sub channel, the retired one too: outlets of earlier periods still carry it. The ids are those of the outlets, which the `sub_channels` filter compares.
+            list == "sub_channel" ->
+                "SELECT s.id::bigint AS id, s.name AS label, (row_number() OVER (ORDER BY s.id))::int AS ord FROM app.sub_channel s"
             list == "promotion" ->
                 "SELECT v.offer_id AS id, coalesce(v.title_en, og.name_en, v.offer_code) AS label, (row_number() OVER (ORDER BY coalesce(v.title_en, og.name_en, v.offer_code), v.offer_id))::int AS ord " +
                     "FROM dw.v_offer v LEFT JOIN app.offer_group og ON og.group_code = v.group_code WHERE v.status <> 'draft'"

@@ -1,4 +1,5 @@
 import { GeoFilter } from "@/components/reports/geo-filter";
+import { MonthField } from "@/components/reports/month-field";
 import { geoOf, idOf, type AllocationRow } from "@/lib/admin/territory-targets";
 import type { Locale } from "@/lib/i18n";
 import { unpackIds } from "@/lib/id-list";
@@ -15,10 +16,10 @@ export function PanelFilter({ rows, geo, month, locale }: { rows: Pick<Allocatio
       </div>
       <div className="vp-target-row" data-end="">
         {month !== undefined ? (
-          <label className="vp-target-month">
+          <div className="vp-target-month">
             <span className="vp-label">{tp(locale, "tgt.month")} :-</span>
-            <input type="month" name="month" defaultValue={month} className="vp-control" data-testid="target-month" />
-          </label>
+            <MonthField value={month} label={tp(locale, "tgt.month")} testId="target-month" />
+          </div>
         ) : null}
         <button type="submit" name="view" value="1" className="vp-btn vp-btn-data" data-testid="target-view">{tp(locale, "tgt.view")}</button>
       </div>

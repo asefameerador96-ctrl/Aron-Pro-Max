@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Icon } from "@/components/kit/icons";
 import { PiiRevealBar } from "@/components/dash/pii-reveal-bar";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
@@ -9,7 +10,6 @@ import { ClosableAlert } from "@/components/reports/closable-alert";
 import { ExportWait } from "@/components/reports/export-wait";
 import { GradeLegend } from "@/components/reports/grade-legend";
 import { TileMeta } from "@/components/reports/tile-meta";
-import { loadRefOptionsChecked } from "@/components/admin/crud/server";
 import { rawRequest } from "@/lib/api/raw";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
@@ -80,8 +80,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     typeof sp.job === "string" && /^[0-9a-f-]{36}$/.test(sp.job) ? getExportJob(token, sp.job) : Promise.resolve(null),
     ran && report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
     ran && amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
-    // The sub channels by name (lane portal-familiarity, D-PORTAL-FAM-09): no typed id. A caller who may not read the list gets no such filter.
-    report.filters.includes("sub_channels") ? loadRefOptionsChecked({ path: "/v1/admin/code-lists", codeList: "sub_channel", label: [locale === "bn" ? "label_bn" : "label_en"] }, token) : Promise.resolve(null),
+    // The sub channels by name (D-PORTAL-FAM-09, D-PORTAL-PARITY-17): the ids of the outlets themselves, for every role that runs the report.
+    report.filters.includes("sub_channels") ? pickOptions("sub_channel") : Promise.resolve([] as GeoOption[]),
   ]);
   const amoOptions: GeoOption[] = [];
   if (amoRows?.ok) {
@@ -116,7 +116,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     : undefined;
 
   return (
-    <div className={report.grades || report.outletGroup || report.cards || report.boxOnly || report.bare ? `space-y-5 md:-mx-2.5${report.cards ? (report.plainHead ? " vp-cards vp-cards-low" : " vp-cards") : ""}` : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
+    <div className={report.grades || report.outletGroup || report.cards || report.boxOnly || report.bare || report.openList ? `space-y-5 md:-mx-2.5${report.cards ? (report.plainHead ? " vp-cards vp-cards-low" : " vp-cards") : ""}` : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
       {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
       {report.family && result ? (
@@ -136,10 +136,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       ) : null}
       <PiiRevealBar me={me.ok ? me.data : null} locale={locale} />
       {report.openList ? (
-        <div className="flex justify-end">
-          <a href={exportHref("xlsx")} className="vp-btn vp-btn-excel" data-testid="get-excel">{tv(locale, "rv.export_excel")}</a>
+        <div className="flex justify-end pt-4">
+          <a href={exportHref("xlsx")} className="vp-btn vp-btn-export" data-testid="get-excel"><Icon name="download" size={16} />{tv(locale, "rv.export_excel")}</a>
         </div>
-      ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />}
+      ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs.filter((o) => Number.isInteger(o.id))} today={today} campaigns={campaigns} promotions={promotions} />}
       {report.grades ? <GradeLegend locale={locale} /> : null}
       {emptyExport ? (
         <>
@@ -226,13 +226,14 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               result={isVendorPage(report) ? { ...result.data, totals: null } : result.data}
               locale={locale}
               pii={pii}
-              noData={Boolean(report.pager) && !report.emptyBox}
+              noData={report.empty === "table" || (Boolean(report.pager) && !report.emptyBox)}
+              emptyText={report.empty === "text" ? tv(locale, "rv.data_not_found") : undefined}
               slug={report.slug}
               extras={tableExtras}
               drill={report.drill ? { column: report.drill.column, idColumn: report.drill.idColumn, href: (id) => `/reports/${report.drill!.to}?run=1&${report.drill!.param}=${encodeURIComponent(id)}${query.period.from ? `&from=${query.period.from}&to=${query.period.to ?? query.period.from}` : ""}` } : undefined}
             />
           )}
-          {result.data.total_rows === 0 && (!report.pager || report.emptyBox) ? <NoDataAlert /> : null}
+          {result.data.total_rows === 0 && !report.empty && (!report.pager || report.emptyBox) ? <NoDataAlert /> : null}
           {report.size && result.data.total_rows <= report.size ? null : <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />}
           {/* The current portal prints no date line under its tables: there it stays for screen readers. */}
           <div className={report.cards || vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>

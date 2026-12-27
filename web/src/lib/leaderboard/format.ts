@@ -76,10 +76,16 @@ export function topBottom(sorted: readonly LbNode[], size: number): { top: LbNod
   return { top: sorted.slice(0, size), bottom: sorted.slice().reverse().slice(0, size) };
 }
 
-/** Bar length (0 to 100): the value over the highest value of the list, so the top bar is always full. */
-export function barWidth(bp: number | null | undefined, highest: number): number {
-  if (bp === null || bp === undefined || highest <= 0) return 0;
-  return Math.min(100, Math.max(0, (bp * 100) / highest));
+/** What a full bar stands for: an achievement list is drawn on 100 % (or on its highest value when that is over 100 %), a share list on its highest value. */
+export function barScale(mode: LbMode, values: readonly (number | null)[]): number {
+  const highest = Math.max(0, ...values.map((v) => v ?? 0));
+  return mode === "vol" || highest <= 0 ? highest : Math.max(10000, highest);
+}
+
+/** Bar length (0 to 100): the value over the scale of the list. */
+export function barWidth(bp: number | null | undefined, scale: number): number {
+  if (bp === null || bp === undefined || scale <= 0) return 0;
+  return Math.min(100, Math.max(0, (bp * 100) / scale));
 }
 
 export type SortKey = 0 | 1 | 2 | 3;

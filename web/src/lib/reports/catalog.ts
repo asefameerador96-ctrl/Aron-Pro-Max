@@ -68,6 +68,8 @@ export interface WebReport {
   pager?: "items" | "count" | "pages";
   /** A paged report that finds nothing says so in the Error box, not in an empty table (the pages with a product filter group). */
   emptyBox?: boolean;
+  /** A report without a pager that finds nothing: its headings over "No Data" (`table`) or a sentence on a white panel (`text`), and no Error box. */
+  empty?: "table" | "text";
   /** A plain list: no filter box, read as the page opens, "Export Excel" above it; `size` a page in the order of the `sort` column (Browse SKUs). */
   openList?: { size: 20; sort: string };
   /** Rows on the one page of a report the current portal draws without a pager. */
@@ -142,7 +144,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-021A", slug: "gigo-attendance", key: "gigo", titleKey: "report.gigo_attendance", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
-  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, heading: true },
+  { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, empty: "text", heading: true },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: ["geo", "products", "location", "period"], locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "route", brandChoice: true, monthToDate: true, grades: true, size: 500 },
   { row: "F-WEB-031", slug: "sr-outlets", key: "sr-outlets", titleKey: "report.sr_outlets", area: "outlet", filters: RANGE },
   { row: "F-WEB-036", slug: "leaderboard", key: "leaderboard", titleKey: "report.leaderboard", area: "field_force", filters: ["period", "geo", "product_type", "location"], menu: false },
@@ -192,7 +194,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   // lane reports-master (D-OWNER-GAPS-01, docs/reports/09, 08, 00): the promotion report (BRAND reads its own brands, cut live on the server), the Astha outlet report and the nine product master sheets
   { row: "GAP-09", slug: "promotion", key: "promotion", titleKey: "report.promotion", pageTitleKey: "natrep.promotion.page", area: "sales", filters: [...RANGE, "category", "promotion", "location", "date_grouping"], roles: REPORT_ROLES, excelOnly: true, serverFileName: true, discount: true, grouping: "day", locations: ["wing", "division", "territory", "house", "route"], locationDefault: "wing" },
   // lane national-reports (D-NATIONAL-REPORTS-01..08, contract 1.68.0): the programme and reach pages of the national menu. BRAND is refused by the server (not brand-cut reports).
-  { row: "NAT-01", slug: "trend-setter", key: "trend-setter", titleKey: "natrep.trend_setter", pageTitleKey: "natrep.trend_setter.page", area: "sales", filters: RANGE, roles: NO_BRAND, size: 500 },
+  { row: "NAT-01", slug: "trend-setter", key: "trend-setter", titleKey: "natrep.trend_setter", pageTitleKey: "natrep.trend_setter.page", area: "sales", filters: RANGE, roles: NO_BRAND, size: 500, empty: "table" },
   { row: "NAT-02", slug: "maxim-trend-setter", key: "maxim-trend-setter", titleKey: "natrep.maxim_trend_setter", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "maxim_trend_setter", label: "natrep.filter.campaign_list" }, pager: "items" },
   { row: "NAT-03", slug: "superstar-campaign", key: "superstar-campaign", titleKey: "natrep.superstar_campaign", pageTitleKey: "natrep.superstar_campaign.page", area: "sales", filters: [...RANGE, "programme"], roles: NO_BRAND, campaign: { list: "superstar", label: "natrep.filter.campaign_list" }, pager: "items" },
   { row: "NAT-04", slug: "outlet-reach", key: "outlet-reach", titleKey: "natrep.outlet_reach", pageTitleKey: "natrep.outlet_reach.page", area: "field_force", filters: RANGE, roles: NO_BRAND, pager: "pages" },
@@ -205,8 +207,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "NAT-08", slug: "geo-fencing", key: "geo-fencing-progression", titleKey: "natrep.geo_fencing", area: "geo", filters: RANGE, roles: GEO_ROLES, excelOnly: true, menu: false },
   // vendor WEB-S-38 SR Outlets Reports (outlet requests by category and date range; D-OWNER-FOLLOW-APSIS-01 row 28). The route outlet list stays as "sr-outlets".
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type"], cards: true, roles: NO_BRAND },
-  // The Outlet Approval Panel of the people who read but do not decide; those who decide have /admin/outlet-requests.
-  { row: "WEB-S-39", slug: "outlet-approval", key: "outlet-approval", titleKey: "menu.admin.outlet_requests", pageTitleKey: "report.outlet_approval_title", area: "outlet", filters: ["geo", "request_type"], cards: true, plainHead: true, roles: ["WM", "TOP", "NATIONAL", "ANALYST"] },
+  // The Outlet Approval Panel as the head office knows it, read only. The TSO and the DMO decide on /admin/outlet-requests; the admins have both.
+  { row: "WEB-S-39", slug: "outlet-approval", key: "outlet-approval", titleKey: "menu.admin.outlet_requests", pageTitleKey: "report.outlet_approval_title", area: "outlet", filters: ["geo", "request_type"], cards: true, plainHead: true, roles: ["WM", "TOP", "NATIONAL", "ANALYST", "ADMIN", "SUPERADMIN"] },
   { row: "GAP-08", slug: "astha-outlet", key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true, bare: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
   { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: ["geo", "gift_status"], roles: NO_BRAND, buttons: "excel" },

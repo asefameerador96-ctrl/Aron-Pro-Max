@@ -71,6 +71,8 @@ class NationalReportsTest : ReportFixture() {
         val progs = run(10, Role.ANALYST, "report-pick-list", pick("maxim_trend_setter")).result().rows()
         assertEquals(listOf("Maxim Trend Setter (October)", "Maxim Trend Setter (November)"), progs.map { it.str("label")!! })
         assertEquals(listOf("Super Star (September)"), run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows().map { it.str("label")!! })
+        val subs = run(10, Role.ANALYST, "report-pick-list", pick("sub_channel")).result().rows()
+        assertTrue(subs.isNotEmpty() && subs.all { it.num("id") > 0 && !it.str("label").isNullOrBlank() }, "the options of the Sub Channel filter")
         assertTrue(run(10, Role.ANALYST, "report-pick-list", pick("category")).result().rows().any { it.str("label") == "Cigarettes" })
         assertFalse(run(10, Role.ANALYST, "report-pick-list", day()).status.isSuccess(), "a pick-list request names its list")
     }

@@ -4,6 +4,7 @@ import { isVendorPage, type WebReport } from "@/lib/reports/catalog";
 import { asthaPeriod } from "@/lib/reports/query";
 import { AsthaFilter } from "./astha-filter";
 import type { GeoOption } from "@/lib/reports/server";
+import { MonthField } from "./month-field";
 import { DateRange } from "./date-range";
 import { periodStart } from "@/lib/reports/query";
 import { MultiField } from "./multi-field";
@@ -89,9 +90,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {requestCategory}
         {has("period") && !report.brandChoice && !report.outletGroup ? (
           report.monthPicker ? (
-            <div className="vp-item vp-item-month">
-              <input type="month" name="month" required defaultValue={val(params, "month") || today.slice(0, 7)} max={today.slice(0, 7)} aria-label={tv(locale, "rv.select_month")} className="vp-control" data-testid="filter-month" />
-            </div>
+            <MonthField value={val(params, "month")} max={today.slice(0, 7)} required label={tv(locale, "rv.select_month")} placeholder={tv(locale, "rv.select_month")} testId="filter-month" />
           ) : report.singleDate ? <DateRange single label={report.boxOnly ? tv(locale, "rv.date") : undefined} from={val(params, "date") || today} /> : report.slug === "outlet-requests" ? <DateRange required label={tv(locale, "rv.date_range")} from={val(params, "from")} to={val(params, "to")} />
             : <DateRange label={report.slug === "free-sample" ? tv(locale, "rv.date_range") : undefined} from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}

@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { Icon } from "@/components/kit/icons";
 import { GeoFilter } from "@/components/reports/geo-filter";
+import { MonthField } from "@/components/reports/month-field";
 import type { Problem } from "@/contract/types";
 import { META_SHEET, readBook, rowsToSend, typedFromSet, type BookIssue, type Grid, type Typed } from "@/lib/admin/target-grid";
 import { submitTargetRows, type TargetIssue } from "@/lib/admin/territory-target-submit";
@@ -156,10 +157,10 @@ export function TargetSettings({ rows, month }: { rows: AllocationRow[]; month: 
           <GeoFilter tree={geoOf(rows)} locked={[]} free={["wing", "division", "territory"]} initial={emptySelection()} initialRoutes={[]} routes={false} ownZones={[]} />
         </div>
         <div className="vp-target-row">
-          <label className="vp-target-month">
+          <div className="vp-target-month">
             <span className="vp-label">{t("tgt.month")} :-</span>
-            <input type="month" name="month" defaultValue={month} required className="vp-control" data-testid="target-month" />
-          </label>
+            <MonthField value={month} required label={t("tgt.month")} testId="target-month" />
+          </div>
           <button type="submit" className="vp-btn vp-btn-data" disabled={busy} data-testid="target-apply">{t("tgt.apply")}</button>
           <button type="button" className="vp-btn vp-btn-sample" onClick={sample} data-testid="target-sample">{t("tgt.download_sample")}</button>
         </div>
