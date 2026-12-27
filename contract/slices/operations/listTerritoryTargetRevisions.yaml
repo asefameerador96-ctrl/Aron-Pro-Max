@@ -1,0 +1,38 @@
+path: /v1/admin/territory-target-sets/revisions
+method: get
+operation:
+  tags:
+  - admin-targets
+  operationId: listTerritoryTargetRevisions
+  summary: The revise requests of the territories in the caller's reach, newest first (Target Revise List) (1.73.0).
+  description: Requests for targets of the current Dhaka month and later. `can_decide` says whether the caller could
+    decide the level the request waits at (`decideApproval` with `approval_request_id`).
+  parameters:
+  - name: wing_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: division_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  - name: territory_id
+    in: query
+    required: false
+    schema:
+      $ref: '#/components/schemas/Id'
+  responses:
+    '200':
+      description: The requests.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TerritoryTargetRevisionList'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

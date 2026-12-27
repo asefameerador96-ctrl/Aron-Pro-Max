@@ -118,7 +118,9 @@ describe("the policy draft", () => {
 describe("whitelist, roles and modules", () => {
   it("deciding and withdrawing go through the team proxy for the approver levels; the policy save is Super Admin only and may carry version 0", () => {
     for (const role of ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"] as const) { expect(canTeamOp("approval.decide", role)).toBe(true); expect(canTeamOp("approval.withdraw", role)).toBe(true); }
-    for (const role of ["NATIONAL", "BRAND", "SUPPORT", "SR", "AMO"] as const) expect(canTeamOp("approval.decide", role)).toBe(false);
+    // the National level decides the last step of a territory target and submits nothing, so it has nothing to withdraw
+    expect(canTeamOp("approval.decide", "NATIONAL")).toBe(true); expect(canTeamOp("approval.withdraw", "NATIONAL")).toBe(false);
+    for (const role of ["BRAND", "SUPPORT", "SR", "AMO"] as const) expect(canTeamOp("approval.decide", role)).toBe(false);
     expect(canOp("approval.policy.put", "SUPERADMIN")).toBe(true); expect(canOp("approval.policy.put", "ADMIN")).toBe(false);
     expect(OPS["approval.policy.put"]).toMatchObject({ method: "PUT", ifMatch: true, ifMatchFromZero: true, reason: "change_reason" });
     expect(TEAM_OPS["approval.decide"]).toMatchObject({ method: "POST", reason: "comment", reasonOptional: true, ifMatch: true });

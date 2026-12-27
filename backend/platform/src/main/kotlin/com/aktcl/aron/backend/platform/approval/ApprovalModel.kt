@@ -59,6 +59,9 @@ interface ApprovalSubject {
     /** Runs in the decide transaction of a rejection. */
     fun onReject(h: Handle, request: ApprovalRequestView, actor: AronPrincipal, comment: String?) {}
 
+    /** Runs before the maker takes a pending request back; throw an ApiProblem (409) when the subject no longer allows it. */
+    fun validateWithdraw(h: Handle, request: ApprovalRequestView) {}
+
     /** Runs in the transaction that closes a request without a decision: status withdrawn, superseded or expired. */
     fun onClosed(h: Handle, request: ApprovalRequestView, status: String) {}
 
@@ -90,7 +93,7 @@ class ApprovalRegistry {
 
 /** Portal levels that may be named as approvers: the ones that can write (NATIONAL reads only, BRAND has no inbox). */
 object ApprovalRoles {
-    val APPROVERS: List<Role> = listOf(Role.TSO, Role.DMO, Role.WM, Role.ADMIN, Role.SUPERADMIN)
+    val APPROVERS: List<Role> = listOf(Role.TSO, Role.DMO, Role.WM, Role.NATIONAL, Role.ADMIN, Role.SUPERADMIN)
 
     /** Who may open the approval routes at all (the module gate and the handler judge the rest). */
     val ROUTE_ROLES: Set<Role> = setOf(Role.TSO, Role.DMO, Role.WM, Role.NATIONAL, Role.ADMIN, Role.SUPERADMIN)

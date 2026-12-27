@@ -49,6 +49,9 @@ interface ReportHandler {
     /** True when [columns] depends on the query: the early sort check (before the period is resolved) is then done on the resolved columns instead. */
     val dynamicColumns: Boolean get() = false
 
+    /** True when this run has personal columns (the export log and the daily personal-data budget go by it). A report whose layout depends on the query overrides it. */
+    fun personal(ctx: ReportContext): Boolean = definition.columns.any { it.pii }
+
     /** Report-specific checks of the resolved context (a location the report does not offer, a period too long for its layout): throw an [ApiProblem]. Runs after scope. */
     fun check(ctx: ReportContext) {}
 
@@ -92,9 +95,12 @@ class ReportContext(
     /** cfg.astha.quarter_start_month (default 1): the quarters a period touches (the Astha gift choice report, D-MONEY-06). */ val asthaStartMonth: Int = 1,
     /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
     /** The `cfg.report.*` settings of this run (V0403). */ val settings: ReportSettings = ReportSettings(),
+    /** Reads the working days of the period, for a report that sets sales against a monthly target; the handler's `prepare` calls it and keeps the answer in [pace]. */
+    val readPace: ((Handle) -> Pace)? = null, val pace: Pace? = null,
 ) {
     /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings)
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings, readPace, pace)
+    internal fun withPace(p: Pace) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, p)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -137,6 +143,7 @@ class ReportEngine(
         // `year` and `std_memo_type` (contract 1.72.0) are choices of the STD Memo Report only
         if (q.date_grouping !in setOf("total", "day", "week", "month") && !(key == "std-memo-by-route" && q.date_grouping == "year")) bad("date_grouping")
         if (q.std_memo_type !in setOf("std_memo", "std", "memo")) bad("std_memo_type")
+        if (q.classification !in setOf("total", "channel", "sub_channel") || (q.classification != "total" && key != "std-memo-by-route")) bad("classification")
         if (q.active_status !in setOf("all", "active", "inactive")) bad("active_status")
         if (q.field_force_type !in setOf("sr", "amo", "all")) bad("field_force_type")
         if (q.submit_status !in setOf("all", "done", "not_done")) bad("submit_status")
@@ -227,7 +234,7 @@ class ReportEngine(
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
             repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false),
             asthaStartMonth = runCatching { config.int("cfg.astha.quarter_start_month") }.getOrNull()?.takeIf { it in 1..12 } ?: 1,
-            settings = ReportSettings.read(config))
+            settings = ReportSettings.read(config), readPace = { paceOf(it, from, to, clock.now(), config) })
         val handler = handler(key)
         handler.check(base)
         val ctx = handler.prepare(h, base)
@@ -367,7 +374,7 @@ class ReportEngine(
 
     fun logExport(h: Handle, exportId: String, key: String, format: String, ctx: ReportContext, rows: Int, requestId: String?) {
         val after = buildJsonObject {
-            put("report_key", key); put("format", format); put("rows", rows); put("pii", ctx.pii && handler(key).definition.columns.any { it.pii })
+            put("report_key", key); put("format", format); put("rows", rows); put("pii", readsPii(key, ctx))
             put("from", ctx.from.toString()); put("to", ctx.to.toString())
             put("filters", buildJsonObject { put("query", filtersText(ctx.query)) })
             put("scope", auditScope(ctx.zoneIds == null, ctx.zoneIds, ctx.routeIds))
@@ -377,7 +384,7 @@ class ReportEngine(
 
     /** True when the result would carry unmasked personal columns to this caller. */
     fun readsPii(key: String, ctx: ReportContext): Boolean = ctx.pii && handler(key).let { hd ->
-        if (hd is WorkbookHandler) hd.sheets.any { s -> handler(s.reportKey).definition.columns.any { it.pii } } else hd.definition.columns.any { it.pii }
+        if (hd is WorkbookHandler) hd.sheets.any { s -> handler(s.reportKey).definition.columns.any { it.pii } } else hd.personal(ctx)
     }
 
     private fun scopeHash(ctx: ReportContext): String = java.security.MessageDigest.getInstance("SHA-256")

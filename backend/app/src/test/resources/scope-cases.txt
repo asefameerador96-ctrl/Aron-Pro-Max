@@ -223,6 +223,10 @@ PUT /v1/admin/route-targets -> case RouteTargetsTest#roleMatrix
 GET /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
 PUT /v1/admin/territory-target-sets -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
 GET /v1/admin/territory-target-sets/template -> case TerritoryTargetSetsTest#aTsoCannotUploadAnotherTerritoryAndEveryRowIsJudged
+GET /v1/admin/territory-target-sets/grid -> case TerritoryTargetGridTest#theGridIsPreparedFromThreeMonthsAndTheRoutesAddUpToTheTerritoryTarget
+GET /v1/admin/territory-target-sets/revisions -> case TerritoryTargetGridTest#anApprovedTargetIsRevisedThroughThreeLevelsThenDeletedAndEnteredAgain
+POST /v1/admin/territory-target-sets/{set_id}/revise -> case TerritoryTargetGridTest#anApprovedTargetIsRevisedThroughThreeLevelsThenDeletedAndEnteredAgain
+DELETE /v1/admin/territory-target-sets/{set_id} -> case TerritoryTargetGridTest#aPendingTargetIsDeletedByItsMakerUntilALevelApproves
 GET /v1/admin/territory-target-sets/allocation-report -> case TerritoryTargetSetsTest#theChainIsDmoThenWingManagerThenTheTargetPortalOwnerAndADmoCannotApproveAnotherDivision
 GET /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
 PUT /v1/admin/route-kpi-targets -> case RouteKpiTargetsTest#aBadRowRefusesTheWholeBatchAndTheRoleMatrixHolds
@@ -319,6 +323,9 @@ GET /v1/admin/kpi-plans -> exempt: the KPI plan of a month is company-wide confi
 GET /v1/admin/kpi-plans/{month} -> exempt: company-wide KPI plan configuration, identical for every reach; module gate (kpi) in AdminModulesTest#onlyAKpiModuleHolderConfiguresTheKpiPayoutPlan (lane kpi-payout)
 PUT /v1/admin/kpi-plans/{month} -> exempt: ADMIN (kpi:w) and SUPERADMIN write the company-wide plan; validation, version and audit in KpiPayoutTest#thePlanIsValidatedVersionedAndAudited (lane kpi-payout)
 POST /v1/admin/kpi-plans/{month}/copy -> exempt: copies the company-wide plan of one month into another; KpiPayoutTest#aMonthIsCopiedWithAMultiplierAndOnceTheMonthIsOverTheProjectionIsTheActual (lane kpi-payout)
+GET /v1/admin/kpi-plans/{month}/runs -> exempt: the runs of the company-wide KPI engine, no reach rows; module gate (kpi) of the plan routes in AdminModulesTest#onlyAKpiModuleHolderConfiguresTheKpiPayoutPlan (lane portal-parity)
+POST /v1/admin/kpi-plans/{month}/runs -> exempt: ADMIN (kpi:w) and SUPERADMIN ask for the company-wide preparation of a month again; KpiEngineFlowTest#aSecondRunStoresTheSameRowsAndANewPreparationKeepsTheEarlierOne (lane portal-parity)
+GET /v1/dashboards/kpi-payout/srs/{user_id} -> case KpiExplainScopeTest#onlyACallerWhoseReachHasTheSrReadsTheExplanation
 GET /v1/dashboards/kpi-payout/months -> exempt: the list of published KPI months, the same for every reach (BRAND only the months opened to it); KpiPayoutTest#aBrandUserIsRefusedUnlessThePlanOpensItAndThenSeesOnlyItsOwnBrands (lane kpi-payout)
 GET /v1/dashboards/kpi-payout -> case KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity
 GET /v1/dashboards/kpi-payout/xlsx -> case KpiPayoutTest#aNodeOutsideTheReachIsRefusedAndAmountsResolveBySpecificity

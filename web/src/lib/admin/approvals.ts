@@ -18,7 +18,7 @@ export type ApprovalTimelineEvent = Schemas["ApprovalTimelineEvent"];
 export const APPROVAL_VIEWS = ["inbox", "mine", "all"] as const;
 export type ApprovalView = (typeof APPROVAL_VIEWS)[number];
 export const APPROVAL_STATUSES = ["pending", "approved", "rejected", "withdrawn", "superseded", "expired"] as const satisfies readonly ApprovalStatus[];
-export const APPROVAL_ROLES = ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"] as const satisfies readonly ApprovalRole[];
+export const APPROVAL_ROLES = ["TSO", "DMO", "WM", "NATIONAL", "ADMIN", "SUPERADMIN"] as const satisfies readonly ApprovalRole[];
 
 export const MAX_LEVELS = 5;
 export const MAX_BANDS = 5;
@@ -56,6 +56,7 @@ export const ROLE_KEYS: Record<ApprovalRole, MessageKey> = {
   TSO: "appr.role.TSO",
   DMO: "appr.role.DMO",
   WM: "appr.role.WM",
+  NATIONAL: "appr.role.NATIONAL",
   ADMIN: "appr.role.ADMIN",
   SUPERADMIN: "appr.role.SUPERADMIN",
 };
@@ -63,6 +64,7 @@ export const ROLE_KEYS: Record<ApprovalRole, MessageKey> = {
 /** Subject types the portal knows by name; a type another lane registers shows its key until its label is added here. */
 export const SUBJECT_KEYS: Record<string, MessageKey> = {
   route_target_commit: "appr.subject.route_target_commit",
+  territory_target_revise: "appr.subject.territory_target_revise",
   campaign_publish: "appr.subject.campaign_publish",
   kpi_def_commit: "appr.subject.kpi_def_commit",
   programme_activation: "appr.subject.programme_activation",

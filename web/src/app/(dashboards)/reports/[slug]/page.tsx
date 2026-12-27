@@ -6,6 +6,7 @@ import { ReportTable, type TableExtras } from "@/components/reports/report-table
 import { ReportPager } from "@/components/reports/report-pager";
 import { NoDataAlert } from "@/components/reports/no-data-alert";
 import { ClosableAlert } from "@/components/reports/closable-alert";
+import { GradeLegend } from "@/components/reports/grade-legend";
 import { TileMeta } from "@/components/reports/tile-meta";
 import { loadRefOptionsChecked } from "@/components/admin/crud/server";
 import { rawRequest } from "@/lib/api/raw";
@@ -74,7 +75,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     report.filters.includes("category") && !productGroup
       ? rawRequest<{ items: Schemas["ProductNode"][] }>({ method: "GET", path: "/v1/admin/product-nodes/category", token, query: { status: "active", limit: 100 } })
       : Promise.resolve(null),
-    report.filters.includes("products") && !productGroup ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
+    report.filters.includes("products") && !productGroup && !report.brandChoice ? rawRequest<{ items: Schemas["Sku"][] }>({ method: "GET", path: "/v1/admin/skus", token, query: { status: "active", limit: 500 } }) : Promise.resolve(null),
     typeof sp.job === "string" && /^[0-9a-f-]{36}$/.test(sp.job) ? getExportJob(token, sp.job) : Promise.resolve(null),
     ran && report.geoStrip ? getGeoValidation(token, { from: query.period.from ?? query.period.date, to: query.period.to ?? query.period.date }) : Promise.resolve(null),
     ran && amoQuery ? runReportJson(token, report.key, amoQuery) : Promise.resolve(null),
@@ -89,7 +90,8 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     }
   }
   const categories: GeoOption[] = cats?.ok ? cats.data.items.map((c) => ({ id: c.id, label: locale === "bn" ? (c.name_bn ?? c.name) : c.name })) : [];
-  const skuOptions: GeoOption[] = skus?.ok ? skus.data.items.map((s) => ({ id: s.id, label: `${s.short_name} (${s.code})` })) : [];
+  const brands = report.brandChoice ? (await loadProductOptions(token)).brand.map((b) => ({ id: b.id, label: b.name })) : [];
+  const skuOptions: GeoOption[] = report.brandChoice ? [{ id: 0, label: tv(locale, "rv.total") }, ...brands] : skus?.ok ? skus.data.items.map((s) => ({ id: s.id, label: `${s.short_name} (${s.code})` })) : [];
   const pii = me.ok ? Boolean(me.data.pii) : false;
 
   const qs = (extra: Record<string, string>, drop: string[] = []) => link(`/reports/${slug}`, sp, extra, drop);
@@ -99,7 +101,13 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   // The other params ride along as hidden inputs of the size changer and the header search (a plain GET form, so the link stays shareable).
   const hiddenParams = (drop: string[]): [string, string][] => Object.entries(sp).flatMap(([k, v]) => (drop.includes(k) || v === undefined ? [] : (Array.isArray(v) ? v : [v]).map((x): [string, string] => [k, x])));
   const cfValues = Object.fromEntries(Object.entries(query.column_filters ?? {}));
-  const tableExtras: TableExtras | undefined = report.headerSearch || report.editAction
+  const sorted = report.cards ? query.output.sort?.[0] : undefined;
+  const tableExtras: TableExtras | undefined = report.cards && !report.plainHead
+    ? {
+        // A heading goes ascending, descending, then back to the report's own order.
+        sort: { col: sorted?.col, dir: sorted?.dir, href: (c) => (sorted?.col === c && sorted.dir === "desc" ? qs({}, ["page", "job", "xl", "sort"]) : qs({ sort: `${c}.${sorted?.col === c ? "desc" : "asc"}` }, ["page", "job", "xl"])) },
+      }
+    : report.headerSearch || report.editAction
     ? {
         search: report.headerSearch ? { values: cfValues, hidden: hiddenParams(["page", "count"]), resetHref: (c) => link(`/reports/${slug}`, sp, { run: "1" }, ["page", "count", `cf_${c}`]) } : undefined,
         action: report.editAction ? { column: "action", href: (row) => `/retailer/editretailer/${encodeURIComponent(String(row.action))}?code=${encodeURIComponent(String(row.outlet_code ?? ""))}` } : undefined,
@@ -107,7 +115,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     : undefined;
 
   return (
-    <div className="vp-card space-y-4" data-testid={`report-${report.key}`}>
+    <div className={report.grades || report.outletGroup || report.cards || report.boxOnly || report.bare ? `space-y-5 md:-mx-2.5${report.cards ? (report.plainHead ? " vp-cards vp-cards-low" : " vp-cards") : ""}` : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
       {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
       {report.family && result ? (
@@ -131,6 +139,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           <a href={exportHref("xlsx")} className="vp-btn vp-btn-excel" data-testid="get-excel">{tv(locale, "rv.export_excel")}</a>
         </div>
       ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs && !subs.failed ? subs.options.map((o) => ({ id: Number(o.value), label: o.label || o.value })) : []} today={today} campaigns={campaigns} promotions={promotions} />}
+      {report.grades ? <GradeLegend locale={locale} /> : null}
       {emptyExport ? (
         <>
           <p role="status" className="sr-only" data-testid="export-empty">
@@ -164,7 +173,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
           {pii && result.problem.code === "ERR_RATE_LIMITED" ? t(locale, "pii.limited") : problemMessage(locale, result.problem.code)}
         </p>
       ) : (
-        <>
+        <div className={report.cards ? "vp-card vp-card-fit space-y-4" : report.grades || report.outletGroup ? "space-y-5" : "space-y-4"}>
           <div className="flex flex-wrap gap-2 empty:hidden">
             {report.workbook && report.excel !== false ? (
               <a href={`/api/bff/reports/${slug}/export${qs({ format: "xlsx", book: "1" }, ["page", "job"]).slice(`/reports/${slug}`.length)}`} className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold" data-testid="get-workbook">
@@ -226,10 +235,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
             />
           )}
           {result.data.total_rows === 0 && (!report.pager || report.emptyBox) ? <NoDataAlert /> : null}
-          <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />
+          {report.size && result.data.total_rows <= report.size ? null : <ReportPager locale={locale} mode={report.pager ?? "items"} page={page} size={size} total={result.data.total_rows} href={(p) => qs({ page: String(p) })} hidden={hiddenParams(["page", "size"])} />}
           {/* The current portal prints no date line under its tables: there it stays for screen readers. */}
-          <div className={vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>
-        </>
+          <div className={report.cards || vendorColumns(report.slug, []) ? "sr-only" : undefined}><TileMeta locale={locale} businessDate={query.period.date ?? query.period.to ?? today} asOf={result.data.as_of} today={today} /></div>
+        </div>
       )}
     </div>
   );

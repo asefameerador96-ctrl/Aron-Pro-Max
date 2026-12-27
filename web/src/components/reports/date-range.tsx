@@ -22,7 +22,7 @@ export function addMonths(month: string, by: number): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
 }
 
-export function DateRange({ from, to, single = false }: { from: string; to?: string; /** One date (name="date") instead of from and to. */ single?: boolean }) {
+export function DateRange({ from, to, single = false, label, required = false, short = false }: { /** The Leaderboard's field: "01 Dec 26 → 04 Dec 26", chosen in the calendar only. */ short?: boolean; from: string; to?: string; /** The field's name when it is not "Choose Date Range". */ label?: string; /** One date (name="date") instead of from and to. */ single?: boolean; /** Opens empty and must be filled. */ required?: boolean }) {
   const { t, locale } = useI18n();
   const [range, setRange] = useState<[string, string]>([from, to ?? from]);
   const [open, setOpen] = useState(false);
@@ -44,7 +44,8 @@ export function DateRange({ from, to, single = false }: { from: string; to?: str
     trigger.current?.focus();
   };
   const toggle = () => {
-    if (!open && ISO.test(range[0])) setMonth(range[0].slice(0, 7));
+    // An empty field opens on this month (Dhaka).
+    if (!open) setMonth((ISO.test(range[0]) ? range[0] : new Date(Date.now() + 6 * 3600_000).toISOString()).slice(0, 7));
     setAwaitingEnd(false);
     setOpen(!open);
   };
@@ -63,13 +64,18 @@ export function DateRange({ from, to, single = false }: { from: string; to?: str
   };
   const lang = locale === "bn" ? "bn-BD" : "en-GB";
   const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang, { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
-  const text = (i: 0 | 1, name: string, label: string) => (
-    <input type="text" name={name} aria-label={label} placeholder={label} value={range[i]} inputMode="numeric" autoComplete="off" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} onChange={(e) => setRange(i === 0 ? [e.target.value, single ? e.target.value : range[1]] : [range[0], e.target.value])} className="vp-date-input" />
+  const text = (i: 0 | 1, name: string, label: string) => short ? (
+    <>
+      <input type="hidden" name={name} value={range[i]} />
+      <input type="text" readOnly aria-label={label} value={ISO.test(range[i]) ? fmt(range[i], { day: "2-digit", month: "short", year: "2-digit" }) : ""} onClick={toggle} className="vp-date-input cursor-pointer" />
+    </>
+  ) : (
+    <input type="text" name={name} required={required} aria-label={label} placeholder={label} value={range[i]} inputMode="numeric" autoComplete="off" pattern="\d{4}-\d{2}-\d{2}" maxLength={10} onChange={(e) => setRange(i === 0 ? [e.target.value, single ? e.target.value : range[1]] : [range[0], e.target.value])} className="vp-date-input" />
   );
   const months = single ? [month] : [month, addMonths(month, 1)];
   return (
     <div ref={root} className={single ? "vp-item relative" : "vp-item vp-item-range relative"} data-testid="date-range" onKeyDown={(e) => { if (e.key === "Escape" && open) close(); }}>
-      <span className="vp-label">{t(single ? "filter.date" : "pf.rep.date_range")}</span>
+      <span className={short ? "sr-only" : "vp-label"}>{label ?? t(single ? "filter.date" : "pf.rep.date_range")}</span>
       <div className="vp-field">
         {text(0, single ? "date" : "from", t(single ? "filter.date" : "pf.rep.start_date"))}
         {single ? null : (

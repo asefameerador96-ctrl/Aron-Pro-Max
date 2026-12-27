@@ -450,7 +450,7 @@ class AdminOffersTest {
         assertEquals(o.getValue("offer_version_id"), replay.obj().getValue("offer_version_id"))
         assertEquals(o.getValue("version"), replay.obj().getValue("version"), "a replay shows the first ETag")
         assertEquals(2, count("SELECT count(*) FROM app.offer_version WHERE offer_id = $id"))
-        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, patch.replace("750", "760"), etag).expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
+        call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, patch.replace("\"discount_bp\":750", "\"discount_bp\":760"), etag).expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
         // A type change needs the old rate cleared and the new one given.
         val now = scalar("SELECT version FROM app.offer WHERE id = $id").toInt()
         call(HttpMethod.Patch, "/v1/admin/offers/$id", adminW, """{"request_uuid":"${uuid()}","offer_type":"amount_per_unit","change_reason":"$why"}""", now).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.discount_mtk_per_unit")

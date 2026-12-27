@@ -1,5 +1,5 @@
 // SR KPI payout (lane kpi-payout, contract 1.65.0) against the mock (mock/kpi-payout.ts): the KPI Portal Owner copies a month with a
-// multiplier, changes and publishes it; an ADMIN without module kpi is refused; a TSO reads the KPI Report of own territory and gets the Excel.
+// multiplier, changes and publishes it; an ADMIN without module kpi is refused; the engine rules, the lines of one SR and a new run; a TSO gets the KPI Report as Excel.
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated, loginOk, resetMock } from "./helpers";
 
@@ -60,20 +60,66 @@ test("kpi plan: an ADMIN without the kpi module is refused", async ({ page }) =>
   await expect(page.getByTestId("forbidden")).toBeVisible();
 });
 
-test("kpi report: a TSO sees the SRs of own territory, the rule figures and gets the Excel under the portal's file name", async ({ page }) => {
+test("kpi plan: the engine rules are typed, checked and saved", async ({ page }) => {
+  await loginOk(page, "msuper1", "super-pass-1", "123456");
+  await english(page);
+  await page.goto("/admin/kpi-plans/2026-11");
+  await hydrated(page.getByTestId("kp-save"));
+  await page.getByTestId("kp-r-on").check();
+  await page.getByTestId("kp-r-days").fill("26");
+  await page.getByTestId("kp-r-min-sales_maxim").fill("30000");
+  await page.getByTestId("kp-c-floor-0").fill("89.5");
+  // a pair needs two lines
+  await page.getByTestId("kp-r-leading-0").selectOption("sales_maxim");
+  await page.getByTestId("kp-reason").fill("Engine rules of November");
+  await page.getByTestId("kp-save").click();
+  await expect(page.getByTestId("kp-error")).toContainText("/rules/leading_pair");
+  await page.getByTestId("kp-r-leading-0").selectOption("");
+  await page.getByTestId("kp-save").click();
+  await expect(page.getByTestId("kp-ok")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("kp-r-days")).toHaveValue("26");
+  await expect(page.getByTestId("kp-r-min-sales_maxim")).toHaveValue("30000");
+  await expect(page.getByTestId("kp-c-floor-0")).toHaveValue("89.50");
+  await expect(page.getByTestId("kp-r-cpr-cap_bp")).toHaveValue("90.00");
+});
+
+test("kpi results: the lines of one SR in four blocks, and the preparation runs again with a reason", async ({ page }) => {
+  await loginOk(page, "msuper1", "super-pass-1", "123456");
+  await english(page);
+  await page.goto("/admin/kpi-plans/2026-11/results?sr=9001");
+  for (const s of ["cig_sales", "cig_memo", "blm", "cpr"]) await expect(page.getByTestId(`ks-section-${s}`)).toBeVisible();
+  await expect(page.getByTestId("ks-earned-sales_maxim")).toContainText("501.79");
+  await expect(page.getByTestId("ks-ach-sales_maxim")).toContainText("100.36 %");
+  await expect(page.getByTestId("ks-reason-sales_maxim")).toContainText("Leading brand");
+  await expect(page.getByTestId("ks-days")).toContainText("15 of 30");
+  // the four blocks are never added up
+  expect(await page.getByTestId("ks-lines").innerText()).not.toContain("Total");
+  await hydrated(page.getByTestId("ks-reason"));
+  await expect(page.getByTestId("ks-run")).toBeDisabled();
+  await page.getByTestId("ks-reason").fill("Targets of two routes changed");
+  await page.getByTestId("ks-run").click();
+  await expect(page.getByTestId("ks-ok")).toBeVisible();
+  await expect(page.getByTestId("ks-outcome")).toHaveText("Done");
+  await expect(page.getByTestId("ks-runs")).toContainText("2 (shown)");
+  await page.goto("/admin/kpi-plans/2026-11/results?sr=4242");
+  await expect(page.getByTestId("ks-none")).toBeVisible();
+});
+
+test("kpi report: filters and Get Excel only, no table; the file carries the portal's name", async ({ page }) => {
   await loginOk(page, "mtso1", "tso-pass-1");
   await english(page);
   await page.goto("/admin/kpi-payout");
-  await expect(page.locator('select[name="month"]')).toHaveValue("2026-11");
-  await expect(page.getByTestId("kr-basis")).toContainText("15");
-  await expect(page.getByTestId("kr-earned-kpisr1")).toContainText("2,797.19");
-  await expect(page.getByTestId("kr-cell-kpisr1-sales_maxim")).toContainText("501.79");
-  await expect(page.getByTestId("kr-cell-kpisr1-sales_maxim")).toContainText("100.36 %");
-  await expect(page.getByTestId("kr-cell-kpisr2-sales_maxim")).toContainText("0.00 %");
-  await expect(page.getByTestId("kr-earned-kpisr3")).toHaveCount(0);
+  await expect(page.getByTestId("kr-filter")).toBeVisible();
+  await expect(page.getByTestId("kpi-report").locator("table")).toHaveCount(0);
+  await hydrated(page.getByTestId("kr-excel"));
+  await expect(page.getByTestId("kr-month")).toHaveValue("");
+  await page.getByTestId("kr-month").selectOption("2026-11");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("kr-excel").click()]);
   expect(download.suggestedFilename()).toBe("KPI Report List(SR KPI November 2026).xlsx");
   // a territory outside the reach is refused by the API
-  await page.goto("/admin/kpi-payout?month=2026-11&level=territory&node_id=99");
+  const refused = await page.request.get("/api/bff/kpi-payout/xlsx?month=2026-11&territory=99");
+  expect(refused.status()).toBe(403);
+  await page.goto("/admin/kpi-plans/2026-11/results");
   await expect(page.getByTestId("forbidden")).toBeVisible();
 });

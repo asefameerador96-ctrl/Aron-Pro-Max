@@ -116,7 +116,7 @@ class ApprovalEngine(
         if (parsed.mode == "maker_checker") {
             parsed.fallbackUserId?.let { fb ->
                 val ok = h.createQuery(
-                    "SELECT EXISTS (SELECT 1 FROM app.app_user u WHERE u.id = :u AND u.status = 'active' AND u.role IN ('SUPERADMIN', 'ADMIN', 'WM', 'DMO', 'TSO') " +
+                    "SELECT EXISTS (SELECT 1 FROM app.app_user u WHERE u.id = :u AND u.status = 'active' AND u.role IN ('SUPERADMIN', 'ADMIN', 'NATIONAL', 'WM', 'DMO', 'TSO') " +
                         "AND (u.role <> 'ADMIN' OR EXISTS (SELECT 1 FROM app.user_module_grant g WHERE g.user_id = u.id AND g.module = 'approvals' AND g.access = 'w')))",
                 ).bind("u", fb).mapTo(Boolean::class.java).one()
                 if (!ok) throw ApiProblem(ProblemCode.ERR_VALIDATION, "the fallback approver must be an active approver", errors = listOf(FieldError("body.fallback_user_id", "not_an_approver")))
@@ -353,6 +353,7 @@ class ApprovalEngine(
         if (r.status == "withdrawn") return r
         if (ifMatch != null && ifMatch != r.rowVersion) throw ApiProblem(ProblemCode.ERR_PRECONDITION_FAILED, "the request changed since you read it")
         if (r.status != "pending") throw ApiProblem(ProblemCode.ERR_REQUEST_STATE, "the request is already ${r.status}")
+        registry[r.subjectType]?.validateWithdraw(h, r)
         h.createUpdate("UPDATE app.approval_request SET status = 'withdrawn', closed_at = now(), closed_by = :by, close_comment = :c, row_version = row_version + 1 WHERE id = :i")
             .bind("by", p.userId).bind("c", cleanComment).bind("i", id).execute()
         registry[r.subjectType]?.onClosed(h, r, "withdrawn")

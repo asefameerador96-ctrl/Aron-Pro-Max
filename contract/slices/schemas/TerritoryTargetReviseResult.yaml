@@ -1,0 +1,26 @@
+TerritoryTargetReviseResult:
+  type: object
+  required:
+  - set_id
+  - revise_status
+  - approval_request_id
+  - replayed
+  additionalProperties: false
+  properties:
+    set_id:
+      $ref: '#/components/schemas/Id'
+    revise_status:
+      type: string
+      enum:
+      - pending_approval
+      - approved
+      - rejected
+      - closed
+    approval_request_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    replayed:
+      type: boolean

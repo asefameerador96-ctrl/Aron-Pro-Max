@@ -86,7 +86,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Reports > Online Offline Sales | `/reports/online-offline-sales` |
 | Reports > Free Sample Report | `/reports/free-sample` |
 | Reports > TSO Top Sheet Performance Report | `/reports/tso-top-sheet` |
-| Reports > TSO Daily Tracking Report Dashboard | `/tso-daily-tracking` |
+| Reports > TSO Daily Tracking Report Dashboard | `/reports/tso-sr-daily` |
 | Reports > Match Box Lifting Star | `/reports/match-box-lifting-star` |
 | Reports > Maxim Trend Setter Campaign | `/reports/maxim-trend-setter` |
 | Reports > Unique Memo Report | `/reports/unique-memo` |
@@ -97,6 +97,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Target > Target Revise List | `/admin/territory-targets/revise` |
 | Outlet > SR Outlets Reports | `/reports/outlet-requests` |
 | Outlet > Outlet Approval Panel | `/admin/outlet-requests` |
+| Outlet > Outlet Approval Panel | `/reports/outlet-approval` |
 | Credentials | `/credentials` |
 | Astha Gift Panel > Astha Gift Choice Report | `/reports/astha-gift-choice` |
 | Tutorial | `/tutorial` |

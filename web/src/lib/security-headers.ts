@@ -18,10 +18,10 @@ export function csp(nonce: string): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' ${maps}`,
-    "style-src 'self' 'unsafe-inline'", // Tailwind and the Maps widget set inline styles; scripts stay nonce-only
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", // Tailwind and the Maps widget set inline styles, and the widget loads its label font; scripts stay nonce-only
     `img-src 'self' data: blob: ${maps} https://*.googleapis.com https://*.ggpht.com${blob ? ` ${blob}` : ""}`,
     `connect-src 'self' ${maps} https://*.googleapis.com${blob ? ` ${blob}` : ""}`,
-    "font-src 'self' data:",
+    "font-src 'self' data: https://fonts.gstatic.com",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

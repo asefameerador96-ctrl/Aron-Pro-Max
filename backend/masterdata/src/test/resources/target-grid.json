@@ -1,0 +1,236 @@
+{
+ "target_name": "Territory - Banani  - Route Wise Target of -  December-2026",
+ "months": [
+  "2026-09",
+  "2026-10",
+  "2026-11"
+ ],
+ "memo_uplift_pct": 10,
+ "memo_cap_pct": 90,
+ "variants": [
+  {
+   "id": 11,
+   "name": "MaxR",
+   "unit": "stick",
+   "category": "cigarette",
+   "brand_id": 1,
+   "brand": "Maxim",
+   "territory_target": 1000
+  },
+  {
+   "id": 12,
+   "name": "MaxB",
+   "unit": "stick",
+   "category": "cigarette",
+   "brand_id": 1,
+   "brand": "Maxim",
+   "territory_target": null
+  },
+  {
+   "id": 13,
+   "name": "Aster",
+   "unit": "piece",
+   "category": "lighter",
+   "brand_id": 2,
+   "brand": "Aster",
+   "territory_target": null
+  }
+ ],
+ "routes": [
+  {
+   "id": 1,
+   "code": "R-1",
+   "name": "Banani Daily",
+   "zone_id": 7,
+   "zone": "Zone A",
+   "house": "House One",
+   "frequency": 6,
+   "service_day": "(Sat, Sun, Mon, Tue, Wed, Thu)",
+   "sr": "Test SR 1",
+   "planned_visits": 520,
+   "cells": [
+    {
+     "variant_id": 11,
+     "sales": [
+      100,
+      200,
+      300
+     ],
+     "avg": 200.0,
+     "cont": 0.666667,
+     "prefilled": 667,
+     "memos": [
+      10,
+      20,
+      30
+     ],
+     "memo_target": 33
+    },
+    {
+     "variant_id": 12,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0,
+     "prefilled": null,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    },
+    {
+     "variant_id": 13,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0.0,
+     "prefilled": null,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "code": "R-2",
+   "name": "Banani Two",
+   "zone_id": 7,
+   "zone": "Zone A",
+   "house": "House One",
+   "frequency": 3,
+   "service_day": "(Sun, Tue, Thu)",
+   "sr": "Test SR 2",
+   "planned_visits": 260,
+   "cells": [
+    {
+     "variant_id": 11,
+     "sales": [
+      100,
+      100,
+      100
+     ],
+     "avg": 100.0,
+     "cont": 0.333333,
+     "prefilled": 333,
+     "memos": [
+      10,
+      10,
+      10
+     ],
+     "memo_target": 11
+    },
+    {
+     "variant_id": 12,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0,
+     "prefilled": null,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    },
+    {
+     "variant_id": 13,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0.0,
+     "prefilled": null,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "code": "R-3",
+   "name": "Gulshan Daily",
+   "zone_id": 8,
+   "zone": "Zone B",
+   "house": "House One",
+   "frequency": 6,
+   "service_day": "(Sat, Sun, Mon, Tue, Wed, Thu)",
+   "sr": "",
+   "planned_visits": 400,
+   "cells": [
+    {
+     "variant_id": 11,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0.0,
+     "prefilled": 0,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    },
+    {
+     "variant_id": 12,
+     "sales": [
+      0,
+      0,
+      0
+     ],
+     "avg": 0.0,
+     "cont": 0,
+     "prefilled": null,
+     "memos": [
+      0,
+      0,
+      0
+     ],
+     "memo_target": 0
+    },
+    {
+     "variant_id": 13,
+     "sales": [
+      5,
+      0,
+      1
+     ],
+     "avg": 2.0,
+     "cont": 1.0,
+     "prefilled": null,
+     "memos": [
+      2,
+      0,
+      1
+     ],
+     "memo_target": 2
+    }
+   ]
+  }
+ ]
+}

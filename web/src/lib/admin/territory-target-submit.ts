@@ -9,14 +9,18 @@ export interface TargetIssue {
   row: number;
   column: string;
   code: string;
+  /** The route the problem names when it is about no row sent (`missing_route`). */
+  route?: string;
 }
 export interface TargetSubmission {
   batch_uuid: string;
   territory_id: number;
   month: string;
   rows: SetRow[];
+  /** The grid the figures were typed into (contract 1.73.0). */
+  grid_sha256: string;
 }
-export type SubmitOutcome = { kind: "ok"; data: SetResult } | { kind: "rows"; issues: TargetIssue[] } | { kind: "failed"; code: string } | { kind: "network" };
+export type SubmitOutcome = { kind: "ok"; data: SetResult } | { kind: "rows"; issues: TargetIssue[] } | { kind: "failed"; code: string; detail?: string } | { kind: "network" };
 
 type Refused = Partial<Problem> & { errors?: { pointer?: string; code?: string }[] };
 type Answer = { ok: true; data: SetResult } | { ok: false; problem: Refused } | null;
@@ -46,14 +50,14 @@ export function refusedRows(errors: { pointer?: string; code?: string }[] | unde
 function refusal(a: Exclude<Answer, { ok: true }>): SubmitOutcome {
   if (a === null) return { kind: "network" };
   const issues = refusedRows(a.problem.errors);
-  return issues.length > 0 ? { kind: "rows", issues } : { kind: "failed", code: a.problem.code ?? "ERR_INTERNAL" };
+  return issues.length > 0 ? { kind: "rows", issues } : { kind: "failed", code: a.problem.code ?? "ERR_INTERNAL", detail: a.problem.errors?.[0]?.code };
 }
 
 export async function submitTargetRows(s: TargetSubmission, source: "excel" | "grid"): Promise<SubmitOutcome> {
-  const base = { batch_uuid: s.batch_uuid, territory_id: s.territory_id, month: s.month, rows: s.rows };
+  const base = { batch_uuid: s.batch_uuid, territory_id: s.territory_id, month: s.month, rows: s.rows, grid_sha256: s.grid_sha256 };
   const check = await call("validate", base, source);
   if (!check?.ok) return refusal(check);
-  if ((check.data.errors?.length ?? 0) > 0) return { kind: "rows", issues: check.data.errors!.map((e) => ({ row: e.row, column: e.column, code: e.code })) };
+  if ((check.data.errors?.length ?? 0) > 0) return { kind: "rows", issues: check.data.errors!.map((e) => ({ row: e.row, column: e.column, code: e.code, ...(e.route_code ? { route: e.route_code } : {}) })) };
   const sent = await call("commit", { ...base, preview_sha256: check.data.content_sha256 }, source);
   return sent?.ok ? { kind: "ok", data: sent.data } : refusal(sent);
 }

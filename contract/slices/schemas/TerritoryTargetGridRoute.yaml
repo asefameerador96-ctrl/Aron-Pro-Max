@@ -1,0 +1,48 @@
+TerritoryTargetGridRoute:
+  type: object
+  required:
+  - id
+  - code
+  - name
+  - zone_id
+  - zone
+  - house
+  - frequency
+  - service_day
+  - sr
+  - planned_visits
+  - cells
+  additionalProperties: false
+  properties:
+    id:
+      $ref: '#/components/schemas/Id'
+    code:
+      type: string
+    name:
+      type: string
+    zone_id:
+      $ref: '#/components/schemas/Id'
+    zone:
+      type: string
+    house:
+      type: string
+    frequency:
+      type: integer
+      minimum: 0
+      maximum: 6
+      description: Visit days a week, without Friday.
+    service_day:
+      type: string
+      description: '`(Sat, Mon, Wed)`.'
+    sr:
+      type: string
+    planned_visits:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Active outlets x visit days of the month.
+    cells:
+      type: array
+      items:
+        $ref: '#/components/schemas/TerritoryTargetGridCell'
+      description: One per variant, in the order of `variants`.

@@ -135,9 +135,12 @@ export function columnFiltersFromParams(params: Params): Record<string, string> 
   return out;
 }
 
+/** The day the date range of a report opens on. */
+export const periodStart = (report: WebReport, today: string): string => (report.monthToDate ? `${today.slice(0, 8)}01` : today);
+
 export function buildReportQuery(report: WebReport, params: Params, scope: ScopeSummary | null, format: OutputFormat = "json", today: string = businessDate()): ReportQuery {
   const has = (f: string) => report.filters.includes(f as never);
-  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
+  const q: ReportQuery = { period: {}, date_grouping: "total", active_status: "all", field_force_type: "all", submit_status: "all", std_memo_type: "std_memo", classification: "total", report_type: "detail", report_by: "date", request_type: "all", request_status: "all", qc_source: "all", gift_status: "all", output: { format, page: 1, page_size: 50 } };
 
   if (has("period")) {
     const pick = (k: string) => (validDate(first(params[k])) ? first(params[k]) : undefined);
@@ -146,9 +149,10 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     const date = pick("date");
     const m = first(params.month);
     const month = validMonth(m) ? m : undefined;
-    if (report.singleDate) q.period = { date: date ?? today };
+    if (report.monthPicker) q.period = { month: month ?? today.slice(0, 7) };
+    else if (report.singleDate) q.period = { date: date ?? today };
     else if (month) q.period = { month };
-    else q.period = { from: from ?? today, to: to ?? from ?? today };
+    else q.period = { from: from ?? periodStart(report, today), to: to ?? from ?? today };
     if (q.period.from && q.period.to && q.period.from > q.period.to) q.period = { from: q.period.to, to: q.period.from };
   } else {
     q.period = { date: today };
@@ -193,8 +197,13 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     else if (hasProductGroup(report)) q.product_type = "category"; // the current portal opens on Category
   }
   if (has("products")) {
-    const p = ids(params.products, 500);
-    if (p) q.products = p;
+    const p = ids(params.products, report.brandChoice ? 31 : 500);
+    if (report.brandChoice) {
+      // "Total" travels as 0: the brands alone, the Total before the brands, or the Total only (also when nothing is chosen).
+      const brands = p?.filter((id) => id > 0).slice(0, 30) ?? [];
+      if (brands.length) q.products = brands;
+      if (brands.length && !p?.includes(0)) q.product_type = "brand";
+    } else if (p) q.products = p;
   }
   if (has("active_status")) {
     const s = first(params.status);
@@ -206,7 +215,12 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   if (has("std_memo_type")) {
     const s = first(params.smtype);
-    q.std_memo_type = s === "std" || s === "memo" ? s : "std_memo";
+    // 1 and 2 are the two boxes of the By Outlet Report; both or none is both columns
+    q.std_memo_type = s === "std" || s === "1" ? "std" : s === "memo" || s === "2" ? "memo" : "std_memo";
+  }
+  if (report.classification) {
+    const c = first(params.cls);
+    if (c === "channel" || c === "sub_channel") q.classification = c;
   }
   if (has("report_type")) q.report_type = first(params.rtype) === "summary" ? "summary" : "detail";
   if (has("report_by")) q.report_by = first(params.by) === "month" ? "month" : "date";
@@ -250,7 +264,9 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   const ps = Number(first(params.size));
   // The national pages with a footer open on 10 a page (the vendor's "10 / page"); the page-numbers-only pager is fixed at 10.
-  const dflt = report.size ?? (report.pager ? 10 : 50);
+  const dflt = report.size ?? (report.pager || report.cards ? 10 : 50);
+  const sort = report.cards ? /^([a-z][a-z0-9_]{0,40})\.(asc|desc)$/.exec(first(params.sort) ?? "") : null;
+  if (sort) q.output.sort = [{ col: sort[1]!, dir: sort[2] as "asc" | "desc" }];
   if (report.openList) q.output.sort = [{ col: report.openList.sort, dir: "asc" }];
   q.output.page_size = report.openList ? report.openList.size : report.pager === "pages" ? 10 : (PAGE_SIZES as readonly number[]).includes(ps) ? (ps as (typeof PAGE_SIZES)[number]) : dflt;
   const page = Number(first(params.page));

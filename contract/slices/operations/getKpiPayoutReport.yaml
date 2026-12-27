@@ -13,8 +13,10 @@ operation:
     An SR is the holder of the primary assignment of its routes on the last counted day, listed under the zone of
     most of its routes. Without `area_level` and `area_id` the node is the caller''s top reach node; a node outside
     the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403)
-    unless the plan is open to brand users, and then reads only the components of its own brands. Computed on read
-    from the daily aggregates.'
+    unless the plan is open to brand users, and then reads only the components of its own brands. A month whose
+    plan has engine `rules` shows what the KPI engine stored (nothing is calculated on read; `days_total` is then
+    the working days of the month and 404 is answered until the month is prepared); any other month is computed
+    on read from the daily aggregates.'
   parameters:
   - name: month
     in: query
@@ -43,6 +45,19 @@ operation:
       format: int64
       minimum: 0
     description: The id of the node of `area_level`.
+  - name: area_ids
+    in: query
+    required: false
+    style: form
+    explode: false
+    schema:
+      type: array
+      minItems: 1
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/Id'
+    description: Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach
+      (1.74.0).
   - name: limit
     in: query
     required: false

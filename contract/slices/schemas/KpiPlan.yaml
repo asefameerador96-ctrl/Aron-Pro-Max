@@ -74,3 +74,8 @@ KpiPlan:
       type: array
       items:
         $ref: '#/components/schemas/KpiPlanAmount'
+    rules:
+      oneOf:
+      - $ref: '#/components/schemas/KpiEngineRules'
+      - type: 'null'
+      description: The engine rules (1.74.0); null for a plan that is calculated on read.

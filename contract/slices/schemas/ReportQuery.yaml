@@ -43,7 +43,9 @@ ReportQuery:
       description: '`house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`.
         On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with
         `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its
-        xlsx is the vendor sheet.'
+        xlsx is the vendor sheet. On `tso-top-sheet` a location (wing to route) asks for the graded layout (D-PORTAL-PARITY-10):
+        places, total_routes, then per block (id 0 = Total, else a brand of `products`) `p<id>_sales_a` to `_d`
+        and `p<id>_memo_a` to `_d` as ratios; `product_type` brand with `products` leaves the Total out.'
     promotion:
       allOf:
       - $ref: '#/components/schemas/Id'
@@ -159,8 +161,17 @@ ReportQuery:
       - std
       - memo
       default: std_memo
-      description: 'Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default,
-        unchanged); std or memo = that column only.'
+      description: 'Contract 1.72.0: std-memo-by-route and by-outlet-product. std_memo = quantity and memos per
+        product (the default, unchanged); std or memo = that column only.'
+    classification:
+      type: string
+      enum:
+      - total
+      - channel
+      - sub_channel
+      default: total
+      description: 'Contract 1.76.0: std-memo-by-route. channel or sub_channel = one row more per channel or sub
+        channel of the outlets, with the column classification; quantity without an outlet stands under Not classified.'
     report_type:
       type: string
       enum:

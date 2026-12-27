@@ -24,27 +24,27 @@ export function ByProduct({ data, tabHref, filter }: { data: Schemas["LbByProduc
   const tab = (level: "division" | "territory") => {
     const on = data.level === level;
     return (
-      <Link key={level} href={tabHref[level]} aria-current={on ? "page" : undefined} data-testid={`lb-tab-${level}`} className={`inline-flex items-center gap-2 rounded-chip px-4 py-2 text-body-strong ${on ? "bg-[rgb(1,82,156)] text-white" : "bg-black/5 text-primary"} focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus`}>
+      <Link key={level} href={tabHref[level]} aria-current={on ? "page" : undefined} data-testid={`lb-tab-${level}`} className="lb-tab">
         {t(`lb.${level}` as never)}
-        {on ? <span className="rounded-full bg-white/20 px-2 text-caption tabular-nums" data-testid="lb-counter">{counter}</span> : null}
+        {on && data.selected > 0 ? <span className="tabular-nums" data-testid="lb-counter">{counter}</span> : null}
       </Link>
     );
   };
   return (
-    <section aria-labelledby="lb-bp-title" className="space-y-3 rounded-card bg-raised p-4 shadow-card" data-testid="lb-by-product">
-      <h2 id="lb-bp-title" className="text-body-strong text-primary">📊 {t("lb.by_product")}</h2>
-      <div className="flex gap-2">{tab("division")}{tab("territory")}</div>
+    <section aria-labelledby="lb-bp-title" className="lb-by-product" data-testid="lb-by-product">
+      <h2 id="lb-bp-title" className="text-[16px] font-bold leading-6 text-primary">📊 {t("lb.by_product")}</h2>
+      <div className="mt-3 mb-4 flex gap-1">{tab("division")}{tab("territory")}</div>
       {filter}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[40rem] border-collapse text-caption">
+      <div className="lb-card mt-4 overflow-x-auto">
+        <table className="lb-table">
           <thead>
-            <tr className="text-white" style={{ background: "rgb(1,82,156)" }}>
-              <th scope="col" className="px-2 py-2 text-left">{t("lb.col.rank")}</th>
-              <th scope="col" className="px-2 py-2 text-left">{t("lb.col.name")}</th>
+            <tr>
+              <th scope="col">{t("lb.col.rank")}</th>
+              <th scope="col">{t("lb.col.name")}</th>
               {CATS.map((c, i) => (
-                <th key={c.key} scope="col" aria-sort={key === i ? "descending" : "none"} className="px-2 py-2 text-right">
-                  <button type="button" onClick={() => setKey(i as SortKey)} aria-label={t("lb.sort_by", { name: t(c.key) })} data-testid={`lb-sort-${i}`} className="inline-flex items-center gap-1 font-semibold uppercase focus-visible:outline-(length:--focus-w) outline-focus">
-                    {c.icon} {t(c.key)} <span aria-hidden="true">{key === i ? "▼" : "⇅"}</span>
+                <th key={c.key} scope="col" aria-sort={key === i ? "descending" : "none"}>
+                  <button type="button" onClick={() => setKey(i as SortKey)} aria-label={t("lb.sort_by", { name: t(c.key) })} data-testid={`lb-sort-${i}`} className="lb-sort">
+                    {c.icon} {t(c.key)} <span aria-hidden="true" className="text-[11px]">{key === i ? "▼" : "⇅"}</span>
                   </button>
                 </th>
               ))}
@@ -52,17 +52,17 @@ export function ByProduct({ data, tabHref, filter }: { data: Schemas["LbByProduc
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={r.id} className="border-b border-black/10" data-row={r.id}>
-                <td className="px-2 py-2"><span className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" style={{ background: i === 0 ? "rgb(251,191,36)" : i === 1 ? "rgb(209,213,219)" : i === 2 ? "rgb(217,119,6)" : "rgba(0,0,0,0.08)" }}>{i + 1}</span></td>
-                <td className="px-2 py-2"><p className="font-semibold text-primary">{r.name}</p>{r.parent ? <p className="text-[11px] text-secondary">{r.parent}</p> : null}</td>
+              <tr key={r.id} data-row={r.id}>
+                <td><span className="lb-rank" data-rank={i + 1}>{i + 1}</span></td>
+                <td>{r.name}</td>
                 {CATS.map((c, ci) => {
                   const cell = r.cells[ci];
                   return (
-                    <td key={c.key} className="px-2 py-2 text-right tabular-nums" data-cell={ci}>
+                    <td key={c.key} data-cell={ci}>
                       {cell ? (
                         <>
-                          <span>{volText(locale, cell.actual)}</span>{" "}
-                          <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[11px] font-semibold">{pillText(locale, cell.mtd_bp)}</span>
+                          <span className="block">{volText(locale, cell.actual)}</span>
+                          <span className="lb-pct" data-low={cell.mtd_bp === null || cell.mtd_bp < 10000 ? "" : undefined}>{pillText(locale, cell.mtd_bp)}</span>
                         </>
                       ) : "-"}
                     </td>

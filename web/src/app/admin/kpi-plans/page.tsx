@@ -22,8 +22,14 @@ export default async function KpiPlansPage() {
   const grants = await loadGrants(session.at, role);
   if (!canSee(grants, "kpi")) return <Forbidden locale={locale} />;
   const t = (key: Parameters<typeof tk>[1], vars?: Record<string, string | number>) => tk(locale, key, vars);
-  const list = await apiGet<{ items: KpiPlanSummary[] }>("/v1/admin/kpi-plans", session.at);
+  const [list, counted] = await Promise.all([
+    apiGet<{ items: KpiPlanSummary[] }>("/v1/admin/kpi-plans", session.at),
+    apiGet<{ items: { month: string; name: string }[] }>("/v1/dashboards/kpi-payout/months", session.at),
+  ]);
   if (!list.ok) return onApiFailure(list.status, list.problem, locale);
+  // An engine plan applies until the next one, so a month can have results without a plan of its own; this month is always offered.
+  const thisMonth = businessDate().slice(0, 7);
+  const months = [...new Set([thisMonth, ...(counted.ok ? counted.data.items.map((m) => m.month) : [])])].sort().reverse();
   const plans = list.data.items;
   const canWrite = canWriteModule(grants, "kpi");
   const next = plans.length > 0 ? shiftMonth(plans[0]!.month, 1) : businessDate().slice(0, 7);
@@ -43,6 +49,11 @@ export default async function KpiPlansPage() {
         <div data-testid="kp-table">
           <DataTable columns={columns} rows={plans} rowKey={(p) => p.month} empty={t("kp.empty")} caption={t("kp.title")} />
         </div>
+      </Card>
+      <Card title={t("ks.list")}>
+        <ul className="flex flex-wrap gap-x-4 gap-y-2" data-testid="ks-months">
+          {months.map((m) => (<li key={m}><Link href={`/admin/kpi-plans/${m}/results`} className="underline" data-testid={`ks-month-${m}`}>{m}</Link></li>))}
+        </ul>
       </Card>
       {canWrite ? (
         <>

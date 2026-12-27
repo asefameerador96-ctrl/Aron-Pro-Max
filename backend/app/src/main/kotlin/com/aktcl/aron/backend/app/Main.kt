@@ -101,6 +101,7 @@ fun main() {
                 )
                 com.aktcl.aron.backend.sync.BundlePreGenerator(workerDb, workerConfig, bundles, workerClock).start()
             }
+            com.aktcl.aron.backend.analytics.KpiEngineService(workerDb, config = com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)).start()   // D-KPI-ENGINE-05: the monthly preparation, the daily calculation and the run requests
             com.aktcl.aron.backend.sync.GeoRecheckSweepJob(workerDb).start()
             com.aktcl.aron.backend.sync.RetentionJob(workerDb).start()
             com.aktcl.aron.backend.masterdata.OutletRequestLapseJob(workerDb).start()
@@ -108,7 +109,7 @@ fun main() {
             com.aktcl.aron.backend.sync.AudienceMaterializeJob(workerDb).start()   // lane audience-rules: one frozen membership run per audience version
             com.aktcl.aron.backend.notify.InboxPruneJob(workerDb, com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement)).start() // tso-manual B1
             com.aktcl.aron.backend.platform.DbServerConfig(workerDb, com.aktcl.aron.backend.platform.RegistryDefaults(settings.env)).withDeviceManagement(settings.deviceManagement).let { c -> com.aktcl.aron.backend.sync.AutoFinalSubmitJob(workerDb, c, com.aktcl.aron.backend.masterdata.SqlReachResolver(workerDb, com.aktcl.aron.backend.masterdata.GeoRepository(workerDb)), com.aktcl.aron.backend.notify.PushNotifier(workerDb, c, settings.fcmServiceAccountJson?.let { com.aktcl.aron.backend.notify.FcmPushSender(it) })).start() } // tso-manual B3: midnight auto Final Submit and start-up catch-up (D-TSO-MAN-30)
-            log.info("aron worker started (aggregation, risk signals, route-day planning, bundle pre-generation, geo re-check sweep, retention, outlet request lapse, loyalty ledger, audience materialisation)")
+            log.info("aron worker started (aggregation, risk signals, route-day planning, bundle pre-generation, geo re-check sweep, retention, outlet request lapse, loyalty ledger, audience materialisation, kpi engine)")
             }
             Thread.currentThread().join()
         }

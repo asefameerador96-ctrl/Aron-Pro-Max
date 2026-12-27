@@ -52,6 +52,7 @@ object PortalLevels {
     /** NATIONAL's non-read calls besides [OWN_SESSION]: a report query is a read sent as POST (it may queue an export). */
     val NATIONAL_WRITES: List<Pattern> = OWN_SESSION + Pattern("POST", "/v1/reports/{report_key}/query") +
         Pattern("POST", "/v1/dashboards/national/**") +   // the dashboard cards take their filter object as a POST body: reads
+        Pattern("POST", "/v1/admin/approvals/{request_id}/decide") +   // portal-parity (D-TARGET-ENGINE-05): the National level of the target chain; the engine judges level and reach
         Pattern("POST", "/v1/admin/campaigns/simulate")   // the campaign preview is a read sent as POST (nothing is stored)
 
     /**

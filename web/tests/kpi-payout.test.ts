@@ -2,7 +2,7 @@
 // module map, and the mock's rule, roles and reach, which the pages and the e2e run against.
 import { describe, expect, it } from "vitest";
 import type { Problem, ProblemCode, Role, ScopeSummary } from "@/contract/types";
-import { blankPlan, bpText, copyRules, defaultPlanName, kpiTakaToMtk, milliText, percentToBp, planRules, shiftMonth, type KpiPayoutReport, type KpiPlan, type KpiPlanWrite } from "@/lib/admin/kpi-plans";
+import { blankPlan, bpText, copyRules, deepestArea, defaultPlanName, kpiTakaToMtk, milliText, percentToBp, planRules, runRules, shiftMonth, type KpiEngineRules, type KpiPayoutReport, type KpiPlan, type KpiPlanWrite } from "@/lib/admin/kpi-plans";
 import { moduleOfApiPath, moduleOfPage } from "@/lib/admin/modules";
 import { tk, tkBn, tkEn } from "@/lib/i18n/messages-kpi-payout";
 import { freshKpiPayoutStore, handleKpiPayout, KPI_MOCK_MONTH, mockPayout, type KpiPayoutCtx, type KpiPayoutStore } from "../mock/kpi-payout";
@@ -169,5 +169,44 @@ describe("the mock endpoints", () => {
     const book = await call(store, { username: "mnat", role: "NATIONAL" }, "GET", `/v1/dashboards/kpi-payout/xlsx?month=${KPI_MOCK_MONTH}`);
     expect(book.status).toBe(200);
     expect(book.headers?.["Content-Disposition"]).toBe('attachment; filename="KPI Report List(SR KPI November 2026).xlsx"');
+  });
+});
+
+describe("the engine rules, the run request and the area of the report (contract 1.74.0)", () => {
+  const plan = freshKpiPayoutStore().plans.get(KPI_MOCK_MONTH)!;
+  const rules: KpiEngineRules = { working_days: 26, leading_pair: null, leading_halve_below: 500_000, kept_pair: null, memo_pair: null, min_sales: [{ component_key: "sales_maxim", min_sales: 30_000 }], cpr: { floor_bp: 5000, raise_bp: 1000, keep_above_bp: 8000, cap_bp: 9000 } };
+  const codes = (r: unknown) => planRules({ ...write(plan), rules: r as KpiEngineRules }).map((e) => `${e.pointer} ${e.code}`);
+  it("judge the rules against the lines of the plan", () => {
+    expect(codes(rules)).toEqual([]);
+    expect(codes(null)).toEqual([]);
+    expect(codes({ ...rules, working_days: 32 })).toEqual(["/rules/working_days invalid_value"]);
+    expect(codes({ ...rules, leading_pair: ["sales_maxim", "memo_maxim"] })).toEqual(["/rules/leading_pair invalid_value"]);
+    expect(codes({ ...rules, min_sales: [{ component_key: "bidi", min_sales: 1 }] })).toEqual(["/rules/min_sales/0/component_key unknown_component"]);
+    expect(codes({ ...rules, cpr: { ...rules.cpr, floor_bp: 9500 } })).toEqual(["/rules/cpr/floor_bp above_cap"]);
+  });
+  it("want a uuid and a reason for a run", () => {
+    expect(runRules({ request_uuid: "0b6f0f4e-6c38-4d2a-9f0e-2f6c1a3b5d7e", reason: "Targets were changed" })).toEqual([]);
+    expect(runRules({ request_uuid: "x", reason: "short" }).map((e) => e.pointer)).toEqual(["/request_uuid", "/reason"]);
+  });
+  it("take the deepest chosen level and refuse an id that is none", () => {
+    const of = (q: string) => deepestArea((k) => new URLSearchParams(q).get(k));
+    expect(of("")).toBeNull();
+    expect(of("wing=1&division=2,3")).toEqual({ level: "division", ids: "2,3" });
+    expect(of("territory=6&house=4&zone=")).toEqual({ level: "house", ids: "4" });
+    expect(of("zone=1,x")).toBeUndefined();
+  });
+  it("prepare again as a new version, once per request id", async () => {
+    const store = freshKpiPayoutStore();
+    const body = { request_uuid: "0b6f0f4e-6c38-4d2a-9f0e-2f6c1a3b5d7e", reason: "Targets were changed" };
+    for (let i = 0; i < 2; i++) expect((await call(store, owner, "POST", "/v1/admin/kpi-plans/2026-11/runs", body)).status).toBe(202);
+    const runs = (await call(store, owner, "GET", "/v1/admin/kpi-plans/2026-11/runs")).body as { preparations: { version: number; current: boolean }[]; requests: unknown[] };
+    expect(runs.requests).toHaveLength(1);
+    expect(runs.preparations.map((p) => [p.version, p.current])).toEqual([[2, true], [1, false]]);
+  });
+  it("show the lines of an SR inside the reach only", async () => {
+    const store = freshKpiPayoutStore();
+    const tso = { username: "mtso1", role: "TSO" as Role, scope: banani };
+    expect((await call(store, tso, "GET", "/v1/dashboards/kpi-payout/srs/9001?month=2026-11")).status).toBe(200);
+    expect((await call(store, tso, "GET", "/v1/dashboards/kpi-payout/srs/9003?month=2026-11")).status).toBe(404);
   });
 });

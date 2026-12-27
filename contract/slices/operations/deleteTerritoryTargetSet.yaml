@@ -1,0 +1,37 @@
+path: /v1/admin/territory-target-sets/{set_id}
+method: delete
+operation:
+  tags:
+  - admin-targets
+  operationId: deleteTerritoryTargetSet
+  summary: Delete a territory target, before any level approved it or after an approved revise request (1.73.0).
+  description: 'A pending target is deleted by its maker while no level has approved it (409 afterwards). An approved
+    target is deleted by a user who may enter targets for the territory once its revise request was approved by
+    every level (409 `revise_required` otherwise): its route targets and memo targets become no target in the same
+    transaction. The next submission is a new revision. Deleting a deleted target answers the same with `replayed:
+    true`.'
+  parameters:
+  - name: set_id
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/Id'
+  responses:
+    '200':
+      description: The target is deleted.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TerritoryTargetDeleted'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'
+    '503':
+      $ref: '#/components/responses/ServiceUnavailable'

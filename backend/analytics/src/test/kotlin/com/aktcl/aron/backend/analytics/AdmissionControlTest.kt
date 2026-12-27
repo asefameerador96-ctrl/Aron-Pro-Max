@@ -83,6 +83,28 @@ class AdmissionControlTest {
         }
     }
 
+    /** Two people opening the dashboard together are 18 reads: with the read buffer they queue for the slots instead of showing "too many attempts". */
+    @Test
+    fun aDashboardLoadLargerThanTheSlotsWaitsForThemInsteadOfBeingRefused() {
+        val control = AdmissionControl(ingestCapacity = 8, readCapacity = 2, readQueueWaitMs = 5_000)
+        val open = AtomicInteger()
+        kotlinx.coroutines.runBlocking {
+            (1..18).map { async { val release = control.admit(LoadClass.READ); assertTrue(open.incrementAndGet() <= 2, "never more than the slots"); delay(20); open.decrementAndGet(); release() } }.awaitAll()
+        }
+        assertEquals(18L, control.admitted.getValue(LoadClass.READ).get()); assertEquals(0L, control.shed.getValue(LoadClass.READ).get())
+    }
+
+    @Test
+    fun theReadBufferEndsAndNeverWaitsOutIngestPressure() = kotlinx.coroutines.runBlocking {
+        fun refused(c: AdmissionControl): Long { val t0 = System.nanoTime(); assertTrue(runCatching { kotlinx.coroutines.runBlocking { c.admit(LoadClass.READ) } }.isFailure); return (System.nanoTime() - t0) / 1_000_000 }
+        val waiters = AdmissionControl(ingestCapacity = 8, readCapacity = 4, readQueueWaitMs = 200, dbWaiting = { 1 })
+        assertTrue(refused(waiters) in 150..3_000, "a pool that stays busy refuses the read after the buffer")
+        val pressed = AdmissionControl(ingestCapacity = 2, readCapacity = 4, readQueueWaitMs = 60_000)
+        val batch = pressed.admit(LoadClass.INGEST)
+        assertTrue(refused(pressed) < 5_000, "uploads under pressure refuse a read at once")
+        batch()
+    }
+
     @Test
     fun slotsAreReleasedWhenACallEnds() {
         val control = AdmissionControl(ingestCapacity = 1, readCapacity = 1, ingestQueueWaitMs = 0)

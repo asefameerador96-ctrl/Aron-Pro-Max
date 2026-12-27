@@ -14,10 +14,15 @@ import java.time.LocalDate
 class WorkbookSheet(
     val reportKey: String, val layout: (ReportContext) -> ReportOutputs.SheetLayout, val query: (ReportQuery) -> ReportQuery = { it },
     /** Columns of the report the sheet leaves out (the vendor's Top SR sheet has no login column). */ val dropColumns: Set<String> = emptySet(),
-)
+    /** Rows of the report that belong on this sheet; null = all of them. */ val keep: ((Map<String, kotlinx.serialization.json.JsonElement>) -> Boolean)? = null,
+    /** Text cells that need the database (the names of the chosen places), besides those of [layout]. */ val cells: ((Handle, ReportContext) -> List<Triple<Int, Int, String>>)? = null,
+) {
+    fun copyDropping(columns: Set<String>) = WorkbookSheet(reportKey, layout, query, dropColumns + columns, keep, cells)
+}
 
 class WorkbookHandler(
     key: String, title: String, area: String, override val roles: Set<Role>, val sheets: List<WorkbookSheet>,
+    /** Sheets that depend on the master data (one per brand), after the first of [sheets]; the size check of the request leaves them to the job. */ val afterFirst: ((Handle) -> List<WorkbookSheet>)? = null,
     /** The download name of the file for a period, as the current portal builds it. */ val fileName: (LocalDate, LocalDate) -> String,
 ) : ReportHandler {
     override val definition = definition(key, title, area, "workbook", emptyList(), listOf("period", "geo"), formats = listOf("xlsx"))
@@ -61,7 +66,7 @@ internal object ReportWorkbooks {
         ),
     ) { from, to -> "Online Offline Sales Report ($from to $to).xlsx" }
 
-    val all: List<ReportHandler> = listOf(srEfficiency, onlineOffline)
+    val all: List<ReportHandler> = listOf(srEfficiency, onlineOffline, Gigo.workbook, SrDaily.workbook)
 
     /**
      * Writes every sheet of [wb] into [out], one after the other, each from its own report context (the user's reach of today, the sheet report's roles and masking).
@@ -72,13 +77,14 @@ internal object ReportWorkbooks {
         out: ReportOutputs.WorkbookWriter, beat: () -> Unit,
     ): Int {
         var total = 0
-        for (s in wb.sheets) {
+        for (s in wb.sheets.take(1) + wb.afterFirst?.invoke(h).orEmpty() + wb.sheets.drop(1)) {
             val q = s.query(query).let { it.copy(output = it.output.copy(format = "json", sort = emptyList())) }
             val ctx = engine.context(h, s.reportKey, q, reach, p, today)
             val n = engine.count(h, s.reportKey, ctx)
             if (n > maxRows) throw ExportRefused("a sheet of the workbook has $n rows; narrow the filters")
             val cols = engine.visibleColumns(s.reportKey, ctx).filter { it.key !in s.dropColumns }
-            total += out.sheet(s.layout(ctx), cols) { sink -> engine.stream(h, s.reportKey, ctx) { sink(it); beat() } }
+            val layout = s.layout(ctx).let { l -> s.cells?.let { l.plusCells(it(h, ctx)) } ?: l }
+            total += out.sheet(layout, cols) { sink -> engine.stream(h, s.reportKey, ctx) { if (s.keep == null || s.keep.invoke(it)) sink(it); beat() } }
         }
         return total
     }

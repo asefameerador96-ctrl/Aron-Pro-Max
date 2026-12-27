@@ -15,6 +15,7 @@ const VENDOR: Record<string, (from: string, to: string) => string> = {
   "online-offline": (f, t) => `Online Offline Sales Report (${f} to ${t})`,
   "online-offline-sales": (f, t) => `Online Offline Sales Report (${f} to ${t})`,
   "online-offline-calls": (f, t) => `Online Offline Sales Report (${f} to ${t})`,
+  "tso-sr-daily": (f) => `SR Daily Dashboard Report (${f})`,
   gigo: (f, t) => `GIGO_Summary_Report_${f}_to_${t}`,
   promotion: (f, t) => `Promotion-report-(${f}-to-${t})`,
   "astha-gift-choice": () => "Astha Gift Report",

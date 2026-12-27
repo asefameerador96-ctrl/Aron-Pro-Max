@@ -4,7 +4,7 @@
 // integer arithmetic on BigInt (milli-taka, basis points). The month is fixed at 15 counted days of 30. Registered with one line in mock/server.ts.
 import writeExcelFile from "write-excel-file/node";
 import type { Problem, ProblemCode, Role, Schemas, ScopeSummary } from "../src/contract/types";
-import { copyRules, defaultPlanName, MONTH_RE, planRules } from "../src/lib/admin/kpi-plans";
+import { copyRules, defaultPlanName, MONTH_RE, planRules, runRules } from "../src/lib/admin/kpi-plans";
 
 type Plan = Schemas["KpiPlan"];
 type Cell = Schemas["KpiPayoutCell"];
@@ -13,6 +13,8 @@ type Row = Schemas["KpiPayoutRow"];
 export interface KpiPayoutStore {
   plans: Map<string, Plan>;
   audit: { action: string; month: string; by: number; reason: string }[];
+  /** "Run preparation again" of the mock month: every request is answered at once with a new version. */
+  requests: Schemas["KpiRuns"]["requests"];
 }
 
 const component = (key: string, section: Plan["components"][number]["section"], label: string, measure: Plan["components"][number]["measure"], brand: number | null, category: string | null, source: Plan["components"][number]["target_source"], display: "effective" | "raw", order: number): Plan["components"][number] =>
@@ -32,7 +34,7 @@ const seedPlan = (): Plan => ({
   amounts: [amount("sales_maxim", 500_000), amount("memo_maxim", 1_100_000), amount("bidi", 300_000, 1_000), amount("cpr", 600_000)],
 });
 
-export const freshKpiPayoutStore = (): KpiPayoutStore => ({ plans: new Map([[KPI_MOCK_MONTH, seedPlan()]]), audit: [] });
+export const freshKpiPayoutStore = (): KpiPayoutStore => ({ plans: new Map([[KPI_MOCK_MONTH, seedPlan()]]), audit: [], requests: [] });
 // One store per mock state (keyed by an object the mock replaces on /__mock/reset), so a reset starts from the seeded month.
 const stores = new WeakMap<object, KpiPayoutStore>();
 export function kpiPayoutStoreOf(key: object): KpiPayoutStore {
@@ -131,12 +133,25 @@ export async function handleKpiPayout(x: KpiPayoutCtx): Promise<boolean> {
     if (kpiAccess(user) === "none") return forbidden();
     return send(200, { items: [...store.plans.values()].sort((a, b) => b.month.localeCompare(a.month)).map(summary) }), true;
   }
-  const one = /^\/v1\/admin\/kpi-plans\/([^/]+)(\/copy)?$/.exec(path);
+  const one = /^\/v1\/admin\/kpi-plans\/([^/]+)(\/copy|\/runs)?$/.exec(path);
   if (one) {
     if (kpiAccess(user) === "none") return forbidden();
     const month = one[1]!;
     if (!MONTH_RE.test(month)) return invalid([{ pointer: "path.month", code: "invalid_value" }]);
     const current = store.plans.get(month);
+    if (one[2] === "/runs") {
+      if (method === "POST") {
+        const body = (await x.body()) as Schemas["KpiRunWrite"] | null;
+        const errors = runRules(body);
+        if (errors.length || !body) return invalid(errors);
+        if (!store.requests.some((r) => r.request_uuid === body.request_uuid))
+          store.requests.unshift({ request_uuid: body.request_uuid, reason: body.reason, requested_by: user.username, requested_at: "2026-11-16T04:00:00Z", outcome: "done", finished_at: "2026-11-16T04:01:00Z" });
+      } else if (method !== "GET") return false;
+      const calculation = { through_date: `${month}-15`, days_elapsed: Number(DAYS_ELAPSED), days_total: Number(DAYS_TOTAL), rows: 12, duration_ms: 40, finished_at: "2026-11-16T04:01:00Z" };
+      const preparations = month !== KPI_MOCK_MONTH ? [] : [...store.requests.map((r) => r.requested_by as string | null).reverse(), null].reverse().map((by, i) => (
+        { version: i + 1, current: i === store.requests.length, plan_month: month, plan_version: current?.version ?? 1, sr_count: SRS.length, prepared_at: "2026-11-01T20:00:00Z", prepared_by: by, closed_at: null, calculation })).reverse();
+      return send(method === "POST" ? 202 : 200, { month, preparations, requests: month === KPI_MOCK_MONTH ? store.requests : [] } satisfies Schemas["KpiRuns"]), true;
+    }
     if (!one[2] && method === "GET") {
       if (!current) return send(404, problem(404, "ERR_NOT_FOUND")), true;
       return send(200, current, { ETag: `"${current.version}"` }), true;
@@ -172,6 +187,25 @@ export async function handleKpiPayout(x: KpiPayoutCtx): Promise<boolean> {
   if (!READERS.includes(user.role)) return forbidden();
   const published = [...store.plans.values()].filter((p) => p.status === "published" && (user.role !== "BRAND" || p.brand_visible)).sort((a, b) => b.month.localeCompare(a.month));
   if (path === "/v1/dashboards/kpi-payout/months") return send(200, { items: published.map((p) => ({ month: p.month, name: p.name })) }), true;
+  const lines = /^\/v1\/dashboards\/kpi-payout\/srs\/([0-9]+)$/.exec(path);
+  if (lines) {
+    if (user.role === "BRAND") return forbidden();
+    const m = x.url.searchParams.get("month") ?? "";
+    const p = store.plans.get(m);
+    const s = SRS.find((q) => q.id === Number(lines[1]) && inReach(user.scope, q));
+    if (!p || p.status !== "published" || !s) return send(404, problem(404, "ERR_NOT_FOUND")), true;
+    const report = reportOf(p, user.scope, null, null);
+    const row = report === "out_of_scope" ? undefined : report.rows.find((r) => r.sr_user_id === s.id);
+    if (!row) return send(404, problem(404, "ERR_NOT_FOUND")), true;
+    return send(200, {
+      month: m, name: p.name, sr_user_id: s.id, username: s.username, fullname: s.fullname, zone: s.zone, territory: s.territory, version: store.requests.length + 1, prepared_at: "2026-11-01T20:00:00Z", closed_at: null,
+      through_date: `${m}-15`, days_total: Number(DAYS_TOTAL), days_elapsed: Number(DAYS_ELAPSED), previous_cpr_bp: 9_100,
+      lines: p.components.filter((c) => c.active).map((c) => {
+        const cell = row.components.find((q) => q.key === c.key)!;
+        return { ...cell, section: c.section, label_en: c.label_en, label_bn: c.label_bn, reason: c.section === "cig_sales" ? "leading" as const : "eligible" as const, previous_sales: c.section.startsWith("cig") ? 640_000 : null, bonus_mtk: 0, threshold_bp: c.threshold_bp ?? p.threshold_bp, cap_bp: c.cap_bp ?? p.cap_bp };
+      }),
+    } satisfies Schemas["KpiPayoutLines"]), true;
+  }
   if (path !== "/v1/dashboards/kpi-payout" && path !== "/v1/dashboards/kpi-payout/xlsx") return false;
   const month = x.url.searchParams.get("month") ?? "";
   if (!MONTH_RE.test(month)) return invalid([{ pointer: "query.month", code: month === "" ? "required" : "invalid_value" }]);
@@ -179,8 +213,9 @@ export async function handleKpiPayout(x: KpiPayoutCtx): Promise<boolean> {
   if (!plan || plan.status !== "published") return send(404, problem(404, "ERR_NOT_FOUND")), true;
   if (user.role === "BRAND" && !plan.brand_visible) return forbidden();
   const level = x.url.searchParams.get("area_level");
-  const node = x.url.searchParams.get("area_id");
-  const r = reportOf(plan, user.scope, level, level === null ? null : Number(node));
+  const ids = (x.url.searchParams.get("area_ids") ?? x.url.searchParams.get("area_id") ?? "").split(",").map(Number);
+  const node = ids[0] ?? 0;
+  const r = reportOf(plan, user.scope, level, level === null ? null : node);
   if (r === "out_of_scope") return send(403, problem(403, "ERR_OUT_OF_SCOPE")), true;
   const fileName = `KPI Report List(${plan.name}).xlsx`;
   if (path.endsWith("/xlsx")) {
@@ -192,7 +227,7 @@ export async function handleKpiPayout(x: KpiPayoutCtx): Promise<boolean> {
   }
   const top = user.scope.nodes[0];
   const body: Schemas["KpiPayoutReport"] = {
-    month, name: plan.name, file_name: fileName, node: level === null ? { type: top?.type ?? "national", id: top?.id ?? 0, name: top?.name ?? null } : { type: level as Schemas["ReachLevel"], id: Number(node), name: null },
+    month, name: plan.name, file_name: fileName, node: level === null ? { type: top?.type ?? "national", id: top?.id ?? 0, name: top?.name ?? null } : { type: level as Schemas["ReachLevel"], id: node, name: null },
     projection_basis: plan.projection_basis, include_today: plan.include_today, threshold_bp: plan.threshold_bp, cap_bp: plan.cap_bp, through_date: `${month}-15`, days_total: Number(DAYS_TOTAL), days_elapsed: Number(DAYS_ELAPSED), final: false,
     sections: r.sections, row_count: r.rows.length, truncated: false, total_amount_mtk: r.rows.reduce((n, row) => n + row.total_amount_mtk, 0), total_earned_mtk: r.rows.reduce((n, row) => n + row.total_earned_mtk, 0), rows: r.rows,
   };

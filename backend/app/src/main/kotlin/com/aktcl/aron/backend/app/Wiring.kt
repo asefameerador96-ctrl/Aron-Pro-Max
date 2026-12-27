@@ -100,6 +100,7 @@ import com.aktcl.aron.backend.platform.approval.approvalRoutes
 import com.aktcl.aron.backend.masterdata.routeKpiTargetRoutes
 import com.aktcl.aron.backend.masterdata.routeTargetRoutes
 import com.aktcl.aron.backend.masterdata.territoryTargetSetRoutes
+import com.aktcl.aron.backend.masterdata.TerritoryTargetReviseSubject
 import com.aktcl.aron.backend.masterdata.TerritoryTargetSetSubject
 import com.aktcl.aron.backend.masterdata.duesAdjustmentRoutes
 import com.aktcl.aron.backend.masterdata.WebEntryDeps
@@ -383,7 +384,7 @@ class Wiring(
             val hikari = db.write as? com.zaxxer.hikari.HikariDataSource
             val admission = com.aktcl.aron.backend.analytics.AdmissionControl(
                 ingestCapacity = runCatching { config.int("cfg.api.inflight_batches_per_replica") }.getOrDefault(64),
-                dbWaiting = { hikari?.hikariPoolMXBean?.threadsAwaitingConnection ?: 0 },
+                dbWaiting = { hikari?.hikariPoolMXBean?.threadsAwaitingConnection ?: 0 }, readQueueWaitMs = 4_000,
             )
             // D-MDM-01: the MDM section and the phone's command channel. It follows the one device-management switch (its own ARON_MDM_ENABLED is retired:
             // the device_command migration landed as V0102); while parked its routes answer 404 like the rest (DeviceManagement.PARKED_PREFIXES).
@@ -426,7 +427,7 @@ class Wiring(
                 entryUnlockRoutes(EntryUnlockDeps(db, reach, config, guard, clock))
                 duesAdjustmentRoutes(DuesAdjustmentDeps(db, reach, guard, clock))
                 // D-APPROVAL-CORE-01: ONE maker-checker engine. A module plugs in by registering its ApprovalSubject here (the registry is closed once the routes are built).
-                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock, config, reach)).register(TerritoryTargetSetSubject(clock, config, reach)).register(RouteKpiTargetCommitSubject(clock, config, reach))
+                val approvals = ApprovalEngine(db, ApprovalRegistry().register(RouteTargetCommitSubject(clock, config, reach)).register(TerritoryTargetSetSubject(clock, config, reach)).register(TerritoryTargetReviseSubject(clock, config, reach)).register(RouteKpiTargetCommitSubject(clock, config, reach))
                     .register(SupervisorTargetCommitSubject(clock, config, reach)).register(TargetRevisionSubject(clock, config, reach)).register(SalesPlanChangeSubject(clock, config, reach)).register(AsthaTargetUploadSubject(clock, config, reach)).register(CampaignPublishSubject(clock)).register(AudiencePublishSubject(clock)).register(KpiDefCommitSubject(clock)).register(ProgrammeActivationSubject(clock)).register(GiftChangeSubject(blob)), reach, clock)
                 approvalRoutes(ApprovalDeps(approvals, guard))
                 routeTargetRoutes(RouteTargetDeps(db, guard, clock, approvals, config, reach))

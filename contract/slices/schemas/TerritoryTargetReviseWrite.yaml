@@ -1,0 +1,8 @@
+TerritoryTargetReviseWrite:
+  type: object
+  required:
+  - request_uuid
+  additionalProperties: false
+  properties:
+    request_uuid:
+      $ref: '#/components/schemas/Uuid'

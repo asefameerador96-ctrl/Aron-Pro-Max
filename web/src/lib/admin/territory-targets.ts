@@ -1,8 +1,8 @@
-// Territory target set (lane targets-parity, contract 1.61.0, owner ruling 2 of 2026-12-04): a TSO downloads the semi-filled
-// workbook of his territory and month, types the new month target, uploads it and submits it; the DMO, the Wing Manager and the
-// Target Portal Owner approve it. The browser reads the filled sheet and checks its shape; the server checks routes, variants
-// and reach (preview, then submission). Quantities are BASE units (sticks, pieces, dozens). Wire types come from the contract.
+// Territory target set (contract 1.61.0; the grid and its engine 1.73.0, docs/reports/14-territory-target.md): the TSO of a territory
+// sets the target of its routes for a month; the DMO, the Wing Manager and the National level approve it. Who opens which page, the shape rules
+// the proxy applies and small helpers. The workbook and the grid are in target-grid.ts. Quantities are BASE units (sticks, pieces, dozens).
 import type { Role, Schemas } from "@/contract/types";
+import type { GeoOpt, GeoTree } from "@/lib/reports/geo-cascade";
 import { latinDigits } from "./taka";
 
 export type AllocationRow = Schemas["TerritoryTargetAllocationRow"];
@@ -15,8 +15,8 @@ export const TERRITORY_TARGET_ROLES = ["TSO", "DMO", "WM", "NATIONAL", "SUPPORT"
 /** Who may upload and submit (a TSO for his territory; the portal admins for any). */
 export const TERRITORY_TARGET_SUBMIT_ROLES = ["TSO", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
-/** Who has Target Approve List in the menu: the TSO follows his own set, the DMO, the Wing Manager and the Target Portal Owner decide (the API judges each row). */
-export const TARGET_APPROVE_ROLES = ["TSO", "DMO", "WM", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
+/** Who has Target Approve List in the menu: the TSO follows his own set, the DMO, the Wing Manager and the National level (or the Target Portal Owner) decide (the API judges each row). */
+export const TARGET_APPROVE_ROLES = ["TSO", "DMO", "WM", "NATIONAL", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 /** Who has Target Revise List in the menu: the head-office levels, as in the vendor portal (the TSO menu there has no revise list). */
 export const TARGET_REVISE_ROLES = ["DMO", "WM", "NATIONAL", "SUPPORT", "ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
 
@@ -25,29 +25,6 @@ export const MAX_QTY_BASE = 1_000_000_000;
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ROUTE_CODE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
-
-/** The three columns the upload reads; every other column of the workbook (names, last month, growth %) is ignored. */
-const ALIASES = {
-  route: ["route_code"],
-  variant: ["variant_id"],
-  quantity: ["new_month_target"],
-} as const;
-export type SheetColumn = keyof typeof ALIASES | "sheet";
-const norm = (v: unknown) => String(v ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-const blank = (c: unknown) => c === null || c === undefined || String(c).trim() === "";
-
-export interface SheetIssue {
-  /** Sheet row (header = 1). */
-  row: number;
-  column: SheetColumn;
-  code: "missing_header" | "required" | "invalid" | "duplicate" | "too_many_rows" | "no_rows";
-}
-export interface ParsedSet {
-  rows: SetRow[];
-  /** Sheet row number of each entry of `rows`, so a server error "row n" points at the sheet. */
-  sheetRows: number[];
-  issues: SheetIssue[];
-}
 
 /** A whole number of base units, 0 to 1,000,000,000: an integer cell or digits (Bengali digits accepted); no decimals. */
 export function wholeOf(cell: unknown, max: number): number | null {
@@ -59,61 +36,15 @@ export function wholeOf(cell: unknown, max: number): number | null {
   return n <= max ? n : null;
 }
 
-/**
- * Reads the cells of the sheet `Target` (header row first). A row whose New Month Target is empty is NOT a target and is left out
- * (the workbook lists every route and variant; the TSO fills the ones he sets). A typed 0 is sent: it clears the cell.
- */
-export function parseTerritorySheet(cells: readonly (readonly unknown[])[]): ParsedSet {
-  const issues: SheetIssue[] = [];
-  const header = (cells[0] ?? []).map(norm);
-  const col = {} as Record<keyof typeof ALIASES, number>;
-  for (const k of Object.keys(ALIASES) as (keyof typeof ALIASES)[]) {
-    col[k] = header.findIndex((h) => (ALIASES[k] as readonly string[]).includes(h));
-    if (col[k] < 0) issues.push({ row: 1, column: k, code: "missing_header" });
-  }
-  if (issues.length) return { rows: [], sheetRows: [], issues };
-  const rows: SetRow[] = [];
-  const sheetRows: number[] = [];
-  const seen = new Set<string>();
-  cells.slice(1).forEach((r, i) => {
-    const row = i + 2;
-    if (!r || r.every(blank) || blank(r[col.quantity])) return;
-    if (rows.length >= MAX_SET_ROWS) {
-      if (!issues.some((x) => x.code === "too_many_rows")) issues.push({ row, column: "sheet", code: "too_many_rows" });
-      return;
-    }
-    const route = String(r[col.route] ?? "").trim();
-    const variant = wholeOf(r[col.variant], Number.MAX_SAFE_INTEGER);
-    const qty = wholeOf(r[col.quantity], MAX_QTY_BASE);
-    let bad = false;
-    const add = (column: SheetColumn, code: SheetIssue["code"]) => {
-      issues.push({ row, column, code });
-      bad = true;
-    };
-    if (route === "") add("route", "required");
-    else if (!ROUTE_CODE.test(route)) add("route", "invalid");
-    if (blank(r[col.variant])) add("variant", "required");
-    else if (variant === null || variant < 1) add("variant", "invalid");
-    if (qty === null) add("quantity", "invalid");
-    if (bad) return;
-    const key = `${route}\u0000${variant}`;
-    if (seen.has(key)) return void issues.push({ row, column: "route", code: "duplicate" });
-    seen.add(key);
-    rows.push({ route_code: route, variant_id: variant!, qty_base: qty! });
-    sheetRows.push(row);
-  });
-  if (rows.length === 0 && issues.length === 0) issues.push({ row: 1, column: "sheet", code: "no_rows" });
-  return { rows, sheetRows, issues };
-}
-
 /** Shape rules the proxy applies before calling the API (the API validates routes, variants, reach and state again). */
 export function territoryTargetRules(op: "validate" | "commit", body: Record<string, unknown>): { pointer: string; code: string }[] {
   const out: { pointer: string; code: string }[] = [];
-  for (const k of Object.keys(body)) if (!["batch_uuid", "territory_id", "month", "rows", "preview_sha256"].includes(k)) out.push({ pointer: `/${k}`, code: "unknown_member" });
+  for (const k of Object.keys(body)) if (!["batch_uuid", "territory_id", "month", "rows", "preview_sha256", "grid_sha256"].includes(k)) out.push({ pointer: `/${k}`, code: "unknown_member" });
   if (typeof body.batch_uuid !== "string" || !UUID_V4_RE.test(body.batch_uuid)) out.push({ pointer: "/batch_uuid", code: "invalid" });
   if (typeof body.territory_id !== "number" || !Number.isSafeInteger(body.territory_id) || body.territory_id < 1) out.push({ pointer: "/territory_id", code: "invalid" });
   if (typeof body.month !== "string" || !MONTH_RE.test(body.month)) out.push({ pointer: "/month", code: "invalid" });
   if (body.preview_sha256 !== undefined && (op !== "commit" || typeof body.preview_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(body.preview_sha256))) out.push({ pointer: "/preview_sha256", code: "invalid" });
+  if (body.grid_sha256 !== undefined && (typeof body.grid_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(body.grid_sha256))) out.push({ pointer: "/grid_sha256", code: "invalid" });
   const rows = body.rows;
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_SET_ROWS) out.push({ pointer: "/rows", code: "invalid" });
   else {
@@ -144,7 +75,7 @@ export function idOf(value: string | null | undefined): number | undefined {
   return Number(value);
 }
 
-/** Colour class of a status cell of the report (`approved (...)`, `rejected (...)`, `pending`, `-` or empty). */
+/** Colour class of a status cell (`approved (...)`, `rejected (...)`, `pending`, `-` or empty). */
 export function statusTone(cell: string): "ok" | "bad" | "wait" | "none" {
   if (cell.startsWith("approved")) return "ok";
   if (cell.startsWith("rejected")) return "bad";
@@ -152,13 +83,26 @@ export function statusTone(cell: string): "ok" | "bad" | "wait" | "none" {
   return "none";
 }
 
-/** The Approval Status of a row as the current portal words it: the level a pending set waits at ("WMO approval pending"), or how it ended. */
-export function approvalStatusKey(r: Pick<AllocationRow, "status" | "current_level">): "pending_1" | "pending_2" | "pending_3" | "pending_n" | "approved" | "rejected" | "superseded" | "not_uploaded" {
-  if (r.status !== "pending_approval") return r.status;
-  return r.current_level === 1 ? "pending_1" : r.current_level === 2 ? "pending_2" : r.current_level === 3 ? "pending_3" : "pending_n";
+/** The territories of a filter: `wing`, `division` and `territory` as id lists ("3,4") of the address; a level with nothing chosen is all of it. */
+export function pickedRows<R extends { wing: { id: number }; division: { id: number }; territory: { id: number } }>(rows: readonly R[], sp: Partial<Record<"wing" | "division" | "territory", string>>): R[] {
+  const ids = (v: string | undefined) => (v ?? "").split(",").map((x) => idOf(x.trim())).filter((x): x is number => x !== undefined);
+  const [w, d, t] = [ids(sp.wing), ids(sp.division), ids(sp.territory)];
+  return rows.filter((r) => (!w.length || w.includes(r.wing.id)) && (!d.length || d.includes(r.division.id)) && (!t.length || t.includes(r.territory.id)));
 }
 
-/** Growth of a new target over last month in hundredths of a percent, or null when there was no target last month. */
-export function growthBp(newQty: number, lastQty: number): number | null {
-  return lastQty > 0 ? Math.round(((newQty - lastQty) * 10000) / lastQty) : null;
+/** The text of a status cell of the approval panel: a level that waits, or that is not reached yet, reads "Pending" (`null`); an answer is shown as it came. */
+export function statusCell(r: Pick<AllocationRow, "status">, cell: string): string | null {
+  return cell === "pending" || (cell === "-" && r.status === "pending_approval") ? null : cell;
+}
+
+/** Wing, Division and Territory of the rows as the tree of the filter panel; nothing outside the caller's reach is in the rows, so nothing is offered. */
+export function geoOf(rows: readonly Pick<AllocationRow, "wing" | "division" | "territory">[]): GeoTree {
+  const uniq = (xs: GeoOpt[]) => [...new Map(xs.map((x) => [x.id, x])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    wing: uniq(rows.map((r) => ({ id: r.wing.id, name: r.wing.name, parent: null }))),
+    division: uniq(rows.map((r) => ({ id: r.division.id, name: r.division.name, parent: r.wing.id }))),
+    territory: uniq(rows.map((r) => ({ id: r.territory.id, name: r.territory.name, parent: r.division.id }))),
+    house: [],
+    zone: [],
+  };
 }

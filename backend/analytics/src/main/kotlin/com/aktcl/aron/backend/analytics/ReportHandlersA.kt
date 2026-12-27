@@ -1,5 +1,7 @@
 package com.aktcl.aron.backend.analytics
 
+import org.jdbi.v3.core.Handle
+
 /** Report handlers, batch A (N-048). Each reads `dw` (aggregates and facts); scope comes from [ReportContext]. */
 
 /** `route-memo`: memo counts and value by route and period. */
@@ -241,8 +243,22 @@ object ByOutletReport : ReportHandler {
 
 /** `by-outlet-by-day`: the same by outlet and day. */
 object ByOutletByDayReport : ReportHandler {
-    override val definition = definition("by-outlet-by-day", "By Outlet By Day", "sales", "outlet x day", listOf(col("business_date", "Date", "date")) + OUTLET_COLS, listOf("period", "geo", "outlet_code", "active_status", "sub_channels"))
-    override fun spec(ctx: ReportContext) = outletSpec(ctx, true)
+    override val definition = definition("by-outlet-by-day", "By Outlet By Day", "sales", "outlet x day", listOf(col("business_date", "Date", "date")) + OUTLET_COLS, listOf("period", "geo", "category", "product_type", "products", "outlet_code", "active_status", "sub_channels"))
+
+    /** A Product Type asks for the current portal's layout (D-PORTAL-PARITY-11): one row per outlet, a STD column per day. */
+    private fun wide(ctx: ReportContext) = ctx.query.product_type != null
+    override val dynamicColumns: Boolean get() = true
+
+    /** That layout has the SR's name and phone number, the earlier one has no personal column. */
+    override fun personal(ctx: ReportContext): Boolean = wide(ctx)
+    override fun prepare(h: Handle, ctx: ReportContext): ReportContext = if (wide(ctx)) ctx.withWide(resolveWide(h, ctx, productStatus = false)) else ctx
+    override fun columns(ctx: ReportContext): List<ReportColumn> = if (wide(ctx)) ByOutletProductReport.dayColumns(ctx) else definition.columns
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
+        val ws = ctx.wide ?: return null
+        val sheet = ws.products.singleOrNull()?.name?.replace(Regex("[\\[\\]:*?/\\\\]"), " ")?.take(31)
+        return ReportOutputs.XlsxLayout(sheet ?: "By outlet by day", "By outlet by ${ws.level} report ( ${ctx.from} to ${ctx.to} )", 6, 0, "By Outlet By Day Report By ${ws.level}-(${ctx.from} - ${ctx.to}).xlsx")
+    }
+    override fun spec(ctx: ReportContext) = if (wide(ctx)) ByOutletProductReport.outletSpec(ctx, true) else outletSpec(ctx, true)
 }
 
 /** `online-offline`: memos captured offline versus online per route and period, with the delay until the server received them. */
@@ -337,7 +353,7 @@ object ByRouteGeoCaptureReport : ReportHandler {
 /** Every handler registered in this build; the batch rows append theirs (docs/27: no programme reports). */
 object ReportHandlers {
     val all: List<ReportHandler> = listOf(RouteMemoReport, StdMemoReport, SrEfficiencyReport, RouteStdReport, RouteBsrCprReport, ByOutletReport, ByOutletByDayReport, OnlineOfflineReport, TaskPlannerReport, ByRouteGeoCaptureReport, MemoNumberGapsReport, SuspiciousLocationReport,
-        DataEntryLogReport, FinalSubmitLogReport, FinalSubmitStatusReport, GigoReport, DssReport, DsRrsReport, TsoTopSheetReport, DailyTrackingReport, LeaderboardReport,
+        DataEntryLogReport, FinalSubmitLogReport, FinalSubmitStatusReport, GigoReport, GigoOutletsReport, GigoSummaryReport, TsoSrDailyReport, TsoSrDailyMissedReport, DssReport, DsRrsReport, TsoTopSheetReport, DailyTrackingReport, LeaderboardReport,
         AmoCallReport, SrOutletsReport, DiscountReport, FreeSampleReport, SalesSummaryReport,
         QcReport, SettlementReport, RouteQcReport, RetailerListReport, SkuListReport, GeofenceCalibrationReport,
         TsoVisitLogReport, // tso-manual B3 (XA-03, R-F-12)
@@ -348,5 +364,5 @@ object ReportHandlers {
         DssByRouteReport, // lane web-portal-pages (WEB-S-23, D-WEBPORTAL-15)
         RouteStdLiveReport, // lane portal-parity (D-PORTAL-PARITY-05)
         AsthaGiftChoiceReport, // lane money-offers-programmes (WEB-S-46, D-MONEY-06)
-    ) + SrAirReports.all + LogReports.all + OutletRequestsReport + PRODUCT_MASTER_REPORTS + ReportWorkbooks.all + NationalReports.all // contract 1.68.0: the national pages (lane national-reports); contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
+    ) + SrAirReports.all + LogReports.all + OutletRequestsReport + OutletApprovalReport + PRODUCT_MASTER_REPORTS + ReportWorkbooks.all + NationalReports.all // contract 1.68.0: the national pages (lane national-reports); contract 1.43.0: the vendor SR Efficiency (AIR) report (docs/reports/04) and the logs; contract 1.44.0: the nine product master sheets (docs/reports/00)
 }

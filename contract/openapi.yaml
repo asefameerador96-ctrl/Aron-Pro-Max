@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.72.0
+  version: 1.76.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -131,6 +131,10 @@ info:
     - 1.67.0 (lane portal-familiarity, D-PORTAL-FAM-01..12; no migration; additive; request file `docs/requests/contract-1.67-portal-familiarity.md`): the portal as the users know it. `ReportQuery.geo` gains `house` (the House level of the report filter: Wing, Division, Territory, House, Zone, Route), with the scope rule of the other selectors (403 `ERR_FORBIDDEN` for an unknown id and for a house outside the reach, alike). `putTerritoryTargetSet` no longer needs `change_reason` on the commit: without one the fixed text `Monthly target submitted for approval` is recorded; a reject still needs its reason. No schema is removed, no enum changes, no phone-facing schema changes.
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
+    - 1.76.0 (lane portal-parity, D-PORTAL-PARITY-14; no migration; additive except THREE new values of the response enum `ReportKey`; request file `docs/requests/contract-1.76-tso-sr-daily.md`): the TSO SR Daily Dashboard Report of the current portal: `tso-sr-daily`, `tso-sr-daily-missed` and `tso-sr-daily-workbook` (ONE xlsx file, a Summary sheet and one sheet of missed outlets per brand). Request side: `ReportQuery.classification` (`total` default, `channel`, `sub_channel`) is the Classification Type of `std-memo-by-route`.
+    - 1.75.0 (lane portal-parity, D-PORTAL-PARITY-11 to 13; no migration; additive except FOUR new values of the response enum `ReportKey`; request file `docs/requests/contract-1.75-gigo.md`): the GIGO Report of the current portal. New report keys `gigo-outlets`, `gigo-summary` and `gigo-workbook` (the eight sheets in ONE xlsx file); `gigo` stays the attendance list. `by-outlet-product` takes `std_memo_type` and `sub_channels`, `by-outlet-by-day` the product filters. New key `outlet-approval` (the undecided outlet requests, read only); `outlet-requests` with one `request_type` answers that category's own columns.
+    - 1.74.0 (lane portal-parity, D-KPI-ENGINE-01..08; migration V0426; additive; no enum widens; request file `docs/requests/contract-1.74-kpi-engine.md`): the KPI engine. A KPI plan may carry engine `rules` (`KpiEngineRules`); its months are prepared and calculated by the worker and every reader shows what was stored. New `listKpiRuns`, `requestKpiRun` and `getKpiPayoutLines`; `KpiPlan` and `KpiPlanWrite` gain the optional `rules`; `achieved_mtk`, `achievement_bp` and `kpi_today_mtk` have values in a month the engine calculated.
+    - 1.73.0 (lane portal-parity, D-TARGET-ENGINE-01..05; migration V0425; additive except TWO response-enum widenings, see `docs/requests/contract-1.73-target-engine.md`): the target grid and its engine. New `getTerritoryTargetGrid`, `deleteTerritoryTargetSet`, `requestTerritoryTargetRevise`, `listTerritoryTargetRevisions`; `TerritoryTargetSetWrite.grid_sha256`; `TerritoryTargetAllocationRow` gains `reject_count`, `revise_status`, `can_delete`, `can_revise`, `can_delete_target`; `TerritoryTargetSetRowError.code` gains `missing_route` and `variant_not_in_grid`, with `route_code`; the workbook of `getTerritoryTargetTemplate` is the grid in the current portal's layout; NATIONAL may decide an approval level a policy lists it for.
     - 1.70.0 (lane park-devices, owner instruction of 2026-12-05, D-OWNER-PARK-DEVICES-01; no migration; additive; it adds to everything in 1.69.0; 1.68.0 and 1.69.0 belong to lanes national-reports and national-tracking): enrolment and device management are PARKED behind ONE server switch (`ARON_DEVICE_MGMT_ENABLED`, default off in every environment). `LoginResponse.device_management` and `Me.device_management` (boolean) say whether the switch is on. While it is off: a field app signs in with username and password alone on any phone (no `bind_required`, no 403 `ERR_DEVICE_NOT_ENROLLED`, `ERR_DEVICE_SUSPENDED` or `ERR_DEVICE_REVOKED`; an unknown phone is recorded at its first login), and these operations answer 404 `ERR_NOT_FOUND` before any other check: `enrolDevice`, the device nonce, policy, status and command operations under `/v1/devices` (not `registerPushToken`), `bindDevice`, everything under `/v1/admin/devices`, `/v1/admin/enrolment-tokens`, `/v1/admin/device-otps`, `/v1/supervisor/device-otps` and `/v1/admin/mdm`. No operation, schema or code is removed. See docs/parked-enrolment-device-management.md.
     - 1.69.0 (lane national-tracking, D-NATTRACK-01..; migration V0417; additive; 1.68.0 belongs to lane national-reports; no request file): the Daily Tracking route-by-brand grid (`getTrackingRouteBrandGrid`, `exportTrackingRouteBrandGrid`) and the Performance Leaderboard (`getLeaderboardPerformance`, `getLeaderboardByProduct`) with their schemas. No schema is removed, no enum changes, no phone-facing schema changes.
     - 1.68.0 (lane national-reports, D-NATIONAL-REPORTS-01..08; no migration; additive; request file `docs/requests/contract-1.68-national-reports.md`): the national portal's missing report pages. `ReportQuery` gains `programme` (one programme id of the report''s family), `pick_list` (the option list a pick-list request returns) and `column_filters` (a per-column header search: output column key to text, case-insensitive substring, at most 30 entries). `ReportKey` gains `report-pick-list`, `trend-setter`, `maxim-trend-setter`, `superstar-reward`, `tri-max-reward`, `outlet-reach`, `match-box-lifting-star`, `unique-memo` and `browse-retailer` (`superstar-campaign` and `campaign-gift-redemption` now have handlers). `ReportDefinition.filters` gains `programme`, `pick_list` and `column_filters`. A report may keep a personal column in place with null cells for a caller without the reveal (Browse Retailer). No schema is removed, no phone-facing schema changes.
@@ -2965,7 +2969,8 @@ paths:
         day (`through_date`: yesterday in the current month, empty on the 1st; a past month is complete; a future month has no achievement). Without `level` and `node_id` the node
         is the caller's top reach node; a node outside the reach is 403 `ERR_OUT_OF_SCOPE`. `children` lists the nodes one level down (national: wings, wing: divisions, division:
         territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only; match and lighter volume is `categories`. Percentages are integer
-        basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the owner has not defined achieved KPI money.
+        basis points (rounded half up, null when the target is 0). In a month the KPI engine calculated, `allocated_mtk`, `achieved_mtk` and `achievement_bp` are the stored KPI money of the SRs of the node (a route child has it only when
+        its SR holds no other route); in any other month the last two are null.
         A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk` and `volume` (no brand dimension) are null and `categories`
         is empty for a BRAND user, `memo` is the sum of its own brands. TSO, DMO, WM, NATIONAL, ANALYST, ADMIN and SUPERADMIN read it within their reach; SR and AMO have it in their apps; SUPPORT is refused.
       parameters:
@@ -3080,6 +3085,72 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /v1/admin/kpi-plans/{month}/runs:
+    get:
+      tags: [admin-kpi-plans]
+      operationId: listKpiRuns
+      summary: The preparations of a KPI month and the requests to run one again (1.74.0).
+      description: Admin module `kpi` (read); ADMIN and SUPERADMIN. Company-wide, the same for every reach. A month without a preparation answers empty lists.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      responses:
+        '200':
+          description: The runs, newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiRuns' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin-kpi-plans]
+      operationId: requestKpiRun
+      summary: Run the preparation of a KPI month again (1.74.0).
+      description: >-
+        Admin module `kpi` (write); ADMIN and SUPERADMIN. The worker takes the request within a minute or two: it reads the targets, the amounts and the assignments
+        as they are then, stores the month as a new version (the earlier one is kept) and calculates it up to yesterday. Idempotent by `request_uuid`. 404 when no engine
+        plan applies to the month, 409 when the month is closed, 400 `in_the_future` before the month starts.
+      parameters:
+        - { name: month, in: path, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KpiRunWrite' }
+      responses:
+        '202':
+          description: Accepted; the runs of the month with the waiting request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiRuns' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v1/dashboards/kpi-payout/srs/{user_id}:
+    get:
+      tags: [dashboards]
+      operationId: getKpiPayoutLines
+      summary: One SR's KPI month line by line, with the reason of every amount (1.74.0).
+      description: >-
+        Only for a month the KPI engine prepared, as stored: target, actual, days, projection, achievement, amount, bonus and the territory decision of every line, removed
+        brands included. The readers of `getKpiPayoutReport` except BRAND (403). An SR outside the caller's reach is 404, like one that has no result.
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' }, description: 'The SR.' }
+        - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The KPI month as YYYY-MM.' }
+      responses:
+        '200':
+          description: The lines.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KpiPayoutLines' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /v1/dashboards/kpi-payout/months:
     get:
       tags: [dashboards]
@@ -3108,11 +3179,13 @@ paths:
         report prints (0 or the capped value where the component's display is `effective`). An SR is the holder of the primary assignment of its routes on the
         last counted day, listed under the zone of most of its routes. Without `area_level` and `area_id` the node is the caller's top reach node; a node outside
         the reach is 403 `ERR_OUT_OF_SCOPE`. 404 when the month has no published plan. A BRAND user is refused (403) unless the plan is open to brand users,
-        and then reads only the components of its own brands. Computed on read from the daily aggregates.
+        and then reads only the components of its own brands. A month whose plan has engine `rules` shows what the KPI engine stored (nothing is calculated on read;
+        `days_total` is then the working days of the month and 404 is answered until the month is prepared); any other month is computed on read from the daily aggregates.
       parameters:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
         - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
         - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
+        - { name: area_ids, in: query, required: false, style: form, explode: false, schema: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }, description: 'Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0).' }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }, description: 'Rows returned; `truncated` says more exist (the workbook carries every row).' }
       responses:
         '200':
@@ -3138,6 +3211,7 @@ paths:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
         - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
         - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
+        - { name: area_ids, in: query, required: false, style: form, explode: false, schema: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }, description: 'Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0).' }
       responses:
         '200':
           description: The workbook.
@@ -6835,7 +6909,7 @@ paths:
       tags: [admin-approvals]
       operationId: putApprovalPolicy
       summary: Save a new version of the policy of one subject type (SUPERADMIN only).
-      description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.'
+      description: 'Appends a version (never edits one). `mode: direct` switches approval off for the subject (the default); `maker_checker` needs 1 to 5 `levels`, each naming the roles that may decide it (TSO, DMO, WM, NATIONAL from 1.73.0, ADMIN, SUPERADMIN). `value_bands` (ascending) let a small request need only the first levels. `scope_rule` makes the approver''s reach over the subject''s geography a condition. `distinct_approvers` (default true) stops one person signing two levels. `fallback_user_id` names a person who may decide any level. A policy is refused (400 with pointer `body.levels/{i}/roles`, code `approver_deadlock`) when a level has fewer than two possible approvers: the one-Super-Admin deadlock guard. `effective_from` is today or later and never before the version it follows. Requests already submitted keep the policy they were submitted under. Idempotent by `request_uuid`; `If-Match` is the latest version (412 on mismatch). Audited as entity `approval_policy`.'
       parameters:
         - { name: subject_type, in: path, required: true, schema: { $ref: '#/components/schemas/ApprovalSubjectType' }, description: Subject type key. }
         - $ref: '#/components/parameters/IfMatch'
@@ -7063,7 +7137,7 @@ paths:
         an active SKU; quantities are base units, integers 0 to 1,000,000,000 (0 = no target for the cell); a submission of zeros only is refused (`empty_set`);
         a month before the current Dhaka month is refused (`past_month`). The submission is one request of the approval engine (subject type
         `territory_target_set`, subject id `<territory_id>:<YYYY-MM>`): `status` `pending_approval` with `approval_request_id`, or `approved` when a direct policy
-        is stored. A new submission by the same maker supersedes his pending one; a pending one of another maker is 409. The final approval writes the lines to
+        is stored. A new submission by the same maker supersedes his pending one while no level has approved it (409 `approval_started` from 1.73.0); a pending one of another maker is 409; an approved target is 409 `revise_required` until it was revised and deleted. The final approval writes the lines to
         the route targets the dashboards read (a variant target on the variant's first active SKU) as a full snapshot of the territory and month. Idempotent by
         `batch_uuid` (the same content replays with `replayed: true`, other content under the same uuid is 409). A commit that names `preview_sha256` must carry
         exactly the previewed content (409).
@@ -7090,11 +7164,12 @@ paths:
     get:
       tags: [admin-targets]
       operationId: getTerritoryTargetTemplate
-      summary: The semi-filled target workbook of one territory and month, with last month's figures and an Excel growth formula (1.61.0).
+      summary: The target grid of one territory and month as the workbook the TSO fills (1.61.0; the current portal's layout from 1.73.0).
       description: >-
-        Sheet `Target`, one row per route and variant: Route Code, Route Name, SR, Variant ID, Variant, Category, Unit, Last Month Target, Last Month Sale, New
-        Month Target and Growth % (a real formula cell: (new - last) / last). New Month Target is empty, or holds the latest pending or approved submission of the
-        month. Sheet `Info` carries the target name, the territory and the month. Quantities are base units. The caller's reach must cover the territory.
+        The figures of `getTerritoryTargetGrid`. Sheet `Target Setting Sample`: the configuration name in row 5, the territory targets in row 9, one mother header per
+        variant, brand total and category total in row 10, eleven sub headers under each in row 11 (three months, Avg, Cont, the prefilled target, Edited By TSO, three
+        months of memos, the memo target), the routes from row 12 with a subtotal per zone and the territory total. Only `Edited By TSO` is typed; it holds the figures
+        of the current target if there is one. The hidden sheet `Grid` carries `grid_sha256`, `territory_id` and `month`. Base units. The caller's reach must cover the territory.
       parameters:
         - { name: territory_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
         - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
@@ -7109,19 +7184,122 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /v1/admin/territory-target-sets/grid:
+    get:
+      tags: [admin-targets]
+      operationId: getTerritoryTargetGrid
+      summary: The prepared target grid of one territory and month (1.73.0).
+      description: >-
+        One row per active selling route, one cell per active variant: the sales and the memos of the three months before `month`, the average, the contribution
+        (route average / territory average, 0 when the territory sold nothing), the prefilled target (contribution x the territory's variant target of the level above,
+        null when there is none; the routes add up to that target exactly) and the memo target (highest month, plus the uplift, never above the cap of the planned
+        visits). Quantities are base units. The answer is one stored snapshot named by `grid_sha256`: the workbook and the check of a submission use the same one. It
+        is prepared again on another day, and stays while a pending or approved target was filled from it. `set` holds the figures of the current target. The caller's
+        reach must cover the territory.
+      parameters:
+        - { name: territory_id, in: query, required: true, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
+      responses:
+        '200':
+          description: The grid.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetGrid' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/admin/territory-target-sets/{set_id}:
+    delete:
+      tags: [admin-targets]
+      operationId: deleteTerritoryTargetSet
+      summary: Delete a territory target, before any level approved it or after an approved revise request (1.73.0).
+      description: >-
+        A pending target is deleted by its maker while no level has approved it (409 afterwards). An approved target is deleted by a user who may enter targets for the
+        territory once its revise request was approved by every level (409 `revise_required` otherwise): its route targets and memo targets become no target in the
+        same transaction. The next submission is a new revision. Deleting a deleted target answers the same with `replayed: true`.
+      parameters:
+        - { name: set_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The target is deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetDeleted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /v1/admin/territory-target-sets/{set_id}/revise:
+    post:
+      tags: [admin-targets]
+      operationId: requestTerritoryTargetRevise
+      summary: Ask to revise an approved territory target (1.73.0).
+      description: >-
+        One request of the approval engine (subject type `territory_target_revise`, subject id the set id) through the levels of the target itself: DMO, Wing Manager,
+        National. Only an approved target of the current month or later, one open request at a time (409). Idempotent by `request_uuid`. The last approval lets the
+        maker delete the target; a rejection ends the request.
+      parameters:
+        - { name: set_id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TerritoryTargetReviseWrite' }
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetReviseResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /v1/admin/territory-target-sets/revisions:
+    get:
+      tags: [admin-targets]
+      operationId: listTerritoryTargetRevisions
+      summary: The revise requests of the territories in the caller's reach, newest first (Target Revise List) (1.73.0).
+      description: Requests for targets of the current Dhaka month and later. `can_decide` says whether the caller could decide the level the request waits at (`decideApproval` with `approval_request_id`).
+      parameters:
+        - { name: wing_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: division_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: territory_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerritoryTargetRevisionList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/admin/territory-target-sets/allocation-report:
     get:
       tags: [admin-targets]
       operationId: getTargetAllocationReport
-      summary: The Target Allocation Report of one month as a workbook, one row per territory in the caller's reach (1.61.0).
+      summary: The Target Allocation Report of a month or a date range as a workbook, one row per territory in the caller's reach (1.61.0).
       description: >-
         Columns Wing, Division, Territory, Target Name, Start Date, End Date, DMO Status, WM Status, National Status, Upload Status; the rows and status cells of
-        `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`.
+        `listTerritoryTargetSets`. Upload Status is `Uploaded` or `Not Uploaded`. The title is in A1, the columns in row 4. From 1.73.0 `from` and `to` (both or none, at most
+        12 months) take every month they touch, one row per territory and month.
       parameters:
         - { name: month, in: query, required: false, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'Month as YYYY-MM; default the current Dhaka month.' }
         - { name: wing_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
         - { name: division_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
         - { name: territory_id, in: query, required: false, schema: { $ref: '#/components/schemas/Id' } }
+        - { name: from, in: query, required: false, schema: { type: string, format: date }, description: 'First day of the range; with `to`. `month` is then ignored.' }
+        - { name: to, in: query, required: false, schema: { type: string, format: date }, description: 'Last day of the range; with `from`.' }
+        - { name: territory_ids, in: query, required: false, schema: { type: string, maxLength: 8000, pattern: '^[1-9][0-9]*(,[1-9][0-9]*)*$' }, description: 'Only these territories of the reach, ids separated by commas.' }
       responses:
         '200':
           description: The workbook.
@@ -9254,7 +9432,7 @@ components:
     ReportKey:
       type: string
       description: Report registry keys of this build, programme reports included (docs/24 s12.3). `tso-visit-log` from contract 1.10.0 (lead ruling R-F-12; the TSO visit plans with their answers and delegated tasks).
-      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests, dss-by-route, sr-efficiency-workbook, online-offline-workbook, report-pick-list, trend-setter, maxim-trend-setter, superstar-reward, tri-max-reward, outlet-reach, match-box-lifting-star, unique-memo, browse-retailer, route-std-live]
+      enum: [std-memo, sr-efficiency, route-std, route-memo, route-bsr-cpr, data-entry-log, final-submit-log, final-submit-status, by-outlet, by-outlet-by-day, gigo, attendance, discount, online-offline, tso-top-sheet, daily-tracking, sr-outlets, leaderboard, suspicious-location, sync-health, ds-rrs, dss, amo-call, dues-ageing, settlement, qc-report, stock-summary, memo-number-gaps, sales-summary, task-planner, by-route-geo-capture, free-sample, target-allocation, route-qc, geofence-calibration, astha, astha-gift-choice, campaign-gift-redemption, diamond-league, superstar-campaign, retailer-list, sku-list, tso-visit-log, posm-survey, std-memo-by-route, by-outlet-product, cpr-bsr-by-route, online-offline-sales, online-offline-calls, geo-fencing-progression, by-outlet-geo-capture, by-outlet-zero-memo-reasoning, by-outlet-no-internet-memo, sr-air-summary, sr-air-top-division, sr-air-top-territory, sr-air-top-zone, sr-air-top-sr, sr-air-raw, sr-air-first-call, sr-air-memo-one-sku, sr-air-memo-two-sku, sr-air-memo-no-blm, sr-air-memo-no-internet, sr-air-short-calls, sr-air-outside-geo, download-upload-log, final-submit-zone-log, promotion, product-guide, product-master, product-categories, product-segments, product-brands, product-variants, product-tree, product-price-types, product-data-issues, outlet-requests, dss-by-route, sr-efficiency-workbook, online-offline-workbook, report-pick-list, trend-setter, maxim-trend-setter, superstar-reward, tri-max-reward, outlet-reach, match-box-lifting-star, unique-memo, browse-retailer, route-std-live, gigo-outlets, gigo-summary, gigo-workbook, outlet-approval, tso-sr-daily, tso-sr-daily-missed, tso-sr-daily-workbook]
 
     # ---------- problem details ----------
     Problem:
@@ -12270,7 +12448,7 @@ components:
         memo_achieved: { type: integer, format: int64, minimum: 0, description: 'Memos containing the brand, once per memo.' }
         memo_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
         kpi_alloc_mtk: { type: integer, format: int64, minimum: 0 }
-        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Null until the owner defines it. }
+        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.' }
         by_pack:
           type: array
           maxItems: 20
@@ -12316,7 +12494,7 @@ components:
         memo_achieved: { type: integer, format: int64, minimum: 0, description: 'Memos containing the brand, once per memo, summed over the routes.' }
         memo_bp: { type: [integer, 'null'], format: int64, minimum: 0 }
         kpi_alloc_mtk: { type: integer, format: int64, minimum: 0 }
-        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Null until the owner defines it. }
+        kpi_today_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine (sales and memo lines of the brand); null in a month it did not calculate.' }
         by_pack:
           type: array
           maxItems: 40
@@ -12332,8 +12510,8 @@ components:
         sr_name: { type: [string, 'null'], maxLength: 120, description: 'Only on a route node: the SR assigned to the route on the date the figures run to.' }
         routes: { type: integer, minimum: 0 }
         allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
-        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
-        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
         volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }] }
         memo: { $ref: '#/components/schemas/KpiTotal' }
         cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
@@ -12350,8 +12528,8 @@ components:
         routes: { type: integer, minimum: 0, description: 'All routes of the node in the caller''s reach, active or not (a retired route can still carry a month''s memos).' }
         routes_with_kpi: { type: integer, minimum: 0, description: Routes that have any KPI target or sale in the month. }
         allocated_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sum of the routes'' month allocations; null when no route has one and for a BRAND user.' }
-        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
-        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: Always null until the owner defines achieved KPI money. }
+        achieved_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
+        achievement_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Stored by the KPI engine; null in a month it did not calculate and for a BRAND user.' }
         volume: { oneOf: [{ $ref: '#/components/schemas/KpiTotal' }, { type: 'null' }], description: 'Cigarette volume total in base units; null for a BRAND user.' }
         memo: { $ref: '#/components/schemas/KpiTotal' }
         cpr_alloc_mtk: { type: [integer, 'null'], format: int64, minimum: 0 }
@@ -16565,7 +16743,7 @@ components:
             date: { $ref: '#/components/schemas/BusinessDate' }
             month: { $ref: '#/components/schemas/Month' }
         date_grouping: { type: string, enum: [total, day, week, month, year], default: total, description: '`year` from contract 1.72.0, for `std-memo-by-route` only; another report answers 400.' }
-        location: { type: string, enum: [wing, division, territory, zone, route, outlet, user, house], description: '`house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet.' }
+        location: { type: string, enum: [wing, division, territory, zone, route, outlet, user, house], description: '`house` from contract 1.59.0 for the `promotion` report and from 1.72.0 for `std-memo-by-route`. On `promotion` a location (wing, division, territory, house or route) asks for the vendor layout: Date (with `date_grouping` day), <Location>_Code, <Location>, Brand, Discount_Type, Volume, Value, Sales_Volume; its xlsx is the vendor sheet. On `tso-top-sheet` a location (wing to route) asks for the graded layout (D-PORTAL-PARITY-10): places, total_routes, then per block (id 0 = Total, else a brand of `products`) `p<id>_sales_a` to `_d` and `p<id>_memo_a` to `_d` as ratios; `product_type` brand with `products` leaves the Total out.' }
         promotion: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.59.0: `promotion` report only; one offer id (the single-select Promotion filter).' }
         programme: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.68.0: the national campaign pages only; one programme id of the report''s family (default: the first programme of the family by start date). A programme outside the family answers no rows.' }
         pick_list: { type: string, enum: [category, promotion, trend_setter, maxim_trend_setter, superstar, tri_max, match_box_lifting_star, gift_redemption], description: 'Contract 1.68.0: `report-pick-list` only (required there); the option list to return as rows of `id` and `label`, in the vendor order (the first row is the page default).' }
@@ -16587,7 +16765,8 @@ components:
         sub_channels: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
         field_force_type: { type: string, enum: [sr, amo, all], default: all }
         submit_status: { type: string, enum: [all, done, not_done], default: all, description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).' }
-        std_memo_type: { type: string, enum: [std_memo, std, memo], default: std_memo, description: 'Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.' }
+        std_memo_type: { type: string, enum: [std_memo, std, memo], default: std_memo, description: 'Contract 1.72.0: std-memo-by-route and by-outlet-product. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.' }
+        classification: { type: string, enum: [total, channel, sub_channel], default: total, description: 'Contract 1.76.0: std-memo-by-route. channel or sub_channel = one row more per channel or sub channel of the outlets, with the column classification; quantity without an outlet stands under Not classified.' }
         report_type: { type: string, enum: [detail, summary], default: detail, description: 'Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.' }
         report_by: { type: string, enum: [date, month], default: date, description: 'Contract 1.48.0: grouping of the amo-call summary, by date or by month. Ignored by detail.' }
         user_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is 403 ERR_FORBIDDEN (the same answer for an unknown id).' }
@@ -21040,6 +21219,7 @@ components:
         change_reason: { type: string, minLength: 10, maxLength: 500 }
         components: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
         amounts: { type: array, maxItems: 20000, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+        rules: { oneOf: [{ $ref: '#/components/schemas/KpiEngineRules' }, { type: 'null' }], description: 'Given: the KPI engine prepares and calculates the months of this plan, up to the next plan that has rules (1.74.0). Then no zone or SR amount, no typed target and no `include_today`. Absent or null: calculated on read as before.' }
     KpiPlan:
       type: object
       description: The plan of a KPI month as stored (1.65.0).
@@ -21061,6 +21241,138 @@ components:
         updated_at: { type: [string, 'null'] }
         components: { type: array, items: { $ref: '#/components/schemas/KpiPlanComponent' } }
         amounts: { type: array, items: { $ref: '#/components/schemas/KpiPlanAmount' } }
+        rules: { oneOf: [{ $ref: '#/components/schemas/KpiEngineRules' }, { type: 'null' }], description: 'The engine rules (1.74.0); null for a plan that is calculated on read.' }
+    KpiEngineRules:
+      type: object
+      description: The settings of the KPI engine in a plan (1.74.0; docs/reports/15-ff-kpi.md). A key names a line of the plan.
+      required: [working_days, leading_pair, leading_halve_below, kept_pair, min_sales, memo_pair, cpr]
+      additionalProperties: false
+      properties:
+        working_days: { type: [integer, 'null'], minimum: 1, maximum: 31, description: 'Total working days of the month; null means 26.' }
+        leading_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette sales lines: the higher seller of last month in the territory leads, the first one on a tie; the other is removed. The leading line also gets the amounts of the lines that are not eligible.' }
+        leading_halve_below: { type: integer, format: int64, minimum: 0, maximum: 1000000000, description: 'The own amount of the leading line is halved below these sales, base units.' }
+        kept_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette sales lines: only the higher seller stays, the first one on a tie.' }
+        min_sales:
+          type: array
+          maxItems: 60
+          description: The least sales of last month that make a cigarette sales line eligible; a line without an entry needs 1.
+          items:
+            type: object
+            required: [component_key, min_sales]
+            additionalProperties: false
+            properties:
+              component_key: { type: string, minLength: 2, maxLength: 40 }
+              min_sales: { type: integer, format: int64, minimum: 0, maximum: 1000000000 }
+        memo_pair: { type: [array, 'null'], minItems: 2, maxItems: 2, items: { type: string, minLength: 2, maxLength: 40 }, description: 'Two cigarette memo lines: the higher seller carries the amount, the first one on a tie; the other shows 0.' }
+        cpr:
+          type: object
+          description: The CPR target from the CPR of the previous month, basis points.
+          required: [floor_bp, raise_bp, keep_above_bp, cap_bp]
+          additionalProperties: false
+          properties:
+            floor_bp: { type: integer, minimum: 0, maximum: 10000 }
+            raise_bp: { type: integer, minimum: 0, maximum: 10000 }
+            keep_above_bp: { type: integer, minimum: 0, maximum: 10000 }
+            cap_bp: { type: integer, minimum: 0, maximum: 10000 }
+    KpiRunWrite:
+      type: object
+      description: A request to run the preparation of a KPI month again (1.74.0).
+      required: [request_uuid, reason]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+        reason: { type: string, minLength: 10, maxLength: 500 }
+    KpiRuns:
+      type: object
+      description: The preparations of a KPI month, newest first, and the last run requests (1.74.0).
+      required: [month, preparations, requests]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        preparations:
+          type: array
+          items:
+            type: object
+            required: [version, current, plan_month, plan_version, sr_count, prepared_at, prepared_by, closed_at, calculation]
+            additionalProperties: false
+            properties:
+              version: { type: integer, minimum: 1 }
+              current: { type: boolean, description: The version every reader shows. }
+              plan_month: { $ref: '#/components/schemas/RouteTargetMonth' }
+              plan_version: { type: integer, minimum: 0 }
+              sr_count: { type: integer, minimum: 0 }
+              prepared_at: { $ref: '#/components/schemas/Timestamp' }
+              prepared_by: { type: [string, 'null'], description: 'Username; null for the scheduled run.' }
+              closed_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }], description: The month is final and locked. }
+              calculation:
+                type: [object, 'null']
+                description: The last calculation; null before the first.
+                required: [through_date, days_elapsed, days_total, rows, duration_ms, finished_at]
+                additionalProperties: false
+                properties:
+                  through_date: { $ref: '#/components/schemas/BusinessDate' }
+                  days_elapsed: { type: integer, minimum: 0 }
+                  days_total: { type: integer, minimum: 0 }
+                  rows: { type: integer, minimum: 0 }
+                  duration_ms: { type: integer, minimum: 0 }
+                  finished_at: { $ref: '#/components/schemas/Timestamp' }
+        requests:
+          type: array
+          items:
+            type: object
+            required: [request_uuid, reason, requested_by, requested_at, outcome, finished_at]
+            additionalProperties: false
+            properties:
+              request_uuid: { $ref: '#/components/schemas/Uuid' }
+              reason: { type: string }
+              requested_by: { type: string }
+              requested_at: { $ref: '#/components/schemas/Timestamp' }
+              outcome: { type: string, enum: [waiting, done, no_plan, closed, failed] }
+              finished_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+    KpiPayoutLines:
+      type: object
+      description: One SR's KPI month as the KPI engine stored it (1.74.0).
+      required: [month, name, sr_user_id, username, fullname, zone, territory, version, prepared_at, closed_at, through_date, days_total, days_elapsed, previous_cpr_bp, lines]
+      additionalProperties: false
+      properties:
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        name: { type: string }
+        sr_user_id: { $ref: '#/components/schemas/Id' }
+        username: { type: string }
+        fullname: { type: string }
+        zone: { type: string }
+        territory: { type: string }
+        version: { type: integer, minimum: 1 }
+        prepared_at: { $ref: '#/components/schemas/Timestamp' }
+        closed_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        through_date: { type: [string, 'null'], description: 'The last counted Dhaka day; null before the first calculation.' }
+        days_total: { type: integer, minimum: 0 }
+        days_elapsed: { type: integer, minimum: 0 }
+        previous_cpr_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'CPR of the previous month; null without call records.' }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [key, section, label_en, label_bn, reason, previous_sales, target, actual, projection_milli, raw_bp, printed_bp, amount_mtk, bonus_mtk, earned_mtk, status, threshold_bp, cap_bp]
+            additionalProperties: false
+            properties:
+              key: { type: string }
+              section: { type: string, enum: [cig_sales, cig_memo, blm, cpr] }
+              label_en: { type: string }
+              label_bn: { type: [string, 'null'] }
+              reason: { type: string, enum: [eligible, not_eligible, removed, leading, halved, no_calls], description: '`no_calls`: no call record in the previous month, so there is no CPR KPI.' }
+              previous_sales: { type: [integer, 'null'], format: int64, minimum: 0, description: 'Sales of the brand in the territory in the previous month, base units; null for BLM and CPR.' }
+              target: { type: integer, format: int64, minimum: 0 }
+              actual: { type: integer, format: int64, minimum: 0 }
+              projection_milli: { type: [integer, 'null'], format: int64 }
+              raw_bp: { type: integer, format: int64, minimum: 0 }
+              printed_bp: { type: integer, format: int64, minimum: 0 }
+              amount_mtk: { type: integer, format: int64, minimum: 0, description: 'Halving and bonus included.' }
+              bonus_mtk: { type: integer, format: int64, minimum: 0 }
+              earned_mtk: { type: integer, format: int64, minimum: 0 }
+              status: { type: string, enum: [no_target, not_started, no_amount, below_threshold, earning, capped] }
+              threshold_bp: { type: integer, minimum: 0, maximum: 20000 }
+              cap_bp: { type: integer, minimum: 10000, maximum: 100000 }
     KpiPlanSummary:
       type: object
       required: [month, name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, copied_from, multiplier_bp, change_reason, version, updated_at, components, amount_rows, default_total_mtk]
@@ -21270,6 +21582,159 @@ components:
         dry_run: { type: boolean }
         preview_sha256: { $ref: '#/components/schemas/ContentHash' }
         change_reason: { oneOf: [ { $ref: '#/components/schemas/ChangeReason' }, { type: 'null' } ], description: 'Optional from 1.67.0; absent or null records the fixed text `Monthly target submitted for approval`.' }
+        grid_sha256: { oneOf: [ { $ref: '#/components/schemas/ContentHash' }, { type: 'null' } ], description: 'From 1.73.0: the grid the figures were typed into (`getTerritoryTargetGrid`, or the hidden sheet of the workbook). Every route of it must be in `rows` (`missing_route`), no variant outside it (`variant_not_in_grid`), and its memo targets are applied with the sales targets. A hash that is not a grid of the territory and month is 409.' }
+    TerritoryTargetGridCell:
+      type: object
+      required: [variant_id, sales, avg, cont, prefilled, memos, memo_target]
+      additionalProperties: false
+      properties:
+        variant_id: { $ref: '#/components/schemas/Id' }
+        sales: { type: array, minItems: 3, maxItems: 3, description: 'Sold in each month of `months`, base units.', items: { type: integer, format: int64, minimum: 0 } }
+        avg: { type: number, minimum: 0 }
+        cont: { type: number, minimum: 0, maximum: 1, description: 'Share of the territory average, six decimals.' }
+        prefilled: { type: [integer, 'null'], format: int64, minimum: 0 }
+        memos: { type: array, minItems: 3, maxItems: 3, description: 'Memos with a line of the variant in each month.', items: { type: integer, format: int64, minimum: 0 } }
+        memo_target: { type: integer, format: int64, minimum: 0 }
+    TerritoryTargetGridRoute:
+      type: object
+      required: [id, code, name, zone_id, zone, house, frequency, service_day, sr, planned_visits, cells]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        code: { type: string }
+        name: { type: string }
+        zone_id: { $ref: '#/components/schemas/Id' }
+        zone: { type: string }
+        house: { type: string }
+        frequency: { type: integer, minimum: 0, maximum: 6, description: 'Visit days a week, without Friday.' }
+        service_day: { type: string, description: '`(Sat, Mon, Wed)`.' }
+        sr: { type: string }
+        planned_visits: { type: integer, format: int64, minimum: 0, description: 'Active outlets x visit days of the month.' }
+        cells: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridCell' }, description: 'One per variant, in the order of `variants`.' }
+    TerritoryTargetGridVariant:
+      type: object
+      required: [id, name, unit, category, brand_id, brand, territory_target]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        unit: { type: string, enum: [stick, piece, dozen] }
+        category: { type: string, enum: [cigarette, bidi, lighter, match] }
+        brand_id: { $ref: '#/components/schemas/Id' }
+        brand: { type: string }
+        territory_target: { type: [integer, 'null'], format: int64, minimum: 0 }
+    TerritoryTargetGrid:
+      type: object
+      required: [territory, division, wing, month, target_name, months, memo_uplift_pct, memo_cap_pct, grid_sha256, variants, routes, set]
+      additionalProperties: false
+      properties:
+        territory:
+          type: object
+          required: [id, code, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            code: { type: string }
+            name: { type: string }
+        division: { type: string }
+        wing: { type: string }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        target_name: { type: string, maxLength: 200 }
+        months: { type: array, minItems: 3, maxItems: 3, items: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'The three months of history, oldest first.' }
+        memo_uplift_pct: { type: integer, minimum: 0, maximum: 100 }
+        memo_cap_pct: { type: integer, minimum: 1, maximum: 100 }
+        grid_sha256: { $ref: '#/components/schemas/ContentHash' }
+        variants: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridVariant' } }
+        routes: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetGridRoute' } }
+        set:
+          oneOf:
+            - { $ref: '#/components/schemas/TerritoryTargetGridSet' }
+            - { type: 'null' }
+    TerritoryTargetGridSet:
+      type: object
+      required: [set_id, status, lines]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        status: { type: string, enum: [pending_approval, approved, rejected] }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [route_id, variant_id, qty_base]
+            additionalProperties: false
+            properties:
+              route_id: { $ref: '#/components/schemas/Id' }
+              variant_id: { $ref: '#/components/schemas/Id' }
+              qty_base: { type: integer, format: int64, minimum: 0 }
+    TerritoryTargetDeleted:
+      type: object
+      required: [set_id, territory_id, month, deleted, replayed]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        territory_id: { $ref: '#/components/schemas/Id' }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        deleted: { type: boolean }
+        replayed: { type: boolean }
+    TerritoryTargetReviseWrite:
+      type: object
+      required: [request_uuid]
+      additionalProperties: false
+      properties:
+        request_uuid: { $ref: '#/components/schemas/Uuid' }
+    TerritoryTargetReviseResult:
+      type: object
+      required: [set_id, revise_status, approval_request_id, replayed]
+      additionalProperties: false
+      properties:
+        set_id: { $ref: '#/components/schemas/Id' }
+        revise_status: { type: string, enum: [pending_approval, approved, rejected, closed] }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        replayed: { type: boolean }
+    TerritoryTargetRevision:
+      type: object
+      required: [id, set_id, target_name, month, territory, division, wing, status, approved_level, current_level, approval_request_id, approval_row_version, can_decide]
+      additionalProperties: false
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        set_id: { $ref: '#/components/schemas/Id' }
+        target_name: { type: string, maxLength: 200 }
+        month: { $ref: '#/components/schemas/RouteTargetMonth' }
+        territory:
+          type: object
+          required: [id, code, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            code: { type: string }
+            name: { type: string }
+        division:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        wing:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            name: { type: string }
+        status: { type: string, enum: [pending_approval, approved, rejected, closed] }
+        approved_level: { type: integer, minimum: 0, maximum: 5, description: 'The highest level that has approved; 0 = none.' }
+        current_level: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        approval_request_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        approval_row_version: { type: [integer, 'null'], minimum: 1 }
+        can_decide: { type: boolean }
+    TerritoryTargetRevisionList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TerritoryTargetRevision' } }
     TerritoryTargetSetRowError:
       type: object
       required: [row, column, code]
@@ -21279,7 +21744,8 @@ components:
         column: { type: string, enum: [route, variant, quantity, month] }
         code:
           type: string
-          enum: [unknown_route, not_selling_route, route_not_in_territory, unknown_variant, invalid_quantity, duplicate_row, past_month]
+          enum: [unknown_route, not_selling_route, route_not_in_territory, unknown_variant, invalid_quantity, duplicate_row, past_month, missing_route, variant_not_in_grid]
+        route_code: { type: string, description: 'From 1.73.0: the route of a `missing_route` error (row 0).' }
     TerritoryTargetSetResult:
       type: object
       required: [batch_uuid, dry_run, territory_id, month, rows, content_sha256, replayed]
@@ -21316,7 +21782,7 @@ components:
         replayed: { type: boolean }
     TerritoryTargetAllocationRow:
       type: object
-      required: [territory, division, wing, month, target_name, start_date, end_date, set_id, revision_no, status, dmo_status, wm_status, national_status, upload_status, uploaded_at, lines, total_qty_base, approval_request_id, approval_row_version, current_level, reject_reason, can_decide, can_submit]
+      required: [territory, division, wing, month, target_name, start_date, end_date, set_id, revision_no, status, dmo_status, wm_status, national_status, upload_status, uploaded_at, lines, total_qty_base, approval_request_id, approval_row_version, current_level, reject_reason, can_decide, can_submit, reject_count, revise_status, can_delete, can_revise, can_delete_target]
       additionalProperties: false
       properties:
         territory:
@@ -21360,7 +21826,12 @@ components:
         current_level: { type: [integer, 'null'], minimum: 1, maximum: 5, description: 'The level a pending request waits at.' }
         reject_reason: { type: [string, 'null'], maxLength: 500 }
         can_decide: { type: boolean }
-        can_submit: { type: boolean }
+        can_submit: { type: boolean, description: 'False once a level has approved (1.73.0): the target is deleted or revised first.' }
+        reject_count: { type: integer, minimum: 0, description: 'Rejected submissions of the territory and month (1.73.0).' }
+        revise_status: { type: [string, 'null'], description: 'State of the latest revise request of an approved target: `pending_approval`, `approved`, `rejected` or `closed`; null when there is none (1.73.0).' }
+        can_delete: { type: boolean, description: 'The caller submitted it and no level has approved it (1.73.0).' }
+        can_revise: { type: boolean, description: 'The caller may ask to revise the approved target (1.73.0).' }
+        can_delete_target: { type: boolean, description: 'The revise request was approved: the caller may delete the target (1.73.0).' }
     TerritoryTargetAllocationList:
       type: object
       required: [month, start_date, end_date, items]
@@ -21682,8 +22153,8 @@ components:
       enum: [pending, approved, rejected, withdrawn, superseded, expired]
     ApprovalRole:
       type: string
-      enum: [TSO, DMO, WM, ADMIN, SUPERADMIN]
-      description: 'Portal levels that may be named as approvers (NATIONAL reads only; BRAND has no inbox). An ADMIN decides only with `approvals:w`.'
+      enum: [TSO, DMO, WM, NATIONAL, ADMIN, SUPERADMIN]
+      description: 'Portal levels that may be named as approvers (NATIONAL from 1.73.0; BRAND has no inbox). An ADMIN decides only with `approvals:w`.'
     ApprovalLevel:
       type: object
       required: [roles]

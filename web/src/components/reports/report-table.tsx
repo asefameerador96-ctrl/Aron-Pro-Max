@@ -1,4 +1,5 @@
 import { t, formatNumber, type Locale } from "@/lib/i18n";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
 import { PII_MASK, columnLabel, formatCell, formatVendorCell, type Cell, type ReportColumn } from "@/lib/reports/format";
 import type { ReportResult } from "@/lib/reports/server";
 import { vendorColumns, type HeadCell } from "@/lib/reports/vendor-table";
@@ -8,6 +9,7 @@ import { HeaderSearch } from "./header-search";
 export interface TableExtras {
   search?: { values: Record<string, string>; hidden: [string, string][]; resetHref: (column: string) => string };
   action?: { column: string; href: (row: Record<string, Cell>) => string };
+  sort?: { col?: string; dir?: string; href: (column: string) => string };
 }
 
 /** Result table. PII columns are masked here as well as on the server unless the caller holds the PII permission (defence in depth). */
@@ -19,7 +21,7 @@ export function ReportTable({ result, locale, pii, drill, extras, noData, slug }
     // The vendor's Ant "No Data" body under the kept header row.
     return (
       <div role="region" aria-label={t(locale, "menu.group.reports")} className="overflow-x-auto bg-white">
-        <table className="vp-table min-w-full" data-testid="report-table">
+        <table className={head?.some((h) => h.grade) ? "vp-table vp-graded" : "vp-table min-w-full"} data-testid="report-table">
           <thead>
             {head ? <VendorHead head={head} locale={locale} /> : (
               <tr>
@@ -44,14 +46,19 @@ export function ReportTable({ result, locale, pii, drill, extras, noData, slug }
   const show = (c: ReportColumn, v: Cell) => (c.pii && !pii ? PII_MASK : (head ? formatVendorCell : formatCell)(locale, c, v, labels));
   return (
     <div role="region" aria-label={t(locale, "menu.group.reports")} tabIndex={0} className="relative overflow-x-auto bg-white focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
-      <table className="vp-table min-w-full" data-testid="report-table">
+      <table className={head?.some((h) => h.grade) ? "vp-table vp-graded" : "vp-table min-w-full"} data-testid="report-table">
         <caption className="sr-only">{t(locale, "report.table")}</caption>
         <thead>
           {head ? <VendorHead head={head} locale={locale} /> : <tr>
             {cols.map((c) => (
-              <th key={c.key} scope="col" data-col={c.key}>
+              <th key={c.key} scope="col" data-col={c.key} aria-sort={extras?.sort?.col === c.key ? (extras.sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                 {extras?.action && c.key === extras.action.column ? t(locale, "natrep.action") : columnLabel(locale, c)}
                 {c.unit ? <span className="ml-1 font-normal">({c.unit})</span> : null}
+                {extras?.sort && !(c.pii && !pii) ? (
+                  <a href={extras.sort.href(c.key)} className="vp-sort" data-dir={extras.sort.col === c.key ? extras.sort.dir : undefined} aria-label={`${tv(locale, "rv.sort_by")}: ${columnLabel(locale, c)}`} data-testid={`sort-${c.key}`}>
+                    <svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M4 0 8 5H0Z" /><path d="M4 14 0 9h8Z" /></svg>
+                  </a>
+                ) : null}
                 {extras?.search && !(extras.action && c.key === extras.action.column) ? (
                   <HeaderSearch column={c.key} label={columnLabel(locale, c)} value={extras.search.values[c.key] ?? ""} hidden={extras.search.hidden.filter(([k]) => k !== `cf_${c.key}`)} resetHref={extras.search.resetHref(c.key)} />
                 ) : null}
@@ -108,11 +115,31 @@ export function ReportTable({ result, locale, pii, drill, extras, noData, slug }
 function VendorHead({ head, locale }: { head: HeadCell[]; locale: Locale }) {
   const text = (h: HeadCell) => h.label ?? columnLabel(locale, h.column);
   if (!head.some((h) => h.group)) return <tr>{head.map((h) => <th key={h.column.key} scope="col" data-col={h.column.key}>{text(h)}</th>)}</tr>;
-  const spans: { h: HeadCell; n: number }[] = [];
-  for (const h of head) {
-    const last = spans[spans.length - 1];
-    if (h.group && last?.h.group === h.group) last.n += 1;
-    else spans.push({ h, n: 1 });
+  const runs = (key: (h: HeadCell) => string | undefined) => {
+    const spans: { h: HeadCell; n: number }[] = [];
+    for (const h of head) {
+      const last = spans[spans.length - 1];
+      if (key(h) && last && key(last.h) === key(h)) last.n += 1;
+      else spans.push({ h, n: 1 });
+    }
+    return spans;
+  };
+  const blocks = head.some((h) => h.block);
+  const spans = runs((h) => h.group && `${h.block ?? ""}/${h.group}`);
+  if (blocks) {
+    return (
+      <>
+        <tr>
+          {runs((h) => h.block).map(({ h, n }) => h.block ? <th key={h.column.key} scope="colgroup" colSpan={n}>{h.block}</th> : <th key={h.column.key} scope="col" rowSpan={3} data-col={h.column.key}>{text(h)}</th>)}
+        </tr>
+        <tr>
+          {spans.filter(({ h }) => h.block).map(({ h, n }) => <th key={h.column.key} scope="colgroup" colSpan={n}>{h.group}</th>)}
+        </tr>
+        <tr>
+          {head.filter((h) => h.block).map((h) => <th key={h.column.key} scope="col" data-col={h.column.key} data-grade={h.grade}>{text(h)}</th>)}
+        </tr>
+      </>
+    );
   }
   return (
     <>

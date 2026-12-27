@@ -79,7 +79,7 @@ describe("query builder input validation", () => {
     expect((q.products ?? []).every((n) => Number.isSafeInteger(n) && n < 2 ** 31)).toBe(true); // int32 id space
   });
   it("a single-date report ignores from/to silently but a range report ignores `date`: both fine; singleDate with invalid date falls back to today", () => {
-    expect(buildReportQuery(reportBySlug("gigo")!, { date: "2026-02-30" }, null, "json", "2026-10-07").period).toEqual({ date: "2026-10-07" });
+    expect(buildReportQuery(reportBySlug("gigo-attendance")!, { date: "2026-02-30" }, null, "json", "2026-10-07").period).toEqual({ date: "2026-10-07" });
   });
 });
 

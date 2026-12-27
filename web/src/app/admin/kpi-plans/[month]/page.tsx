@@ -28,7 +28,7 @@ export default async function KpiPlanPage({ params }: { params: Promise<{ month:
   const tree = await geoTree(session.at); // the scope of an amount is picked by name (lane portal-familiarity)
   return (
     <div className="space-y-4">
-      <PageHeading title={t("kp.edit.title", { month })} actions={<Link href="/admin/kpi-plans" className="underline">{t("kp.edit.back")}</Link>} />
+      <PageHeading title={t("kp.edit.title", { month })} actions={<span className="flex gap-4"><Link href={`/admin/kpi-plans/${month}/results`} className="underline" data-testid="kp-results">{t("ks.open")}</Link><Link href="/admin/kpi-plans" className="underline">{t("kp.edit.back")}</Link></span>} />
       {plan.version === 0 ? <p className="text-sm text-slate-600" data-testid="kp-new-month">{t("kp.edit.new")}</p> : null}
       {plan.copied_from !== null && plan.multiplier_bp !== null ? <p className="text-sm text-slate-600" data-testid="kp-copied">{t("kp.edit.copied", { from: plan.copied_from, pct: bpText(plan.multiplier_bp) })}</p> : null}
       <Card>

@@ -90,7 +90,9 @@ describe("query builder", () => {
     expect(excel.output.format).toBe("xlsx");
   });
   it("single-date reports take one date", () => {
-    expect(buildReportQuery(reportBySlug("gigo")!, { date: "2026-10-03" }, null, "json", "2026-10-07").period).toEqual({ date: "2026-10-03" });
+    // the GIGO Report takes one month, the running one when none or a wrong one is given
+    for (const [month, want] of [["2026-09", "2026-09"], ["2026-13", "2026-10"], ["", "2026-10"]]) expect(buildReportQuery(reportBySlug("gigo")!, { month: month! }, null, "xlsx", "2026-10-07").period).toEqual({ month: want });
+    expect(buildReportQuery(reportBySlug("gigo-attendance")!, { date: "2026-10-03" }, null, "json", "2026-10-07").period).toEqual({ date: "2026-10-03" });
   });
   it("accepts std criteria as operator plus value", () => {
     const q = buildReportQuery(reportBySlug("std-memo")!, { std_op: ">=", std_val: "2.5" }, null);

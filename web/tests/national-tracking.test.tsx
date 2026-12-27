@@ -17,7 +17,7 @@ import { lbHref, parseLb } from "@/lib/leaderboard/query";
 import { DASHBOARD_MENU } from "@/lib/menu/menu";
 import { NATIONAL_TREE } from "@/lib/menu/nav-tree";
 import { WEB_REPORTS } from "@/lib/reports/catalog";
-import { achText, bandOfBp, pickBrands, shareText, shareWidth, whole, windowOf } from "@/lib/tracking/format";
+import { achText, bandOfBp, packRow, pickBrands, shareText, shareWidth, unpackValues, whole, windowOf } from "@/lib/tracking/format";
 import { parseTracking, trackingSearch } from "@/lib/tracking/query";
 
 const html = (el: ReactElement, locale: "en" | "bn" = "en") => renderToStaticMarkup(<I18nProvider locale={locale}>{el}</I18nProvider>);
@@ -172,6 +172,14 @@ const grid: Schemas["TrackingGrid"] = {
   sales_bands: { counts: [0, 0, 0, 2], shares: [0, 0, 0, 10000] }, memo_bands: { counts: [2, 0, 0, 0], shares: [10000, 0, 0, 0] },
 };
 
+describe("packed rows", () => {
+  it("give back every number and drop the brands without a figure", () => {
+    for (const row of grid.rows) expect(unpackValues(packRow(row)[4], 2)).toEqual(row.v);
+    expect(packRow(grid.rows[1]!)[4]).toBe("0:800,50,625,1,1,10000");
+    expect(unpackValues("", 2)).toEqual([0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1]);
+  });
+});
+
 describe("rendered labels", () => {
   it("band cards: four per section with count, Routes and a two-decimal share", () => {
     const h = html(<BandRow locale="en" id="sales" title="SALES" bands={grid.sales_bands} />);
@@ -180,19 +188,19 @@ describe("rendered labels", () => {
     expect(h.match(/>Routes</g)?.length).toBe(4);
   });
   it("grid: three-level header, frozen columns, dash for no target, D dot with its hint, pinned TOTAL, legend", () => {
-    const h = html(<TrackingBoard grid={grid} excelQuery="from=2026-11-29&to=2026-11-30" />);
+    const h = html(<TrackingBoard grid={grid} rows={grid.rows.map(packRow)} excelQuery="from=2026-11-29&to=2026-11-30" />);
     for (const s of ["Territory", "Route Name", "Route Code", "Maxim", "Avon", "Sales", "Memo", "Target", "Achievement", "Ach. %", "TOTAL", "ROUTE WISE SALES &amp; MEMO PERFORMANCE", "All Brands", "81.3%", "150.0%", "6.3%", "Below 80% achievement: needs improvement", "(Excellent)", "(Needs Improvement)", 'href="/api/bff/tracking/xlsx?from=2026-11-29&amp;to=2026-11-30"']) expect(h, s).toContain(s);
     expect(h).toContain(">-<"); // a cell without a target
     expect(h).toContain('data-testid="trk-total"');
     expect(h.match(/role="row"/g)?.length).toBeGreaterThanOrEqual(6);
   });
   it("grid in Bangla keeps the numbers readable and uses the Bangla labels", () => {
-    const h = html(<TrackingBoard grid={grid} excelQuery="x=1" />, "bn");
+    const h = html(<TrackingBoard grid={grid} rows={grid.rows.map(packRow)} excelQuery="x=1" />, "bn");
     expect(h).toContain("রুট কোড");
     expect(h).toContain("মোট");
   });
   it("grid with no routes says so and still shows the legend", () => {
-    const h = html(<TrackingBoard grid={{ ...grid, rows: [], routes: 0 }} excelQuery="x=1" />);
+    const h = html(<TrackingBoard grid={grid} rows={[]} excelQuery="x=1" />);
     expect(h).toContain('data-testid="trk-empty"');
     expect(h).toContain('data-testid="trk-legend"');
   });
@@ -248,7 +256,7 @@ describe("leaderboard rendering", () => {
       from: "2026-11-01", to: "2026-11-30", level: "division", total: 50, selected: 0, categories: ["cigarette", "bidi", "lighter", "match"], as_of: "2026-11-30T10:00:00Z",
       items: [{ id: 1, name: "North", parent: "Dhaka", cells: [{ actual: 80516000, pace_target: 1, mtd_bp: 12000 }, { actual: 45500, pace_target: 1, mtd_bp: 9000 }, { actual: 999, pace_target: 1, mtd_bp: null }, { actual: 0, pace_target: 0, mtd_bp: null }] }],
     };
-    const h = html(<ByProduct data={data} tabHref={{ division: "/a", territory: "/b" }} filter={null} />);
-    for (const s of ["By-Product Leaderboard", "Division", "Territory", "0/50", "Cigarette", "Bidi", "Lighter", "Match", "805.16L", "100%+", "45.5K", "90%", "▼", "⇅"]) expect(h, s).toContain(s);
+    const h = html(<ByProduct data={{ ...data, selected: 2 }} tabHref={{ division: "/a", territory: "/b" }} filter={null} />);
+    for (const s of ["By-Product Leaderboard", "Division", "Territory", "2/50", "Cigarette", "Bidi", "Lighter", "Match", "805.16L", "100%+", "45.5K", "90%", "▼", "⇅"]) expect(h, s).toContain(s);
   });
 });

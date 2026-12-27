@@ -8,6 +8,7 @@ import com.aktcl.aron.backend.platform.FieldError
 import com.aktcl.aron.backend.platform.wire
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.rules.KpiPayout
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.jdbi.v3.core.Handle
@@ -51,7 +53,12 @@ internal class KpiPlan(
     val month: LocalDate, val name: String, val status: String, val basis: String, val includeToday: Boolean, val thresholdBp: Int, val capBp: Int,
     val brandVisible: Boolean, val copiedFrom: LocalDate?, val multiplierBp: Int?, val reason: String, val version: Int, val updatedAt: Instant?,
     val components: List<KpiPlanComponent>, val amounts: List<KpiPlanAmount>,
+    /** The engine rules as stored (`app.kpi_plan_engine`, contract KpiEngineRules); null for a plan that is calculated on read. */
+    val rules: JsonObject? = null,
 ) {
+    /** The rules in the engine's own form. */
+    val engine: KpiEngine.Rules? by lazy { rules?.let(KpiPlans::engineRules) }
+
     /** The head members shared by the list row and the detail. */
     fun head(): Map<String, JsonElement> = buildJsonObject {
         put("month", YearMonth.from(month).toString()); put("name", name); put("status", status); put("projection_basis", basis); put("include_today", includeToday)
@@ -63,10 +70,11 @@ internal class KpiPlan(
     fun json(): JsonObject = JsonObject(head() + mapOf(
         "components" to buildJsonArray { ordered().forEach { add(it.json()) } },
         "amounts" to buildJsonArray { amounts.forEach { add(it.json()) } },
+        "rules" to (rules ?: JsonNull),
     ))
 
     /** What the audit log keeps: the head, the components and the number of amount rows (the rows themselves can be thousands). */
-    fun auditJson(): JsonObject = JsonObject(head() + mapOf("components" to buildJsonArray { ordered().forEach { add(it.json()) } }, "amount_rows" to JsonPrimitive(amounts.size)))
+    fun auditJson(): JsonObject = JsonObject(head() + mapOf("components" to buildJsonArray { ordered().forEach { add(it.json()) } }, "amount_rows" to JsonPrimitive(amounts.size), "rules" to (rules ?: JsonNull)))
 
     /** Components in print order: section (sales, memo, BLM, CPR), then the display order, then the key. */
     fun ordered(): List<KpiPlanComponent> = components.sortedWith(compareBy({ KpiPlans.SECTIONS.indexOf(it.section) }, { it.order }, { it.key }))
@@ -97,7 +105,7 @@ internal object KpiPlans {
     private val SCOPES = listOf("default", "wing", "division", "territory", "zone", "sr")
     private val KEY_RE = Regex("^[a-z][a-z0-9_]{1,39}$")
     private val MONTH_RE = Regex("^[0-9]{4}-(0[1-9]|1[0-2])$")
-    private val PLAN_MEMBERS = setOf("name", "status", "projection_basis", "include_today", "threshold_bp", "cap_bp", "brand_visible", "change_reason", "components", "amounts")
+    private val PLAN_MEMBERS = setOf("name", "status", "projection_basis", "include_today", "threshold_bp", "cap_bp", "brand_visible", "change_reason", "components", "amounts", "rules")
     private val COMPONENT_MEMBERS = setOf("key", "section", "label_en", "label_bn", "measure", "brand_id", "category_code", "target_source", "threshold_bp", "cap_bp", "display", "display_order", "active")
     private val AMOUNT_MEMBERS = setOf("component_key", "scope_type", "scope_id", "amount_mtk", "target_value")
     private val COPY_MEMBERS = setOf("from_month", "multiplier_bp", "name", "change_reason")
@@ -123,15 +131,32 @@ internal object KpiPlans {
         }.list()
         val amounts = h.createQuery("SELECT component_key, scope_type, scope_id, amount_mtk, target_value FROM app.kpi_plan_amount WHERE month = :m ORDER BY component_key, scope_type, scope_id")
             .bind("m", month).map { rs, _ -> KpiPlanAmount(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getLong(4).takeIf { !rs.wasNull() }, rs.getLong(5).takeIf { !rs.wasNull() }) }.list()
+        val rules = h.createQuery("SELECT rules::text FROM app.kpi_plan_engine WHERE month = :m").bind("m", month).mapTo(String::class.java).findOne().orElse(null)?.let { Json.parseToJsonElement(it).jsonObject }
         return h.createQuery(
             "SELECT name, status, projection_basis, include_today, threshold_bp, cap_bp, brand_visible, copied_from, multiplier_bp, change_reason, version, updated_at FROM app.kpi_plan WHERE month = :m",
         ).bind("m", month).map { rs, _ ->
             KpiPlan(
                 month, rs.getString(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getInt(5), rs.getInt(6), rs.getBoolean(7), rs.getObject(8, LocalDate::class.java),
-                rs.getInt(9).takeIf { !rs.wasNull() }, rs.getString(10), rs.getInt(11), rs.getTimestamp(12)?.toInstant(), components, amounts,
+                rs.getInt(9).takeIf { !rs.wasNull() }, rs.getString(10), rs.getInt(11), rs.getTimestamp(12)?.toInstant(), components, amounts, rules,
             )
         }.findOne().orElse(null)
     }
+
+    /**
+     * The engine plan of a KPI month: its own published plan, else the latest published engine plan before it, renamed to the month (a plan applies until the next one). Null when
+     * the month has a published plan that is calculated on read, or no engine plan reaches it.
+     */
+    fun effective(h: Handle, month: LocalDate): KpiPlan? {
+        val own = load(h, month)?.takeIf { it.status == "published" }
+        if (own != null) return own.takeIf { it.rules != null }
+        val from = h.createQuery("SELECT max(p.month) FROM app.kpi_plan p JOIN app.kpi_plan_engine e ON e.month = p.month WHERE p.status = 'published' AND p.month < :m").bind("m", month)
+            .map { rs, _ -> rs.getObject(1, LocalDate::class.java) }.list().singleOrNull() ?: return null
+        val p = load(h, from) ?: return null
+        return KpiPlan(from, defaultName(month), p.status, p.basis, p.includeToday, p.thresholdBp, p.capBp, p.brandVisible, p.copiedFrom, p.multiplierBp, p.reason, p.version, p.updatedAt, p.components, p.amounts, p.rules)
+    }
+
+    /** A plan read back from the copy a preparation keeps. */
+    fun ofSnapshot(month: LocalDate, snapshot: JsonObject): KpiPlan = parse(month, JsonObject(snapshot.filterKeys { it in PLAN_MEMBERS }))
 
     /** One row per plan month, newest first (the plan list and the KPI Month List of the report). */
     fun list(h: Handle, publishedOnly: Boolean): List<KpiPlan> =
@@ -221,10 +246,67 @@ internal object KpiPlans {
         amounts.groupBy { Triple(it.componentKey, it.scopeType, it.scopeId) }.values.firstOrNull { it.size > 1 }?.let { bad("body.amounts", "duplicate_row") }
         val status = oneOf(body, "status", listOf("draft", "published"), "body.status")
         if (status == "published" && components.none { it.active }) bad("body.components", "nothing_to_pay")
+        val rules = (body["rules"] as? JsonElement)?.takeIf { it !is JsonNull }?.let { rulesOf(it as? JsonObject ?: bad("body.rules", "invalid_type"), components) }
+        if (rules != null) {
+            // The engine decides per territory and counts up to yesterday: an amount below the territory, a typed target or a day of today would be ignored, so it is refused.
+            amounts.indexOfFirst { it.scopeType == "zone" || it.scopeType == "sr" }.takeIf { it >= 0 }?.let { bad("body.amounts[$it].scope_type", "not_allowed") }
+            amounts.indexOfFirst { it.target != null }.takeIf { it >= 0 }?.let { bad("body.amounts[$it].target_value", "not_allowed") }
+            if (bool(body, "include_today", "body.include_today")) bad("body.include_today", "not_allowed")
+        }
         return KpiPlan(
             month, text(body, "name", 1, 80, "body.name"), status, oneOf(body, "projection_basis", listOf("calendar_days", "working_days"), "body.projection_basis"),
             bool(body, "include_today", "body.include_today"), threshold, cap, bool(body, "brand_visible", "body.brand_visible"), null, null,
-            text(body, "change_reason", 10, 500, "body.change_reason"), 0, null, components, amounts,
+            text(body, "change_reason", 10, 500, "body.change_reason"), 0, null, components, amounts, rules,
+        )
+    }
+
+    private val RULE_MEMBERS = setOf("working_days", "leading_pair", "leading_halve_below", "kept_pair", "min_sales", "memo_pair", "cpr")
+
+    /** The checked engine rules: every pair and every least-sales entry names a line of its own section. */
+    private fun rulesOf(o: JsonObject, components: List<KpiPlanComponent>): JsonObject {
+        o.keys.firstOrNull { it !in RULE_MEMBERS }?.let { bad("body.rules.$it", "unknown_member") }
+        fun keys(section: String) = components.filter { it.section == section }.map { it.key }.toSet()
+        fun pair(name: String, section: String): JsonElement {
+            val at = "body.rules.$name"
+            val a = when (val e = o[name]) { null, is JsonNull -> return JsonNull; is JsonArray -> e; else -> bad(at, "invalid_type") }
+            val named = a.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: bad(at, "invalid_type") }
+            if (named.size != 2 || named[0] == named[1]) bad(at)
+            if (named.any { it !in keys(section) }) bad(at, "unknown_component")
+            return a
+        }
+        val sales = keys("cig_sales")
+        val least = (o["min_sales"] as? JsonArray ?: bad("body.rules.min_sales", "required")).mapIndexed { i, e ->
+            val at = "body.rules.min_sales[$i]"
+            val m = e as? JsonObject ?: bad(at, "invalid_type")
+            m.keys.firstOrNull { it != "component_key" && it != "min_sales" }?.let { bad("$at.$it", "unknown_member") }
+            val key = text(m, "component_key", 2, 40, "$at.component_key").takeIf { it in sales } ?: bad("$at.component_key", "unknown_component")
+            key to long(m, "min_sales", 0L..KpiPayout.MAX_QUANTITY, "$at.min_sales")
+        }
+        if (least.map { it.first }.toSet().size != least.size) bad("body.rules.min_sales", "duplicate_key")
+        val c = o["cpr"] as? JsonObject ?: bad("body.rules.cpr", "required")
+        c.keys.firstOrNull { it !in setOf("floor_bp", "raise_bp", "keep_above_bp", "cap_bp") }?.let { bad("body.rules.cpr.$it", "unknown_member") }
+        fun band(k: String) = long(c, k, 0L..10_000L, "body.rules.cpr.$k")
+        if (band("floor_bp") > band("cap_bp")) bad("body.rules.cpr.floor_bp", "above_cap")
+        if (band("cap_bp") == 0L) bad("body.rules.cpr.cap_bp")
+        return buildJsonObject {
+            put("working_days", optLong(o, "working_days", 1L..31L, "body.rules.working_days")?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("leading_pair", pair("leading_pair", "cig_sales")); put("leading_halve_below", long(o, "leading_halve_below", 0L..KpiPayout.MAX_QUANTITY, "body.rules.leading_halve_below"))
+            put("kept_pair", pair("kept_pair", "cig_sales"))
+            put("min_sales", buildJsonArray { least.forEach { (k, v) -> add(buildJsonObject { put("component_key", k); put("min_sales", v) }) } })
+            put("memo_pair", pair("memo_pair", "cig_memo"))
+            put("cpr", buildJsonObject { listOf("floor_bp", "raise_bp", "keep_above_bp", "cap_bp").forEach { put(it, band(it)) } })
+        }
+    }
+
+    /** Stored rules (already checked by [rulesOf]) in the engine's form. */
+    fun engineRules(o: JsonObject): KpiEngine.Rules {
+        fun pair(k: String) = (o[k] as? JsonArray)?.map { (it as JsonPrimitive).content }?.let { KpiEngine.Pair2(it[0], it[1]) }
+        fun int(from: JsonObject, k: String) = (from.getValue(k) as JsonPrimitive).content.toInt()
+        val c = o.getValue("cpr").jsonObject
+        return KpiEngine.Rules(
+            prim(o, "working_days")?.content?.toInt(), pair("leading_pair"), (o.getValue("leading_halve_below") as JsonPrimitive).content.toLong(), pair("kept_pair"),
+            (o.getValue("min_sales") as JsonArray).associate { (it.jsonObject.getValue("component_key") as JsonPrimitive).content to (it.jsonObject.getValue("min_sales") as JsonPrimitive).content.toLong() },
+            pair("memo_pair"), KpiEngine.CprBands(int(c, "floor_bp"), int(c, "raise_bp"), int(c, "keep_above_bp"), int(c, "cap_bp")),
         )
     }
 
@@ -278,14 +360,19 @@ internal object KpiPlans {
         val amounts = h.prepareBatch("INSERT INTO app.kpi_plan_amount (month, component_key, scope_type, scope_id, amount_mtk, target_value) VALUES (:m, :k, :st, :si, :a, :t)")
         plan.amounts.forEach { amounts.bind("m", plan.month).bind("k", it.componentKey).bind("st", it.scopeType).bind("si", it.scopeId).bind("a", it.amountMtk).bind("t", it.target).add() }
         if (plan.amounts.isNotEmpty()) amounts.execute()
+        if (exists) h.createUpdate("DELETE FROM app.kpi_plan_engine WHERE month = :m").bind("m", plan.month).execute()
+        plan.rules?.let { h.createUpdate("INSERT INTO app.kpi_plan_engine (month, rules) VALUES (:m, CAST(:r AS jsonb))").bind("m", plan.month).bind("r", it.toString()).execute() }
     }
 
     /** Saves the month's plan as a whole. [ifMatch] is the version the caller read (0 creates the month); a stale one is 412. */
     fun put(db: Database, actor: AronPrincipal, month: LocalDate, ifMatch: Int, body: JsonObject, requestId: String?): JsonObject {
-        val plan = parse(month, body)
+        parse(month, body) // the shape is judged before any lock
         return db.jdbi.inTransaction<JsonObject, Exception> { h ->
             lock(h, month)
             val before = load(h, month)
+            // A body without `rules` keeps the rules the plan has (a caller that does not know them must not drop them); an explicit null removes them.
+            val kept = before?.rules?.takeIf { "rules" !in body }
+            val plan = parse(month, if (kept == null) body else JsonObject(body + ("rules" to kept)))
             if ((before?.version ?: 0) != ifMatch) throw ApiProblem(ProblemCode.ERR_PRECONDITION_FAILED, "the plan changed since you read it")
             checkAgainstData(h, plan)
             store(h, actor, plan, before != null)
@@ -315,7 +402,7 @@ internal object KpiPlans {
                 if (scaled != null && scaled > KpiPayout.MAX_AMOUNT_MTK) bad("body.multiplier_bp", "amount_too_large")
                 KpiPlanAmount(a.componentKey, a.scopeType, a.scopeId, scaled, a.target)
             }
-            val plan = KpiPlan(month, name, "draft", source.basis, source.includeToday, source.thresholdBp, source.capBp, source.brandVisible, from, multiplier, reason, 0, null, source.components, amounts)
+            val plan = KpiPlan(month, name, "draft", source.basis, source.includeToday, source.thresholdBp, source.capBp, source.brandVisible, from, multiplier, reason, 0, null, source.components, amounts, source.rules)
             store(h, actor, plan, false)
             val saved = load(h, month) ?: throw IllegalStateException("the plan of $month was not stored")
             AuditLog.write(h, actor, "kpi_plan", YearMonth.from(month).toString(), "copy", null, saved.auditJson(), reason, requestId)

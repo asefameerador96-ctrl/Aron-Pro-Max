@@ -95,3 +95,10 @@ ReportKey:
   - unique-memo
   - browse-retailer
   - route-std-live
+  - gigo-outlets
+  - gigo-summary
+  - gigo-workbook
+  - outlet-approval
+  - tso-sr-daily
+  - tso-sr-daily-missed
+  - tso-sr-daily-workbook

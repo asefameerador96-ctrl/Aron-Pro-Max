@@ -6,6 +6,7 @@ import com.aktcl.aron.backend.platform.AronPrincipal
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.Reach
 import com.aktcl.aron.backend.platform.WorkingCalendarRepo
+import com.aktcl.aron.backend.platform.wire
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
@@ -64,7 +65,7 @@ internal class KpiPayoutSheet(
  * - Days: the plan's basis; calendar days with today not counted by default, so after the month the projection is the actual. The working-days
  *   basis uses the working calendar at the SR's zone (Friday and the marked days off); the calendar basis ignores holidays.
  * - BRAND users: refused unless the month's plan says `brand_visible`; then only the components of their own brands (no BLM, no CPR), totals over those.
- * Nothing is stored and nothing is frozen: a late memo of the month changes the figure on the next read (a month close is not built).
+ * That is a plan WITHOUT engine rules. A month the KPI engine prepared ([KpiEngineService]) is read from its result table instead, and is locked once closed (D-KPI-ENGINE-01).
  */
 class KpiPayoutService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM) {
 
@@ -100,22 +101,26 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
 
     /** The published months, newest first: the KPI Month List of the report page. */
     fun months(role: Role): JsonObject = db.jdbi.withHandle<JsonObject, Exception> { h ->
+        // An engine month is listed once it is prepared (its plan can be an earlier month's); a month calculated on read when its plan is published.
+        val prepared = KpiEngineStore.months(h)
+        val listed = (prepared + KpiPlans.list(h, true).filter { p -> p.rules == null && prepared.none { it.month == p.month } }).sortedByDescending { it.month }
         buildJsonObject {
             put("items", buildJsonArray {
-                KpiPlans.list(h, true).filter { role != Role.BRAND || it.brandVisible }.forEach { add(buildJsonObject { put("month", YearMonth.from(it.month).toString()); put("name", it.name) }) }
+                listed.filter { role != Role.BRAND || it.brandVisible }.forEach { add(buildJsonObject { put("month", YearMonth.from(it.month).toString()); put("name", it.name) }) }
             })
         }
     }
 
     // D-SCALE-04 (scale audit finding 5): the sheet is a read-only report over the month's facts, so it runs on the read pool like every other report
     // (it ran on the write pool, the one the phones' uploads use). The plan editor's reads above stay on the write pool: they follow a save.
-    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): KpiPayoutSheet = db.readJdbi.withHandle<KpiPayoutSheet, Exception> { h ->
+    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, nodeIds: List<Long> = emptyList()): KpiPayoutSheet = db.readJdbi.withHandle<KpiPayoutSheet, Exception> { h ->
         val month = KpiPlans.month(monthRaw, "query.month")
-        val plan = KpiPlans.load(h, month)?.takeIf { it.status == "published" } ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no published KPI plan for ${YearMonth.from(month)}")
+        KpiEngineStore.current(h, month)?.let { return@withHandle storedSheet(h, it, reach, role, brands, level, nodeId, nodeIds) }
+        val plan = KpiPlans.load(h, month)?.takeIf { it.status == "published" && it.rules == null } ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no published KPI plan for ${YearMonth.from(month)}")
         if (role == Role.BRAND && !plan.brandVisible) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the KPI report of this month is not open to brand users")
         val own = brands.orEmpty().toSet()
         val components = plan.ordered().filter { it.active && (role != Role.BRAND || (it.brandId != null && it.brandId in own)) }
-        val node = resolveScopedNode(h, reach, level, nodeId, ProblemCode.ERR_OUT_OF_SCOPE)
+        val node = area(h, reach, level, nodeId, nodeIds)
         val today = today()
         val ym = YearMonth.from(month)
         val counted = if (plan.includeToday) today else today.minusDays(1)
@@ -245,6 +250,121 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
         KpiPayoutSheet(plan, components, node.ref, today, through, calendarDays, rows)
     }
 
+    /** The node of the report: one node, or the union of several of one level ([nodeIds], the multi-select of the page). Every one must be inside the reach. */
+    private fun area(h: org.jdbi.v3.core.Handle, reach: Reach, level: String?, nodeId: Long?, nodeIds: List<Long>): ScopedNode {
+        // A house is its zones (`app.zone.house_id`), those the reach has.
+        if (level == "house" && (nodeIds.isNotEmpty() || nodeId != null)) {
+            val ids = nodeIds.ifEmpty { listOf(nodeId!!) }
+            val byHouse = h.createQuery("SELECT house_id, id FROM app.zone WHERE house_id = ANY(:h)").bindArray("h", Long::class.javaObjectType, ids)
+                .map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.list().filter { reach.national || it.second in reach.zoneIds }.groupBy({ it.first }, { it.second })
+            if (ids.any { it !in byHouse }) throw ApiProblem(ProblemCode.ERR_OUT_OF_SCOPE, "node is outside your reach")
+            return ScopedNode(NodeRefDto("house", ids.first(), null, null), byHouse.values.flatten())
+        }
+        if (nodeIds.isEmpty()) return resolveScopedNode(h, reach, level, nodeId, ProblemCode.ERR_OUT_OF_SCOPE)
+        val nodes = nodeIds.map { resolveScopedNode(h, reach, level, it, ProblemCode.ERR_OUT_OF_SCOPE) }
+        return ScopedNode(nodes.first().ref, nodes.flatMap { it.zones.orEmpty() }.distinct())
+    }
+
+    /** The sheet of an engine month: what the KPI engine stored under the current preparation, nothing calculated here. A line the SR does not have (a removed brand) prints zeros. */
+    private fun storedSheet(h: org.jdbi.v3.core.Handle, prep: KpiPreparation, reach: Reach, role: Role, brands: List<Long>?, level: String?, nodeId: Long?, nodeIds: List<Long>): KpiPayoutSheet {
+        val plan = prep.plan
+        if (role == Role.BRAND && !plan.brandVisible) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the KPI report of this month is not open to brand users")
+        val own = brands.orEmpty().toSet()
+        val components = plan.ordered().filter { it.active && (role != Role.BRAND || (it.brandId != null && it.brandId in own)) }
+        val node = area(h, reach, level, nodeId, nodeIds)
+        val last = KpiEngineStore.lastRun(h, prep.id)
+        val days = TillDateDays(last?.second ?: 0, prep.daysTotal)
+        val scope = when { node.routes != null -> " AND p.route_ids && :ids"; node.zones != null -> " AND p.zone_id = ANY(:ids)"; else -> "" }
+        fun <T : org.jdbi.v3.core.statement.Query> scoped(q: T): T { (node.routes ?: node.zones)?.let { q.bindArray("ids", Long::class.javaObjectType, it.toList()) }; return q }
+        val cells = HashMap<Long, HashMap<String, KpiPayoutCell>>()
+        val byKey = components.associateBy { it.key }
+        scoped(h.createQuery(
+            "SELECT x.user_id, x.component_key, x.target, x.actual, x.amount_mtk, x.projection_milli, x.raw_bp, x.printed_bp, x.earned_mtk, x.status FROM app.kpi_sr_result x " +
+                "JOIN app.kpi_prepared_sr p ON p.preparation_id = x.preparation_id AND p.user_id = x.user_id WHERE x.preparation_id = :p$scope",
+        ).bind("p", prep.id)).map { rs, _ ->
+            val c = byKey[rs.getString(2)]
+            if (c != null) {
+                val projection = rs.getLong(6).takeIf { !rs.wasNull() }
+                val r = KpiPayout.Result(projection, rs.getLong(7), rs.getLong(8), rs.getLong(9), KpiPayout.Status.entries.first { s -> s.wire == rs.getString(10) })
+                cells.getOrPut(rs.getLong(1)) { HashMap() }[c.key] = KpiPayoutCell(c, rs.getLong(3), rs.getLong(4), rs.getLong(5), r)
+            }
+        }.list()
+        val rows = scoped(h.createQuery(
+            """
+            SELECT p.user_id, w.name, d.name, t.code, t.name, z.code, z.name, u.username, u.full_name
+              FROM app.kpi_prepared_sr p JOIN app.app_user u ON u.id = p.user_id JOIN app.zone z ON z.id = p.zone_id JOIN app.territory t ON t.id = p.territory_id
+              JOIN app.division d ON d.id = t.division_id JOIN app.wing w ON w.id = d.wing_id WHERE p.preparation_id = :p$scope
+            """,
+        ).bind("p", prep.id)).map { rs, _ ->
+            val id = rs.getLong(1)
+            KpiPayoutRow(id, rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), days, components.map { c ->
+                cells[id]?.get(c.key) ?: KpiPayoutCell(c, 0L, 0L, 0L, KpiPayout.Result(if (c.measure == "cpr") null else 0L, 0L, 0L, 0L, KpiPayout.Status.NO_AMOUNT))
+            })
+        }.list().sortedWith(compareBy({ it.wing }, { it.division }, { it.territory }, { it.zone }, { it.username }))
+        return KpiPayoutSheet(plan, components, node.ref, today(), last?.first, days, rows)
+    }
+
+    /**
+     * One SR's month line by line, removed brands included: target, actual, days, projection, achievement, amount, bonus and the reason of the territory decision, as stored.
+     * Only for an engine month; an SR outside the caller's reach is answered like one that does not exist.
+     */
+    fun explain(reach: Reach, role: Role, monthRaw: String?, userId: Long): JsonObject = db.readJdbi.withHandle<JsonObject, Exception> { h ->
+        val month = KpiPlans.month(monthRaw, "query.month")
+        fun missing() = ApiProblem(ProblemCode.ERR_NOT_FOUND, "no KPI result of this SR for ${YearMonth.from(month)}")
+        if (role == Role.BRAND) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the lines of one SR are not open to brand users")
+        val prep = KpiEngineStore.current(h, month) ?: throw missing()
+        val node = resolveScopedNode(h, reach, null, null, ProblemCode.ERR_OUT_OF_SCOPE)
+        class Who(val zoneId: Long, val territoryId: Long, val routes: List<Long>, val previousCpr: Int?, val username: String, val name: String, val zone: String, val territory: String)
+        val who = h.createQuery(
+            "SELECT p.zone_id, p.territory_id, p.route_ids, p.previous_cpr_bp, u.username, u.full_name, z.name, t.name FROM app.kpi_prepared_sr p JOIN app.app_user u ON u.id = p.user_id " +
+                "JOIN app.zone z ON z.id = p.zone_id JOIN app.territory t ON t.id = p.territory_id WHERE p.preparation_id = :p AND p.user_id = :u",
+        ).bind("p", prep.id).bind("u", userId).map { rs, _ ->
+            @Suppress("UNCHECKED_CAST")
+            Who(rs.getLong(1), rs.getLong(2), (rs.getArray(3).array as Array<Long>).toList(), rs.getInt(4).takeIf { !rs.wasNull() }, rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8))
+        }.findOne().orElse(null) ?: throw missing()
+        val routes = node.routes; val zones = node.zones
+        if (routes != null && who.routes.none { it in routes }) throw missing()
+        if (routes == null && zones != null && who.zoneId !in zones) throw missing()
+        val last = KpiEngineStore.lastRun(h, prep.id)
+        val stored = h.createQuery("SELECT to_jsonb(x)::text FROM app.kpi_sr_result x WHERE preparation_id = :p AND user_id = :u").bind("p", prep.id).bind("u", userId).mapTo(String::class.java).list()
+            .map { kotlinx.serialization.json.Json.parseToJsonElement(it) as JsonObject }.associateBy { (it.getValue("component_key") as JsonPrimitive).content }
+        val decisions = h.createQuery("SELECT component_key, previous_sales, reason FROM app.kpi_territory_decision WHERE preparation_id = :p AND territory_id = :t").bind("p", prep.id).bind("t", who.territoryId)
+            .map { rs, _ -> rs.getString(1) to (rs.getLong(2) to rs.getString(3)) }.list().toMap()
+        buildJsonObject {
+            put("month", YearMonth.from(month).toString()); put("name", prep.plan.name); put("sr_user_id", userId); put("username", who.username); put("fullname", who.name); put("zone", who.zone); put("territory", who.territory)
+            put("version", prep.version); put("prepared_at", prep.preparedAt.wire()); put("closed_at", prep.closedAt?.wire()?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("through_date", last?.first?.let { JsonPrimitive(it.toString()) } ?: JsonNull); put("days_total", prep.daysTotal); put("days_elapsed", last?.second ?: 0)
+            put("previous_cpr_bp", who.previousCpr?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("lines", buildJsonArray {
+                prep.plan.ordered().filter { it.active }.forEach { c ->
+                    val x = stored[c.key]; val d = decisions[c.key]
+                    fun figure(k: String) = x?.get(k) ?: JsonPrimitive(0)
+                    add(buildJsonObject {
+                        put("key", c.key); put("section", c.section); put("label_en", c.labelEn); put("label_bn", c.labelBn?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("reason", d?.second ?: if (x == null) "no_calls" else "eligible"); put("previous_sales", d?.first?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("target", figure("target")); put("actual", figure("actual")); put("projection_milli", x?.get("projection_milli") ?: JsonNull); put("raw_bp", figure("raw_bp")); put("printed_bp", figure("printed_bp"))
+                        put("amount_mtk", figure("amount_mtk")); put("bonus_mtk", figure("bonus_mtk")); put("earned_mtk", figure("earned_mtk")); put("status", x?.get("status") ?: JsonPrimitive("no_amount"))
+                        put("threshold_bp", c.thresholdBp ?: prep.plan.thresholdBp); put("cap_bp", c.capBp ?: prep.plan.capBp)
+                    })
+                }
+            })
+        }
+    }
+
+    /** The preparations and run requests of a KPI month. */
+    fun runs(monthRaw: String?): JsonObject { val month = KpiPlans.month(monthRaw, "path.month"); return db.jdbi.withHandle<JsonObject, Exception> { h -> KpiEngineStore.runs(h, month) } }
+
+    /** "Run preparation again" for a KPI month; the worker does it within a minute or two. */
+    fun requestRun(actor: AronPrincipal, monthRaw: String?, body: JsonObject, requestId: String?): JsonObject {
+        val month = KpiPlans.month(monthRaw, "path.month")
+        body.keys.firstOrNull { it != "request_uuid" && it != "reason" }?.let { KpiPlans.bad("body.$it", "unknown_member") }
+        fun str(k: String) = (body[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim() ?: KpiPlans.bad("body.$k", "required")
+        val uuid = runCatching { java.util.UUID.fromString(str("request_uuid")) }.getOrNull() ?: KpiPlans.bad("body.request_uuid")
+        val reason = str("reason").also { if (it.length !in 10..500 || it.any(Char::isISOControl)) KpiPlans.bad("body.reason", "length") }
+        if (month.isAfter(today())) KpiPlans.bad("path.month", "in_the_future")
+        return KpiEngineStore.request(db, actor, month, uuid, reason, requestId)
+    }
+
     /** The SR's CPR target: the route targets weighted by scheduled outlets, half up to 1 bp; the plain mean when nothing is scheduled yet; 0 when no route has one. */
     private fun cprTarget(routes: List<Long>, targets: Map<Long, Long>, calls: Map<Long, LongArray>): Long {
         val with = routes.filter { it in targets }
@@ -255,8 +375,8 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
     }
 
     /** The report as JSON: the header (sections and components) and at most [limit] SR rows; `row_count` is the whole count. Integers only. */
-    fun report(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, limit: Int = DEFAULT_ROWS): JsonObject {
-        val s = sheet(reach, role, brands, monthRaw, level, nodeId)
+    fun report(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, limit: Int = DEFAULT_ROWS, nodeIds: List<Long> = emptyList()): JsonObject {
+        val s = sheet(reach, role, brands, monthRaw, level, nodeId, nodeIds)
         return buildJsonObject {
             put("month", YearMonth.from(s.plan.month).toString()); put("name", s.plan.name); put("file_name", s.fileName())
             put("node", buildJsonObject { put("type", s.node.type); put("id", s.node.id); put("name", s.node.name?.let { JsonPrimitive(it) } ?: JsonNull) })
@@ -298,8 +418,8 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
     }
 
     /** The report as the workbook the current portal exports ([KpiPayoutXlsx]): file name and bytes, every SR row of the node. */
-    fun workbook(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): Pair<String, ByteArray> {
-        val s = sheet(reach, role, brands, monthRaw, level, nodeId)
+    fun workbook(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, nodeIds: List<Long> = emptyList()): Pair<String, ByteArray> {
+        val s = sheet(reach, role, brands, monthRaw, level, nodeId, nodeIds)
         return s.fileName() to KpiPayoutXlsx.bytes(s)
     }
 

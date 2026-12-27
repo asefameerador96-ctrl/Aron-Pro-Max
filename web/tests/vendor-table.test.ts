@@ -20,6 +20,19 @@ describe("the table of a page that follows the current portal (D-PORTAL-PARITY-0
     const got = vendorColumns("cpr-bsr-by-route", [col("cpr", "CPR", "decimal", "ratio"), col("p5_memo", "Black Diamond Memo", "integer"), col("p5_bsr", "Black Diamond BSR", "decimal", "ratio")])!;
     expect(got.map((h) => [h.group, h.label])).toEqual([[undefined, undefined], ["Black Diamond", "Memo"], ["Black Diamond", "BSR"]]);
   });
+  it("heads the grades of the Top Sheet with their figure and their brand, two words in a brand name included", () => {
+    const got = vendorColumns("tso-top-sheet", [col("route", "Route"), col("total_routes", "Total Routes", "integer"), col("p0_sales_a", "Total Sales A", "decimal", "ratio"), col("p76_memo_d", "Black Diamond Memo D", "decimal", "ratio")])!;
+    expect(got.map((h) => [h.block, h.group, h.label, h.grade])).toEqual([[undefined, undefined, undefined, undefined], [undefined, undefined, undefined, undefined], ["Total", "Sales", "A", "a"], ["Black Diamond", "Memo", "D", "d"]]);
+  });
+  it("the Top Sheet opens on Total, the route level and the month so far, and takes the brands with or without the Total", () => {
+    const r = reportBySlug("tso-top-sheet")!;
+    const q = (p: Record<string, string>) => buildReportQuery(r, p, null, "json", "2026-12-27");
+    expect(q({})).toMatchObject({ location: "route", period: { from: "2026-12-01", to: "2026-12-27" } });
+    expect([q({}).products, q({}).product_type, q({ products: "0" }).products]).toEqual([undefined, undefined, undefined]);
+    expect(q({ products: "60,76" })).toMatchObject({ product_type: "brand", products: [60, 76] });
+    expect([q({ products: "0,60" }).products, q({ products: "0,60" }).product_type]).toEqual([[60], undefined]);
+    expect(q({ location: "outlet" }).location).toBe("route");
+  });
   it("leaves every other report alone", () => {
     expect(vendorColumns("dss", [col("a")])).toBeNull();
   });
@@ -56,7 +69,9 @@ describe("the product filter group", () => {
       expect(buildReportQuery(r, {}, null).product_type, slug).toBe("category");
       expect(buildReportQuery(r, { product_type: "sku", status: "active", category: "1,2" }, null)).toMatchObject({ product_type: "sku", active_status: "active", category: [1, 2] });
     }
-    expect(hasProductGroup(reportBySlug("by-outlet-product")!)).toBe(false);
+    // the two by-outlet reports have the group too, with the outlet's own status and the two Report Type boxes
+    for (const slug of ["by-outlet-product", "by-outlet-by-day"]) expect(buildReportQuery(reportBySlug(slug)!, { status: "inactive", sub_channels: "3" }, null), slug).toMatchObject({ product_type: "category", active_status: "inactive", sub_channels: [3] });
+    expect(["1", "2", "1,2", ""].map((smtype) => buildReportQuery(reportBySlug("by-outlet-product")!, { smtype }, null).std_memo_type)).toEqual(["std", "memo", "std_memo", "std_memo"]);
     expect(buildReportQuery(reportBySlug("cpr-bsr-by-route")!, {}, null).location).toBe("route");
     expect(buildReportQuery(reportBySlug("std-memo-by-route")!, {}, null).location).toBe("wing");
   });

@@ -1,0 +1,41 @@
+path: /v1/admin/kpi-plans/{month}/runs
+method: post
+operation:
+  tags:
+  - admin-kpi-plans
+  operationId: requestKpiRun
+  summary: Run the preparation of a KPI month again (1.74.0).
+  description: 'Admin module `kpi` (write); ADMIN and SUPERADMIN. The worker takes the request within a minute or
+    two: it reads the targets, the amounts and the assignments as they are then, stores the month as a new version
+    (the earlier one is kept) and calculates it up to yesterday. Idempotent by `request_uuid`. 404 when no engine
+    plan applies to the month, 409 when the month is closed, 400 `in_the_future` before the month starts.'
+  parameters:
+  - name: month
+    in: path
+    required: true
+    schema:
+      $ref: '#/components/schemas/RouteTargetMonth'
+    description: The KPI month as YYYY-MM.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/KpiRunWrite'
+  responses:
+    '202':
+      description: Accepted; the runs of the month with the waiting request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/KpiRuns'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'
+    '404':
+      $ref: '#/components/responses/NotFound'
+    '409':
+      $ref: '#/components/responses/Conflict'

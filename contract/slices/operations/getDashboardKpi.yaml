@@ -20,8 +20,11 @@ operation:
     territories, territory or house: zones, zone: routes with the SR name). `volume` counts cigarette brands only;
     match and lighter volume is `categories`. Percentages are integer
 
-    basis points (rounded half up, null when the target is 0). `achieved_mtk` and `achievement_bp` are null: the
-    owner has not defined achieved KPI money.
+    basis points (rounded half up, null when the target is 0). In a month the KPI engine calculated, `allocated_mtk`,
+    `achieved_mtk` and `achievement_bp` are the stored KPI money of the SRs of the node (a route child has it only
+    when
+
+    its SR holds no other route); in any other month the last two are null.
 
     A BRAND user reads only the brand rows of its own brands (token claim `brands`); `allocated_mtk`, `cpr_alloc_mtk`
     and `volume` (no brand dimension) are null and `categories`

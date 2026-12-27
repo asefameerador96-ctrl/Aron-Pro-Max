@@ -19,9 +19,6 @@ export function bandOfBp(bp: number | null | undefined): Band {
 
 /** The dot colours of the vendor grid (portal capture 2026-12-05). */
 export const BAND_DOT: Record<Band, string> = { A: "rgb(92,184,92)", B: "rgb(255,187,0)", C: "rgb(238,123,32)", D: "rgb(207,58,89)" };
-/** The colour of the four band cards, in the order of `TrackingBands.counts`, and the tint behind the share pill. */
-export const BAND_CARD: readonly string[] = ["rgb(92,184,92)", "rgb(56,170,225)", "rgb(238,123,32)", "rgb(207,58,89)"];
-export const BAND_TINT: readonly string[] = ["rgba(92,184,92,0.15)", "rgba(56,170,225,0.15)", "rgba(238,123,32,0.15)", "rgba(207,58,89,0.15)"];
 
 /** A whole number with thousands commas. */
 export function whole(locale: Locale, n: number): string {
@@ -56,4 +53,28 @@ export function windowOf(count: number, scrollTop: number, viewH: number, rowH: 
   const first = Math.max(0, Math.trunc(scrollTop / rowH) - over);
   const last = Math.min(count, Math.trunc((scrollTop + viewH) / rowH) + over + 1);
   return { first, last: Math.max(first, last) };
+}
+
+/** A grid row for the browser: route id, territory, route name, route code and only the brands with a figure ("brand index:six numbers", joined by ";"). */
+export type PackedRow = [number, string, string, string, string];
+const EMPTY = [0, 0, -1, 0, 0, -1];
+
+/** 6,950 routes x 18 brands are mostly zeros; without them the page is a tenth of its size. */
+export function packRow(r: { route_id: number; territory: string; route_name: string; route_code: string; v: readonly number[] }): PackedRow {
+  const parts: string[] = [];
+  for (let b = 0; b * 6 < r.v.length; b++) {
+    const six = r.v.slice(b * 6, b * 6 + 6);
+    if (six.some((n, i) => n !== EMPTY[i])) parts.push(`${b}:${six.join(",")}`);
+  }
+  return [r.route_id, r.territory, r.route_name, r.route_code, parts.join(";")];
+}
+
+/** The full numbers of a packed row, six per brand. */
+export function unpackValues(sparse: string, brands: number): number[] {
+  const v = Array.from({ length: brands }, () => EMPTY).flat();
+  for (const part of sparse ? sparse.split(";") : []) {
+    const [b, six] = part.split(":") as [string, string];
+    six.split(",").forEach((n, i) => { v[Number(b) * 6 + i] = Number(n); });
+  }
+  return v;
 }

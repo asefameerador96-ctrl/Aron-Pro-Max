@@ -35,3 +35,11 @@ TerritoryTargetSetWrite:
       - $ref: '#/components/schemas/ChangeReason'
       - type: 'null'
       description: Optional from 1.67.0; absent or null records the fixed text `Monthly target submitted for approval`.
+    grid_sha256:
+      oneOf:
+      - $ref: '#/components/schemas/ContentHash'
+      - type: 'null'
+      description: 'From 1.73.0: the grid the figures were typed into (`getTerritoryTargetGrid`, or the hidden sheet
+        of the workbook). Every route of it must be in `rows` (`missing_route`), no variant outside it (`variant_not_in_grid`),
+        and its memo targets are applied with the sales targets. A hash that is not a grid of the territory and
+        month is 409.'

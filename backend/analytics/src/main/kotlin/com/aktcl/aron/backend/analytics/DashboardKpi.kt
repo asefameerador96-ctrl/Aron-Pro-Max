@@ -49,7 +49,8 @@ private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this
  * - `children`: one entry per node one level down (national: wings; wing: divisions; division: territories; territory or house: zones; zone: routes with their SR).
  * - Brand rows carry the brand's name; a BRAND user reads only the brand rows of `app.user_brand_scope` (the token's `brands`): the month allocation, the CPR block,
  *   the category (BLM) rows and the cigarette volume total have no brand dimension, so they are null or empty for a BRAND user; the memo total is the sum of its own brands.
- * - `achieved_mtk`, `achievement_bp` are null: the owner has not defined "achieved KPI" (docs/reviews/sr-targets-server-2026-11-18.md question Q-F); nothing is invented.
+ * - `allocated_mtk`, `achieved_mtk`, `achievement_bp`: in a month the KPI engine calculated, the stored amounts and payouts of the SRs of the node (D-KPI-ENGINE-07), nothing is
+ *   recalculated; in any other month the uploaded allocation, and null for the other two.
  * - `routes` counts every route of the node in `dw.dim_geo`, active or not (a retired route can still carry a month's memos); `routes_with_kpi` counts those with any target or sale.
  * READING COST (must be settled before the fleet grows): a read loads [SrKpi.load] for EVERY route of the node and sums the JSON in the JVM, so a national read at
  * 8,500 routes does that much work and memory per request. Before fleet size it must move to SQL-side aggregation (sum the target tables and the memo lines by brand per
@@ -71,6 +72,8 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
         var volT = 0L; var volA = 0L; var memT = 0L; var memA = 0L
         var alloc = 0L; var hasAlloc = false; var cprAlloc = 0L; var hasCprAlloc = false
         var asOf: Instant = Instant.EPOCH
+        /** The KPI engine's money of the SRs of these routes ([Money]); null in a month the engine did not calculate. */
+        var money: LongArray? = null
         val brands = java.util.TreeMap<Long, BrandAcc>(); val cats = java.util.TreeMap<String, CatAcc>()
 
         fun add(k: JsonObject) {
@@ -129,7 +132,8 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
             val perRoute = SrKpi.load(h, geos.map { it.route }, date, through, audience = audience, defs = view)
             val volumeShown = view.single(KpiMeasures.VOLUME_TOTAL) != null
             val names = h.createQuery("SELECT id, name, name_bn FROM app.product_node WHERE level = 'brand'").map { rs, _ -> rs.getLong(1) to (rs.getString(2) to rs.getString(3)) }.list().toMap()
-            val all = Agg(filter, volumeShown).also { a -> geos.forEach { g -> perRoute[g.route]?.let(a::add) } }
+            val money = if (filter == null && view.single(KpiMeasures.MONTH_ALLOCATION) != null) storedMoney(h, month.atDay(1)) else emptyList()
+            val all = Agg(filter, volumeShown).also { a -> geos.forEach { g -> perRoute[g.route]?.let(a::add) }; a.money = moneyOf(money, geos, false) }
             val groups = when (node.ref.type) {
                 "national" -> geos.groupBy { Triple("wing", it.wing, it.wingName) }
                 "wing" -> geos.groupBy { Triple("division", it.division, it.divisionName) }
@@ -139,7 +143,7 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
             }
             val srNames = if (node.ref.type == "zone" && geos.isNotEmpty()) srNamesOf(h, geos.map { it.route }, date) else emptyMap()
             val children = groups.entries.sortedBy { it.key.third }.take(MAX_CHILDREN).map { (key, members) ->
-                val a = Agg(filter, volumeShown).also { x -> members.forEach { g -> perRoute[g.route]?.let(x::add) } }
+                val a = Agg(filter, volumeShown).also { x -> members.forEach { g -> perRoute[g.route]?.let(x::add) }; x.money = moneyOf(money, members, key.first == "route") }
                 buildJsonObject {
                     put("node", buildJsonObject { put("type", key.first); put("id", key.second); put("code", if (key.first == "route") members.first().routeCode else null as String?); put("name", key.third) })
                     if (key.first == "route") put("sr_name", srNames[key.second]?.let(::JsonPrimitive) ?: JsonNull)
@@ -173,6 +177,28 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
         }
     }
 
+    /** One SR's month as the KPI engine stored it: the zone it is listed under, its routes, the amount and the earned money of all its lines. */
+    private class Money(val zone: Long, val routes: Set<Long>, val amount: Long, val earned: Long)
+
+    private fun storedMoney(h: org.jdbi.v3.core.Handle, month: java.time.LocalDate): List<Money> = h.createQuery(
+        """
+        SELECT s.zone_id, s.route_ids, sum(x.amount_mtk)::bigint, sum(x.earned_mtk)::bigint
+          FROM app.kpi_preparation p JOIN app.kpi_prepared_sr s ON s.preparation_id = p.id JOIN app.kpi_sr_result x ON x.preparation_id = p.id AND x.user_id = s.user_id
+         WHERE p.month = :m AND p.is_current AND x.calculated_at IS NOT NULL GROUP BY s.user_id, s.zone_id, s.route_ids
+        """,
+    ).bind("m", month).map { rs, _ ->
+        @Suppress("UNCHECKED_CAST")
+        Money(rs.getLong(1), (rs.getArray(2).array as Array<Long>).toSet(), rs.getLong(3), rs.getLong(4))
+    }.list()
+
+    /** Amount and earned of the SRs listed under the zones of [members], each SR once; for a single route ([byRoute]) only an SR that holds no other route, whose money is that route's. */
+    private fun moneyOf(all: List<Money>, members: List<Geo>, byRoute: Boolean): LongArray? {
+        if (all.isEmpty()) return null
+        val zones = members.map { it.zone }.toSet(); val routes = members.map { it.route }.toSet()
+        val own = all.filter { m -> if (byRoute) m.routes.size == 1 && m.routes.single() in routes else m.zone in zones && m.routes.any { it in routes } }
+        return if (own.isEmpty()) null else longArrayOf(own.sumOf { it.amount }, own.sumOf { it.earned })
+    }
+
     private fun srNamesOf(h: org.jdbi.v3.core.Handle, routes: List<Long>, date: java.time.LocalDate): Map<Long, String> =
         h.createQuery(
             """
@@ -203,8 +229,11 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
         /** The figure members shared by the node and each child: month allocation, cigarette volume, memo, CPR allocation. Null where the caller's scope has no such total. */
         private fun kotlinx.serialization.json.JsonObjectBuilder.putFigures(a: Agg) {
             val brandUser = a.brandFilter != null
-            if (!brandUser && a.hasAlloc) put("allocated_mtk", a.alloc) else put("allocated_mtk", JsonNull)
-            put("achieved_mtk", JsonNull); put("achievement_bp", JsonNull)
+            val money = a.money
+            if (money != null) { put("allocated_mtk", money[0]); put("achieved_mtk", money[1]); put("achievement_bp", bp(money[1], money[0])) } else {
+                if (!brandUser && a.hasAlloc) put("allocated_mtk", a.alloc) else put("allocated_mtk", JsonNull)
+                put("achieved_mtk", JsonNull); put("achievement_bp", JsonNull)
+            }
             if (brandUser || !a.volumeShown) put("volume", JsonNull) else put("volume", buildJsonObject { put("target", a.volT); put("achieved", a.volA); put("bp", bp(a.volA, a.volT)) })
             val mt = a.memoTarget(); val ma = a.memoAchieved()
             put("memo", buildJsonObject { put("target", mt); put("achieved", ma); put("bp", bp(ma, mt)) })

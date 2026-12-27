@@ -19,7 +19,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 
 | Schema | Relations | Columns |
 |---|---|---|
-| `app` | 215 | 3396 |
+| `app` | 227 | 3485 |
 | `dw` | 90 | 1431 |
 
 ## Index
@@ -110,11 +110,18 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.house_history`](#apphouse_history) | table | db | SERVER | master | none | One row is a period of the territory a distribution house belonged to and its status (V0119); written by the history trigger on app.house, seeded from app.audit_log. |
 | [`app.indent_movement`](#appindent_movement) | table | backend:masterdata | ONLINE | transaction | none | Phase 2 indent-portal stock ledger with the same shape as stock_movement; empty in Phase 1. |
 | [`app.ingest_registry`](#appingest_registry) | partitioned table | backend:sync | SERVER | ops | none | Global register of every device record's client_uuid and payload hash; the uniqueness point for idempotent sync. |
+| [`app.kpi_calculation`](#appkpi_calculation) | table | backend:analytics | SERVER | master | none | One row is one daily calculation of the KPI engine: what it counted and how long it took. |
 | [`app.kpi_def`](#appkpi_def) | table | backend:admin | ONLINE | master | none | Identity of a KPI definition (the registry key). Versions are in app.kpi_def_version; a KPI is never deleted, it is retired by a version with active = false (D-KPI-REG-01). |
 | [`app.kpi_def_version`](#appkpi_def_version) | table | backend:admin | ONLINE | master | none | One version of a KPI definition: labels, whitelisted source measure, filters, role visibility, order and active flag, effective from the first day of a month. A reader takes the version with the greatest effective_from not after the business date (D-KPI-REG-01). |
 | [`app.kpi_plan`](#appkpi_plan) | table | backend:analytics | ONLINE | master | none | The SR KPI payout plan of one month: the rule settings the KPI Portal Owner chose for that month. One row per month; the components and amounts hang off it. Only a published plan is used by the KPI Report (V0400). |
 | [`app.kpi_plan_amount`](#appkpi_plan_amount) | table | backend:analytics | ONLINE | master | none | KPI amount (and, for a plan_upload component, the target) of a component by scope. The most specific row wins for an SR: sr, zone, territory, division, wing, default. No row = amount 0 (V0400). |
 | [`app.kpi_plan_component`](#appkpi_plan_component) | table | backend:analytics | ONLINE | master | none | One earning component of a month's KPI plan: a brand's cigarette sales or memos, a category's sales (bidi, lighter, match) or the CPR. The report prints one block per component, by section and order (V0400). |
+| [`app.kpi_plan_engine`](#appkpi_plan_engine) | table | backend:analytics | ONLINE | master | none | The engine rules of a KPI plan month; the plan applies from its month until the next plan that has a row here. |
+| [`app.kpi_preparation`](#appkpi_preparation) | table | backend:analytics | SERVER | master | none | One row is one monthly preparation of the KPI engine: the version of the decisions and targets a month is calculated with. The latest is current; the earlier ones are kept. |
+| [`app.kpi_prepared_sr`](#appkpi_prepared_sr) | table | backend:analytics | SERVER | master | none | One row is one active SR of a preparation with the routes its KPI counts; a later change of assignment needs a new preparation. |
+| [`app.kpi_run_request`](#appkpi_run_request) | table | backend:analytics | ONLINE | master | none | One row is one press of "Run preparation again"; the worker prepares and calculates the month and writes the outcome. |
+| [`app.kpi_sr_result`](#appkpi_sr_result) | table | backend:analytics | SERVER | master | none | One row is the KPI result of one SR and line in a month under one preparation: the target and amount the preparation gave, and the figures of the last daily calculation. The report, the workbook, the dashboard and the SR app read it. |
+| [`app.kpi_territory_decision`](#appkpi_territory_decision) | table | backend:analytics | SERVER | master | none | One row is the decision for one brand line of a territory in a KPI month, from the previous month's sales; it does not change during the month. |
 | [`app.late_row_fact`](#applate_row_fact) | table | backend:sync | ONLINE | ops | none | One row per memo or due collection that was stored while its route-day was Final Submitted (absence = stored while the day was open): written once, never changed (api_rw has no UPDATE or DELETE), so a replay or a recount cannot move a row from one late-row counter to the other. Rows stored before this table existed were reconstructed by the V0191 backfill (best available: received_at inside a [final_submit.submitted_at, reopened_at) window of the zone-day). |
 | [`app.leave_application`](#appleave_application) | table | backend:masterdata | OFFLINE | transaction | personal | A TSO leave application with dates and reason, decided on the web. |
 | [`app.loyalty_ledger`](#apployalty_ledger) | table | backend:analytics | SERVER | transaction | none | Append-only points ledger derived on the server, idempotent per source record. |
@@ -188,6 +195,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.route_planned`](#approute_planned) | table | backend:masterdata | ONLINE | master | none | Planned visit days of a route, effective-dated. |
 | [`app.route_programme_target`](#approute_programme_target) | table | backend:admin | ONLINE | master | none | Monthly target of a route for a programme (Match Box Lifting Star, kind superstar) in the programme unit as an exact decimal. |
 | [`app.route_target_batch`](#approute_target_batch) | table | backend:admin | ONLINE | master | none | One committed route-target upload: the idempotency record (same uuid and content replays, other content conflicts). |
+| [`app.route_variant_memo_target`](#approute_variant_memo_target) | table | backend:masterdata | ONLINE | master | none | One row is the approved memo target of a route and variant for a month, written by the final approval of a territory target set; the KPI engine reads it. |
 | [`app.route_zone_history`](#approute_zone_history) | table | db | SERVER | master | none | One row is a period in which a route belonged to a zone; written by triggers on app.route. |
 | [`app.rubric`](#apprubric) | table | backend:masterdata | ONLINE | master | none | One row is a scoring rubric (joint call or retailer questionnaire); its current version is in rubric_version. |
 | [`app.rubric_version`](#apprubric_version) | table | backend:masterdata | ONLINE | master | none | One row is an immutable published version of a rubric: its scored criteria; assessments reference it. |
@@ -221,7 +229,11 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`app.task_event`](#apptask_event) | table | backend:notify | OFFLINE | transaction | personal | Resolve or reopen of a task by its assignee. |
 | [`app.territory`](#appterritory) | table | backend:masterdata | ONLINE | master | none | Geography level below a division; groups zones. |
 | [`app.territory_history`](#appterritory_history) | table | db | SERVER | master | none | One row is a period of the division a territory belonged to and its status (V0119); written by the history trigger on app.territory, seeded from app.audit_log. |
+| [`app.territory_target_grid`](#appterritory_target_grid) | table | backend:masterdata | ONLINE | master | none | One row is one prepared target grid of a territory and month: the history and the engine figures the screen, the workbook and the upload check share. |
+| [`app.territory_target_revise`](#appterritory_target_revise) | table | backend:masterdata | ONLINE | master | none | One row is one request to revise an approved territory target set; after its last approval the maker may delete the set and submit a corrected one. |
 | [`app.territory_target_set`](#appterritory_target_set) | table | backend:masterdata | ONLINE | master | none | One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval. |
+| [`app.territory_target_set_deletion`](#appterritory_target_set_deletion) | table | backend:masterdata | ONLINE | master | none | One row says that the maker deleted a target set: before any approval, or after an approved revise request. The set itself stays as history. |
+| [`app.territory_target_set_grid`](#appterritory_target_set_grid) | table | backend:masterdata | ONLINE | master | none | One row links a territory target set to the prepared grid it was filled from and keeps its memo targets; a set sent as plain rows has none. |
 | [`app.tutorial`](#apptutorial) | table | backend:masterdata | ONLINE | master | none | One row is a tutorial video or manual shown to the listed roles in the apps and on the web. |
 | [`app.user_admin_profile`](#appuser_admin_profile) | table | backend:masterdata | ONLINE | master | none | The role preset an ADMIN user is bound to and the account-management limits that hold for that user. No row = the limits ADMIN users had before V0393 (every role below ADMIN, no ADMIN users, up to wing scope, no daily limit). Dropped when the user leaves the ADMIN role (V0393). |
 | [`app.user_brand_scope`](#appuser_brand_scope) | table | backend:authz | ONLINE | master | none | Brands a BRAND user may see (D-ROLES-02, docs/34 s1); carried in the web token as the brands claim; product-based reports and dashboard cards are filtered to them on the server. |
@@ -2705,6 +2717,28 @@ Keys: `PRIMARY KEY (client_uuid)`
 
 References: `FOREIGN KEY (device_id) REFERENCES app.device(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
 
+## app.kpi_calculation
+
+One row is one daily calculation of the KPI engine: what it counted and how long it took.
+
+`owner: backend:analytics | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `preparation_id` | bigint | not null |  | The preparation it calculated with (app.kpi_preparation id). |
+| `through_date` | date | not null |  | Last counted Asia/Dhaka date. |
+| `days_total` | integer | not null |  | Total working days of the month. |
+| `days_elapsed` | integer | not null |  | Company days with a sale up to the through date, Fridays left out, never above the total. |
+| `sr_count` | integer | not null |  | SRs calculated. |
+| `row_count` | integer | not null |  | Result rows written. |
+| `duration_ms` | integer | not null |  | Run time in milliseconds. |
+| `finished_at` | timestamp with time zone | not null |  | UTC instant it finished. |
+
+Keys: `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (preparation_id) REFERENCES app.kpi_preparation(id)`
+
 ## app.kpi_def
 
 Identity of a KPI definition (the registry key). Versions are in app.kpi_def_version; a KPI is never deleted, it is retired by a version with active = false (D-KPI-REG-01).
@@ -2828,6 +2862,136 @@ One earning component of a month's KPI plan: a brand's cigarette sales or memos,
 Keys: `PRIMARY KEY (month, component_key)`
 
 References: `FOREIGN KEY (brand_id) REFERENCES app.product_node(id)`; `FOREIGN KEY (month) REFERENCES app.kpi_plan(month)`
+
+## app.kpi_plan_engine
+
+The engine rules of a KPI plan month; the plan applies from its month until the next plan that has a row here.
+
+`owner: backend:analytics | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `month` | date | not null |  | The plan month, as its first day (app.kpi_plan). |
+| `rules` | jsonb | not null |  | The rules as JSON: working_days, leading_pair, leading_halve_below, kept_pair, min_sales, memo_pair and cpr (contract KpiEngineRules). |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last write. |
+
+Keys: `PRIMARY KEY (month)`
+
+References: `FOREIGN KEY (month) REFERENCES app.kpi_plan(month)`
+
+## app.kpi_preparation
+
+One row is one monthly preparation of the KPI engine: the version of the decisions and targets a month is calculated with. The latest is current; the earlier ones are kept.
+
+`owner: backend:analytics | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `month` | date | not null |  | The KPI month, as its first day. |
+| `version` | integer | not null |  | Version of the month, from 1; running the preparation again writes the next one. |
+| `is_current` | boolean | not null |  | True for the version the daily calculation and every reader use. |
+| `plan_month` | date | not null |  | The plan the version was made from (app.kpi_plan): the latest engine plan at or before the month. |
+| `plan_version` | integer | not null |  | The version of that plan when it was read. |
+| `plan` | jsonb | not null |  | The plan as it was then (lines, amounts and rules), so a later change of the plan does not alter a prepared month. |
+| `days_total` | integer | not null |  | Total working days of the month. |
+| `sr_count` | integer | not null |  | Number of SRs prepared. |
+| `prepared_at` | timestamp with time zone | not null |  | UTC instant of the run. |
+| `prepared_by` | bigint | null |  | User who asked for the run (app.app_user id); null for the scheduled job. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the month was finalised and locked; null while it is open. |
+
+Keys: `UNIQUE (month, version)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (plan_month) REFERENCES app.kpi_plan(month)`; `FOREIGN KEY (prepared_by) REFERENCES app.app_user(id)`
+
+## app.kpi_prepared_sr
+
+One row is one active SR of a preparation with the routes its KPI counts; a later change of assignment needs a new preparation.
+
+`owner: backend:analytics | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `preparation_id` | bigint | not null |  | The preparation (app.kpi_preparation id). |
+| `user_id` | bigint | not null |  | The SR (app.app_user id). |
+| `zone_id` | bigint | not null |  | The zone that holds most of the SR's routes (app.zone id). |
+| `territory_id` | bigint | not null |  | The territory of that zone (app.territory id): its decisions apply to the SR. |
+| `route_ids` | bigint[] | not null |  | The routes the SR holds as primary SR (app.route ids). |
+| `previous_cpr_bp` | integer | null |  | CPR of the previous month in basis points; null without call records (then there is no CPR KPI). |
+
+Keys: `PRIMARY KEY (preparation_id, user_id)`
+
+References: `FOREIGN KEY (preparation_id) REFERENCES app.kpi_preparation(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`; `FOREIGN KEY (zone_id) REFERENCES app.zone(id)`
+
+## app.kpi_run_request
+
+One row is one press of "Run preparation again"; the worker prepares and calculates the month and writes the outcome.
+
+`owner: backend:analytics | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `request_uuid` | uuid | not null |  | Client-generated id of the request (idempotency key). |
+| `month` | date | not null |  | The KPI month to prepare again, as its first day. |
+| `reason` | text | not null |  | Why it is run again, 10 to 500 characters. |
+| `requested_by` | bigint | not null |  | User who asked (app.app_user id). |
+| `requested_at` | timestamp with time zone | not null |  | When it was asked for (UTC). |
+| `outcome` | text | null |  | done, no_plan (no engine plan for the month), closed (the month is locked) or failed; null while it waits. |
+| `preparation_id` | bigint | null |  | The preparation the run wrote (app.kpi_preparation id). |
+| `finished_at` | timestamp with time zone | null |  | UTC instant the run ended; null while it waits. |
+
+Keys: `PRIMARY KEY (request_uuid)`
+
+References: `FOREIGN KEY (preparation_id) REFERENCES app.kpi_preparation(id)`; `FOREIGN KEY (requested_by) REFERENCES app.app_user(id)`
+
+## app.kpi_sr_result
+
+One row is the KPI result of one SR and line in a month under one preparation: the target and amount the preparation gave, and the figures of the last daily calculation. The report, the workbook, the dashboard and the SR app read it.
+
+`owner: backend:analytics | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `preparation_id` | bigint | not null |  | The preparation (app.kpi_preparation id). |
+| `user_id` | bigint | not null |  | The SR (app.app_user id). |
+| `component_key` | text | not null |  | The line of the plan (component key). |
+| `month` | date | not null |  | The KPI month, as its first day. |
+| `target` | bigint | not null |  | Target of the line: base units, memos, or basis points for the CPR. |
+| `amount_mtk` | bigint | not null |  | KPI amount at 100 per cent in milli-taka, bonus included. |
+| `bonus_mtk` | bigint | not null |  | The part of the amount that came from brands that were not eligible. |
+| `reason` | text | not null |  | The territory decision behind the amount: eligible, not_eligible, leading or halved. |
+| `actual` | bigint | not null |  | Actual to the through date: base units, memos, or basis points for the CPR. |
+| `projection_milli` | bigint | null |  | Projection for the whole month in thousandths of the unit; null for the CPR. |
+| `raw_bp` | bigint | not null |  | Achievement before floor and cap, basis points. |
+| `printed_bp` | bigint | not null |  | Achievement as shown: adjusted for cigarette and BLM sales, calculated for memo and CPR. |
+| `earned_mtk` | bigint | not null |  | Payout (PFP) in milli-taka, two decimals of a taka. |
+| `status` | text | not null |  | no_target, not_started, no_amount, below_threshold, earning or capped. |
+| `through_date` | date | null |  | Last counted Asia/Dhaka date; null before the first calculation. |
+| `calculated_at` | timestamp with time zone | null |  | UTC instant of the last calculation; null before the first. |
+
+Keys: `PRIMARY KEY (preparation_id, user_id, component_key)`
+
+References: `FOREIGN KEY (preparation_id) REFERENCES app.kpi_preparation(id)`; `FOREIGN KEY (user_id) REFERENCES app.app_user(id)`
+
+## app.kpi_territory_decision
+
+One row is the decision for one brand line of a territory in a KPI month, from the previous month's sales; it does not change during the month.
+
+`owner: backend:analytics | capture: SERVER | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `preparation_id` | bigint | not null |  | The preparation (app.kpi_preparation id). |
+| `territory_id` | bigint | not null |  | The territory (app.territory id). |
+| `component_key` | text | not null |  | The line of the plan (component key). |
+| `previous_sales` | bigint | not null |  | Sales of the brand in the territory in the previous calendar month, base units. |
+| `amount_mtk` | bigint | not null |  | KPI amount per SR in milli-taka, halving and bonus included. |
+| `bonus_mtk` | bigint | not null |  | The part of the amount that came from brands that were not eligible. |
+| `reason` | text | not null |  | eligible, not_eligible (amount 0), removed (not shown), leading, or halved (leading with sales below the limit). |
+
+Keys: `PRIMARY KEY (preparation_id, territory_id, component_key)`
+
+References: `FOREIGN KEY (preparation_id) REFERENCES app.kpi_preparation(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
 
 ## app.late_row_fact
 
@@ -4918,6 +5082,26 @@ Keys: `PRIMARY KEY (batch_uuid)`
 
 References: `FOREIGN KEY (committed_by) REFERENCES app.app_user(id)`
 
+## app.route_variant_memo_target
+
+One row is the approved memo target of a route and variant for a month, written by the final approval of a territory target set; the KPI engine reads it.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `route_id` | bigint | not null |  | Route (app.route id). |
+| `variant_id` | bigint | not null |  | Variant node of the product tree (app.product_node, level variant). |
+| `month` | date | not null |  | The month the target is for, as its first day. |
+| `memo_target` | integer | not null |  | Memos with at least one line of the variant to reach in the month. |
+| `batch_uuid` | uuid | not null |  | Submission that wrote the row (app.route_target_batch). |
+| `updated_at` | timestamp with time zone | not null |  | UTC instant of the last write. |
+| `updated_by` | bigint | null |  | User who submitted the set (app.app_user id). |
+
+Keys: `PRIMARY KEY (route_id, variant_id, month)`
+
+References: `FOREIGN KEY (batch_uuid) REFERENCES app.route_target_batch(batch_uuid)`; `FOREIGN KEY (route_id) REFERENCES app.route(id)`; `FOREIGN KEY (updated_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (variant_id) REFERENCES app.product_node(id)`
+
 ## app.route_zone_history
 
 One row is a period in which a route belonged to a zone; written by triggers on app.route.
@@ -5872,6 +6056,47 @@ Keys: `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (territory_id) REFERENCES app.territory(id) ON DELETE CASCADE`
 
+## app.territory_target_grid
+
+One row is one prepared target grid of a territory and month: the history and the engine figures the screen, the workbook and the upload check share.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `territory_id` | bigint | not null |  | The territory the grid is for (app.territory id). |
+| `month` | date | not null |  | The month the targets are for, as its first day. |
+| `content` | jsonb | not null |  | The grid as JSON: months, settings, variants and routes with their cells (base units); never changed after it is written. |
+| `content_sha256` | text | not null |  | Hash of the canonical content, lowercase hex; a workbook carries it and an upload names it. |
+| `prepared_at` | timestamp with time zone | not null |  | UTC instant the grid was last prepared with this content. |
+
+Keys: `UNIQUE (territory_id, month, content_sha256)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+
+## app.territory_target_revise
+
+One row is one request to revise an approved territory target set; after its last approval the maker may delete the set and submit a corrected one.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `id` | bigint | not null |  | Surrogate key. |
+| `set_id` | bigint | not null |  | The approved set to revise (app.territory_target_set id). |
+| `request_uuid` | uuid | not null |  | Client-generated id of the request (idempotency key). |
+| `status` | text | not null |  | pending_approval, approved (the set may be deleted), rejected, or closed (the set was deleted or the request ended without a decision). |
+| `approval_request_id` | bigint | null |  | The approval request (app.approval_request id); null when the policy was direct. |
+| `created_by` | bigint | not null |  | User who asked for the revision (app.app_user id). |
+| `created_at` | timestamp with time zone | not null |  | When the revision was asked for (UTC). |
+| `business_date` | date | not null |  | Asia/Dhaka date of the request. |
+| `closed_at` | timestamp with time zone | null |  | UTC instant the request was rejected or closed; null while pending or approved and unused. |
+
+Keys: `UNIQUE (request_uuid)`; `PRIMARY KEY (id)`
+
+References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
+
 ## app.territory_target_set
 
 One row is one submission of the route-wise monthly target of a territory (route x variant, base units): the unit the DMO, the Wing Manager and the Target Portal Owner approve; the lines are applied to app.route_monthly_target on the final approval.
@@ -5905,6 +6130,38 @@ One row is one submission of the route-wise monthly target of a territory (route
 Keys: `UNIQUE (batch_uuid)`; `UNIQUE (territory_id, month, revision_no)`; `PRIMARY KEY (id)`
 
 References: `FOREIGN KEY (approval_request_id) REFERENCES app.approval_request(id)`; `FOREIGN KEY (created_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (territory_id) REFERENCES app.territory(id)`
+
+## app.territory_target_set_deletion
+
+One row says that the maker deleted a target set: before any approval, or after an approved revise request. The set itself stays as history.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `set_id` | bigint | not null |  | The deleted target set (app.territory_target_set id). |
+| `deleted_at` | timestamp with time zone | not null |  | UTC instant of the deletion. |
+| `deleted_by` | bigint | not null |  | User who deleted the set (app.app_user id). |
+
+Keys: `PRIMARY KEY (set_id)`
+
+References: `FOREIGN KEY (deleted_by) REFERENCES app.app_user(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
+
+## app.territory_target_set_grid
+
+One row links a territory target set to the prepared grid it was filled from and keeps its memo targets; a set sent as plain rows has none.
+
+`owner: backend:masterdata | capture: ONLINE | retention: master | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `set_id` | bigint | not null |  | The target set (app.territory_target_set id). |
+| `grid_id` | bigint | not null |  | The prepared grid the set was filled from (app.territory_target_grid id). |
+| `memo_lines` | jsonb | not null |  | The memo targets of the grid as JSON: route_id, variant_id and memo_target. |
+
+Keys: `PRIMARY KEY (set_id)`
+
+References: `FOREIGN KEY (grid_id) REFERENCES app.territory_target_grid(id)`; `FOREIGN KEY (set_id) REFERENCES app.territory_target_set(id)`
 
 ## app.tutorial
 

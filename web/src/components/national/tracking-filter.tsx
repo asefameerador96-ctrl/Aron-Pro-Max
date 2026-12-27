@@ -8,6 +8,7 @@ import { useI18n } from "@/components/i18n-provider";
 import { Icon } from "@/components/kit/icons";
 import type { NationalFilters, Option } from "@/lib/national/types";
 import { trackingSearch } from "@/lib/tracking/query";
+import { DateRange } from "@/components/reports/date-range";
 import { MultiSelect } from "./multi-select";
 
 type GeoKey = "wing" | "division" | "territory" | "house" | "zone";
@@ -24,9 +25,8 @@ const GEO: { key: GeoKey; list: keyof NationalFilters; parent: GeoKey | null }[]
 export function TrackingFilter({ filters, from, to, today, initial, base = "/daily-tracking", inline = false, keep = {} }: { filters: NationalFilters; from: string; to: string; today: string; initial: Partial<Record<GeoKey, number[]>>; base?: string; inline?: boolean; keep?: Record<string, string | undefined> }) {
   const { t } = useI18n();
   const router = useRouter();
-  const [shown, setShown] = useState(true);
-  const [a, setA] = useState(from);
-  const [b, setB] = useState(to);
+  const [shown, setShown] = useState(false);
+  const [bad, setBad] = useState(false);
   const [geo, setGeo] = useState<Record<GeoKey, string[]>>(() => Object.fromEntries(GEO.map((g) => [g.key, (initial[g.key] ?? []).map(String)])) as Record<GeoKey, string[]>);
 
   const options = useMemo(() => {
@@ -50,10 +50,14 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
       return next;
     });
 
-  const bad = !inline && (a > b || (Date.parse(b) - Date.parse(a)) / 86_400_000 > 92);
-  const apply = (e: React.FormEvent) => {
+  const apply = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (bad) return;
+    const form = new FormData(e.currentTarget);
+    const a = inline ? from : String(form.get("from") ?? "");
+    const b = inline ? to : String(form.get("to") ?? "");
+    const wrong = !inline && !(a <= b && b <= today && (Date.parse(b) - Date.parse(a)) / 86_400_000 <= 92);
+    setBad(wrong);
+    if (wrong) return;
     const picked: Partial<Record<GeoKey, number[]>> = {};
     for (const g of GEO) {
       const all = (filters[g.list] as Option[]).length;
@@ -64,31 +68,25 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
   };
 
   return (
-    <div className="space-y-2">
+    <div>
       <div className={inline ? "hidden" : "no-print flex justify-end"}>
-        <button type="button" aria-expanded={shown} aria-controls="trk-filter-panel" onClick={() => setShown((s) => !s)} data-testid="trk-filter-toggle" className="inline-flex min-h-(--ctl-h) items-center gap-2 rounded-chip bg-filter-fill px-4 text-body-strong text-on-accent hover:brightness-110 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus">
+        <button type="button" aria-expanded={shown} aria-controls="trk-filter-panel" onClick={() => setShown((s) => !s)} data-testid="trk-filter-toggle" className="trk-orange trk-toggle">
           <Icon name="list" size={18} />
           {t("nat.filter.toggle")}
         </button>
       </div>
-      <form id="trk-filter-panel" role="search" aria-label={t("nat.filter.panel")} hidden={!inline && !shown} onSubmit={apply} data-testid={inline ? "lb-geo-panel" : "trk-filter-panel"} className="no-print space-y-3 rounded-card bg-raised p-4 shadow-card">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <form id="trk-filter-panel" role="search" aria-label={t("nat.filter.panel")} hidden={!inline && !shown} onSubmit={apply} data-testid={inline ? "lb-geo-panel" : "trk-filter-panel"} className={inline ? "no-print lb-geo" : "no-print trk-filter"}>
+        <div className={inline ? "lb-geo-fields" : "trk-filter-fields"}>
           {GEO.map((g) => (
-            <MultiSelect key={g.key} testId={`${inline ? "lb-geo" : "trk-filter"}-${g.key}`} label={t(`nat.f.${g.key}` as never)} options={options[g.key].map((o) => ({ id: String(o.id), name: o.name }))} value={geo[g.key]} onChange={(v) => setLevel(g.key, v)} allText={t("nat.f.all_selected", { n: options[g.key].length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
+            <MultiSelect key={g.key} testId={`${inline ? "lb-geo" : "trk-filter"}-${g.key}`} label={t(`nat.f.${g.key}` as never)} options={options[g.key].map((o) => ({ id: String(o.id), name: o.name }))} value={geo[g.key]} onChange={(v) => setLevel(g.key, v)} allText={t("nat.f.all_selected", { n: options[g.key].length })} someText={(n) => t("nat.f.some_selected", { n })} clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} alwaysClear />
           ))}
-          <fieldset className={inline ? "hidden" : "block min-w-0"}>
-            <legend className="mb-1 block text-label font-semibold text-accent">{t("trk.range")}</legend>
-            <div className="flex items-center gap-1">
-              <input type="date" aria-label={t("trk.range_from")} value={a} max={today} onChange={(e) => setA(e.target.value)} data-testid="trk-filter-from" className="min-h-(--ctl-h) w-full min-w-0 rounded-chip border border-input bg-raised px-2 text-body text-primary focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" />
-              <input type="date" aria-label={t("trk.range_to")} value={b} max={today} onChange={(e) => setB(e.target.value)} data-testid="trk-filter-to" className="min-h-(--ctl-h) w-full min-w-0 rounded-chip border border-input bg-raised px-2 text-body text-primary focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus" />
-            </div>
-          </fieldset>
         </div>
         {bad ? <p role="alert" className="text-caption text-danger-on-container" data-testid="trk-range-bad">{t("trk.range_bad")}</p> : null}
-        <div className="flex justify-end">
-          <button type="submit" disabled={bad} data-testid={inline ? "lb-geo-apply" : "trk-filter-apply"} className={`inline-flex min-h-(--ctl-h) items-center gap-2 rounded-chip px-5 text-body-strong text-on-accent hover:brightness-110 disabled:opacity-50 ${inline ? "bg-[rgb(1,82,156)]" : "bg-filter-fill"} focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus`}>
+        <div className={inline ? "flex justify-end" : "trk-filter-end"}>
+          {inline ? null : <DateRange from={from} to={to} label={t("trk.range")} />}
+          <button type="submit" data-testid={inline ? "lb-geo-apply" : "trk-filter-apply"} className={inline ? "lb-apply" : "trk-orange"}>
             {t(inline ? "lb.apply" : "nat.filter.apply")}
-            <Icon name="filter" size={16} />
+            {inline ? null : <Icon name="filter" size={16} />}
           </button>
         </div>
       </form>

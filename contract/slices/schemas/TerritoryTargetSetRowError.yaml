@@ -27,3 +27,8 @@ TerritoryTargetSetRowError:
       - invalid_quantity
       - duplicate_row
       - past_month
+      - missing_route
+      - variant_not_in_grid
+    route_code:
+      type: string
+      description: 'From 1.73.0: the route of a `missing_route` error (row 0).'

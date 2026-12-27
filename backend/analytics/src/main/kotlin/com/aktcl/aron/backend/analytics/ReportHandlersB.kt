@@ -180,7 +180,15 @@ object DsRrsReport : ReportHandler {
     }
 }
 
-/** `tso-top-sheet`: the TSO's sheet, one row per route-day of the zone. */
+/**
+ * `tso-top-sheet`. Without a `location`: the TSO's sheet, one row per route-day of the zone (unchanged). With a `location` (wing, division, territory, zone or route):
+ * the current portal's Top Sheet (D-PORTAL-PARITY-10): one row per node with its number of routes, then per block (Total, or a brand) Sales A to D and Memo A to D.
+ *
+ * - Grade of a route: A from 100 %, B from 90 %, C from 80 %, D below 80 % or without a target ([pctBand], as the Daily Tracking Dashboard).
+ * - Sales achievement = sold quantity / the monthly target at the pace of the period's working days. Memo achievement = memos / the target of the whole month.
+ * - At route level the grade's column carries the route's own achievement and the other three are 0; above it each column is the share of the node's routes with that grade.
+ * - `products` are brands: with `product_type` brand only their blocks, without a product type the Total block first. No products: the Total block alone.
+ */
 object TsoTopSheetReport : ReportHandler {
     override val definition = definition(
         "tso-top-sheet", "TSO Top Sheet", "day_control", "route-day",
@@ -189,10 +197,82 @@ object TsoTopSheetReport : ReportHandler {
             col("target_outlets", "Target outlets", "integer"), col("visited_outlets", "Visited", "integer"), col("successful_calls", "Successful calls", "integer"), col("strike_rate_pct", "Strike rate %", "pct", unit = "%"),
             col("memos", "Memos", "integer"), col("net_mtk", "Net", "mtk", unit = "mtk"), col("geo_valid_pct", "Geo valid %", "pct", unit = "%"),
         ),
-        listOf("period", "geo"),
+        listOf("period", "geo", "location", "products"),
     )
 
-    override fun spec(ctx: ReportContext) = SqlSpec(
+    override val dynamicColumns: Boolean get() = true
+    override fun check(ctx: ReportContext) { if (ctx.query.location != null) geoLevel(ctx) }
+
+    override fun prepare(h: Handle, ctx: ReportContext): ReportContext {
+        if (ctx.query.location == null) return ctx
+        ctx.query.product_type?.let { if (it != "brand") invalidQuery("product_type", "invalid_value") }
+        val ids = ctx.query.products.distinct()
+        if (ids.size > MAX_BLOCKS) invalidQuery("products", "too_many")
+        val brands = if (ids.isEmpty()) emptyList() else h.createQuery(
+            "SELECT b.id, b.name FROM app.product_node b JOIN app.product_node s ON s.id = b.parent_id JOIN app.product_node c ON c.id = s.parent_id WHERE b.level = 'brand' AND b.id = ANY(:ids) ORDER BY c.sort, s.sort, b.sort, b.id",
+        ).bindArray("ids", Long::class.javaObjectType, ids).map { rs, _ -> WideProduct(rs.getLong(1), rs.getString(2)) }.list()
+        if (brands.size != ids.size) invalidQuery("products", "unknown_product")
+        val total = if (ids.isEmpty() || ctx.query.product_type == null) listOf(WideProduct(0, "Total")) else emptyList()
+        return ctx.withWide(WideSet("brand", total + brands, emptyList())).withPace((ctx.readPace ?: error("no calendar"))(h))
+    }
+
+    private const val MAX_BLOCKS = 30
+    private val PLACES = listOf("wing" to "Wing", "division" to "Division", "territory" to "Territory", "zone" to "Zone", "route" to "Route")
+    private val MEASURES = listOf("sales" to "Sales", "memo" to "Memo")
+    private val GRADES = listOf("a", "b", "c", "d")
+
+    override fun columns(ctx: ReportContext): List<ReportColumn> {
+        val ws = ctx.wide ?: return definition.columns
+        return PLACES.take(GEO_LEVELS.indexOf(geoLevel(ctx)) + 1).map { (k, label) -> col(k, label, "string") } + col("total_routes", "Total Routes", "integer") +
+            ws.products.flatMap { p -> MEASURES.flatMap { (m, label) -> GRADES.map { g -> col(pKey(p, "${m}_$g"), "${p.name} $label ${g.uppercase()}", "decimal", unit = "ratio") } } }
+    }
+
+    private fun graded(ctx: ReportContext, ws: WideSet): SqlSpec {
+        val pace = ctx.pace ?: error("prepare was not run")
+        val level = geoLevel(ctx); val depth = GEO_LEVELS.indexOf(level) + 1; val route = level == "route"
+        // The share of each month's target that the period's working days stand for. Dates and counts of our own calendar, no user text.
+        val months = pace.months.joinToString(", ") { "(DATE '${it.first}', ${it.inRange}::numeric, ${it.inMonth}::numeric)" }
+        val blocks = ws.products.flatMap { p ->
+            MEASURES.flatMap { (m, _) ->
+                val r = "x.${m}_r"
+                val inBlock = "x.k = ${p.id}"
+                val band = listOf("$r >= 1", "$r >= 0.9 AND $r < 1", "$r >= 0.8 AND $r < 0.9", "$r < 0.8")
+                GRADES.mapIndexed { i, g ->
+                    val value = when {
+                        route -> "coalesce(max($r) FILTER (WHERE $inBlock AND ${band[i]}), 0)"
+                        // D is every other route of the node: below 80 %, without a target, or without any figure.
+                        i == 3 -> "(count(DISTINCT rt.route_id) - count(*) FILTER (WHERE $inBlock AND $r >= 0.8))::numeric / count(DISTINCT rt.route_id)"
+                        else -> "count(*) FILTER (WHERE $inBlock AND ${band[i]})::numeric / count(DISTINCT rt.route_id)"
+                    }
+                    "round($value, 2) AS ${pKey(p, "${m}_$g")}"
+                }
+            }
+        }
+        val places = PLACES.take(depth)
+        val sql = """
+            WITH pace(month, days, of_days) AS (VALUES $months),
+            rt AS (SELECT g.* FROM dw.dim_geo g WHERE $VENDOR_CPR_ROUTE AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("g.route_id")}),
+            f AS (
+              SELECT b.route_id, b.brand_id, sum(b.sold_qty_base)::numeric AS sa, sum(b.memo_count)::numeric AS ma, 0::numeric AS st, 0::numeric AS mt
+                FROM dw.agg_daily_route_brand b JOIN rt ON rt.route_id = b.route_id WHERE ${ctx.dateClause("b.business_date")} GROUP BY 1, 2
+              UNION ALL
+              SELECT t.route_id, v.parent_id, 0, 0, sum(t.qty_base * p.days / nullif(p.of_days, 0)), 0
+                FROM app.route_monthly_target t JOIN pace p ON p.month = t.month JOIN rt ON rt.route_id = t.route_id
+                JOIN app.sku s ON s.id = t.sku_id JOIN app.product_node v ON v.id = s.variant_id GROUP BY 1, 2
+              UNION ALL
+              SELECT k.route_id, k.brand_id, 0, 0, 0, sum(k.memo_target)
+                FROM app.route_brand_kpi_target k JOIN pace p ON p.month = k.month JOIN rt ON rt.route_id = k.route_id GROUP BY 1, 2),
+            x AS (
+              SELECT route_id, k, round(greatest(sum(sa), 0) / nullif(sum(st), 0), 4) AS sales_r, round(greatest(sum(ma), 0) / nullif(sum(mt), 0), 4) AS memo_r
+                FROM (SELECT route_id, 0::bigint AS k, sa, ma, st, mt FROM f UNION ALL SELECT route_id, brand_id, sa, ma, st, mt FROM f) u
+               WHERE k = ANY(:blocks) GROUP BY route_id, k)
+            SELECT ${places.joinToString(", ") { (k, _) -> "min(rt.${k}_name) AS $k" }}, count(DISTINCT rt.route_id)::bigint AS total_routes, ${blocks.joinToString(", ")}
+              FROM rt LEFT JOIN x ON x.route_id = rt.route_id GROUP BY ${places.joinToString(", ") { (k, _) -> "rt.${k}_id" }}
+        """.trimIndent()
+        return SqlSpec(sql, mapOf("blocks" to ws.products.map { it.id }.toTypedArray()))
+    }
+
+    override fun spec(ctx: ReportContext) = ctx.wide?.let { graded(ctx, it) } ?: SqlSpec(
         """
         SELECT a.business_date, g.zone_name, g.route_code, u.username, a.day_state AS state, CASE WHEN $VENDOR_CPR_ROUTE THEN a.target_outlets ELSE 0 END AS target_outlets, a.visited_outlets,
                CASE WHEN $VENDOR_CPR_ROUTE THEN a.successful_calls ELSE 0 END AS successful_calls,
