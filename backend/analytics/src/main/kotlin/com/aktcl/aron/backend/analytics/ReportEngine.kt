@@ -92,9 +92,12 @@ class ReportContext(
     /** cfg.astha.quarter_start_month (default 1): the quarters a period touches (the Astha gift choice report, D-MONEY-06). */ val asthaStartMonth: Int = 1,
     /** The product columns of a wide report, set by the handler's `prepare`; null for every other report. */ val wide: WideSet? = null,
     /** The `cfg.report.*` settings of this run (V0403). */ val settings: ReportSettings = ReportSettings(),
+    /** Reads the working days of the period, for a report that sets sales against a monthly target; the handler's `prepare` calls it and keeps the answer in [pace]. */
+    val readPace: ((Handle) -> Pace)? = null, val pace: Pace? = null,
 ) {
     /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings)
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings, readPace, pace)
+    internal fun withPace(p: Pace) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, p)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
@@ -227,7 +230,7 @@ class ReportEngine(
         val base = ReportContext(q, from, to, p, zones, routes, p.pii, runCatching { config.int("cfg.geo.suspicious_score_threshold") }.getOrNull() ?: Aggregator.DEFAULT_SUSPICIOUS_THRESHOLD, DashboardSummaries.successfulLoginSql(h, "a"), plainProduct = AsWasSql.probe(h, from).product,
             repeatSaleEnabled = runCatching { config.bool("cfg.sale.journey_repeat_sale_enabled") }.getOrDefault(false),
             asthaStartMonth = runCatching { config.int("cfg.astha.quarter_start_month") }.getOrNull()?.takeIf { it in 1..12 } ?: 1,
-            settings = ReportSettings.read(config))
+            settings = ReportSettings.read(config), readPace = { paceOf(it, from, to, clock.now(), config) })
         val handler = handler(key)
         handler.check(base)
         val ctx = handler.prepare(h, base)

@@ -89,7 +89,7 @@ data class LbProductRow(val id: Long, val name: String, val parent: String?, val
 data class LbByProduct(val from: String, val to: String, val level: String, val total: Int, val selected: Int, val categories: List<String>, val items: List<LbProductRow>, val as_of: String)
 
 /** The working days of a window, per month it touches. */
-internal class Pace(val months: List<MonthPace>) {
+class Pace(val months: List<MonthPace>) {
     class MonthPace(val first: LocalDate, val inRange: Int, val inMonth: Int)
 
     val rangeDays: Int get() = months.sumOf { it.inRange }
@@ -101,6 +101,22 @@ internal class Pace(val months: List<MonthPace>) {
         if (m.inMonth <= 0 || qty <= 0L) return 0L
         return (2L * qty * 1000L * m.inRange + m.inMonth) / (2L * m.inMonth)
     }
+}
+
+/** The working days of [from]..[to] per month they touch, on the national calendar: the pace of every board and report that sets sales against a monthly target. */
+internal fun paceOf(h: Handle, from: LocalDate, to: LocalDate, now: java.time.Instant, config: com.aktcl.aron.backend.platform.ServerConfig?): Pace {
+    val out = ArrayList<Pace.MonthPace>()
+    var m = YearMonth.from(from)
+    val last = YearMonth.from(to)
+    while (!m.isAfter(last)) {
+        val cal = WorkingCalendarRepo.load(h, m, now, config).at(NodePath.GLOBAL)
+        val lo = maxOf(from, m.atDay(1)); val hi = minOf(to, m.atEndOfMonth())
+        var n = 0; var d = lo
+        while (!d.isAfter(hi)) { if (cal.isWorking(d.toKotlinLocalDate())) n++; d = d.plusDays(1) }
+        out += Pace.MonthPace(m.atDay(1), n, WorkingDays.month(kotlinx.datetime.YearMonth(m.year, m.monthValue), cal))
+        m = m.plusMonths(1)
+    }
+    return Pace(out)
 }
 
 /** Basis points of [n] over [d], half up; null when [d] is 0 or less. */
@@ -144,20 +160,7 @@ class TrackingBoards(private val svc: NationalDashboardService) {
 
     private fun cfgInt(key: String, default: Int): Int = runCatching { svc.config?.int(key) }.getOrNull() ?: default
 
-    internal fun pace(h: Handle, from: LocalDate, to: LocalDate): Pace {
-        val out = ArrayList<Pace.MonthPace>()
-        var m = YearMonth.from(from)
-        val last = YearMonth.from(to)
-        while (!m.isAfter(last)) {
-            val cal = WorkingCalendarRepo.load(h, m, svc.clock.now(), svc.config).at(NodePath.GLOBAL)
-            val lo = maxOf(from, m.atDay(1)); val hi = minOf(to, m.atEndOfMonth())
-            var n = 0; var d = lo
-            while (!d.isAfter(hi)) { if (cal.isWorking(d.toKotlinLocalDate())) n++; d = d.plusDays(1) }
-            out += Pace.MonthPace(m.atDay(1), n, WorkingDays.month(kotlinx.datetime.YearMonth(m.year, m.monthValue), cal))
-            m = m.plusMonths(1)
-        }
-        return Pace(out)
-    }
+    internal fun pace(h: Handle, from: LocalDate, to: LocalDate): Pace = paceOf(h, from, to, svc.clock.now(), svc.config)
 
     // ------------------------------------------------------------------ Daily Tracking
 

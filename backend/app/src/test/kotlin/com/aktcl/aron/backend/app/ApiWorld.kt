@@ -175,6 +175,9 @@ class ApiWorld(
         h.execute("INSERT INTO app.app_user (username, full_name, role, designation, employee_code, locale, home_zone_id, pilot, must_change_password) SELECT 'qa9002', 'QA Throwaway AMO', role, designation, 'QA9002', locale, home_zone_id, false, false FROM app.app_user WHERE username = 'amo1001'")
         h.execute("INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from, reason) SELECT u.id, 'zone', z.id, DATE '2026-01-01', 'qa harness' FROM app.app_user u, app.zone z WHERE u.username = 'qa9002' AND z.code = 'Z-MIR'")
         ids["scope_user"] = one("SELECT id FROM app.app_user WHERE username = 'qa9002'")
+        // A Wing Manager over Z-MIR: a target's revise request needs someone who can decide each of its three levels (DMO, WM, national), else it is refused with 409.
+        h.execute("INSERT INTO app.app_user (username, full_name, role, locale, pilot, must_change_password) VALUES ('qa9011', 'QA Wing Manager', 'WM', 'en', false, false)")
+        h.execute("INSERT INTO app.user_scope (user_id, node_type, node_id, valid_from, reason) SELECT u.id, 'wing', d.wing_id, DATE '2026-01-01', 'qa harness' FROM app.app_user u, app.zone z JOIN app.territory t ON t.id = z.territory_id JOIN app.division d ON d.id = t.division_id WHERE u.username = 'qa9011' AND z.code = 'Z-MIR'")
         // Wave 4: an ADMIN user whose module grants the SUPERADMIN edits (PUT /v1/admin/users/{id}/access), and two houses of one territory
         // that differ only in case, spacing and punctuation (POST /v1/admin/geo/house/merge).
         h.execute("INSERT INTO app.app_user (username, full_name, role, locale, pilot, must_change_password) VALUES ('qa9010', 'QA Access Admin', 'ADMIN', 'en', false, false)")
