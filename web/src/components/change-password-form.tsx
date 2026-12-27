@@ -48,7 +48,7 @@ export function ChangePasswordForm({ endpoint = "/api/bff/password", onResponse,
 
   const pageField = (name: Field, label: "rv.pw.old" | "rv.pw.new" | "rv.pw.confirm", auto: string) => (
     <div>
-      <label htmlFor={`pw-${name}`} className="block text-[14px] font-bold text-primary">{tv(locale, label)} <span aria-hidden="true" className="text-red-700">*</span></label>
+      <label htmlFor={`pw-${name}`} className="block text-[14px] font-bold text-(--vp-text)">{tv(locale, label)} <span aria-hidden="true" className="text-[#ff0000]">*</span></label>
       <div className="vp-pw">
         <input id={`pw-${name}`} name={name} type={shown[name] ? "text" : "password"} required autoComplete={auto} maxLength={128} placeholder={tv(locale, label)} aria-invalid={errors[name] ? true : undefined} aria-describedby={errors[name] ? `err-${name}` : undefined} data-testid={`pw-${name}`} />
         <button type="button" aria-label={`${tv(locale, "rv.pw.show")}: ${tv(locale, label)}`} aria-pressed={Boolean(shown[name])} onClick={() => setShown({ ...shown, [name]: !shown[name] })} data-testid={`pw-show-${name}`}>

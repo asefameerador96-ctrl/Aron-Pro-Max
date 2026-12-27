@@ -312,12 +312,12 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </button>
         ) : null}
         {report.excelOnly || excelButtonOnly ? null : (
-          <button type="submit" className="vp-btn vp-btn-data" data-testid="get-data">
+          <button type="submit" className="vp-btn vp-btn-data" data-shade={report.shades?.data} data-testid="get-data">
             {t(locale, "report.get_data")}
           </button>
         )}
         {report.excel !== false && report.buttons !== "data" ? (
-          <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className={`vp-btn ${report.buttons === "download" ? "vp-btn-data" : "vp-btn-excel"}`} data-testid="get-excel">
+          <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className={`vp-btn ${report.buttons === "download" ? "vp-btn-data" : "vp-btn-excel"}`} data-shade={report.shades?.excel} data-testid="get-excel">
             {report.buttons === "download" ? <Icon name="download" size={14} /> : null}
             {t(locale, report.buttons === "download" ? "pf.rep.download_report" : "natrep.get_excel")}
           </button>

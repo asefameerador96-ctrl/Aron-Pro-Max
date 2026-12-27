@@ -50,7 +50,7 @@ export function KpiReportForm({ months, children }: { months: readonly { month: 
           </label>
         </div>
         <div className="vp-actions">
-          <button type="submit" className="vp-btn vp-btn-excel" disabled={busy} aria-busy={busy} data-testid="kr-excel">{tk(locale, "kr.excel")}</button>
+          <button type="submit" data-shade="2" className="vp-btn vp-btn-excel" disabled={busy} aria-busy={busy} data-testid="kr-excel">{tk(locale, "kr.excel")}</button>
         </div>
       </form>
       {failed ? <ErrorBox text={tk(locale, "kr.failed")} onClose={() => setFailed(false)} /> : null}

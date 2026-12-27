@@ -92,11 +92,13 @@ export function CprCard({ slot, locale }: { slot: Slot<CprSlice>; locale: Locale
 // tso-manual X3 (R-W-13 (6)): each share printed once from the counts over the card's denominator (channelShareText), never from
 // the rounded share_pct_bp; the pie prints the same text on its slices.
 const PLAIN: ReadonlySet<ChannelCode> = new Set<ChannelCode>(["RCC", "MT", "HoReCa"]);
+/** The calls card: the blue of the titles for GT and the three plain channels, a stronger orange for Astha. */
+const callInk = (c: ChannelCode): string => (c === "DCC" ? CHANNEL_INK.DCC : c === "Astha" ? "var(--ch-astha-call)" : "var(--vp-ink)");
 function ChannelLegend({ rows, locale, valueOf, testPrefix, denominator, plainNames = false }: { /** The calls card prints RCC, MT and HoReCa as a blue figure over a grey name. */ plainNames?: boolean; rows: { code: ChannelCode; value: number }[]; locale: Locale; valueOf: (n: number) => string; testPrefix: string; denominator: number }) {
   return (
     <ul className="nat-legend" aria-label={testPrefix}>
       {rows.map((r) => (
-        <li key={r.code} data-testid={`${testPrefix}-${r.code}`} data-value={r.value} style={{ color: CHANNEL_INK[plainNames && PLAIN.has(r.code) ? "GT" : r.code] }}>
+        <li key={r.code} data-testid={`${testPrefix}-${r.code}`} data-value={r.value} style={{ color: plainNames ? callInk(r.code) : CHANNEL_INK[r.code] }}>
           <p className="tabular-nums">
             <span className="nat-key" style={{ background: CHANNEL_COLOR[r.code] }} aria-hidden="true" />
             {valueOf(r.value)} ({channelShareText(locale, r.value, denominator)})

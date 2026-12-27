@@ -1,7 +1,7 @@
 // Call review and call detail (D-CALLDETAIL-01) against the seeded mock: the day's list in the caller's reach, a call opened from it with the force-sale distance and
 // limit and the connection facts, the same "not found" for a call outside the reach, the BRAND refusal, a provisional base point with its way to the outlet
 // approval queue (flag column and filter), Bangla at phone width with a very long outlet name, and an axe pass.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test, type Page } from "@playwright/test";
 import { loginOk, resetMock, hydrated } from "./helpers";
 
@@ -121,8 +121,8 @@ for (const width of [1366, 360]) {
     for (const path of [`/calls/${U(1)}`, DAY]) {
       await page.goto(path);
       await expect(page.getByTestId(path.startsWith("/calls/") ? "call-detail" : "calls")).toBeVisible();
-      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-      expect(r.violations, JSON.stringify(r.violations.map((v) => v.id))).toEqual([]);
+      const r = await axeViolations(page, ["wcag2a", "wcag2aa"]);
+      expect(r, JSON.stringify(r.map((v) => v.id))).toEqual([]);
     }
   });
 }

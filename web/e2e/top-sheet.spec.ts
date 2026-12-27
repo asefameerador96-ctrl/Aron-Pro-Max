@@ -1,5 +1,5 @@
 // The Top Sheet of the current portal (D-PORTAL-PARITY-10) against the mock: legend, Total by default, three rows of headings, grades by location level.
-import AxeBuilder from "@axe-core/playwright";
+import { axeViolations } from "./axe";
 import { expect, test } from "@playwright/test";
 import { hydrated, loginOk, resetMock } from "./helpers";
 
@@ -25,8 +25,8 @@ test("top sheet: opens with its legend, reads by route on Total, then by zone", 
   await expect(table.locator("thead tr").nth(2).locator("th")).toHaveText(["A", "B", "C", "D", "A", "B", "C", "D"]);
   await expect(table.locator('tbody td[data-col="total_routes"]').first()).toHaveText("1");
   await expect(page.getByTestId("report-pager")).toHaveCount(0);
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  const axe = await axeViolations(page, ["wcag2a", "wcag2aa"]);
+  expect(axe.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
 
   await page.getByTestId("filter-location").selectOption("zone");
   await page.getByTestId("get-data").click();

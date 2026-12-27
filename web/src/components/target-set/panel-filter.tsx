@@ -21,7 +21,7 @@ export function PanelFilter({ rows, geo, month, locale }: { rows: Pick<Allocatio
             <MonthField value={month} label={tp(locale, "tgt.month")} testId="target-month" />
           </div>
         ) : null}
-        <button type="submit" name="view" value="1" className="vp-btn vp-btn-data" data-testid="target-view">{tp(locale, "tgt.view")}</button>
+        <button type="submit" name="view" value="1" data-shade="2" className="vp-btn vp-btn-data" data-testid="target-view">{tp(locale, "tgt.view")}</button>
       </div>
     </form>
   );
