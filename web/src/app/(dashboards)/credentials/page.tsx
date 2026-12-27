@@ -1,23 +1,27 @@
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { getLocale } from "@/lib/auth/service";
-import { WEB_MIN_LENGTH } from "@/lib/auth/password-policy";
-import { n } from "@/components/dash/tiles";
-import { t } from "@/lib/i18n";
+import { tv } from "@/lib/i18n/messages-reports-vendor";
 
+/** Our own sample of the shape of a good password. */
+const EXAMPLE = "NodiTeNouka27Bd";
+
+/** Change Password (F-WEB-033) as the current portal has it: the guideline in a blue box, then the three fields in the middle of a grey card. */
 export default async function CredentialsPage() {
   const locale = await getLocale();
   return (
-    <div className="space-y-4" data-testid="credentials">
-      <h1 className="text-2xl font-bold">{t(locale, "menu.credentials")}</h1>
-      <section className="max-w-md rounded-lg border border-slate-200 bg-white p-4 text-sm" data-testid="password-guideline">
-        <h2 className="font-semibold">{t(locale, "credentials.guideline")}</h2>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5">
-          <li>{t(locale, "credentials.rule.length", { n: n(locale, WEB_MIN_LENGTH) })}</li>
-          <li>{t(locale, "credentials.rule.mixed")}</li>
-          <li>{t(locale, "credentials.rule.history")}</li>
-        </ul>
+    <div className="space-y-5 md:-mx-2.5" data-testid="credentials">
+      <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{tv(locale, "rv.pw.title")}</h1>
+      <section className="vp-guide" data-testid="password-guideline">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="M12 11v6M12 7v1" /></svg>
+        <div>
+          <h2 className="text-[16px] font-bold text-(--vp-ink)">{tv(locale, "rv.pw.guideline")}</h2>
+          <ul>
+            {(["rv.pw.length", "rv.pw.mixed", "rv.pw.history", "rv.pw.wait", "rv.pw.example"] as const).map((k) => <li key={k}>{tv(locale, k)}</li>)}
+            <li className="font-bold" lang="en">{EXAMPLE}</li>
+          </ul>
+        </div>
       </section>
-      <ChangePasswordForm />
+      <section className="vp-card vp-card-fit"><div className="bg-[#fafafa] px-4 py-12"><ChangePasswordForm page /></div></section>
     </div>
   );
 }

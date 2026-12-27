@@ -50,7 +50,7 @@ test("credentials: the guideline, authored field errors and a successful change"
   await loginOk(page, "tso334", "tso-pass-1");
   await english(page);
   await page.goto("/credentials");
-  await expect(page.getByTestId("password-guideline")).toContainText("At least 12 characters");
+  await expect(page.getByTestId("password-guideline")).toContainText("at least twelve (12) characters");
   const f = page.getByTestId("password-form");
   await f.locator("button[type=submit]").click();
   await expect(page.getByTestId("pw-error-old")).toHaveText("Fill this in.");

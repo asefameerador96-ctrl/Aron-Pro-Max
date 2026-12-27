@@ -34,6 +34,7 @@ const pairs = {
   "pf.title.download_upload_log": ["Download Upload Log Report", "ডাউনলোড আপলোড লগ রিপোর্ট"],
   "pf.title.astha_gift_choice": ["Astha Gift Choice", "আস্থা গিফট চয়েস"],
   "pf.title.products_tree": ["Browse Products Tree", "পণ্যের ট্রি দেখুন"],
+  "pf.title.credentials": ["Change Password", "পাসওয়ার্ড পরিবর্তন"],
   "pf.title.tutorial": ["Tutorial Manual List", "টিউটোরিয়াল ম্যানুয়াল তালিকা"],
   "pf.routes.zone": ["Zone", "জোন"],
   "pf.routes.code": ["Route ID", "রুট আইডি"],

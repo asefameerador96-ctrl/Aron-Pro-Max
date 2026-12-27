@@ -3,6 +3,7 @@ import { reportBySlug } from "./catalog";
 
 const PAGES: Partial<Record<string, MessageKey>> = {
   "/products/tree": "pf.title.products_tree",
+  "/credentials": "pf.title.credentials",
   "/tutorial": "pf.title.tutorial",
   "/admin/territory-targets": "pf.title.target_report",
   "/admin/territory-targets/set": "pf.title.target_set",

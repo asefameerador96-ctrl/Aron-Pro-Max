@@ -851,6 +851,61 @@ a.vp-btn {
   padding: 24px;
   box-shadow: var(--elev-card);
 }
+/* The blue note above the password fields, and a password field with its show button. */
+.vp-guide {
+  display: flex;
+  gap: 14px;
+  border: 1px solid #91d5ff;
+  border-radius: 2px;
+  background: #e6f7ff;
+  padding: 15px 24px;
+  color: #0b5cad;
+}
+.vp-guide svg {
+  flex: none;
+}
+.vp-guide li {
+  color: #1f1f1f;
+  font-size: 14px;
+  line-height: 22px;
+}
+.vp-guide li::before {
+  content: "\27A4";
+  margin-right: 6px;
+}
+.vp-pw {
+  display: flex;
+  margin-top: 8px;
+  border: 1px solid #8c8c8c;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #1f1f1f;
+  font-size: 14px;
+}
+.vp-pw input {
+  min-width: 0;
+  flex: 1;
+  min-height: 30px;
+  padding: 0 11px;
+}
+.vp-pw input::placeholder {
+  color: #6b7280;
+}
+.vp-pw button {
+  display: inline-flex;
+  width: 36px;
+  align-items: center;
+  justify-content: center;
+}
+@media (pointer: coarse) {
+  .vp-pw input,
+  .vp-pw button {
+    min-height: 48px;
+  }
+  .vp-pw button {
+    width: 48px;
+  }
+}
 /* Pages of two cards: the table's cells are tighter and its buttons narrower than on a page with one card. */
 .vp-cards .vp-table th {
   height: 60px;
