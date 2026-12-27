@@ -341,10 +341,40 @@
   }
 }
 
+/* Stand-in while the web font is on its way: Arial (or its twin) scaled to the measured widths of Noto Sans, so the text keeps
+   its line breaks and the page does not jump when the web font arrives. */
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans");
+  font-weight: 100 500;
+  size-adjust: 106.5%;
+  ascent-override: 86.4%;
+  descent-override: 38.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 600;
+  size-adjust: 103.4%;
+  ascent-override: 89.0%;
+  descent-override: 39.7%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 700 900;
+  size-adjust: 105.9%;
+  ascent-override: 86.9%;
+  descent-override: 38.7%;
+  line-gap-override: 0%;
+}
+
 /* Type (web-glass s4): Bangla line heights are at least 1.40 em, so the line-height roles are variables that :lang(bn) raises. */
 :root {
-  --font-ui: Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali Variable", sans-serif;
-  --font-bengali: "Noto Sans Bengali Variable", system-ui, sans-serif;
+  --font-ui: Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali Variable", "Noto Stand-in", sans-serif;
+  --font-bengali: "Noto Sans Bengali Variable", "Noto Stand-in", system-ui, sans-serif;
   --fs-caption: 0.8125rem;
   --lh-caption: 1.125rem;
   --lh-body: 1.5rem;
@@ -354,7 +384,7 @@
   --lh-hero: 3.5rem;
 }
 :lang(bn) {
-  --font-ui: "Noto Sans Bengali Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "Noto Sans Bengali Variable", "Noto Stand-in", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fs-caption: 0.875rem;
   --lh-caption: 1.25rem;
   --lh-body: 1.625rem;
