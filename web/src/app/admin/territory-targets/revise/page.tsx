@@ -33,16 +33,19 @@ export default async function TargetReviseListPage({ searchParams }: { searchPar
   const page = Math.min(Math.max(1, Math.ceil(items.length / PAGE_SIZE)), Math.max(1, Number(one(sp.page, 4)) || 1));
   const href = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(geo).filter((e): e is [string, string] => e[1] !== undefined)), page: String(p) })}`;
   return (
-    <div className="vp-card space-y-4" data-testid="target-revise-panel">
+    <div className="space-y-4 md:-mx-2.5" data-testid="target-revise-panel">
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, "pf.title.target_revise")}</h1>
       <PanelFilter rows={area.data.items} geo={geo} locale={locale} />
       {items.length === 0 ? (
-        <p data-testid="revise-empty">{tp(locale, "tgt.r.empty")}</p>
+        <div className="vp-empty">
+          <svg width="64" height="41" viewBox="0 0 64 41" fill="none" stroke="#d9d9d9" aria-hidden="true"><ellipse cx="32" cy="33" rx="32" ry="7" fill="#f5f5f5" stroke="none" /><path d="M9 13 20 1h24l11 12v18a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4V13Z" /><path d="M9 13h13c2 0 3 2 3 4s2 4 4 4h6c2 0 4-2 4-4s1-4 3-4h13v18a4 4 0 0 1-4 4H13a4 4 0 0 1-4-4V13Z" fill="#fafafa" /></svg>
+          <p data-testid="revise-empty">{tp(locale, "tgt.r.empty")}</p>
+        </div>
       ) : (
-        <>
+        <div className="vp-card vp-card-fit space-y-4">
           <TargetRevisions items={items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)} />
           <ReportPager locale={locale} mode="pages" page={page} size={PAGE_SIZE} total={items.length} href={href} hidden={[]} />
-        </>
+        </div>
       )}
     </div>
   );

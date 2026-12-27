@@ -17,7 +17,7 @@ const pairs = {
   "natrep.unique_memo": ["Unique Memo Report", "ইউনিক মেমো রিপোর্ট"],
   "natrep.superstar_reward": ["Superstar Reward", "সুপারস্টার রিওয়ার্ড"],
   "natrep.superstar_reward.page": ["Superstar Reward Portal", "সুপারস্টার রিওয়ার্ড পোর্টাল"],
-  "natrep.trimax_reward": ["Reward Report (october)", "রিওয়ার্ড রিপোর্ট (অক্টোবর)"],
+  "natrep.trimax_reward": ["Reward Report", "রিওয়ার্ড রিপোর্ট"],
   "natrep.trimax_reward.page": ["Tri-max Reward Report", "ট্রাই-ম্যাক্স রিওয়ার্ড রিপোর্ট"],
   "natrep.nav.superstar": ["Superstar Program", "সুপারস্টার প্রোগ্রাম"],
   "natrep.nav.trimax": ["Tri-max Report", "ট্রাই-ম্যাক্স রিপোর্ট"],

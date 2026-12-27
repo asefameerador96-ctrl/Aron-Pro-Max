@@ -341,10 +341,40 @@
   }
 }
 
+/* Stand-in while the web font is on its way: Arial (or its twin) scaled to the measured widths of Noto Sans, so the text keeps
+   its line breaks and the page does not jump when the web font arrives. */
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans");
+  font-weight: 100 500;
+  size-adjust: 106.5%;
+  ascent-override: 86.4%;
+  descent-override: 38.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 600;
+  size-adjust: 103.4%;
+  ascent-override: 89.0%;
+  descent-override: 39.7%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Noto Stand-in";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold");
+  font-weight: 700 900;
+  size-adjust: 105.9%;
+  ascent-override: 86.9%;
+  descent-override: 38.7%;
+  line-gap-override: 0%;
+}
+
 /* Type (web-glass s4): Bangla line heights are at least 1.40 em, so the line-height roles are variables that :lang(bn) raises. */
 :root {
-  --font-ui: Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali Variable", sans-serif;
-  --font-bengali: "Noto Sans Bengali Variable", system-ui, sans-serif;
+  --font-ui: Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali Variable", "Noto Stand-in", sans-serif;
+  --font-bengali: "Noto Sans Bengali Variable", "Noto Stand-in", system-ui, sans-serif;
   --fs-caption: 0.8125rem;
   --lh-caption: 1.125rem;
   --lh-body: 1.5rem;
@@ -354,7 +384,7 @@
   --lh-hero: 3.5rem;
 }
 :lang(bn) {
-  --font-ui: "Noto Sans Bengali Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-ui: "Noto Sans Bengali Variable", "Noto Stand-in", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fs-caption: 0.875rem;
   --lh-caption: 1.25rem;
   --lh-body: 1.625rem;
@@ -440,6 +470,8 @@ html:lang(bn)[data-density="compact"] {
   --vp-grade-ink: #1a1a1a;
   --vp-get-data: #368036;
   --vp-get-excel: #0171e1;
+  --nat-grey: #495057; /* grey words beside the blue ones */
+  --vp-rail-detail: #8fb8ff; /* the light blue detail of the menu glyphs */
   --vp-filter-from: #ee7b20;
   --vp-filter-to: #ffbb00;
   /* Channels and bars of the dashboard. The drawings carry the portal's own colours; --*-ink are the same hues for words, dark enough
@@ -448,6 +480,7 @@ html:lang(bn)[data-density="compact"] {
   --ch-dcc: #50af47;
   --ch-astha: #f08c1f;
   --ch-rcc: #dc6967;
+  --ch-rcc-light: #f3bcbb;
   --ch-mt: #6794dc;
   --ch-horeca: #c767dc;
   --ch-gt-ink: #004f9f;
@@ -456,12 +489,19 @@ html:lang(bn)[data-density="compact"] {
   --ch-rcc-ink: #b93c39;
   --ch-mt-ink: #3b66ad;
   --ch-horeca-ink: #9c35b3;
+  /* the light top of each bar */
+  --bar-top-1: #6fe0a0;
+  --bar-top-2: #ffc64c;
+  --bar-top-3: #bb88ec;
+  --bar-top-4: #5fd2f7;
+  --bar-top-5: #f078b2;
+  --bar-top-6: #d3e07c;
   --bar-1: #028946;
   --bar-2: #f2994a;
   --bar-3: #9b51e0;
   --bar-4: #004f9f;
   --bar-5: #e72582;
-  --bar-6: #82a80a;
+  --bar-6: #50af47;
   --ring-green-from: #28961d;
   --ring-green-to: #6bee5e;
 }

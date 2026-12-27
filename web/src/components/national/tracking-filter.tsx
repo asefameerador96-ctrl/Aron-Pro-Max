@@ -86,7 +86,7 @@ export function TrackingFilter({ filters, from, to, today, initial, base = "/dai
           {inline ? null : <DateRange from={from} to={to} label={t("trk.range")} />}
           <button type="submit" data-testid={inline ? "lb-geo-apply" : "trk-filter-apply"} className={inline ? "lb-apply" : "trk-orange"}>
             {t(inline ? "lb.apply" : "nat.filter.apply")}
-            {inline ? null : <Icon name="filter" size={16} />}
+            {inline ? null : <Icon name="funnel" size={16} />}
           </button>
         </div>
       </form>

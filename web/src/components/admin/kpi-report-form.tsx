@@ -38,10 +38,10 @@ export function KpiReportForm({ months, children }: { months: readonly { month: 
 
   return (
     <>
-      <form ref={form} className="vp-filter" aria-label={tk(locale, "kr.title")} onSubmit={(e) => { e.preventDefault(); void download(); }} data-testid="kr-filter">
+      <form ref={form} className="vp-filter vp-filter-wide" aria-label={tk(locale, "kr.title")} onSubmit={(e) => { e.preventDefault(); void download(); }} data-testid="kr-filter">
         <div className="vp-fields">
           {children}
-          <label className="vp-item-geo">
+          <label className="vp-item">
             <span className="vp-label">{tk(locale, "kr.month")}</span>
             <select name="month" required defaultValue="" className="vp-control" data-testid="kr-month">
               <option value="" disabled>{tk(locale, "kr.select_month")}</option>

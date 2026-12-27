@@ -105,7 +105,7 @@ his role (and, for an ADMIN, his module grants) allows it; the server decides th
 | Superstar Program > Superstar Reward | `/reports/superstar-reward` |
 | Superstar Program > Superstar Campaign Report | `/reports/superstar-campaign` |
 | Daily Tracking Dashboard | `/daily-tracking` |
-| Tri-max Report > Reward Report (october) | `/reports/tri-max-reward` |
+| Tri-max Report > Reward Report | `/reports/tri-max-reward` |
 
 ## Entries of the current portal that have no page yet (not shown in the menu)
 

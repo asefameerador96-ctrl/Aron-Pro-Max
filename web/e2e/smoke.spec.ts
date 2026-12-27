@@ -240,3 +240,13 @@ test("logout clears the session", async ({ page }) => {
   await page.goto("/overview");
   await expect(page).toHaveURL(/\/login/);
 });
+
+test("Sign in pressed before the page's script runs never puts the password in the address", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const page = await ctx.newPage();
+  await page.goto("/login");
+  // The press waits for the script, and the form could only ever POST.
+  await expect(page.locator('form button[type="submit"]')).toBeDisabled();
+  await expect(page.getByTestId("login-form")).toHaveAttribute("method", "post");
+  await ctx.close();
+});

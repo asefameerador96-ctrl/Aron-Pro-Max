@@ -84,7 +84,7 @@ export function PiiReveal({ piiUntil, needsCode, labels }: { piiUntil: string | 
   return (
     <div data-testid="pii-reveal">
       {open ? (
-        <form onSubmit={submit} className="max-w-sm space-y-2" aria-label={labels.open}>
+        <form method="post" onSubmit={submit} className="max-w-sm space-y-2" aria-label={labels.open}>
           <label className="block text-sm">
             {labels.password}
             <input name="password" type="password" required maxLength={128} autoComplete="current-password" className={input} data-testid="pii-password" />
@@ -102,7 +102,7 @@ export function PiiReveal({ piiUntil, needsCode, labels }: { piiUntil: string | 
           </div>
         </form>
       ) : (
-        <Button variant="secondary" icon="lock" onClick={() => setOpen(true)} testId="pii-open">{labels.open}</Button>
+        <Button variant="secondary" icon="lock" onClick={() => setOpen(true)} testId="pii-open" title={labels.open}><span className="lg:sr-only">{labels.open}</span></Button>
       )}
     </div>
   );

@@ -21,11 +21,11 @@ export function LogoutButton({ variant = "bar" }: { variant?: "bar" | "rail" }) 
       }}
       className={
         rail
-          ? "rail-logout flex min-h-(--ctl-h) w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[4px] bg-(--vp-logout) px-2 text-[13px] font-bold !text-on-rail hover:brightness-95 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:opacity-70"
+          ? "rail-logout flex min-h-(--ctl-h) w-full max-w-[150px] items-center justify-center gap-1.5 rounded-[4px] bg-(--vp-logout) px-2 text-[13px] !text-on-rail hover:brightness-95 focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:opacity-70"
           : "inline-flex min-h-(--ctl-h) items-center gap-2 rounded-full border border-divider bg-raised px-3 text-label text-accent hover:bg-pressed focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus aria-disabled:bg-disabled-fill aria-disabled:text-disabled-label"
       }
     >
-      <Icon name="logout" size={18} />
+      <Icon name={rail ? "logout-solid" : "logout"} size={rail ? 15 : 18} />
       {rail ? (
         <span className="rail-label">{t("auth.logout")}</span>
       ) : (

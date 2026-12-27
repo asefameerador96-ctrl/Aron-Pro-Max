@@ -49,16 +49,18 @@ export function NatCard({ id, title, className = "", children, titleRight, title
 
 /** The ring with the percentage in its middle (48.5%): a thick arc on a pale track, running from the top to the left (anticlockwise) and
  *  going from dark at the left to light at the right, as on the current portal. `tone` picks blue to cyan or green (CPR, geo).
+ *  `size` is a width in px or any CSS width: the dashboard passes a share of the card, because the rings of the current portal grow with
+ *  the window (128 px at 1440, 191 px at 1920). The text scales with the ring (cqw).
  *  `bp` is the value in basis points (10000 = 100%); only the arc length is derived from it here, the text comes from the caller. */
-export function BigRing({ bp, text, label, tone = "blue", size = 128, testId }: { bp: number | null; text: string; label: string; tone?: "blue" | "green" | "plain"; size?: number; testId?: string }) {
+export function BigRing({ bp, text, label, tone = "blue", size = 128, testId }: { bp: number | null; text: string; label: string; tone?: "blue" | "green" | "plain"; size?: number | string; testId?: string }) {
   const v = bp === null ? 0 : Math.max(0, Math.min(100, bp / 100));
   const r = 46;
   const c = 2 * Math.PI * r;
-  const gid = `g-${tone}-${size}`;
+  const gid = `g-${tone}`; // the same gradient for every ring of a tone, so a repeated id draws the same
   const turn = `M50 ${50 - r} A${r} ${r} 0 1 0 50 ${50 + r} A${r} ${r} 0 1 0 50 ${50 - r}`;
   return (
-    <div role="img" aria-label={`${label}: ${text}`} data-testid={testId} data-bp={bp ?? ""} className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+    <div role="img" aria-label={`${label}: ${text}`} data-testid={testId} data-bp={bp ?? ""} className="nat-ring relative shrink-0" style={{ width: size }}>
+      <svg viewBox="0 0 100 100" className="block size-full" aria-hidden="true">
         <defs>
           <linearGradient id={gid} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
             <stop offset="0%" stopColor={tone === "green" ? "var(--ring-green-from)" : "var(--ring-from)"} />
@@ -68,7 +70,7 @@ export function BigRing({ bp, text, label, tone = "blue", size = 128, testId }: 
         <circle cx="50" cy="50" r={r} fill="none" stroke="var(--state-skeleton)" strokeWidth="8" />
         {v > 0 ? <path d={turn} fill="none" stroke={`url(#${gid})`} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${(v / 100) * c} ${c}`} /> : null}
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-center tabular-nums text-accent" style={{ fontSize: size * (text.length > 5 ? 0.21 : 0.25), lineHeight: 1 }}>{text}</span>
+      <span className="absolute inset-0 flex items-center justify-center text-center tabular-nums text-accent" style={{ fontSize: text.length > 5 ? "22.5cqw" : "24cqw", lineHeight: 1 }}>{text}</span>
     </div>
   );
 }

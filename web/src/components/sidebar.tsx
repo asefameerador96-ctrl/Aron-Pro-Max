@@ -95,7 +95,7 @@ export function Sidebar({ sections, appName, tagline }: { sections: NavSection[]
   return (
     <div className="shell-rail aron-rail fixed inset-y-0 start-0 z-[31] hidden flex-col md:flex" data-testid="sidebar">
       <div className="rail-head flex h-20 shrink-0 items-center justify-center" title={`${appName} · ${tagline}`}>
-        <BrandMark size={72} plain />
+        <BrandMark size={86} plain className="-translate-x-1 translate-y-1" />
       </div>
       <button type="button" aria-label={t(rail ? "nav.expand" : "nav.collapse")} title={t(rail ? "nav.expand" : "nav.collapse")} aria-expanded={!rail} onClick={toggle} data-testid="nav-collapse" className="rail-toggle hidden focus-visible:outline-(length:--focus-w) focus-visible:outline-offset-2 outline-focus lg:flex">
         <Icon name={rail ? "chevron-right" : "chevron-left"} size={20} />

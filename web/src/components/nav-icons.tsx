@@ -52,15 +52,27 @@ const P = {
   dot: "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2",
 } as const;
 
-export type NavIconName = keyof typeof P;
+/** The menu glyphs of the current portal, redrawn: some are solid, most have a light blue detail. `d` is the white line work, `a` the detail. */
+const TWO = {
+  bars: { solid: "M5 3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM7 10v8h2v-8zM11 13v5h2v-5zM15 8v10h2V8z" },
+  shop: { d: "M5 2h14l3 5v2.5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0V7z M2.5 7h19 M9 2L7 7v2.5 M12 2v7.5 M15 2l2 5v2.5 M3 12.5V22h18v-9.5 M6.5 22v-7.5h5V22" },
+  parcel: { d: "M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5", a: "M5.5 12l3 1.7 M5.5 14.8l1.7 1" },
+  diary: { d: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M3 10.5h18 M8 2.5v4.5 M16 2.5v4.5", a: "M9 15.5h6" },
+  tray: { d: "M5 2.5h14A2.5 2.5 0 0 1 21.5 5v14a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 19V5A2.5 2.5 0 0 1 5 2.5z M2.5 8h5l4 4h10", a: "M7 17h9" },
+  board: { d: "M8 4H2.5v18h19V4H16 M8 2h8v4.5H8z", a: "M7 10.5h.01 M7 14h.01 M7 17.5h.01" },
+  hexagon: { d: "M7 3h10l5 9-5 9H7l-5-9z", a: "M12 15.3a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6" },
+  graph: { d: "M5 2.5h14A2.5 2.5 0 0 1 21.5 5v14a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 19V5A2.5 2.5 0 0 1 5 2.5z", a: "M6.5 16l4-5 3 2.5 4-5.5" },
+} as const satisfies Record<string, { d?: string; a?: string; solid?: string }>;
+
+export type NavIconName = keyof typeof P | keyof typeof TWO;
 
 /** Menu entry id -> glyph. Report entries use their slug (`report-<slug>`). Unknown ids fall back to the generic file icon. */
 const BY_ID: Record<string, NavIconName> = {
-  dashboard: "dashboard", "daily-tracking": "trend", "tso-daily-tracking": "users", "final-submit": "check", "sync-health": "sync", exceptions: "flag", "flagged-memos": "flag", calls: "phone", leave: "calendar",
-  routes: "route", tutorial: "cap", credentials: "key", "products-tree": "layers", "products-category": "layers", "products-segment": "list", "products-brand": "tag", "products-variant": "box",
+  dashboard: "bars", "daily-tracking": "bars", "tso-daily-tracking": "users", "final-submit": "check", "sync-health": "sync", exceptions: "flag", "flagged-memos": "flag", calls: "phone", leave: "calendar",
+  routes: "route", tutorial: "tray", credentials: "hexagon", "products-tree": "layers", "products-category": "layers", "products-segment": "list", "products-brand": "tag", "products-variant": "box",
   "report-retailers": "store", "report-skus": "box", "report-task-planner": "clipboard", "report-geo-capture": "pin", "report-by-route-geo-capture": "pin", "report-std-memo": "receipt", "report-sr-efficiency": "gauge", "report-sr-air-summary": "gauge",
   "report-route-std": "route", "report-data-entry-log": "edit", "report-final-submit-log": "check", "report-cpr-bsr": "target", "report-by-outlet": "store", "report-gigo": "swap",
-  "report-by-outlet-by-day": "calendar", "report-online-offline": "wifi", "report-free-sample": "gift", "report-tso-top-sheet": "table", "report-sr-outlets": "users", "report-leaderboard": "trophy", leaderboard: "trophy",
+  "report-by-outlet-by-day": "calendar", "report-online-offline": "wifi", "report-free-sample": "gift", "report-tso-top-sheet": "table", "report-sr-outlets": "users", "report-leaderboard": "trophy", leaderboard: "bars",
   "report-suspicious-location": "alert", "report-ds-rrs": "trend", "report-amo-call": "phone", "report-dss": "layers", "report-route-memo": "receipt", "report-qc": "shieldCheck",
   "report-route-qc": "check", "report-memo-number-gaps": "hash", "report-geofence-calibration": "radius",
   "tso-final-submit": "check", "tso-web-entry": "edit", "tso-qc-entry": "shieldCheck", "tso-wh-qc": "box", "tso-device-otp": "device",
@@ -76,7 +88,7 @@ const BY_ID: Record<string, NavIconName> = {
 
 /** The icon of a menu parent (its entries carry none in the full sidebar). */
 const PARENT: Record<string, NavIconName> = {
-  retailer: "store", products: "box", route: "calendar", "data-entry": "edit", reports: "file", target: "target", outlet: "clipboard", "astha-gift": "gift", superstar: "trophy", trimax: "trend",
+  retailer: "shop", products: "parcel", route: "diary", "data-entry": "edit", reports: "tray", target: "tray", outlet: "board", "astha-gift": "tray", superstar: "hexagon", trimax: "graph",
   qc: "shieldCheck", supervisory: "users", "more-reports": "table", more: "list", administration: "gear",
 };
 export const parentIconFor = (id: string): NavIconName => PARENT[id] ?? "file";
@@ -84,9 +96,19 @@ export const parentIconFor = (id: string): NavIconName => PARENT[id] ?? "file";
 export const navIconFor = (id: string): NavIconName => BY_ID[id] ?? (id.startsWith("report-") ? "file" : "dot");
 
 export function NavIcon({ name, size = 20, ...rest }: { name: NavIconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name">) {
+  if (name in TWO) {
+    const g: { d?: string; a?: string; solid?: string } = TWO[name as keyof typeof TWO];
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="shrink-0" {...rest}>
+        {g.solid ? <path d={g.solid} fill="currentColor" fillRule="evenodd" stroke="none" /> : null}
+        {g.d ? <path d={g.d} strokeOpacity="0.85" /> : null}
+        {g.a ? <path d={g.a} stroke="var(--vp-rail-detail)" strokeWidth="2" /> : null}
+      </svg>
+    );
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="shrink-0" {...rest}>
-      <path d={P[name]} />
+      <path d={P[name as keyof typeof P]} />
     </svg>
   );
 }

@@ -17,7 +17,7 @@ export function AsthaFilter({ year, quarter, months, type }: { year: number; qua
   const name = (m: number) => new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-GB", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2026, m - 1, 1)));
   return (
     <>
-      <label className="vp-item vp-item-geo">
+      <label className="vp-item">
         <span className="vp-label">{t("natrep.filter.year")}</span>
         <select name="year" defaultValue={year} className="vp-control" data-testid="filter-year">
           {ASTHA_YEARS.map((y) => (
@@ -25,7 +25,7 @@ export function AsthaFilter({ year, quarter, months, type }: { year: number; qua
           ))}
         </select>
       </label>
-      <label className="vp-item vp-item-geo">
+      <label className="vp-item">
         <span className="vp-label">{t("natrep.filter.quarter")}</span>
         <select
           name="quarter"
@@ -42,11 +42,11 @@ export function AsthaFilter({ year, quarter, months, type }: { year: number; qua
           ))}
         </select>
       </label>
-      <div className="vp-item vp-item-geo">
+      <div className="vp-item">
         <MultiSelect testId="filter-month" label={t("natrep.filter.month")} options={quarterMonths.map((m) => ({ id: String(m), name: name(m) }))} value={picked} onChange={setPicked} allText={t("natrep.filter.all_months", { n: quarterMonths.length })} someText={(n) => t("nat.f.some_selected", { n })} showNames="plain" alwaysClear clearLabel={t("nat.f.clear")} searchLabel={t("nat.f.search")} noneText={t("nat.f.none_found")} />
         {picked.length > 0 ? <input type="hidden" name="months" value={picked.join(",")} /> : null}
       </div>
-      <label className="vp-item vp-item-geo">
+      <label className="vp-item">
         <span className="vp-label">{t("natrep.filter.report_type")}</span>
         <select name="atype" defaultValue={type} className="vp-control" data-testid="filter-astha-type">
           {ASTHA_TYPES.map((x) => (
