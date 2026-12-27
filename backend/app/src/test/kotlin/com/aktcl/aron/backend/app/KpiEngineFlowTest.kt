@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.app
 
+import com.aktcl.aron.backend.analytics.Aggregator
 import com.aktcl.aron.backend.analytics.KpiEngineService
 import com.aktcl.aron.backend.analytics.KpiPayoutService
 import com.aktcl.aron.backend.platform.ApiProblem
@@ -109,6 +110,8 @@ class KpiEngineFlowTest {
         val r2 = route("KEN-2", 912)
         val r3 = route("KEN-3", 913)
         val r4 = route("KEN-4", 914)
+        // The worker copies the geography into dw.dim_geo; a report resolves a node of the reach there.
+        fresh.db.jdbi.useHandle<Exception> { Aggregator.refreshDimensions(it) }
         srA = sr("kpiena", "active")
         srB = sr("kpienb", "active")
         srC = sr("kpienc", "disabled")
