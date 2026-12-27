@@ -553,18 +553,21 @@ object ByOutletProductReport : ReportHandler {
             "cl.cluster_type AS cluster_type", "sc.name AS sub_channel", "k.ch AS channel",
         ) + (if (byDay) ws.products.flatMap { p -> days(ctx).map { dayKey(p, it) } } else ws.products.flatMap { p -> listOf(pKey(p, "std"), pKey(p, "memo")) }).map { "coalesce(pv.$it, 0)::bigint AS $it" }
         val sql = """
-            WITH lm AS (SELECT m.outlet_id, m.route_id AS rid, oo.channel AS ch, oo.sub_channel_id AS sc, mg.zone_id AS gz, mg.territory_id AS gt, mg.division_id AS gd,
+            WITH fm AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date, m.outlet_id, m.route_id FROM dw.fact_memo m
+                         WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0),
+            ${AsWasSql.outletCte("oo", "SELECT fm.outlet_id FROM fm", ":from", ":to")},
+            ${AsWasSql.geoCte("mg", "SELECT fm.route_id FROM fm", ":from", ":to")},
+            lm AS (SELECT m.outlet_id, m.route_id AS rid, oo.channel AS ch, oo.sub_channel_id AS sc, mg.zone_id AS gz, mg.territory_id AS gt, mg.division_id AS gd,
                                mg.wing_id AS gw, mg.house_id AS gh,
                                coalesce((SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = m.route_id AND rd.business_date = m.business_date),
                                         (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = m.route_id AND ra.kind = 'primary' AND ra.valid_from <= m.business_date
                                             AND (ra.valid_to IS NULL OR ra.valid_to > m.business_date) LIMIT 1)) AS sr,
                                l.memo_client_uuid, m.business_date AS bd, ${levelKey(ws.level, "p")} AS k, l.qty_base
-                          FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
-                          ${AsWasSql.outlet("oo", "m.outlet_id", "m.business_date", "JOIN", lo = ":from", hi = ":to")}
-                          ${AsWasSql.geo("mg", "m.route_id", "m.business_date", "LEFT JOIN", lo = ":from", hi = ":to")}
+                          FROM dw.fact_memo_line l JOIN fm m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
+                          JOIN oo ${AsWasSql.outletOn("oo", "m.outlet_id", "m.business_date")}
+                          LEFT JOIN mg ${AsWasSql.geoOn("mg", "m.route_id", "m.business_date")}
                           JOIN dw.dim_product p ON p.sku_id = l.sku_id
-                         WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
-                           AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
+                         WHERE ${ctx.dateClause("l.business_date")} AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
             ln AS (SELECT $PK, k$bd, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k$bd),
             tot AS (SELECT outlet_id, count(DISTINCT memo_client_uuid) AS memos, sum(qty_base) AS std FROM lm GROUP BY outlet_id),
             pv AS (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),
