@@ -294,6 +294,36 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
 
     // ------------------------------------------------------------------------------------------------------------------------------------------ 03
 
+    /** D-PORTAL-PARITY-11: Report Type and Sub Channel of By Outlet; By Outlet By Day with a Product Type has one STD column per day. */
+    @Test
+    fun byOutletTakesReportTypeAndSubChannelAndByDayHasAColumnPerDay() = app {
+        val s1 = sku("SKU1"); val b1 = node("B1"); val b2 = node("B2")
+        assertEquals(listOf("p${b1}_std", "p${b2}_std"), keys(run(10, Role.ANALYST, "by-outlet-product", q(""","product_type":"brand","std_memo_type":"std"""")).result()).drop(24))
+        assertEquals(listOf("p${s1}_memo"), keys(run(10, Role.ANALYST, "by-outlet-product", q(""","products":[$s1],"std_memo_type":"memo"""")).result()).drop(24))
+        assertEquals(0, run(10, Role.ANALYST, "by-outlet-product", q(""","sub_channels":[999999]""")).result().rows().size)
+
+        fun days(extra: String) = """{"period":{"from":"2026-10-04","to":"2026-10-05"},"output":{"format":"json","page_size":500}$extra}"""
+        val one = run(10, Role.ANALYST, "by-outlet-by-day", days(""","product_type":"brand","products":[$b1]""")).result()
+        assertEquals(listOf("p${b1}_d20261004", "p${b1}_d20261005"), keys(one).drop(24))
+        assertEquals(listOf("4th october", "5th october"), one["columns"]!!.jsonArray.drop(24).map { it.jsonObject["label_en"]!!.jsonPrimitive.content })
+        val o1 = one.rows().single { it.str("outlet_code") == "O1" }
+        assertEquals(20, o1.num("p${b1}_d20261004").toLong()); assertEquals(0, o1.num("p${b1}_d20261005").toLong())
+        assertEquals(6, one.rows().size, "every outlet, also one that bought nothing")
+        assertEquals(4, keys(run(10, Role.ANALYST, "by-outlet-by-day", days(""","product_type":"brand"""")).result()).drop(24).size, "two brands, two days")
+        assertEquals(listOf("O5"), run(14, Role.TSO, "by-outlet-by-day", days(""","product_type":"brand"""")).result().rows().map { it.str("outlet_code")!! })
+        assertEquals("business_date", keys(run(10, Role.ANALYST, "by-outlet-by-day", days("")).result()).first(), "without a Product Type the earlier layout stays")
+
+        // the by-day layout with the SR's name and phone is logged as a personal-data export; without the claim, or in the earlier layout, it is not
+        fun file(extra: String) = days(extra).replace("\"json\"", "\"xlsx\"")
+        assertEquals(HttpStatusCode.OK, run(10, Role.ANALYST, "by-outlet-by-day", file(""","product_type":"brand""""), pii = true).status)
+        assertEquals(HttpStatusCode.OK, run(10, Role.ANALYST, "by-outlet-by-day", file(""","product_type":"brand"""")).status)
+        assertEquals(HttpStatusCode.OK, run(10, Role.ANALYST, "by-outlet-by-day", file(""), pii = true).status)
+        val logged = fresh.db.jdbi.withHandle<List<Boolean>, Exception> { h ->
+            h.createQuery("SELECT pii_included FROM app.report_export WHERE report_key = 'by-outlet-by-day' AND format = 'xlsx'").mapTo(Boolean::class.javaObjectType).list()
+        }
+        assertEquals(listOf(false, false, true), logged.sorted())
+    }
+
     @Test
     fun byOutletProductListsEveryOutletWithStdAndMemoPerProduct() = app {
         val s1 = sku("SKU1"); val s2 = sku("SKU2")

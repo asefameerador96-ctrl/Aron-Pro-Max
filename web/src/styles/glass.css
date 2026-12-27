@@ -820,6 +820,12 @@ a.vp-btn {
 .vp-table tfoot td {
   font-weight: 700;
 }
+/* The by-outlet reports: five fields to a row, as wide as the geography above them. */
+@media (min-width: 64rem) {
+  .vp-filter-five .vp-item:not(.vp-item-geo, .vp-item-range, .vp-item-criteria) {
+    flex-basis: calc((100% - 64px) / 5);
+  }
+}
 /* The Top Sheet's filter box: its three fields take a sixth of the row each and the buttons stand at the end of the same row. */
 @media (min-width: 80rem) {
   .vp-filter-line .vp-item:not(.vp-item-geo) {

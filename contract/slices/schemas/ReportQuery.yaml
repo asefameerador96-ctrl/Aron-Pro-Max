@@ -161,8 +161,8 @@ ReportQuery:
       - std
       - memo
       default: std_memo
-      description: 'Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default,
-        unchanged); std or memo = that column only.'
+      description: 'Contract 1.72.0: std-memo-by-route and by-outlet-product. std_memo = quantity and memos per
+        product (the default, unchanged); std or memo = that column only.'
     report_type:
       type: string
       enum:

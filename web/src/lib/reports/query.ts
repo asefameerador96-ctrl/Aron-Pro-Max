@@ -214,7 +214,8 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
   }
   if (has("std_memo_type")) {
     const s = first(params.smtype);
-    q.std_memo_type = s === "std" || s === "memo" ? s : "std_memo";
+    // 1 and 2 are the two boxes of the By Outlet Report; both or none is both columns
+    q.std_memo_type = s === "std" || s === "1" ? "std" : s === "memo" || s === "2" ? "memo" : "std_memo";
   }
   if (has("report_type")) q.report_type = first(params.rtype) === "summary" ? "summary" : "detail";
   if (has("report_by")) q.report_by = first(params.by) === "month" ? "month" : "date";

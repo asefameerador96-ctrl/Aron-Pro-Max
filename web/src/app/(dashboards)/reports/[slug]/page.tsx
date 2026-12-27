@@ -109,7 +109,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     : undefined;
 
   return (
-    <div className={report.grades ? "space-y-5 md:-mx-2.5" : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
+    <div className={report.grades || report.outletGroup ? "space-y-5 md:-mx-2.5" : "vp-card space-y-4"} data-testid={`report-${report.key}`}>
       {/* The top bar shows this title from md up (D-PORTAL-PARITY-01), so there it stays for screen readers only. */}
       <h1 className="text-[18px] font-bold text-(--vp-ink) md:sr-only">{t(locale, report.pageTitleKey ?? report.titleKey)}</h1>
       {report.family && result ? (

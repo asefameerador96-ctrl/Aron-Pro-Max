@@ -57,6 +57,7 @@ KpiPayoutLines:
       type:
       - integer
       - 'null'
+      format: int64
       minimum: 0
       description: CPR of the previous month; null without call records.
     lines:

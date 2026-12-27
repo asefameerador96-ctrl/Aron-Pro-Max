@@ -49,6 +49,9 @@ interface ReportHandler {
     /** True when [columns] depends on the query: the early sort check (before the period is resolved) is then done on the resolved columns instead. */
     val dynamicColumns: Boolean get() = false
 
+    /** True when this run has personal columns (the export log and the daily personal-data budget go by it). A report whose layout depends on the query overrides it. */
+    fun personal(ctx: ReportContext): Boolean = definition.columns.any { it.pii }
+
     /** Report-specific checks of the resolved context (a location the report does not offer, a period too long for its layout): throw an [ApiProblem]. Runs after scope. */
     fun check(ctx: ReportContext) {}
 
@@ -370,7 +373,7 @@ class ReportEngine(
 
     fun logExport(h: Handle, exportId: String, key: String, format: String, ctx: ReportContext, rows: Int, requestId: String?) {
         val after = buildJsonObject {
-            put("report_key", key); put("format", format); put("rows", rows); put("pii", ctx.pii && handler(key).definition.columns.any { it.pii })
+            put("report_key", key); put("format", format); put("rows", rows); put("pii", ctx.pii && handler(key).personal(ctx))
             put("from", ctx.from.toString()); put("to", ctx.to.toString())
             put("filters", buildJsonObject { put("query", filtersText(ctx.query)) })
             put("scope", auditScope(ctx.zoneIds == null, ctx.zoneIds, ctx.routeIds))
@@ -380,7 +383,7 @@ class ReportEngine(
 
     /** True when the result would carry unmasked personal columns to this caller. */
     fun readsPii(key: String, ctx: ReportContext): Boolean = ctx.pii && handler(key).let { hd ->
-        if (hd is WorkbookHandler) hd.sheets.any { s -> handler(s.reportKey).definition.columns.any { it.pii } } else hd.definition.columns.any { it.pii }
+        if (hd is WorkbookHandler) hd.sheets.any { s -> handler(s.reportKey).definition.columns.any { it.pii } } else hd.personal(ctx)
     }
 
     private fun scopeHash(ctx: ReportContext): String = java.security.MessageDigest.getInstance("SHA-256")

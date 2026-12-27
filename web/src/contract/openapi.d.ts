@@ -10925,7 +10925,7 @@ export interface components {
              */
             submit_status: "all" | "done" | "not_done";
             /**
-             * @description Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.
+             * @description Contract 1.72.0: std-memo-by-route and by-outlet-product. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.
              * @default std_memo
              * @enum {string}
              */
@@ -14584,7 +14584,10 @@ export interface components {
             through_date: string | null;
             days_total: number;
             days_elapsed: number;
-            /** @description CPR of the previous month; null without call records. */
+            /**
+             * Format: int64
+             * @description CPR of the previous month; null without call records.
+             */
             previous_cpr_bp: number | null;
             lines: {
                 key: string;

@@ -72,6 +72,8 @@ export interface WebReport {
   serverFileName?: boolean;
   /** The location filter has no "All": it opens on this level. */
   locationDefault?: LocationLevel;
+  /** The two by-outlet reports: the product group and the sub channels come before the dates, five fields to a row, and Active Status is the outlet's (docs/reports/03). */
+  outletGroup?: boolean;
   /** The product list is "Total" and the brands; it opens on Total (Top Sheet). */
   brandChoice?: boolean;
   /** The period opens on the first of the current month up to today. */
@@ -124,7 +126,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
   { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"], menu: false },
   { row: "F-WEB-021", slug: "gigo", key: "gigo", titleKey: "report.gigo", area: "field_force", filters: DAY, singleDate: true },
-  { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: [...RANGE, "outlet_code"], buttons: "download" },
+  { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
   { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, heading: true },
   { row: "F-WEB-027", slug: "tso-top-sheet", key: "tso-top-sheet", titleKey: "report.tso_top_sheet", pageTitleKey: "pf.title.tso_top_sheet", area: "field_force", filters: ["geo", "products", "location", "period"], locations: ["wing", "division", "territory", "zone", "route"], locationDefault: "route", brandChoice: true, monthToDate: true, grades: true, size: 500 },
@@ -143,7 +145,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-067", slug: "geofence-calibration", key: "geofence-calibration", titleKey: "report.geofence_calibration", area: "geo", filters: RANGE, chart: { label: "distance_band_m", value: "visits" } },
   // lane reports-sales (docs/reports/02, 03, 07, 11, D-REPORTS-SALES-01): wide reports, the column list follows the product level; the server refuses BRAND on all five
   { row: "RS-02", slug: "std-memo-by-route", key: "std-memo-by-route", titleKey: "report.std_memo_by_route", area: "sales", filters: [...RANGE, "location", "date_grouping", ...PRODUCT_GROUP, "std_memo_type"], locations: ["wing", "division", "territory", "house", "zone", "route"], locationDefault: "wing", grouping: "total", buttons: "excel" },
-  { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: [...RANGE, "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"], buttons: "download" },
+  { row: "RS-03", slug: "by-outlet-product", key: "by-outlet-product", titleKey: "report.by_outlet_product", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "std_memo_type", "period", "std_criteria", "memo_criteria", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "RS-07", slug: "cpr-bsr-by-route", key: "cpr-bsr-by-route", titleKey: "report.cpr_bsr_by_route", area: "sales", filters: [...RANGE, ...PRODUCT_GROUP, "location"], locations: ["route", "zone", "territory", "division", "wing"], locationDefault: "route", pager: "pages", emptyBox: true },
   { row: "RS-11A", slug: "online-offline-sales", key: "online-offline-sales", titleKey: "report.online_offline_sales", area: "ops", filters: RANGE, buttons: "excel", family: "online-offline", workbook: "online-offline-workbook" },
   { row: "RS-11B", slug: "online-offline-calls", key: "online-offline-calls", titleKey: "report.online_offline_calls", area: "ops", filters: [...RANGE, "location"], family: "online-offline", menu: false, workbook: "online-offline-workbook" },
@@ -210,8 +212,8 @@ const VENDOR_PAGES: ReadonlySet<string> = new Set([
   "free-sample", "tso-top-sheet", "match-box-lifting-star", "maxim-trend-setter", "unique-memo", "outlet-reach", "outlet-requests", "astha-gift-choice",
   "superstar-reward", "superstar-campaign", "tri-max-reward",
 ]);
-/** True for a report whose filter box has the product filter group. `by-outlet-product` keeps its own fields: its Active Status is the outlet's (docs/reports/03). */
-export const hasProductGroup = (r: WebReport): boolean => r.key !== "by-outlet-product" && PRODUCT_GROUP.every((f) => r.filters.includes(f));
+/** True for a report whose filter box has the product filter group. */
+export const hasProductGroup = (r: WebReport): boolean => PRODUCT_GROUP.every((f) => r.filters.includes(f));
 export const isVendorPage = (r: WebReport): boolean => VENDOR_PAGES.has(r.slug);
 
 export function reportBySlug(slug: string): WebReport | undefined {

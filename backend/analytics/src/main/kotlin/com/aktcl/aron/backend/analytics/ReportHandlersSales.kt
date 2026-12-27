@@ -439,21 +439,52 @@ object ByOutletProductReport : ReportHandler {
     override val roles = SALES_ROLES
     override val definition = definition(
         "by-outlet-product", "By Outlet by Product", "outlet", "outlet x product", idColumns03(),
-        listOf("period", "geo", "category", "product_type", "products", "active_status", "std_criteria", "memo_criteria", "outlet_code"), bn = "আউটলেট ও পণ্য অনুযায়ী",
+        listOf("period", "geo", "category", "product_type", "products", "active_status", "sub_channels", "std_criteria", "memo_criteria", "outlet_code"), bn = "আউটলেট ও পণ্য অনুযায়ী",
     )
 
     override fun prepare(h: Handle, ctx: ReportContext): ReportContext = ctx.withWide(resolveWide(h, ctx, productStatus = false))
 
     override fun columns(ctx: ReportContext): List<ReportColumn> {
         val ws = ctx.wide ?: return definition.columns
-        return idColumns03() + pairColumns(ws, false)
+        val hidden = when (ctx.query.std_memo_type) { "std" -> "_memo"; "memo" -> "_std"; else -> null } // the current portal's Report Type
+        return idColumns03() + pairColumns(ws, false).filter { hidden == null || !it.key.endsWith(hidden) }
     }
 
-    override fun spec(ctx: ReportContext): SqlSpec {
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
+        val level = ctx.wide?.level ?: "sku"
+        return ReportOutputs.XlsxLayout("By outlet by $level", "By outlet by $level report ( ${ctx.from} to ${ctx.to} )", 6, 0, "By Outlet By ${level.replaceFirstChar(Char::uppercase)} Std Memo Report (${ctx.from} - ${ctx.to}).xlsx")
+    }
+
+    override fun spec(ctx: ReportContext): SqlSpec = outletSpec(ctx, false)
+
+    /** Most value columns of the by-day layout: products x days. */
+    private const val MAX_DAY_COLUMNS = 400
+
+    private fun days(ctx: ReportContext): List<java.time.LocalDate> = generateSequence(ctx.from) { it.plusDays(1) }.takeWhile { !it.isAfter(ctx.to) }.toList()
+    private fun dayKey(p: WideProduct, d: java.time.LocalDate) = "p${p.id}_d${d.toString().replace("-", "")}"
+
+    /** The current portal's words for a day: `3rd december`. */
+    private fun dayWords(d: java.time.LocalDate): String {
+        val n = d.dayOfMonth
+        val end = if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        return "$n$end ${d.month.name.lowercase()}"
+    }
+
+    /** By Outlet By Day (docs/reports/03): the same outlet columns, then the STD of each day; with several products each day's column names its product. */
+    internal fun dayColumns(ctx: ReportContext): List<ReportColumn> {
         val ws = ctx.wide ?: error("prepare was not run")
+        val days = days(ctx)
+        if (ws.products.size * days.size > MAX_DAY_COLUMNS) invalidQuery("products", "too_many")
+        return idColumns03() + ws.products.flatMap { p -> days.map { d -> col(dayKey(p, d), if (ws.products.size == 1) dayWords(d) else "${p.name} ${dayWords(d)}", "integer") } }
+    }
+
+    internal fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
+        val ws = ctx.wide ?: error("prepare was not run")
+        val sub = if (ctx.query.sub_channels.isEmpty()) "" else "AND k.sc = ANY(:subs)"
+        val bd = if (byDay) ", bd" else ""
         val (prod, prodBinds) = productClause(ctx, "p")
-        val std = ctx.query.std_criteria
-        val memo = ctx.query.memo_criteria
+        val std = ctx.query.std_criteria.takeUnless { byDay }
+        val memo = ctx.query.memo_criteria.takeUnless { byDay }
         val criteria = listOfNotNull(
             std?.let { "coalesce(tot.std, 0) ${it.op} :stdv" },
             memo?.let { "coalesce(tot.memos, 0) ${it.op} :memov" },
@@ -463,7 +494,7 @@ object ByOutletProductReport : ReportHandler {
         val zeroFill = if (criteria.isEmpty()) "UNION ALL SELECT x.outlet_id, x.route_id, x.channel, x.sub_channel_id, xg.zone_id, xg.territory_id, xg.division_id, xg.wing_id, xg.house_id, CAST(NULL AS bigint) " +
             "FROM dw.dim_outlet x LEFT JOIN dw.dim_geo xg ON xg.route_id = x.route_id WHERE ${ctx.zoneClause("x.zone_id")} AND ${ctx.routeClause("x.route_id")} AND NOT EXISTS (SELECT 1 FROM tot t0 WHERE t0.outlet_id = x.outlet_id)" else ""
         val pkCols = PK.split(", ")
-        val pv = (pkCols.map { "ln.$it" } + productPivot(ws, "ln", "k", "std", "memo")).joinToString(", ")
+        val pv = (pkCols.map { "ln.$it" } + (if (byDay) ws.products.flatMap { p -> days(ctx).map { d -> "sum(ln.std) FILTER (WHERE ln.k = ${p.id} AND ln.bd = DATE '$d') AS ${dayKey(p, d)}" } } else productPivot(ws, "ln", "k", "std", "memo"))).joinToString(", ")
         val pvJoin = pkCols.joinToString(" AND ") { "pv.$it IS NOT DISTINCT FROM k.$it" }
         val reach = "(${ctx.zoneClause("k.gz")} AND ${ctx.routeClause("k.rid")})"
         val sel = listOf(
@@ -478,21 +509,21 @@ object ByOutletProductReport : ReportHandler {
             "CASE WHEN $reach THEN sr.username END AS sales_rep_id", "CASE WHEN $reach THEN coalesce(sr.full_name, 'Vacant') END AS sales_rep_name", "CASE WHEN $reach THEN sr.phone END AS phone_no",
             "o.status AS status", "o.lat AS latitude", "o.lng AS longitude", "o.code AS outlet_code", "o.name AS outlet_name", "cl.name AS cluster",
             "cl.cluster_type AS cluster_type", "sc.name AS sub_channel", "k.ch AS channel",
-        ) + ws.products.flatMap { p -> listOf(pKey(p, "std"), pKey(p, "memo")) }.map { "coalesce(pv.$it, 0)::bigint AS $it" }
+        ) + (if (byDay) ws.products.flatMap { p -> days(ctx).map { dayKey(p, it) } } else ws.products.flatMap { p -> listOf(pKey(p, "std"), pKey(p, "memo")) }).map { "coalesce(pv.$it, 0)::bigint AS $it" }
         val sql = """
             WITH lm AS (SELECT m.outlet_id, m.route_id AS rid, oo.channel AS ch, oo.sub_channel_id AS sc, mg.zone_id AS gz, mg.territory_id AS gt, mg.division_id AS gd,
                                mg.wing_id AS gw, mg.house_id AS gh,
                                coalesce((SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = m.route_id AND rd.business_date = m.business_date),
                                         (SELECT ra.user_id FROM app.route_assignment ra WHERE ra.route_id = m.route_id AND ra.kind = 'primary' AND ra.valid_from <= m.business_date
                                             AND (ra.valid_to IS NULL OR ra.valid_to > m.business_date) LIMIT 1)) AS sr,
-                               l.memo_client_uuid, ${levelKey(ws.level, "p")} AS k, l.qty_base
+                               l.memo_client_uuid, m.business_date AS bd, ${levelKey(ws.level, "p")} AS k, l.qty_base
                           FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                           ${AsWasSql.outlet("oo", "m.outlet_id", "m.business_date", "JOIN", lo = ":from", hi = ":to")}
                           ${AsWasSql.geo("mg", "m.route_id", "m.business_date", "LEFT JOIN", lo = ":from", hi = ":to")}
                           JOIN dw.dim_product p ON p.sku_id = l.sku_id
                          WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
                            AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
-            ln AS (SELECT $PK, k, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k),
+            ln AS (SELECT $PK, k$bd, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k$bd),
             tot AS (SELECT outlet_id, count(DISTINCT memo_client_uuid) AS memos, sum(qty_base) AS std FROM lm GROUP BY outlet_id),
             pv AS (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),
             keys AS (SELECT $PK FROM (SELECT DISTINCT $PK FROM lm) q $zeroFill)
@@ -508,10 +539,11 @@ object ByOutletProductReport : ReportHandler {
                    (SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = k.rid AND rd.business_date BETWEEN CAST(:from AS date) AND CAST(:to AS date)
                        AND rd.assigned_user_id IS NOT NULL ORDER BY rd.business_date DESC LIMIT 1))) sr ON true
               LEFT JOIN pv ON $pvJoin LEFT JOIN tot ON tot.outlet_id = o.id
-             WHERE (CAST(:ocode AS text) IS NULL OR o.code = :ocode) $status ${criteria.joinToString("") { " AND $it" }}
+             WHERE (CAST(:ocode AS text) IS NULL OR o.code = :ocode) $status $sub ${criteria.joinToString("") { " AND $it" }}
         """.trimIndent()
         val binds = mutableMapOf<String, Any?>("ocode" to ctx.query.outlet_code?.takeIf { it.isNotBlank() })
         binds.putAll(prodBinds)
+        if (sub.isNotEmpty()) binds["subs"] = ctx.query.sub_channels.toTypedArray()
         std?.let { binds["stdv"] = it.value * 1000.0 }
         memo?.let { binds["memov"] = it.value }
         return SqlSpec(sql, binds)

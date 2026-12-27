@@ -69,7 +69,9 @@ describe("the product filter group", () => {
       expect(buildReportQuery(r, {}, null).product_type, slug).toBe("category");
       expect(buildReportQuery(r, { product_type: "sku", status: "active", category: "1,2" }, null)).toMatchObject({ product_type: "sku", active_status: "active", category: [1, 2] });
     }
-    expect(hasProductGroup(reportBySlug("by-outlet-product")!)).toBe(false);
+    // the two by-outlet reports have the group too, with the outlet's own status and the two Report Type boxes
+    for (const slug of ["by-outlet-product", "by-outlet-by-day"]) expect(buildReportQuery(reportBySlug(slug)!, { status: "inactive", sub_channels: "3" }, null), slug).toMatchObject({ product_type: "category", active_status: "inactive", sub_channels: [3] });
+    expect(["1", "2", "1,2", ""].map((smtype) => buildReportQuery(reportBySlug("by-outlet-product")!, { smtype }, null).std_memo_type)).toEqual(["std", "memo", "std_memo", "std_memo"]);
     expect(buildReportQuery(reportBySlug("cpr-bsr-by-route")!, {}, null).location).toBe("route");
     expect(buildReportQuery(reportBySlug("std-memo-by-route")!, {}, null).location).toBe("wing");
   });

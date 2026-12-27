@@ -16,7 +16,7 @@ export interface ProductGroupText {
 
 /** The product filter group of the current portal: Category, Product Type, Active Status, Select Products. The product list follows the other three;
  *  changing one of them clears the products, and nothing chosen means every product the list shows. */
-export function ProductGroup({ options, text, initial }: { options: ProductOptions; text: ProductGroupText; initial: { category: string[]; level: ProductLevel; active: boolean; products: string[] } }) {
+export function ProductGroup({ options, text, initial, outletStatus }: { options: ProductOptions; text: ProductGroupText; initial: { category: string[]; level: ProductLevel; active: boolean; products: string[] }; /** Active Status is the outlet's here: three choices, and the product list does not follow it. */ outletStatus?: { value: string; options: [string, string][] } }) {
   const { t } = useI18n();
   const [category, setCategory] = useState(initial.category);
   const [level, setLevel] = useState(initial.level);
@@ -41,10 +41,14 @@ export function ProductGroup({ options, text, initial }: { options: ProductOptio
       </label>
       <label className="vp-item">
         <span className="vp-label">{text.activeStatus}</span>
-        <select name="status" value={active ? "active" : ""} onChange={(e) => { setActive(e.target.value === "active"); setProducts([]); }} className="vp-control" data-testid="filter-active-status">
+        {outletStatus ? (
+          <select name="status" defaultValue={outletStatus.value} className="vp-control" data-testid="filter-active-status">
+            {outletStatus.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+        ) : <select name="status" value={active ? "active" : ""} onChange={(e) => { setActive(e.target.value === "active"); setProducts([]); }} className="vp-control" data-testid="filter-active-status">
           <option value="">{text.all}</option>
           <option value="active">{text.active}</option>
-        </select>
+        </select>}
       </label>
       <div className="vp-item vp-item-products">
         <MultiSelect testId="filter-products" label={text.products} options={list.map((o) => ({ id: String(o.id), name: o.name }))} value={shown} onChange={setProducts} {...words(list.length)} alwaysClear />

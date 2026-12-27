@@ -16763,7 +16763,7 @@ components:
         sub_channels: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/Id' } }
         field_force_type: { type: string, enum: [sr, amo, all], default: all }
         submit_status: { type: string, enum: [all, done, not_done], default: all, description: 'Contract 1.43.0: Final Submit status filter of final-submit-log (Done or Not Done).' }
-        std_memo_type: { type: string, enum: [std_memo, std, memo], default: std_memo, description: 'Contract 1.72.0: std-memo-by-route only. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.' }
+        std_memo_type: { type: string, enum: [std_memo, std, memo], default: std_memo, description: 'Contract 1.72.0: std-memo-by-route and by-outlet-product. std_memo = quantity and memos per product (the default, unchanged); std or memo = that column only.' }
         report_type: { type: string, enum: [detail, summary], default: detail, description: 'Contract 1.48.0: amo-call only. detail = one row per call (the default, unchanged); summary = one row per AMO and day or month.' }
         report_by: { type: string, enum: [date, month], default: date, description: 'Contract 1.48.0: grouping of the amo-call summary, by date or by month. Ignored by detail.' }
         user_id: { allOf: [{ $ref: '#/components/schemas/Id' }], description: 'Contract 1.48.0: amo-call only; one AMO. An id that is not an AMO inside the caller reach is 403 ERR_FORBIDDEN (the same answer for an unknown id).' }
@@ -21345,7 +21345,7 @@ components:
         through_date: { type: [string, 'null'], description: 'The last counted Dhaka day; null before the first calculation.' }
         days_total: { type: integer, minimum: 0 }
         days_elapsed: { type: integer, minimum: 0 }
-        previous_cpr_bp: { type: [integer, 'null'], minimum: 0, description: 'CPR of the previous month; null without call records.' }
+        previous_cpr_bp: { type: [integer, 'null'], format: int64, minimum: 0, description: 'CPR of the previous month; null without call records.' }
         lines:
           type: array
           items:

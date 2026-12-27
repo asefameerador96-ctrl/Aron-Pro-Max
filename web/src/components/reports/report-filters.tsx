@@ -49,14 +49,21 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
             </select>
           </label>
         ) : null;
+  const outletCode = has("outlet_code") && report.slug !== "task-planner" ? (
+          <label className="vp-item">
+            <span className="vp-label">{report.outletGroup ? tv(locale, "rv.outlet_code") : t(locale, "filter.outlet_code")}</span>
+            <input type="text" name="outlet_code" maxLength={32} defaultValue={val(params, "outlet_code")} className={input} placeholder={report.outletGroup ? tv(locale, "rv.enter_outlet_code") : undefined} />
+          </label>
+        ) : null;
+  const subs = has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={report.outletGroup ? tv(locale, "rv.sub_channel") : t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null;
   return (
-    <form method="get" className={report.brandChoice ? "vp-filter vp-filter-line" : "vp-filter"} data-testid="report-filters">
+    <form method="get" className={report.brandChoice ? "vp-filter vp-filter-line" : report.outletGroup ? "vp-filter vp-filter-five" : "vp-filter"} data-testid="report-filters">
       {/* A page without Get Data comes back from its export with the filters kept and no table (`xl`); its one file is the whole workbook when it has one. */}
       <input type="hidden" name={excelButtonOnly ? "xl" : "run"} value="1" />
       {excelButtonOnly && report.workbook ? <input type="hidden" name="book" value="1" /> : null}
       <div className="vp-fields">
         {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} route={!isVendorPage(report)} /> : null}
-        {has("period") && !report.brandChoice ? (
+        {has("period") && !report.brandChoice && !report.outletGroup ? (
           report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
         {locationLast ? null : location}
@@ -73,7 +80,8 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </label>
         ) : null}
         {productGroup ? (
-          <ProductGroup options={productGroup} text={groupText(locale)} initial={{ category: val(params, "category").split(",").filter(Boolean), level: level(val(params, "product_type")), active: val(params, "status") === "active", products: [...picked("products")] }} />
+          <ProductGroup options={productGroup} text={report.outletGroup ? { ...groupText(locale), category: tv(locale, "rv.select_category") } : groupText(locale)} initial={{ category: val(params, "category").split(",").filter(Boolean), level: level(val(params, "product_type")), active: val(params, "status") === "active", products: [...picked("products")] }}
+            outletStatus={report.outletGroup ? { value: val(params, "status"), options: [["", tv(locale, "rv.active_status.all")], ["active", t(locale, "entity.status.active")], ["inactive", t(locale, "entity.status.inactive")]] } : undefined} />
         ) : (
           <>
             {has("category") ? (
@@ -117,7 +125,13 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
         {report.brandChoice ? <MultiField name="products" testId="filter-brand" label={tv(locale, "rv.product_type.brand")} options={skus} initial={[...picked("products")]} fallback="0" /> : null}
         {locationLast ? location : null}
         {report.brandChoice ? <DateRange label={tv(locale, "rv.date")} from={val(params, "from") || periodStart(report, today)} to={val(params, "to") || val(params, "from") || today} /> : null}
-        {has("std_memo_type") ? (
+        {report.outletGroup ? (
+          <>
+            {subs}
+            {has("std_memo_type") ? <MultiField name="smtype" testId="filter-std-memo-type" label={tv(locale, "rv.std_memo_type")} options={[{ id: 1, label: tv(locale, "rv.std_memo_type.std") }, { id: 2, label: tv(locale, "rv.std_memo_type.memo") }]} initial={[...picked("smtype")].map((x) => (x === "std" ? "1" : x === "memo" ? "2" : x)).filter((x) => x === "1" || x === "2")} /> : null}
+            <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
+          </>
+        ) : has("std_memo_type") ? (
           <label className="vp-item">
             <span className="vp-label">{tv(locale, "rv.std_memo_type")}</span>
             <select name="smtype" defaultValue={val(params, "smtype") || "std_memo"} className={input} data-testid="filter-std-memo-type">
@@ -248,31 +262,26 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
               return <AsthaFilter year={a.year} quarter={a.quarter} months={a.months} type={val(params, "atype") || "all"} />;
             })()
           : null}
-        {has("outlet_code") && report.slug !== "task-planner" ? (
-          <label className="vp-item">
-            <span className="vp-label">{t(locale, "filter.outlet_code")}</span>
-            <input type="text" name="outlet_code" maxLength={32} defaultValue={val(params, "outlet_code")} className={input} />
-          </label>
-        ) : null}
+        {report.outletGroup ? null : outletCode}
         {(["std", "memo"] as const).map((k) =>
           has(`${k}_criteria`) ? (
-            <div key={k} className="vp-item">
-              <span className="vp-label">{t(locale, k === "std" ? "filter.std_criteria" : "filter.memo_criteria")}</span>
+            <div key={k} className="vp-item vp-item-criteria">
+              <span className="vp-label">{report.outletGroup ? tv(locale, `rv.${k}_criteria`) : t(locale, k === "std" ? "filter.std_criteria" : "filter.memo_criteria")}</span>
               <span className="flex gap-1">
-                <select name={`${k}_op`} defaultValue={val(params, `${k}_op`) || ">="} className={input} aria-label={t(locale, "filter.operator")}>
+                <select name={`${k}_op`} defaultValue={val(params, `${k}_op`) || (report.outletGroup ? ">" : ">=")} className={input} aria-label={t(locale, "filter.operator")}>
                   {[">", ">=", "=", "<=", "<"].map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
                   ))}
                 </select>
-                <input type="number" step="any" name={`${k}_val`} defaultValue={val(params, `${k}_val`)} className={input} />
+                <input type="number" step="any" name={`${k}_val`} defaultValue={val(params, `${k}_val`) || (report.outletGroup ? "0" : "")} className={input} />
               </span>
             </div>
           ) : null,
         )}
         {has("products") && !productGroup && !report.brandChoice ? <MultiField name="products" testId="filter-products" label={t(locale, "filter.products")} options={skus} initial={[...picked("products")]} /> : null}
-        {has("sub_channels") && subChannels.length > 0 ? <MultiField name="sub_channels" testId="filter-sub-channels" label={t(locale, "filter.sub_channels")} options={subChannels} initial={[...picked("sub_channels")]} /> : null}
+        {report.outletGroup ? outletCode : subs}
       </div>
       <div className="vp-actions">
         {report.outletCount ? (
@@ -286,7 +295,7 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
           </button>
         )}
         {report.excel !== false && report.buttons !== "data" ? (
-          <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className="vp-btn vp-btn-excel" data-testid="get-excel">
+          <button type="submit" name="format" value="xlsx" formAction={`/api/bff/reports/${report.slug}/export`} className={`vp-btn ${report.buttons === "download" ? "vp-btn-data" : "vp-btn-excel"}`} data-testid="get-excel">
             {t(locale, report.buttons === "download" ? "pf.rep.download_report" : "natrep.get_excel")}
           </button>
         ) : null}
