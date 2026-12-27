@@ -95,3 +95,6 @@ ReportKey:
   - unique-memo
   - browse-retailer
   - route-std-live
+  - gigo-outlets
+  - gigo-summary
+  - gigo-workbook

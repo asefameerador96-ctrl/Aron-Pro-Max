@@ -14,7 +14,11 @@ import java.time.LocalDate
 class WorkbookSheet(
     val reportKey: String, val layout: (ReportContext) -> ReportOutputs.SheetLayout, val query: (ReportQuery) -> ReportQuery = { it },
     /** Columns of the report the sheet leaves out (the vendor's Top SR sheet has no login column). */ val dropColumns: Set<String> = emptySet(),
-)
+    /** Rows of the report that belong on this sheet; null = all of them. */ val keep: ((Map<String, kotlinx.serialization.json.JsonElement>) -> Boolean)? = null,
+    /** Text cells that need the database (the names of the chosen places), besides those of [layout]. */ val cells: ((Handle, ReportContext) -> List<Triple<Int, Int, String>>)? = null,
+) {
+    fun copyDropping(columns: Set<String>) = WorkbookSheet(reportKey, layout, query, dropColumns + columns, keep, cells)
+}
 
 class WorkbookHandler(
     key: String, title: String, area: String, override val roles: Set<Role>, val sheets: List<WorkbookSheet>,
@@ -61,7 +65,7 @@ internal object ReportWorkbooks {
         ),
     ) { from, to -> "Online Offline Sales Report ($from to $to).xlsx" }
 
-    val all: List<ReportHandler> = listOf(srEfficiency, onlineOffline)
+    val all: List<ReportHandler> = listOf(srEfficiency, onlineOffline, Gigo.workbook)
 
     /**
      * Writes every sheet of [wb] into [out], one after the other, each from its own report context (the user's reach of today, the sheet report's roles and masking).
@@ -78,7 +82,8 @@ internal object ReportWorkbooks {
             val n = engine.count(h, s.reportKey, ctx)
             if (n > maxRows) throw ExportRefused("a sheet of the workbook has $n rows; narrow the filters")
             val cols = engine.visibleColumns(s.reportKey, ctx).filter { it.key !in s.dropColumns }
-            total += out.sheet(s.layout(ctx), cols) { sink -> engine.stream(h, s.reportKey, ctx) { sink(it); beat() } }
+            val layout = s.layout(ctx).let { l -> s.cells?.let { l.plusCells(it(h, ctx)) } ?: l }
+            total += out.sheet(layout, cols) { sink -> engine.stream(h, s.reportKey, ctx) { if (s.keep == null || s.keep.invoke(it)) sink(it); beat() } }
         }
         return total
     }

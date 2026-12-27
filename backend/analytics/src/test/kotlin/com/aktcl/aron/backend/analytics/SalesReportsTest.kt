@@ -294,6 +294,42 @@ INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_i
 
     // ------------------------------------------------------------------------------------------------------------------------------------------ 03
 
+    /**
+     * D-PORTAL-PARITY-12, by hand. O1 gets one memo and one visit on 2026-09-06 made from those of 2026-10-04: net and quantity x 0.9, opened two hours earlier.
+     * Three-month averages: net 0.3 of October's (+233.33 %, a spike), SKU1 18 / 3 = 6 against 20 (a spike, all of its products), one memo a buying day in both, time off by 2 h.
+     * Score 2 (sales) + 2 (SKU) + 2 (overstock) + 1 (time) = 7. The other five outlets have no earlier months: listed, score 0.
+     */
+    @Test
+    fun gigoFlagsAnOutletAgainstItsThreeMonthsBeforeAndNeverOneWithoutHistory() = app {
+        fun copy(table: String, change: Map<String, String>, where: String) = fresh.db.jdbi.useHandle<Exception> { h ->
+            val cols = h.createQuery("SELECT column_name FROM information_schema.columns WHERE table_schema = 'dw' AND table_name = :t AND is_generated = 'NEVER' ORDER BY ordinal_position").bind("t", table).mapTo(String::class.java).list()
+            assertEquals(1, h.execute("INSERT INTO dw.$table (${cols.joinToString()}) SELECT ${cols.joinToString { change[it] ?: it }} FROM dw.$table WHERE $where"), table)
+        }
+        val o1 = one("SELECT id FROM app.outlet WHERE code = 'O1'")
+        val old = "'00000000-0000-4000-8000-0000000000e1'::uuid"
+        val day = "business_date" to "DATE '2026-09-06'"
+        copy("fact_memo_line", mapOf(day, "line_client_uuid" to "gen_random_uuid()", "memo_client_uuid" to old, "qty_base" to "qty_base * 9 / 10"), "outlet_id = $o1 AND business_date = DATE '2026-10-04' AND line_kind = 'sale'")
+        copy("fact_memo", mapOf(day, "memo_client_uuid" to old, "memo_no" to "memo_no || '-9'", "net_mtk" to "net_mtk * 9 / 10"), "outlet_id = $o1 AND business_date = DATE '2026-10-04'")
+        copy("fact_visit", mapOf(day, "visit_client_uuid" to "gen_random_uuid()", "opened_at" to "opened_at - interval '28 days 2 hours'"), "outlet_id = $o1 AND business_date = DATE '2026-10-04' AND visit_kind = 'sr_call'")
+
+        val month = q(from = "2026-10-01", to = "2026-10-31")
+        val rows = run(10, Role.ANALYST, "gigo-outlets", month, pii = true).result().rows()
+        assertEquals(listOf("O1", "O2", "O3", "O4", "O5", "O6"), rows.map { it.str("outlet_code")!! }.sorted())
+        val r = rows.single { it.str("outlet_code") == "O1" }
+        assertEquals(233.33, r.num("sales_delta_pct").toDouble()); assertEquals("Yes", r.str("sku_spike")); assertEquals(100.0, r.num("sku_spike_pct").toDouble())
+        assertEquals(0.0, r.num("memo_delta_pct").toDouble()); assertEquals("02:00:00", r.str("time_deviation")); assertEquals(0, r.num("sequence_days").toLong())
+        assertEquals(7, r.num("score").toLong()); assertEquals("2026-10-31", r.str("business_date"))
+        for (x in rows.filter { it.str("outlet_code") != "O1" }) { assertEquals(0, x.num("score").toLong(), x.str("outlet_code")); assertEquals("No", x.str("sku_spike")) }
+
+        val sum = run(10, Role.ANALYST, "gigo-summary", month).result().rows()
+        assertEquals(6, sum.sumOf { it.num("outlets").toLong() }); assertEquals(1, sum.count { it.str("sales_spike") != "0.00%" }); assertTrue(sum.all { it.str("rating") == "A" })
+        // the SR's name only with the claim; the caller's reach; one calendar month
+        assertTrue(run(10, Role.ANALYST, "gigo-outlets", month).result().rows().all { it.str("sr_name") == null })
+        assertEquals(listOf("O5"), run(14, Role.TSO, "gigo-outlets", month).result().rows().map { it.str("outlet_code")!! })
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "gigo-outlets", q()).status)
+        assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "gigo-outlets", q(from = "2026-10-01", to = "2026-11-01")).status)
+    }
+
     /** D-PORTAL-PARITY-11: Report Type and Sub Channel of By Outlet; By Outlet By Day with a Product Type has one STD column per day. */
     @Test
     fun byOutletTakesReportTypeAndSubChannelAndByDayHasAColumnPerDay() = app {

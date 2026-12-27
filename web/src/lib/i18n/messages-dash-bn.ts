@@ -66,6 +66,7 @@ export const dashBn: Record<keyof typeof dashEn, string> = {
   "report.cpr_bsr": "সিপিআর ও বিএসআর",
   "report.by_outlet": "আউটলেট অনুযায়ী সারাংশ",
   "report.gigo": "জিআইজিও রিপোর্ট",
+  "report.gigo_attendance": "হাজিরা তালিকা",
   "report.by_outlet_by_day": "আউটলেট ও দিন অনুযায়ী",
   "report.online_offline": "অনলাইন/অফলাইন বিক্রি",
   "report.std_memo_by_route": "এসটিডি মেমো রিপোর্ট",

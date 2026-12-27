@@ -145,6 +145,7 @@ const ROUTE_REPORTS: Record<string, { fields: RouteField[]; sum: RouteField[] }>
   "online-offline": { fields: ["route", "online", "offline", "memos"], sum: ["online", "offline", "memos"] },
   "free-sample": { fields: ["route", "free"], sum: ["free"] },
   "gigo": { fields: ["user", "login", "geo"], sum: [] },
+  "gigo-workbook": { fields: ["user", "login", "geo"], sum: [] },
   "suspicious-location": { fields: ["date", "route", "user", "mock", "susp"], sum: ["mock", "susp"] },
   "memo-number-gaps": { fields: ["user", "memos", "offline"], sum: ["memos"] },
     "amo-call": { fields: ["user", "visited", "success", "memos"], sum: ["visited", "success", "memos"] },

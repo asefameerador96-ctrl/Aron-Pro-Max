@@ -64,6 +64,7 @@ export const dashEn = {
   "report.cpr_bsr": "CPR and BSR",
   "report.by_outlet": "By Outlet Summary",
   "report.gigo": "GIGO Report",
+  "report.gigo_attendance": "Attendance List",
   "report.by_outlet_by_day": "By Outlet By Day Report",
   "report.online_offline": "Online/Offline Sales",
   "report.std_memo_by_route": "STD Memo Report",

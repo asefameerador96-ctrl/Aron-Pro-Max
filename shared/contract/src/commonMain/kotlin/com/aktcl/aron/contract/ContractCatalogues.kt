@@ -221,6 +221,10 @@ enum class ReportKey(val wire: String) {
     @SerialName("browse-retailer") BROWSE_RETAILER("browse-retailer"),
     // contract 1.71.0, lane portal-parity
     @SerialName("route-std-live") ROUTE_STD_LIVE("route-std-live"),
+    // contract 1.75.0, lane portal-parity
+    @SerialName("gigo-outlets") GIGO_OUTLETS("gigo-outlets"),
+    @SerialName("gigo-summary") GIGO_SUMMARY("gigo-summary"),
+    @SerialName("gigo-workbook") GIGO_WORKBOOK("gigo-workbook"),
 }
 
 /** Kind of visit; AMO calls never count in the SR strike rate (docs/24 s12.4). */

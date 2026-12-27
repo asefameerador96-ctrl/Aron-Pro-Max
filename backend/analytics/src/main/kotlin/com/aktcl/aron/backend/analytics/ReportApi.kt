@@ -167,8 +167,9 @@ private fun workbookJob(
     val key = wb.definition.report_key
     val max = d.engine.exportMaxRows(h, p.role)
     var rows = 0
-    for (s in wb.sheets) {
-        val n = d.engine.count(h, s.reportKey, d.engine.context(h, s.reportKey, s.query(q).let { it.copy(output = it.output.copy(format = "json", sort = emptyList())) }, reach, p, today))
+    // Sheets that are parts of one report (the GIGO rule sheets) are counted once: they repeat rows of the full sheet.
+    for ((reportKey, query) in wb.sheets.map { s -> s.reportKey to s.query(q).let { it.copy(output = it.output.copy(format = "json", sort = emptyList())) } }.distinct()) {
+        val n = d.engine.count(h, reportKey, d.engine.context(h, reportKey, query, reach, p, today))
         if (n > max) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "a sheet of the workbook has $n rows; narrow the filters")
         rows += n
     }

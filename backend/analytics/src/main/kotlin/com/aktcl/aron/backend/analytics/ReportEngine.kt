@@ -373,7 +373,7 @@ class ReportEngine(
 
     fun logExport(h: Handle, exportId: String, key: String, format: String, ctx: ReportContext, rows: Int, requestId: String?) {
         val after = buildJsonObject {
-            put("report_key", key); put("format", format); put("rows", rows); put("pii", ctx.pii && handler(key).personal(ctx))
+            put("report_key", key); put("format", format); put("rows", rows); put("pii", readsPii(key, ctx))
             put("from", ctx.from.toString()); put("to", ctx.to.toString())
             put("filters", buildJsonObject { put("query", filtersText(ctx.query)) })
             put("scope", auditScope(ctx.zoneIds == null, ctx.zoneIds, ctx.routeIds))

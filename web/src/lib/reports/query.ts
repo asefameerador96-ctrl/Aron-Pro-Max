@@ -149,7 +149,8 @@ export function buildReportQuery(report: WebReport, params: Params, scope: Scope
     const date = pick("date");
     const m = first(params.month);
     const month = validMonth(m) ? m : undefined;
-    if (report.singleDate) q.period = { date: date ?? today };
+    if (report.monthPicker) q.period = { month: month ?? today.slice(0, 7) };
+    else if (report.singleDate) q.period = { date: date ?? today };
     else if (month) q.period = { month };
     else q.period = { from: from ?? periodStart(report, today), to: to ?? from ?? today };
     if (q.period.from && q.period.to && q.period.from > q.period.to) q.period = { from: q.period.to, to: q.period.from };

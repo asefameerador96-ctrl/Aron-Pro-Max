@@ -117,7 +117,10 @@ object ReportOutputs {
     }
 
     /** Where one sheet of a workbook puts its table: the sheet [name], the 0-based [headerRow] and [firstCol], fixed text [cells] (row, column, text) and [footer] lines under the table. */
-    class SheetLayout(val name: String, val headerRow: Int, val firstCol: Int, val cells: List<Triple<Int, Int, String>> = emptyList(), val footer: List<String> = emptyList())
+    class SheetLayout(val name: String, val headerRow: Int, val firstCol: Int, val cells: List<Triple<Int, Int, String>> = emptyList(), val footer: List<String> = emptyList(),
+        /** Rows of text cells under the table, one empty row after it. */ val table: List<List<String>> = emptyList()) {
+        fun plusCells(more: List<Triple<Int, Int, String>>) = SheetLayout(name, headerRow, firstCol, cells + more, footer, table)
+    }
 
     /**
      * Several report sheets in one workbook (D-REPORTS-PARITY-06: the vendor's SR Efficiency and Online Offline files). Sheets are written one after the other, each
@@ -138,6 +141,7 @@ object ReportOutputs {
                 if (n % FLUSH_EVERY == 0) ws.flush()
             }
             layout.footer.forEachIndexed { i, text -> ws.value(layout.headerRow + n + 2 + i, layout.firstCol, sanitize(text)) }
+            layout.table.forEachIndexed { i, row -> row.forEachIndexed { c, text -> ws.value(layout.headerRow + n + 2 + i, layout.firstCol + c, sanitize(text)) } }
             ws.finish()
             total += n
             return n

@@ -64,7 +64,11 @@ export async function ReportFilters({ report, locale, params, token, scope, cate
       <div className="vp-fields">
         {has("geo") ? <ReportGeoFilter token={token} scope={scope} locale={locale} params={params} route={!isVendorPage(report)} /> : null}
         {has("period") && !report.brandChoice && !report.outletGroup ? (
-          report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
+          report.monthPicker ? (
+            <div className="vp-item vp-item-month">
+              <input type="month" name="month" required defaultValue={val(params, "month") || today.slice(0, 7)} max={today.slice(0, 7)} aria-label={tv(locale, "rv.select_month")} className="vp-control" data-testid="filter-month" />
+            </div>
+          ) : report.singleDate ? <DateRange single from={val(params, "date") || today} /> : <DateRange from={val(params, "from") || today} to={val(params, "to") || val(params, "from") || today} />
         ) : null}
         {locationLast ? null : location}
         {has("date_grouping") ? (

@@ -28,6 +28,7 @@ const pairs = {
   "rv.std_criteria": ["STD Criteria ('000)", "এসটিডি শর্ত ('০০০)"],
   "rv.memo_criteria": ["Memo Criteria", "মেমো শর্ত"],
   "rv.outlet_code": ["Outlet Code", "আউটলেট কোড"],
+  "rv.select_month": ["Select month", "মাস নির্বাচন করুন"],
   "rv.select_category": ["Select Category", "ক্যাটাগরি নির্বাচন করুন"],
   "rv.sub_channel": ["Sub Channel", "সাব চ্যানেল"],
   "rv.enter_outlet_code": ["Enter Outlet Code", "আউটলেট কোড লিখুন"],

@@ -142,9 +142,9 @@ class WorkbookExportTest : ReportFixture() {
         }
     }
 
-    private suspend fun io.ktor.server.testing.ApplicationTestBuilder.export(key: String): ByteArray {
+    private suspend fun io.ktor.server.testing.ApplicationTestBuilder.export(key: String, query: String = body(format = "xlsx")): ByteArray {
         storedExports.clear()
-        val r = run(10, Role.ANALYST, key, body(format = "xlsx"))
+        val r = run(10, Role.ANALYST, key, query)
         assertEquals(HttpStatusCode.Accepted, r.status, key)
         val id = r.result()["export_id"]!!.jsonPrimitive.content
         exports.runUntilIdle()
@@ -167,10 +167,18 @@ class WorkbookExportTest : ReportFixture() {
     }
 
     @Test
+    fun gigoIsOneFileOfEightSheetsInTheVendorsOrder() = app {
+        val xml = sheetNames(export("gigo-workbook", """{"period":{"month":"2026-10"},"output":{"format":"xlsx","page_size":50}}"""))
+        val order = listOf("Summary", "Sales Spike &gt;150%", "Memo Spike &gt;150%", "Overstock &gt;50% SKU Spike", "Visit Sequence Change &gt;10", "Visit Time 90 Min Deviation", "SKU Spike", "Raw Data")
+            .map { n -> xml.replace("name=\"${n.replace("&gt;", ">")}\"", "name=\"$n\"").indexOf("name=\"$n\"") }
+        assertTrue(order.all { it >= 0 }, xml); assertEquals(order.sorted(), order)
+    }
+
+    @Test
     fun aWorkbookIsExcelOnlyAndABrandUserIsRefused() = app {
         assertEquals(HttpStatusCode.BadRequest, run(10, Role.ANALYST, "sr-efficiency-workbook").status)
         fresh.db.jdbi.useHandle<Exception> { it.execute("INSERT INTO app.app_user (id, username, full_name, role, must_change_password) OVERRIDING SYSTEM VALUE VALUES (16, 'user16', 'User 16', 'BRAND', false)") }
         reaches[16] = Reach(16, Role.BRAND, day, true, emptySet(), emptySet(), false, emptyList())
-        for (k in listOf("sr-efficiency-workbook", "online-offline-workbook", "std-memo", "route-bsr-cpr")) assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, k, body(format = "xlsx")).status, k)
+        for (k in listOf("sr-efficiency-workbook", "online-offline-workbook", "gigo-outlets", "gigo-summary", "gigo-workbook", "std-memo", "route-bsr-cpr")) assertEquals(HttpStatusCode.Forbidden, run(16, Role.BRAND, k, body(format = "xlsx")).status, k)
     }
 }

@@ -24,6 +24,8 @@ export interface WebReport {
   roles?: RoleList;
   /** One-day report (a single `date`) rather than a from/to range. */
   singleDate?: boolean;
+  /** The period is one month (the GIGO Report). */
+  monthPicker?: boolean;
   /** Reports of one vendor workbook share a family: the page shows tabs for every sheet (SR Efficiency, AIR). */
   family?: string;
   /** false = reachable by link and tab only, not a menu entry of its own (the other sheets of a family). Default true. */
@@ -125,7 +127,8 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "F-WEB-017", slug: "final-submit-log", key: "final-submit-log", titleKey: "report.final_submit_log", area: "day_control", filters: DAY, singleDate: true, menu: false },
   { row: "F-WEB-018", slug: "cpr-bsr", key: "route-bsr-cpr", titleKey: "report.cpr_bsr", area: "sales", filters: [...RANGE, "category"], menu: false },
   { row: "F-WEB-019", slug: "by-outlet", key: "by-outlet", titleKey: "report.by_outlet", area: "outlet", filters: [...RANGE, "category", "product_type", "active_status", "sub_channels", "outlet_code"], menu: false },
-  { row: "F-WEB-021", slug: "gigo", key: "gigo", titleKey: "report.gigo", area: "field_force", filters: DAY, singleDate: true },
+  { row: "F-WEB-021", slug: "gigo", key: "gigo-workbook", titleKey: "report.gigo", area: "field_force", filters: DAY, monthPicker: true, excelOnly: true, roles: NO_BRAND },
+  { row: "F-WEB-021A", slug: "gigo-attendance", key: "gigo", titleKey: "report.gigo_attendance", area: "field_force", filters: DAY, singleDate: true },
   { row: "F-WEB-024", slug: "by-outlet-by-day", key: "by-outlet-by-day", titleKey: "report.by_outlet_by_day", area: "outlet", filters: ["geo", ...PRODUCT_GROUP, "sub_channels", "period", "outlet_code"], buttons: "download", serverFileName: true, outletGroup: true },
   { row: "F-WEB-025", slug: "online-offline", key: "online-offline", titleKey: "report.online_offline", area: "ops", filters: RANGE, menu: false },
   { row: "F-WEB-026", slug: "free-sample", key: "free-sample", titleKey: "report.free_sample", pageTitleKey: "pf.title.free_sample", area: "sales", filters: RANGE, size: 500, heading: true },
