@@ -1386,6 +1386,10 @@ a.vp-btn {
   border-radius: 50%;
   animation: vp-spin 0.9s linear infinite;
 }
+/* From "Get Data" until the answer: the spinner stands where the table was. */
+.vp-reading ~ * {
+  display: none;
+}
 @keyframes vp-spin {
   to {
     transform: rotate(360deg);

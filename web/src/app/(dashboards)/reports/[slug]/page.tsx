@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/kit/icons";
 import { PiiRevealBar } from "@/components/dash/pii-reveal-bar";
+import { ReadingSpinner } from "@/components/reports/reading-spinner";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { BarChart, chartPoints } from "@/components/reports/bar-chart";
 import { ReportTable, type TableExtras } from "@/components/reports/report-table";
@@ -141,6 +142,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
         </div>
       ) : <ReportFilters report={report} locale={locale} params={productGroup && sp.category === undefined ? { ...sp, category: defaultCategory(productGroup) } : sp} productGroup={productGroup} token={token} scope={session.scope} categories={categories} skus={skuOptions} amos={amoOptions} subChannels={subs.filter((o) => Number.isInteger(o.id))} today={today} campaigns={campaigns} promotions={promotions} />}
       {report.grades ? <GradeLegend locale={locale} /> : null}
+      <ReadingSpinner />
       {emptyExport ? (
         <>
           <p role="status" className="sr-only" data-testid="export-empty">

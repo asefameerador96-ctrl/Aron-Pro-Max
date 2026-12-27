@@ -128,12 +128,20 @@ internal object AsWasSql {
 
     /** `dw.dim_geo` as of the date: route -> zone -> territory -> division -> wing, house, route kind and class. [join] is JOIN or LEFT JOIN. */
     fun geo(alias: String, route: String, date: String, join: String = "JOIN", lo: String? = null, hi: String? = null, plain: Boolean = false): String =
-        if (plain) "$join dw.dim_geo $alias ON $alias.route_id = $route" else """
-        $join (
+        if (plain) "$join dw.dim_geo $alias ON $alias.route_id = $route" else "$join (${geoBody(lo, hi, null)}\n        ) $alias ${on(alias, "route_id", route, date)}"
+
+    /**
+     * A CTE `[name] AS MATERIALIZED (...)` with the geography rows of the routes that [only] (a one-column SELECT) returns, and [geoOn] to join it. A report that
+     * reads few or many fact rows then builds the timeline once: as a join it can be rebuilt for every fact row when the planner expects only a few of them.
+     */
+    fun geoCte(name: String, only: String, lo: String, hi: String): String = "$name AS MATERIALIZED (${geoBody(lo, hi, only)})"
+    fun geoOn(alias: String, route: String, date: String): String = on(alias, "route_id", route, date)
+
+    private fun geoBody(lo: String?, hi: String?, only: String?): String = """
           WITH per AS (SELECT hh.route_id, hh.valid_from AS vf, hh.valid_to AS vt, hh.zone_id, hh.house_id, hh.territory_id, hh.division_id, hh.wing_id,
                               hh.route_kind, hh.visit_kind, hh.route_class
-                         FROM dw.v_dim_geo_history hh WHERE ${win("hh.valid_from", "hh.valid_to", lo, hi)}),
-          ${gaps("route_id", "dw.dim_geo")},
+                         FROM dw.v_dim_geo_history hh WHERE ${win("hh.valid_from", "hh.valid_to", lo, hi)}${if (only != null) " AND hh.route_id IN ($only)" else ""}),
+          ${gaps("route_id", if (only != null) "(SELECT g.* FROM dw.dim_geo g WHERE g.route_id IN ($only))" else "dw.dim_geo")},
           h AS (SELECT route_id, vf, vt, zone_id, house_id, territory_id, division_id, wing_id, route_kind, visit_kind, route_class, true AS has FROM per
                 UNION ALL SELECT route_id, vf, vt, NULL::bigint, NULL::bigint, NULL::bigint, NULL::bigint, NULL::bigint, NULL::text, NULL::text, NULL::text, false FROM gap)
           SELECT cg.route_id, cg.route_code, cg.route_name, coalesce(h.route_kind, cg.route_kind) AS route_kind,
@@ -148,9 +156,7 @@ internal object AsWasSql {
             FROM h JOIN dw.dim_geo cg ON cg.route_id = h.route_id
             LEFT JOIN app.zone n_zone ON n_zone.id = coalesce(h.zone_id, cg.zone_id) LEFT JOIN app.territory n_territory ON n_territory.id = coalesce(h.territory_id, cg.territory_id)
             LEFT JOIN app.division n_division ON n_division.id = coalesce(h.division_id, cg.division_id) LEFT JOIN app.wing n_wing ON n_wing.id = coalesce(h.wing_id, cg.wing_id)
-            LEFT JOIN app.house hs ON hs.id = h.house_id
-        ) $alias ${on(alias, "route_id", route, date)}
-    """.trimIndent()
+            LEFT JOIN app.house hs ON hs.id = h.house_id"""
 
     private fun nodeCols(level: String, withCode: Boolean): String {
         val code = if (withCode) {
@@ -188,23 +194,26 @@ internal object AsWasSql {
 
     /** `dw.dim_outlet` as of the date: zone, channel, sub-channel, geo class and kind. */
     fun outlet(alias: String, outlet: String, date: String, join: String = "JOIN", lo: String? = null, hi: String? = null, plain: Boolean = false): String =
-        if (plain) "$join dw.dim_outlet $alias ON $alias.outlet_id = $outlet" else """
-        $join (
-          WITH chg AS (${changedKeys(OUTLET_HISTORY[0], lo?.let { "CAST($it AS date)" }, "DISTINCT a.outlet_id")}),
+        if (plain) "$join dw.dim_outlet $alias ON $alias.outlet_id = $outlet" else "$join (${outletBody(lo, hi, null)}\n        ) $alias ${on(alias, "outlet_id", outlet, date)}"
+
+    /** As [geoCte], for the outlets that [only] returns: the timeline of the whole outlet master is never built. */
+    fun outletCte(name: String, only: String, lo: String, hi: String): String = "$name AS MATERIALIZED (${outletBody(lo, hi, only)})"
+    fun outletOn(alias: String, outlet: String, date: String): String = on(alias, "outlet_id", outlet, date)
+
+    private fun outletBody(lo: String?, hi: String?, only: String?): String = """
+          WITH chg AS (${changedKeys(OUTLET_HISTORY[0], lo?.let { "CAST($it AS date)" }, "DISTINCT a.outlet_id")}${if (only != null) " AND a.outlet_id IN ($only)" else ""}),
           per AS (SELECT hh.outlet_id, hh.valid_from AS vf, hh.valid_to AS vt, hh.zone_id, hh.channel, hh.sub_channel_id, hh.geo_class, hh.outlet_kind
                     FROM dw.v_dim_outlet_history hh JOIN chg ON chg.outlet_id = hh.outlet_id WHERE ${win("hh.valid_from", "hh.valid_to", lo, hi)}),
           ${gaps("outlet_id", "(SELECT o.* FROM dw.dim_outlet o JOIN chg ON chg.outlet_id = o.outlet_id)")},
           h AS (SELECT outlet_id, vf, vt, zone_id, channel, sub_channel_id, geo_class, outlet_kind FROM per
                 UNION ALL SELECT outlet_id, vf, vt, NULL::bigint, NULL::text, NULL::bigint, NULL::text, NULL::text FROM gap
                 UNION ALL SELECT o.outlet_id, NULL::date, NULL::date, NULL::bigint, NULL::text, NULL::bigint, NULL::text, NULL::text
-                            FROM dw.dim_outlet o WHERE NOT EXISTS (SELECT 1 FROM chg WHERE chg.outlet_id = o.outlet_id))
+                            FROM dw.dim_outlet o WHERE NOT EXISTS (SELECT 1 FROM chg WHERE chg.outlet_id = o.outlet_id)${if (only != null) " AND o.outlet_id IN ($only)" else ""})
           SELECT co.outlet_id, co.outlet_code, co.outlet_name, co.route_id, co.cluster_id, coalesce(h.zone_id, co.zone_id) AS zone_id,
                  coalesce(h.channel, co.channel) AS channel, coalesce(h.sub_channel_id, co.sub_channel_id) AS sub_channel_id,
                  coalesce(h.geo_class, co.geo_class) AS geo_class, coalesce(h.outlet_kind, co.outlet_kind) AS outlet_kind,
                  co.location_confirmed, co.status, co.updated_at, coalesce(h.vf, '-infinity'::date) AS as_from, coalesce(h.vt, 'infinity'::date) AS as_to
-            FROM h JOIN dw.dim_outlet co ON co.outlet_id = h.outlet_id
-        ) $alias ${on(alias, "outlet_id", outlet, date)}
-    """.trimIndent()
+            FROM h JOIN dw.dim_outlet co ON co.outlet_id = h.outlet_id"""
 
     /**
      * A zone with its territory, division and wing as of the date (zone-level aggregates carry no route): the as-was replacement of a
