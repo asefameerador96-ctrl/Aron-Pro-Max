@@ -997,6 +997,7 @@ a.vp-btn {
 }
 .vp-guide svg {
   flex: none;
+  color: #1890ff;
 }
 .vp-guide li {
   color: rgb(0 0 0 / 0.85);
@@ -1010,7 +1011,7 @@ a.vp-btn {
 .vp-pw {
   display: flex;
   margin-top: 8px;
-  border: 1px solid #8c8c8c;
+  border: 1px solid #d9d9d9;
   border-radius: 2px;
   background: #ffffff;
   color: rgb(0 0 0 / 0.85);
@@ -1027,6 +1028,7 @@ a.vp-btn {
 }
 .vp-pw button {
   display: inline-flex;
+  color: rgb(0 0 0 / 0.45);
   width: 36px;
   align-items: center;
   justify-content: center;
