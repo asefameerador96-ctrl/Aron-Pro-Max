@@ -12,6 +12,7 @@ import com.aktcl.aron.contract.Role
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -174,6 +175,10 @@ class KpiPayoutTest {
         assertEquals(ProblemCode.ERR_OUT_OF_SCOPE, code { service.report(zoneReach(zoneA), Role.TSO, null, "2027-06", "zone", zoneB) })
         assertEquals(ProblemCode.ERR_OUT_OF_SCOPE, code { service.workbook(zoneReach(zoneA), Role.TSO, null, "2027-06", "zone", zoneB) })
         assertTrue("kpisrc" in service.report(national(), Role.NATIONAL, null, "2027-06", "zone", zoneB)["rows"]!!.jsonArray.map { it.jsonObject.text("username") })
+        // The multi-select of the page: the union of the nodes, and one node outside the reach refuses the whole read.
+        val both = service.report(national(), Role.NATIONAL, null, "2027-06", "zone", null, nodeIds = listOf(zoneA, zoneB))["row_count"]
+        assertEquals(service.report(national(), Role.NATIONAL, null, "2027-06", "zone", zoneA)["row_count"]!!.jsonPrimitive.int + service.report(national(), Role.NATIONAL, null, "2027-06", "zone", zoneB)["row_count"]!!.jsonPrimitive.int, both!!.jsonPrimitive.int)
+        assertEquals(ProblemCode.ERR_OUT_OF_SCOPE, code { service.report(zoneReach(zoneA), Role.TSO, null, "2027-06", "zone", null, nodeIds = listOf(zoneA, zoneB)) })
     }
 
     @Test

@@ -1,12 +1,12 @@
-// BFF handlers of the SR KPI payout (lane kpi-payout, contract 1.65.0). Server only: the access token never leaves it. Three fixed contract
-// operations (putKpiPlan, copyKpiPlan, exportKpiPayoutReport); the browser never names an API path. The API judges role, module and reach again.
+// BFF handlers of the SR KPI payout (lane kpi-payout, contract 1.65.0). Server only: the access token never leaves it. Four fixed contract
+// operations (putKpiPlan, copyKpiPlan, requestKpiRun, exportKpiPayoutReport); the browser never names an API path. The API judges role, module and reach again.
 import { NextResponse, type NextRequest } from "next/server";
 import type { Problem } from "@/contract/types";
 import { apiBase, transportProblem } from "@/lib/api/client";
 import { authenticate, problemResponse } from "@/lib/api/guard";
 import { rawRequest } from "@/lib/api/raw";
 import { hasRole } from "@/lib/auth/roles";
-import { copyRules, KPI_PAYOUT_ROLES, KPI_PLAN_ROLES, MONTH_RE, planRules } from "./kpi-plans";
+import { copyRules, deepestArea, KPI_PAYOUT_ROLES, KPI_PLAN_ROLES, MONTH_RE, planRules, runRules } from "./kpi-plans";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const LEVELS = ["national", "wing", "division", "territory", "house", "zone", "route"];
@@ -19,23 +19,23 @@ interface PlanRequest {
   body?: unknown;
 }
 
-/** POST: `save` (the whole plan of a month, with the version read; 0 creates) or `copy` (a month from another, with a multiplier). */
+/** POST: `save` (the whole plan of a month, with the version read; 0 creates) `copy` (a month from another, with a multiplier) or `run` (prepare the month again, with a reason). */
 export async function handleKpiPlanWrite(req: NextRequest): Promise<NextResponse> {
   const auth = await authenticate(req, req.nextUrl.pathname);
   if (auth instanceof NextResponse) return auth;
   const input = (await req.json().catch(() => null)) as PlanRequest | null;
-  if (!isPlainObject(input) || (input.op !== "save" && input.op !== "copy") || !isPlainObject(input.body)) return auth.finish(problemResponse(400, "ERR_MALFORMED_JSON"));
+  if (!isPlainObject(input) || (input.op !== "save" && input.op !== "copy" && input.op !== "run") || !isPlainObject(input.body)) return auth.finish(problemResponse(400, "ERR_MALFORMED_JSON"));
   if (!hasRole(auth.session.user.role, KPI_PLAN_ROLES)) return auth.finish(problemResponse(403, "ERR_FORBIDDEN"));
   const month = typeof input.month === "string" && MONTH_RE.test(input.month) ? input.month : null;
   if (month === null) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors: [{ pointer: "/month", code: "invalid_value" }] }));
-  const errors = input.op === "save" ? planRules(input.body) : copyRules(month, input.body);
+  const errors = input.op === "save" ? planRules(input.body) : input.op === "copy" ? copyRules(month, input.body) : runRules(input.body);
   const version = input.version;
   if (input.op === "save" && !(typeof version === "number" && Number.isSafeInteger(version) && version >= 0)) errors.push({ pointer: "/version", code: "required" });
   if (errors.length) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors }));
   const r =
     input.op === "save"
       ? await rawRequest<unknown>({ method: "PUT", path: `/v1/admin/kpi-plans/${month}`, token: auth.session.at, body: input.body, ifMatch: `"${String(version)}"` })
-      : await rawRequest<unknown>({ method: "POST", path: `/v1/admin/kpi-plans/${month}/copy`, token: auth.session.at, body: input.body });
+      : await rawRequest<unknown>({ method: "POST", path: `/v1/admin/kpi-plans/${month}/${input.op === "copy" ? "copy" : "runs"}`, token: auth.session.at, body: input.body });
   if (!r.ok) return auth.finish(NextResponse.json(r.problem as Problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } }));
   return auth.finish(NextResponse.json({ data: r.data ?? null }, { status: 200 }));
 }
@@ -56,6 +56,14 @@ export async function proxyKpiPayoutWorkbook(req: NextRequest): Promise<NextResp
     if (!LEVELS.includes(level) || node === null || !/^[0-9]{1,15}$/.test(node)) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors: [{ pointer: "/node_id", code: "invalid_value" }] }));
     url.searchParams.set("area_level", level);
     url.searchParams.set("area_id", node);
+  } else {
+    // The lists of the page: the deepest level with a choice is the area.
+    const area = deepestArea((k) => sp.get(k));
+    if (area === undefined) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors: [{ pointer: "/area", code: "invalid_value" }] }));
+    if (area) {
+      url.searchParams.set("area_level", area.level);
+      url.searchParams.set("area_ids", area.ids);
+    }
   }
   let response: Response;
   try {

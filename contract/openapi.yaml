@@ -3183,6 +3183,7 @@ paths:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
         - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
         - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
+        - { name: area_ids, in: query, required: false, style: form, explode: false, schema: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }, description: 'Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0).' }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 2000, default: 200 }, description: 'Rows returned; `truncated` says more exist (the workbook carries every row).' }
       responses:
         '200':
@@ -3208,6 +3209,7 @@ paths:
         - { name: month, in: query, required: true, schema: { $ref: '#/components/schemas/RouteTargetMonth' }, description: 'A published KPI month as YYYY-MM.' }
         - { name: area_level, in: query, required: false, schema: { type: string, enum: [wing, division, territory, house, zone, route] }, description: 'With `area_id`: the node whose SRs are listed. Without both, the caller''s top reach node.' }
         - { name: area_id, in: query, required: false, schema: { type: integer, format: int64, minimum: 0 }, description: 'The id of the node of `area_level`.' }
+        - { name: area_ids, in: query, required: false, style: form, explode: false, schema: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/Id' } }, description: 'Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0).' }
       responses:
         '200':
           description: The workbook.

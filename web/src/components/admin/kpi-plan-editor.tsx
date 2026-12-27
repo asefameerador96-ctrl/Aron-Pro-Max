@@ -7,7 +7,7 @@ import { useState } from "react";
 import { SrPicker } from "@/components/admin/sr-picker";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
-import { BLM_CATEGORIES, bpText, kpiTakaToMtk, percentToBp, planRules, SCOPES, SECTION_MEASURE, SECTION_SOURCES, SECTIONS, type KpiPlan, type KpiPlanWrite, type Section } from "@/lib/admin/kpi-plans";
+import { BLM_CATEGORIES, bpText, kpiTakaToMtk, percentToBp, planRules, SCOPES, SECTION_MEASURE, SECTION_SOURCES, SECTIONS, type KpiEngineRules, type KpiPlan, type KpiPlanWrite, type Section } from "@/lib/admin/kpi-plans";
 import { formatMtkExact } from "@/lib/admin/money";
 import { digitsOnly } from "@/lib/admin/taka";
 import { tk, type TkKey } from "@/lib/i18n/messages-kpi-payout";
@@ -23,8 +23,19 @@ interface ComponentDraft {
   display: string;
   order: string;
   active: boolean;
-  threshold_bp: number | null;
-  cap_bp: number | null;
+  /** Percent text; empty = the plan value. */
+  threshold: string;
+  cap: string;
+}
+/** The engine rules as typed (contract KpiEngineRules). */
+interface RulesDraft {
+  workingDays: string;
+  leading: [string, string];
+  halveBelow: string;
+  kept: [string, string];
+  memo: [string, string];
+  minSales: Record<string, string>;
+  cpr: { floor_bp: string; raise_bp: string; keep_above_bp: string; cap_bp: string };
 }
 interface AmountDraft {
   component_key: string;
@@ -70,6 +81,85 @@ function failureText(t: (key: TkKey, vars?: Record<string, string | number>) => 
   return t("kp.failed", { code: p.code ?? "ERR_INTERNAL" });
 }
 
+const CPR_FIELDS = ["floor_bp", "raise_bp", "keep_above_bp", "cap_bp"] as const;
+
+/** Stored rules as typed text; without stored rules, an empty form with the CPR bands of the KPI sheet. */
+function rulesDraft(r: KpiEngineRules | null): RulesDraft {
+  const pair = (p: string[] | null | undefined): [string, string] => [p?.[0] ?? "", p?.[1] ?? ""];
+  const cpr = r?.cpr ?? { floor_bp: 5000, raise_bp: 1000, keep_above_bp: 8000, cap_bp: 9000 };
+  return {
+    workingDays: r?.working_days == null ? "" : String(r.working_days), leading: pair(r?.leading_pair), halveBelow: String(r?.leading_halve_below ?? 0), kept: pair(r?.kept_pair), memo: pair(r?.memo_pair),
+    minSales: Object.fromEntries((r?.min_sales ?? []).map((m) => [m.component_key, String(m.min_sales)])),
+    cpr: { floor_bp: bpText(cpr.floor_bp), raise_bp: bpText(cpr.raise_bp), keep_above_bp: bpText(cpr.keep_above_bp), cap_bp: bpText(cpr.cap_bp) },
+  };
+}
+
+/** The rules as the contract wants them; the fields that are not valid values go to [bad]. */
+function rulesBody(d: RulesDraft, bad: string[]): KpiEngineRules {
+  const pair = (p: [string, string], name: string): string[] | null => {
+    if (p[0] === "" && p[1] === "") return null;
+    if (p[0] === "" || p[1] === "" || p[0] === p[1]) bad.push(`/rules/${name}`);
+    return [...p];
+  };
+  const bands = Object.fromEntries(CPR_FIELDS.map((k) => {
+    const v = percentToBp(d.cpr[k]);
+    if (v === null) bad.push(`/rules/cpr/${k}`);
+    return [k, v ?? 0];
+  })) as KpiEngineRules["cpr"];
+  return {
+    working_days: digitsOnly(d.workingDays) === "" ? null : Number(digitsOnly(d.workingDays)), leading_pair: pair(d.leading, "leading_pair"), leading_halve_below: Number(digitsOnly(d.halveBelow) || "0"),
+    kept_pair: pair(d.kept, "kept_pair"), memo_pair: pair(d.memo, "memo_pair"),
+    min_sales: Object.entries(d.minSales).filter(([, v]) => digitsOnly(v) !== "").map(([component_key, v]) => ({ component_key, min_sales: Number(digitsOnly(v)) })), cpr: bands,
+  };
+}
+
+/** The rules of the KPI engine (docs/reports/15-ff-kpi.md): off = the plan is calculated on read, as before the engine. */
+function RulesFields({ rules, components, onToggle, onChange }: { rules: RulesDraft | null; components: ComponentDraft[]; onToggle: (on: boolean) => void; onChange: (p: Partial<RulesDraft>) => void }) {
+  const { t } = useMessages();
+  const lines = (section: Section) => components.filter((c) => c.section === section && c.key !== "");
+  const pick = (name: "leading" | "kept" | "memo", at: 0 | 1, section: Section) => (
+    <select value={rules![name][at]} onChange={(e) => onChange({ [name]: at === 0 ? [e.target.value, rules![name][1]] : [rules![name][0], e.target.value] })} className={input} aria-label={t(at === 0 ? "kp.r.first" : "kp.r.second")} data-testid={`kp-r-${name}-${at}`}>
+      <option value="" />
+      {lines(section).map((c) => (<option key={c.key} value={c.key}>{c.label_en || c.key}</option>))}
+    </select>
+  );
+  const row = "flex flex-wrap items-center gap-2 text-sm text-slate-700";
+  return (
+    <div className="space-y-3" data-testid="kp-rules">
+      <h2 className="text-heading">{t("kp.r.title")}</h2>
+      <label className={row}>
+        <input type="checkbox" checked={rules !== null} onChange={(e) => onToggle(e.target.checked)} data-testid="kp-r-on" />
+        {t("kp.r.on")}
+      </label>
+      {rules ? (
+        <>
+          <label className={row}><span className="w-72">{t("kp.r.working_days")}</span><input value={rules.workingDays} onChange={(e) => onChange({ workingDays: digitsOnly(e.target.value) })} inputMode="numeric" className={`${input} w-20`} data-testid="kp-r-days" /></label>
+          <div className={row}><span className="w-72">{t("kp.r.leading")}</span>{pick("leading", 0, "cig_sales")}{pick("leading", 1, "cig_sales")}</div>
+          <label className={row}><span className="w-72">{t("kp.r.halve")}</span><input value={rules.halveBelow} onChange={(e) => onChange({ halveBelow: digitsOnly(e.target.value) })} inputMode="numeric" className={`${input} w-32`} data-testid="kp-r-halve" /></label>
+          <div className={row}><span className="w-72">{t("kp.r.kept")}</span>{pick("kept", 0, "cig_sales")}{pick("kept", 1, "cig_sales")}</div>
+          <div className={row}><span className="w-72">{t("kp.r.memo")}</span>{pick("memo", 0, "cig_memo")}{pick("memo", 1, "cig_memo")}</div>
+          <fieldset>
+            <legend className="mb-1 text-sm text-slate-700">{t("kp.r.min")}</legend>
+            <div className="flex flex-wrap gap-3">
+              {lines("cig_sales").map((c) => (
+                <label key={c.key} className="text-sm text-slate-700"><span className="mb-1 block">{c.label_en || c.key}</span><input value={rules.minSales[c.key] ?? ""} onChange={(e) => onChange({ minSales: { ...rules.minSales, [c.key]: digitsOnly(e.target.value) } })} inputMode="numeric" className={`${input} w-28`} data-testid={`kp-r-min-${c.key}`} /></label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-1 text-sm text-slate-700">{t("kp.r.cpr")}</legend>
+            <div className="flex flex-wrap gap-3">
+              {CPR_FIELDS.map((k) => (
+                <label key={k} className="text-sm text-slate-700"><span className="mb-1 block">{t(`kp.r.cpr.${k}`)}</span><input value={rules.cpr[k]} onChange={(e) => onChange({ cpr: { ...rules.cpr, [k]: e.target.value } })} inputMode="decimal" className={`${input} w-28`} data-testid={`kp-r-cpr-${k}`} /></label>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWrite: boolean; /** The wings, divisions, territories and zones by name, for the scope pick-list; absent when they could not be read. */ areas?: Record<string, { id: number; name: string }[]> }) {
   const { locale, t } = useMessages();
   const router = useRouter();
@@ -83,15 +173,17 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
   const [components, setComponents] = useState<ComponentDraft[]>(() =>
     plan.components.map((c) => ({
       key: c.key, section: c.section, label_en: c.label_en, label_bn: c.label_bn ?? "", brand: c.brand_id === null ? "" : String(c.brand_id), category: c.category_code ?? "",
-      source: c.target_source, display: c.display, order: String(c.display_order), active: c.active, threshold_bp: c.threshold_bp, cap_bp: c.cap_bp,
+      source: c.target_source, display: c.display, order: String(c.display_order), active: c.active, threshold: bpText(c.threshold_bp), cap: bpText(c.cap_bp),
     })),
   );
   const [rows, setRows] = useState<AmountDraft[]>(() =>
     plan.amounts.map((a) => ({ component_key: a.component_key, scope_type: a.scope_type, scope_id: String(a.scope_id), taka: takaInput(a.amount_mtk), target: a.target_value === null ? "" : String(a.target_value) })),
   );
+  const [rules, setRules] = useState<RulesDraft | null>(() => (plan.rules ? rulesDraft(plan.rules) : null));
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const patchRules = (p: Partial<RulesDraft>) => setRules((r) => (r ? { ...r, ...p } : r));
 
   const patchComponent = (i: number, p: Partial<ComponentDraft>) => setComponents((cs) => cs.map((c, j) => (j === i ? { ...c, ...p } : c)));
   const patchRow = (i: number, p: Partial<AmountDraft>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -107,10 +199,15 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
       const brandSection = c.section === "cig_sales" || c.section === "cig_memo";
       const order = digitsOnly(c.order);
       if (order === "") bad.push(`/components/${i}/display_order`);
+      const own = (text: string, pointer: string) => {
+        const v = text.trim() === "" ? null : percentToBp(text);
+        if (text.trim() !== "" && v === null) bad.push(`/components/${i}/${pointer}`);
+        return v;
+      };
       return {
         key: c.key.trim(), section: c.section, label_en: c.label_en.trim(), label_bn: c.label_bn.trim() === "" ? null : c.label_bn.trim(), measure: SECTION_MEASURE[c.section],
         brand_id: brandSection && digitsOnly(c.brand) !== "" ? Number(digitsOnly(c.brand)) : null, category_code: c.section === "blm" ? c.category : null,
-        target_source: c.source as KpiPlanWrite["components"][number]["target_source"], threshold_bp: c.threshold_bp, cap_bp: c.cap_bp,
+        target_source: c.source as KpiPlanWrite["components"][number]["target_source"], threshold_bp: own(c.threshold, "threshold_bp"), cap_bp: own(c.cap, "cap_bp"),
         display: c.display as "effective" | "raw", display_order: Number(order || "0"), active: c.active,
       };
     });
@@ -121,8 +218,9 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
       if (id === "") bad.push(`/amounts/${i}/scope_id`);
       return { component_key: r.component_key, scope_type: r.scope_type as KpiPlanWrite["amounts"][number]["scope_type"], scope_id: Number(id || "0"), amount_mtk: paid, target_value: digitsOnly(r.target) === "" ? null : Number(digitsOnly(r.target)) };
     });
+    const engine = rules ? rulesBody(rules, bad) : null;
     if (bad.length || thresholdBp === null || capBp === null) return { body: null, bad };
-    return { body: { name: name.trim(), status, projection_basis: basis, include_today: includeToday, threshold_bp: thresholdBp, cap_bp: capBp, brand_visible: brandVisible, change_reason: reason.trim(), components: cs, amounts: as }, bad };
+    return { body: { name: name.trim(), status, projection_basis: basis, include_today: includeToday, threshold_bp: thresholdBp, cap_bp: capBp, brand_visible: brandVisible, change_reason: reason.trim(), components: cs, amounts: as, rules: engine }, bad };
   }
 
   const active = new Set(components.filter((c) => c.active).map((c) => c.key));
@@ -145,7 +243,7 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
 
   return (
     <section className="space-y-4" data-testid="kp-editor" aria-live="polite">
-      <fieldset disabled={!canWrite || busy} className="space-y-4">
+      <fieldset disabled={!canWrite || busy} className="min-w-0 space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
           <label className="text-sm text-slate-700">
             <span className="mb-1 block">{t("kp.f.name")}</span>
@@ -191,7 +289,7 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
             <table className="min-w-full text-sm" data-testid="kp-components">
               <thead>
                 <tr className="text-left text-slate-600">
-                  {(["kp.c.key", "kp.c.section", "kp.c.label", "kp.c.brand", "kp.c.category", "kp.c.source", "kp.c.display", "kp.c.order", "kp.c.active", "kp.col.action"] as const).map((k) => (
+                  {(["kp.c.key", "kp.c.section", "kp.c.label", "kp.c.brand", "kp.c.category", "kp.c.source", "kp.c.floor", "kp.c.cap", "kp.c.display", "kp.c.order", "kp.c.active", "kp.col.action"] as const).map((k) => (
                     <th key={k} scope="col" className="px-1 py-1 font-semibold">{t(k)}</th>
                   ))}
                 </tr>
@@ -227,6 +325,8 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
                         {SECTION_SOURCES[c.section].map((s) => (<option key={s} value={s}>{t(`kp.source.${s}`)}</option>))}
                       </select>
                     </td>
+                    <td className="px-1 py-1"><input value={c.threshold} onChange={(e) => patchComponent(i, { threshold: e.target.value })} inputMode="decimal" className={`${input} w-20`} aria-label={t("kp.c.floor")} data-testid={`kp-c-floor-${i}`} /></td>
+                    <td className="px-1 py-1"><input value={c.cap} onChange={(e) => patchComponent(i, { cap: e.target.value })} inputMode="decimal" className={`${input} w-20`} aria-label={t("kp.c.cap")} data-testid={`kp-c-cap-${i}`} /></td>
                     <td className="px-1 py-1">
                       <select value={c.display} onChange={(e) => patchComponent(i, { display: e.target.value })} className={`${input} w-44`} aria-label={t("kp.c.display")}>
                         <option value="effective">{t("kp.display.effective")}</option>
@@ -245,7 +345,7 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
               </tbody>
             </table>
           </div>
-          <button type="button" className={button} onClick={() => setComponents((cs) => [...cs, { key: "", section: "cig_sales", label_en: "", label_bn: "", brand: "", category: "", source: "route_targets", display: "effective", order: String(cs.length + 1), active: true, threshold_bp: null, cap_bp: null }])} data-testid="kp-c-add">
+          <button type="button" className={button} onClick={() => setComponents((cs) => [...cs, { key: "", section: "cig_sales", label_en: "", label_bn: "", brand: "", category: "", source: "route_targets", display: "effective", order: String(cs.length + 1), active: true, threshold: "", cap: "" }])} data-testid="kp-c-add">
             {t("kp.c.add")}
           </button>
         </div>
@@ -302,6 +402,8 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
             {t("kp.a.add")}
           </button>
         </div>
+
+        <RulesFields rules={rules} components={components} onToggle={(on) => setRules(on ? rulesDraft(null) : null)} onChange={patchRules} />
 
         {canWrite ? (
           <div className="space-y-2">

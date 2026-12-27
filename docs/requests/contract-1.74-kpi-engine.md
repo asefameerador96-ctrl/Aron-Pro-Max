@@ -14,6 +14,7 @@ Changed, additive:
 
 - `KpiPlan.rules` and `KpiPlanWrite.rules` (optional, nullable, `KpiEngineRules`). A plan without rules is calculated on read, as before.
 - `getKpiPayoutReport`, `listKpiPayoutMonths` and `exportKpiPayoutReport` show the stored results of a month the engine prepared.
+- `getKpiPayoutReport` and `exportKpiPayoutReport` take `area_ids`: several nodes of `area_level`, instead of `area_id`.
 - Same shape, now with values in a month the engine calculated: `DashboardKpi` and its children `allocated_mtk`, `achieved_mtk`, `achievement_bp`; the SR bundle's `kpi` object `achieved_mtk`,
   `achievement_bp`, `cpr.achieved_bp` and `kpi_today_mtk` of a brand row. An SR's money belongs to the SR and not to a route: the bundle carries it on the SR's first route (lowest id) and nothing on the
   others, so a phone that adds its routes up shows the right total.

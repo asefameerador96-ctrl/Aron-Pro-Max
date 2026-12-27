@@ -113,14 +113,14 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
 
     // D-SCALE-04 (scale audit finding 5): the sheet is a read-only report over the month's facts, so it runs on the read pool like every other report
     // (it ran on the write pool, the one the phones' uploads use). The plan editor's reads above stay on the write pool: they follow a save.
-    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): KpiPayoutSheet = db.readJdbi.withHandle<KpiPayoutSheet, Exception> { h ->
+    internal fun sheet(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, nodeIds: List<Long> = emptyList()): KpiPayoutSheet = db.readJdbi.withHandle<KpiPayoutSheet, Exception> { h ->
         val month = KpiPlans.month(monthRaw, "query.month")
-        KpiEngineStore.current(h, month)?.let { return@withHandle storedSheet(h, it, reach, role, brands, level, nodeId) }
+        KpiEngineStore.current(h, month)?.let { return@withHandle storedSheet(h, it, reach, role, brands, level, nodeId, nodeIds) }
         val plan = KpiPlans.load(h, month)?.takeIf { it.status == "published" && it.rules == null } ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "no published KPI plan for ${YearMonth.from(month)}")
         if (role == Role.BRAND && !plan.brandVisible) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the KPI report of this month is not open to brand users")
         val own = brands.orEmpty().toSet()
         val components = plan.ordered().filter { it.active && (role != Role.BRAND || (it.brandId != null && it.brandId in own)) }
-        val node = resolveScopedNode(h, reach, level, nodeId, ProblemCode.ERR_OUT_OF_SCOPE)
+        val node = area(h, reach, level, nodeId, nodeIds)
         val today = today()
         val ym = YearMonth.from(month)
         val counted = if (plan.includeToday) today else today.minusDays(1)
@@ -250,13 +250,28 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
         KpiPayoutSheet(plan, components, node.ref, today, through, calendarDays, rows)
     }
 
+    /** The node of the report: one node, or the union of several of one level ([nodeIds], the multi-select of the page). Every one must be inside the reach. */
+    private fun area(h: org.jdbi.v3.core.Handle, reach: Reach, level: String?, nodeId: Long?, nodeIds: List<Long>): ScopedNode {
+        // A house is its zones (`app.zone.house_id`), those the reach has.
+        if (level == "house" && (nodeIds.isNotEmpty() || nodeId != null)) {
+            val ids = nodeIds.ifEmpty { listOf(nodeId!!) }
+            val byHouse = h.createQuery("SELECT house_id, id FROM app.zone WHERE house_id = ANY(:h)").bindArray("h", Long::class.javaObjectType, ids)
+                .map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.list().filter { reach.national || it.second in reach.zoneIds }.groupBy({ it.first }, { it.second })
+            if (ids.any { it !in byHouse }) throw ApiProblem(ProblemCode.ERR_OUT_OF_SCOPE, "node is outside your reach")
+            return ScopedNode(NodeRefDto("house", ids.first(), null, null), byHouse.values.flatten())
+        }
+        if (nodeIds.isEmpty()) return resolveScopedNode(h, reach, level, nodeId, ProblemCode.ERR_OUT_OF_SCOPE)
+        val nodes = nodeIds.map { resolveScopedNode(h, reach, level, it, ProblemCode.ERR_OUT_OF_SCOPE) }
+        return ScopedNode(nodes.first().ref, nodes.flatMap { it.zones.orEmpty() }.distinct())
+    }
+
     /** The sheet of an engine month: what the KPI engine stored under the current preparation, nothing calculated here. A line the SR does not have (a removed brand) prints zeros. */
-    private fun storedSheet(h: org.jdbi.v3.core.Handle, prep: KpiPreparation, reach: Reach, role: Role, brands: List<Long>?, level: String?, nodeId: Long?): KpiPayoutSheet {
+    private fun storedSheet(h: org.jdbi.v3.core.Handle, prep: KpiPreparation, reach: Reach, role: Role, brands: List<Long>?, level: String?, nodeId: Long?, nodeIds: List<Long>): KpiPayoutSheet {
         val plan = prep.plan
         if (role == Role.BRAND && !plan.brandVisible) throw ApiProblem(ProblemCode.ERR_FORBIDDEN, "the KPI report of this month is not open to brand users")
         val own = brands.orEmpty().toSet()
         val components = plan.ordered().filter { it.active && (role != Role.BRAND || (it.brandId != null && it.brandId in own)) }
-        val node = resolveScopedNode(h, reach, level, nodeId, ProblemCode.ERR_OUT_OF_SCOPE)
+        val node = area(h, reach, level, nodeId, nodeIds)
         val last = KpiEngineStore.lastRun(h, prep.id)
         val days = TillDateDays(last?.second ?: 0, prep.daysTotal)
         val scope = when { node.routes != null -> " AND p.route_ids && :ids"; node.zones != null -> " AND p.zone_id = ANY(:ids)"; else -> "" }
@@ -360,8 +375,8 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
     }
 
     /** The report as JSON: the header (sections and components) and at most [limit] SR rows; `row_count` is the whole count. Integers only. */
-    fun report(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, limit: Int = DEFAULT_ROWS): JsonObject {
-        val s = sheet(reach, role, brands, monthRaw, level, nodeId)
+    fun report(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, limit: Int = DEFAULT_ROWS, nodeIds: List<Long> = emptyList()): JsonObject {
+        val s = sheet(reach, role, brands, monthRaw, level, nodeId, nodeIds)
         return buildJsonObject {
             put("month", YearMonth.from(s.plan.month).toString()); put("name", s.plan.name); put("file_name", s.fileName())
             put("node", buildJsonObject { put("type", s.node.type); put("id", s.node.id); put("name", s.node.name?.let { JsonPrimitive(it) } ?: JsonNull) })
@@ -403,8 +418,8 @@ class KpiPayoutService(private val db: Database, private val clock: AronClock = 
     }
 
     /** The report as the workbook the current portal exports ([KpiPayoutXlsx]): file name and bytes, every SR row of the node. */
-    fun workbook(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?): Pair<String, ByteArray> {
-        val s = sheet(reach, role, brands, monthRaw, level, nodeId)
+    fun workbook(reach: Reach, role: Role, brands: List<Long>?, monthRaw: String?, level: String?, nodeId: Long?, nodeIds: List<Long> = emptyList()): Pair<String, ByteArray> {
+        val s = sheet(reach, role, brands, monthRaw, level, nodeId, nodeIds)
         return s.fileName() to KpiPayoutXlsx.bytes(s)
     }
 

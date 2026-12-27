@@ -10,6 +10,10 @@ export type KpiPlanComponent = Schemas["KpiPlanComponent"];
 export type KpiPlanAmount = Schemas["KpiPlanAmount"];
 export type KpiPayoutReport = Schemas["KpiPayoutReport"];
 export type KpiPayoutRow = Schemas["KpiPayoutRow"];
+export type KpiEngineRules = Schemas["KpiEngineRules"];
+export type KpiPayoutLines = Schemas["KpiPayoutLines"];
+export type KpiPayoutLine = KpiPayoutLines["lines"][number];
+export type KpiRuns = Schemas["KpiRuns"];
 
 /** The plan is configured by the KPI Portal Owner: an ADMIN holding module `kpi`, and the Super Admin. */
 export const KPI_PLAN_ROLES = ["ADMIN", "SUPERADMIN"] as const satisfies readonly Role[];
@@ -138,8 +142,54 @@ export function planRules(body: unknown): FieldIssue[] {
     if (seen.has(k)) e.push({ pointer: at, code: "duplicate_row" });
     seen.add(k);
   });
+  if (body.rules !== undefined && body.rules !== null) e.push(...engineRules(body.rules, new Map((components ?? []).filter(isObj).map((c) => [String(c.key), String(c.section)]))));
   if (body.status === "published" && components && !components.some((c) => isObj(c) && c.active === true)) e.push({ pointer: "/components", code: "nothing_to_pay" });
   return e;
+}
+
+/** The shape rules of the engine rules (contract 1.74.0): every pair and every least-sales entry names a line of its own section. */
+function engineRules(rules: unknown, sections: ReadonlyMap<string, string>): FieldIssue[] {
+  const e: FieldIssue[] = [];
+  if (!isObj(rules)) return [{ pointer: "/rules", code: "invalid_type" }];
+  if (rules.working_days !== null && !isInt(rules.working_days, 1, 31)) e.push({ pointer: "/rules/working_days", code: "invalid_value" });
+  if (!isInt(rules.leading_halve_below, 0, Number.MAX_SAFE_INTEGER)) e.push({ pointer: "/rules/leading_halve_below", code: "invalid_value" });
+  for (const [name, section] of [["leading_pair", "cig_sales"], ["kept_pair", "cig_sales"], ["memo_pair", "cig_memo"]] as const) {
+    const pair = rules[name];
+    if (pair === null) continue;
+    if (!Array.isArray(pair) || pair.length !== 2 || pair[0] === pair[1] || pair.some((k) => sections.get(String(k)) !== section)) e.push({ pointer: `/rules/${name}`, code: "invalid_value" });
+  }
+  if (!Array.isArray(rules.min_sales)) e.push({ pointer: "/rules/min_sales", code: "required" });
+  else
+    rules.min_sales.forEach((m, i) => {
+      if (!isObj(m) || sections.get(String(m.component_key)) !== "cig_sales") e.push({ pointer: `/rules/min_sales/${i}/component_key`, code: "unknown_component" });
+      else if (!isInt(m.min_sales, 0, Number.MAX_SAFE_INTEGER)) e.push({ pointer: `/rules/min_sales/${i}/min_sales`, code: "invalid_value" });
+    });
+  const cpr = isObj(rules.cpr) ? rules.cpr : null;
+  if (!cpr) return [...e, { pointer: "/rules/cpr", code: "required" }];
+  for (const k of ["floor_bp", "raise_bp", "keep_above_bp", "cap_bp"] as const) if (!isInt(cpr[k], k === "cap_bp" ? 1 : 0, 10_000)) e.push({ pointer: `/rules/cpr/${k}`, code: "invalid_value" });
+  if (isInt(cpr.floor_bp, 0, 10_000) && isInt(cpr.cap_bp, 1, 10_000) && cpr.floor_bp > cpr.cap_bp) e.push({ pointer: "/rules/cpr/floor_bp", code: "above_cap" });
+  return e;
+}
+
+/** The shape rules of a "Run preparation again" request. */
+export function runRules(body: unknown): FieldIssue[] {
+  if (!isObj(body)) return [{ pointer: "/body", code: "invalid_type" }];
+  const e: FieldIssue[] = [];
+  if (typeof body.request_uuid !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.request_uuid)) e.push({ pointer: "/request_uuid", code: "invalid_value" });
+  const reason = typeof body.reason === "string" ? [...body.reason.trim()].length : 0;
+  if (reason < REASON_MIN) e.push({ pointer: "/reason", code: "too_short" });
+  else if (reason > REASON_MAX) e.push({ pointer: "/reason", code: "too_long" });
+  return e;
+}
+
+/** The deepest geography level a query names, as the area of the KPI Report; null when it names none, undefined when an id is not one. */
+export function deepestArea(get: (name: string) => string | null): { level: string; ids: string } | null | undefined {
+  for (const level of ["zone", "house", "territory", "division", "wing"]) {
+    const v = get(level);
+    if (v === null || v === "") continue;
+    return /^[1-9][0-9]{0,14}(,[1-9][0-9]{0,14}){0,199}$/.test(v) ? { level, ids: v } : undefined;
+  }
+  return null;
 }
 
 /** The shape rules of a copy request. */

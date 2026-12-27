@@ -19412,6 +19412,8 @@ export interface operations {
                 area_level?: "wing" | "division" | "territory" | "house" | "zone" | "route";
                 /** @description The id of the node of `area_level`. */
                 area_id?: number;
+                /** @description Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0). */
+                area_ids?: components["schemas"]["Id"][];
                 /** @description Rows returned; `truncated` says more exist (the workbook carries every row). */
                 limit?: number;
             };
@@ -19445,6 +19447,8 @@ export interface operations {
                 area_level?: "wing" | "division" | "territory" | "house" | "zone" | "route";
                 /** @description The id of the node of `area_level`. */
                 area_id?: number;
+                /** @description Several nodes of `area_level`, comma separated, instead of `area_id`; every one inside the reach (1.74.0). */
+                area_ids?: components["schemas"]["Id"][];
             };
             header?: never;
             path?: never;

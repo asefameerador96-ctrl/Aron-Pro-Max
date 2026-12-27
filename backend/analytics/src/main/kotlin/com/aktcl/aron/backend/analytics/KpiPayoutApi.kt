@@ -54,6 +54,18 @@ private fun nodeId(call: ApplicationCall): Long? = call.request.queryParameters[
     it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad area_id", errors = listOf(FieldError("query.area_id", "invalid_value")))
 }
 
+/** `area_ids`: several nodes of `area_level`, comma separated; not together with `area_id`. */
+private fun nodeIds(call: ApplicationCall): List<Long> {
+    val raw = call.request.queryParameters["area_ids"] ?: return emptyList()
+    fun bad(code: String): Nothing = throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad area_ids", errors = listOf(FieldError("query.area_ids", code)))
+    if (call.request.queryParameters["area_id"] != null) bad("not_allowed")
+    val ids = raw.split(',').map { it.toLongOrNull()?.takeIf { v -> v >= 1 } ?: bad("invalid_value") }.distinct()
+    if (ids.size > MAX_AREAS) bad("too_many")
+    return ids
+}
+
+private const val MAX_AREAS = 200
+
 /**
  * The SR KPI payout routes (lane kpi-payout, contract 1.65.0).
  * - `GET /admin/kpi-plans`, `GET /admin/kpi-plans/{month}`, `PUT /admin/kpi-plans/{month}` (`If-Match` = the version read, `"0"` creates),
@@ -112,14 +124,14 @@ fun Route.kpiPayoutRoutes(d: KpiPayoutDeps) {
                 it.toIntOrNull()?.takeIf { v -> v in 1..KpiPayoutService.MAX_ROWS } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad limit", errors = listOf(FieldError("query.limit", "invalid_value")))
             } ?: KpiPayoutService.DEFAULT_ROWS
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate())
-            call.respond(d.service.report(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call), limit))
+            call.respond(d.service.report(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call), limit, nodeIds(call)))
         }
         get("/dashboards/kpi-payout/xlsx") {
             reportRole(call)
             val p = call.principal
             val q = call.request.queryParameters
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate())
-            val (name, bytes) = d.service.workbook(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call))
+            val (name, bytes) = d.service.workbook(reach, p.role, p.brands, q["month"], q["area_level"], nodeId(call), nodeIds(call))
             call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$name\"")
             call.respondBytes(bytes, XLSX)
         }
