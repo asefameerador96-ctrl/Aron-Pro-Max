@@ -427,6 +427,12 @@ private fun LinkText(label: String, onClick: () -> Unit, modifier: Modifier = Mo
     }
 }
 
+/** One tap on the row's plus: up to the next whole [step], and never above what the bag allows ([max]); the same quantity when no whole step is left. */
+internal fun stepUp(qty: Long, step: Long, max: Long): Long = (qty - qty % step + step).let { if (it <= max) it else qty }
+
+/** One tap on the row's minus: down to the previous whole [step], never below zero. */
+internal fun stepDown(qty: Long, step: Long): Long = (if (qty % step != 0L) qty - qty % step else qty - step).coerceAtLeast(0L)
+
 /**
  * One SKU row: the kit [PackCard] plus its caption. The packs badge is the packs equivalent of the quantity (read-only, Q-UI-11).
  * Each control carries its own TalkBack label with the SKU name (minus, the quantity field, plus).
@@ -440,6 +446,8 @@ private fun SaleSkuRow(sku: SaleSku, qty: Long, line: ReviewLine?, onQuantity: (
     // hard stop at line entry (D-OWNER-PREREQ-01 rule 2): the quantity cannot go above what is held, in this SKU's entry unit
     val freeBase = (sku.stockBase - rewardBase).coerceAtLeast(0L) // held less the SKU's own reward packs (the same figure SaleFlow.setQuantity stops at)
     val max = minOf(MaxLineQty, entry.fromBase(freeBase))
+    // the row's minus and plus move by whole packs where the SR enters sticks or pieces, as the popup's and Stock's do (1 everywhere else)
+    val step = sku.wholePackStep.toLong().coerceAtLeast(1L)
     Column {
         // the label is the hyphenated SKU code on one line (sr/stock.webp); nothing is printed between the cards
         if (amoCard) AmoSkuCard(
@@ -458,19 +466,18 @@ private fun SaleSkuRow(sku: SaleSku, qty: Long, line: ReviewLine?, onQuantity: (
         ) else PackCard(
             skuId = sku.skuId.toString(), skuCode = sku.code,
             quantity = localizedNumber(qty), onQuantityChange = { onQuantity(sku.skuId, parseQty(it).coerceIn(0L, max)) },
-            onMinus = { onQuantity(sku.skuId, (qty - 1).coerceAtLeast(0)) }, onPlus = { onQuantity(sku.skuId, (qty + 1).coerceAtMost(max)) },
+            onMinus = { onQuantity(sku.skuId, stepDown(qty, step)) }, onPlus = { onQuantity(sku.skuId, stepUp(qty, step, max)) },
             stock = entryStockText(entry, freeBase),
             caption = if (onOpen != null) null else sku.entryPriceMtk?.let { stringResource(R.string.sale_price_per_unit, moneyBare(it, if (it % 10L == 0L) 2 else 3), unit) },
             minusLabel = stringResource(R.string.sale_less) + ", " + name, plusLabel = stringResource(R.string.sale_more) + ", " + name,
             quantityLabel = stringResource(R.string.sale_qty_a11y, localizedNumber(qty), unit) + ", " + name,
-            rowOpensPopup = onOpen != null,
             packBadge = line?.takeIf { entry.unit != QtyUnit.PACK && sku.packFactor > 1 && it.packBadge.first > 0 }?.let { localizedNumber(it.packBadge.first.toLong()) },
             category = packCategoryOf(sku.categoryCode),
-            minusEnabled = qty > 0, plusEnabled = qty < max, onOpen = onOpen,
+            minusEnabled = qty > 0, plusEnabled = stepUp(qty, step, max) > qty, onOpen = onOpen,
         )
         // the stock stop is said in words, not only by a dead plus: how many are held, or that none are (rule 2)
         // a SKU with nothing held says nothing here: the screen's one banner says "add today's stock first"
-        if (qty >= max && max > 0L && onOpen == null) {
+        if (qty > 0L && stepUp(qty, step, max) <= qty) {
             val held = entryStockText(entry, freeBase)
             Text(
                 localizedDigits(stringResource(R.string.sale_stock_warning, held, name, unit)),

@@ -78,6 +78,25 @@ class SaleScreensTest {
         compose.onAllNodesWithText(Fx.aster.code).assertCountEquals(1)
     }
 
+    /** The SR's list (quantity popup on): every row keeps its minus and plus, and the packshot or the code still opens the popup (Apsis 22, D-PORTAL-PARITY-23). */
+    @Test fun srRowKeepsMinusAndPlusBesideThePopup() {
+        var set = -1L
+        compose.setContent { AronTheme(AppLanguage.EN) { SaleEntryScreen(listOf(Fx.maxr), SaleReviewCalculator.review(Fx.draft(), Fx.catalog), { 2 }, { _, q -> set = q }, {}, {}, quantityPopup = true) } }
+        compose.onNodeWithContentDescription("More, " + Fx.maxr.name, substring = true).performClick()
+        assertEquals(3L, set)
+        compose.onNodeWithContentDescription("Less, " + Fx.maxr.name, substring = true).performClick()
+        assertEquals(1L, set)
+        compose.onNodeWithTag(QtyPopupTags.POPUP).assertDoesNotExist()
+        compose.onNodeWithText(Fx.maxr.code).performClick()
+        compose.onNodeWithTag(QtyPopupTags.POPUP).assertExists()
+    }
+
+    /** Sticks move by whole packs, a typed odd figure goes to the next whole pack, and nothing passes the bag. */
+    @Test fun rowStepsByWholePacksWithinTheStock() {
+        assertEquals(10L, stepUp(0, 10, 95)); assertEquals(20L, stepUp(15, 10, 95)); assertEquals(90L, stepUp(90, 10, 95)); assertEquals(0L, stepUp(0, 10, 0))
+        assertEquals(10L, stepDown(20, 10)); assertEquals(10L, stepDown(15, 10)); assertEquals(0L, stepDown(0, 10)); assertEquals(4L, stepDown(5, 1))
+    }
+
     @Test fun banglaDigitsAndMoney() {
         // 4 packets of the 10s SKU: the field holds the packet count, the unit is প্যাকেট and the price is per packet (docs/34 s4.2)
         val d = SaleDraftOps.setQuantity(Fx.draft(), 100, 4, QtyUnit.PACK)
