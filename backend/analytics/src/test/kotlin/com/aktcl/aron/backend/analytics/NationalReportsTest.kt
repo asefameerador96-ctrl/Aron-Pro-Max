@@ -128,7 +128,7 @@ class NationalReportsTest : ReportFixture() {
         val x = run(10, Role.ANALYST, "match-box-lifting-star", day().replace("\"json\"", "\"xlsx\""))
         assertEquals(HttpStatusCode.OK, x.status)
         assertTrue(x.headers["Content-Disposition"]!!.contains("SR Wise Match Box Lifting Star (October-2026).xlsx"))
-        val f = java.io.File.createTempFile("mb", ".xlsx").also { it.deleteOnExit(); it.writeBytes(x.bodyAsBytes()) }
+        val f = java.io.File.createTempFile("matchbox", ".xlsx").also { it.deleteOnExit(); it.writeBytes(x.bodyAsBytes()) }
         val z = java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().associate { it.name to z.getInputStream(it).readBytes().decodeToString() } }
         val sheet = z.getValue("xl/worksheets/sheet1.xml"); val strings = z.getValue("xl/sharedStrings.xml")
         for (m in listOf("D2:H3", "B6:B7", "O6:P6", "W6:Y6", "AA6:AC6")) assertTrue(sheet.contains("<mergeCell ref=\"$m\"/>"), "$m: $sheet")

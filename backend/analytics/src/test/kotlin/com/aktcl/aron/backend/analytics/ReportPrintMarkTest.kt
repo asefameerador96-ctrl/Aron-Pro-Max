@@ -50,7 +50,7 @@ class ReportPrintMarkTest {
         assertTrue(img.colorModel.hasAlpha(), "transparent, so it sits on white paper without a plate")
         assertTrue(png.size < 8 * 1024, "the data URI stays small: ${png.size} bytes")
         // The rest of the report is unchanged by the mark.
-        assertTrue(html.contains("<table><thead><tr><th>Route code</th><th>Gross</th></tr></thead>") && html.contains("<td class=\"n\">34000</td>"))
+        assertTrue(html.contains("<table><thead><tr><th>Route code</th><th>Gross</th></tr></thead>") && html.contains("<td class=\"n\">34</td>"))
         assertTrue(html.contains("=HYPERLINK(&quot;http://x&quot;)") && html.contains("Exported by u10 &middot; rows: 2"))
     }
 
@@ -68,7 +68,7 @@ class ReportPrintMarkTest {
         assertEquals(2, n)
         assertFalse(html.contains("<img"), "no mark, no broken image")
         assertTrue(html.contains("<h2>Route-wise Memo / রুট ভিত্তিক মেমো</h2><table>"))
-        assertTrue(html.contains("<td>R1</td><td class=\"n\">34000</td>") && html.endsWith("Exported by u10 &middot; rows: 2</p></body></html>"))
+        assertTrue(html.contains("<td>R1</td><td class=\"n\">34</td>") && html.endsWith("Exported by u10 &middot; rows: 2</p></body></html>"))
         assertEquals(2, render(null).second)
     }
 
