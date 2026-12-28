@@ -196,14 +196,17 @@ class ReportApiTest {
         ReportOutputs.cell(ws, 0, 1, kotlinx.serialization.json.JsonPrimitive(9_007_199_254_740_993L), "mtk")
         ReportOutputs.cell(ws, 0, 2, kotlinx.serialization.json.JsonPrimitive(12.5), "mtk")
         ReportOutputs.cell(ws, 0, 3, kotlinx.serialization.json.JsonPrimitive(-9_007_199_254_740_993L), "integer")
+        // Money is stored in thousandths of a taka and shown in taka.
+        listOf(2_614_000L, 1_250L, 0L, -500L).forEachIndexed { i, v -> ReportOutputs.cell(ws, 1, i, kotlinx.serialization.json.JsonPrimitive(v), "mtk") }
         wb.finish()
         val tmp = java.io.File.createTempFile("mtk", ".xlsx").also { it.deleteOnExit(); it.writeBytes(out.toByteArray()) }
         val files = java.util.zip.ZipFile(tmp).use { z -> z.entries().asSequence().associate { it.name to z.getInputStream(it).readBytes().decodeToString() } }
         val sheet = files.getValue("xl/worksheets/sheet1.xml")
-        assertTrue(Regex("<c r=\"A1\"[^>]*><v>9007199254740992</v>").containsMatchIn(sheet), sheet)
+        assertTrue(Regex("<c r=\"A1\"[^>]*><v>9007199254740.992</v>").containsMatchIn(sheet), sheet)
+        for ((c, v) in listOf("A2" to "2614", "B2" to "1.25", "C2" to "0", "D2" to "-0.5")) assertTrue(Regex("<c r=\"$c\"[^>]*><v>${Regex.escape(v)}</v>").containsMatchIn(sheet), "$c is $v taka: $sheet")
         for (col in listOf("B1", "C1", "D1")) assertTrue(Regex("<c r=\"$col\"[^>]*t=\"s\"").containsMatchIn(sheet), "$col is text: $sheet")
         val strings = files.getValue("xl/sharedStrings.xml")
-        for (v in listOf("9007199254740993", "12.5", "-9007199254740993")) assertTrue(strings.contains(">$v<"), strings)
+        for (v in listOf("9007199254740.993", "12.5", "-9007199254740993")) assertTrue(strings.contains(">$v<"), strings)
     }
 
     // ---------------- checker_ tests (independent checker, F-API-017) ----------------

@@ -236,7 +236,7 @@ object TriMaxRewardReport : ProgrammeOutletReport(
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
         val name = NatReportSql.programmeName(h, ctx, "tri_max", true) ?: "Tri-max"
-        return ReportOutputs.XlsxLayout("Reward Report", "Tri-max Reward Report ( $name )", 4, 1, "Reward Report-($name).xlsx")
+        return ReportOutputs.XlsxLayout("Reward Report", "Reward Report($name)", 5, 1, "Reward Report-($name).xlsx", ReportOutputs.Span(1, 1, 2, 10), body = true)
     }
 }
 
@@ -273,7 +273,7 @@ object CampaignGiftRedemptionReport : ReportHandler {
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
         val name = NatReportSql.programmeName(h, ctx, "gift_redemption", false) ?: return null
-        return ReportOutputs.XlsxLayout("Gift Redemption", "Gift Redemption Report ( $name )", 4, 1, "Gift Redemption Report $name.xlsx")
+        return ReportOutputs.XlsxLayout("Gift Redemption report", "", 3, 1, "Gift Redemption Report $name.xlsx", body = true)
     }
 }
 
@@ -354,17 +354,23 @@ object UniqueMemoReport : ReportHandler {
 }
 
 /**
- * `match-box-lifting-star`: the SR wise sheet. The model holds no Match Box Lifting Star rule (target, slab, qualification), so only the geography and the first route
- * are filled; every sales, target, ADS, status and incentive column is listed and null (status file).
+ * `match-box-lifting-star`: the SR wise sheet, one row per SR with up to three routes (an SR's further routes count in the sales). The programme's month M is the month it
+ * starts in. The rules are those that reproduce every row of the vendor's own sheet (D-PORTAL-PARITY-20):
+ *  - Only an SR with a match sale in the two months before is listed: no row of the vendor's sheet has a base of zero.
+ *  - Sales are match sales in gross (12 dozen) of M-2, M-1 and M; Avg_Base_Sales = (M-2 + M-1) / 2; the 15% target = base x 1.15; Program_Target = the larger of it and 20 gross.
+ *  - Projection = sales of M / elapsed working days x working days of M; Achievement = projection / Program_Target. ADS = sales / working days; Growth = ADS of M over ADS of M-1, less 1.
+ *  - Winner = achievement of at least 99.5 % and no negative growth, else Keep Pushing. A winner's slab follows the projection: Silver below 30 gross (15 taka per gross),
+ *    Gold from 30 (18), Diamond from 50 (20), Platinum from 80 (22); the incentive is projection x rate. In a running month the vendor's basis was not seen: the projection is ours.
  */
 object MatchBoxLiftingStarReport : ReportHandler {
     override val roles = NATIONAL_ROLES
     override val definition = definition(
-        "match-box-lifting-star", "Match Box Lifting Star Program", "sales", "route",
+        "match-box-lifting-star", "Match Box Lifting Star Program", "sales", "SR",
         listOf(
             col("wing", "Wing", "string"), col("division", "Division", "string"), col("territory_code", "Territory_Code", "string"), col("territory", "Territory", "string"),
-            col("zone", "Zone", "string"), col("route_1_id", "Route_1_Id", "string"), col("route_2_id", "Route_2_Id", "string"), col("route_1_name", "Route_1_Name", "string"),
-            col("route_2_name", "Route_2_Name", "string"), col("sr_id", "Sr_Id", "string"), col("sr_name", "Sr_Name", "string"),
+            col("zone", "Zone", "string"), col("route_1_id", "Route_1_Id", "string"), col("route_2_id", "Route_2_Id", "string"), col("route_3_id", "Route_3_Id", "string"),
+            col("route_1_name", "Route_1_Name", "string"), col("route_2_name", "Route_2_Name", "string"), col("route_3_name", "Route_3_Name", "string"),
+            col("sr_id", "Sr_Id", "string"), col("sr_name", "Sr_Name", "string"),
             col("sales_prev2", "Sales (Gross) M-2", "decimal"), col("sales_prev1", "Sales (Gross) M-1", "decimal"), col("avg_base_sales", "Avg_Base_Sales", "decimal"),
             col("target_15", "15%_Increase_Target", "decimal"), col("program_target", "Program_Target", "decimal"), col("month_sales", "Month_Sales", "decimal"),
             col("projection", "Projection", "decimal"), col("achievement", "Achievement", "pct"), col("ads_prev", "Ads_M-1", "decimal"), col("ads_month", "Ads_Month", "decimal"),
@@ -375,25 +381,73 @@ object MatchBoxLiftingStarReport : ReportHandler {
     )
     override val defaultSort get() = listOf("territory_code" to "asc", "route_1_id" to "asc")
 
+    /** The programme's month and its working days: `m` (first day), `upto` (the last day counted), the days of M-1, of M and those of M elapsed by `upto`. */
+    private fun monthCtes(ctx: ReportContext) = """
+        pg AS (SELECT date_trunc('month', p.active_from)::date AS m FROM app.programme p
+                WHERE p.id IN (${ProgrammeFamilies.ids("match_box_lifting_star", ctx.query.programme, true)})),
+        mo AS (SELECT pg.m, (pg.m - interval '2 months')::date AS m2, (pg.m - interval '1 month')::date AS m1,
+                      least((pg.m + interval '1 month')::date - 1, CAST(:to AS date)) AS upto FROM pg),
+        wd AS (SELECT mo.m, count(*) FILTER (WHERE d.day < mo.m) AS prev, count(*) FILTER (WHERE d.day >= mo.m) AS cur, count(*) FILTER (WHERE d.day >= mo.m AND d.day <= mo.upto) AS ewd
+                 FROM mo JOIN dw.v_working_day d ON d.working AND d.day >= mo.m1 AND d.day < (mo.m + interval '1 month')::date GROUP BY mo.m)"""
+
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        SELECT w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, z.name AS zone, r.code AS route_1_id, NULL::text AS route_2_id,
-               r.name AS route_1_name, NULL::text AS route_2_name, NULL::text AS sr_id, NULL::text AS sr_name,
-               NULL::numeric AS sales_prev2, NULL::numeric AS sales_prev1, NULL::numeric AS avg_base_sales, NULL::numeric AS target_15, NULL::numeric AS program_target,
-               NULL::numeric AS month_sales, NULL::numeric AS projection, NULL::numeric AS achievement, NULL::numeric AS ads_prev, NULL::numeric AS ads_month,
-               NULL::numeric AS growth, NULL::text AS status, NULL::text AS achieved_slab, NULL::numeric AS slab_amount, NULL::numeric AS total_incentive
-          FROM app.route r JOIN app.zone z ON z.id = r.zone_id JOIN app.territory t ON t.id = z.territory_id JOIN app.division dv ON dv.id = t.division_id
-          JOIN app.wing w ON w.id = dv.wing_id
-          JOIN dw.dim_geo g ON g.route_id = r.id
-         WHERE $VENDOR_CPR_ROUTE AND ${ctx.zoneClause("r.zone_id")} AND ${ctx.routeClause("r.id")}
-           AND EXISTS (SELECT 1 FROM app.programme p WHERE p.id IN (${ProgrammeFamilies.ids("match_box_lifting_star", ctx.query.programme, true)}))
+        WITH ${monthCtes(ctx)},
+        rt AS (SELECT r.id, r.code, r.name, r.zone_id, sr.id AS uid, sr.username, sr.full_name
+                 FROM app.route r JOIN dw.dim_geo g ON g.route_id = r.id CROSS JOIN mo
+                 LEFT JOIN LATERAL (SELECT u.id, u.username, u.full_name FROM app.route_assignment ra JOIN app.app_user u ON u.id = ra.user_id
+                                     WHERE ra.route_id = r.id AND ra.kind = 'primary' AND ra.valid_from <= mo.upto AND (ra.valid_to IS NULL OR ra.valid_to > mo.upto)
+                                     ORDER BY ra.valid_from DESC, ra.id DESC LIMIT 1) sr ON true
+                WHERE $VENDOR_CPR_ROUTE AND ${ctx.zoneClause("r.zone_id")} AND ${ctx.routeClause("r.id")}),
+        sl AS (SELECT a.route_id, sum(a.sold_qty_base) FILTER (WHERE a.business_date < mo.m1) AS s2, sum(a.sold_qty_base) FILTER (WHERE a.business_date >= mo.m1 AND a.business_date < mo.m) AS s1,
+                      sum(a.sold_qty_base) FILTER (WHERE a.business_date >= mo.m) AS s0
+                 FROM mo JOIN dw.agg_daily_route_sku a ON a.business_date >= mo.m2 AND a.business_date <= mo.upto
+                 JOIN dw.dim_product p ON p.sku_id = a.sku_id AND p.category_code = 'match'
+                WHERE a.route_id IN (SELECT id FROM rt) GROUP BY a.route_id),
+        sr AS (SELECT array_agg(rt.code ORDER BY rt.code, rt.id) AS codes, array_agg(rt.name ORDER BY rt.code, rt.id) AS names, (array_agg(rt.zone_id ORDER BY rt.code, rt.id))[1] AS zone_id,
+                      min(rt.username) AS sr_id, min(rt.full_name) AS sr_name,
+                      coalesce(sum(sl.s2), 0) / 12.0 AS s2, coalesce(sum(sl.s1), 0) / 12.0 AS s1, coalesce(sum(sl.s0), 0) / 12.0 AS s0
+                 FROM rt LEFT JOIN sl ON sl.route_id = rt.id GROUP BY coalesce(rt.uid, -rt.id)),
+        c1 AS (SELECT sr.*, (s2 + s1) / 2 AS base, greatest((s2 + s1) / 2 * 1.15, 20) AS target, coalesce(s0 / nullif(wd.ewd, 0) * wd.cur, 0) AS proj,
+                      coalesce(s1 / nullif(wd.prev, 0), 0) AS ads1, coalesce(s0 / nullif(wd.ewd, 0), 0) AS ads0
+                 FROM sr CROSS JOIN wd WHERE s2 + s1 > 0),
+        c2 AS (SELECT c1.*, proj / target AS ach, coalesce(ads0 / nullif(ads1, 0) - 1, 0) AS gr FROM c1),
+        c3 AS (SELECT c2.*, CASE WHEN ach < 0.995 OR gr < 0 THEN 0 WHEN proj < 30 THEN 1 WHEN proj < 50 THEN 2 WHEN proj < 80 THEN 3 ELSE 4 END AS slab FROM c2)
+        SELECT w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, z.name AS zone, c3.codes[1] AS route_1_id, c3.codes[2] AS route_2_id, c3.codes[3] AS route_3_id,
+               c3.names[1] AS route_1_name, c3.names[2] AS route_2_name, c3.names[3] AS route_3_name, c3.sr_id, c3.sr_name,
+               round(c3.s2, 4) AS sales_prev2, round(c3.s1, 4) AS sales_prev1, round(c3.base, 4) AS avg_base_sales, round(c3.base * 1.15, 4) AS target_15, round(c3.target, 4) AS program_target,
+               round(c3.s0, 4) AS month_sales, round(c3.proj, 4) AS projection, round(c3.ach, 6) AS achievement, round(c3.ads1, 4) AS ads_prev, round(c3.ads0, 4) AS ads_month, round(c3.gr, 6) AS growth,
+               CASE WHEN c3.slab > 0 THEN 'Winner' ELSE 'Keep Pushing' END AS status, (ARRAY['-', 'Silver', 'Gold', 'Diamond', 'Platinum'])[c3.slab + 1] AS achieved_slab,
+               (ARRAY[0, 15, 18, 20, 22]::numeric[])[c3.slab + 1] AS slab_amount, round(c3.proj * (ARRAY[0, 15, 18, 20, 22])[c3.slab + 1], 2) AS total_incentive
+          FROM c3 JOIN app.zone z ON z.id = c3.zone_id JOIN app.territory t ON t.id = z.territory_id JOIN app.division dv ON dv.id = t.division_id JOIN app.wing w ON w.id = dv.wing_id
         """,
     )
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
         val name = NatReportSql.programmeName(h, ctx, "match_box_lifting_star", true) ?: return null
-        val month = NatReportSql.inParens(name)
-        return ReportOutputs.XlsxLayout("Match Box Lifting Star", "Match Box Lifting Star Program ( $month )", 4, 1, "SR Wise Match Box Lifting Star ($month).xlsx")
+        val file = "SR Wise Match Box Lifting Star (${NatReportSql.inParens(name)}).xlsx"
+        val days = h.createQuery("WITH ${monthCtes(ctx)} SELECT m, prev, cur, ewd FROM wd").bind("to", ctx.to)
+            .map { rs, _ -> rs.getObject(1, java.time.LocalDate::class.java) to listOf(rs.getLong(2), rs.getLong(3), rs.getLong(4)) }.findOne().orElse(null) ?: return null
+        val (m, wd) = days
+        fun mon(back: Long) = m.minusMonths(back).format(java.time.format.DateTimeFormatter.ofPattern("MMM-yy", java.util.Locale.ENGLISH))
+        val text = { s: String -> kotlinx.serialization.json.JsonPrimitive(s) }; val num = { n: Long -> kotlinx.serialization.json.JsonPrimitive(n) }
+        // The two heading rows of the vendor's sheet (rows 6 and 7, from column B): single headings over both rows, then Sales, ADS and Incentive over their own columns.
+        val heads = ArrayList<ReportOutputs.Span>(); var c = 1
+        fun tall(s: String) { heads += ReportOutputs.Span(5, c, 6, c, s); c++ }
+        fun group(s: String, vararg subs: String) { heads += ReportOutputs.Span(5, c, 5, c + subs.size - 1, s); subs.forEach { heads += ReportOutputs.Span(6, c, 6, c, it); c++ } }
+        definition.columns.take(13).forEach { tall(it.label_en) }
+        group("Sales (Gross)", mon(2), mon(1))
+        listOf("Avg_Base_Sales", "15%_Increase_Target", "Program_Target", "${mon(0)}_Sales", "Projection (${mon(0)})", "Achievement").forEach { tall(it) }
+        group("ADS (Qualify)", "Ads_${mon(1)}", "Ads_${mon(0)}", "Growth")
+        tall("Status")
+        group("Incentive", "Achieved_Slab", "Slab_Amount_(Per_Gross)", "Total_Achieve_Incentive_(Projected Amount)")
+        return ReportOutputs.XlsxLayout(
+            "SR Wise Match Box Lifting", "SR Wise Match Box Lifting Star Program(${mon(0)})", 5, 1, file, ReportOutputs.Span(1, 3, 2, 7), 2, heads,
+            listOf(
+                Triple(1, 9, text("${mon(1)} - WD")), Triple(1, 10, num(wd[0])), Triple(2, 9, text("${mon(0)} - WD")), Triple(2, 10, num(wd[1])),
+                Triple(3, 9, text("${mon(0)} - EWD")), Triple(3, 10, num(wd[2])),
+            ), body = true, fractionPct = true,
+        )
     }
 }
 

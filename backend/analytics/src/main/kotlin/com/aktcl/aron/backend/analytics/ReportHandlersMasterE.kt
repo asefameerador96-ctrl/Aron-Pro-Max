@@ -73,7 +73,7 @@ object PromotionSpecReport : ReportHandler {
         val grouping = if (byDate(ctx)) "date" else "total"
         return ReportOutputs.XlsxLayout(
             sheet = "Promotion report", title = "Promotion Report ( ${ctx.from} to ${ctx.to} )", headerRow = 5, firstCol = 1,
-            fileName = "Promotion-report-by-$category-by-${loc.lowercase()}-by-$grouping-(${ctx.from}-to-${ctx.to}).xlsx",
+            fileName = "Promotion-report-by-$category-by-${loc.lowercase()}-by-$grouping-(${ctx.from}-to-${ctx.to}).xlsx", body = true,
         )
     }
 
@@ -178,6 +178,28 @@ object AsthaOutletReport : ReportHandler {
         ),
         listOf("period", "geo"),
     )
+
+    /**
+     * The vendor's sheet (docs/reports/08): `All_Cigarette`, the title over E2:J3 and three heading rows from row 7: Sales over Volume and Value, then Memo. Our two brand
+     * counts follow the vendor's columns; a column the caller may not see is left out, so the groups are placed by the columns of the run.
+     */
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
+        val cols = definition.columns.filter { ctx.pii || !it.pii }
+        val at = { prefix: String -> cols.withIndex().filter { it.value.key.startsWith(prefix) }.map { it.index } }
+        val heads = ArrayList<ReportOutputs.Span>()
+        cols.forEachIndexed { i, c ->
+            if (c.label_en.contains(": ")) heads += ReportOutputs.Span(8, i, 8, i, c.label_en.substringAfter(": ")) else heads += ReportOutputs.Span(6, i, 8, i, c.label_en)
+        }
+        val vol = at("volume_"); val value = at("value_"); val memo = at("memo_")
+        heads += ReportOutputs.Span(6, vol.first(), 6, value.last(), "Sales"); heads += ReportOutputs.Span(7, vol.first(), 7, vol.last(), "Volume")
+        heads += ReportOutputs.Span(7, value.first(), 7, value.last(), "Value"); heads += ReportOutputs.Span(6, memo.first(), 7, memo.last(), "Memo")
+        val q = (ctx.from.monthValue - 1) / 3 + 1
+        val quarter = listOf("Jan-Mar", "Apr-Jun", "Jul-Sep", "Oct-Dec")[q - 1]
+        return ReportOutputs.XlsxLayout(
+            "All_Cigarette", "Outlet wise Total Sales & Memo Target vs Actual Sales & Memo (Only Cigarette)", 6, 0,
+            "All Cigarette Astha Report-(${ctx.from.year} Q-$q ($quarter)).xlsx", ReportOutputs.Span(1, 4, 2, 9), 3, heads, body = true,
+        )
+    }
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val months = "t.outlet_id IS NOT NULL AND t.month BETWEEN (CAST(:from AS date) - (extract(day FROM CAST(:from AS date))::int - 1)) AND CAST(:to AS date)"

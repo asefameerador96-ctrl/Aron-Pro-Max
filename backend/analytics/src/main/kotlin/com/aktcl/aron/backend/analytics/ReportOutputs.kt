@@ -23,9 +23,39 @@ object ReportOutputs {
     /** Row-at-a-time xlsx writer: the header and the Info sheet are written with the first row and on [close]; rows are never held. */
     /**
      * A fixed sheet layout a report asks for instead of the plain one (lane promo-engine-2: the vendor's Promotion Report). All positions are 0-based: the sheet is named
-     * [sheet], [title] sits in B2 merged over B2:F3, the header is on [headerRow] starting at [firstCol] and the rows follow it. [fileName] is the download name.
+     * [sheet], [title] sits in B2 merged over B2:F3 (or over [titleSpan]; an empty title writes none), the header is on [headerRow] starting at [firstCol] and the rows
+     * follow it. [fileName] is the download name. A header of more than one row ([headRows]) lists every heading as a [Span] in [heads] instead of the column labels.
+     * [cells] are the fixed boxes beside the title. [body] draws the rows as the vendor's do (small, centred, boxed); a file of hundreds of thousands of rows leaves it off.
+     * [fractionPct] writes a `pct` column as an Excel percentage.
      */
-    class XlsxLayout(val sheet: String, val title: String, val headerRow: Int, val firstCol: Int, val fileName: String)
+    class XlsxLayout(
+        val sheet: String, val title: String, val headerRow: Int, val firstCol: Int, val fileName: String, val titleSpan: Span = Span(1, 1, 2, 5),
+        val headRows: Int = 1, val heads: List<Span> = emptyList(), val cells: List<Triple<Int, Int, JsonPrimitive>> = emptyList(), val body: Boolean = false,
+        val fractionPct: Boolean = false,
+    )
+
+    /** A block of cells of a sheet, 0-based and inclusive, merged when it is more than one cell. */
+    class Span(val top: Int, val left: Int, val bottom: Int, val right: Int, val text: String = "")
+
+    private const val HEAD_FILL = "DDDDDD"
+    private const val FONT_SIZE = 8
+
+    /** The heading look of the vendor's workbooks: bold, 8 pt, light grey, centred, wrapped, thin box (D-PORTAL-PARITY-20). */
+    private fun headStyle(ws: org.dhatim.fastexcel.Worksheet, top: Int, left: Int, bottom: Int, right: Int) = ws.range(top, left, bottom, right).style()
+        .bold().fontSize(FONT_SIZE).fillColor(HEAD_FILL).horizontalAlignment("center").verticalAlignment("center").wrapText(true).borderStyle("thin").set()
+
+    private fun span(ws: org.dhatim.fastexcel.Worksheet, s: Span, text: String = s.text) {
+        ws.value(s.top, s.left, sanitize(text))
+        if (s.top != s.bottom || s.left != s.right) ws.range(s.top, s.left, s.bottom, s.right).merge()
+        headStyle(ws, s.top, s.left, s.bottom, s.right)
+    }
+
+    private fun numberFormat(type: String, layout: XlsxLayout): String? = when (type) {
+        "integer" -> "#,##0"
+        "decimal", "mtk" -> "#,##0.00"
+        "pct" -> if (layout.fractionPct) "#,##0.00%" else "#,##0.00"
+        else -> null
+    }
 
     /** One level of the subtotal rows: its word in the row text (`ZONE`), the column that identifies the unit and the column that names it. */
     class SubtotalLevel(val word: String, val idKey: String, val nameKey: String)
@@ -80,25 +110,36 @@ object ReportOutputs {
     private const val FLUSH_EVERY = 1000
 
     class XlsxWriter(
-        out: OutputStream, private val def: ReportDefinition, private val columns: List<ReportColumn>, private val watermark: String, layout: XlsxLayout? = null,
+        out: OutputStream, private val def: ReportDefinition, private val columns: List<ReportColumn>, private val watermark: String, private val layout: XlsxLayout? = null,
         subtotals: SubtotalSpec? = null,
     ) : AutoCloseable {
         private val wb = Workbook(out, "Aron", "1.0")
         private val ws = wb.newWorksheet(layout?.sheet ?: "Report")
-        private val r0 = layout?.headerRow ?: 0
+        private val r0 = (layout?.headerRow ?: 0) + (layout?.headRows ?: 1) - 1
         private val c0 = layout?.firstCol ?: 0
         private val totals = subtotals?.let { SubtotalRows(it) }
         private var n = 0
         private var line = 0
 
         init {
-            if (layout != null) { ws.value(1, 1, sanitize(layout.title)); ws.range(1, 1, 2, 5).merge() }
-            columns.forEachIndexed { c, col -> ws.value(r0, c0 + c, sanitize(col.label_en)) }
+            if (layout != null && layout.title.isNotEmpty()) span(ws, layout.titleSpan, layout.title)
+            layout?.cells?.forEach { (r, c, v) -> cell(ws, r, c, v, "integer"); headStyle(ws, r, c, r, c) }
+            if (layout != null && layout.heads.isNotEmpty()) layout.heads.forEach { span(ws, it) }
+            else if (columns.isNotEmpty()) {
+                columns.forEachIndexed { c, col -> ws.value(r0, c0 + c, sanitize(col.label_en)) }
+                headStyle(ws, r0, c0, r0, c0 + columns.lastIndex)
+            }
         }
 
         private fun put(row: Map<String, JsonElement>) {
             line++
-            columns.forEachIndexed { c, col -> cell(ws, r0 + line, c0 + c, row[col.key], col.type) }
+            columns.forEachIndexed { c, col ->
+                cell(ws, r0 + line, c0 + c, row[col.key], col.type)
+                if (layout?.body == true) {
+                    val st = ws.style(r0 + line, c0 + c).fontSize(FONT_SIZE).horizontalAlignment("center").verticalAlignment("center").borderStyle("thin")
+                    (numberFormat(col.type, layout)?.let { st.format(it) } ?: st).set()
+                }
+            }
             if (line % FLUSH_EVERY == 0) ws.flush()
         }
 
@@ -134,6 +175,7 @@ object ReportOutputs {
             val ws = wb.newWorksheet(layout.name)
             for ((r, c, text) in layout.cells) ws.value(r, c, sanitize(text))
             columns.forEachIndexed { c, col -> ws.value(layout.headerRow, layout.firstCol + c, sanitize(col.label_en)) }
+            if (columns.isNotEmpty()) headStyle(ws, layout.headerRow, layout.firstCol, layout.headerRow, layout.firstCol + columns.lastIndex)
             var n = 0
             rows { row ->
                 n++
@@ -174,10 +216,15 @@ object ReportOutputs {
             p.content == "true" || p.content == "false" -> ws.value(r, c, p.content.toBoolean())
             // An xlsx number is a double: integers up to 2^53 stay numeric; a larger or non-integer value is written as text,
             // never through toDouble (QA-MNY-03: money is never a float).
-            type == "integer" || type == "mtk" -> p.content.toLongOrNull()?.takeIf { it in -MAX_EXACT..MAX_EXACT }?.let { ws.value(r, c, it) } ?: ws.value(r, c, p.content)
+            // Money is kept in thousandths of a taka and shown in taka, as on the screen: the decimal point is moved in the exact decimal text, never by a division of doubles.
+            type == "mtk" -> taka(p.content).let { t -> if (t != null && p.content.toLong() in -MAX_EXACT..MAX_EXACT) ws.value(r, c, t) else ws.value(r, c, t?.toPlainString() ?: p.content) }
+            type == "integer" -> p.content.toLongOrNull()?.takeIf { it in -MAX_EXACT..MAX_EXACT }?.let { ws.value(r, c, it) } ?: ws.value(r, c, p.content)
             else -> ws.value(r, c, p.content.toDouble())
         }
     }
+
+    /** Milli-taka as taka, without trailing zeros; null when the text is not a whole number. */
+    private fun taka(mtk: String): java.math.BigDecimal? = mtk.toLongOrNull()?.let { java.math.BigDecimal.valueOf(it, 3).stripTrailingZeros() }?.let { if (it.scale() < 0) it.setScale(0) else it }
 
     fun xlsxBytes(
         def: ReportDefinition, columns: List<ReportColumn>, rows: List<Map<String, JsonElement>>, watermark: String, layout: XlsxLayout? = null, subtotals: SubtotalSpec? = null,
@@ -238,7 +285,8 @@ object ReportOutputs {
             for (c in columns) {
                 val p = row[c.key] as? JsonPrimitive
                 val numeric = p != null && !p.isString && p.content != "null" && p.content != "true" && p.content != "false"
-                sb.append(if (numeric) "<td class=\"n\">" else "<td>").append(if (p == null || row[c.key] is JsonNull) "" else esc(p.content)).append("</td>")
+                val text = if (p != null && numeric && c.type == "mtk") taka(p.content)?.toPlainString() ?: p.content else p?.content
+                sb.append(if (numeric) "<td class=\"n\">" else "<td>").append(if (text == null || row[c.key] is JsonNull) "" else esc(text)).append("</td>")
             }
             sb.append("</tr>")
         }

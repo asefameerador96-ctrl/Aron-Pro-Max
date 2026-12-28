@@ -1,6 +1,7 @@
 package com.aktcl.aron.backend.analytics
 
 import com.aktcl.aron.contract.Role
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.JsonArray
@@ -102,5 +103,36 @@ class NationalReportsTest : ReportFixture() {
         val unique = run(10, Role.ANALYST, "unique-memo", day(extra = ""","location":"division"""")).result()
         assertEquals(listOf("Division", "Unique_Memo"), labels(unique))
         assertTrue(unique.rows().sumOf { it.num("unique_memo") } >= 1.0)
+    }
+
+    @Test
+    fun matchBoxCountsTheSalesTheTargetTheProjectionAndTheIncentivePerSr() = app {
+        val rows = run(10, Role.ANALYST, "match-box-lifting-star", day()).result().rows()
+        val sr = rows.by("route_1_id", "R1")
+        assertEquals(listOf("R2", null, "sr001", "SR One"), listOf(sr.str("route_2_id"), sr.str("route_3_id"), sr.str("sr_id"), sr.str("sr_name")), "one row per SR, its routes side by side")
+        assertEquals(setOf("R1", "R3"), rows.map { it.str("route_1_id") }.toSet(), "R4M has no sale in the two months before")
+        // 240 dozen = 20 gross in each month before: base 20, target 23. 36 dozen = 3 gross in 3 of 26 days: projection 26, achievement 26 / 23, ADS 1 against 20 / 26.
+        for ((k, v) in mapOf("sales_prev2" to 20.0, "sales_prev1" to 20.0, "avg_base_sales" to 20.0, "target_15" to 23.0, "program_target" to 23.0, "month_sales" to 3.0, "projection" to 26.0,
+            "achievement" to 1.130435, "ads_prev" to 0.7692, "ads_month" to 1.0, "growth" to 0.3, "slab_amount" to 15.0, "total_incentive" to 390.0)) assertEquals(v, sr.num(k), 0.0001, k)
+        assertEquals("Winner" to "Silver", sr.str("status") to sr.str("achieved_slab"))
+        // Base 15 gross: the target is the floor of 20. Projection 34.67: Gold.
+        val r3 = rows.by("route_1_id", "R3")
+        assertEquals(null, r3.str("sr_id")); assertEquals(20.0, r3.num("program_target")); assertEquals("Gold", r3.str("achieved_slab")); assertEquals(624.0, r3.num("total_incentive"), 0.01)
+        // After a month without a sale the SR is not a winner.
+        val later = run(10, Role.ANALYST, "match-box-lifting-star", day("2026-10-31")).result().rows().by("route_1_id", "R1")
+        assertEquals("Keep Pushing" to "-", later.str("status") to later.str("achieved_slab")); assertEquals(3.0, later.num("projection")); assertEquals(0.0, later.num("total_incentive"))
+    }
+
+    @Test
+    fun theMatchBoxFileIsTheVendorsSheetWithTwoHeadingRows() = app {
+        val x = run(10, Role.ANALYST, "match-box-lifting-star", day().replace("\"json\"", "\"xlsx\""))
+        assertEquals(HttpStatusCode.OK, x.status)
+        assertTrue(x.headers["Content-Disposition"]!!.contains("SR Wise Match Box Lifting Star (October-2026).xlsx"))
+        val f = java.io.File.createTempFile("matchbox", ".xlsx").also { it.deleteOnExit(); it.writeBytes(x.bodyAsBytes()) }
+        val z = java.util.zip.ZipFile(f).use { z -> z.entries().asSequence().associate { it.name to z.getInputStream(it).readBytes().decodeToString() } }
+        val sheet = z.getValue("xl/worksheets/sheet1.xml"); val strings = z.getValue("xl/sharedStrings.xml")
+        for (m in listOf("D2:H3", "B6:B7", "O6:P6", "W6:Y6", "AA6:AC6")) assertTrue(sheet.contains("<mergeCell ref=\"$m\"/>"), "$m: $sheet")
+        for (t in listOf("SR Wise Match Box Lifting Star Program(Oct-26)", "Aug-26", "Sep-26", "Oct-26_Sales", "Projection (Oct-26)", "Ads_Oct-26")) assertTrue(strings.contains(">$t<"), t)
+        assertTrue(Regex("<c r=\"K4\"[^>]*><v>3</v>").containsMatchIn(sheet), "three working days are over"); assertTrue(sheet.contains("r=\"B8\"") && !sheet.contains("r=\"A8\""))
     }
 }
