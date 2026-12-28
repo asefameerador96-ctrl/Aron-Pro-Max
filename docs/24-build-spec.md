@@ -1421,7 +1421,7 @@ Every report is one `POST /v1/reports/{report_key}/query` with a `ReportQuery` (
 | `superstar-reward` | Superstar Reward (contract 1.68.0): per outlet of the Superstar campaign the reward sheet; columns the model has no data for stay empty |
 | `tri-max-reward` | Tri-max Reward Report (contract 1.68.0): per outlet the Tri-max reward sheet; columns the model has no data for stay empty |
 | `outlet-reach` | Outlet Reach Report (contract 1.68.0): per route target, visited, non visited, successful and zero memo outlets |
-| `match-box-lifting-star` | Match Box Lifting Star (contract 1.68.0): SR wise sheet with the geography and route; columns the model has no data for stay empty |
+| `match-box-lifting-star` | Match Box Lifting Star (contract 1.68.0): one row per SR with up to three routes; match sales in gross, target, projection, ADS, status, slab and incentive by the rules of D-PORTAL-PARITY-20 |
 | `unique-memo` | Unique Memo Report (contract 1.68.0): unique memos per location level for the period |
 | `browse-retailer` | Browse Retailer (contract 1.68.0): the outlet list with header search, outlet count and the edit action; personal identifiers stay empty |
 

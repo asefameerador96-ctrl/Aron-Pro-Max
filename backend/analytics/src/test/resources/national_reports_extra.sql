@@ -16,3 +16,13 @@ INSERT INTO app.programme_enrolment (programme_id, outlet_id, tier_code, base_ta
   SELECT p.id, o.id, t.tier, t.base, DATE '2026-10-01', (SELECT id FROM app.app_user WHERE username = 'sr001')
     FROM (VALUES ('O1', 'gold', 80), ('O2', 'silver', 40), ('O5', 'gold', 60)) t(oc, tier, base) JOIN app.outlet o ON o.code = t.oc JOIN app.programme p ON p.code = 'NR-MTS-OCT';
 UPDATE app.outlet SET contact_number = '01700000001', address = 'Synthetic address' WHERE code = 'O1';
+-- Match Box Lifting Star: sr001 holds R1 and R2 (one row), R3 has no SR. October 2026 and September 2026 have 26 working days, 3 of October are over on the 4th (Fridays off).
+-- Match sales in dozen: R1 + R2 240 in August, 240 in September, 36 in October; R3 360 in September, 48 in October. The voided-free aggregate rows are written directly, on days without memos.
+INSERT INTO app.programme (kind, code, name_en, active_from, active_to, status) VALUES ('campaign', 'NR-MB-OCT', 'Match Box Lifting Star (October-2026)', DATE '2026-10-01', DATE '2026-10-31', 'active');
+INSERT INTO app.sku (code, variant_id, category_code, name, short_name, base_unit, base_per_pack, entry_unit_default)
+  SELECT 'NRM1', id, 'match', 'Nr Match', 'NRM', 'dozen', 1, 'dozen' FROM app.product_node WHERE code = 'V1';
+INSERT INTO app.route_assignment (route_id, user_id, kind, valid_from)
+  SELECT r.id, u.id, 'primary', DATE '2026-01-01' FROM app.route r, app.app_user u WHERE r.code IN ('R1', 'R2') AND u.username = 'sr001';
+INSERT INTO dw.agg_daily_route_sku (business_date, route_id, sku_id, sold_qty_base)
+  SELECT t.d, r.id, s.id, t.q FROM (VALUES (DATE '2026-08-10', 'R1', 200), (DATE '2026-08-11', 'R2', 40), (DATE '2026-09-10', 'R1', 240), (DATE '2026-10-01', 'R1', 30), (DATE '2026-10-03', 'R2', 6),
+    (DATE '2026-09-12', 'R3', 360), (DATE '2026-10-01', 'R3', 48)) t(d, rc, q) JOIN app.route r ON r.code = t.rc JOIN app.sku s ON s.code = 'NRM1';

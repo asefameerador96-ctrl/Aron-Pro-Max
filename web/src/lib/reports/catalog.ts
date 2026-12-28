@@ -215,7 +215,7 @@ export const WEB_REPORTS: readonly WebReport[] = [
   { row: "WEB-S-38", slug: "outlet-requests", key: "outlet-requests", titleKey: "report.outlet_requests", area: "outlet", filters: [...RANGE, "request_type"], cards: true, roles: NO_BRAND },
   // The Outlet Approval Panel as the head office knows it, read only. The TSO and the DMO decide on /admin/outlet-requests; the admins have both.
   { row: "WEB-S-39", slug: "outlet-approval", key: "outlet-approval", titleKey: "menu.admin.outlet_requests", pageTitleKey: "report.outlet_approval_title", area: "outlet", filters: ["geo", "request_type"], cards: true, plainHead: true, roles: ["WM", "TOP", "NATIONAL", "ANALYST", "ADMIN", "SUPERADMIN"] },
-  { row: "GAP-08", slug: "astha-outlet", shades: { excel: "2" }, key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, astha: true, bare: true },
+  { row: "GAP-08", slug: "astha-outlet", shades: { excel: "2" }, key: "astha", titleKey: "report.astha_outlet", pageTitleKey: "natrep.astha.page", area: "outlet", filters: ["geo"], roles: NO_BRAND, excelOnly: true, serverFileName: true, astha: true, bare: true },
   // lane money-offers-programmes (D-MONEY-06, WEB-S-46): the Astha Gift Choice Report, with the Yes / No Gift Status filter
   { row: "WEB-S-46", slug: "astha-gift-choice", key: "astha-gift-choice", titleKey: "report.astha_gift_choice", pageTitleKey: "pf.title.astha_gift_choice", area: "outlet", filters: ["geo", "gift_status"], roles: NO_BRAND, buttons: "excel" },
   { row: "GAP-00-1", slug: "product-guide", key: "product-guide", titleKey: "report.product_guide", area: "sales", filters: [], roles: NO_BRAND },
