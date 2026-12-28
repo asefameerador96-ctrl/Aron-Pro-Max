@@ -202,8 +202,6 @@ fun PackCard(
     caption: String? = null,
     /** Tapping the packshot or the code opens the host's quantity popup (SR manual s8 / 22); null keeps the card as it was. The controls keep their own taps. */
     onOpen: (() -> Unit)? = null,
-    /** The vendor's list row (SR manual 22): the whole row opens the popup and the card carries no stepper, only the quantity and the stock figures. */
-    rowOpensPopup: Boolean = false,
 ) {
     val look = LocalAronLook.current
     val shape = RoundedCornerShape(srDp(SrDim.CardRadius, AronLook.CardRadius))
@@ -211,7 +209,7 @@ fun PackCard(
     val screen = screenWidth()
     val sr = LocalSrManualLook.current
     // the stepper row of the SR (Stock, Apsis 14): a 54 x 88 dp packshot, a 56 dp quantity field and the stock figure centred in a 58 dp column (v941 phone shot against the vendor's)
-    val srStepper = sr && !rowOpensPopup
+    val srStepper = sr
     val qtyField = if (srStepper) 56.dp else qtyFieldFor(screen)
     val narrow = isNarrowScreen(screen)
     Row(
@@ -220,27 +218,20 @@ fun PackCard(
             .shadow(2.dp, shape)
             .clip(shape)
             .background(look.card)
-            .then(if (rowOpensPopup) open else Modifier)
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.then(if (rowOpensPopup) Modifier else open).padding(end = AronLook.PackBadge / 2)) {
+        Box(Modifier.then(open).padding(end = AronLook.PackBadge / 2)) {
             PackshotImage(skuId, Modifier.size(if (srStepper) 54.dp else packshotWidthFor(screen), if (srStepper) 88.dp else srDp(SrDim.PackHeight, AronLook.PackshotHeight)), packshotDescription, category)
             if (packBadge != null) PackBadge(packBadge, Modifier.align(Alignment.BottomEnd).offset(x = AronLook.PackBadge / 2, y = (-6).dp))
         }
         Spacer(Modifier.width(if (narrow) 2.dp else 6.dp))
         // one line, shrinking from 18 sp down to 14 sp (sr/stock.webp shows the code on one line); a longer name such as "Prime Gold
         // 10S" then wraps between words, each word shrinking to at most 12 sp: no code is ever cut
-        Column(Modifier.weight(1f).then(if (rowOpensPopup) Modifier else open)) {
+        Column(Modifier.weight(1f).then(open)) {
             FitText(skuCode, lookStyle(srSp(SrType.ProductName, 18f), medium = true, color = look.purple), 12.sp, oneLineDown = srSp(12f, 14f))
             // [caption]: price per unit and, once the quantity is set, the line total (ui-sr-a), inside the card under the code
             if (caption != null) Text(caption, style = lookStyle(12.sp, color = look.inkMuted))
-        }
-        if (rowOpensPopup) {
-            // no stepper on the list: the quantity and the stock as plain figures; the popup edits (quantityLabel keeps the row readable to TalkBack)
-            Text(quantity, style = lookStyle(srSp(SrType.RowFigure, 20f), bold = srBold(false, true), color = look.ink, align = TextAlign.Center), modifier = Modifier.width(qtyField).semantics { contentDescription = quantityLabel })
-            FitText(stock, lookStyle(srSp(SrType.RowFigure, 18f), bold = srBold(false, true), color = look.ink, align = TextAlign.End), 12.sp, Modifier.width(stockColumnFor(screen)), oneLineDown = 12.sp)
-            return@Row
         }
         AronMinus(onMinus, minusLabel, enabled = minusEnabled)
         BasicTextField(

@@ -150,6 +150,13 @@ class SrParity1bSaleTests {
         skus, emptyReview, { 0 }, { _, _ -> }, {}, {}, retailerLabel = retailer, onZeroSaleReason = null, quantityPopup = true, // the SR no longer asks a reason (optional on the wire)
     )
 
+    /** The list itself, nothing over it: every SKU row carries its minus, the quantity and its plus (D-PORTAL-PARITY-23). */
+    @Composable private fun EnteredList() = SaleEntryScreen(
+        skus, emptyReview, { if (it == 100L) 20 else 0 }, { _, _ -> }, {}, {}, retailerLabel = retailer, onZeroSaleReason = null, quantityPopup = true, srListHeader = {},
+    )
+    @Test fun saleList() = shot("srp1b_sale_list", title = saleTitle) { EnteredList() }
+    @Test fun saleListFont20() = shot("srp1b_sale_list_font20", fontScale = 2.0f, title = saleTitle) { EnteredList() }
+
     @Test fun zeroSaleQuestion() = shot("srp1b_zero_question", clicks = listOf("এগিয়ে যান"), title = saleTitle) { EmptyEntry() }
     @Test fun zeroSaleReview() = shot("srp1b_zero_review", title = com.aktcl.aron.feature.sale.R.string.review_title) {
         ReviewScreen(zeroReview, {}, outletLine = "Ruku Store (2681268)\nরুট: Apsis RouteDaily\nক্লাস্টার: Apsis Cluster", onCreditToggle = {}, onQc = {})
