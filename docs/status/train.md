@@ -505,6 +505,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-28 01:15 | see git log | train: row for train 198 (lane/portal-parity 5eb9c0534: the portal opens in English and keeps a chosen Bangla, no lock button on the report pages, D-PORTAL-PARITY-19; CI run 52156127603 green) |
 | 2026-12-28 08:34 | see git log | train: row for train 199 (lane/portal-parity 6f72bba27: money in every Excel and print file is in taka, vendor headings and layouts for Tri-max, Gift Redemption, Discount, Astha and Match Box, Match Box Lifting Star calculated, D-PORTAL-PARITY-20; CI run 52207867259 green) |
 | 2026-12-28 09:20 | see git log | train: row for train 200 (lane/portal-parity 6e9e3be9c: the Astha file keeps the place of the masked Mobile No column, a lone dash is written plainly; CI run 52213390222 green) |
+| 2026-12-28 17:28 | see git log | train: row for train 201 (lane/portal-parity 498cd13e791384e05ba5d56d89b1cd999956fe91: Discount report Sales_Volume from the sold quantity; the session is renewed in the gate, so an idle dashboard no longer goes blank; CI run 52282728432 green) |
 
 ## Open reds
 
