@@ -184,7 +184,7 @@ class ReportApiTest {
     @Test
     fun sanitiserNeutralisesEveryFormulaLeader() {
         for (s in listOf("=1+1", "+cmd", "-2+3", "@SUM(A1)", "\tx", "\rx", "  =x")) assertTrue(ReportOutputs.sanitize(s).startsWith("'"), s)
-        for (s in listOf("Route 1", "12", "রুট", "a=b", "")) assertEquals(s, ReportOutputs.sanitize(s))
+        for (s in listOf("Route 1", "12", "রুট", "a=b", "", "-")) assertEquals(s, ReportOutputs.sanitize(s))
     }
 
     @Test

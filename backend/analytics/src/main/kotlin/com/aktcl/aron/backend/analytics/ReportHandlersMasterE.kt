@@ -162,6 +162,8 @@ object PromotionSpecReport : ReportHandler {
  */
 object AsthaOutletReport : ReportHandler {
     override val roles = REPORT_ROLES - Role.BRAND
+    /** Mobile No keeps the vendor's place and is empty without the reveal. */
+    override val maskedColumnsStay get() = true
     override val definition = definition(
         "astha", "Astha Outlet", "outlet", "outlet",
         listOf(
@@ -181,10 +183,10 @@ object AsthaOutletReport : ReportHandler {
 
     /**
      * The vendor's sheet (docs/reports/08): `All_Cigarette`, the title over E2:J3 and three heading rows from row 7: Sales over Volume and Value, then Memo. Our two brand
-     * counts follow the vendor's columns; a column the caller may not see is left out, so the groups are placed by the columns of the run.
+     * counts follow the vendor's columns; Mobile No keeps its place and is empty for a caller without the reveal.
      */
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout {
-        val cols = definition.columns.filter { ctx.pii || !it.pii }
+        val cols = definition.columns
         val at = { prefix: String -> cols.withIndex().filter { it.value.key.startsWith(prefix) }.map { it.index } }
         val heads = ArrayList<ReportOutputs.Span>()
         cols.forEachIndexed { i, c ->

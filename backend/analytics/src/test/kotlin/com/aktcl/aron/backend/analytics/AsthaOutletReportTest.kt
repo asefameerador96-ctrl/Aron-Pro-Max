@@ -49,15 +49,15 @@ class AsthaOutletReportTest : ReportFixture() {
         fun keys(r: JsonObject) = (r["columns"] as JsonArray).map { it.jsonObject.str("key")!! }
         val plain = keys(run(10, Role.ANALYST, "astha", month()).result())
         assertEquals(
-            listOf("sl", "wing", "division", "territory_code", "territory", "zone", "route_code", "route", "route_frequency", "outlet_name", "outlet_code", "astha_category",
+            listOf("sl", "wing", "division", "territory_code", "territory", "zone", "route_code", "route", "route_frequency", "outlet_name", "outlet_code", "mobile_no", "astha_category",
                 "volume_target", "volume_till_date", "volume_achievement_pct", "volume_remaining", "value_target_mtk", "value_till_date_mtk", "value_achievement_pct", "value_remaining_mtk",
                 "memo_target", "memo_till_date", "memo_achievement_pct", "memo_remaining", "brands_with_target", "brands_reached"),
-            plain, "Mobile No sits after Outlet Code in the vendor report; it is a personal column, so it is left out without the reveal window",
+            plain, "Mobile No sits after Outlet Code in the vendor report; it is a personal column, so it keeps its place and stays empty without the reveal window",
         )
         val withPii = run(10, Role.ANALYST, "astha", month(), pii = true).result()
         assertEquals("mobile_no", keys(withPii)[11])
         assertEquals("01700000001", withPii.rows().by("outlet_code", "O1").str("mobile_no"))
-        assertFalse(run(10, Role.ANALYST, "astha", month()).result().rows().any { it.containsKey("mobile_no") })
+        assertTrue(run(10, Role.ANALYST, "astha", month()).result().rows().all { it.containsKey("mobile_no") && it.str("mobile_no") == null }, "the column keeps its place, the number is never sent")
     }
 
     @Test
