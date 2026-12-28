@@ -503,6 +503,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-27 23:20 | see git log | train: row for train 196 (lane/portal-parity 7742cc790: the current portal's exact colours in the light theme by owner ruling D-PORTAL-PARITY-11, four colours in the By-Product table, tall cards on Route wise STD and Match Box; CI run 52142084228 green) |
 | 2026-12-28 00:30 | see git log | train: row for train 197 (lane/portal-parity ba41bc6eb: the leaderboard's remaining colours and weights, grey cells on Daily Tracking, Change Password borders and icons, an axe scan of the leaderboard; CI run 52150586552 green) |
 | 2026-12-28 01:15 | see git log | train: row for train 198 (lane/portal-parity 5eb9c0534: the portal opens in English and keeps a chosen Bangla, no lock button on the report pages, D-PORTAL-PARITY-19; CI run 52156127603 green) |
+| 2026-12-28 08:34 | see git log | train: row for train 199 (lane/portal-parity 6f72bba27: money in every Excel and print file is in taka, vendor headings and layouts for Tri-max, Gift Redemption, Discount, Astha and Match Box, Match Box Lifting Star calculated, D-PORTAL-PARITY-20; CI run 52207867259 green) |
 
 ## Open reds
 
