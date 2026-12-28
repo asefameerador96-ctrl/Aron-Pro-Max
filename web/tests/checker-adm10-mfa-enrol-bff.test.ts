@@ -94,8 +94,8 @@ describe("ADM-10 held: purpose binding, replay, CSRF, method, leaks", () => {
     expect(Object.keys((await res.json()) as object).sort()).toEqual(["otpauth_uri", "recovery_codes"]);
   });
 
-  it("the proxy lets the route through without a session and stamps the security headers (no-store) on it", () => {
-    const r = proxy(new NextRequest(`${ORIGIN}/api/bff/mfa/enrol`, { method: "POST", headers: { host: "localhost:3000" } }));
+  it("the proxy lets the route through without a session and stamps the security headers (no-store) on it", async () => {
+    const r = await proxy(new NextRequest(`${ORIGIN}/api/bff/mfa/enrol`, { method: "POST", headers: { host: "localhost:3000" } }));
     expect(r.headers.get("x-middleware-next")).toBe("1");
     // CSP is left to the handler on API pass-through by design (proxy.ts); the rest must be stamped.
     for (const h of REQUIRED_HEADERS.filter((x) => x !== "Content-Security-Policy")) expect(r.headers.get(h), h).toBeTruthy();

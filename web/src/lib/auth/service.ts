@@ -126,4 +126,19 @@ export async function refreshSession(rt: string, rem = false, prevRole?: string,
   };
 }
 
+/** How long one renewal is shared: requests that left the browser with the old cookies (a page and its link prefetches) all get the same new session. */
+const RENEWAL_SHARE_MS = 30_000;
+const renewals = new Map<string, Promise<ApiOutcome<AuthCookies>>>();
+
+/** One renewal per refresh token, however many requests ask at once: the token is single-use. A failure is not kept, so the next request tries again. */
+export function renewSession(rt: string, s: SessionData): Promise<ApiOutcome<AuthCookies>> {
+  const running = renewals.get(rt);
+  if (running) return running;
+  const p = refreshSession(rt, s.rem === true, s.user.role, s.sat);
+  renewals.set(rt, p);
+  const drop = () => { if (renewals.get(rt) === p) renewals.delete(rt); };
+  p.then((r) => { if (r.ok) setTimeout(drop, RENEWAL_SHARE_MS).unref?.(); else drop(); }, drop);
+  return p;
+}
+
 export type { LoginResponse, Problem, ScopeSummary, UserSummary };

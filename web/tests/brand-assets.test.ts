@@ -54,16 +54,16 @@ describe("proxy matcher: public static paths bypass the gate, nothing else does"
     for (const f of ["favicon.ico", "icon.png", "apple-icon.png"]) expect(existsSync(join(ROOT, "src", "app", f)), f).toBe(true);
   });
 
-  it("behaviour is unchanged where the proxy still runs: login stays public, admin and the BFF want a session", () => {
+  it("behaviour is unchanged where the proxy still runs: login stays public, admin and the BFF want a session", async () => {
     const req = (path: string) => new NextRequest(`http://localhost:3000${path}`, { headers: { host: "localhost:3000" } });
-    const login = proxy(req("/login"));
+    const login = await proxy(req("/login"));
     expect(login.headers.get("location")).toBeNull();
     expect(login.headers.get("x-middleware-next")).toBe("1");
-    expect(proxy(req("/admin")).headers.get("location")).toContain("/login?next=%2Fadmin");
-    expect(proxy(req("/products/tree")).headers.get("location")).toContain("/login?next=");
-    expect(proxy(req("/api/bff/admin/skus")).status).toBe(401);
+    expect((await proxy(req("/admin"))).headers.get("location")).toContain("/login?next=%2Fadmin");
+    expect((await proxy(req("/products/tree"))).headers.get("location")).toContain("/login?next=");
+    expect((await proxy(req("/api/bff/admin/skus"))).status).toBe(401);
     // A lookalike is NOT waved through: it is still redirected like any other page.
-    expect(proxy(req("/brand/aron-mark-64.png.bak")).headers.get("location")).toContain("/login?next=");
+    expect((await proxy(req("/brand/aron-mark-64.png.bak"))).headers.get("location")).toContain("/login?next=");
   });
 });
 

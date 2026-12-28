@@ -290,6 +290,11 @@ async function handle(state: State, reset: () => void, req: IncomingMessage, res
     longNames = ((await readJson(req)) as { on?: boolean } | undefined)?.on !== false;
     return send(res, 204, undefined);
   }
+  // The life of the access tokens issued from now on (900 s by default): session-renewal.spec.ts signs in with a short one.
+  if (path === "/__mock/access-ttl" && method === "POST") {
+    state.accessTtlS = ((await readJson(req)) as { seconds?: number } | undefined)?.seconds ?? 900;
+    return send(res, 204, undefined);
+  }
   if (path === "/__mock/pii-window" && method === "POST") {
     state.piiWindowS = ((await readJson(req)) as { seconds?: number } | undefined)?.seconds ?? 900;
     return send(res, 204, undefined);

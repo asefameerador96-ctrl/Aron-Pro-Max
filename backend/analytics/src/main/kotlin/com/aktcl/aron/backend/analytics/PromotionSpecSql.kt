@@ -12,7 +12,8 @@ package com.aktcl.aron.backend.analytics
  *    Ladder offers (lane promo-engine-2, contract 1.59.0, read through `dw.v_memo_promotion_tier`): a row a prize draw gave is `Card` whatever it gave; a gift row
  *    (`gift_id`) is `Gift`; a free SKU of a ladder tier is `Product Discount`; ladder cash is `Absolute Cash`.
  *  - `basis_qty_base` is the bought quantity the offer was measured on for the row (the vendor's Sales_Volume). Rows of one offer on one memo line (or on the memo,
- *    for a memo-level offer) repeat it, so a caller takes it once per (memo, offer, line), never as a plain sum of rows.
+ *    for a memo-level offer) repeat it, so a caller takes it once per (memo, offer, line), never as a plain sum of rows. The phone stores it for ladder offers only;
+ *    a row without it takes the quantity of the bought line it names (D-PORTAL-PARITY-21). An entire-memo row names no line and stays empty.
  *  - Category: the category of the BOUGHT line (the memo line the row names by `line_no`), so a lighter bought with a free match product counts as a Lighter
  *    promotion and the free match box is its Volume. A row that names no line falls back to the category of its own SKU. An ENTIRE-MEMO row has neither a
  *    line nor a SKU: it takes the category with the largest gross on the memo's sale lines (ties: the smallest category code), so it is counted once, in one category,
@@ -31,7 +32,7 @@ internal object PromotionSpecSql {
         """
         pr AS (
           SELECT true AS is_effective, v.discount_id, v.memo_id, v.business_date, v.route_id, v.zone_id, v.territory_id, v.division_id, v.wing_id, v.kind, v.offer_id, v.brand_id, v.qty_base, v.value_mtk,
-                 v.line_no, vt.basis_qty_base,
+                 v.line_no, coalesce(vt.basis_qty_base, bl.qty_base) AS basis_qty_base,
                  CASE WHEN vt.prize_no IS NOT NULL THEN 'Card'
                       WHEN vt.gift_id IS NOT NULL THEN 'Gift'
                       WHEN v.kind = 'offer' THEN 'Absolute Cash'

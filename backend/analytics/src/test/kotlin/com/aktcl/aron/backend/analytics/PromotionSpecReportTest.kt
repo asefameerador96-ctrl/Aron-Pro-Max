@@ -155,6 +155,9 @@ class PromotionSpecReportTest : ReportFixture() {
         assertEquals(2L, rows.filter { it.str("discount_type") == "Gift" }.sumOf { it.vol() })
         assertEquals(1L, rows.filter { it.str("discount_type") == "Product Discount" }.sumOf { it.vol() })
         assertEquals(7_600L, byDay.total("value_mtk"))
+        // Sales_Volume of offers that store no basis: the bought line, once per memo, offer and line (b1 20, b3 20 for each of its two offers, b6 20; the entire-memo row names no line)
+        val sold = rows.groupBy { it.str("discount_type") }.mapValues { (_, r) -> r.sumOf { it.num("sales_volume").toLong() } }
+        assertEquals(mapOf<String?, Long>("Absolute Cash" to 80L, "Gift" to 20L, "Product Discount" to 10L), sold, "the bought quantity, not the free units")
         // Total: no Date column, the same figures
         val total = run(10, Role.ANALYST, "promotion", body(""","location":"route"""")).result()
         assertEquals("location_code", (total["columns"] as kotlinx.serialization.json.JsonArray).first().jsonObject.str("key"))

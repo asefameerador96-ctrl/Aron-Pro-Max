@@ -120,7 +120,8 @@ The source document carries totals of cashback and free items by category and ty
 - **Vendor layout.** With `location` = wing, division, territory, house or route (Location Type) the report is grouped like the vendor's Promotion Report:
   `Date | <Location>_Code | <Location> | Brand | Discount_Type | Volume | Value | Sales_Volume`, one row per day with `date_grouping` `day` (By Date), no Date
   column with `total`. Sales_Volume is the bought quantity the offers were measured on, taken once per memo, offer and line (a row group of two discount types of
-  one offer shows it on both rows). Without `location` the report keeps its route-level columns.
+  one offer shows it on both rows). An offer that is not a ladder stores no measured quantity: the bought line's quantity is used; an entire-memo offer names no line
+  and shows 0. Without `location` the report keeps its route-level columns.
 - **Export.** The xlsx of the vendor layout has the sheet "Promotion report", the title "Promotion Report ( <from> to <to> )" merged over B2:F3, the header on row 6
   from column B, and the file name `Promotion-report-by-<Category>-by-<location type>-by-date-(<from>-to-<to>).xlsx` (`All` when not exactly one category is chosen,
   `by-total` instead of `by-date` for the Total grouping; dates are ISO). A queued export job (above the sync row limit) has the same sheet but keeps the job's

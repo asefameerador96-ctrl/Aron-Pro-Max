@@ -23,8 +23,8 @@ describe("security headers on every proxy response", () => {
     ["403 for the wrong role", "/admin", sess("TSO")],
   ];
   for (const [name, path, s] of cases) {
-    it(name, () => {
-      const res = proxy(req(path, s));
+    it(name, async () => {
+      const res = await proxy(req(path, s));
       for (const h of REQUIRED_HEADERS) expect(res.headers.get(h), `${h} on ${name}`).toBeTruthy();
       expect(res.headers.get("cache-control")).toContain("no-store");
       expect(res.headers.get("strict-transport-security")).toMatch(/max-age=31536000/);
@@ -34,9 +34,9 @@ describe("security headers on every proxy response", () => {
       expect(csp.match(/script-src[^;]*/)![0]).not.toContain("'unsafe-inline'");
     });
   }
-  it("the nonce is fresh per request and reaches the app in the forwarded CSP header", () => {
-    const a = proxy(req("/", sess("TSO")));
-    const b = proxy(req("/", sess("TSO")));
+  it("the nonce is fresh per request and reaches the app in the forwarded CSP header", async () => {
+    const a = await proxy(req("/", sess("TSO")));
+    const b = await proxy(req("/", sess("TSO")));
     const nonce = (r: Response) => /'nonce-([^']+)'/.exec(r.headers.get("content-security-policy")!)![1];
     expect(nonce(a)).not.toBe(nonce(b));
     expect(a.headers.get("x-middleware-request-content-security-policy")).toContain(`nonce-${nonce(a)}`);
@@ -68,20 +68,20 @@ describe("session limits", () => {
     expect(slid(sess("TSO", { act: now - 10_000 }), now)).toBeNull();
     expect(slid(sess("TSO", { act: now - 2 * MIN }), now)?.act).toBe(now);
   });
-  it("the proxy ends an idle session: login redirect and cleared cookies; a live one slides", () => {
-    const idle = proxy(req("/reports/route-std", sess("TSO", { sat: Date.now(), act: Date.now() - 31 * MIN })));
+  it("the proxy ends an idle session: login redirect and cleared cookies; a live one slides", async () => {
+    const idle = await proxy(req("/reports/route-std", sess("TSO", { sat: Date.now(), act: Date.now() - 31 * MIN })));
     expect(idle.headers.get("location")).toContain("/login");
     expect(idle.headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=;`) || /aron_sess=;?.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i.test(c))).toBe(true);
-    const live = proxy(req("/", sess("TSO", { sat: Date.now(), act: Date.now() - 5 * MIN })));
+    const live = await proxy(req("/", sess("TSO", { sat: Date.now(), act: Date.now() - 5 * MIN })));
     expect(live.headers.get("location")).toBeNull();
     expect(live.headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`) && !/Max-Age=0/.test(c))).toBe(true);
   });
-  it("an API call with an idle session gets 401, not data", () => {
-    const res = proxy(req("/api/bff/maps/load", sess("ADMIN", { sat: Date.now(), act: Date.now() - 31 * MIN })));
+  it("an API call with an idle session gets 401, not data", async () => {
+    const res = await proxy(req("/api/bff/maps/load", sess("ADMIN", { sat: Date.now(), act: Date.now() - 31 * MIN })));
     expect(res.status).toBe(401);
   });
-  it("an admin session older than 7 days is ended even if it was just used", () => {
-    const res = proxy(req("/admin", sess("ADMIN", { sat: Date.now() - 8 * 86_400_000, act: Date.now() })));
+  it("an admin session older than 7 days is ended even if it was just used", async () => {
+    const res = await proxy(req("/admin", sess("ADMIN", { sat: Date.now() - 8 * 86_400_000, act: Date.now() })));
     expect(res.headers.get("location")).toContain("/login");
   });
 });
