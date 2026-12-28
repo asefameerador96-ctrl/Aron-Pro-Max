@@ -356,6 +356,7 @@ object UniqueMemoReport : ReportHandler {
 /**
  * `match-box-lifting-star`: the SR wise sheet, one row per SR with up to three routes (an SR's further routes count in the sales). The programme's month M is the month it
  * starts in. The rules are those that reproduce every row of the vendor's own sheet (D-PORTAL-PARITY-20):
+ *  - Only an SR with a match sale in the two months before is listed: no row of the vendor's sheet has a base of zero.
  *  - Sales are match sales in gross (12 dozen) of M-2, M-1 and M; Avg_Base_Sales = (M-2 + M-1) / 2; the 15% target = base x 1.15; Program_Target = the larger of it and 20 gross.
  *  - Projection = sales of M / elapsed working days x working days of M; Achievement = projection / Program_Target. ADS = sales / working days; Growth = ADS of M over ADS of M-1, less 1.
  *  - Winner = achievement of at least 99.5 % and no negative growth, else Keep Pushing. A winner's slab follows the projection: Silver below 30 gross (15 taka per gross),
@@ -409,7 +410,7 @@ object MatchBoxLiftingStarReport : ReportHandler {
                  FROM rt LEFT JOIN sl ON sl.route_id = rt.id GROUP BY coalesce(rt.uid, -rt.id)),
         c1 AS (SELECT sr.*, (s2 + s1) / 2 AS base, greatest((s2 + s1) / 2 * 1.15, 20) AS target, coalesce(s0 / nullif(wd.ewd, 0) * wd.cur, 0) AS proj,
                       coalesce(s1 / nullif(wd.prev, 0), 0) AS ads1, coalesce(s0 / nullif(wd.ewd, 0), 0) AS ads0
-                 FROM sr CROSS JOIN wd),
+                 FROM sr CROSS JOIN wd WHERE s2 + s1 > 0),
         c2 AS (SELECT c1.*, proj / target AS ach, coalesce(ads0 / nullif(ads1, 0) - 1, 0) AS gr FROM c1),
         c3 AS (SELECT c2.*, CASE WHEN ach < 0.995 OR gr < 0 THEN 0 WHEN proj < 30 THEN 1 WHEN proj < 50 THEN 2 WHEN proj < 80 THEN 3 ELSE 4 END AS slab FROM c2)
         SELECT w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, z.name AS zone, c3.codes[1] AS route_1_id, c3.codes[2] AS route_2_id, c3.codes[3] AS route_3_id,

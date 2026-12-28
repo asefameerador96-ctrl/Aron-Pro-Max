@@ -23,6 +23,8 @@ INSERT INTO app.sku (code, variant_id, category_code, name, short_name, base_uni
   SELECT 'NRM1', id, 'match', 'Nr Match', 'NRM', 'dozen', 1, 'dozen' FROM app.product_node WHERE code = 'V1';
 INSERT INTO app.route_assignment (route_id, user_id, kind, valid_from)
   SELECT r.id, u.id, 'primary', DATE '2026-01-01' FROM app.route r, app.app_user u WHERE r.code IN ('R1', 'R2') AND u.username = 'sr001';
+-- R4M sells in October only: no base, so it is not in the sheet.
+INSERT INTO app.route (code, name, zone_id, kind, visit_kind, visit_days_mask) SELECT 'R4M', 'Route4', id, 'sr', 'daily', 127 FROM app.zone WHERE code = 'Z2';
 INSERT INTO dw.agg_daily_route_sku (business_date, route_id, sku_id, sold_qty_base)
   SELECT t.d, r.id, s.id, t.q FROM (VALUES (DATE '2026-08-10', 'R1', 200), (DATE '2026-08-11', 'R2', 40), (DATE '2026-09-10', 'R1', 240), (DATE '2026-10-01', 'R1', 30), (DATE '2026-10-03', 'R2', 6),
-    (DATE '2026-09-12', 'R3', 360), (DATE '2026-10-01', 'R3', 48)) t(d, rc, q) JOIN app.route r ON r.code = t.rc JOIN app.sku s ON s.code = 'NRM1';
+    (DATE '2026-09-12', 'R3', 360), (DATE '2026-10-01', 'R3', 48), (DATE '2026-10-01', 'R4M', 60)) t(d, rc, q) JOIN app.route r ON r.code = t.rc JOIN app.sku s ON s.code = 'NRM1';

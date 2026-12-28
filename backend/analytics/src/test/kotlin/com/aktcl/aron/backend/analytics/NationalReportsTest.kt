@@ -110,7 +110,7 @@ class NationalReportsTest : ReportFixture() {
         val rows = run(10, Role.ANALYST, "match-box-lifting-star", day()).result().rows()
         val sr = rows.by("route_1_id", "R1")
         assertEquals(listOf("R2", null, "sr001", "SR One"), listOf(sr.str("route_2_id"), sr.str("route_3_id"), sr.str("sr_id"), sr.str("sr_name")), "one row per SR, its routes side by side")
-        assertTrue(rows.none { it.str("route_1_id") == "R2" })
+        assertEquals(setOf("R1", "R3"), rows.map { it.str("route_1_id") }.toSet(), "R4M has no sale in the two months before")
         // 240 dozen = 20 gross in each month before: base 20, target 23. 36 dozen = 3 gross in 3 of 26 days: projection 26, achievement 26 / 23, ADS 1 against 20 / 26.
         for ((k, v) in mapOf("sales_prev2" to 20.0, "sales_prev1" to 20.0, "avg_base_sales" to 20.0, "target_15" to 23.0, "program_target" to 23.0, "month_sales" to 3.0, "projection" to 26.0,
             "achievement" to 1.130435, "ads_prev" to 0.7692, "ads_month" to 1.0, "growth" to 0.3, "slab_amount" to 15.0, "total_incentive" to 390.0)) assertEquals(v, sr.num(k), 0.0001, k)
