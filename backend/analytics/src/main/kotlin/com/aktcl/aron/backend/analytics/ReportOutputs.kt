@@ -16,6 +16,7 @@ object ReportOutputs {
      * `@`, tab or CR, also after blanks) is stored with a leading apostrophe-free quote character so it shows as text.
      */
     fun sanitize(s: String): String {
+        if (s == "-") return s // a lone dash (the vendor's "no slab") is no formula
         val first = s.trimStart(' ').firstOrNull() ?: return s
         return if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r' || first == '\n') "'$s" else s
     }
