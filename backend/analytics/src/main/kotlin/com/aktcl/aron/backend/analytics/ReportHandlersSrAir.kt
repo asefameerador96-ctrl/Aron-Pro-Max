@@ -5,7 +5,7 @@ import com.aktcl.aron.contract.Role
 /**
  * The vendor "SR Efficiency" report (docs/reports/04-sr-efficiency.md, D-OWNER-GAPS-01, lane reports-sr): the Average Inefficiency Rate (AIR %) and grade of SRs and of the units above them.
  * The vendor workbook has 13 sheets; the report engine serves one table per report, so each sheet is one report key (`sr-air-*`), all over ONE definition of the figures:
- * the stable view `dw.v_sr_efficiency_day` (V0239, one row per route, SR and day). The existing `sr-efficiency` (SR x route productivity, an earlier report of ours that happens to
+ * the daily table `dw.agg_daily_sr_efficiency` (V0428, one row per route, SR and day, the rules of the stable view `dw.v_sr_efficiency_day`). The existing `sr-efficiency` (SR x route productivity, an earlier report of ours that happens to
  * carry the vendor's name) stays reachable under its own key; its title is now "SR Productivity by Route".
  *
  * Rules (spec "Business rules"; the open points are in DECISIONS.md D-REPORTS-SRAIR-*):
@@ -47,7 +47,9 @@ private fun gradeExpr(air: String) = "CASE WHEN $air <= ${SrAirSettings.GRADE_A_
  * (Fridays too); `cfg.report.air_working_days_only` narrows them to working days (D-REPORTS-PARITY-04).
  */
 private fun rawFrom(ctx: ReportContext): String =
-    "dw.v_sr_efficiency_day x " + (if (ctx.settings.airWorkingDaysOnly) "JOIN dw.v_working_day wd ON wd.day = x.business_date AND wd.working " else "") +
+    "(SELECT e.*, coalesce(att.check_in_at, rd.logged_in_at) AS service_start_at FROM dw.agg_daily_sr_efficiency e " +
+        "LEFT JOIN dw.fact_attendance att ON att.business_date = e.business_date AND att.user_id = e.user_id " +
+        "LEFT JOIN dw.agg_daily_route rd ON rd.business_date = e.business_date AND rd.route_id = e.route_id) x " + (if (ctx.settings.airWorkingDaysOnly) "JOIN dw.v_working_day wd ON wd.day = x.business_date AND wd.working " else "") +
         AsWasSql.geo("g", "x.route_id", "x.business_date", "JOIN", lo = ":from", hi = ":to") + " JOIN app.app_user u ON u.id = x.user_id"
 
 private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("x.route_id")}"

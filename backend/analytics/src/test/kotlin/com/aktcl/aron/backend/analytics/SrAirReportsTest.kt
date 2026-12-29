@@ -76,6 +76,24 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
     }
 
     @Test
+    fun theDailyTableEqualsTheStableViewRowByRow() = app {
+        val cols = "business_date, route_id, user_id, first_call_at, min_call_s, max_call_s, avg_call_s, calls_under_1_min, inactive_over_2h, outside_geo_calls, successful_calls, " +
+            "memo_1_sku_cigarette, memo_2_sku_cigarette, memo_no_blm, memo_no_internet, memo_9_11, memo_11_13, memo_13_15, memo_15_17"
+        fun rows(from: String) = fresh.db.jdbi.withHandle<List<String>, Exception> { h -> h.createQuery("SELECT to_jsonb(x)::text FROM (SELECT $cols FROM $from) x ORDER BY 1").mapTo(String::class.java).list() }
+        assertEquals(3, rows("dw.v_sr_efficiency_day").size)
+        assertEquals(rows("dw.v_sr_efficiency_day"), rows("dw.agg_daily_sr_efficiency"))
+        // The migration's own backfill of the days that were already there gives the same rows.
+        val sql = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { it.resolve("db/migrations/V0428__daily_sr_efficiency.sql") }.first { it.isFile }.readText().replace("\r\n", "\n")
+        fresh.dataSource.connection.use { c ->
+            c.createStatement().use { st ->
+                st.execute("TRUNCATE dw.agg_daily_sr_efficiency")
+                st.execute(sql.substring(sql.indexOf("DO \$do\$"), sql.indexOf("END \$do\$;") + "END \$do\$;".length))
+            }
+        }
+        assertEquals(rows("dw.v_sr_efficiency_day"), rows("dw.agg_daily_sr_efficiency"))
+    }
+
+    @Test
     fun rawDataRowsAreOnePerRouteSrAndDayWithTheSpecFigures() = app {
         val r = run(10, Role.ANALYST, "sr-air-raw").result()
         assertEquals(3, r.rows().size)

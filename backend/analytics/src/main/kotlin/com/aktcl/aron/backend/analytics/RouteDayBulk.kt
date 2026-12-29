@@ -12,8 +12,8 @@ import java.util.UUID
  * collection, position fix, approved exception or open risk signal). For those the rules of the per-route rebuild reduce to the statements below; every other route-day goes
  * through the per-route rebuild. TestHistoryLoadTest compares both ways row by row over every table written here.
  *
- * The origin and line triggers of the written tables are off inside the caller's transaction (the switch is transactional) and their columns are filled here by the same rules.
- * The caller needs the owner's rights on `dw`; the app's worker never calls this.
+ * The origin and line triggers of the written tables do not run inside the caller's transaction (the switch ends with it) and their columns are filled here by the same rules.
+ * The caller needs the administrator's right to set `session_replication_role`; the app's worker never calls this.
  */
 object RouteDayBulk {
     /** The routes of [routes] whose [date] holds nothing but rows of [batch]. */
@@ -38,8 +38,8 @@ object RouteDayBulk {
     /** Rebuilds the route-days of [routes] (all [plain]) on [date]; returns the zones whose zone-day must follow. */
     fun rebuild(h: Handle, date: LocalDate, routes: Collection<Long>): Set<Long> {
         if (routes.isEmpty()) return emptySet()
-        // In the order the worker writes them, so that the two never wait for each other in a circle.
-        TRIGGERS.forEach { (t, g) -> h.execute("ALTER TABLE dw.$t DISABLE TRIGGER $g") }
+        // The triggers are off for this transaction only and without a lock on the tables, so several dates can be built side by side.
+        h.execute("SET LOCAL session_replication_role = 'replica'")
         val wm = h.createQuery("SELECT coalesce(max(id), 0) FROM app.domain_event").mapTo(Long::class.java).one()
         fun run(sql: String) = h.createUpdate(sql).also {
             if (":d" in sql) it.bind("d", date)
@@ -51,17 +51,12 @@ object RouteDayBulk {
             .bind("d", date).mapTo(Long::class.java).set()
         CLEAR.forEach { run(it) }
         FILL.forEach { run(it) }
+        run(SrEfficiencyDay.clearSql("= ANY(:rs)")); run(SrEfficiencyDay.fillSql("= ANY(:rs)"))
+        h.execute("SET LOCAL session_replication_role = 'origin'")
         run(Aggregator.attendanceSql("= ANY(:rs)"))
-        TRIGGERS.forEach { (t, g) -> h.execute("ALTER TABLE dw.$t ENABLE TRIGGER $g") }
         listOf("bk_r", "bk_v", "bk_m", "bk_l", "bk_s", "bk_o", "bk_u").forEach { h.execute("DROP TABLE $it") }
         return zones
     }
-
-    private val TRIGGERS = listOf(
-        "fact_visit" to "fact_visit_origin", "fact_memo" to "fact_memo_origin", "fact_memo" to "fact_memo_sync_lines", "agg_daily_route" to "agg_daily_route_origin",
-        "agg_daily_route_sku" to "agg_daily_route_sku_origin", "agg_daily_route_brand" to "agg_daily_route_brand_origin", "agg_daily_route_segment" to "agg_daily_route_segment_origin",
-        "agg_daily_outlet" to "agg_daily_outlet_origin", "agg_daily_outlet_sku" to "agg_daily_outlet_sku_origin", "agg_daily_route_variant" to "agg_daily_route_variant_origin",
-    )
 
     private const val ACTIVE = "(m.status = 'active' AND m.line_count > 0 AND m.voided_at IS NULL)"
     private const val DONE = "(v.visit_kind = 'sr_call' AND v.voided_at IS NULL AND v.outcome_code IS NOT NULL AND v.outcome_code NOT IN ('abandoned', 'not_reached'))"

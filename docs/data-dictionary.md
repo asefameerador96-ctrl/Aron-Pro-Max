@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 227 | 3485 |
-| `dw` | 90 | 1431 |
+| `dw` | 91 | 1453 |
 
 ## Index
 
@@ -261,6 +261,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.agg_daily_route_sku`](#dwagg_daily_route_sku) | table | worker | SERVER | event_fact | none | Per route, SKU and date: sold, free, issued and returned quantities and sales. |
 | [`dw.agg_daily_route_variant`](#dwagg_daily_route_variant) | table | worker | SERVER | event_fact | none | Distinct memos and sales per route, business date and product variant (Breakdown by variant; a variant has several SKUs, so SKU memo counts cannot be summed). |
 | [`dw.agg_daily_screen_use`](#dwagg_daily_screen_use) | table | backend:analytics | SERVER | event_fact | none | One row is the use of one screen action by one role on one day, rolled up from fact_activity and kept for ever. |
+| [`dw.agg_daily_sr_efficiency`](#dwagg_daily_sr_efficiency) | table | worker | SERVER | event_fact | none | SR Efficiency figures per route, SR and business date: call times, call lengths and memo mix of the SR's own calls from the phone (the rules of dw.v_sr_efficiency_day). Read by the SR Efficiency sheets. |
 | [`dw.agg_daily_zone`](#dwagg_daily_zone) | table | worker | SERVER | event_fact | none | Per zone and business date: route and visit counts, geo and risk counts, and sales totals. |
 | [`dw.agg_hourly_zone`](#dwagg_hourly_zone) | table | worker | SERVER | event_fact | none | Per zone and hour: records received and sales, for the live dashboard. |
 | [`dw.agg_reconcile`](#dwagg_reconcile) | table | worker | SERVER | audit | none | Nightly reconcile findings (docs/16 s8.6): a source total from app that disagrees with its aggregate for a key and business date; the key is re-enqueued and an alert raised when it survives two runs. |
@@ -6914,6 +6915,39 @@ One row is the use of one screen action by one role on one day, rolled up from f
 | `events` | integer | not null |  | Number of such events that day (duplicates removed). |
 
 Keys: `PRIMARY KEY (business_date, role, screen, action)`
+
+## dw.agg_daily_sr_efficiency
+
+SR Efficiency figures per route, SR and business date: call times, call lengths and memo mix of the SR's own calls from the phone (the rules of dw.v_sr_efficiency_day). Read by the SR Efficiency sheets.
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | not null |  | Asia/Dhaka business date of the calls and memos. |
+| `route_id` | bigint | not null |  | Route (app.route) the calls and memos were made on. |
+| `user_id` | bigint | not null |  | The SR (app.app_user); users who were not SR on that date have no row. |
+| `first_call_at` | timestamp with time zone | null |  | Start of the first completed call. |
+| `min_call_s` | integer | null |  | Shortest completed call, seconds. |
+| `max_call_s` | integer | null |  | Longest completed call, seconds. |
+| `avg_call_s` | numeric(12,2) | null |  | Average length of the completed calls in seconds, each call counted with at most 10 minutes. |
+| `calls_under_1_min` | integer | not null |  | Completed calls shorter than one minute. |
+| `inactive_over_2h` | boolean | not null |  | More than two hours passed between the end of a call and the start of the next. |
+| `outside_geo_calls` | integer | not null |  | Completed calls made by force sale, outside the outlet's fence. |
+| `successful_calls` | integer | not null |  | Active memos with a sold quantity. |
+| `memo_1_sku_cigarette` | integer | not null |  | Of these, memos with exactly one cigarette SKU. |
+| `memo_2_sku_cigarette` | integer | not null |  | Of these, memos with exactly two cigarette SKUs. |
+| `memo_no_blm` | integer | not null |  | Of these, memos without bidi, lighter or match. |
+| `memo_no_internet` | integer | not null |  | Of these, memos captured while the phone was offline. |
+| `memo_9_11` | integer | not null |  | Of these, memos committed from 09:00 up to 11:00 Dhaka time. |
+| `memo_11_13` | integer | not null |  | Of these, memos committed from 11:00 up to 13:00 Dhaka time. |
+| `memo_13_15` | integer | not null |  | Of these, memos committed from 13:00 up to 15:00 Dhaka time. |
+| `memo_15_17` | integer | not null |  | Of these, memos committed from 15:00 up to 17:00 Dhaka time. |
+| `last_event_id` | bigint | not null |  | Domain event id the projection last applied (watermark). |
+| `updated_at` | timestamp with time zone | not null |  | UTC time the row was last rebuilt. |
+| `data_origin` | app.data_origin | null |  | Origin (production, pilot, test, seed) of the route-day (dw.agg_daily_route), copied when the row is built. |
+
+Keys: `PRIMARY KEY (business_date, route_id, user_id)`
 
 ## dw.agg_daily_zone
 
