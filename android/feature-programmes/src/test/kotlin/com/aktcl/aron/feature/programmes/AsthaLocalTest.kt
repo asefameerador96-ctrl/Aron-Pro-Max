@@ -30,6 +30,14 @@ class AsthaLocalTest {
         assertEquals(listOf(AsthaPack(20, 140_000)), brandRoute(x).byPack)
     }
 
+    @Test fun anAllBrandVolumeTargetIsMetByEveryCigaretteAndWithoutOneTheRowCountsMemosOnly() {
+        val m = listOf(memo("m1", "pending"))
+        assertEquals(0L, allRoute(apply(m)).stdAchievedMilli)
+        val withTarget = d.copy(rows = d.rows.map { if (it.brandId == null) it.copy(stdTargetMilli = 1_000_000) else it })
+        val r = allRoute(AsthaLocal.apply(withTarget, m, emptySet(), "2026-11"))
+        assertEquals(40_000L, r.stdAchievedMilli); assertEquals(400_000L, r.valueAchievedMtk); assertEquals(11L, r.memoAchieved)
+    }
+
     @Test fun aMemoWithNoCigaretteSaleLineAddsNoMemoCountButItsVolumeStillCounts() {
         val prods = products.replace("""{"sku_id":900,""", """{"sku_id":901,"variant_id":21,"category_code":"match","base_per_pack":1},{"sku_id":900,""")
         val data = AsthaModel.parse(programmes, prods)!!

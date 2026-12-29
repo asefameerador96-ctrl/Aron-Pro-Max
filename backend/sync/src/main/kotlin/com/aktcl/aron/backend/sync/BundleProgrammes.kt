@@ -303,7 +303,8 @@ object BundleProgrammes {
               SELECT * FROM app.astha_target WHERE route_id = ANY(CAST(:routes AS bigint[])) AND month >= :first AND month < :after AND (outlet_id IS NULL OR outlet_id = ANY(CAST(:outlets AS bigint[])))
             ), sp AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, b.id AS brand_id, s.base_per_pack,
-                     SUM(ml.qty_base)::numeric(16,3) AS std, SUM(${net.value})::bigint AS value_mtk
+                     SUM(ml.qty_base)::numeric(16,3) AS std, SUM(${net.value})::bigint AS value_mtk,
+                     bool_and(s.category_code = 'cigarette') AS cigarette
               FROM app.memo m
               JOIN app.memo_line ml ON ml.memo_client_uuid = m.client_uuid AND ml.business_date = m.business_date AND ml.voided_at IS NULL AND ml.line_kind = 'sale'
               ${net.join}
@@ -318,6 +319,8 @@ object BundleProgrammes {
               SELECT outlet_id, month, brand_id, SUM(std)::numeric(16,3) AS std, SUM(value_mtk)::bigint AS value_mtk,
                      jsonb_agg(jsonb_build_object('pack_factor', base_per_pack, 'std_achieved', std::text) ORDER BY base_per_pack)::text AS packs
               FROM sp GROUP BY 1, 2, 3
+            ), every AS (
+              SELECT outlet_id, month, SUM(std)::numeric(16,3) AS std, SUM(value_mtk)::bigint AS value_mtk FROM sp WHERE cigarette GROUP BY 1, 2
             ), memos AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, count(*)::int AS n
               FROM app.memo m WHERE m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale' AND m.business_date >= :first AND m.business_date < :after
@@ -326,10 +329,11 @@ object BundleProgrammes {
               GROUP BY 1, 2
             )
             SELECT t.route_id, t.outlet_id, t.brand_id, pb.name AS brand_name, pb.name_bn AS brand_name_bn, pb.status AS brand_status, t.month, t.std_target::text AS std_target, t.memo_target, t.value_target_mtk,
-                   COALESCE(s.std, 0)::text AS std_achieved, COALESCE(s.value_mtk, 0) AS value_achieved, COALESCE(s.packs, '[]') AS packs, COALESCE(mm.n, 0) AS memo_achieved
+                   COALESCE(s.std, ev.std, 0)::text AS std_achieved, COALESCE(s.value_mtk, ev.value_mtk, 0) AS value_achieved, COALESCE(s.packs, '[]') AS packs, COALESCE(mm.n, 0) AS memo_achieved
             FROM t
             LEFT JOIN app.product_node pb ON pb.id = t.brand_id   -- the brand's display name whatever its status (an inactive brand is not in the bundle's product nodes)
             LEFT JOIN sales s ON t.brand_id IS NOT NULL AND s.outlet_id = t.outlet_id AND s.month = t.month AND s.brand_id = t.brand_id
+            LEFT JOIN every ev ON t.brand_id IS NULL AND (t.std_target > 0 OR t.value_target_mtk > 0) AND ev.outlet_id = t.outlet_id AND ev.month = t.month   -- an All Brand volume or value target is met by every cigarette
             LEFT JOIN memos mm ON t.brand_id IS NULL AND mm.outlet_id = t.outlet_id AND mm.month = t.month
             WHERE (NOT CAST(:dropEmpty AS boolean) OR t.std_target > 0 OR t.memo_target > 0 OR t.value_target_mtk > 0 OR COALESCE(s.std, 0) > 0 OR COALESCE(s.value_mtk, 0) > 0 OR COALESCE(mm.n, 0) > 0)
             ORDER BY t.month, t.route_id, t.outlet_id NULLS FIRST, t.brand_id NULLS FIRST

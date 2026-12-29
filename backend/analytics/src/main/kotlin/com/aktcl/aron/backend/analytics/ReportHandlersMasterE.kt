@@ -148,7 +148,8 @@ object PromotionSpecReport : ReportHandler {
  * Achievement % and Remaining. The period is the quarter (or months) asked for: the targets of every month the period touches are summed, the till-date figures
  * count the memos of the period's own days (from to to), so a quarter view is `from` the first to `to` the last day of the quarter.
  *
- *  - Volume target: the sum of the outlet's brand targets (`std_target` of rows with a brand); Memo target: the outlet's all-brand memo row (the memo target is per
+ *  - Volume target: the sum of the outlet's brand targets (`std_target` of rows with a brand); in a month without any brand row the All Brand row's `std_target`
+ *    is the target for all cigarettes (D-ASTHA-LIST-02); Memo target: the outlet's all-brand memo row (the memo target is per
  *    outlet, never per brand); Value target: the sum of every row's `value_target_mtk`.
  *  - Till Date Volume: cigarette sale-line quantity (base units, sticks) of the outlet's ACTIVE (latest version) memos, whoever made them. Till Date Memo: the distinct
  *    such memos that contain a cigarette line. Till Date Value: the cigarette sale lines' gross LESS the offers priced on those lines, which is what the SR's device
@@ -208,10 +209,10 @@ object AsthaOutletReport : ReportHandler {
         return SqlSpec(
             """
             WITH tg AS (
-              SELECT t.outlet_id, sum(t.std_target) FILTER (WHERE t.brand_id IS NOT NULL) AS vol_target, sum(t.value_target_mtk)::bigint AS val_target,
+              SELECT t.outlet_id, sum(t.std_target) FILTER (WHERE t.brand_id IS NOT NULL OR NOT t.by_brand) AS vol_target, sum(t.value_target_mtk)::bigint AS val_target,
                      coalesce(sum(t.memo_target) FILTER (WHERE t.brand_id IS NULL), 0)::bigint AS memo_target,
                      (array_agg(t.route_id ORDER BY t.month DESC, t.id DESC))[1] AS route_id
-                FROM app.astha_target t WHERE $months GROUP BY t.outlet_id),
+                FROM (SELECT t.*, bool_or(t.brand_id IS NOT NULL) OVER (PARTITION BY t.outlet_id, t.month) AS by_brand FROM app.astha_target t WHERE $months) t GROUP BY t.outlet_id),
             ln AS (
               SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base,
                      l.gross_mtk - coalesce(d.v, 0) - coalesce(mo.v::numeric * l.gross_mtk / nullif(mt.gross, 0), 0) AS net_mtk

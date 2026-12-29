@@ -196,6 +196,21 @@ class AsthaBundleSectionTest {
         assertEquals("0", rows.single { it.str("outlet_id") == outletB.toString() }.str("value_target_mtk"))
     }
 
+    /** D-ASTHA-LIST-02: an All Brand volume target is met by every cigarette of the shop; without one the row carries memos only. */
+    @Test
+    fun anAllBrandVolumeTargetCarriesTheCigarettesOfEveryBrand() {
+        val month = today.toString().substring(0, 7)
+        fun rows() = assertNotNull(section(setOf(outletA)))["astha_targets"]!!.jsonArray.map { it.jsonObject }.filter { it.str("month") == month && it.str("outlet_id") == outletA.toString() }
+        fun all() = rows().single { it.str("brand_id") == null }
+        assertEquals("0", all().str("std_achieved")!!.substringBefore('.'))
+        val key = "outlet_id = $outletA AND brand_id IS NULL AND to_char(month, 'YYYY-MM') = '$month'"
+        world.exec("UPDATE app.astha_target SET std_target = 100 WHERE $key")
+        try {
+            val brandRow = rows().single { it.str("brand_id") == brand.toString() }
+            assertEquals(brandRow.str("std_achieved"), all().str("std_achieved")); assertEquals(brandRow.str("value_achieved_mtk"), all().str("value_achieved_mtk"))
+        } finally { world.exec("UPDATE app.astha_target SET std_target = 0 WHERE $key") }
+    }
+
     @Test
     fun theBalanceIsThePlainSumOfAllLedgerRowsAndAnExpiredCreditLapsesOnlyThroughTheExpiryJobsDebit() {
         fun balance(outlet: Long) = assertNotNull(section(setOf(outlet)))["loyalty"]!!.jsonArray.map { it.jsonObject }.single().str("balance_points")
