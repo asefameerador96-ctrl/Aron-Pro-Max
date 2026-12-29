@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PUT as codeListPut } from "@/app/api/bff/admin/code-lists/[key]/route";
 import { productNodeEntities, skus } from "@/app/admin/_entities/products";
@@ -62,9 +63,25 @@ describe("SKUs", () => {
 });
 
 describe("code lists", () => {
-  it("registers the three classification lists (reason tables and QC faults have their own pages), each with an English label", () => {
-    expect(CODE_LISTS.map((l) => l.key)).toEqual(["channel", "sub_channel", "geo_class"]);
-    for (const l of CODE_LISTS) expect(en[l.labelKey], l.key).toBeTruthy();
+  it("every list of the contract has an editor, once, with a label for it and for each of its attributes", () => {
+    const contract = /CodeListKey:\r?\n\s+type: string\r?\n\s+enum: \[([^\]]+)\]/.exec(readFileSync(new URL("../../contract/openapi.yaml", import.meta.url), "utf8"))![1]!.split(",").map((k) => k.trim());
+    expect(contract.length).toBeGreaterThanOrEqual(22);
+    expect(CODE_LISTS.map((l) => l.key).sort()).toEqual([...contract].sort());
+    for (const l of CODE_LISTS) for (const k of [l.labelKey, ...(l.attrs ?? []).map((a) => a.labelKey)]) expect(en[k], k).toBeTruthy();
+  });
+  it("an array attribute stays an array, a hidden attribute stays, an unknown one is refused", async () => {
+    const c = await signIn("madmin1");
+    const items = await list(c, "qc_fault_type");
+    const asEditor = (i: Record<string, unknown>) => ({ ...i, attrs: { group: (i.attrs as { group: string }).group, applies_to: (i.attrs as { applies_to: string[] }).applies_to.join(",") } });
+    const next = [...items.map((i) => asEditor(i as Record<string, unknown>)), { code: "wet_pack", label_en: "Wet pack", sort: 12, attrs: { group: "MKT", applies_to: "web" } }];
+    expect((await putList("qc_fault_type", { items: next, reason: REASON }, c)).status).toBe(200);
+    const saved = (await list(c, "qc_fault_type")) as { code: string; attrs: Record<string, unknown> }[];
+    expect(saved.find((i) => i.code === "damaged_crushed")!.attrs).toEqual({ group: "MFC", applies_to: ["app", "web"] });
+    expect(saved.find((i) => i.code === "wet_pack")!.attrs).toEqual({ group: "MKT", applies_to: ["web"] });
+    expect((await putList("qc_fault_type", { items: next.map((i) => ({ ...i, attrs: { ...i.attrs, bogus: "1" } })), reason: REASON }, c)).status).toBe(400);
+    const tickets = (await list(c, "ticket_issue_type")) as { code: string; attrs: Record<string, unknown> }[];
+    expect((await putList("ticket_issue_type", { items: tickets.map((i) => ({ ...i, attrs: { priority: "p2" } })), reason: REASON }, c)).status).toBe(200);
+    expect(((await list(c, "ticket_issue_type")) as { attrs: Record<string, unknown> }[])[0]!.attrs).toMatchObject({ priority: "p2", category: "tickets", urgency: "high" });
   });
   const list = async (c: Record<string, string>, key: string) => (await (await fetch(`${process.env.ARON_API_BASE_URL}/v1/admin/code-lists`, { headers: { Authorization: `Bearer ${[...mock.state.access.keys()].pop()}` } })).json()).lists.find((l: { list_key: string }) => l.list_key === key).items as Record<string, unknown>[];
   it("adds an item, edits a label, retires with valid_to; the reason is audited", async () => {

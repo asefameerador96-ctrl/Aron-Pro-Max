@@ -177,8 +177,14 @@ private val TABLE_LISTS = listOf(
     "leave_type", "feedback_category", "qc_fault_type", "payment_mode", "outlet_close_reason", "submit_void_reason",
     "ticket_issue_type", "ticket_resolution_code", "zero_sale_reason", "call_photo_skip", "cluster_type", // tso-manual B1 (TK-21, F2 ask): the 31 issue types and the resolution codes
 )
-/** Contract CodeListKey members that are not rows of `app.code_list` (channel, sub_channel, geo_class are fixed enums or their own tables). */
-private val OTHER_LISTS = setOf("channel", "sub_channel", "geo_class")
+/**
+ * The classification lists of the outlets. `channel` and `geo_class` are fixed sets of the schema: their labels and order can change, no code is added or retired.
+ * `sub_channel` (the Astha tiers among them) has its own table, `app.sub_channel`, which every outlet points to: a change here is written to both, in one transaction.
+ */
+private val FIXED_LISTS = setOf("channel", "geo_class")
+private const val SUB_CHANNEL = "sub_channel"
+private val ALL_LISTS = TABLE_LISTS + FIXED_LISTS + SUB_CHANNEL
+private val CHANNEL_VALUES = listOf("GT", "DCC", "Astha", "RCC", "MT", "HoReCa")
 private val CODE_ITEM_RE = Regex("^[a-z][a-z0-9_]{1,40}$")
 
 private fun attrsOf(x: Any?): JsonObject = x?.toString()?.let { kotlinx.serialization.json.Json.parseToJsonElement(it) as? JsonObject } ?: JsonObject(emptyMap())
@@ -193,12 +199,17 @@ private fun itemJson(r: Map<String, Any?>): JsonObject {
 
 private fun loadList(h: Handle, key: String): JsonObject =
     JsonObject(mapOf("list_key" to JsonPrimitive(key), "items" to JsonArray(
-        h.createQuery("SELECT id, code, label_bn, label_en, sort, attrs, valid_from, valid_to FROM app.code_list_item WHERE list_key = :k ORDER BY sort, code").bind("k", key).mapToMap().list().map(::itemJson),
+        h.createQuery(
+            // The id of a sub-channel is the one an outlet refers to (contract CodeItem.id), not the id of the list item.
+            "SELECT coalesce(sc.id, i.id) AS id, i.code, i.label_bn, i.label_en, i.sort, i.attrs, i.valid_from, i.valid_to FROM app.code_list_item i " +
+                "LEFT JOIN app.sub_channel sc ON i.list_key = '$SUB_CHANNEL' AND sc.code = i.attrs ->> 'value' " +
+                "WHERE i.list_key = :k AND (i.list_key <> '$SUB_CHANNEL' OR sc.id IS NOT NULL) ORDER BY i.sort, i.code",
+        ).bind("k", key).mapToMap().list().map(::itemJson),
     )))
 
 private fun listCodeLists(call: ApplicationCall, d: AdminMasterDeps): JsonObject {
     call.admPrincipal(MASTER_READERS, "code lists")
-    return d.db.jdbi.withHandle<JsonObject, Exception> { h -> JsonObject(mapOf("lists" to JsonArray(TABLE_LISTS.map { loadList(h, it) }))) }
+    return d.db.jdbi.withHandle<JsonObject, Exception> { h -> JsonObject(mapOf("lists" to JsonArray(ALL_LISTS.map { loadList(h, it) }))) }
 }
 
 private class ItemIn(val code: String, val labelEn: String, val labelBn: String?, val hasBn: Boolean, val sort: Int, val attrs: JsonObject?, val from: LocalDate?, val hasTo: Boolean, val to: LocalDate?)
@@ -218,7 +229,8 @@ private fun parseItem(el: JsonElement, i: Int): ItemIn {
         val ao = a as? JsonObject ?: admBad("body.items/$i/attrs", "invalid_type")
         if (ao.size > 20) admBad("body.items/$i/attrs", "too_many")
         ao.forEach { (k, v) ->
-            val ok = k.length in 1..40 && v is JsonPrimitive && (v is JsonNull || (v.isString && v.content.length <= 200) || v.booleanOrNull != null || v.doubleOrNull != null)
+            fun scalar(x: JsonElement) = x is JsonPrimitive && (x is JsonNull || (x.isString && x.content.length <= 200) || x.booleanOrNull != null || x.doubleOrNull != null)
+            val ok = k.length in 1..40 && (scalar(v) || (v is JsonArray && v.size <= 50 && v.all(::scalar)))
             if (!ok) admBad("body.items/$i/attrs/$k", "invalid_value")
         }
         ao
@@ -237,11 +249,38 @@ internal fun bumpContentVersion(h: Handle, ctx: AdminCtx, summary: String) {
     h.createUpdate("SELECT pg_notify('cfg_changed', :v)").bind("v", v.toString()).execute()
 }
 
+/** A new sub-channel names its channel and the value outlets carry; neither changes afterwards, because outlets, targets and programmes refer to them. */
+private fun checkSubChannel(h: Handle, it: ItemIn, cur: Map<String, Any?>?, i: Int) {
+    fun text(o: JsonObject?, k: String) = (o?.get(k) as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.content
+    if (it.to != null) admBad("body.items/$i/valid_to", "use_retired", "a sub-channel is retired with attrs.retired, so the outlets that have it keep their label")
+    if (cur != null) {
+        val was = attrsOf(cur["attrs"])
+        if (it.attrs != null) for (k in listOf("channel", "value")) if (text(it.attrs, k) != text(was, k)) admBad("body.items/$i/attrs/$k", "immutable", "the $k of a sub-channel never changes")
+        return
+    }
+    if (text(it.attrs, "channel") !in CHANNEL_VALUES) admBad("body.items/$i/attrs/channel", "invalid_value", "one of $CHANNEL_VALUES")
+    val value = text(it.attrs, "value") ?: admBad("body.items/$i/attrs/value", "required")
+    if (!Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$").matches(value)) admBad("body.items/$i/attrs/value", "invalid_value")
+    if (h.createQuery("SELECT count(*) FROM app.sub_channel WHERE lower(code) = lower(:v)").bind("v", value).mapTo(Int::class.java).one() > 0) admBad("body.items/$i/attrs/value", "duplicate_code")
+}
+
+/** Brings `app.sub_channel` to the list: new rows, names, and the status that a retired mark stands for. */
+private fun syncSubChannels(h: Handle) {
+    h.execute(
+        """
+        INSERT INTO app.sub_channel (channel, code, name, name_bn, status)
+        SELECT i.attrs ->> 'channel', i.attrs ->> 'value', i.label_en, i.label_bn, CASE WHEN i.attrs ->> 'retired' = 'true' THEN 'inactive' ELSE 'active' END
+          FROM app.code_list_item i WHERE i.list_key = '$SUB_CHANNEL' AND i.attrs ->> 'value' IS NOT NULL
+        ON CONFLICT (code) DO UPDATE SET name = excluded.name, name_bn = excluded.name_bn, status = excluded.status, updated_at = now(), version = app.sub_channel.version + 1
+         WHERE (app.sub_channel.name, app.sub_channel.name_bn, app.sub_channel.status) IS DISTINCT FROM (excluded.name, excluded.name_bn, excluded.status)
+        """,
+    )
+}
+
 private suspend fun putCodeList(call: ApplicationCall, d: AdminMasterDeps) {
     val p = call.admPrincipal(MASTER_WRITERS, "code list changes")
     val key = call.parameters["list_key"].orEmpty()
-    if (key in OTHER_LISTS) admBad("path.list_key", "list_not_editable", "$key is not an editable code list")
-    if (key !in TABLE_LISTS) admBad("path.list_key")
+    if (key !in ALL_LISTS) admBad("path.list_key")
     val f = call.admBody(setOf("items", "change_reason"))
     val arr = f.obj["items"] as? JsonArray ?: admBad("body.items", "required")
     if (arr.size !in 1..100) admBad("body.items", "length")
@@ -258,6 +297,8 @@ private suspend fun putCodeList(call: ApplicationCall, d: AdminMasterDeps) {
             val before = ArrayList<JsonElement>(); val after = ArrayList<JsonElement>()
             for ((i, it) in items.withIndex()) {
                 val cur = existing[it.code]
+                if (key in FIXED_LISTS && (cur == null || it.to != null)) admBad("body.items/$i/code", "fixed_list", "$key is a fixed set: labels and order can change, no code is added or retired")
+                if (key == SUB_CHANNEL) checkSubChannel(h, it, cur, i)
                 if (cur == null) {
                     val from = it.from ?: ctx.today
                     if (it.to != null && !it.to.isAfter(from)) admBad("body.items/$i/valid_to", "before_valid_from")
@@ -285,6 +326,7 @@ private suspend fun putCodeList(call: ApplicationCall, d: AdminMasterDeps) {
                     after += itemJson(r)
                 }
             }
+            if (key == SUB_CHANNEL && after.isNotEmpty()) syncSubChannels(h)
             if (after.isNotEmpty()) {
                 h.createUpdate("UPDATE app.code_list SET updated_at = :at WHERE list_key = :k").bind("at", odt(ctx.now)).bind("k", key).execute()
                 ctx.audit(h, "code_list", key, "put", JsonArray(before), JsonArray(after), reason)

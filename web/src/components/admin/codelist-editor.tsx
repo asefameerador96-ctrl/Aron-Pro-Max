@@ -26,6 +26,10 @@ export interface EditorAttr {
   key: string;
   label: string;
   options?: string[];
+  /** Yes or no: the one option is "true". */
+  flag?: boolean;
+  /** Locked on a saved item. */
+  createOnly?: boolean;
 }
 
 interface Props {
@@ -33,13 +37,17 @@ interface Props {
   items: EditorItem[];
   attrs: EditorAttr[];
   canWrite: boolean;
+  /** A fixed set: no item is added or retired. */
+  fixed?: boolean;
+  /** Items are retired by an attribute, not by a date. */
+  noEndDate?: boolean;
 }
 
 const CODE_RE = /^[a-z][a-z0-9_]{1,40}$/;
 const MAX_ITEMS = 100;
 
 /** Whole-list editor: existing codes are locked, labels and attributes editable, items retired by a date, new rows added. */
-export function CodeListEditor({ listKey, items: initial, attrs, canWrite }: Props) {
+export function CodeListEditor({ listKey, items: initial, attrs, canWrite, fixed = false, noEndDate = false }: Props) {
   const { t, problem } = useI18n();
   const router = useRouter();
   const [items, setItems] = useState<EditorItem[]>(initial);
@@ -107,6 +115,7 @@ export function CodeListEditor({ listKey, items: initial, attrs, canWrite }: Pro
   }
 
   const th = "px-2 py-2 text-left font-semibold text-slate-700";
+  const endDate = !fixed && !noEndDate;
   return (
     <div className="space-y-4" data-testid="codelist-editor">
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -123,13 +132,13 @@ export function CodeListEditor({ listKey, items: initial, attrs, canWrite }: Pro
                   {a.label}
                 </th>
               ))}
-              <th className={th}>{t("codelist.col.valid_to")}</th>
+              {endDate ? <th className={th}>{t("codelist.col.valid_to")}</th> : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={5 + attrs.length} data-testid="codelist-empty" className="px-2 py-4 text-center text-slate-600">
+                <td colSpan={(endDate ? 5 : 4) + attrs.length} data-testid="codelist-empty" className="px-2 py-4 text-center text-slate-600">
                   {t("common.empty")}
                 </td>
               </tr>
@@ -151,21 +160,21 @@ export function CodeListEditor({ listKey, items: initial, attrs, canWrite }: Pro
                 {attrs.map((a) => (
                   <td key={a.key} className="px-2 py-1">
                     {a.options ? (
-                      <select aria-label={a.label} value={it.attrs[a.key] ?? ""} disabled={!canWrite} onChange={(e) => patch(i, { attrs: { ...it.attrs, [a.key]: e.target.value } })} className={inputClass}>
-                        <option value="">{t("common.none")}</option>
+                      <select aria-label={a.label} value={it.attrs[a.key] ?? ""} disabled={!canWrite || (a.createOnly && it.saved)} onChange={(e) => patch(i, { attrs: { ...it.attrs, [a.key]: e.target.value } })} className={inputClass}>
+                        <option value="">{t(a.flag ? "common.no" : "common.none")}</option>
                         {a.options.map((o) => (
                           <option key={o} value={o}>
-                            {o}
+                            {a.flag ? t("common.yes") : o}
                           </option>
                         ))}
                       </select>
                     ) : (
-                      <input aria-label={a.label} value={it.attrs[a.key] ?? ""} readOnly={!canWrite} onChange={(e) => patch(i, { attrs: { ...it.attrs, [a.key]: e.target.value } })} className={inputClass} />
+                      <input aria-label={a.label} value={it.attrs[a.key] ?? ""} readOnly={!canWrite || (a.createOnly && it.saved)} onChange={(e) => patch(i, { attrs: { ...it.attrs, [a.key]: e.target.value } })} className={inputClass} />
                     )}
                   </td>
                 ))}
                 <td className="px-2 py-1">
-                  <input aria-label={t("codelist.col.valid_to")} type="date" value={it.valid_to} readOnly={!canWrite} onChange={(e) => patch(i, { valid_to: e.target.value })} className={inputClass} />
+                  {endDate ? <input aria-label={t("codelist.col.valid_to")} type="date" value={it.valid_to} readOnly={!canWrite} onChange={(e) => patch(i, { valid_to: e.target.value })} className={inputClass} /> : null}
                   {!it.saved && canWrite ? (
                     <button type="button" data-testid="codelist-remove" aria-label={`${t("common.clear")} ${i + 1}`} onClick={() => setItems(items.filter((_, k) => k !== i))} className="mt-1 text-xs text-red-700 underline">
                       {t("common.clear")}
@@ -184,7 +193,7 @@ export function CodeListEditor({ listKey, items: initial, attrs, canWrite }: Pro
       </div>
       {canWrite ? (
         <>
-          <button type="button" data-testid="codelist-add" disabled={items.length >= MAX_ITEMS} onClick={() => setItems([...items, { code: "", label_en: "", label_bn: "", sort: String((items.reduce((m, x) => Math.max(m, Number(asciiDigits(x.sort)) || 0), 0)) + 1), valid_from: "", valid_to: "", attrs: {}, rawAttrs: {}, saved: false }])} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
+          <button type="button" data-testid="codelist-add" hidden={fixed} disabled={items.length >= MAX_ITEMS} onClick={() => setItems([...items, { code: "", label_en: "", label_bn: "", sort: String((items.reduce((m, x) => Math.max(m, Number(asciiDigits(x.sort)) || 0), 0)) + 1), valid_from: "", valid_to: "", attrs: {}, rawAttrs: {}, saved: false }])} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">
             {t("codelist.add")}
           </button>
           <ReasonField value={reason} onChange={setReason} error={reasonError} />

@@ -1077,6 +1077,11 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.programme.star_max_status_bands` | int | 4 (the status lines of a Lifting Star ladder the server reads) | 1..12 | G | P | S | srv | C2 |
 | `cfg.report.air_flag_rule` (lane reports-parity-2, V0403) | enum(min_days, share_of_days) | min_days (SR Efficiency: an SR is flagged when the issue happened on at least `air_flag_min_days` days; share_of_days = on more than half of the days worked) | — | G | S | B | srv | C2 |
 | `cfg.report.air_flag_min_days` | int | 14 (the Top SR threshold of the previous system) | 1..31 | G | S | B | srv | C2 |
+| `cfg.report.air_first_call_cutoff` (lane portal-parity, V0430) | time | 10:00 (SR Efficiency: a later first call is late) | 06:00..16:00 | G | S | B | srv | C2 |
+| `cfg.report.air_short_call_seconds` | int | 180 (SR Efficiency: a shorter average call is short) | 10..1800 | G | S | B | srv | C2 |
+| `cfg.report.air_outside_geo_calls` | int | 10 (SR Efficiency: more calls outside the geo-fence flag the day) | 0..200 | G | S | B | srv | C2 |
+| `cfg.report.air_grade_a_max_pct` | int | 20 (SR Efficiency: grade A up to this AIR %) | 0..100 | G | S | B | srv | C2 |
+| `cfg.report.air_grade_b_max_pct` | int | 40 (SR Efficiency: grade B up to this AIR %, C above) | 0..100 | G | S | B | srv | C2 |
 | `cfg.report.air_working_days_only` | bool | false (every calendar day counts, as the previous system; true leaves Fridays and holidays out) | — | G | S | B | srv | C2 |
 | `cfg.report.geo_progression_layout` | enum(vendor, both, new) | both (the old daily % beside the scheduled-basis one) | — | G | S | B | srv | C1 |
 | `cfg.report.std_memo_subtotals` | bool | true (zone, territory, division, wing and grand total rows in the STD Memo Excel file) | — | G | S | B | srv | C1 |

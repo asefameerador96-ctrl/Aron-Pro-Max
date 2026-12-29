@@ -23,6 +23,8 @@ export interface RefMeta {
   codeList?: string;
   /** Member holding the value (default "id"; "code" for a filter by code). */
   value?: string;
+  /** The table is too long to load whole (clusters, routes): options are the rows of the record's zone (`zone_id` of the list operation). */
+  byZone?: boolean;
   /** Members shown, joined with " · " (default ["name"]). */
   label?: readonly string[];
 }

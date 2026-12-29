@@ -17,22 +17,11 @@ import com.aktcl.aron.contract.Role
  *  - Unit AIR = (P2 + P3 + F) / 5 with P2 and P3 pooled over the unit (memos / successful calls) and F = (flagged SRs for first call + average call + outside geo) / SRs of the unit.
  *    For one SR this is (P2 + P3 + F1 + F4 + F5) / 5; for the company it is (P1 + P2 + P3 + P4 + P5) / 5. The SR sheet has one row per SR and zone worked (flags and ratios are the SR's own days in that zone).
  *  - Grade: A when AIR <= 20 %, B when <= 40 %, C above (the proposed bands; the business's own text leaves the edges open).
+ *  - The cut-offs and bands are settings (V0430, `cfg.report.air_first_call_cutoff`, `air_short_call_seconds`, `air_outside_geo_calls`, `air_grade_a_max_pct`, `air_grade_b_max_pct`);
+ *    the numbers above are their defaults. The Summary's row names follow the settings. Every value is checked by [ReportSettings.read] before it becomes SQL text.
  *  - Web Entry, manual and dummy routes have no calls or device memos, so they never appear. A masked SR name leaves the personal column out for a caller without the pii claim; `username` identifies the SR.
  *  - People data with no brand dimension: the Brand User level is refused (it is also outside that level's route allow-list); every other level reads its own reach (zones of the token, never client ids).
  */
-internal object SrAirSettings {
-    /** First call later than this Dhaka local time is "late" (spec: 10:00 AM). */
-    const val FIRST_CALL_CUTOFF = "10:00"
-    /** An average call shorter than this many seconds is "short" (spec: 3 minutes). */
-    const val SHORT_AVG_SECONDS = 180
-    /** More than this many calls outside the geo-fence in a day makes the day "outside geo" (spec: 10). */
-    const val OUTSIDE_GEO_LIMIT = 10
-    /** Grade bands in percent: A up to this value. */
-    const val GRADE_A_MAX = 20
-    /** B up to this value; above it C. */
-    const val GRADE_B_MAX = 40
-}
-
 private val SR_AIR_ROLES: Set<Role> = REPORT_ROLES - Role.BRAND
 
 private const val DASH = "Asia/Dhaka"
@@ -40,7 +29,7 @@ private const val DASH = "Asia/Dhaka"
 /** `hh:mm:ss` of a number of seconds (null stays null). */
 private fun hms(c: String) = "CASE WHEN $c IS NULL THEN NULL ELSE lpad(floor($c::numeric / 3600)::int::text, 2, '0') || ':' || lpad(floor(($c::numeric % 3600) / 60)::int::text, 2, '0') || ':' || lpad(floor($c::numeric % 60)::int::text, 2, '0') END"
 
-private fun gradeExpr(air: String) = "CASE WHEN $air <= ${SrAirSettings.GRADE_A_MAX} THEN 'A' WHEN $air <= ${SrAirSettings.GRADE_B_MAX} THEN 'B' ELSE 'C' END"
+private fun gradeExpr(ctx: ReportContext, air: String) = "CASE WHEN $air <= ${ctx.settings.airGradeAMax} THEN 'A' WHEN $air <= ${maxOf(ctx.settings.airGradeAMax, ctx.settings.airGradeBMax)} THEN 'B' ELSE 'C' END"
 
 /**
  * The route-days of the period, placed as they were (as-was geography) and scoped to the caller's reach. Every calendar day counts, as in the previous system
@@ -54,9 +43,9 @@ private fun rawFrom(ctx: ReportContext): String =
 
 private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("x.route_id")}"
 
-private val LATE = "((x.first_call_at AT TIME ZONE '$DASH')::time > time '${SrAirSettings.FIRST_CALL_CUTOFF}')"
-private val SHORT_AVG = "(x.avg_call_s IS NOT NULL AND x.avg_call_s < ${SrAirSettings.SHORT_AVG_SECONDS})"
-private val GEO_BAD = "(x.outside_geo_calls > ${SrAirSettings.OUTSIDE_GEO_LIMIT})"
+private fun late(ctx: ReportContext) = "((x.first_call_at AT TIME ZONE '$DASH')::time > time '${ctx.settings.airFirstCallCutoff}')"
+private fun shortAvg(ctx: ReportContext) = "(x.avg_call_s IS NOT NULL AND x.avg_call_s < ${ctx.settings.airShortCallSeconds})"
+private fun geoBad(ctx: ReportContext) = "(x.outside_geo_calls > ${ctx.settings.airOutsideGeoCalls})"
 
 /**
  * The SR flag of one indicator over [d] (days the issue happened) and `days` (days worked): `min_days` (default, the previous system's Top SR rule: on at least
@@ -85,7 +74,7 @@ private val RAW_COLUMNS = listOf(
 )
 
 /** One sheet over the raw rows: Raw Data (no condition) or an exception sheet (a condition on the raw columns). */
-private class SrAirRawSheet(key: String, title: String, private val condition: String?) : ReportHandler {
+private class SrAirRawSheet(key: String, title: String, private val condition: ((ReportContext) -> String)?) : ReportHandler {
     override val roles = SR_AIR_ROLES
     override val definition = definition(key, title, "field_force", "route x SR x day", RAW_COLUMNS, listOf("period", "geo"))
     override fun spec(ctx: ReportContext) = SqlSpec(
@@ -101,7 +90,7 @@ private class SrAirRawSheet(key: String, title: String, private val condition: S
           FROM ${rawFrom(ctx)}
           JOIN app.zone zc ON zc.id = g.zone_id JOIN app.territory tc ON tc.id = g.territory_id JOIN app.division dc ON dc.id = g.division_id JOIN app.wing wc ON wc.id = g.wing_id
           LEFT JOIN app.house hc ON hc.id = g.house_id
-         WHERE ${rawWhere(ctx)}${if (condition != null) " AND $condition" else ""}
+         WHERE ${rawWhere(ctx)}${if (condition != null) " AND ${condition.invoke(ctx)}" else ""}
         """,
     )
 }
@@ -123,7 +112,7 @@ private class SrAirRank(
             """
             WITH raw AS (
               SELECT g.wing_id, g.wing_name, g.division_id, g.division_name, g.territory_id, g.territory_name, g.zone_id, g.zone_name, x.user_id, u.username, u.full_name AS sr_name,
-                     x.successful_calls, x.memo_1_sku_cigarette AS m1, x.memo_no_blm AS nb, $LATE AS late, $SHORT_AVG AS short_avg, $GEO_BAD AS geo_bad
+                     x.successful_calls, x.memo_1_sku_cigarette AS m1, x.memo_no_blm AS nb, ${late(ctx)} AS late, ${shortAvg(ctx)} AS short_avg, ${geoBad(ctx)} AS geo_bad
                 FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
             srd AS (
               SELECT $unit, user_id, username, sr_name, sum(successful_calls)::bigint AS succ, sum(m1)::bigint AS m1, sum(nb)::bigint AS nb, count(*) AS days,
@@ -165,7 +154,7 @@ object SrAirSummaryReport : ReportHandler {
         """
         WITH raw AS (
           SELECT x.user_id, x.successful_calls AS succ, x.memo_1_sku_cigarette AS m1, x.memo_2_sku_cigarette AS m2, x.memo_no_blm AS nb, x.memo_no_internet AS ni, x.calls_under_1_min AS u1,
-                 $LATE AS late, $SHORT_AVG AS short_avg, $GEO_BAD AS geo_bad
+                 ${late(ctx)} AS late, ${shortAvg(ctx)} AS short_avg, ${geoBad(ctx)} AS geo_bad
             FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
         sr AS (
           SELECT user_id, count(*) AS days, sum(succ) AS succ, sum(m1) AS m1, sum(m2) AS m2, sum(nb) AS nb, sum(ni) AS ni, sum(u1) AS u1,
@@ -181,12 +170,12 @@ object SrAirSummaryReport : ReportHandler {
         a AS (SELECT p.*, round(100.0 * (p1 + p2 + p3 + p4 + p5) / 5, 2) AS air FROM p)
         SELECT 1 AS no, 'Total SR' AS head, n AS sr, NULL::bigint AS call_number, NULL::numeric AS pct, NULL::text AS grade FROM a
         UNION ALL SELECT 2, 'Total Successful Call', NULL, succ, NULL, NULL FROM a
-        UNION ALL SELECT 3, 'First Call After 10 AM', n1, NULL, round(100.0 * p1, 2), NULL FROM a
+        UNION ALL SELECT 3, 'First Call After ${ctx.settings.cutoffLabel}', n1, NULL, round(100.0 * p1, 2), NULL FROM a
         UNION ALL SELECT 4, 'Memo With 1 SKU (Cigarette)', NULL, m1, round(100.0 * p2, 2), NULL FROM a
         UNION ALL SELECT 5, 'Memo With No BLM', NULL, nb, round(100.0 * p3, 2), NULL FROM a
-        UNION ALL SELECT 6, 'Avg Call < 3 Min', n4, NULL, round(100.0 * p4, 2), NULL FROM a
-        UNION ALL SELECT 7, 'Outside Geo > 10 Calls', n5, NULL, round(100.0 * p5, 2), NULL FROM a
-        UNION ALL SELECT 8, 'AIR %', NULL, NULL, air, ${gradeExpr("air")} FROM a
+        UNION ALL SELECT 6, 'Avg Call < ${ctx.settings.shortCallLabel}', n4, NULL, round(100.0 * p4, 2), NULL FROM a
+        UNION ALL SELECT 7, 'Outside Geo > ${ctx.settings.airOutsideGeoCalls} Calls', n5, NULL, round(100.0 * p5, 2), NULL FROM a
+        UNION ALL SELECT 8, 'AIR %', NULL, NULL, air, ${gradeExpr(ctx, "air")} FROM a
         UNION ALL SELECT 9, 'Memo With 2 SKU (Cigarette), not in AIR', NULL, m2, CASE WHEN succ > 0 THEN round(100.0 * m2 / succ, 2) END, NULL FROM a
         UNION ALL SELECT 10, 'Memo With No Internet, not in AIR', NULL, ni, CASE WHEN succ > 0 THEN round(100.0 * ni / succ, 2) END, NULL FROM a
         UNION ALL SELECT 11, 'Call Under 1 Min, not in AIR', NULL, u1, CASE WHEN succ > 0 THEN round(100.0 * u1 / succ, 2) END, NULL FROM a
@@ -206,12 +195,12 @@ internal object SrAirReports {
             "$SEL_ZONE, sr_name", UNIT_ZONE, true,
         ),
         SrAirRawSheet("sr-air-raw", "SR Efficiency: Raw Data", null),
-        SrAirRawSheet("sr-air-first-call", "SR Efficiency: First Call After 10am", LATE),
-        SrAirRawSheet("sr-air-memo-one-sku", "SR Efficiency: Memo With 1 SKU (Cigarette)", "x.memo_1_sku_cigarette > 0"),
-        SrAirRawSheet("sr-air-memo-two-sku", "SR Efficiency: Memo With 2 SKU (Cigarette)", "x.memo_2_sku_cigarette > 0"),
-        SrAirRawSheet("sr-air-memo-no-blm", "SR Efficiency: Memo With No BLM", "x.memo_no_blm > 0"),
-        SrAirRawSheet("sr-air-memo-no-internet", "SR Efficiency: Memo With No Internet", "x.memo_no_internet > 0"),
-        SrAirRawSheet("sr-air-short-calls", "SR Efficiency: Avg Call < 3 Min", SHORT_AVG),
-        SrAirRawSheet("sr-air-outside-geo", "SR Efficiency: Outside Geo > 10 Calls", GEO_BAD),
+        SrAirRawSheet("sr-air-first-call", "SR Efficiency: First Call After 10am", ::late),
+        SrAirRawSheet("sr-air-memo-one-sku", "SR Efficiency: Memo With 1 SKU (Cigarette)", { "x.memo_1_sku_cigarette > 0" }),
+        SrAirRawSheet("sr-air-memo-two-sku", "SR Efficiency: Memo With 2 SKU (Cigarette)", { "x.memo_2_sku_cigarette > 0" }),
+        SrAirRawSheet("sr-air-memo-no-blm", "SR Efficiency: Memo With No BLM", { "x.memo_no_blm > 0" }),
+        SrAirRawSheet("sr-air-memo-no-internet", "SR Efficiency: Memo With No Internet", { "x.memo_no_internet > 0" }),
+        SrAirRawSheet("sr-air-short-calls", "SR Efficiency: Avg Call < 3 Min", ::shortAvg),
+        SrAirRawSheet("sr-air-outside-geo", "SR Efficiency: Outside Geo > 10 Calls", ::geoBad),
     )
 }

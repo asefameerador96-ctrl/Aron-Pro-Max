@@ -32,7 +32,7 @@ export interface RefOption {
 }
 
 const REF_PAGE = 500;
-const REF_MAX_PAGES = 20; // 10,000 rows: more than any reference table of the fleet
+const REF_MAX_PAGES = 40; // 20,000 rows: more than any reference table loaded whole (11,300 routes); clusters are loaded by zone (RefMeta.byZone)
 
 /** Options of a `ref` field or filter: every row of the referenced table (follows the cursor), `failed` when the list call failed. */
 export async function loadRefOptionsChecked(
@@ -40,6 +40,8 @@ export async function loadRefOptionsChecked(
   token: string,
   /** Picker mode (a create or edit form): a code-list item flagged `attrs.retired` (Silver, V0199) is hidden, except the values in `keep` (what the record holds now). A list shows every item so that a retired value keeps its label. */
   pick?: { hideRetired: boolean; keep?: readonly string[] },
+  /** The zone of a `byZone` reference. */
+  zoneId?: string,
 ): Promise<{ options: RefOption[]; failed: boolean }> {
   const valueKey = ref.value ?? "id";
   const labelKeys = ref.label ?? ["name"];
@@ -62,12 +64,14 @@ export async function loadRefOptionsChecked(
   }
   let cursor: string | undefined;
   for (let page = 0; page < REF_MAX_PAGES; page++) {
-    const r = await rawRequest<RowPage>({ method: "GET", path: resolvePath(String(ref.path), ref.params), token, query: { limit: REF_PAGE, cursor } });
+    const r = await rawRequest<RowPage>({ method: "GET", path: resolvePath(String(ref.path), ref.params), token, query: { limit: REF_PAGE, cursor, zone_id: ref.byZone ? zoneId : undefined } });
     if (!r.ok) return { options, failed: true };
     for (const row of r.data.items) options.push({ value: String(row[valueKey]), label: labelKeys.map((k) => String(row[k] ?? "")).filter(Boolean).join(" · ") });
     if (!r.data.next_cursor) break;
     cursor = r.data.next_cursor;
   }
+  // The value the record holds may lie outside the zone (an older assignment): it stays selected instead of silently turning into another row.
+  for (const v of ref.byZone ? (pick?.keep ?? []) : []) if (!options.some((o) => o.value === v)) options.unshift({ value: v, label: (await loadRefLabel(ref, v, token)) ?? v });
   return { options, failed: false };
 }
 

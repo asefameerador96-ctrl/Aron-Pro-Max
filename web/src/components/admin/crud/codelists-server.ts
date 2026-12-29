@@ -21,10 +21,11 @@ const Item = z
     sort: z.number().int(),
     valid_from: date.optional(),
     valid_to: date.nullable().optional(),
-    attrs: z.record(z.string().min(1).max(60), scalar).refine((o) => Object.keys(o).length <= 20 && !Object.prototype.hasOwnProperty.call(o, "__proto__"), "too_big").optional(),
+    attrs: z.record(z.string().min(1).max(60), z.union([scalar, z.array(scalar).max(50)])).refine((o) => Object.keys(o).length <= 20 && !Object.prototype.hasOwnProperty.call(o, "__proto__"), "too_big").optional(),
   })
   .strict()
   .refine((i) => !i.valid_from || !i.valid_to || i.valid_to >= i.valid_from, { message: "invalid", path: ["valid_to"] }); // an item that never applies
+type AttrValue = string | number | boolean | null | (string | number | boolean | null)[];
 const Body = z.object({ items: z.array(Item).min(1).max(100), reason: z.unknown() }).strict();
 
 export async function handleCodeListPut(req: NextRequest, key: string): Promise<NextResponse> {
@@ -54,13 +55,22 @@ export async function handleCodeListPut(req: NextRequest, key: string): Promise<
   const attrErrors: { pointer: string; code: string }[] = [];
   const items = body.data.items.map((i, n) => {
     const stored = saved.find((x) => x.code === i.code);
-    if (spec.length === 0) return { ...i, attrs: (stored?.attrs ?? {}) as Record<string, string | number | boolean | null> };
+    const held = (stored?.attrs ?? {}) as Record<string, AttrValue>;
+    if (spec.length === 0) return { ...i, attrs: held };
+    // What the editor does not show stays as the server holds it; a member neither side knows is refused.
+    const attrs: Record<string, AttrValue> = Object.fromEntries(Object.entries(held).filter(([k]) => !spec.some((a) => a.key === k)));
     for (const a of spec) {
       const v = i.attrs?.[a.key];
-      if (a.options ? !a.options.includes(String(v ?? "")) : v === undefined) attrErrors.push({ pointer: `/items/${n}/attrs/${a.key}`, code: "required" });
+      const text = v === undefined || v === null || v === false ? "" : Array.isArray(v) ? v.join(",") : String(v).trim();
+      if (text === "") {
+        if (!a.optional) attrErrors.push({ pointer: `/items/${n}/attrs/${a.key}`, code: "required" });
+        continue;
+      }
+      if (a.type === "flag" ? text !== "true" : a.options !== undefined && !a.options.includes(text)) attrErrors.push({ pointer: `/items/${n}/attrs/${a.key}`, code: "required" });
+      attrs[a.key] = a.type === "flag" ? true : a.type === "list" ? text.split(",").map((x) => x.trim()).filter(Boolean) : text;
     }
-    for (const k of Object.keys(i.attrs ?? {})) if (!spec.some((a) => a.key === k)) attrErrors.push({ pointer: `/items/${n}/attrs/${k}`, code: "unknown_member" });
-    return i;
+    for (const k of Object.keys(i.attrs ?? {})) if (!spec.some((a) => a.key === k) && !(k in held)) attrErrors.push({ pointer: `/items/${n}/attrs/${k}`, code: "unknown_member" });
+    return { ...i, attrs };
   });
   if (attrErrors.length) return problemResponse(400, "ERR_VALIDATION", { errors: attrErrors });
 

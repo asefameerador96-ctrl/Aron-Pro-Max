@@ -29,18 +29,33 @@ internal object ReportLimits {
  * The `cfg.report.*` settings of one run (V0403), read once per request; a key the server config does not carry yet reads its registry default.
  *  - [airFlagRule] `min_days` (an SR is flagged when the issue happened on at least [airFlagMinDays] days of the period) or `share_of_days` (on more than half of the days worked).
  *  - [airWorkingDaysOnly] true leaves non-working days out of the SR Efficiency sheets; false counts every calendar day, as the previous system does.
+ *  - [airFirstCallCutoff] (HH:mm, Dhaka), [airShortCallSeconds], [airOutsideGeoCalls], [airGradeAMax], [airGradeBMax]: the cut-offs and grade bands of the SR Efficiency sheets (V0430).
  *  - [geoLayout] `vendor`, `both` or `new` (Geo Fencing Progression columns).
  *  - [stdMemoSubtotals] zone, territory, division, wing and grand total rows in the STD Memo Excel file.
  */
 class ReportSettings(
     val airFlagRule: String = "min_days", val airFlagMinDays: Int = 14, val airWorkingDaysOnly: Boolean = false,
     val geoLayout: String = "both", val stdMemoSubtotals: Boolean = true,
+    val airFirstCallCutoff: String = "10:00", val airShortCallSeconds: Int = 180, val airOutsideGeoCalls: Int = 10, val airGradeAMax: Int = 20, val airGradeBMax: Int = 40,
 ) {
+    /** `10 AM`, or `09:30 AM` when the cut-off is not a full hour. */
+    val cutoffLabel: String get() = java.time.LocalTime.parse(airFirstCallCutoff).format(java.time.format.DateTimeFormatter.ofPattern(if (airFirstCallCutoff.endsWith(":00")) "h a" else "h:mm a", java.util.Locale.ENGLISH))
+
+    /** `3 Min`, or `150 Sec` when it is not a full minute. */
+    val shortCallLabel: String get() = if (airShortCallSeconds % 60 == 0) "${airShortCallSeconds / 60} Min" else "$airShortCallSeconds Sec"
+
     companion object {
+        private val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
+
         fun read(config: ServerConfig): ReportSettings = ReportSettings(
             airFlagRule = runCatching { config.string("cfg.report.air_flag_rule") }.getOrNull()?.takeIf { it == "min_days" || it == "share_of_days" } ?: "min_days",
             airFlagMinDays = runCatching { config.int("cfg.report.air_flag_min_days") }.getOrNull()?.takeIf { it in 1..31 } ?: 14,
             airWorkingDaysOnly = runCatching { config.bool("cfg.report.air_working_days_only") }.getOrDefault(false),
+            airFirstCallCutoff = runCatching { config.string("cfg.report.air_first_call_cutoff") }.getOrNull()?.takeIf { TIME.matches(it) } ?: "10:00",
+            airShortCallSeconds = runCatching { config.int("cfg.report.air_short_call_seconds") }.getOrNull()?.takeIf { it in 10..1800 } ?: 180,
+            airOutsideGeoCalls = runCatching { config.int("cfg.report.air_outside_geo_calls") }.getOrNull()?.takeIf { it in 0..200 } ?: 10,
+            airGradeAMax = runCatching { config.int("cfg.report.air_grade_a_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 20,
+            airGradeBMax = runCatching { config.int("cfg.report.air_grade_b_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 40,
             geoLayout = runCatching { config.string("cfg.report.geo_progression_layout") }.getOrNull()?.takeIf { it in setOf("vendor", "both", "new") } ?: "both",
             stdMemoSubtotals = runCatching { config.bool("cfg.report.std_memo_subtotals") }.getOrDefault(true),
         )

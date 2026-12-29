@@ -226,7 +226,7 @@ class AdminMasterTest {
     @Test
     fun codeListsAddEditReplayIsIdempotentAndBumpsTheContentVersionOnce() = env.app {
         val list = sendA1(HttpMethod.Get, "/admin/code-lists", admin).objA1().arr("lists")
-        assertEquals(19, list.size) // masterdata-fit V0199: + cluster_type; tso-manual B1: + ticket_issue_type, ticket_resolution_code; sr-server train 1: + zero_sale_reason, call_photo_skip
+        assertEquals(22, list.size) // every key of the contract; portal-parity: + channel, sub_channel, geo_class; masterdata-fit V0199: + cluster_type; tso-manual B1: + ticket_issue_type, ticket_resolution_code; sr-server train 1: + zero_sale_reason, call_photo_skip
         val put = """{"items":[{"code":"fault_seal","label_en":"Broken seal","label_bn":"সিল ভাঙা","sort":10,"attrs":{"group":"MFC"}}],"change_reason":"Add the seal fault type"}"""
         val versions0 = env.count("SELECT count(*) FROM app.cfg_version WHERE kind = 'content'")
         val r1 = sendA1(HttpMethod.Put, "/admin/code-lists/qc_fault_type", admin, put)
@@ -255,5 +255,31 @@ class AdminMasterTest {
         assertEquals(HttpStatusCode.BadRequest, sendA1(HttpMethod.Put, "/admin/code-lists/qc_fault_type", admin, """{"items":[{"code":"fault_x","label_en":"x","sort":1}]}""").status)
         assertEquals(HttpStatusCode.Forbidden, sendA1(HttpMethod.Put, "/admin/code-lists/qc_fault_type", env.token("tso1001", Role.TSO), put).status)
         assertEquals(HttpStatusCode.OK, sendA1(HttpMethod.Get, "/admin/code-lists", env.token("tso1001", Role.TSO)).status)
+        // An attribute may be a list of values (contract CodeItem.attrs), as `applies_to` of the seeded QC faults is.
+        val arr = sendA1(HttpMethod.Put, "/admin/code-lists/qc_fault_type", admin, """{"items":[{"code":"fault_arr","label_en":"Array","sort":12,"attrs":{"group":"MKT","applies_to":["app","web"]}}],"change_reason":"A fault for both places"}""")
+        assertEquals(HttpStatusCode.OK, arr.status)
+        assertEquals("app,web", env.sql("SELECT array_to_string(ARRAY(SELECT jsonb_array_elements_text(attrs->'applies_to')), ',') FROM app.code_list_item WHERE code = 'fault_arr'"))
+    }
+
+    @Test
+    fun outletClassificationListsAreServedAndASubChannelIsAddedRenamedAndRetiredInBothTables() = env.app {
+        suspend fun items(k: String) = sendA1(HttpMethod.Get, "/admin/code-lists", admin).objA1().arr("lists").map { it as kotlinx.serialization.json.JsonObject }.first { it.strA1("list_key") == k }.arr("items").map { it as kotlinx.serialization.json.JsonObject }
+        suspend fun put(k: String, items: String) = sendA1(HttpMethod.Put, "/admin/code-lists/$k", admin, """{"items":[$items],"change_reason":"Classification test"}""")
+        val gold = items("sub_channel").first { it.strA1("code") == "gold" }
+        assertEquals(env.sql("SELECT id FROM app.sub_channel WHERE code = 'Gold'"), gold.lng("id").toString(), "the id an outlet refers to")
+        // Fixed sets: labels only.
+        assertEquals(HttpStatusCode.OK, put("channel", """{"code":"gt","label_en":"General Trade","sort":1}""").status)
+        assertEquals(HttpStatusCode.BadRequest, put("channel", """{"code":"online","label_en":"Online","sort":9}""").status)
+        assertEquals(HttpStatusCode.BadRequest, put("geo_class", """{"code":"hill","label_en":"Hill","sort":1,"valid_to":"${env.today.plusDays(9)}"}""").status)
+        // A new tier needs its channel and its value, and gets a row outlets can point to.
+        assertEquals(HttpStatusCode.BadRequest, put("sub_channel", """{"code":"bronze","label_en":"Bronze","sort":11,"attrs":{"value":"Bronze"}}""").status)
+        assertEquals(HttpStatusCode.BadRequest, put("sub_channel", """{"code":"gold_two","label_en":"Gold","sort":11,"attrs":{"value":"gold","channel":"Astha"}}""").status)
+        assertEquals(HttpStatusCode.OK, put("sub_channel", """{"code":"bronze","label_en":"Bronze","sort":11,"attrs":{"value":"Bronze","channel":"Astha"}}""").status)
+        assertEquals("Astha|Bronze|active", env.sql("SELECT channel || '|' || name || '|' || status FROM app.sub_channel WHERE code = 'Bronze'"))
+        assertEquals(HttpStatusCode.BadRequest, put("sub_channel", """{"code":"bronze","label_en":"Bronze","sort":11,"attrs":{"value":"Bronze","channel":"GT"}}""").status)
+        assertEquals(HttpStatusCode.OK, put("sub_channel", """{"code":"bronze","label_en":"Bronze tier","sort":11,"attrs":{"value":"Bronze","channel":"Astha","retired":true}}""").status)
+        assertEquals("Bronze tier|inactive", env.sql("SELECT name || '|' || status FROM app.sub_channel WHERE code = 'Bronze'"))
+        assertEquals("inactive", env.sql("SELECT status FROM app.sub_channel WHERE code = 'Silver'"), "the others stay as they are")
+        assertEquals("active", env.sql("SELECT status FROM app.sub_channel WHERE code = 'Gold'"))
     }
 }
