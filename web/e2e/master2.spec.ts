@@ -117,3 +117,29 @@ test("prices: a large change shows the second-approver notice", async ({ page })
   await page.getByTestId("price-preview").click();
   await expect(page.getByTestId("price-needs-approval")).toBeVisible();
 });
+
+// D-PRICE-APPROVAL-01: the change above the limit waits in the list; the maker cannot decide it, a super administrator can.
+test("prices: a large change waits in the list until a super administrator approves it", async ({ page }) => {
+  await loginOk(page, "madmin1", "admin-pass-1", "123456");
+  await page.goto("/admin/prices");
+  await hydrated(page.getByLabel("MaxR-10S আউটলেট"));
+  await page.getByLabel("MaxR-10S আউটলেট").fill("2000");
+  await page.locator("#f-valid_from").fill(dhakaPlus(2));
+  await page.locator("#reason").fill("Large correction after the tax change");
+  await page.getByTestId("price-preview").click();
+  await page.getByTestId("price-publish").click();
+  await expect(page.getByTestId("price-batch")).toContainText("Large correction after the tax change");
+  await expect(page.getByTestId("price-approve")).toHaveCount(0); // an ADMIN is the maker, never the checker
+  await page.context().clearCookies();
+  await loginOk(page, "msuper1", "super-pass-1", "123456");
+  await page.goto("/admin/prices");
+  await hydrated(page.getByTestId("price-approve"));
+  await page.getByTestId("price-approve").click();
+  await expect(page.getByTestId("price-waiting-banner")).toHaveCount(0); // no reason, nothing sent
+  await page.getByTestId("price-batch").locator("textarea").fill("Checked against the finance letter");
+  await page.getByTestId("price-approve").click();
+  await expect(page.getByTestId("price-waiting-banner")).toBeVisible();
+  await expect(page.getByTestId("price-batch")).toHaveCount(0);
+  const s = await stateOf();
+  expect(s.custom.prices.find((p: { sku_id: number; price_type: string; valid_to: string | null }) => p.sku_id === 1 && p.price_type === "outlet" && p.valid_to === null).amount_mtk).toBe(2_000_000);
+});

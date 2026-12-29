@@ -134,6 +134,21 @@ data class PricePreviewOut(
 @Serializable
 data class PriceBatchOut(val batch_uuid: String, val status: String, val valid_from: String, val rows: Int, val decided_by_user_id: Long?, val decided_at: String?)
 
+/** One price of a batch as the second person sees it: what is asked, and what is in force on the start date (null = no price yet). */
+@Serializable
+data class PriceBatchRowOut(
+    val sku_id: Long, val sku_code: String, val sku_name: String, val price_type: String, val amount_mtk: Long, val per_base_qty: Int, val current_amount_mtk: Long?, val current_per_base_qty: Int?,
+)
+
+@Serializable
+data class PriceBatchItemOut(
+    val batch_uuid: String, val status: String, val valid_from: String, val rows: Int, val max_change_pct: JsonElement, val change_reason: String?, val submitted_by_user_id: Long?,
+    val submitted_by_name: String?, val submitted_at: String?, val decided_by_user_id: Long?, val decided_by_name: String?, val decided_at: String?, val decision_note: String?, val prices: List<PriceBatchRowOut>,
+)
+
+@Serializable
+data class PriceBatchListOut(val items: List<PriceBatchItemOut>)
+
 @Serializable
 data class DecisionIn(val decision: String, val note: String? = null)
 
@@ -162,10 +177,11 @@ private data class Analysis(val rows: List<PriceRowIn>, val skus: Int, val types
 private class StoredBatch(val status: String, val fingerprint: String, val validFrom: LocalDate, val rows: List<PriceRowIn>, val reason: String?, val backdate: Boolean, val submittedBy: Long?,
                           val decidedBy: Long?, val decidedAt: OffsetDateTime?, val listVersion: Long?, val note: String?)
 
-/** `listPrices`, `previewPrices`, `createPrices`, `decidePriceBatch`. */
+/** `listPrices`, `listPriceBatches`, `previewPrices`, `createPrices`, `decidePriceBatch`. */
 fun Route.adminPricesRoutes(d: AdminPricesDeps) {
     authenticated(d.guard) {
         get("/admin/prices") { call.respond(listPrices(call, d)) }
+        get("/admin/prices/batches") { call.respond(listBatches(call, d)) }
         post("/admin/prices/preview") { call.respond(preview(call, d)) }
         post("/admin/prices") { publish(call, d) }
         post("/admin/prices/batches/{batch_uuid}/decision") { call.respond(decide(call, d)) }
@@ -202,6 +218,46 @@ private fun listPrices(call: ApplicationCall, d: AdminPricesDeps): SkuPricePageO
     }
     val page = rows.take(limit)
     return SkuPricePageOut(page, if (rows.size > limit) page.last().id.toString() else null)
+}
+
+private val BATCH_STATES = listOf("pending_approval", "published", "rejected")
+
+/** The batches in a state, newest first (default: those that wait for the second person), with the price in force next to each asked price. At most 50. */
+private fun listBatches(call: ApplicationCall, d: AdminPricesDeps): PriceBatchListOut {
+    call.masterWriter()
+    val status = call.request.queryParameters["status"] ?: "pending_approval"
+    if (status !in BATCH_STATES) adminBad("query.status", "not_in_enum")
+    return d.db.jdbi.withHandle<PriceBatchListOut, Exception> { h ->
+        val rows = h.createQuery(
+            """
+            SELECT b.batch_uuid, r.ord, (r.x ->> 'sku_id')::bigint AS sku_id, s.code, s.name, r.x ->> 'price_type' AS price_type, (r.x ->> 'amount_mtk')::bigint AS amount_mtk,
+                   coalesce((r.x ->> 'per_base_qty')::int, 1) AS per_base_qty, p.amount_mtk AS cur_amount, p.per_base_qty AS cur_per
+              FROM (SELECT * FROM app.price_batch WHERE status = :st ORDER BY submitted_at DESC NULLS LAST, batch_uuid LIMIT 50) b
+              CROSS JOIN LATERAL jsonb_array_elements(b.price_rows) WITH ORDINALITY AS r(x, ord)
+              JOIN app.sku s ON s.id = (r.x ->> 'sku_id')::bigint
+              LEFT JOIN LATERAL (SELECT q.amount_mtk, q.per_base_qty FROM app.sku_price q WHERE q.sku_id = s.id AND q.price_type = r.x ->> 'price_type' AND q.valid_from < b.valid_from
+                                  AND (q.valid_to IS NULL OR q.valid_to >= b.valid_from) ORDER BY q.valid_from DESC LIMIT 1) p ON true
+             ORDER BY b.batch_uuid, r.ord
+            """,
+        ).bind("st", status).map { rs, _ ->
+            rs.getString("batch_uuid") to PriceBatchRowOut(
+                rs.getLong("sku_id"), rs.getString("code"), rs.getString("name"), rs.getString("price_type"), rs.getLong("amount_mtk"), rs.getInt("per_base_qty"),
+                rs.getObject("cur_amount") as Long?, rs.getObject("cur_per") as Int?,
+            )
+        }.list().groupBy({ it.first }, { it.second })
+        val items = h.createQuery(
+            "SELECT b.*, su.full_name AS submitter, du.full_name AS decider FROM app.price_batch b LEFT JOIN app.app_user su ON su.id = b.submitted_by LEFT JOIN app.app_user du ON du.id = b.decided_by " +
+                "WHERE b.status = :st ORDER BY b.submitted_at DESC NULLS LAST, b.batch_uuid LIMIT 50",
+        ).bind("st", status).map { rs, _ ->
+            val id = rs.getString("batch_uuid")
+            PriceBatchItemOut(
+                id, rs.getString("status"), rs.getObject("valid_from", LocalDate::class.java).toString(), rs.getInt("row_count"), JsonPrimitive(rs.getBigDecimal("max_change_pct") ?: BigDecimal("0.00")), rs.getString("change_reason"),
+                rs.getObject("submitted_by") as Long?, rs.getString("submitter"), rs.getObject("submitted_at", OffsetDateTime::class.java)?.toInstant()?.wire(),
+                rs.getObject("decided_by") as Long?, rs.getString("decider"), rs.getObject("decided_at", OffsetDateTime::class.java)?.toInstant()?.wire(), rs.getString("decision_note"), rows[id].orEmpty(),
+            )
+        }.list()
+        PriceBatchListOut(items)
+    }
 }
 
 private fun fingerprint(validFrom: LocalDate, rows: List<PriceRowIn>): String {

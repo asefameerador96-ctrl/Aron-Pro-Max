@@ -419,6 +419,7 @@ class AuthzAuditTest {
             RouteSpec("POST /v1/admin/dues-adjustments", p, { "/v1/admin/dues-adjustments" }, { dueBody().toString() }, writers),
             RouteSpec("POST /v1/admin/dues-adjustments/{}/decision", p, { "/v1/admin/dues-adjustments/$matrixAdjustment/decision" }, dec("approve"), setOf("SUPERADMIN")),
             RouteSpec("GET /v1/admin/prices", g, { "/v1/admin/prices" }, null, masterDocs + "TSO"),
+            RouteSpec("GET /v1/admin/prices/batches", g, { "/v1/admin/prices/batches" }, null, writers),
             RouteSpec("POST /v1/admin/prices/preview", p, { "/v1/admin/prices/preview" }, { priceBody().toString() }, writers),
             RouteSpec("POST /v1/admin/prices", p, { "/v1/admin/prices" }, { priceBody().toString() }, writers),
             RouteSpec("POST /v1/admin/prices/batches/{}/decision", p, { "/v1/admin/prices/batches/$matrixBatch/decision" }, dec("approve"), setOf("SUPERADMIN")),

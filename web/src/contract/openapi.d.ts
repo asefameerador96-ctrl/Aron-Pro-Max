@@ -4381,6 +4381,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/prices/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Price batches in a state, newest first (default the ones that wait for a second approver), at most 50. */
+        get: operations["listPriceBatches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/prices/batches/{batch_uuid}/decision": {
         parameters: {
             query?: never;
@@ -14200,6 +14217,43 @@ export interface components {
             /** Format: int64 */
             decided_by_user_id?: number | null;
             decided_at?: components["schemas"]["Timestamp"] | null;
+        };
+        PriceBatchList: {
+            items: components["schemas"]["PriceBatchItem"][];
+        };
+        PriceBatchItem: {
+            batch_uuid: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            status: "pending_approval" | "published" | "rejected";
+            valid_from: components["schemas"]["BusinessDate"];
+            rows: number;
+            /** @description Largest absolute change against the price in force when it was submitted. */
+            max_change_pct: number;
+            change_reason?: string | null;
+            /** Format: int64 */
+            submitted_by_user_id?: number | null;
+            submitted_by_name?: string | null;
+            submitted_at?: components["schemas"]["Timestamp"] | null;
+            /** Format: int64 */
+            decided_by_user_id?: number | null;
+            decided_by_name?: string | null;
+            decided_at?: components["schemas"]["Timestamp"] | null;
+            decision_note?: string | null;
+            prices: {
+                sku_id: components["schemas"]["Id"];
+                sku_code: string;
+                sku_name: string;
+                price_type: components["schemas"]["PriceType"];
+                /** Format: int64 */
+                amount_mtk: number;
+                per_base_qty: number;
+                /**
+                 * Format: int64
+                 * @description The price in force before the start date; null when the SKU has none.
+                 */
+                current_amount_mtk?: number | null;
+                current_per_base_qty?: number | null;
+            }[];
         };
         OutletKindBulkWrite: {
             batch_uuid: components["schemas"]["Uuid"];
@@ -24066,6 +24120,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PricePreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listPriceBatches: {
+        parameters: {
+            query?: {
+                status?: "pending_approval" | "published" | "rejected";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batches with their prices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceBatchList"];
                 };
             };
             400: components["responses"]["BadRequest"];
