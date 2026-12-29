@@ -39,6 +39,9 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
 
     init { require(SET.matches(set)) { "bad set name" } }
 
+    /** Every table is cut into months, so planning costs far more than running: the plan of a statement is made once per connection and kept. */
+    private val onePlan = "SET LOCAL plan_cache_mode = force_generic_plan"
+
     fun batchOf(date: LocalDate): UUID = UUID.nameUUIDFromBytes("aron-test-history|$set|$date".toByteArray())
 
     /** Loads one date in one transaction. */
@@ -78,10 +81,15 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
                    UNION SELECT route_id FROM app.route_day WHERE business_date = :d AND exception_reason = :m ORDER BY 1""",
             ).bind("d", date).bind("b", batchOf(date)).bind("m", "test-history:$set").mapTo(Long::class.java).list()
         }.take(limit)
+        // A day loaded in one go has no statistics yet, and the planner then reads the whole month for every route: only the month's partitions are analyzed.
+        db.jdbi.useHandle<Exception> { h ->
+            for (t in listOf("memo", "memo_line", "visit")) h.execute("ANALYZE app.${t}_y${date.year}m${"%02d".format(date.monthValue)}")
+            h.execute("ANALYZE app.route_day")
+        }
         val pool = Executors.newFixedThreadPool(threads)
         try {
-            val zones = pool.invokeAll(routes.map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
-            pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() }
+            val zones = pool.invokeAll(routes.map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> h.execute(onePlan); Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
+            pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> h.execute(onePlan); Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() }
         } finally { pool.shutdown() }
         return routes.size
     }
