@@ -151,7 +151,7 @@ case "$cmd" in
     [ -d "$from" ] || die "--from <folder> is required"
     if inside_git_tree "$from"; then die "the test history must not lie inside a git working tree (the repository is public); nothing was uploaded"; fi
     # Only the loader's own file names go up: one other file in the folder stops the upload.
-    other="$(cd "$from" && find . -type f | grep -cvE '^\./[a-z0-9]{1,20}/(days|visits|lines|attendance)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tsv\.gz$' || true)"
+    other="$(find "$from" -type f -printf '%P\n' | grep -cvE '^[a-z0-9]{1,20}/(days|visits|lines|attendance)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tsv\.gz$' || true)"
     [ "$other" = 0 ] || die "$other file(s) in the folder are not test-history files; nothing was uploaded"
     n="$(find "$from" -type f | wc -l | tr -d ' ')"
     [ "$n" -gt 0 ] || die "the folder holds no file; nothing was uploaded"
