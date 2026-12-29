@@ -291,6 +291,12 @@ class ScopeLeakAcrossEndpointsTest {
             h.execute("INSERT INTO app.leave_application ($base, leave_type_code, from_date, days, reason) VALUES ('$leave'::uuid, '$leave'::uuid, '$day'::date, $tso, '$at'::timestamptz, 1, 'casual', '$day'::date, 1, 'LKX seeded leave')")
             h.execute("INSERT INTO app.feedback ($base, category_code, title, description) VALUES ('$feedback'::uuid, '$feedback'::uuid, '$day'::date, $tso, '$at'::timestamptz, 1, 'suggestion', 'LKX seeded feedback', 'LKX seeded feedback')")
             seededUuids["leave_application"] = leave; seededUuids["feedback"] = feedback
+            // D-PRICE-APPROVAL-01: a price batch that waits for its second person; only ADMIN and SUPERADMIN read the list.
+            h.execute(
+                """INSERT INTO app.price_batch (batch_uuid, status, valid_from, fingerprint, price_rows, row_count, change_reason, max_change_pct, submitted_by, submitted_at)
+                   SELECT '${uuid()}'::uuid, 'pending_approval', '$day'::date + 30, repeat('a', 64), jsonb_build_array(jsonb_build_object('sku_id', min(id), 'price_type', 'outlet', 'amount_mtk', 9000000, 'per_base_qty', 1)), 1,
+                          'LKX seeded price change', 50, $tso, now() FROM app.sku""",
+            )
             // portal-discount-api (D-DISC-API-04): a discount programme scoped to the other division's zone; the national admin lists it, the scoped web callers must not.
             h.execute("INSERT INTO app.offer (code, group_code) VALUES ('LKX-OFF', 'LKX')")
             h.execute(

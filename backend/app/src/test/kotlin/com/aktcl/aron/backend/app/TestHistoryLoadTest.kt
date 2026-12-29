@@ -34,15 +34,16 @@ class TestHistoryLoadTest {
     private fun files(d: LocalDate) = mapOf(
         "days-$d.tsv.gz" to "MIR-SR-D\tsr1001\t20\t4\t2\t17:30:00\n",
         // one in range and sold, one out of range and sold, one in range without a sale; the fourth outlet has a sale and no visit row
-        "visits-$d.tsv.gz" to "MIR-SR-D\tsr1001\t${out[0]}\t09:00:00\t1\t23.8\t90.36\t10\t12\t100\nMIR-SR-D\tsr1001\t${out[1]}\t09:10:00\t0\t23.8\t90.36\t10\t900\t100\n" +
+        "visits-$d.tsv.gz" to "MIR-SR-D\tsr1001\t${out[0]}\t09:01:10\t1\t23.8\t90.36\t10\t12\t100\nMIR-SR-D\tsr1001\t${out[1]}\t09:10:00\t0\t23.8\t90.36\t10\t900\t100\n" +
             "MIR-SR-D\tsr1001\t${out[2]}\t09:20:00\t1\t23.8\t90.36\t10\t15\t100\n",
         "lines-$d.tsv.gz" to "MIR-SR-D\tsr1001\t${out[0]}\t$sku\t20\t6200\t09:00:30\nMIR-SR-D\tsr1001\t${out[1]}\t$sku\t40\t6200\t09:10:30\n" +
             "MIR-SR-D\tleft01\t${out[3]}\t$sku\t10\t833\t10:00:00\nMIR-SR-D\tsr1001\tNO-SUCH\t$sku\t10\t6200\t10:01:00\n",
+        "calls-$d.tsv.gz" to "MIR-SR-D\t${out[1]}\t1\t\nMIR-SR-D\t${out[2]}\t0\toutlet_closed_during_visit\n",
         "attendance-$d.tsv.gz" to "sr1001\tcheck_in\t08:40:00\t23.8\t90.36\nsr1001\tcheck_out\t18:00:00\t23.8\t90.36\n",
     )
 
-    private fun loader(d: LocalDate, set: String = "t1", stampByTrigger: Boolean = false) =
-        files(d).mapValues { gz(it.value) }.let { f -> TestHistoryLoad(fresh.db, set, { n -> f[n]?.let(::ByteArrayInputStream) }, {}, LocalDate.parse("2026-12-29"), stampByTrigger) }
+    private fun loader(d: LocalDate, set: String = "t1", stampByTrigger: Boolean = false, calls: Boolean = true) =
+        files(d).filterKeys { calls || !it.startsWith("calls") }.mapValues { gz(it.value) }.let { f -> TestHistoryLoad(fresh.db, set, { n -> f[n]?.let(::ByteArrayInputStream) }, {}, LocalDate.parse("2026-12-29"), stampByTrigger) }
 
     @BeforeAll
     fun setUp() {
@@ -110,6 +111,32 @@ class TestHistoryLoadTest {
         loader(d, "t4").aggregate(d, 1, bulk = false)
         assertEquals(single, snapshot(), "and one by one again over the rows built together")
         assertEquals(0, q("SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D' AND tgrelid::regclass::text LIKE 'dw.%'"))
+    }
+
+    @Test
+    fun `a call runs from its sale to its position, and a day loaded without the call file gets the same times, flags and reasons afterwards`() {
+        val a = LocalDate.parse("2026-10-10"); val b = LocalDate.parse("2026-10-11")
+        loader(a, "t5").load(a); loader(b, "t6", calls = false).load(b)
+        fun calls(d: LocalDate) = fresh.db.jdbi.withHandle<List<String>, Exception> { h ->
+            h.createQuery(
+                """SELECT o.code || '|' || to_char(v.opened_at AT TIME ZONE 'Asia/Dhaka', 'HH24:MI:SS') || '|' || extract(epoch FROM v.ended_at - v.opened_at)::int || '|' || v.captured_offline || '|' || v.outcome_code || '|' ||
+                          coalesce(v.zero_sale_reason_code, '-') || '|' || coalesce(to_char(m.committed_at AT TIME ZONE 'Asia/Dhaka', 'HH24:MI:SS') || m.captured_offline, '-')
+                     FROM app.visit v JOIN app.outlet o ON o.id = v.outlet_id LEFT JOIN app.memo m ON m.visit_client_uuid = v.client_uuid AND m.business_date = v.business_date WHERE v.business_date = DATE '$d' ORDER BY 1""",
+            ).mapTo(String::class.java).list()
+        }
+        val want = listOf(
+            "${out[0]}|09:00:30|40|false|sold|-|09:00:30false", "${out[1]}|09:10:30|0|true|sold|-|09:10:30true",
+            "${out[2]}|09:20:00|0|false|closed|outlet_closed_during_visit|-", "${out[3]}|10:00:00|0|false|sold|-|10:00:00false",
+        )
+        assertEquals(want, calls(a))
+        assertTrue(calls(b) != want)
+        assertEquals(4 to 3, loader(b, "t6").retime(b))
+        assertEquals(want, calls(b))
+        assertEquals(0 to 0, loader(b, "other").retime(b), "rows of another batch are never touched")
+        assertFailsWith<Exception>("the guard is on again") { fresh.db.jdbi.useHandle<Exception> { h -> h.execute("UPDATE app.visit SET opened_at = now() WHERE business_date = DATE '$b'") } }
+        assertEquals(1, loader(b, "t6").aggregate(b, 1))
+        assertEquals(1, q("SELECT sum(memo_no_internet) FROM dw.agg_daily_sr_efficiency WHERE business_date = DATE '$b'"))
+        assertEquals(1, q("SELECT offline_calls FROM dw.agg_daily_route a JOIN app.route r ON r.id = a.route_id WHERE r.code = 'MIR-SR-D' AND business_date = DATE '$b'"))
     }
 
     @Test
