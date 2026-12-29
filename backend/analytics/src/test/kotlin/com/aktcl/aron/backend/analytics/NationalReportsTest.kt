@@ -34,13 +34,27 @@ class NationalReportsTest : ReportFixture() {
         assertEquals(20.0, o1.num("std_achievement")); assertEquals(1.0, o1.num("memo_achievement")); assertEquals(80.0, o1.num("base_target"))
         val o2 = res.rows().by("outlet_code", "O2")
         assertEquals(null, o2.str("std_target"), "enrolled without a target"); assertEquals(0.0, o2.num("std_achievement"))
-        assertEquals(null, o1.str("sales_criteria_achieved"), "no rule for the criteria in the evidence: null")
+        assertTrue(res.rows().all { it.str("sales_criteria_achieved") == "Yes" }, "a campaign that sets no criteria: every member meets it, as on the vendor's sheet")
         // the date range feeds the achievement only: a day without sales still lists every enrolment
         val later = run(10, Role.ANALYST, "maxim-trend-setter", day("2026-12-06")).result().rows()
         assertEquals(4, later.size); assertTrue(later.all { it.num("std_achievement") == 0.0 })
         // a programme of another month answers no rows
         val nov = run(10, Role.ANALYST, "report-pick-list", pick("maxim_trend_setter")).result().rows().by("label", "Maxim Trend Setter (November)").num("id").toLong()
         assertEquals(emptyList(), run(10, Role.ANALYST, "maxim-trend-setter", day(extra = ""","programme":$nov""")).result().rows())
+    }
+
+    @Test
+    fun theCampaignSettingsDecideTheCriteriaTheCheckpointTheSlabAndTheReward() = app {
+        val progs = run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows()
+        suspend fun rows(name: String) = run(10, Role.ANALYST, "superstar-reward", day(extra = ""","programme":${progs.by("label", name).num("id").toLong()}""")).result().rows()
+        fun JsonObject.told() = listOf("sales_criteria_achieved", "eligible_40", "reward_eligible", "final_slab", "is_delivered").map { str(it) }
+        val a = rows("Super Star (October A)"); val a1 = a.by("outlet_code", "O1")
+        assertEquals("Achiever", a1.str("initial_slab"), "the label of the slab, not its code"); assertEquals(20.0, a1.num("std_achievement"), "the campaign's products count without a target per SKU")
+        assertEquals(listOf("Yes", "Yes", "Yes", "Runner", "No"), a1.told()); assertEquals(750.0, a1.num("reward_amount"), "paid by the slab reached, not the slab enrolled")
+        assertEquals(listOf("No", "No", "No", "Not Eligible", "No"), a.by("outlet_code", "O4").told()); assertEquals(0.0, a.by("outlet_code", "O4").num("reward_amount"))
+        // the memo is one stick short, the smaller size does not count SKU1, and the sale came after the checkpoint day
+        val b1 = rows("Super Star (October B)").by("outlet_code", "O1")
+        assertEquals(listOf("No", "No", "No", "Not Eligible", "No"), b1.told()); assertEquals(20.0, b1.num("std_achievement")); assertEquals(0.0, b1.num("reward_amount"))
     }
 
     @Test
@@ -71,7 +85,7 @@ class NationalReportsTest : ReportFixture() {
     fun pickListsAreDataDrivenAndInOrder() = app {
         val progs = run(10, Role.ANALYST, "report-pick-list", pick("maxim_trend_setter")).result().rows()
         assertEquals(listOf("Maxim Trend Setter (October)", "Maxim Trend Setter (November)"), progs.map { it.str("label")!! })
-        assertEquals(listOf("Super Star (September)"), run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows().map { it.str("label")!! })
+        assertEquals(listOf("Super Star (September)", "Super Star (October A)", "Super Star (October B)"), run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows().map { it.str("label")!! })
         val subs = run(10, Role.ANALYST, "report-pick-list", pick("sub_channel")).result().rows()
         assertTrue(subs.isNotEmpty() && subs.all { it.num("id") > 0 && !it.str("label").isNullOrBlank() }, "the options of the Sub Channel filter")
         assertTrue(run(10, Role.ANALYST, "report-pick-list", pick("category")).result().rows().any { it.str("label") == "Cigarettes" })

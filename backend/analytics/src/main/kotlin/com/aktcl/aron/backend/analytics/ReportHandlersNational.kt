@@ -56,6 +56,16 @@ internal object NatReportSql {
      * campaign SKUs (those with a SKU target row that month) and the distinct memos carrying one, over the period (SrCampaigns.kt definition). [rewardPeriod] reads the
      * programme's own dates instead of the request period (the Superstar Reward sheet has no date filter).
      */
+    private fun ruleOf(rules: String, key: String) = "CASE WHEN $rules->>($key) ~ '^[0-9]{1,9}([.][0-9]{1,3})?$' THEN ($rules->>($key))::numeric END"
+    private fun rule(key: String) = ruleOf("p.rules", "'$key'")
+
+    /** 'Yes' for every member of a campaign that sets no criteria (the vendor's Maxim sheet); else whether the member has the qualifying memo. */
+    const val CRITERIA = "CASE WHEN mp.outlet_id IS NULL THEN NULL WHEN rl.memo_qty IS NULL AND rl.memo_high IS NULL THEN 'Yes' WHEN coalesce(crit.met, false) THEN 'Yes' ELSE 'No' END"
+    const val SLAB = "coalesce(tr.label_en, enr.tier_code)"
+    /** The share of the target reached by the checkpoint day; a campaign without a checkpoint asks for none. */
+    const val CHECKPOINT = "(rl.cp_day IS NULL OR rl.cp_pct IS NULL OR coalesce(ach.cp_ach, 0) * 100 >= rl.cp_pct * tsum.std_target)"
+    const val REWARD = "(tsum.std_target > 0 AND $CHECKPOINT AND coalesce(ach.std_ach, 0) >= tsum.std_target AND coalesce(ach.memo_ach, 0) >= tsum.memo_target)"
+
     fun campaignCtes(ctx: ReportContext, family: String, single: Boolean, rewardPeriod: Boolean = false): String {
         val progs = ProgrammeFamilies.ids(family, ctx.query.programme, single)
         val asOf = if (rewardPeriod) "coalesce(pr.active_to, CAST(:to AS date))" else "CAST(:to AS date)"
@@ -73,15 +83,44 @@ internal object NatReportSql {
             ks AS (SELECT DISTINCT ON (tg.outlet_id, k.sku_id) tg.outlet_id, k.sku_id, tg.programme_id
                      FROM tg JOIN app.outlet_campaign_sku_target k ON k.programme_id = tg.programme_id AND k.month = tg.month AND k.outlet_id = tg.outlet_id
                     ORDER BY tg.outlet_id, k.sku_id, tg.programme_id),
-            ach AS (SELECT l.outlet_id, sum(l.qty_base)::bigint AS std_ach, count(DISTINCT l.memo_client_uuid)::bigint AS memo_ach
-                      FROM dw.v_memo_line l JOIN ks ON ks.outlet_id = l.outlet_id AND ks.sku_id = l.sku_id JOIN app.programme pr ON pr.id = ks.programme_id
-                     WHERE l.is_effective AND l.line_kind = 'sale' AND $within
-                     GROUP BY l.outlet_id)
+            -- The campaign's own settings (`app.programme.rules`, edited on the campaign page): a setting that is not a plain number counts as not set.
+            rl AS (SELECT p.id, p.active_from, ${rule("criteria_memo_qty")} AS memo_qty, ${rule("criteria_memo_qty_high")} AS memo_high,
+                          string_to_array(coalesce(p.rules->>'criteria_low_sku_ids', ''), ',') AS low, ${rule("checkpoint_day")}::int AS cp_day, ${rule("checkpoint_pct")} AS cp_pct, p.rules
+                     FROM app.programme p WHERE p.id IN (SELECT id FROM progs)),
+            mp AS (SELECT DISTINCT ON (outlet_id) outlet_id, programme_id FROM (SELECT outlet_id, programme_id FROM tg
+                     UNION ALL SELECT e.outlet_id, e.programme_id FROM app.programme_enrolment e WHERE e.programme_id IN (SELECT id FROM progs)) x ORDER BY outlet_id, programme_id),
+            -- The campaign's products, for an outlet without a target per SKU of its own.
+            qs AS (SELECT DISTINCT p.id AS programme_id, s.id AS sku_id
+                     FROM app.programme p JOIN app.programme_version_product q ON q.programme_version_id = p.current_version_id
+                     JOIN app.sku s ON true JOIN app.product_node va ON va.id = s.variant_id
+                     LEFT JOIN app.product_node b1 ON b1.id = va.parent_id LEFT JOIN app.product_node b2 ON b2.id = b1.parent_id LEFT JOIN app.product_node b3 ON b3.id = b2.parent_id
+                    WHERE p.id IN (SELECT id FROM progs)
+                      AND CASE WHEN q.product_level = 'sku' THEN s.id = q.product_id ELSE q.product_id IN (va.id, b1.id, b2.id, b3.id) END),
+            sold AS (SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, ks.programme_id
+                       FROM dw.v_memo_line l JOIN ks ON ks.outlet_id = l.outlet_id AND ks.sku_id = l.sku_id JOIN app.programme pr ON pr.id = ks.programme_id
+                      WHERE l.is_effective AND l.line_kind = 'sale' AND $within
+                     UNION ALL
+                     SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, mp.programme_id
+                       FROM dw.v_memo_line l JOIN mp ON mp.outlet_id = l.outlet_id JOIN qs ON qs.programme_id = mp.programme_id AND qs.sku_id = l.sku_id JOIN app.programme pr ON pr.id = mp.programme_id
+                      WHERE l.is_effective AND l.line_kind = 'sale' AND $within AND NOT EXISTS (SELECT 1 FROM ks WHERE ks.outlet_id = l.outlet_id)),
+            ach AS (SELECT s.outlet_id, sum(s.qty_base)::bigint AS std_ach, count(DISTINCT s.memo_client_uuid)::bigint AS memo_ach,
+                           coalesce(sum(s.qty_base) FILTER (WHERE s.business_date < rl.active_from + rl.cp_day), 0) AS cp_ach
+                      FROM sold s JOIN rl ON rl.id = s.programme_id GROUP BY s.outlet_id),
+            -- The sales criteria (D-CAMPAIGN-RULES-01): one memo of the campaign's products of at least the set size, or of the smaller size without the low products.
+            crit AS (SELECT m.outlet_id, bool_or(m.qty >= m.memo_qty OR m.high >= m.memo_high) AS met
+                       FROM (SELECT s.outlet_id, rl.memo_qty, rl.memo_high, sum(s.qty_base) AS qty, sum(s.qty_base) FILTER (WHERE NOT s.sku_id::text = ANY(rl.low)) AS high
+                               FROM sold s JOIN rl ON rl.id = s.programme_id GROUP BY s.outlet_id, s.memo_client_uuid, rl.memo_qty, rl.memo_high) m GROUP BY m.outlet_id),
+            tier AS (SELECT p.id AS programme_id, t.tier_code, t.label_en, t.threshold, ${ruleOf("p.rules", "'reward_' || t.tier_code")} AS reward, t.sort_order
+                       FROM app.programme p JOIN app.programme_version_tier t ON t.programme_version_id = p.current_version_id WHERE p.id IN (SELECT id FROM progs))
         """
     }
 
     const val MEMBER_JOINS = """FROM mem JOIN app.outlet o ON o.id = mem.outlet_id ${OUTLET_JOINS}
-        LEFT JOIN enr ON enr.outlet_id = o.id LEFT JOIN app.app_user su ON su.id = enr.created_by LEFT JOIN tsum ON tsum.outlet_id = o.id LEFT JOIN ach ON ach.outlet_id = o.id"""
+        LEFT JOIN enr ON enr.outlet_id = o.id LEFT JOIN app.app_user su ON su.id = enr.created_by LEFT JOIN tsum ON tsum.outlet_id = o.id LEFT JOIN ach ON ach.outlet_id = o.id
+        LEFT JOIN mp ON mp.outlet_id = o.id LEFT JOIN rl ON rl.id = mp.programme_id LEFT JOIN crit ON crit.outlet_id = o.id
+        LEFT JOIN tier tr ON tr.programme_id = mp.programme_id AND tr.tier_code = enr.tier_code
+        LEFT JOIN LATERAL (SELECT f.label_en, f.reward FROM tier f WHERE f.programme_id = mp.programme_id
+                            ORDER BY (coalesce(f.threshold, 0) <= coalesce(ach.std_ach, 0)) DESC, CASE WHEN coalesce(f.threshold, 0) <= coalesce(ach.std_ach, 0) THEN -f.sort_order ELSE f.sort_order END LIMIT 1) ft ON true"""
 
     /** Programme name of the run's chosen programme (the file name of an Excel-only page); null when none is chosen or it is not of the family. */
     fun programmeName(h: Handle, ctx: ReportContext, family: String, firstOnly: Boolean): String? =
@@ -146,9 +185,9 @@ abstract class ProgrammeOutletReport(
     )
 }
 
-private const val CAMPAIGN_SELECT = """w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, hs.name AS house, z.code AS zone_code, z.name AS zone,
-    r.code AS route_code, r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, enr.tier_code AS incentive_slab, su.role AS submitted_by,
-    NULL::text AS sales_criteria_achieved, enr.base_target AS base_target, tsum.std_target AS std_target, tsum.memo_target AS memo_target,
+private val CAMPAIGN_SELECT = """w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, hs.name AS house, z.code AS zone_code, z.name AS zone,
+    r.code AS route_code, r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, ${NatReportSql.SLAB} AS incentive_slab, su.role AS submitted_by,
+    ${NatReportSql.CRITERIA} AS sales_criteria_achieved, enr.base_target AS base_target, tsum.std_target AS std_target, tsum.memo_target AS memo_target,
     coalesce(ach.std_ach, 0) AS std_achievement, coalesce(ach.memo_ach, 0) AS memo_achievement"""
 
 private fun campaignColumns() = listOf(
@@ -163,6 +202,11 @@ private fun campaignColumns() = listOf(
 /** `maxim-trend-setter`: the Maxim Trend Setter Campaign page (menu Reports). */
 object MaximTrendSetterReport : ProgrammeOutletReport("maxim-trend-setter", "Maxim Trend Setter Campaign", "sales", campaignColumns(), "maxim_trend_setter", single = true) {
     override fun select() = CAMPAIGN_SELECT
+
+    override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
+        val name = NatReportSql.programmeName(h, ctx, "maxim_trend_setter", true) ?: return null
+        return ReportOutputs.XlsxLayout("campaign target achievment", "By Outlet Target Achievement($name)", 5, 1, "By Outlet Target Achievement-($name).xlsx", body = true)
+    }
 }
 
 /** `superstar-campaign`: the Superstar Campaign Report page (Campaign Portal). */
@@ -199,22 +243,29 @@ object SuperstarRewardReport : ProgrammeOutletReport(
         col("memo_target", "Memo_Target", "integer"), col("std_achievement", "Std_Achievement", "integer"), col("memo_achievement", "Memo_Achievement", "integer"),
         col("std_achieve_percentage", "Std_Achieve_Percentage", "pct", unit = "%"), col("memo_achieve_percentage", "Memo_Achieve_Percentage", "pct", unit = "%"),
         col("eligible_40", "40%_Eligible", "string"), col("final_slab", "Final_Slab", "string"), col("reward_eligible", "Reward_Eligible", "string"),
-        col("reward_amount", "Reward_Amount", "string"), col("is_delivered", "Is_Delivered", "string"), col("signature", "Signature", "string"),
+        col("reward_amount", "Reward_Amount", "integer"), col("is_delivered", "Is_Delivered", "string"), col("signature", "Signature", "string"),
     ),
     "superstar", single = true, rewardPeriod = true,
 ) {
     override fun select() = """w.name AS wing, dv.name AS division, t.code AS territory_code, t.name AS territory, hs.name AS house, z.code AS zone_code, z.name AS zone,
-        r.code AS route_code, r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, NULL::text AS visit_day,
-        (SELECT sc.name FROM app.sub_channel sc WHERE sc.id = o.sub_channel_id) AS outlet_category, enr.tier_code AS initial_slab, su.role AS submitted_by,
-        NULL::text AS sales_criteria_achieved, enr.base_target AS base_target, tsum.std_target AS std_target, tsum.memo_target AS memo_target,
+        r.code AS route_code, r.name AS route, o.code AS outlet_code, o.name AS outlet_name, o.owner_name AS owner_name, 
+        CASE WHEN r.visit_kind = 'daily' THEN 'Daily' ELSE '(' || array_to_string(ARRAY[CASE WHEN (r.visit_days_mask & 1) > 0 THEN 'Sat' END, CASE WHEN (r.visit_days_mask & 2) > 0 THEN 'Sun' END,
+            CASE WHEN (r.visit_days_mask & 4) > 0 THEN 'Mon' END, CASE WHEN (r.visit_days_mask & 8) > 0 THEN 'Tue' END, CASE WHEN (r.visit_days_mask & 16) > 0 THEN 'Wed' END,
+            CASE WHEN (r.visit_days_mask & 32) > 0 THEN 'Thu' END], ', ') || ')' END AS visit_day,
+        (SELECT sc.name FROM app.sub_channel sc WHERE sc.id = o.sub_channel_id) AS outlet_category, ${NatReportSql.SLAB} AS initial_slab, su.role AS submitted_by,
+        ${NatReportSql.CRITERIA} AS sales_criteria_achieved, enr.base_target AS base_target, tsum.std_target AS std_target, tsum.memo_target AS memo_target,
         coalesce(ach.std_ach, 0) AS std_achievement, coalesce(ach.memo_ach, 0) AS memo_achievement,
         round(100::numeric * coalesce(ach.std_ach, 0) / nullif(tsum.std_target, 0), 2) AS std_achieve_percentage,
         round(100::numeric * coalesce(ach.memo_ach, 0) / nullif(tsum.memo_target, 0), 2) AS memo_achieve_percentage,
-        NULL::text AS eligible_40, NULL::text AS final_slab, NULL::text AS reward_eligible, NULL::text AS reward_amount, NULL::text AS is_delivered, NULL::text AS signature"""
+        CASE WHEN tsum.std_target IS NULL THEN NULL WHEN ${NatReportSql.CHECKPOINT} THEN 'Yes' ELSE 'No' END AS eligible_40,
+        CASE WHEN ${NatReportSql.REWARD} THEN ft.label_en ELSE 'Not Eligible' END AS final_slab, CASE WHEN ${NatReportSql.REWARD} THEN 'Yes' ELSE 'No' END AS reward_eligible,
+        CASE WHEN ${NatReportSql.REWARD} THEN ft.reward ELSE 0 END::bigint AS reward_amount,
+        CASE WHEN EXISTS (SELECT 1 FROM app.redemption rd WHERE rd.programme_id = mp.programme_id AND rd.outlet_id = o.id AND rd.voided_at IS NULL) THEN 'Yes' ELSE 'No' END AS is_delivered,
+        NULL::text AS signature"""
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
         val name = NatReportSql.programmeName(h, ctx, "superstar", true) ?: return null
-        return ReportOutputs.XlsxLayout("Superstar Reward", "Superstar Reward ( $name )", 4, 1, "Superstar Reward-($name).xlsx")
+        return ReportOutputs.XlsxLayout("Superstar Reward", "Superstar Reward($name)", 5, 1, "Superstar Reward-($name).xlsx", body = true, fractionPct = true)
     }
 }
 

@@ -33,6 +33,7 @@ Sanitised specs of the reports the current Aron portal produces, written from th
 | 15 | FF-KPI | [15-ff-kpi.md](15-ff-kpi.md) | the owner's KPI module document and KPI sheet | none | KPI Report | - | built (KPI engine, V0426) |
 | 16 | GIGO | [16-gigo.md](16-gigo.md) | one exported month of the current portal (headings and counts) | none | `/reports/gigo` | - | built (`gigo-workbook`) |
 | 17 | TSO SR Daily Dashboard | [17-tso-sr-daily.md](17-tso-sr-daily.md) | one exported day of the current portal (sheet names and headings) | none | `/reports/tso-sr-daily` | - | built (`tso-sr-daily-workbook`) |
+| 18 | Campaign rewards | [18-campaign-rewards.md](18-campaign-rewards.md) | the vendor's Superstar Reward and Maxim files | none | Maxim Trend Setter, Superstar Campaign, Superstar Reward | - | built |
 
 "Status" is strict: "built" only where an endpoint or page that produces the report's grain and columns was seen in the code. Evidence paths are in each spec.
 

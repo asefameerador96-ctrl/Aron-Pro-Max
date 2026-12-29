@@ -19,6 +19,11 @@ tables from them. It is not the migration of the vendor's history (`docs/runbook
 * Memos are cash sales without discounts: the source has no payment, due, stock or discount line.
 * A route-day that already has a memo keeps its own state and target.
 
+## Upload
+
+`infra/scripts/ops-landing.sh upload-test-history` with the same guards as every other upload (final subscription named, phrase, landing account, folder outside any git
+tree); it takes only the loader's own file names. `purge --what input` empties the container again when the load is finished.
+
 ## Before and after
 
 1. Note the UTC time before the first apply: the way back is a point-in-time restore of the server (captured rows cannot be deleted, by design).
