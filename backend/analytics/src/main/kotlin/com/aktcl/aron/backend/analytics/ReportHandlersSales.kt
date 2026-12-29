@@ -187,7 +187,7 @@ object StdMemoByRouteReport : ReportHandler {
                       FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                       LEFT JOIN dw.dim_outlet o ON o.outlet_id = l.outlet_id LEFT JOIN app.sub_channel sc ON sc.id = o.sub_channel_id
                       LEFT JOIN web w ON w.route_id = l.route_id AND w.business_date = l.business_date AND w.sku_id = l.sku_id
-                     WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
+                     WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
                        AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND w.sku_id IS NULL
                     UNION ALL
                     SELECT w.route_id, w.business_date, 'Not classified', w.sku_id, w.sold_qty_base, NULL::uuid, w.memo_count FROM web w),
@@ -399,7 +399,7 @@ object OnlineOfflineSalesReport : ReportHandler {
             ms AS (SELECT m.route_id, m.business_date, sum(l.qty_base) FILTER (WHERE m.captured_offline) AS off_q, sum(l.qty_base) FILTER (WHERE NOT m.captured_offline) AS on_q
                      FROM dw.fact_memo m JOIN dw.fact_memo_line l ON l.memo_client_uuid = m.memo_client_uuid AND l.business_date = m.business_date
                      JOIN dw.dim_product p ON p.sku_id = l.sku_id
-                    WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
+                    WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
                       AND m.entry_source = 'device' AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND p.category_code = 'cigarette'
                     GROUP BY m.route_id, m.business_date)
             SELECT ${sel.joinToString(", ")}
@@ -435,7 +435,7 @@ object OnlineOfflineCallsReport : ReportHandler {
             WITH base AS (SELECT a.route_id, a.business_date FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")}),
             cl AS (SELECT f.route_id, f.business_date, count(*) FILTER (WHERE v.captured_offline) AS off_c, count(*) FILTER (WHERE NOT v.captured_offline) AS on_c
                      FROM dw.fact_visit f JOIN app.visit v ON v.client_uuid = f.visit_client_uuid AND v.business_date = f.business_date
-                    WHERE ${ctx.dateClause("f.business_date")} AND ${ctx.zoneClause("f.zone_id")} AND ${ctx.routeClause("f.route_id")}
+                    WHERE ${ctx.dateClause("f.business_date")} AND ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("f.zone_id")} AND ${ctx.routeClause("f.route_id")}
                       AND f.completed AND NOT f.voided AND f.visit_kind = 'sr_call'
                     GROUP BY f.route_id, f.business_date)
             SELECT ${sel.joinToString(", ")}

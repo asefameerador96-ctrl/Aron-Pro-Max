@@ -309,25 +309,43 @@ class ReportEngine(
         return q
     }
 
+    /** A report sorts and groups whole wings: with the server's 4 MB per sort it spills to disk. The setting ends with the transaction. */
+    private fun <T> roomy(h: Handle, block: (Handle) -> T): T =
+        if (h.isInTransaction) { h.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); block(h) }
+        else h.inTransaction<T, Exception> { it.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); block(it) }
+
     /** Row count without fetching rows (used to choose inline or job and to refuse oversized exports). */
-    fun count(h: Handle, key: String, ctx: ReportContext, only: String? = null): Int {
+    fun count(h: Handle, key: String, ctx: ReportContext, only: String? = null): Int = roomy(h) { hh ->
         val (from, spec) = wrapped(handler(key), ctx, only)
-        return query(h, "SELECT count(*) FROM $from", ctx, spec).mapTo(Int::class.java).one()
+        query(hh, "SELECT count(*) FROM $from", ctx, spec).mapTo(Int::class.java).one()
     }
+
+    /** [count] with at most [QUICK_COUNT] of database time; null when that is not enough, and the export then becomes a job, which counts again without the hurry. */
+    fun quickCount(h: Handle, key: String, ctx: ReportContext): Int? =
+        try { h.inTransaction<Int, Exception> { it.execute("SET LOCAL statement_timeout = '$QUICK_COUNT'"); count(it, key, ctx) } } catch (e: Exception) { if (timedOut(e)) null else throw e }
 
     fun json(h: Handle, key: String, ctx: ReportContext): ReportResult = jsonUncharged(h, key, ctx).also { if (readsPii(key, ctx)) chargeListRead(ctx, it.rows.size) }
 
     private fun jsonUncharged(h: Handle, key: String, ctx: ReportContext): ReportResult {
         val handler = handler(key); val cols = handler.columns(ctx); val q = ctx.query
         val (from, spec) = wrapped(handler, ctx)
-        val total = count(h, key, ctx)
-        val rows = query(h, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, q)} LIMIT :lim OFFSET :off", ctx, spec)
-            .bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size)
-            .map { rs, _ -> rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay) }.list()
         val totalCols = spec.totalColumns.filter { k -> cols.any { it.key == k && (ctx.pii || !it.pii) } }
-        val totals = if (totalCols.isEmpty()) null else
-            query(h, "SELECT " + totalCols.joinToString(", ") { "coalesce(sum(\"$it\"), 0) AS \"$it\"" } + " FROM $from", ctx, spec)
-                .map { rs, _ -> totalCols.associateWith { scalar(rs.getObject(it)) } }.one()
+        // The report runs once: its rows are kept for the statement, and the count, the totals and the page are read from them. A page past the end has the count and no row.
+        val sums = totalCols.mapIndexed { i, k -> ", coalesce(sum(\"$k\"), 0) AS \"__t$i\"" }.joinToString("")
+        val sql = """
+            WITH "__rep" AS MATERIALIZED (SELECT * FROM $from), "__agg" AS (SELECT count(*) AS "__n"$sums FROM "__rep"),
+            "__page" AS (SELECT p.*, row_number() OVER () AS "__rn" FROM (SELECT * FROM "__rep" ORDER BY ${orderBy(handler, cols, q)} LIMIT :lim OFFSET :off) p)
+            SELECT * FROM "__agg" LEFT JOIN "__page" ON true ORDER BY "__rn"
+        """.trimIndent()
+        var total = 0
+        var totals: Map<String, JsonElement>? = null
+        val rows = roomy(h) { hh ->
+            query(hh, sql, ctx, spec).bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size).map { rs, _ ->
+                total = rs.getInt("__n")
+                if (totalCols.isNotEmpty() && totals == null) totals = totalCols.withIndex().associate { (i, k) -> k to scalar(rs.getObject("__t$i")) }
+                if (rs.getObject("__rn") == null) emptyList() else listOf(rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay))
+            }.list().flatten()
+        }
         return ReportResult(key, clock.now().wire(), visibleColumns(key, ctx), rows, totals, q.output.page, q.output.page_size, total)
     }
 
@@ -342,7 +360,7 @@ class ReportEngine(
             query(hh, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
                 .map { rs, _ -> rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
         }
-        if (h.isInTransaction) read(h) else h.useTransaction<Exception> { read(it) }
+        roomy(h) { read(it) }
         return n
     }
 
@@ -373,7 +391,7 @@ class ReportEngine(
 
     // ---------------- export log (hash-chained audit_log, one row per print/xlsx/pdf export) ----------------
 
-    fun logExport(h: Handle, exportId: String, key: String, format: String, ctx: ReportContext, rows: Int, requestId: String?) {
+    fun logExport(h: Handle, exportId: String, key: String, format: String, ctx: ReportContext, rows: Int?, requestId: String?) {
         val after = buildJsonObject {
             put("report_key", key); put("format", format); put("rows", rows); put("pii", readsPii(key, ctx))
             put("from", ctx.from.toString()); put("to", ctx.to.toString())
@@ -464,6 +482,13 @@ class ReportEngine(
  * task or QC line with no route in the caller's zones would come back).
  */
 private val NO_ROUTE = listOf(-2L)
+
+/** Memory of one sort or hash of a report statement, and the database time a download may spend on counting its rows before it becomes a background file. */
+private const val REPORT_WORK_MEM = "48MB"
+private const val QUICK_COUNT = "8s"
+
+/** The database cancelled the statement at its time limit (SQLSTATE 57014). */
+internal fun timedOut(e: Throwable): Boolean = generateSequence(e) { it.cause }.filterIsInstance<java.sql.SQLException>().any { it.sqlState == "57014" }
 
 /** The key of an output column: what a header search may name. */
 private val COLUMN_KEY = Regex("[a-z][a-z0-9_]{0,63}")

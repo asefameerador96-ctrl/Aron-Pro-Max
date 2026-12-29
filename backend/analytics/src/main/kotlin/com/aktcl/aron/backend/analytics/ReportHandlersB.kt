@@ -456,7 +456,7 @@ object DiscountReport : ReportHandler {
         SELECT d.business_date, m.memo_no, g.route_code, d.kind, d.offer_id, s.code AS sku_code, d.qty_base, d.value_mtk
           FROM app.memo_discount d JOIN dw.fact_memo m ON m.memo_client_uuid = d.memo_client_uuid AND m.business_date = d.business_date JOIN dw.dim_geo g ON g.route_id = m.route_id
           LEFT JOIN app.sku s ON s.id = d.sku_id
-         WHERE ${ctx.dateClause("d.business_date")} AND d.voided_at IS NULL AND m.status = 'active' AND m.line_count > 0 AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} $filter
+         WHERE ${ctx.dateClause("d.business_date")} AND ${ctx.dateClause("m.business_date")} AND d.voided_at IS NULL AND m.status = 'active' AND m.line_count > 0 AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} $filter
         """,
         binds, listOf("qty_base", "value_mtk"),
         )
@@ -485,7 +485,7 @@ object FreeSampleReport : ReportHandler {
             SELECT ${(listOf("min(g.wing_name) AS wing", "min(g.division_name) AS division", "min(g.territory_name) AS territory", "min(g.zone_name) AS zone", "min(g.route_name) AS route") + values).joinToString(", ")}
               FROM app.memo_line ml JOIN dw.fact_memo m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
               JOIN dw.dim_geo g ON g.route_id = m.route_id ${AsWasSql.product("p", "ml.sku_id", "ml.business_date", "JOIN", lo = ":from", hi = ":to")}
-             WHERE ${ctx.dateClause("ml.business_date")} AND ml.line_kind = 'free_sample' AND ml.voided_at IS NULL AND m.status = 'active' AND m.line_count > 0
+             WHERE ${ctx.dateClause("ml.business_date")} AND ${ctx.dateClause("m.business_date")} AND ml.line_kind = 'free_sample' AND ml.voided_at IS NULL AND m.status = 'active' AND m.line_count > 0
                AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")}
              GROUP BY g.wing_id, g.division_id, g.territory_id, g.zone_id, g.route_id
             """,

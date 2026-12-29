@@ -214,7 +214,7 @@ private fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
                        sum(ml.qty_base) FILTER (WHERE s.category_code = 'lighter') AS lighter, sum(ml.qty_base) FILTER (WHERE s.category_code = 'match') AS match
                   FROM app.memo_line ml JOIN app.sku s ON s.id = ml.sku_id   -- the category from the master, not from the 10-minute dimension copy
                   JOIN dw.fact_memo m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-                 WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
+                 WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.dateClause("ml.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
                    AND ml.voided_at IS NULL AND ml.line_kind = 'sale' GROUP BY 1, 2, 3),
         dues AS (SELECT c.outlet_id, c.route_id, ${if (byDay) "c.business_date" else "NULL::date"} AS d, sum(c.amount_mtk) AS amt FROM app.due_collection c JOIN dw.dim_geo g ON g.route_id = c.route_id
                   WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2, 3),
