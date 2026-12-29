@@ -56,7 +56,15 @@ object AsthaLocal {
             val perBrand = sales.groupBy { data.skuBrand[it.skuId] }
             rows = rows.map { r ->
                 if (r.month != month || m.outletId !in enrolled || (r.outletId != null && r.outletId != m.outletId) || (m.routeId != null && r.routeId != m.routeId)) return@map r
-                if (r.brandId == null) return@map if (m.memoKind == "sale" && hasCigaretteSale) r.copy(memoAchieved = (r.memoAchieved + sign).coerceAtLeast(0)) else r
+                if (r.brandId == null) {
+                    if (m.memoKind != "sale" || !hasCigaretteSale) return@map r
+                    // An All Brand volume or value target is met by every cigarette (D-ASTHA-LIST-02); without one the row counts memos only.
+                    val all = if (r.stdTargetMilli > 0 || r.valueTargetMtk > 0) sales.filter { data.skuUnits[it.skuId]?.category == "cigarette" } else emptyList()
+                    return@map r.copy(
+                        memoAchieved = (r.memoAchieved + sign).coerceAtLeast(0), stdAchievedMilli = (r.stdAchievedMilli + sign * all.sumOf { it.qtyBase * 1000L }).coerceAtLeast(0),
+                        valueAchievedMtk = (r.valueAchievedMtk + sign * all.sumOf { if (valueNet) it.grossMtk - it.offerMtk else it.grossMtk }).coerceAtLeast(0),
+                    )
+                }
                 val ls = perBrand[r.brandId].orEmpty()
                 if (ls.isEmpty()) return@map r
                 val std = ls.sumOf { it.qtyBase * 1000L }; val mtk = ls.sumOf { if (valueNet) it.grossMtk - it.offerMtk else it.grossMtk }

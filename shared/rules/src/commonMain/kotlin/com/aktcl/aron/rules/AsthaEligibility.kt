@@ -32,9 +32,12 @@ object AsthaEligibility {
         val memoRows = rows.filter { it.brandId == null }
         val memoTarget = memoRows.fold(0L) { a, r -> checkedAdd(a, r.memoTarget) }
         val memoAchieved = memoRows.fold(0L) { a, r -> checkedAdd(a, r.memoAchieved) }
-        if (perBrand.isEmpty() && memoTarget <= 0L) return Verdict.UNKNOWN
+        // A list without brands sets one volume target for all cigarettes on the All Brand row (D-ASTHA-LIST-02); it counts only where no brand has a target.
+        val allTarget = memoRows.fold(0L) { a, r -> checkedAdd(a, r.stdTargetMilli) }
+        val allAchieved = memoRows.fold(0L) { a, r -> checkedAdd(a, r.stdAchievedMilli) }
+        if (perBrand.isEmpty() && allTarget <= 0L && memoTarget <= 0L) return Verdict.UNKNOWN
         val volumeOk = when {
-            perBrand.isEmpty() -> true // no volume target: nothing to reach
+            perBrand.isEmpty() -> allAchieved >= allTarget // no volume target: nothing to reach
             eachBrand(quarterKey) -> perBrand.values.all { it.second >= it.first }
             else -> perBrand.values.sumOf { it.second } >= perBrand.values.sumOf { it.first }
         }

@@ -44,6 +44,17 @@ class AsthaOutletReportTest : ReportFixture() {
         assertEquals(100.0, o5.num("volume_achievement_pct")); assertEquals(0L, o5.long("volume_remaining")); assertEquals(1L, o5.long("brands_reached")); assertEquals(100.0, o5.num("memo_achievement_pct"))
     }
 
+    /** D-ASTHA-LIST-02: a list without brands sets one volume target on the All Brand row; it counts in a month without a brand target and gives way to one. */
+    @Test
+    fun aVolumeTargetWithoutABrandCountsWhereNoBrandHasOne() = app {
+        fun month(m: String, brand: String, std: Int) = fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.astha_target (month, route_id, outlet_id, brand_id, std_target, memo_target) SELECT DATE '$m', r.id, o.id, (SELECT id FROM app.product_node WHERE level = 'brand' AND code = '$brand'), $std, 2 FROM app.route r, app.outlet o WHERE r.code = 'R1' AND o.code = 'O1'")
+        }
+        month("2026-12-01", "", 70); month("2027-01-01", "", 500); month("2027-01-01", "B1", 40)
+        suspend fun target(from: String, to: String) = run(10, Role.ANALYST, "astha", """{"period":{"from":"$from","to":"$to"},"output":{"format":"json","page_size":500}}""").result().rows().by("outlet_code", "O1").long("volume_target")
+        assertEquals(70L, target("2026-12-01", "2026-12-31")); assertEquals(220L, target("2026-10-01", "2026-12-31")); assertEquals(40L, target("2027-01-01", "2027-01-31"))
+    }
+
     @Test
     fun theColumnsAreTheVendorsInOrderAndThePhoneIsPersonal() = app {
         fun keys(r: JsonObject) = (r["columns"] as JsonArray).map { it.jsonObject.str("key")!! }
