@@ -11,6 +11,7 @@ import { ProgrammeShopsUpload } from "@/components/admin/shop-list-upload";
 import { LoyaltyStatusPanel } from "@/components/admin/loyalty-status-panel";
 import { Card, NextLink, PageHeading, one, qs, type SearchParams } from "@/components/admin/kit/page";
 import { apiClient, outcome } from "@/lib/api/client";
+import { loadCampaignRefs } from "@/lib/admin/campaigns-load";
 import { loadGrants } from "@/lib/admin/modules";
 import { activationBlocked, canReadLoyalty, cursorParam, ID_RE, canWriteLoyalty, isCampaignKind, nextProgrammeStatuses, type Enrolment, type ProgrammeVersion, type Tier } from "@/lib/admin/loyalty";
 import { campaignFromRules, rewardOf } from "@/lib/admin/loyalty-campaign";
@@ -72,6 +73,7 @@ export default async function LoyaltyDetailPage({ params, searchParams }: { para
   const tiers = p.tiers ?? [];
   const scope = p.scope ?? [];
   const qualifying = p.qualifying ?? [];
+  const refs = scope.length + qualifying.length > 0 ? await loadCampaignRefs(session.at, { nodeTypes: scope.map((n) => n.node_type) }) : null; // the names behind the ids, only of the levels shown
   const saved = one(sp.saved);
   const dl = (label: string, value: string) => (
     <div className="min-w-0"><dt className="text-label text-secondary">{label}</dt><dd className="text-body text-primary [overflow-wrap:anywhere]">{value}</dd></div>
@@ -125,9 +127,9 @@ export default async function LoyaltyDetailPage({ params, searchParams }: { para
         )}
         {isCampaignKind(p.kind) ? <CampaignSettings locale={locale} rules={(p.rules ?? {}) as RulesMap} tiers={tiers} /> : null}
         <h3 className="text-label text-secondary">{t(locale, "loy.detail.scope")}</h3>
-        <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-scope">{scope.length === 0 ? t(locale, "loy.detail.scope_all") : scope.map((n) => scopeLabel(locale, n)).join(", ")}</p>
+        <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-scope">{scope.length === 0 ? t(locale, "loy.detail.scope_all") : scope.map((n) => scopeLabel(locale, n, refs?.nodes)).join(", ")}</p>
         <h3 className="text-label text-secondary">{t(locale, "loy.detail.qualifying")}</h3>
-        <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-qualifying">{qualifying.length === 0 ? t(locale, "loy.detail.qualifying_all") : qualifying.map((q) => qualifyingLabel(locale, q)).join(", ")}</p>
+        <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-qualifying">{qualifying.length === 0 ? t(locale, "loy.detail.qualifying_all") : qualifying.map((q) => qualifyingLabel(locale, q, refs?.products)).join(", ")}</p>
       </Card>
       {canWrite ? <LoyaltyStatusPanel programmeId={p.programme_id} moves={moves} pastEnd={activationBlocked(p.active_to, businessDate())} superOnlyNote={p.status === "draft" && moves.length === 0} /> : null}
       <Card title={t(locale, "loy.progress.heading")} testId="programme-progress">

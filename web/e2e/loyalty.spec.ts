@@ -278,7 +278,7 @@ test("server refusals light the field and say the right thing: a taken code, a d
   await page.locator("#lf-reason").fill("Only the name changes here");
   await page.getByTestId("lf-submit").click();
   await expect(page.getByTestId("programme-saved")).toBeVisible();
-  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · #11, Wing · #1"); // kept
+  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · #11, Wing · wing-1 · Dhaka Wing"); // kept
   await expect(page.getByTestId("programme-qualifying")).toContainText("Brand · #1");
   await expect(page.getByTestId("programme-version")).toHaveCount(2);
 });

@@ -18,6 +18,10 @@ TargetBatchResult:
     unchanged:
       type: integer
       minimum: 0
+    shops_changed:
+      type: integer
+      minimum: 0
+      description: 'Contract 1.79.0, Astha targets: shops whose channel or Astha category this batch changed.'
     revision_id:
       type:
       - integer

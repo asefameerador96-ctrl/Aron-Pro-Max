@@ -65,8 +65,12 @@ fun Route.asthaTargetUploadRoutes(d: AsthaTargetUploadDeps) {
     }
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-data class AsthaBatchResultOut(val batch_uuid: String, val inserted: Int, val updated: Int, val unchanged: Int)
+data class AsthaBatchResultOut(
+    val batch_uuid: String, val inserted: Int, val updated: Int, val unchanged: Int,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val shops_changed: Int? = null,
+)
 
 private const val MAX_ROWS = 50_000
 private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -74,7 +78,7 @@ private val STD_RE = Regex("^\\d{1,13}(\\.\\d{1,3})?$")
 private val MTK_RE = Regex("^(0|[1-9][0-9]{0,17})$")
 private val MONTH_RE = Regex("^(\\d{4})-(0[1-9]|1[0-2])$")
 
-private class TargetRow(val outlet: Long, val brand: Long?, val month: LocalDate, val std: BigDecimal, val memo: Int, val value: Long)
+private class TargetRow(val outlet: Long, val brand: Long?, val month: LocalDate, val std: BigDecimal, val memo: Int, val value: Long, val tier: String? = null)
 
 /**
  * Roles that may enter targets: SUPERADMIN always, plus the roles named in `cfg.astha.target_entry_roles`, matched exactly as the contract enum spells them (upper case).
@@ -93,7 +97,7 @@ private fun readTargetRows(o: JsonObject, quarter: AsthaQuarter): List<TargetRow
     return a.mapIndexed { i, e ->
         val r = e as? JsonObject ?: adminBad("body.rows[$i]", "not_an_object")
         atElement("body.rows[$i]") {
-            r.only(setOf("outlet_id", "brand_id", "month", "std_target", "memo_target", "value_target_mtk"))
+            r.only(setOf("outlet_id", "brand_id", "month", "std_target", "memo_target", "value_target_mtk", "tier"))
             val outlet = r.id("outlet_id", required = true)!!
             val brand = r.id("brand_id", required = false, nullable = true)
             val monthText = r.str("month", 7, 7, required = true)!!
@@ -113,7 +117,7 @@ private fun readTargetRows(o: JsonObject, quarter: AsthaQuarter): List<TargetRow
             }
             val month = LocalDate.parse("$monthText-01")
             if (!seen.add(Triple(outlet, brand ?: 0L, month))) adminBad("body.rows[$i]", "duplicate")
-            TargetRow(outlet, brand, month, BigDecimal(stdText).setScale(3), memo, value)
+            TargetRow(outlet, brand, month, BigDecimal(stdText).setScale(3), memo, value, r.str("tier", 1, 60, required = false)?.trim()?.lowercase())
         }
     }
 }
@@ -121,7 +125,7 @@ private fun readTargetRows(o: JsonObject, quarter: AsthaQuarter): List<TargetRow
 private fun fingerprint(quarter: String, rows: List<TargetRow>, reason: String): String {
     val text = buildString {
         append("astha_targets|").append(quarter).append('|').append(reason.trim())
-        rows.map { "${it.outlet}:${it.brand ?: 0}:${it.month}:${it.std.toPlainString()}:${it.memo}:${it.value}" }.sorted().forEach { append('|').append(it) }
+        rows.map { "${it.outlet}:${it.brand ?: 0}:${it.month}:${it.std.toPlainString()}:${it.memo}:${it.value}${it.tier?.let { t -> ":$t" } ?: ""}" }.sorted().forEach { append('|').append(it) }
     }
     return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 }
@@ -180,6 +184,36 @@ private fun asthaBrands(h: Handle, rows: List<TargetRow>) {
     rows.forEachIndexed { i, r -> if (r.brand != null && r.brand !in known) adminBad("body.rows[$i].brand_id", "not_a_brand") }
 }
 
+/**
+ * The Astha category of the listed shops (contract 1.79.0, D-ASTHA-LIST-02): outlet id to the sub-channel of its `tier`. An unknown tier, or two tiers for one shop, is a 400 that names the row.
+ * A list without tiers changes no shop.
+ */
+private fun asthaTiers(h: Handle, rows: List<TargetRow>): Map<Long, Long> {
+    if (rows.none { it.tier != null }) return emptyMap()
+    val known = h.createQuery("SELECT id, lower(code) AS c, lower(name) AS n FROM app.sub_channel WHERE channel = 'Astha' AND status = 'active'")
+        .map { rs, _ -> listOf(rs.getString("c") to rs.getLong("id"), rs.getString("n") to rs.getLong("id")) }.list().flatten().toMap()
+    val out = HashMap<Long, Long>()
+    val errors = ArrayList<FieldError>()
+    rows.forEachIndexed { i, r ->
+        val tier = r.tier ?: return@forEachIndexed
+        val id = known[tier]
+        if (id == null) errors += FieldError("body.rows/$i/tier", "unknown_category") else if (out.getOrPut(r.outlet) { id } != id) errors += FieldError("body.rows/$i/tier", "two_categories")
+    }
+    if (errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "the list names an Astha category that does not exist, or two for one shop", errors = errors.take(1_000))
+    return out
+}
+
+private const val ASTHA_SHOPS = "app.outlet o JOIN unnest(CAST(:o AS bigint[]), CAST(:s AS bigint[])) AS x(outlet_id, sub_channel_id) ON x.outlet_id = o.id " +
+    "WHERE o.status <> 'merged' AND (o.channel, o.sub_channel_id) IS DISTINCT FROM ('Astha', x.sub_channel_id)"
+
+private fun asthaShopsToChange(h: Handle, tiers: Map<Long, Long>): Int = if (tiers.isEmpty()) 0 else h.createQuery("SELECT count(*) FROM $ASTHA_SHOPS")
+    .bindArray("o", Long::class.javaObjectType, tiers.keys.toList()).bindArray("s", Long::class.javaObjectType, tiers.values.toList()).mapTo(Int::class.java).one()
+
+/** Makes each listed shop an Astha shop of its category; the class history of the outlet keeps the old channel and category for the days before. Locked in id order. */
+private fun asthaActivate(h: Handle, tiers: Map<Long, Long>, by: Long): Int = if (tiers.isEmpty()) 0 else h.createUpdate(
+    "WITH c AS (SELECT o.id, x.sub_channel_id FROM $ASTHA_SHOPS ORDER BY o.id FOR UPDATE OF o) UPDATE app.outlet t SET channel = 'Astha', sub_channel_id = c.sub_channel_id, updated_by = :by FROM c WHERE t.id = c.id",
+).bindArray("o", Long::class.javaObjectType, tiers.keys.toList()).bindArray("s", Long::class.javaObjectType, tiers.values.toList()).bind("by", by).execute()
+
 /** The Astha programme the rows bind to: exactly one active in the quarter binds; none or several leave the rows programme-less (the bundle reads by route and month), which the preview reports. */
 private fun asthaProgramme(h: Handle, quarter: AsthaQuarter): Pair<Long?, String> {
     val programmes = h.createQuery("SELECT id FROM app.programme WHERE kind = 'astha' AND status = 'active' AND active_from <= :last AND active_to >= :first ORDER BY id LIMIT 2")
@@ -216,6 +250,8 @@ private fun asthaWrite(h: Handle, actor: AronPrincipal, makerId: Long, batch: UU
     asthaBrands(h, rows)
     val programmeId = asthaProgramme(h, quarter).first   // bound only when exactly one Astha programme is active in the quarter; otherwise the row is programme-less (the bundle reads by route and month)
     val n = rows.size
+    val tiers = asthaTiers(h, rows)
+    val shops = asthaActivate(h, tiers, makerId)
     val before = asthaSnapshot(h, rows, route)
     val counts = asthaCounts(h, rows, route)
     h.createUpdate(
@@ -238,9 +274,9 @@ private fun asthaWrite(h: Handle, actor: AronPrincipal, makerId: Long, batch: UU
     )
     AuditLog.write(
         h, actor, "astha_target", quarterLabel, "upload", null,
-        auditObj("batch_uuid" to batch.toString(), "rows" to n, "inserted" to inserted, "updated" to updated, "unchanged" to unchanged), reason, requestId, via = if (actor.isPhone) "api" else "web",
+        auditObj("batch_uuid" to batch.toString(), "rows" to n, "inserted" to inserted, "updated" to updated, "unchanged" to unchanged, "shops_changed" to shops), reason, requestId, via = if (actor.isPhone) "api" else "web",
     )
-    return AsthaBatchResultOut(batch.toString(), inserted, updated, unchanged)
+    return AsthaBatchResultOut(batch.toString(), inserted, updated, unchanged, if (tiers.isEmpty()) null else shops)
 }
 
 /** Total of the value targets in integer milli-taka, saturating at Long.MAX_VALUE (the value band of an approval policy compares it; it never wraps). */
@@ -277,6 +313,7 @@ private suspend fun putAsthaTargets(call: ApplicationCall, d: AsthaTargetUploadD
                     return@inTransaction ResponseJson.encodeToJsonElement(AsthaBatchResultOut.serializer(), AsthaBatchResultOut(batch.toString(), r[1] as Int, r[2] as Int, r[3] as Int))
                 }
             asthaBrands(h, rows)
+            val tiers = asthaTiers(h, rows)
             if (dry) {
                 // The preview (D-TARGET-PORTAL-07): the counts the real call would give, and how the rows bind to a programme; nothing is written.
                 val (ins, upd) = asthaCounts(h, rows, route)
@@ -284,6 +321,7 @@ private suspend fun putAsthaTargets(call: ApplicationCall, d: AsthaTargetUploadD
                 return@inTransaction buildJsonObject {
                     put("batch_uuid", batch.toString()); put("dry_run", true); put("inserted", ins); put("updated", upd); put("unchanged", rows.size - ins - upd)
                     put("programme_binding", binding); put("value_target_mtk", asthaValue(rows).toString()); put("content_sha256", hash)
+                    if (tiers.isNotEmpty()) put("shops_changed", asthaShopsToChange(h, tiers))
                 }
             }
             TargetPortal.requireSamePreview(preview, hash)   // D-TARGET-PORTAL-11: the commit carries exactly the content the preview judged
@@ -352,6 +390,7 @@ class AsthaTargetUploadSubject(private val clock: AronClock = AronClock.SYSTEM, 
             val x = parsed(request.payload)
             asthaRoutes(h, x.rows, makerScope(request))
             asthaBrands(h, x.rows)
+            asthaTiers(h, x.rows)
         } catch (e: ApiProblem) {
             throw ApiProblem(ProblemCode.ERR_CONFLICT, "the upload is no longer valid or no longer in the maker's territory; submit it again")
         }

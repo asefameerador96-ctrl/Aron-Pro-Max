@@ -39,3 +39,8 @@ AsthaTargetPreview:
       description: Total value target in integer milli-taka (decimal string).
     content_sha256:
       $ref: '#/components/schemas/ContentHash'
+    shops_changed:
+      type: integer
+      minimum: 0
+      description: 'Contract 1.79.0: shops whose channel or Astha category the commit would change (only when a
+        row names a category).'

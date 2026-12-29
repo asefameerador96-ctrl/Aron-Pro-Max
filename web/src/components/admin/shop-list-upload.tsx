@@ -55,7 +55,7 @@ export function ProgrammeShopsUpload({ programmeId, month, slabs, targets }: { p
   );
 }
 
-type AsthaPreview = PreviewBase & { inserted: number; updated: number; unchanged: number };
+type AsthaPreview = PreviewBase & { inserted: number; updated: number; unchanged: number; shops_changed?: number };
 
 export function AsthaListUpload({ current }: { current: string }) {
   const { t } = useI18n();
@@ -84,7 +84,7 @@ export function AsthaListUpload({ current }: { current: string }) {
           columnsText: t("shl.astha.cols"),
           columnLabel: (c) => t(`shl.col.${c}` as MessageKey),
           problemKey: (c) => `shl.problem.${c}`,
-          summaryText: (p, n) => t("shl.astha.summary", { inserted: n(p.inserted), updated: n(p.updated), unchanged: n(p.unchanged) }),
+          summaryText: (p, n) => t("shl.astha.summary", { inserted: n(p.inserted), updated: n(p.updated), unchanged: n(p.unchanged) }) + (p.shops_changed === undefined ? "" : ` ${t("shl.astha.shops", { n: n(p.shops_changed) })}`),
           committedKey: "shl.astha.committed",
           pendingKey: "shl.astha.pending",
           leaveOutKey: "shl.leave_out",

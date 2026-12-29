@@ -54,6 +54,11 @@ describe("Astha retailers of a quarter", () => {
     expect(p.rows).toEqual(["2026-10", "2026-11", "2026-12"].map((month) => ({ outlet_code: "X1", month, std_target: "5000.000", memo_target: 12, value_target_mtk: "1500500" })));
     expect(p.sheetRows).toEqual([2, 2, 2]);
   });
+  it("the category of a shop travels with every month", () => {
+    const p = parseAsthaList([["C Code", "Astha Category", "std_target", "memo_target"], ["X1", "Gold ", 5000, 12], ["X2", null, 5, 1]], "2026-Q4");
+    expect(p.rows.map((r) => (r as { tier?: string }).tier)).toEqual(["Gold", "Gold", "Gold", undefined, undefined, undefined]);
+    expect(asthaListRules({ batch_uuid: U, rows: p.rows, quarter: "2026-Q4" })).toEqual([]);
+  });
   it("a month outside the quarter, a missing target column and the template", () => {
     expect(parseAsthaList([["outlet_code", "month", "std_target", "memo_target"], ["X1", "2027-01", 5, 1]], "2026-Q4").issues).toEqual([{ row: 2, column: "month", code: "other_quarter" }]);
     expect(parseAsthaList([["outlet_code"], ["X1"]], "2026-Q4").issues.map((i) => i.column)).toEqual(["std_target", "memo_target"]);

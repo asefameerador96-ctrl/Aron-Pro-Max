@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.78.0
+  version: 1.79.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -132,6 +132,7 @@ info:
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
     - 1.76.0 (lane portal-parity, D-PORTAL-PARITY-14; no migration; additive except THREE new values of the response enum `ReportKey`; request file `docs/requests/contract-1.76-tso-sr-daily.md`): the TSO SR Daily Dashboard Report of the current portal: `tso-sr-daily`, `tso-sr-daily-missed` and `tso-sr-daily-workbook` (ONE xlsx file, a Summary sheet and one sheet of missed outlets per brand). Request side: `ReportQuery.classification` (`total` default, `channel`, `sub_channel`) is the Classification Type of `std-memo-by-route`.
+    - 1.79.0 (lane portal-parity, D-ASTHA-LIST-02; no migration; additive; request file `docs/requests/contract-1.79-astha-category.md`): a row of `AsthaTargetWrite` may carry `tier`, the Astha category of the shop (code or name of an active Astha sub-channel): the commit then makes the shop an Astha shop of that category. `AsthaTargetPreview` and `TargetBatchResult` gain the optional `shops_changed`.
     - 1.78.0 (lane portal-parity, D-CAMPAIGN-SHOPS-01; no migration; additive; request file `docs/requests/contract-1.78-campaign-shops.md`): the shop list of a programme by outlet CODE, `putProgrammeShops` (slab, base target and the stick and memo target of a month, with `dry_run`). `ProgrammeEnrolment` gains the read-only `outlet_code` and `outlet_name`. A row of `AsthaTargetWrite` may name its shop by `outlet_code` and its brand by `brand_code` instead of the ids.
     - 1.77.0 (lane portal-parity, D-PORTAL-PARITY-17; no migration; additive, request side only; request file `docs/requests/contract-1.77-sub-channel-list.md`): `ReportQuery.pick_list` gains `sub_channel`, the options of the Sub Channel filter of the outlet reports (the ids that `ReportQuery.sub_channels` compares).
     - 1.75.0 (lane portal-parity, D-PORTAL-PARITY-11 to 13; no migration; additive except FOUR new values of the response enum `ReportKey`; request file `docs/requests/contract-1.75-gigo.md`): the GIGO Report of the current portal. New report keys `gigo-outlets`, `gigo-summary` and `gigo-workbook` (the eight sheets in ONE xlsx file); `gigo` stays the attendance list. `by-outlet-product` takes `std_memo_type` and `sub_channels`, `by-outlet-by-day` the product filters. New key `outlet-approval` (the undecided outlet requests, read only); `outlet-requests` with one `request_type` answers that category's own columns.
@@ -17447,6 +17448,7 @@ components:
         programme_binding: { type: string, enum: [single, none, ambiguous], description: 'single = the rows bind to the one active Astha programme; none or ambiguous = programme-less (the bundle reads by route and month).' }
         value_target_mtk: { type: string, pattern: '^[0-9]+$', description: Total value target in integer milli-taka (decimal string). }
         content_sha256: { $ref: '#/components/schemas/ContentHash' }
+        shops_changed: { type: integer, minimum: 0, description: 'Contract 1.79.0: shops whose channel or Astha category the commit would change (only when a row names a category).' }
     SalesPlanWrite:
       type: object
       required: [valid_from, sku_ids, change_reason]
@@ -18445,6 +18447,7 @@ components:
         inserted: { type: integer, minimum: 0 }
         updated: { type: integer, minimum: 0 }
         unchanged: { type: integer, minimum: 0 }
+        shops_changed: { type: integer, minimum: 0, description: 'Contract 1.79.0, Astha targets: shops whose channel or Astha category this batch changed.' }
         revision_id: { type: [integer, 'null'], format: int64, minimum: 1, description: Monthly targets - the pending revision created (live after approval). }
         status: { type: string, enum: [pending_approval], description: 'Contract 1.52.0: only when the approval policy of the subject is maker_checker; the batch waits for approval.' }
         approval_request_id: { $ref: '#/components/schemas/Id' }
@@ -19892,6 +19895,7 @@ components:
               std_target: { type: string, pattern: '^\d{1,13}(\.\d{1,3})?$', description: Never negative. }
               memo_target: { type: integer, minimum: 0 }
               value_target_mtk: { type: string, pattern: '^(0|[1-9][0-9]{0,17})$', description: 'Optional (1.15.0). Integer milli-taka, never negative or fractional (`400 ERR_VALIDATION`, pointer `body.rows[i].value_target_mtk`); omitted means "0".' }
+              tier: { type: string, minLength: 1, maxLength: 60, description: 'From 1.79.0. The Astha category of the shop, by code or name, in any case. The commit sets the channel of the shop to Astha and its sub-channel to this category; the same on every row of the shop.' }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
     GiftAssignment:
       type: object
