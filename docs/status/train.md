@@ -512,6 +512,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-29 23:46 | see git log | train: row for train 205 (lane/portal-parity 8fd243b09e48bb1b64a7f44d6b73b20cfdee0761: Shop lists by outlet code for campaigns and Astha, campaign settings in the programme form (contract 1.78.0); outlet lookup refreshes only its changes; CI run 52574950770 green) |
 | 2026-12-30 00:56 | see git log | train: row for train 206 (lane/portal-parity 70d3375b9b586b9967b1cf33e55bd71e46ea190b: report tables of a loaded day in one go, faster outlet step, upload waits out a busy answer; CI run 52587369194 green) |
 | 2026-12-30 01:21 | see git log | train: row for train 207 (lane/portal-parity 0f984da33c161cb8531516844c72c0836b43a894: the Astha list activates its shops; campaign page shows names; CI run 52591714007 green) |
+| 2026-12-30 01:55 | see git log | train: row for train 208 (lane/portal-parity 47e3bade9e5b988baf0ddef94b06cf96a74e5b6a: an Astha volume target without a brand counts everywhere; the test-history report build says where its time goes; CI run 52597571315 green) |
 
 ## Open reds
 
