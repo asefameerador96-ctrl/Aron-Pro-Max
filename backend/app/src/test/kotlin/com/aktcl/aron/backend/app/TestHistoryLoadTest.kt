@@ -25,7 +25,7 @@ class TestHistoryLoadTest {
 
     private val REPORT_TABLES = listOf(
         "fact_visit", "fact_memo", "fact_memo_line", "fact_attendance", "agg_daily_route", "agg_daily_route_sku", "agg_daily_route_brand", "agg_daily_route_segment",
-        "agg_daily_route_variant", "agg_daily_outlet", "agg_daily_outlet_sku", "agg_daily_sr_efficiency", "agg_daily_zone", "agg_hourly_zone",
+        "agg_daily_route_variant", "agg_daily_outlet", "agg_daily_outlet_sku", "agg_daily_sr_efficiency", "agg_daily_route_category", "agg_daily_zone", "agg_hourly_zone",
     )
 
     private fun gz(s: String) = ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(s.toByteArray()) } }.toByteArray()

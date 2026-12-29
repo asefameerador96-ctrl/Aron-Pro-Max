@@ -20,7 +20,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | Schema | Relations | Columns |
 |---|---|---|
 | `app` | 227 | 3485 |
-| `dw` | 91 | 1453 |
+| `dw` | 92 | 1464 |
 
 ## Index
 
@@ -257,6 +257,7 @@ Removals are rare and listed here (a wrong column is removed, never redefined in
 | [`dw.agg_daily_outlet_sku`](#dwagg_daily_outlet_sku) | partitioned table | worker | SERVER | event_fact | none | Sales per outlet, SKU and business date of the latest memo versions (calling outlets and channel STD under any product filter). |
 | [`dw.agg_daily_route`](#dwagg_daily_route) | table | worker | SERVER | event_fact | none | Per route and business date: day state, visit counts, sales, discounts, paid and due money. |
 | [`dw.agg_daily_route_brand`](#dwagg_daily_route_brand) | table | worker | SERVER | event_fact | none | Per route, brand and date: memo count containing the brand and its sales. |
+| [`dw.agg_daily_route_category`](#dwagg_daily_route_category) | table | worker | SERVER | event_fact | none | Memos and device sales per route, business date and product category. The app's memos only: a manual Web Entry is added by the reports. |
 | [`dw.agg_daily_route_segment`](#dwagg_daily_route_segment) | table | backend:analytics | SERVER | event_fact | none | Per route, product segment and date: memo count containing the segment (each memo once) and its sales. |
 | [`dw.agg_daily_route_sku`](#dwagg_daily_route_sku) | table | worker | SERVER | event_fact | none | Per route, SKU and date: sold, free, issued and returned quantities and sales. |
 | [`dw.agg_daily_route_variant`](#dwagg_daily_route_variant) | table | worker | SERVER | event_fact | none | Distinct memos and sales per route, business date and product variant (Breakdown by variant; a variant has several SKUs, so SKU memo counts cannot be summed). |
@@ -6814,6 +6815,8 @@ Per route and business date: day state, visit counts, sales, discounts, paid and
 | `last_sale_at` | timestamp with time zone | null |  | UTC time of the route-day's last memo (Last Sale Time). |
 | `checked_in_at` | timestamp with time zone | null |  | UTC time of the first non-voided attendance check-in of the route's SR on the business date (the event's route, or, when the event names none, a user assigned to the route that day); null when none (V0108). |
 | `data_origin` | app.data_origin | null |  | Origin (production, pilot, test, seed): the most synthetic of its route and the memos, visits, stock movements and collections of the route-day; set by trigger on every write. |
+| `online_calls` | integer | not null |  | Completed SR calls the phone made while it was online (the flag set at the call, kept after sync). |
+| `offline_calls` | integer | not null |  | Completed SR calls the phone made while it was offline. |
 
 Keys: `PRIMARY KEY (business_date, route_id)`
 
@@ -6836,6 +6839,26 @@ Per route, brand and date: memo count containing the brand and its sales.
 | `data_origin` | app.data_origin | null |  | Origin (production, pilot, test, seed): the most synthetic of its route and the memos, visits, stock movements and collections of the route-day; set by trigger on every write. |
 
 Keys: `PRIMARY KEY (business_date, route_id, brand_id)`
+
+## dw.agg_daily_route_category
+
+Memos and device sales per route, business date and product category. The app's memos only: a manual Web Entry is added by the reports.
+
+`owner: worker | capture: SERVER | retention: event_fact | pii: none` · table
+
+| Column | Type | Null | PII | Description |
+|---|---|---|---|---|
+| `business_date` | date | not null |  | Asia/Dhaka business date of the memos. |
+| `route_id` | bigint | not null |  | Route (app.route) the memos were made on. |
+| `category_id` | bigint | not null |  | Product category (app.product_node, level category) of the sold SKUs. |
+| `memo_count` | integer | not null |  | Distinct active memos with a sale line of the category. |
+| `online_qty_base` | bigint | not null |  | Quantity sold, base units, on memos the phone made while online. |
+| `offline_qty_base` | bigint | not null |  | Quantity sold, base units, on memos the phone made while offline. |
+| `last_event_id` | bigint | not null |  | Domain event id the projection last applied (watermark). |
+| `updated_at` | timestamp with time zone | not null |  | UTC time the row was last rebuilt. |
+| `data_origin` | app.data_origin | null |  | Origin (production, pilot, test, seed) of the route-day (dw.agg_daily_route), copied when the row is built. |
+
+Keys: `PRIMARY KEY (business_date, route_id, category_id)`
 
 ## dw.agg_daily_route_segment
 
