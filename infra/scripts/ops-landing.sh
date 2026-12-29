@@ -16,6 +16,8 @@
 #       creates rg-aron-ops-landing and the account. The job's identity, snet-pe and the blob DNS zone are looked up in
 #       --env-group when not given (deploy the environment with ARON_OPS_RUNNER=true first).
 #   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|products.csv|packshots.zip|passwords.csv
+#   ops-landing.sh upload-test-history G --account <name> --from <folder outside any git tree>
+#       the prepared test history (docs/runbooks/test-history-load.md): <set>/<days|visits|lines|attendance>-<date>.tsv.gz only, to ops-input/test-history/
 #   ops-landing.sh list G --account <name> [--execution <name>]          counts per container (or of one execution)
 #   ops-landing.sh download G --account <name> --execution <name> --to <new or empty folder outside any git tree>
 #   ops-landing.sh purge G --account <name> --what output|input|all      deletes the blobs (soft delete keeps them one day)
@@ -27,10 +29,11 @@ LANDING_RG="rg-aron-ops-landing"
 
 cmd="${1:-}"; [ -n "$cmd" ] || die "usage: ops-landing.sh deploy|upload|list|download|purge|add-owner-ip|remove-owner-ip ... (see the header)"
 shift
-final_sub="" ack="" region="" owner_ip="" law="" pe_subnet="" dns_zone="" runner="" account="" file="" as="" execution="" to="" what="" env_group="rg-aron-final"
+final_sub="" ack="" region="" owner_ip="" law="" pe_subnet="" dns_zone="" runner="" account="" file="" as="" execution="" to="" from="" what="" env_group="rg-aron-final"
 while [ $# -gt 0 ]; do
   case "$1" in
     --final-subscription-id) final_sub="${2:-}"; shift 2 ;;
+    --from) from="${2:-}"; shift 2 ;;
     --ack) ack="${2:-}"; shift 2 ;;
     --region) region="${2:-}"; shift 2 ;;
     --owner-ip) owner_ip="${2:-}"; shift 2 ;;
@@ -143,6 +146,18 @@ case "$cmd" in
     # Nothing derived from the passwords file is printed (D-ACCOUNTS-VENDOR-01): no hash, no size.
     if [ "$as" = passwords.csv ]; then note "uploaded $as (no hash and no size are printed for this file; delete it with purge --what input right after the import)"
     else note "uploaded $as: sha256 $(sha256sum "$file" | cut -d' ' -f1), $(wc -c < "$file" | tr -d ' ') bytes"; fi ;;
+  upload-test-history)
+    require_landing_account
+    [ -d "$from" ] || die "--from <folder> is required"
+    if inside_git_tree "$from"; then die "the test history must not lie inside a git working tree (the repository is public); nothing was uploaded"; fi
+    # Only the loader's own file names go up: one other file in the folder stops the upload.
+    other="$(cd "$from" && find . -type f | grep -cvE '^\./[a-z0-9]{1,20}/(days|visits|lines|attendance)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tsv\.gz$' || true)"
+    [ "$other" = 0 ] || die "$other file(s) in the folder are not test-history files; nothing was uploaded"
+    n="$(find "$from" -type f | wc -l | tr -d ' ')"
+    [ "$n" -gt 0 ] || die "the folder holds no file; nothing was uploaded"
+    az storage blob upload-batch --subscription "$final_sub" --auth-mode login --account-name "$account" --destination ops-input \
+      --destination-path test-history --source "$from" --overwrite true --only-show-errors -o none
+    note "uploaded $n test-history file(s)" ;;
   list)
     require_landing_account
     if [ -n "$execution" ]; then
