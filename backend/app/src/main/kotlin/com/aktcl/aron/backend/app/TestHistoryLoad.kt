@@ -1,0 +1,254 @@
+package com.aktcl.aron.backend.app
+
+import com.aktcl.aron.backend.analytics.Aggregator
+import com.aktcl.aron.backend.masterdata.AccountsTarget
+import com.aktcl.aron.backend.platform.Database
+import com.aktcl.aron.backend.platform.Secret
+import org.jdbi.v3.core.Handle
+import org.postgresql.PGConnection
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
+import kotlin.system.exitProcess
+
+/**
+ * Loads prepared TEST history (sales, visits, attendance and route-days of past dates) into the pre-production database, so that every report and dashboard can be
+ * checked on realistic volumes before go-live (D-TEST-HISTORY-01, docs/runbooks/test-history-load.md). It is not the migration of the vendor's history
+ * ([com.aktcl.aron.backend.masterdata.apsis.ApsisLoader] is, and that one never writes `app`).
+ *
+ * Input: one directory (or blob prefix) per set, with four gzip TSV files per business date, in OUR codes only (route code, username, outlet code, SKU short name):
+ *  - `days-<date>.tsv.gz`        route, user, target outlets, visited, successful calls, submit time
+ *  - `visits-<date>.tsv.gz`      route, user, outlet, time, in range (1/0), lat, lng, accuracy, distance, radius
+ *  - `lines-<date>.tsv.gz`       route, user, outlet, sku, quantity in base units, price in milli-taka, time
+ *  - `attendance-<date>.tsv.gz`  user, check_in|check_out, time, lat, lng
+ *
+ * Every row goes through the tables' own constraints (checks, foreign keys, unique keys), and the report tables are built by the production [Aggregator], never written here.
+ * The per-row STAMP triggers ([STAMPS]: zone, cluster, channel, geo class, origin, and the close-uuid probe) are written for a phone's batch and cost 1 to 3 ms a row, days for a
+ * national month. The loader fills the same columns with one set-based statement by the same rules and switches only those triggers off inside its own transaction (the
+ * switch is transactional: no other session ever sees it, a writer waits for the commit). TestHistoryLoadTest compares both ways column by column.
+ * Row ids are derived from the set, the date and the natural key, so a date is loaded once: a date that already has rows of its batch is skipped.
+ * Friday, today and future dates are refused, and so is a target that is not named twice ([AccountsTarget]). Output is counts only.
+ */
+class TestHistoryLoad(private val db: Database, private val set: String, private val open: (String) -> InputStream?, private val emit: (String) -> Unit, private val today: LocalDate, private val stampByTrigger: Boolean = false) {
+    data class DayCount(val lines: Long, val memos: Int, val visits: Int, val routeDays: Int, val attendance: Int, val unknown: Map<String, Long>, val skipped: Boolean = false)
+
+    init { require(SET.matches(set)) { "bad set name" } }
+
+    fun batchOf(date: LocalDate): UUID = UUID.nameUUIDFromBytes("aron-test-history|$set|$date".toByteArray())
+
+    /** Loads one date in one transaction. */
+    fun load(date: LocalDate): DayCount {
+        require(date.isBefore(today)) { "a test date must be in the past" }
+        require(date.dayOfWeek != java.time.DayOfWeek.FRIDAY) { "Friday has no sales" }
+        val batch = batchOf(date)
+        return db.jdbi.inTransaction<DayCount, Exception> { h ->
+            val there = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)").bind("d", date).bind("b", batch).mapTo(Boolean::class.java).one()
+            if (there) return@inTransaction DayCount(0, 0, 0, 0, 0, emptyMap(), skipped = true)
+            STAGE.forEach { h.execute(it) }
+            copy(h, "th_days", "days-$date"); copy(h, "th_visits", "visits-$date"); copy(h, "th_lines", "lines-$date"); copy(h, "th_att", "attendance-$date")
+            h.execute("ANALYZE th_days"); h.execute("ANALYZE th_visits"); h.execute("ANALYZE th_lines")
+            val unknown = linkedMapOf<String, Long>()
+            for ((k, sql) in UNKNOWN) h.createQuery(sql).mapTo(Long::class.java).one().let { if (it > 0) unknown[k] = it }
+            fun run(sql: String) = h.createUpdate(sql).bind("d", date).bind("b", batch).bind("s", "$set|$date").execute()
+            CORE.forEach { q -> h.createUpdate(q).also { if (":d" in q) it.bind("d", date) }.execute() }
+            if (!stampByTrigger) STAMPS.forEach { (t, g) -> h.execute("ALTER TABLE $t DISABLE TRIGGER $g") }
+            val routeDays = run(ROUTE_DAY)
+            val visits = run(VISIT)
+            val memos = run(MEMO)
+            val lines = run(LINE).toLong()
+            if (!stampByTrigger) STAMPS.forEach { (t, g) -> h.execute("ALTER TABLE $t ENABLE TRIGGER $g") }
+            val att = run(ATTENDANCE)
+            run(FINAL_SUBMIT)
+            DROP.forEach { h.execute(it) }
+            DayCount(lines, memos, visits, routeDays, att, unknown)
+        }
+    }
+
+    /** The report tables of the loaded dates, by the production aggregator: the route-days first, then the zone-days. Returns the route-days built. */
+    fun aggregate(date: LocalDate, threads: Int, limit: Int = Int.MAX_VALUE): Int {
+        val routes = db.jdbi.withHandle<List<Long>, Exception> { h ->
+            h.createQuery(
+                """SELECT DISTINCT route_id FROM app.route_day WHERE business_date = :d AND route_id IN (
+                     SELECT route_id FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)
+                   UNION SELECT route_id FROM app.route_day WHERE business_date = :d AND exception_reason = :m ORDER BY 1""",
+            ).bind("d", date).bind("b", batchOf(date)).bind("m", "test-history:$set").mapTo(Long::class.java).list()
+        }.take(limit)
+        val pool = Executors.newFixedThreadPool(threads)
+        try {
+            val zones = pool.invokeAll(routes.map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
+            pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() }
+        } finally { pool.shutdown() }
+        return routes.size
+    }
+
+    private fun copy(h: Handle, table: String, name: String) {
+        val raw = open("$name.tsv.gz") ?: throw IllegalStateException("missing input")
+        GZIPInputStream(raw, 1 shl 16).use { h.connection.unwrap(PGConnection::class.java).copyAPI.copyIn("COPY $table FROM STDIN WITH (FORMAT text, NULL '')", it) }
+    }
+
+    companion object {
+        private val SET = Regex("^[a-z0-9]{1,20}$")
+
+        private val STAGE = listOf(
+            "CREATE TEMP TABLE th_days (route text, usr text, target int, visited int, sold int, at time) ON COMMIT DROP",
+            "CREATE TEMP TABLE th_visits (route text, usr text, outlet text, at time, ok int, lat double precision, lng double precision, acc double precision, dist double precision, radius double precision) ON COMMIT DROP",
+            "CREATE TEMP TABLE th_lines (route text, usr text, outlet text, sku text, qty bigint, price bigint, at time) ON COMMIT DROP",
+            "CREATE TEMP TABLE th_att (usr text, kind text, at time, lat double precision, lng double precision) ON COMMIT DROP",
+        )
+        private val DROP = listOf("th_days", "th_visits", "th_lines", "th_att", "th_l", "th_v").map { "DROP TABLE $it" }
+
+        /** The triggers whose columns the loader fills itself. The rest stay on. */
+        private val STAMPS = listOf(
+            "app.visit" to "visit_stamp_context", "app.visit" to "visit_stamp_origin", "app.visit" to "visit_close_uuid_once",
+            "app.memo" to "memo_stamp_context", "app.memo" to "memo_stamp_origin", "app.memo_line" to "memo_line_stamp_origin",
+        )
+
+        private val UNKNOWN = mapOf(
+            "line_route" to "SELECT count(*) FROM th_lines x WHERE NOT EXISTS (SELECT 1 FROM app.route r WHERE r.code = x.route)",
+            "line_outlet" to "SELECT count(*) FROM th_lines x WHERE x.outlet IS NULL OR NOT EXISTS (SELECT 1 FROM app.outlet o WHERE o.code = x.outlet)",
+            "line_sku" to "SELECT count(*) FROM th_lines x WHERE NOT EXISTS (SELECT 1 FROM app.sku s WHERE s.short_name = x.sku)",
+            "line_user" to "SELECT count(*) FROM th_lines x WHERE x.usr IS NULL OR NOT EXISTS (SELECT 1 FROM app.app_user u WHERE u.username = x.usr)",
+            "visit_outlet" to "SELECT count(*) FROM th_visits x WHERE x.outlet IS NULL OR NOT EXISTS (SELECT 1 FROM app.outlet o WHERE o.code = x.outlet)",
+        )
+
+        /** The user of a row: the named account, else the route's primary assignee (an account that has left since). One visit per route, user and outlet; one line per SKU. */
+        private const val WHO = "coalesce(u.id, (SELECT a.user_id FROM app.route_assignment a WHERE a.route_id = r.id AND a.kind = 'primary' ORDER BY a.valid_from DESC LIMIT 1))"
+        private val CORE = listOf(
+            """CREATE TEMP TABLE th_l ON COMMIT DROP AS
+               SELECT route_id, user_id, outlet_id, sku_id, sum(qty)::int AS qty, max(price) AS price, min(at) AS at
+                 FROM (SELECT r.id AS route_id, $WHO AS user_id, o.id AS outlet_id, s.id AS sku_id, x.qty, x.price, x.at
+                         FROM th_lines x JOIN app.route r ON r.code = x.route JOIN app.outlet o ON o.code = x.outlet JOIN app.sku s ON s.short_name = x.sku
+                         LEFT JOIN app.app_user u ON u.username = x.usr) q WHERE user_id IS NOT NULL GROUP BY 1, 2, 3, 4""",
+            """CREATE TEMP TABLE th_v ON COMMIT DROP AS
+               WITH v AS (SELECT DISTINCT ON (r.id, o.id) r.id AS route_id, $WHO AS user_id, o.id AS outlet_id, x.at, x.ok, x.lat, x.lng, x.acc, x.dist, x.radius
+                            FROM th_visits x JOIN app.route r ON r.code = x.route JOIN app.outlet o ON o.code = x.outlet LEFT JOIN app.app_user u ON u.username = x.usr
+                           ORDER BY r.id, o.id, x.at),
+               l AS (SELECT route_id, user_id, outlet_id, min(at) AS at FROM th_l GROUP BY 1, 2, 3),
+               m AS (SELECT coalesce(l.route_id, v.route_id) AS route_id, coalesce(l.user_id, v.user_id) AS user_id, coalesce(l.outlet_id, v.outlet_id) AS outlet_id,
+                            coalesce(v.at, l.at) AS at, v.ok, v.lat, v.lng, v.acc, v.dist, v.radius, l.outlet_id IS NOT NULL AS sold
+                       FROM v FULL JOIN l ON l.route_id = v.route_id AND l.outlet_id = v.outlet_id)
+               SELECT m.*, zr.zone_id, coalesce(pl.cluster_id, o.cluster_id) AS cluster_id, o.channel, o.geo_class, GREATEST(wu.data_origin, o.data_origin, zr.data_origin) AS origin,
+                      row_number() OVER (PARTITION BY m.user_id ORDER BY m.at, m.outlet_id, m.route_id) AS n,
+                      count(*) FILTER (WHERE sold) OVER (PARTITION BY m.user_id ORDER BY m.at, m.outlet_id, m.route_id ROWS UNBOUNDED PRECEDING) AS memo_n
+                 FROM m JOIN (SELECT r.id, r.data_origin, coalesce(app.route_zone_on(r.id, :d), r.zone_id) AS zone_id FROM app.route r WHERE r.code IN (SELECT route FROM th_days UNION SELECT route FROM th_visits UNION SELECT route FROM th_lines)) zr ON zr.id = m.route_id
+                 JOIN app.outlet o ON o.id = m.outlet_id JOIN app.app_user wu ON wu.id = m.user_id
+                 LEFT JOIN app.outlet_placement_history pl ON pl.outlet_id = m.outlet_id AND pl.valid_from <= :d AND (pl.valid_to IS NULL OR pl.valid_to > :d)""",
+            "ANALYZE th_l", "ANALYZE th_v",
+        )
+        private fun at(col: String) = "((CAST(:d AS date) + $col) AT TIME ZONE 'Asia/Dhaka')"
+        private fun id(kind: String, more: String = "") = "md5(:s || '|$kind|' || v.route_id || '|' || v.user_id || '|' || v.outlet_id$more)::uuid"
+
+        private val ROUTE_DAY = """
+            INSERT INTO app.route_day AS t (route_id, business_date, planned, assigned_user_id, acting_user_id, state, target_outlets, target_frozen_at, logged_in_at, in_field_at,
+                                            last_batch_at, synced_at, submit_received_at, sales_submitted_at, final_submitted_at, bundle_count, last_bundle_at, exception_reason)
+            SELECT r.id, :d, true, $WHO, $WHO, 'final_submitted', x.target, ${at("time '08:30'")}, ${at("time '08:30'")}, ${at("time '08:45'")}, ${at("x.at")}, ${at("x.at")}, ${at("x.at")}, ${at("x.at")},
+                   ${at("greatest(x.at, time '20:00')")}, 1, ${at("time '08:30'")}, 'test-history:' || split_part(:s, '|', 1)
+              FROM (SELECT DISTINCT ON (route) * FROM th_days ORDER BY route, sold DESC) x JOIN app.route r ON r.code = x.route LEFT JOIN app.app_user u ON u.username = x.usr
+             WHERE :b IS NOT NULL
+            ON CONFLICT (route_id, business_date) DO UPDATE SET planned = true, assigned_user_id = excluded.assigned_user_id, acting_user_id = excluded.acting_user_id, state = excluded.state,
+              target_outlets = excluded.target_outlets, target_frozen_at = excluded.target_frozen_at, logged_in_at = excluded.logged_in_at, in_field_at = excluded.in_field_at,
+              last_batch_at = excluded.last_batch_at, synced_at = excluded.synced_at, submit_received_at = excluded.submit_received_at, sales_submitted_at = excluded.sales_submitted_at,
+              final_submitted_at = excluded.final_submitted_at, bundle_count = 1, last_bundle_at = excluded.last_bundle_at, exception_reason = excluded.exception_reason
+             WHERE NOT EXISTS (SELECT 1 FROM app.memo m WHERE m.route_id = t.route_id AND m.business_date = t.business_date)"""
+
+        private val VISIT = """
+            INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, visit_kind, outlet_id, opened_at, sequence_no,
+                                   planned, fix_status, fix_lat, fix_lng, fix_accuracy_m, fix_is_mock, verdict, distance_m, radius_m_used, max_accuracy_m_used, location_basis, geo_action,
+                                   close_client_uuid, close_received_at, close_captured_at, outcome_code, call_started_at, ended_at, is_zero_sale, zone_id, cluster_id, outlet_channel, outlet_geo_class, data_origin)
+            SELECT ${id("v")}, ${id("v")}, :d, v.user_id, v.route_id, ${at("v.at")}, 1, :b, ${at("v.at")} + interval '10 minutes', 'sr_call', v.outlet_id, ${at("v.at")}, least(v.n, 1000),
+                   true, CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN 'ok' ELSE 'timeout' END,
+                   CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN v.lat END, CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN v.lng END,
+                   greatest(v.acc, 0), false, CASE WHEN v.ok = 1 THEN 'in_range' WHEN v.lat IS NULL OR v.ok IS NULL THEN 'no_fix' ELSE 'out_of_range' END, greatest(v.dist, 0),
+                   least(greatest(coalesce(v.radius, 100), 10), 5000)::int, 50, 'master', CASE WHEN v.ok = 1 THEN 'sale_allowed' ELSE 'force_sale' END,
+                   ${id("c")}, ${at("v.at")} + interval '10 minutes', ${at("v.at")} + interval '2 minutes', CASE WHEN v.sold THEN 'sold' ELSE 'zero_sale_stock_ok' END, ${at("v.at")},
+                   ${at("v.at")} + interval '2 minutes', NOT v.sold, v.zone_id, v.cluster_id, v.channel, v.geo_class, v.origin
+              FROM th_v v ORDER BY v.route_id, v.n"""
+
+        /** The memo number continues after the numbers the user already has on the day. */
+        private val MEMO = """
+            WITH g AS (SELECT route_id, user_id, outlet_id, sum(qty::bigint * price)::bigint AS gross, count(*) AS n FROM th_l GROUP BY 1, 2, 3),
+            had AS (SELECT user_id, max(split_part(memo_no, '-', 3)::int) AS n FROM app.memo WHERE business_date = :d GROUP BY 1)
+            INSERT INTO app.memo (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, visit_client_uuid, outlet_id, memo_no,
+                                  memo_kind, committed_at, price_list_date, price_type, gross_mtk, offer_discount_mtk, drp_discount_mtk, qc_deduction_mtk, round_adj_mtk, net_mtk, paid_mtk, due_mtk,
+                                  is_credit, line_count, discount_line_count, qc_line_count, zone_id, cluster_id, outlet_channel, outlet_geo_class, data_origin)
+            SELECT ${id("m")}, ${id("v")}, :d, v.user_id, v.route_id, ${at("v.at")}, 1, :b, ${at("v.at")} + interval '10 minutes', ${id("v")}, v.outlet_id,
+                   u.username || '-' || to_char(CAST(:d AS date), 'YYMMDD') || '-' || lpad((coalesce(h.n, 0) + v.memo_n)::text, greatest(3, length((coalesce(h.n, 0) + v.memo_n)::text)), '0'),
+                   'sale', ${at("v.at")} + interval '1 minute', :d, 'outlet', g.gross, 0, 0, 0, (((g.gross + 5) / 10) * 10 - g.gross)::smallint, ((g.gross + 5) / 10) * 10, ((g.gross + 5) / 10) * 10, 0,
+                   false, g.n, 0, 0, v.zone_id, v.cluster_id, v.channel, v.geo_class, v.origin
+              FROM th_v v JOIN g USING (route_id, user_id, outlet_id) JOIN app.app_user u ON u.id = v.user_id LEFT JOIN had h ON h.user_id = v.user_id
+             WHERE v.sold ORDER BY v.route_id, v.n"""
+
+        private val LINE = """
+            INSERT INTO app.memo_line (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, memo_client_uuid, line_no, sku_id, line_kind,
+                                       qty_entered, unit_entered, pack_factor, qty_base, price_type, price_valid_from, base_price_mtk, price_per_qty, gross_mtk, data_origin)
+            SELECT ${id("l", " || '|' || v.sku_id")}, ${id("v")}, :d, v.user_id, v.route_id, ${at("v.at")}, 1, :b, ${at("v.at")} + interval '10 minutes', ${id("m")},
+                   row_number() OVER (PARTITION BY v.route_id, v.user_id, v.outlet_id ORDER BY v.sku_id), v.sku_id, 'sale', v.qty, s.base_unit, 1, v.qty, 'outlet', :d, v.price, 1, v.qty::bigint * v.price, t.origin
+              FROM th_l v JOIN app.sku s ON s.id = v.sku_id JOIN th_v t USING (route_id, user_id, outlet_id) ORDER BY v.route_id"""
+
+        private val ATTENDANCE = """
+            INSERT INTO app.attendance_event (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, kind, fix_status, fix_lat, fix_lng)
+            SELECT md5(:s || '|a|' || u.id || '|' || x.kind)::uuid, md5(:s || '|a|' || u.id || '|' || x.kind)::uuid, :d, u.id,
+                   (SELECT rd.route_id FROM app.route_day rd WHERE rd.business_date = :d AND rd.acting_user_id = u.id ORDER BY rd.route_id LIMIT 1),
+                   ${at("x.at")}, 1, :b, ${at("x.at")}, x.kind, CASE WHEN x.lat IS NULL THEN 'timeout' ELSE 'ok' END, x.lat, x.lng
+              FROM (SELECT usr, kind, CASE WHEN kind = 'check_in' THEN min(at) ELSE max(at) END AS at, max(lat) AS lat, max(lng) AS lng FROM th_att GROUP BY 1, 2) x
+              JOIN app.app_user u ON u.username = x.usr
+             WHERE NOT EXISTS (SELECT 1 FROM app.attendance_event e WHERE e.user_id = u.id AND e.business_date = :d AND e.kind = x.kind)"""
+
+        private val FINAL_SUBMIT = """
+            INSERT INTO app.final_submit (client_uuid, zone_id, business_date, submitted_by, submitted_at, via)
+            SELECT md5(:s || '|f|' || z.zone_id)::uuid, z.zone_id, :d, z.by_user, ${at("time '20:30'")}, 'app'
+              FROM (SELECT DISTINCT r.zone_id, (SELECT min(u.id) FROM app.app_user u WHERE u.role = 'AMO' AND u.home_zone_id = r.zone_id) AS by_user FROM th_days x JOIN app.route r ON r.code = x.route) z
+             WHERE z.by_user IS NOT NULL AND :b IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM app.final_submit f WHERE f.zone_id = z.zone_id AND f.business_date = :d AND f.reopened_at IS NULL)"""
+    }
+}
+
+/**
+ * `ARON_TEST_HISTORY=allow`, `ARON_TEST_HISTORY_SETS=w2,w3`, `..._FROM`, `..._TO`, `..._THREADS`, `..._PHASES=load,aggregate`; the files come from the input container
+ * (`<prefix>/<set>/<name>`) or, for a local rehearsal, from `ARON_TEST_HISTORY_DIR`. The target is checked like every operator command.
+ */
+fun main() {
+    val env = System.getenv()
+    fun line(s: String) { println("ops: $s"); System.out.flush() }
+    val code = try {
+        if (env["ARON_TEST_HISTORY"] != "allow") throw IllegalStateException("not_allowed")
+        val target = AccountsTarget.resolve(env["ARON_OPS_EXPECT_ENV"], env["ARON_OPS_EXPECT_DB_HOST"], env["ARON_OPS_ALLOW_PROD"] == "true", env["ARON_OPS_SYNTHETIC_REHEARSAL"] == "true", env)
+        val threads = (env["ARON_TEST_HISTORY_THREADS"]?.toInt() ?: 3).coerceIn(1, 12)
+        val from = LocalDate.parse(env.getValue("ARON_TEST_HISTORY_FROM")); val to = LocalDate.parse(env.getValue("ARON_TEST_HISTORY_TO"))
+        val phases = (env["ARON_TEST_HISTORY_PHASES"] ?: "load,aggregate").split(',').toSet()
+        val dir = env["ARON_TEST_HISTORY_DIR"]?.let { Path.of(it) }
+        val blobs = if (dir == null) AzureOpsBlobs.fromEnvironment(env) else null
+        val work = Files.createTempDirectory("th")
+        val ds = Database.pool(target.dbUrl, env["ARON_DB_USER"], env["ARON_DB_PASSWORD"]?.takeIf { it.isNotBlank() }?.let(::Secret), threads + 1, "aron-test-history", connectionTimeoutMs = 60_000)
+        ds.use {
+            val db = Database(it)
+            db.jdbi.useTransaction<Exception> { h -> Aggregator.refreshDimensions(h) }
+            for (set in env.getValue("ARON_TEST_HISTORY_SETS").split(',')) {
+                val open: (String) -> InputStream? = { n ->
+                    if (dir != null) dir.resolve(set).resolve(n).takeIf(Files::exists)?.let(Files::newInputStream)
+                    else work.resolve(n).let { f -> Files.deleteIfExists(f); blobs!!.download("test-history/$set/$n", f, 200_000_000); Files.newInputStream(f, java.nio.file.StandardOpenOption.DELETE_ON_CLOSE) }
+                }
+                val load = TestHistoryLoad(db, set, open, ::line, LocalDate.now(java.time.ZoneId.of("Asia/Dhaka")))
+                for (d in generateSequence(from) { x -> x.plusDays(1).takeIf { y -> !y.isAfter(to) } }.filter { x -> x.dayOfWeek != java.time.DayOfWeek.FRIDAY }) {
+                    val t0 = System.nanoTime()
+                    if ("load" in phases) load.load(d).let { c -> line("load set=$set date=$d skipped=${c.skipped} lines=${c.lines} memos=${c.memos} visits=${c.visits} route_days=${c.routeDays} attendance=${c.attendance} unknown=${c.unknown} ms=${(System.nanoTime() - t0) / 1_000_000}") }
+                    val t1 = System.nanoTime()
+                    if ("aggregate" in phases) line("aggregate set=$set date=$d route_days=${load.aggregate(d, threads)} ms=${(System.nanoTime() - t1) / 1_000_000}")
+                }
+            }
+        }
+        0
+    } catch (e: Throwable) {
+        // Never the message: a driver message can carry a value of the file. The SQLSTATE and the constraint name are ours.
+        val sql = generateSequence(e as Throwable?) { it.cause }.filterIsInstance<org.postgresql.util.PSQLException>().firstOrNull()
+        line("failed class=${e.javaClass.simpleName} state=${sql?.sqlState} constraint=${sql?.serverErrorMessage?.constraint} table=${sql?.serverErrorMessage?.table}" + if (e is IllegalStateException) " code=${e.message?.take(40)}" else "")
+        if (env["ARON_TEST_HISTORY_DIR"] != null) e.printStackTrace()
+        1
+    }
+    exitProcess(code)
+}

@@ -92,6 +92,14 @@ tasks.register<JavaExec>("apsisLoad") {
     mainClass.set("com.aktcl.aron.backend.app.ApsisLoadCliKt")
 }
 
+// Test history of past dates for the pre-production checks (docs/runbooks/test-history-load.md, D-TEST-HISTORY-01). Everything comes from the process environment.
+tasks.register<JavaExec>("testHistoryLoad") {
+    group = "aron cutover"
+    description = "Loads prepared test history (counts on stdout); refuses Fridays, today and future dates, and a target that is not named twice."
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.aktcl.aron.backend.app.TestHistoryLoadKt")
+}
+
 // Real accounts (docs/reference/real-accounts.md, lane real-accounts). Run by the owner's operator in the FINAL account only; never by a lane or CI.
 // Each needs --args with --env and --db-host; ARON_ENV, ARON_DB_URL, ARON_DB_USER and ARON_DB_PASSWORD come from the operator's shell.
 tasks.register<JavaExec>("masterLoad") {
