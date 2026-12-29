@@ -119,6 +119,7 @@ object Aggregator {
         rebuildAttendance(h, routeId, date, wm)
         rebuildGeoFixes(h, routeId, date, wm)
         if (DashboardSummaries.ready(h)) DashboardSummaries.rebuildRouteDay(h, routeId, date, wm)
+        SrEfficiencyDay.rebuild(h, routeId, date, wm)   // after the summaries: they mark the completed calls
         // The phones of this route-day's users also changed their device-day (batches, rows, rejects).
         h.createUpdate(
             """
