@@ -39,8 +39,8 @@ export const OFFER_STATUSES = ["draft", "active", "inactive"] as const satisfies
 export const STACKING = ["exclusive", "stackable"] as const;
 export const LEVELS = ["line", "memo"] as const;
 export const PRODUCT_LEVELS = ["category", "brand", "variant", "sku"] as const;
-/** Scope node types the form offers: `channel` is refused 400 in this release; sub_channel has no picker source yet. Empty = everywhere. */
-export const SCOPE_NODE_TYPES = ["wing", "division", "territory", "zone", "route"] as const;
+/** Scope node types the form offers: `channel` is refused 400 in this release; `sub_channel` is the shop's grade or class (Astha Gold, RCC). Empty = everywhere. */
+export const SCOPE_NODE_TYPES = ["wing", "division", "territory", "zone", "route", "sub_channel"] as const;
 
 export const REASON_MIN = 10;
 export const REASON_MAX = 500;

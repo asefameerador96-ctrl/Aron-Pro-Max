@@ -86,7 +86,7 @@ test("detail: tiers with STD thresholds, places and products, the progress panel
   await expect(page.getByTestId("tier-platinum")).toContainText("5,000 STD");
   await expect(page.getByTestId("tier-gold")).toContainText("3,000.5 STD");
   await expect(page.getByTestId("tier-silver")).toContainText("Not set"); // nothing invented
-  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · #11");
+  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · Grocery");
   await expect(page.getByTestId("programme-qualifying")).toContainText("All products");
   await expect(page.getByTestId("progress-unavailable")).toBeVisible(); // 1.13.0 has no progress operation: no fake numbers
   await expect(page.getByTestId("progress-table")).toHaveCount(0);
@@ -278,7 +278,7 @@ test("server refusals light the field and say the right thing: a taken code, a d
   await page.locator("#lf-reason").fill("Only the name changes here");
   await page.getByTestId("lf-submit").click();
   await expect(page.getByTestId("programme-saved")).toBeVisible();
-  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · #11, Wing · wing-1 · Dhaka Wing"); // kept
+  await expect(page.getByTestId("programme-scope")).toContainText("Sub-channel · Grocery, Wing · wing-1 · Dhaka Wing"); // kept
   await expect(page.getByTestId("programme-qualifying")).toContainText("Brand · #1");
   await expect(page.getByTestId("programme-version")).toHaveCount(2);
 });

@@ -44,7 +44,7 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
   const [versions, hist, refs, audience] = await Promise.all([
     outcome(api.GET("/v1/admin/offers/{id}/versions", { params: { path: { id: offer.id }, query: { limit: 50 } } })),
     outcome(api.GET("/v1/admin/audit", { params: { query: { entity: "offer", entity_id: String(offer.id), limit: 20 } } })),
-    loadOfferRefs(session.at, { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: [...new Set(offer.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route"].includes(x)) }),
+    loadOfferRefs(session.at, { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: [...new Set(offer.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route", "sub_channel"].includes(x)) }),
     audienceNode ? loadAudienceChoice(session.at, audienceNode.node_id) : null, // contract 1.57.0: the audience version the scope node names (an old version included)
   ]);
   const geoScope = offer.scope.filter((s) => s.node_type !== "audience");

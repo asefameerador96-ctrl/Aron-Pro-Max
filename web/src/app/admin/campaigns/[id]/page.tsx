@@ -42,7 +42,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
   const histCursor = one(sp.hist, 200);
   const [events, refs] = await Promise.all([
     outcome(api.GET("/v1/admin/campaigns/{id}/events", { params: { path: { id: c.id }, query: { limit: HISTORY_PAGE, cursor: histCursor } } })),
-    loadCampaignRefs(session.at, { nodeTypes: [...new Set(c.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route"].includes(x)) }),
+    loadCampaignRefs(session.at, { nodeTypes: [...new Set(c.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route", "sub_channel"].includes(x)) }),
   ]);
   const role = session.user.role;
   const canWrite = canWriteCampaigns(role, grants);

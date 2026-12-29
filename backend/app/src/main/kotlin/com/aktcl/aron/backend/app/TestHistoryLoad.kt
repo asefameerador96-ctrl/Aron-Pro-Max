@@ -33,9 +33,10 @@ import kotlin.system.exitProcess
  * come out of the same two times). A call without a sale has the one time. [retime] gives the days loaded before this rule the same times, flags and reasons.
  *
  * Every row goes through the tables' own constraints (checks, foreign keys, unique keys), and the report tables are built by the production [Aggregator], never written here.
- * The per-row STAMP triggers ([STAMPS]: zone, cluster, channel, geo class, origin, and the close-uuid probe) are written for a phone's batch and cost 1 to 3 ms a row, days for a
- * national month. The loader fills the same columns with one set-based statement by the same rules and switches only those triggers off inside its own transaction (the
- * switch is transactional: no other session ever sees it, a writer waits for the commit). TestHistoryLoadTest compares both ways column by column.
+ * The per-row STAMP triggers (zone, cluster, channel, geo class, origin, and the close-uuid probe) are written for a phone's batch and cost 1 to 3 ms a row, days for a
+ * national month. The loader fills the same columns with one set-based statement by the same rules, for the visits, memos and lines only, with the triggers off for its own
+ * session (`session_replication_role`, so no table is locked and several sets load side by side; every key comes from a join to its table). TestHistoryLoadTest compares both
+ * ways column by column. The server's position check is written too: these calls were judged by the previous system, the re-check sweep must not take them up.
  * Row ids are derived from the set, the date and the natural key, so a date is loaded once: a date that already has rows of its batch is skipped.
  * Friday, today and future dates are refused, and so is a target that is not named twice ([AccountsTarget]). Output is counts only.
  */
@@ -59,12 +60,12 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
             if (there) return@inTransaction DayCount(0, 0, 0, 0, 0, emptyMap(), skipped = true)
             val unknown = stage(h, date)
             fun run(sql: String) = h.createUpdate(sql).bind("d", date).bind("b", batch).bind("s", "$set|$date").execute()
-            if (!stampByTrigger) STAMPS.forEach { (t, g) -> h.execute("ALTER TABLE $t DISABLE TRIGGER $g") }
             val routeDays = run(ROUTE_DAY)
+            if (!stampByTrigger) h.execute("SET LOCAL session_replication_role = 'replica'")
             val visits = run(VISIT)
             val memos = run(MEMO)
             val lines = run(LINE).toLong()
-            if (!stampByTrigger) STAMPS.forEach { (t, g) -> h.execute("ALTER TABLE $t ENABLE TRIGGER $g") }
+            if (!stampByTrigger) h.execute("SET LOCAL session_replication_role = 'origin'")
             val att = run(ATTENDANCE)
             run(FINAL_SUBMIT)
             DROP.forEach { h.execute(it) }
@@ -82,6 +83,17 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         for ((k, sql) in UNKNOWN) h.createQuery(sql).mapTo(Long::class.java).one().let { if (it > 0) unknown[k] = it }
         CORE.forEach { q -> h.createUpdate(q).also { if (":d" in q) it.bind("d", date) }.execute() }
         return unknown
+    }
+
+    /**
+     * The routes of the shops back to [from]: an outlet's first placement starts on the day it was imported, so a report of an earlier date (Geo Fencing Progression, By Outlet Geo
+     * Capture) finds no shop on any route. Only a first placement that starts later is moved. Returns the placements changed.
+     */
+    fun placementsFrom(from: LocalDate): Int = db.jdbi.withHandle<Int, Exception> { h ->
+        h.createUpdate(
+            """UPDATE app.outlet_placement_history p SET valid_from = :f WHERE p.valid_from > :f
+                 AND NOT EXISTS (SELECT 1 FROM app.outlet_placement_history q WHERE q.outlet_id = p.outlet_id AND q.valid_from < p.valid_from)""",
+        ).bind("f", from).execute()
     }
 
     /**
@@ -150,12 +162,6 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         )
         private val DROP = listOf("th_days", "th_visits", "th_lines", "th_calls", "th_att", "th_l", "th_v").map { "DROP TABLE $it" }
 
-        /** The triggers whose columns the loader fills itself. The rest stay on. */
-        private val STAMPS = listOf(
-            "app.visit" to "visit_stamp_context", "app.visit" to "visit_stamp_origin", "app.visit" to "visit_close_uuid_once",
-            "app.memo" to "memo_stamp_context", "app.memo" to "memo_stamp_origin", "app.memo_line" to "memo_line_stamp_origin",
-        )
-
         private val UNKNOWN = mapOf(
             "line_route" to "SELECT count(*) FROM th_lines x WHERE NOT EXISTS (SELECT 1 FROM app.route r WHERE r.code = x.route)",
             "line_outlet" to "SELECT count(*) FROM th_lines x WHERE x.outlet IS NULL OR NOT EXISTS (SELECT 1 FROM app.outlet o WHERE o.code = x.outlet)",
@@ -209,23 +215,29 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         private val VISIT = """
             INSERT INTO app.visit (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, visit_kind, outlet_id, opened_at, sequence_no,
                                    planned, fix_status, fix_lat, fix_lng, fix_accuracy_m, fix_is_mock, verdict, distance_m, radius_m_used, max_accuracy_m_used, location_basis, geo_action,
-                                   close_client_uuid, close_received_at, close_captured_at, outcome_code, call_started_at, ended_at, is_zero_sale, captured_offline, zero_sale_reason_code, call_connection, zone_id, cluster_id, outlet_channel, outlet_geo_class, data_origin)
+                                   close_client_uuid, close_received_at, close_captured_at, outcome_code, call_started_at, ended_at, is_zero_sale, captured_offline, zero_sale_reason_code, call_connection, zone_id, cluster_id, outlet_channel, outlet_geo_class, data_origin,
+                                   server_verdict, server_distance_m, server_radius_m, server_max_accuracy_m, server_checked_at)
             SELECT ${id("v")}, ${id("v")}, :d, v.user_id, v.route_id, ${at("v.at")}, 1, :b, ${at("v.at")} + interval '10 minutes', 'sr_call', v.outlet_id, ${at("v.at")}, least(v.n, 1000),
                    true, CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN 'ok' ELSE 'timeout' END,
                    CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN v.lat END, CASE WHEN v.lat BETWEEN -90 AND 90 AND v.lng BETWEEN -180 AND 180 THEN v.lng END,
-                   greatest(v.acc, 0), false, CASE WHEN v.ok = 1 THEN 'in_range' WHEN v.lat IS NULL OR v.ok IS NULL THEN 'no_fix' ELSE 'out_of_range' END, greatest(v.dist, 0),
-                   least(greatest(coalesce(v.radius, 100), 10), 5000)::int, 50, 'master', CASE WHEN v.ok = 1 THEN 'sale_allowed' ELSE 'force_sale' END,
+                   greatest(v.acc, 0), false, $VERDICT, greatest(v.dist, 0),
+                   $RADIUS, 50, 'master', CASE WHEN v.ok = 1 THEN 'sale_allowed' ELSE 'force_sale' END,
                    ${id("c")}, ${at("v.done")} + interval '10 minutes', ${at("v.done")}, $OUTCOME, ${at("v.at")},
-                   ${at("v.done")}, NOT v.sold, v.offline, v.reason, $CONNECTION, v.zone_id, v.cluster_id, v.channel, v.geo_class, v.origin
+                   ${at("v.done")}, NOT v.sold, v.offline, v.reason, $CONNECTION, v.zone_id, v.cluster_id, v.channel, v.geo_class, v.origin,
+                   $VERDICT, greatest(v.dist, 0), $RADIUS, 50, ${at("v.at")} + interval '10 minutes'
               FROM th_v v ORDER BY v.route_id, v.n"""
 
         /** The outcome a zero-sale reason stands for (`app.code_list_item`, attrs.outcome_hint of the list zero_sale_reason). */
         private const val OUTCOME = "CASE WHEN v.sold THEN 'sold' WHEN v.reason = 'outlet_closed_during_visit' THEN 'closed' WHEN v.reason = 'absence_of_owner' THEN 'owner_absent' ELSE 'zero_sale_stock_ok' END"
+        private const val VERDICT = "CASE WHEN v.ok = 1 THEN 'in_range' WHEN v.lat IS NULL OR v.ok IS NULL THEN 'no_fix' ELSE 'out_of_range' END"
+        private const val RADIUS = "least(greatest(coalesce(v.radius, 100), 10), 5000)::int"
         private const val CONNECTION = """CASE WHEN v.offline THEN '{"net_type":"none","online":false}'::jsonb END"""
 
         private val RETIME_VISIT = """
             UPDATE app.visit t SET opened_at = ${at("v.at")}, captured_at = ${at("v.at")}, call_started_at = ${at("v.at")}, ended_at = ${at("v.done")}, close_captured_at = ${at("v.done")},
-                   outcome_code = $OUTCOME, captured_offline = v.offline, zero_sale_reason_code = v.reason, call_connection = $CONNECTION
+                   outcome_code = $OUTCOME, captured_offline = v.offline, zero_sale_reason_code = v.reason, call_connection = $CONNECTION,
+                   server_verdict = coalesce(t.server_verdict, t.verdict), server_distance_m = coalesce(t.server_distance_m, t.distance_m), server_radius_m = coalesce(t.server_radius_m, t.radius_m_used),
+                   server_max_accuracy_m = coalesce(t.server_max_accuracy_m, t.max_accuracy_m_used), server_checked_at = coalesce(t.server_checked_at, t.received_at)
               FROM th_v v WHERE t.business_date = :d AND t.first_batch_uuid = :b AND t.client_uuid = ${id("v")}"""
 
         private val RETIME_MEMO = """
@@ -291,6 +303,7 @@ fun main() {
         ds.use {
             val db = Database(it)
             db.jdbi.useTransaction<Exception> { h -> Aggregator.refreshDimensions(h) }
+            if ("placements" in phases) line("placements from=$from rows=${TestHistoryLoad(db, "all", { null }, ::line, LocalDate.now(java.time.ZoneId.of("Asia/Dhaka"))).placementsFrom(from)}")
             for (set in env.getValue("ARON_TEST_HISTORY_SETS").split(',')) {
                 val open: (String) -> InputStream? = { n ->
                     if (dir != null) dir.resolve(set).resolve(n).takeIf(Files::exists)?.let(Files::newInputStream)

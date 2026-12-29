@@ -140,6 +140,18 @@ class TestHistoryLoadTest {
     }
 
     @Test
+    fun `the loaded calls count as checked by the server, and the shops' first placement can start earlier`() {
+        val a = LocalDate.parse("2026-10-12")
+        loader(a, "t7").load(a)
+        assertEquals(0, q("SELECT count(*) FROM app.visit WHERE business_date = DATE '$a' AND (server_checked_at IS NULL OR server_verdict IS DISTINCT FROM verdict)"), "nothing is left for the re-check sweep")
+        val later = q("SELECT count(*) FROM app.outlet_placement_history WHERE valid_from > DATE '2020-01-01'")
+        assertTrue(later.toInt() > 0)
+        assertEquals(later.toInt(), loader(a, "t7").placementsFrom(LocalDate.parse("2020-01-01")))
+        assertEquals(0, loader(a, "t7").placementsFrom(LocalDate.parse("2020-01-01")), "a second run changes nothing")
+        assertEquals(0, q("SELECT count(*) FROM app.outlet_placement_history WHERE valid_from > DATE '2020-01-01'"))
+    }
+
+    @Test
     fun `Fridays, today and future dates are refused`() {
         for (d in listOf("2026-10-02", "2026-12-29", "2027-01-04")) assertFailsWith<IllegalArgumentException>(d) { loader(LocalDate.parse(d)).load(LocalDate.parse(d)) }
         assertEquals(0, q("SELECT count(*) FROM app.visit WHERE extract(isodow FROM business_date) = 5 OR business_date >= DATE '2026-12-29'"))

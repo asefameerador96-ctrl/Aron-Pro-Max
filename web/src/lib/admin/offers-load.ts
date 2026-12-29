@@ -1,6 +1,7 @@
 // Server-side reference data of the discount screens (portal-discount-web): the SKUs with their pack units, product nodes and
 // geography/route nodes for the pickers and for the labels of ids. A failed load never blocks reading a programme: the ids show.
-import { loadAllRows, loadRefOptions } from "@/components/admin/crud/server";
+import type { RefMeta } from "@/components/admin/crud/meta";
+import { loadAllRows, loadRefOptionsChecked } from "@/components/admin/crud/server";
 import type { Option, SkuOption } from "@/components/admin/offer-form";
 import type { OfferSkuUnit, SkuUnit } from "./offers";
 import { PACK_LABEL, BASE_UNIT_OF, type SkuCategory } from "./sku-pack";
@@ -26,6 +27,7 @@ export interface OfferRefs {
 
 export async function loadOfferRefs(token: string, want: { skus?: boolean; productLevels?: readonly string[]; nodeTypes?: readonly string[] } = { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: SCOPE_NODE_TYPES }): Promise<OfferRefs> {
   let failed = false;
+  const nodesLoad = loadNodes(token, want.nodeTypes); // beside the products: the route list alone takes seconds
   const skuRows = want.skus === false ? { rows: [], failed: false } : await loadAllRows("/v1/admin/skus", token, { status: "active" });
   failed ||= skuRows.failed;
   const skus: SkuOption[] = skuRows.rows.map((r) => ({ id: Number(r.id), label: `${String(r.code)} · ${String(r.name)}`, unit: unitOfSku(r) }));
@@ -36,15 +38,21 @@ export async function loadOfferRefs(token: string, want: { skus?: boolean; produ
     failed ||= rows.failed;
     productNodes[level] = rows.rows.map((r) => ({ value: String(r.id), label: String(r.name ?? r.code ?? r.id) }));
   }
-  const nodes = { wing: [], division: [], territory: [], zone: [], route: [] } as OfferRefs["nodes"];
-  for (const type of SCOPE_NODE_TYPES) {
-    if (want.nodeTypes && !want.nodeTypes.includes(type)) continue;
-    const ref = type === "route" ? ({ path: "/v1/admin/routes", label: ["code", "name"] } as const) : ({ path: "/v1/admin/geo/{level}", params: { level: type }, label: ["code", "name"] } as const);
-    try {
-      nodes[type] = await loadRefOptions(ref, token);
-    } catch {
-      failed = true;
-    }
-  }
-  return { skus, productNodes, nodes, failed };
+  const n = await nodesLoad;
+  return { skus, productNodes, nodes: n.nodes, failed: failed || n.failed };
+}
+
+const refOf = (type: NodeType): RefMeta =>
+  type === "route" ? { path: "/v1/admin/routes", label: ["code", "name"] }
+  : type === "sub_channel" ? { path: "/v1/admin/code-lists", codeList: "sub_channel", label: ["label_en"] }
+  : { path: "/v1/admin/geo/{level}", params: { level: type }, label: ["code", "name"] };
+
+async function loadNodes(token: string, wanted?: readonly string[]): Promise<{ nodes: OfferRefs["nodes"]; failed: boolean }> {
+  const nodes = Object.fromEntries(SCOPE_NODE_TYPES.map((x) => [x, []])) as unknown as OfferRefs["nodes"];
+  const got = await Promise.all(SCOPE_NODE_TYPES.filter((x) => !wanted || wanted.includes(x)).map(async (type) => {
+    const r = await loadRefOptionsChecked(refOf(type), token);
+    nodes[type] = r.options;
+    return r.failed;
+  }));
+  return { nodes, failed: got.some(Boolean) };
 }
