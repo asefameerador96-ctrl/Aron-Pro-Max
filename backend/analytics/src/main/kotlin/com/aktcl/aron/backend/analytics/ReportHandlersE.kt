@@ -343,7 +343,7 @@ object ByOutletZeroMemoReasoningReport : ReportHandler {
 /**
  * `by-outlet-no-internet-memo` (docs/reports/12, layout b): the outlets in no-network areas. One row per outlet with at least one completed call created while the phone had no internet (the offline flag of
  * report 11; the flag stays after sync); per non-Friday day, for the outlet's last such call: Sale_Status, Internet_Speed, Data_Connection and Zero_Sale (Yes when the call ended without a sale), `--` when none.
- *  - Internet_Speed is NOT measured (no speed test: budgets of docs/04, D-GEOCALL-03): always empty. Data_Connection is an approximation from the connection facts of the close: Yes when the active network
+ *  - Internet_Speed is 0 for every call listed, as in the previous system: the phone had no internet (no speed test is made: budgets of docs/04, D-GEOCALL-03). Data_Connection is an approximation from the connection facts of the close: Yes when the active network
  *    was cellular, No for wifi, ethernet, other or none, n/a when the phone sent none (older build). OPEN QUESTION for the owner: the exact mobile-data switch needs a new permission.
  * Links: per route, the offline calls = Offline_Call of report 11 only in the memo-bearing part (report 11 counts memos; this report counts calls, so a zero-sale offline call is here and not there).
  */
@@ -373,7 +373,7 @@ object ByOutletNoInternetMemoReport : ReportHandler {
         val inner = days.joinToString("") { d ->
             val l = WideLayout.lit(d)
             ",\n               coalesce(max(CASE WHEN z.business_date = $l THEN z.status END), '--') AS \"${WideLayout.key(d, "sale_status")}\"," +
-                "\n               CAST(NULL AS integer) AS \"${WideLayout.key(d, "internet_speed")}\"," +
+                "\n               max(CASE WHEN z.business_date = $l THEN 0 END) AS \"${WideLayout.key(d, "internet_speed")}\"," +
                 "\n               coalesce(max(CASE WHEN z.business_date = $l THEN z.dc END), '--') AS \"${WideLayout.key(d, "data_connection")}\"," +
                 "\n               coalesce(max(CASE WHEN z.business_date = $l THEN z.zs END), '--') AS \"${WideLayout.key(d, "zero_sale")}\""
         }

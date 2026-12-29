@@ -233,7 +233,7 @@ class GeoCallReportsTest : ReportFixture() {
         assertEquals("No", o2.str("${d}_data_connection"), "no network at the close")
         assertEquals("Yes", o3.str("${d}_zero_sale")); assertEquals("Yes", o2.str("${d}_zero_sale"))
         assertEquals("new_sale", o3.str("${d}_sale_status"))
-        assertNull(o3.str("${d}_internet_speed"), "the speed is not measured")
+        assertEquals("0", o3.str("${d}_internet_speed"), "no internet, as the previous system prints it")
         val keys = res["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
         assertEquals(listOf("${d}_sale_status", "${d}_internet_speed", "${d}_data_connection", "${d}_zero_sale"), keys.drop(10))
         // zone scope

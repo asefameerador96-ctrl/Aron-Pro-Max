@@ -20,14 +20,14 @@ object RouteDayBulk {
     fun plain(h: Handle, date: LocalDate, batch: UUID, routes: Collection<Long>): List<Long> = h.createQuery(
         """
         SELECT r.id FROM app.route r WHERE r.id = ANY(:rs)
-           AND r.id NOT IN (SELECT route_id FROM app.visit WHERE business_date = :d AND route_id IS NOT NULL AND first_batch_uuid IS DISTINCT FROM :b)
-           AND r.id NOT IN (SELECT route_id FROM app.memo WHERE business_date = :d AND route_id IS NOT NULL AND first_batch_uuid IS DISTINCT FROM :b)
+           AND r.id NOT IN (SELECT route_id FROM app.visit WHERE business_date = :d AND route_id = ANY(:rs) AND first_batch_uuid IS DISTINCT FROM :b)
+           AND r.id NOT IN (SELECT route_id FROM app.memo WHERE business_date = :d AND route_id = ANY(:rs) AND first_batch_uuid IS DISTINCT FROM :b)
            AND NOT EXISTS (SELECT 1 FROM app.web_entry_route_day x WHERE x.route_id = r.id AND x.business_date = :d)
            AND NOT EXISTS (SELECT 1 FROM app.stock_movement x WHERE x.route_id = r.id AND x.business_date = :d)
            AND NOT EXISTS (SELECT 1 FROM app.due_collection x WHERE x.route_id = r.id AND x.business_date = :d)
            AND NOT EXISTS (SELECT 1 FROM app.geo_fix x WHERE x.route_id = r.id AND x.business_date = :d)
            AND NOT EXISTS (SELECT 1 FROM app.day_exception e WHERE e.status = 'approved' AND e.voided_at IS NULL AND r.id = ANY (e.route_ids) AND :d BETWEEN e.from_date AND e.to_date)
-           AND r.id NOT IN (SELECT v.route_id FROM app.visit v WHERE v.business_date = :d AND v.route_id IS NOT NULL
+           AND r.id NOT IN (SELECT v.route_id FROM app.visit v WHERE v.business_date = :d AND v.route_id = ANY(:rs)
                                AND v.user_id IN (SELECT user_id FROM app.risk_signal WHERE business_date = :d AND status IN ('open','confirmed') AND user_id IS NOT NULL))
            -- a target nobody froze is counted from the placement history: the per-route rebuild does that
            AND NOT EXISTS (SELECT 1 FROM app.route_day rd WHERE rd.route_id = r.id AND rd.business_date = :d AND rd.planned AND rd.target_outlets = 0 AND rd.target_frozen_at IS NULL)
