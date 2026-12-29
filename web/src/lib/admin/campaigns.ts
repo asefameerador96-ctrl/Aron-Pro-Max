@@ -21,8 +21,8 @@ export type CampaignStatus = Schemas["CampaignStatus"];
 
 export const CAMPAIGN_PHASES = ["draft", "pending", "scheduled", "live", "paused", "ended"] as const satisfies readonly CampaignPhase[];
 export const CAMPAIGN_STATUSES = ["draft", "pending", "approved", "paused", "ended"] as const satisfies readonly CampaignStatus[];
-/** Geography nodes the form offers (sub_channel has no picker source yet; empty = everywhere). */
-export const CAMPAIGN_NODE_TYPES = ["wing", "division", "territory", "zone", "route"] as const;
+/** Scope nodes the form offers: the geography and the shop's sub-channel (empty = everywhere). */
+export const CAMPAIGN_NODE_TYPES = ["wing", "division", "territory", "zone", "route", "sub_channel"] as const;
 export const CAP_KINDS = ["uses_per_outlet", "value_per_outlet", "once_per_outlet"] as const;
 export const CAP_RESETS = ["daily", "weekly", "monthly"] as const;
 export const CAMPAIGN_ACTIONS = ["submit", "pause", "resume", "end", "clone"] as const;

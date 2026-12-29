@@ -38,7 +38,7 @@ describe("lifecycle panel", () => {
 });
 
 describe("form states", () => {
-  const props = { mode: "create" as const, initial: emptyCampaignForm(), nodes: { wing: [], division: [], territory: [], zone: [], route: [] }, products: { category: [], brand: [], variant: [], sku: [] }, offers: [], offersFailed: false, backHref: "/admin/campaigns" };
+  const props = { mode: "create" as const, initial: emptyCampaignForm(), nodes: { wing: [], division: [], territory: [], zone: [], route: [], sub_channel: [] }, products: { category: [], brand: [], variant: [], sku: [] }, offers: [], offersFailed: false, backHref: "/admin/campaigns" };
   it("empty: everywhere, every product, no programme to attach, and the caps are said to be stored only, in both languages", () => {
     const en = html(<CampaignFormView {...props} />, "en");
     for (const id of ["cf-scope-none", "cf-products-none", "cf-offers-none", "cf-offers-free-none", "cf-limits-note"]) expect(en).toContain(`data-testid="${id}"`);

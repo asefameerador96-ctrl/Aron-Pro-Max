@@ -19,7 +19,7 @@ import { ReasonField } from "./kit/reason-field";
 
 /** Names for the pickers, loaded on the server. */
 export interface LoyaltyRefs { nodes: Record<string, PickOption[]>; products: Record<string, PickOption[]>; failed: boolean }
-const NODE_LEVELS = ["wing", "division", "territory", "zone", "route"] as const;
+const NODE_LEVELS = ["wing", "division", "territory", "zone", "route", "sub_channel"] as const;
 const PRODUCT_LEVELS = ["sku", "variant", "brand", "category"] as const;
 
 export function LoyaltyFormView({ mode, programmeId, version, initial, original, refs, backHref }: { mode: "create" | "edit"; programmeId?: number; version?: number; initial: LoyaltyForm; original?: Programme; refs: LoyaltyRefs; backHref: string }) {
