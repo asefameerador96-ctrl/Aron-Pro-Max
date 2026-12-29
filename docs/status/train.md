@@ -510,6 +510,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-29 18:49 | see git log | train: row for train 203 (lane/portal-parity 5574f78dd5e0aa1543957080a621d7ecff73c91f: test history loader for pre-production, D-TEST-HISTORY-01; CI run 52520743530 green) |
 | 2026-12-29 19:59 | see git log | train: row for train 204 (lane/portal-parity ca34e985757cd719639f1c77eae7899df79686dc: Campaign reports by the campaign's own rules (Maxim, Superstar Campaign, Superstar Reward); V0427 cheaper origin stamp; test history build five times faster; CI run 52533438298 green) |
 | 2026-12-29 23:46 | see git log | train: row for train 205 (lane/portal-parity 8fd243b09e48bb1b64a7f44d6b73b20cfdee0761: Shop lists by outlet code for campaigns and Astha, campaign settings in the programme form (contract 1.78.0); outlet lookup refreshes only its changes; CI run 52574950770 green) |
+| 2026-12-30 00:56 | see git log | train: row for train 206 (lane/portal-parity 70d3375b9b586b9967b1cf33e55bd71e46ea190b: report tables of a loaded day in one go, faster outlet step, upload waits out a busy answer; CI run 52587369194 green) |
 
 ## Open reds
 
