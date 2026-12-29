@@ -235,6 +235,31 @@ class ReportApiTest {
         block()
     }
 
+    /** Its rows take longer than a download may spend on counting them. */
+    private object SlowReport : ReportHandler {
+        override val definition = definition("route-memo", "Slow probe", "sales", "route", listOf(col("n", "N", "integer")), listOf("period"))
+        override fun spec(ctx: ReportContext) = SqlSpec("SELECT 1::bigint AS n FROM pg_sleep(9)")
+    }
+
+    @Test
+    fun aDownloadThatCannotBeCountedInTimeBecomesABackgroundFile() {
+        val queued = mutableListOf<String>()
+        appWith(listOf(SlowReport), { key, format, _, rows -> queued += "$key $format $rows"; ExportJob("6f1c2b0e-8d1a-4c5e-9f3a-2b7d4e6a8c11", key, "queued", null, "2026-10-04T12:00:00.000Z") }) {
+            val r = query(10, Role.ANALYST, """{"period":{"date":"2026-10-04"},"output":{"format":"xlsx"}}""")
+            assertEquals(HttpStatusCode.Accepted, r.status, r.bodyAsText())
+        }
+        assertEquals(listOf("route-memo xlsx 0"), queued)
+    }
+
+    @Test
+    fun aPagePastTheEndHasTheCountAndTheTotalsButNoRow() = appWith(listOf(PiiReport)) {
+        val first = Json.parseToJsonElement(query(10, Role.ANALYST, body()).bodyAsText()).jsonObject
+        val past = Json.parseToJsonElement(query(10, Role.ANALYST, """{"period":{"date":"2026-10-04"},"output":{"format":"json","page":50,"page_size":100}}""").bodyAsText()).jsonObject
+        assertTrue(first["rows"]!!.jsonArray.isNotEmpty())
+        assertEquals(0, past["rows"]!!.jsonArray.size)
+        assertEquals(first["total_rows"], past["total_rows"]); assertEquals(first["totals"], past["totals"])
+    }
+
     @Test
     fun checker_sortByMaskedPiiColumnMustNotRevealItsOrder() = appWith(listOf(PiiReport)) {
         // Sorting by a column the caller cannot see is refused (400), never answered: the order would leak the masked values.

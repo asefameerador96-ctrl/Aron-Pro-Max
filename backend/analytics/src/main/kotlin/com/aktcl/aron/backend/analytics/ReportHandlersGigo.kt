@@ -50,7 +50,7 @@ internal object Gigo {
                      FROM dw.fact_memo m WHERE ${scope("m")} AND m.status = 'active' AND m.line_count > 0 GROUP BY 1),
             gs AS (SELECT m.outlet_id, l.sku_id, sum(l.qty_base) FILTER (WHERE m.business_date < $from) / 3::numeric AS q0, sum(l.qty_base) FILTER (WHERE m.business_date >= $from) AS q1
                      FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
-                    WHERE ${scope("m")} AND m.status = 'active' AND NOT l.voided AND l.line_kind = 'sale' GROUP BY 1, 2),
+                    WHERE ${scope("m")} AND l.business_date BETWEEN $start AND CAST(:to AS date) AND m.status = 'active' AND NOT l.voided AND l.line_kind = 'sale' GROUP BY 1, 2),
             gk AS (SELECT outlet_id, count(*) FILTER (WHERE ${spike("q1", "q0")}) AS spiked, count(*) FILTER (WHERE q1 > 0) AS sold FROM gs GROUP BY 1),
             gv AS (SELECT f.outlet_id, f.business_date, f.secs, row_number() OVER (PARTITION BY f.route_id, f.business_date ORDER BY f.secs, f.outlet_id) AS place
                      FROM (SELECT v.outlet_id, v.route_id, v.business_date, min(extract(epoch FROM $dhaka)) AS secs FROM dw.fact_visit v

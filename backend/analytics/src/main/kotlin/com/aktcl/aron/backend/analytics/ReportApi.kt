@@ -72,7 +72,15 @@ fun Route.reportRoutes(d: ReportDeps) {
                 val ctx = d.engine.context(h, key, q, reach, p, today)
                 if (format == "json") return@withHandle d.engine.json(h, key, ctx)
                 if (handler is WorkbookHandler) return@withHandle workbookJob(d, h, handler, q, reach, p, today, ctx, call.requestId)
-                val rows = d.engine.count(h, key, ctx)
+                // A download too big to be counted at once is made in the background, where the time and the row limit are checked again. A file with personal columns is always
+                // counted here: its rows are taken from the reader's daily budget.
+                fun background(): ExportJob {
+                    val job = d.jobs.enqueue(key, format, ctx, 0)
+                    d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, job.export_id, key, format, ctx, null, call.requestId) }
+                    return job
+                }
+                val mayWait = format == "xlsx" && !d.engine.readsPii(key, ctx)
+                val rows = if (mayWait) d.engine.quickCount(h, key, ctx) ?: return@withHandle background() else d.engine.count(h, key, ctx)
                 val syncMax = d.engine.syncMaxRows(h, p.role)
                 if (rows > d.engine.exportMaxRows(h, p.role)) throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the report has $rows rows; narrow the filters")
                 val exportId = UUID.randomUUID().toString()
@@ -88,7 +96,11 @@ fun Route.reportRoutes(d: ReportDeps) {
                     format == "xlsx" -> {
                         d.engine.beginExport(exportId, key, format, ctx, rows, "running")
                         val all = ArrayList<Map<String, JsonElement>>(rows)
-                        try { d.engine.stream(h, key, ctx) { all += it } } catch (e: Exception) { d.engine.failExport(exportId, "export failed (${e.javaClass.simpleName})"); throw e }
+                        try { d.engine.stream(h, key, ctx) { all += it } } catch (e: Exception) {
+                            d.engine.failExport(exportId, "export failed (${e.javaClass.simpleName})")
+                            if (mayWait && timedOut(e)) return@withHandle background()
+                            throw e
+                        }
                         d.engine.finishExport(exportId, all.size)
                         d.db.jdbi.useHandle<Exception> { w -> d.engine.logExport(w, exportId, key, format, ctx, all.size, call.requestId) }
                         val layout = d.engine.handler(key).xlsxLayout(h, ctx)

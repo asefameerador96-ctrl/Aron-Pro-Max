@@ -50,7 +50,7 @@ internal object SrDaily {
             sl AS (SELECT l.outlet_id, u.k, sum(l.qty_base)::numeric AS q, count(DISTINCT l.memo_client_uuid)::numeric AS m
                      FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                      JOIN app.sku s ON s.id = l.sku_id JOIN app.product_node v ON v.id = s.variant_id ${blocks("v.parent_id")}
-                    WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND NOT l.voided
+                    WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND NOT l.voided
                       AND l.line_kind = 'sale' AND ${brandFilter("v.parent_id")} GROUP BY 1, 2)
         """.trimIndent()
     }

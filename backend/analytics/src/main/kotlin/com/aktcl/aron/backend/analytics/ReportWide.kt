@@ -130,7 +130,7 @@ internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
                    FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                    JOIN dw.dim_product p ON p.sku_id = l.sku_id
                    LEFT JOIN wsk ON wsk.route_id = l.route_id AND wsk.business_date = l.business_date AND wsk.sku_id = l.sku_id
-                  WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
+                  WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}
                     AND m.status = 'active' AND m.line_count > 0 AND NOT l.voided AND l.line_kind = 'sale' AND wsk.sku_id IS NULL
                   GROUP BY 1, 2, 3),
         cwl AS (SELECT w.route_id, w.business_date, p.category_id AS cat, p.category_code, max(w.memo_count) AS n FROM wsk w JOIN dw.dim_product p ON p.sku_id = w.sku_id GROUP BY 1, 2, 3, 4),
