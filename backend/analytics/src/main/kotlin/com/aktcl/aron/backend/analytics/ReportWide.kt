@@ -113,8 +113,21 @@ internal fun levelFacts(level: String, ctx: ReportContext): String {
 }
 
 /**
- * The CTE chain `csold, wsk, capp, cweb, cm, cat` (route_id, business_date, cat, std, memo) of the category level: quantity from the SKU aggregate (effective,
- * Web Entry included); distinct memos with a sale line of the category from the memo-line facts of the SKUs the Web Entry does not replace, and for the SKUs it
+ * CTE `wday`: the route-days of the run that have a live Web Entry. The figures of a Web Entry are looked up for these days only ([webSkus]): asked for the whole period, the view
+ * `dw.v_route_day_sku_sales` first adds up every memo line of it, to find the few lines an entry has.
+ */
+internal fun webDays(ctx: ReportContext): String =
+    "wday AS MATERIALIZED (SELECT DISTINCT e.route_id, e.business_date FROM app.web_entry_route_day e " +
+        "WHERE ${ctx.dateClause("e.business_date")} AND ${ctx.routeClause("e.route_id")} AND e.replaced_at IS NULL AND e.voided_at IS NULL)"
+
+/** The SKUs a Web Entry counts for (alone or in place of the app's sales) on the days of `wday`: route_id, business_date, sku_id and [cols] of the view `v`. */
+internal fun webSkus(ctx: ReportContext, cols: String): String =
+    "SELECT v.route_id, v.business_date, v.sku_id, $cols FROM wday d JOIN LATERAL (SELECT * FROM dw.v_route_day_sku_sales x WHERE x.route_id = d.route_id AND x.business_date = d.business_date) v ON true " +
+        "WHERE ${ctx.zoneClause("v.zone_id")} AND v.source IN ('web', 'web_replaces_app')"
+
+/**
+ * The CTE chain `wday, csold, wsk, capp, cweb, cm, cat` (route_id, business_date, cat, std, memo) of the category level: quantity from the SKU aggregate (effective,
+ * Web Entry included); distinct memos with a sale line of the category from the daily table (V0429), or on a day with a Web Entry from the memo-line facts of the SKUs it does not replace, and for the SKUs it
  * does the "Total [Category] Memo" the TSO typed on the entry (app.web_entry_category_memo, D-WEBPORTAL-13), or, for an entry saved before that field existed, the largest memo count
  * a counted web line of the category names (the earlier lower bound), the greater of the two sources, never their sum. [needed] false gives an empty `cat` so no memo line is read.
  */
@@ -124,10 +137,15 @@ internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
         csold AS (SELECT s.route_id, s.business_date, p.category_id AS cat, sum(s.sold_qty_base) AS std
                     FROM dw.agg_daily_route_sku s JOIN dw.dim_product p ON p.sku_id = s.sku_id
                    WHERE ${ctx.dateClause("s.business_date")} AND ${ctx.routeClause("s.route_id")} GROUP BY 1, 2, 3),
-        wsk AS (SELECT v.route_id, v.business_date, v.sku_id, v.memo_count FROM dw.v_route_day_sku_sales v
-                 WHERE ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("v.route_id")} AND v.source IN ('web', 'web_replaces_app')),
-        capp AS (SELECT l.route_id, l.business_date, p.category_id AS cat, count(DISTINCT l.memo_client_uuid) AS n
-                   FROM dw.fact_memo_line l JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
+        ${webDays(ctx)},
+        wsk AS (${webSkus(ctx, "v.memo_count")}),
+        capp AS (SELECT c.route_id, c.business_date, c.category_id AS cat, c.memo_count AS n FROM dw.agg_daily_route_category c
+                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.routeClause("c.route_id")}
+                    AND NOT EXISTS (SELECT 1 FROM wday d WHERE d.route_id = c.route_id AND d.business_date = c.business_date)
+                 UNION ALL
+                 SELECT l.route_id, l.business_date, p.category_id AS cat, count(DISTINCT l.memo_client_uuid) AS n
+                   FROM wday d JOIN dw.fact_memo_line l ON l.route_id = d.route_id AND l.business_date = d.business_date
+                   JOIN dw.fact_memo m ON m.memo_client_uuid = l.memo_client_uuid AND m.business_date = l.business_date
                    JOIN dw.dim_product p ON p.sku_id = l.sku_id
                    LEFT JOIN wsk ON wsk.route_id = l.route_id AND wsk.business_date = l.business_date AND wsk.sku_id = l.sku_id
                   WHERE ${ctx.dateClause("l.business_date")} AND ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("l.route_id")}

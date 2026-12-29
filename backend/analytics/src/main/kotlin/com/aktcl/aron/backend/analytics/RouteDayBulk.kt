@@ -52,6 +52,7 @@ object RouteDayBulk {
         CLEAR.forEach { run(it) }
         FILL.forEach { run(it) }
         run(SrEfficiencyDay.clearSql("= ANY(:rs)")); run(SrEfficiencyDay.fillSql("= ANY(:rs)"))
+        run(RouteCategoryDay.clearSql("= ANY(:rs)")); run(RouteCategoryDay.fillSql("= ANY(:rs)")); run(RouteCategoryDay.callsSql("= ANY(:rs)"))
         h.execute("SET LOCAL session_replication_role = 'origin'")
         run(Aggregator.attendanceSql("= ANY(:rs)"))
         listOf("bk_r", "bk_v", "bk_m", "bk_l", "bk_s", "bk_o", "bk_u").forEach { h.execute("DROP TABLE $it") }
