@@ -73,6 +73,10 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         }
     }
 
+    /** Milliseconds of each step of the last [aggregate], for the operator's log. */
+    val timing = LinkedHashMap<String, Long>()
+    private fun <T> timed(step: String, block: () -> T): T { val t = System.nanoTime(); return block().also { timing[step] = (System.nanoTime() - t) / 1_000_000 } }
+
     /**
      * The report tables of the loaded dates: the route-days first, then the zone-days. Route-days that hold nothing but this load's rows are built together ([RouteDayBulk]), the
      * others one by one by the production aggregator. Returns the route-days built.
@@ -85,17 +89,21 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
                    UNION SELECT route_id FROM app.route_day WHERE business_date = :d AND exception_reason = :m ORDER BY 1""",
             ).bind("d", date).bind("b", batchOf(date)).bind("m", "test-history:$set").mapTo(Long::class.java).list()
         }.take(limit)
-        // A day loaded in one go has no statistics yet, and the planner then reads the whole month for every route: only the month's partitions are analyzed.
-        db.jdbi.useHandle<Exception> { h ->
-            for (t in listOf("memo", "memo_line", "visit")) h.execute("ANALYZE app.${t}_y${date.year}m${"%02d".format(date.monthValue)}")
-            h.execute("ANALYZE app.route_day")
+        timing.clear()
+        // Without statistics the planner reads the whole month for every route. They are taken again only when a table grew by a fifth: ANALYZE reads much and waits for a load that runs beside it.
+        timed("statistics") {
+            db.jdbi.useHandle<Exception> { h ->
+                val month = "_y${date.year}m${"%02d".format(date.monthValue)}"
+                h.createQuery("SELECT relname FROM pg_stat_user_tables WHERE schemaname = 'app' AND relname IN (<t>) AND (last_analyze IS NULL AND last_autoanalyze IS NULL OR n_mod_since_analyze > 0.2 * n_live_tup) ORDER BY 1")
+                    .bindList("t", listOf("memo$month", "memo_line$month", "visit$month", "route_day")).mapTo(String::class.java).list().forEach { h.execute("ANALYZE app.$it") }
+            }
         }
         val pool = Executors.newFixedThreadPool(threads)
         try {
-            val plain = if (!bulk) emptyList() else db.jdbi.withHandle<List<Long>, Exception> { h -> RouteDayBulk.plain(h, date, batchOf(date), routes) }
-            val built = db.jdbi.inTransaction<Set<Long>, Exception> { h -> RouteDayBulk.rebuild(h, date, plain) }
-            val zones = built + pool.invokeAll((routes - plain.toSet()).map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> h.execute(onePlan); Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
-            pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> h.execute(onePlan); Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() }
+            val plain = if (!bulk) emptyList() else timed("plain") { db.jdbi.withHandle<List<Long>, Exception> { h -> RouteDayBulk.plain(h, date, batchOf(date), routes) } }
+            val built = timed("bulk") { db.jdbi.inTransaction<Set<Long>, Exception> { h -> RouteDayBulk.rebuild(h, date, plain) } }
+            val zones = built + timed("routes") { pool.invokeAll((routes - plain.toSet()).map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> h.execute(onePlan); Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet() }
+            timed("zones") { pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> h.execute(onePlan); Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() } }
         } finally { pool.shutdown() }
         return routes.size
     }
@@ -252,7 +260,7 @@ fun main() {
                     val t0 = System.nanoTime()
                     if ("load" in phases) load.load(d).let { c -> line("load set=$set date=$d skipped=${c.skipped} lines=${c.lines} memos=${c.memos} visits=${c.visits} route_days=${c.routeDays} attendance=${c.attendance} unknown=${c.unknown} ms=${(System.nanoTime() - t0) / 1_000_000}") }
                     val t1 = System.nanoTime()
-                    if ("aggregate" in phases) line("aggregate set=$set date=$d route_days=${load.aggregate(d, threads)} ms=${(System.nanoTime() - t1) / 1_000_000}")
+                    if ("aggregate" in phases) line("aggregate set=$set date=$d route_days=${load.aggregate(d, threads)} ms=${(System.nanoTime() - t1) / 1_000_000} steps=${load.timing}")
                 }
             }
         }
