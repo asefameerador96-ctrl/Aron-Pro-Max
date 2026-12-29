@@ -509,6 +509,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-28 17:49 | see git log | train: row for train 202 (lane/portal-parity 457bc9913288d9f64bfcf62efdf043301bdeb4dd: SR Sale list: minus and plus on every row again; phone app only, no server deploy; CI run 52285480401 green) |
 | 2026-12-29 18:49 | see git log | train: row for train 203 (lane/portal-parity 5574f78dd5e0aa1543957080a621d7ecff73c91f: test history loader for pre-production, D-TEST-HISTORY-01; CI run 52520743530 green) |
 | 2026-12-29 19:59 | see git log | train: row for train 204 (lane/portal-parity ca34e985757cd719639f1c77eae7899df79686dc: Campaign reports by the campaign's own rules (Maxim, Superstar Campaign, Superstar Reward); V0427 cheaper origin stamp; test history build five times faster; CI run 52533438298 green) |
+| 2026-12-29 23:46 | see git log | train: row for train 205 (lane/portal-parity 8fd243b09e48bb1b64a7f44d6b73b20cfdee0761: Shop lists by outlet code for campaigns and Astha, campaign settings in the programme form (contract 1.78.0); outlet lookup refreshes only its changes; CI run 52574950770 green) |
 
 ## Open reds
 
