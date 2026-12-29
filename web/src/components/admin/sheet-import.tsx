@@ -3,6 +3,7 @@
 // by row, preview with the server (dry run), then commit with a reason. One batch uuid per file: a retried commit replays and never
 // doubles a number. The wrappers (route-targets-upload.tsx, outlet-import.tsx) say which parser, operations and texts to use.
 import { useRouter } from "next/navigation";
+import { untilAnswered } from "@/lib/admin/until-answered";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
@@ -181,7 +182,9 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
     setReasonError(undefined);
     setBusy(true);
     setBanner(null);
-    const r = await callOp(cfg.commitOp, body(false), reason.trim(), cfg.params);
+    // A large sheet can be stored after the server's time limit answered "busy". The same batch sent again is answered as a replay, so the
+    // page asks again by itself instead of telling the user that nothing was saved.
+    const r = await untilAnswered(() => callOp(cfg.commitOp, body(false), reason.trim(), cfg.params));
     setBusy(false);
     if (r.ok) {
       const d = r.data as { rows?: number; replayed?: boolean; skipped?: number; status?: string } | null;
