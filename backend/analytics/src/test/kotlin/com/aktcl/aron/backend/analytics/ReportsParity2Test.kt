@@ -98,6 +98,28 @@ class SrAirFlagRuleTest : ReportFixture() {
     }
 }
 
+/** V0430: the cut-offs and grade bands are settings. Fixture: first calls 10:00, 10:30 and 13:00, average calls of 5 minutes (sr001, sr002) and less (sr003). */
+class SrAirThresholdSettingsTest : ReportFixture() {
+    override val extraSql = SrAirReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf(
+        "cfg.report.air_flag_rule" to JsonPrimitive("share_of_days"), "cfg.report.air_first_call_cutoff" to JsonPrimitive("09:30"),
+        "cfg.report.air_short_call_seconds" to JsonPrimitive(301), "cfg.report.air_outside_geo_calls" to JsonPrimitive(25),
+        "cfg.report.air_grade_a_max_pct" to JsonPrimitive(60), "cfg.report.air_grade_b_max_pct" to JsonPrimitive(80),
+    )
+
+    @Test
+    fun theSheetsAndTheSummaryFollowTheSettings() = app {
+        assertEquals(3, run(10, Role.ANALYST, "sr-air-first-call").result().rows().size) // two with the default 10:00
+        assertEquals(3, run(10, Role.ANALYST, "sr-air-short-calls").result().rows().size) // one with the default 180 seconds
+        val s = run(10, Role.ANALYST, "sr-air-summary").result().rows()
+        assertEquals(3, s.single { it.str("head") == "First Call After 9:30 AM" }.num("sr").toInt())
+        assertEquals(3, s.single { it.str("head") == "Avg Call < 301 Sec" }.num("sr").toInt())
+        assertEquals(0, s.single { it.str("head") == "Outside Geo > 25 Calls" }.num("sr").toInt())
+        val air = s.single { it.str("head") == "AIR %" }
+        assertEquals(70.0, air.num("pct")); assertEquals("B", air.str("grade")) // C with the default bands
+    }
+}
+
 /** Geo Fencing Progression, default layout `both` (G-38): the old daily % (covered / Total Outlets, a fraction of 1) beside the scheduled-basis percentage. */
 class GeoProgressionLayoutTest : ReportFixture() {
     override val extraSql = GeoCallReportsTest().extraSql
