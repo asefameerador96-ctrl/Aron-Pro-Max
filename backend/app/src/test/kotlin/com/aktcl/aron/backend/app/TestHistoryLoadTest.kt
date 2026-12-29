@@ -1,5 +1,6 @@
 package com.aktcl.aron.backend.app
 
+import com.aktcl.aron.backend.analytics.RouteDayBulk
 import com.aktcl.aron.backend.platform.FreshDb
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -21,6 +22,11 @@ class TestHistoryLoadTest {
     private val day = LocalDate.parse("2026-10-05") // a Monday
     private val out = (1..4).map { "MIR-D-%03d".format(it) }
     private var sku = ""
+
+    private val REPORT_TABLES = listOf(
+        "fact_visit", "fact_memo", "fact_memo_line", "fact_attendance", "agg_daily_route", "agg_daily_route_sku", "agg_daily_route_brand", "agg_daily_route_segment",
+        "agg_daily_route_variant", "agg_daily_outlet", "agg_daily_outlet_sku", "agg_daily_zone", "agg_hourly_zone",
+    )
 
     private fun gz(s: String) = ByteArrayOutputStream().also { b -> GZIPOutputStream(b).use { it.write(s.toByteArray()) } }.toByteArray()
     private fun q(sql: String) = fresh.db.jdbi.withHandle<Long, Exception> { h -> h.createQuery(sql).mapTo(Long::class.java).one() }
@@ -82,6 +88,28 @@ class TestHistoryLoadTest {
         fun lines(d: LocalDate) = rows("SELECT qty_base || '|' || gross_mtk || '|' || data_origin FROM app.memo_line WHERE business_date = DATE '$d' ORDER BY 1")
         assertEquals(lines(b), lines(a))
         assertEquals(0, q("SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D' AND tgrelid::regclass::text LIKE 'app.%'"))
+    }
+
+    @Test
+    fun `route-days built together equal route-days built one by one, in every report table`() {
+        val d = LocalDate.parse("2026-10-08")
+        loader(d, "t4").load(d)
+        fun snapshot() = REPORT_TABLES.associateWith { t ->
+            fresh.db.jdbi.withHandle<List<String>, Exception> { h ->
+                h.createQuery("SELECT (to_jsonb(x) - 'updated_at' - 'last_event_id')::text FROM dw.$t x WHERE x.business_date = DATE '$d' ORDER BY 1").mapTo(String::class.java).list()
+            }
+        }
+        loader(d, "t4").aggregate(d, 1, bulk = false)
+        val single = snapshot()
+        val route = q("SELECT id FROM app.route WHERE code = 'MIR-SR-D'")
+        assertEquals(listOf(route), fresh.db.jdbi.withHandle<List<Long>, Exception> { h -> RouteDayBulk.plain(h, d, loader(d, "t4").batchOf(d), listOf(route)) }, "the route-day is plain, so the next run builds it in bulk")
+        assertEquals(emptyList(), fresh.db.jdbi.withHandle<List<Long>, Exception> { h -> RouteDayBulk.plain(h, d, loader(d, "other").batchOf(d), listOf(route)) }, "rows of another source are never built in bulk")
+        loader(d, "t4").aggregate(d, 1)
+        val bulk = snapshot()
+        for (t in REPORT_TABLES) { assertTrue(single.getValue(t).isNotEmpty(), t); assertEquals(single[t], bulk[t], t) }
+        loader(d, "t4").aggregate(d, 1, bulk = false)
+        assertEquals(single, snapshot(), "and one by one again over the rows built together")
+        assertEquals(0, q("SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'D' AND tgrelid::regclass::text LIKE 'dw.%'"))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.aktcl.aron.backend.app
 
 import com.aktcl.aron.backend.analytics.Aggregator
+import com.aktcl.aron.backend.analytics.RouteDayBulk
 import com.aktcl.aron.backend.masterdata.AccountsTarget
 import com.aktcl.aron.backend.platform.Database
 import com.aktcl.aron.backend.platform.Secret
@@ -72,8 +73,11 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         }
     }
 
-    /** The report tables of the loaded dates, by the production aggregator: the route-days first, then the zone-days. Returns the route-days built. */
-    fun aggregate(date: LocalDate, threads: Int, limit: Int = Int.MAX_VALUE): Int {
+    /**
+     * The report tables of the loaded dates: the route-days first, then the zone-days. Route-days that hold nothing but this load's rows are built together ([RouteDayBulk]), the
+     * others one by one by the production aggregator. Returns the route-days built.
+     */
+    fun aggregate(date: LocalDate, threads: Int, limit: Int = Int.MAX_VALUE, bulk: Boolean = true): Int {
         val routes = db.jdbi.withHandle<List<Long>, Exception> { h ->
             h.createQuery(
                 """SELECT DISTINCT route_id FROM app.route_day WHERE business_date = :d AND route_id IN (
@@ -88,7 +92,9 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         }
         val pool = Executors.newFixedThreadPool(threads)
         try {
-            val zones = pool.invokeAll(routes.map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> h.execute(onePlan); Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
+            val plain = if (!bulk) emptyList() else db.jdbi.withHandle<List<Long>, Exception> { h -> RouteDayBulk.plain(h, date, batchOf(date), routes) }
+            val built = db.jdbi.inTransaction<Set<Long>, Exception> { h -> RouteDayBulk.rebuild(h, date, plain) }
+            val zones = built + pool.invokeAll((routes - plain.toSet()).map { r -> Callable { db.jdbi.inTransaction<Set<Long>, Exception> { h -> h.execute(onePlan); Aggregator.rebuildRouteDay(h, r, date) } } }).flatMap { it.get() }.toSet()
             pool.invokeAll(zones.map { z -> Callable { db.jdbi.useTransaction<Exception> { h -> h.execute(onePlan); Aggregator.rebuildZoneDay(h, z, date) } } }).forEach { it.get() }
         } finally { pool.shutdown() }
         return routes.size

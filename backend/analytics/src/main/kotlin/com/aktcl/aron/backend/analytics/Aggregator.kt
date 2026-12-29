@@ -327,16 +327,18 @@ object Aggregator {
                           UNION SELECT outlet_id FROM app.due_collection WHERE route_id = :r AND business_date = :d),
             vis AS (SELECT outlet_id, bool_or(outcome_code IS DISTINCT FROM 'abandoned') AS visited, bool_or(coalesce(server_verdict, verdict) = 'in_range') AS geo_valid
                       FROM app.visit WHERE business_date = :d AND visit_kind = 'sr_call' AND voided_at IS NULL AND outlet_id IN (SELECT outlet_id FROM keys) GROUP BY outlet_id),
-            memo AS (SELECT m.outlet_id, count(*) AS n, coalesce(sum(m.net_mtk), 0) AS net, coalesce(sum(m.due_mtk), 0) AS due
-                       FROM app.memo m WHERE m.business_date = :d AND $ACTIVE_MEMO AND m.outlet_id IN (SELECT outlet_id FROM keys) GROUP BY m.outlet_id),
+            -- The memos first, then their lines through the memo key: joined the other way round the planner read every line of the date for one route (pre-prod, 2026-12-29: seconds, not milliseconds).
+            live AS MATERIALIZED (SELECT m.client_uuid, m.outlet_id, m.net_mtk, m.due_mtk FROM app.memo m WHERE m.business_date = :d AND $ACTIVE_MEMO AND m.outlet_id IN (SELECT outlet_id FROM keys)),
+            memo AS (SELECT outlet_id, count(*) AS n, coalesce(sum(net_mtk), 0) AS net, coalesce(sum(due_mtk), 0) AS due FROM live GROUP BY outlet_id),
             qty AS (SELECT m.outlet_id, sum(ml.qty_base) FILTER (WHERE coalesce(ph.category_code, s.category_code) = 'cigarette') AS cig,
                            sum(ml.qty_base) FILTER (WHERE coalesce(ph.category_code, s.category_code) = 'bidi') AS bidi,
                            sum(ml.qty_base) FILTER (WHERE coalesce(ph.category_code, s.category_code) = 'lighter') AS lighter,
                            sum(ml.qty_base) FILTER (WHERE coalesce(ph.category_code, s.category_code) = 'match') AS match
-                      FROM app.memo_line ml JOIN app.memo m ON m.client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
+                      FROM live m CROSS JOIN LATERAL (SELECT l.sku_id, l.qty_base FROM app.memo_line l WHERE l.memo_client_uuid = m.client_uuid AND l.business_date = :d
+                                                         AND l.voided_at IS NULL AND l.line_kind = 'sale' OFFSET 0) ml
                       JOIN app.sku s ON s.id = ml.sku_id
                       $PRODUCT_ON
-                     WHERE m.business_date = :d AND $ACTIVE_MEMO AND ml.voided_at IS NULL AND ml.line_kind = 'sale' AND m.outlet_id IN (SELECT outlet_id FROM keys) GROUP BY m.outlet_id),
+                     GROUP BY m.outlet_id),
             dues AS (SELECT outlet_id, sum(amount_mtk) AS amt FROM app.due_collection WHERE business_date = :d AND voided_at IS NULL AND outlet_id IN (SELECT outlet_id FROM keys) GROUP BY outlet_id)
             INSERT INTO dw.agg_daily_outlet (business_date, outlet_id, route_id, visited, geo_valid, active_memo_count, cigarette_sold_sticks, bidi_sold_sticks,
                                              lighter_sold_pieces, match_sold_dozens, net_mtk, due_mtk, dues_collected_mtk, last_event_id, updated_at)
@@ -355,8 +357,11 @@ object Aggregator {
 
     /** `dw.fact_attendance`: one row per user-day with the first check-in and the last check-out of the users who checked in or out on this route-day. A check-out the phone made for a forgotten day (`closed_by = 'phone'`, contract 1.19.0) is no check-out: `check_out_*` stay empty. */
     private fun rebuildAttendance(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
-        h.createUpdate(
-            """
+        h.createUpdate(attendanceSql("= :r")).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
+    }
+
+    /** [routes] is the condition on `route_id`: one route here, many in [RouteDayBulk]. */
+    internal fun attendanceSql(routes: String) = """
             INSERT INTO dw.fact_attendance (business_date, user_id, role, zone_id, check_in_at, check_in_lat, check_in_lng, check_in_accuracy_m, check_in_is_mock,
                                             check_out_at, check_out_lat, check_out_lng, check_out_accuracy_m, check_out_is_mock, last_event_id, updated_at)
             SELECT e.business_date, e.user_id, coalesce(uh.role, u.role), coalesce((array_agg(coalesce(app.route_zone_on(e.route_id, e.business_date), g.zone_id) ORDER BY e.captured_at) FILTER (WHERE e.closed_by = 'rep'))[1], (array_agg(coalesce(app.route_zone_on(e.route_id, e.business_date), g.zone_id) ORDER BY e.captured_at))[1]),
@@ -371,15 +376,13 @@ object Aggregator {
               LEFT JOIN LATERAL (SELECT x.role FROM dw.v_dim_user_history x WHERE x.user_id = e.user_id
                                     AND (x.valid_from IS NULL OR x.valid_from <= e.business_date) AND (x.valid_to IS NULL OR x.valid_to > e.business_date) LIMIT 1) uh ON true
              WHERE e.business_date = :d AND e.voided_at IS NULL
-               AND e.user_id IN (SELECT user_id FROM app.attendance_event WHERE route_id = :r AND business_date = :d)
+               AND e.user_id IN (SELECT user_id FROM app.attendance_event WHERE route_id $routes AND business_date = :d)
              GROUP BY e.business_date, e.user_id, coalesce(uh.role, u.role)
             ON CONFLICT (business_date, user_id) DO UPDATE SET role = excluded.role, zone_id = excluded.zone_id, check_in_at = excluded.check_in_at, check_in_lat = excluded.check_in_lat,
               check_in_lng = excluded.check_in_lng, check_in_accuracy_m = excluded.check_in_accuracy_m, check_in_is_mock = excluded.check_in_is_mock, check_out_at = excluded.check_out_at,
               check_out_lat = excluded.check_out_lat, check_out_lng = excluded.check_out_lng, check_out_accuracy_m = excluded.check_out_accuracy_m, check_out_is_mock = excluded.check_out_is_mock,
               last_event_id = excluded.last_event_id, updated_at = now()
-            """,
-        ).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
-    }
+            """
 
     /** `dw.fact_geo_fix`: the fixes the route-day's records carried (the risk rules and the geo dashboards read them here). */
     private fun rebuildGeoFixes(h: Handle, routeId: Long, date: LocalDate, wm: Long) {
