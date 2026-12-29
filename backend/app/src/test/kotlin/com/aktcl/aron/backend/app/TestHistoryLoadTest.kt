@@ -130,11 +130,17 @@ class TestHistoryLoadTest {
         )
         assertEquals(want, calls(a))
         assertTrue(calls(b) != want)
+        assertEquals(false to false, loader(b, "none").state(b), "nothing loaded")
+        // the days loaded before the server's check was written
+        fresh.db.jdbi.useHandle<Exception> { h -> h.execute("SET session_replication_role = 'replica'"); h.execute("UPDATE app.visit SET server_checked_at = NULL, server_verdict = NULL WHERE business_date = DATE '$b'"); h.execute("SET session_replication_role = 'origin'") }
+        assertEquals(false to false, loader(b, "t6").state(b))
         assertEquals(4 to 3, loader(b, "t6").retime(b))
+        assertEquals(true to false, loader(b, "t6").state(b), "right, not built")
         assertEquals(want, calls(b))
         assertEquals(0 to 0, loader(b, "other").retime(b), "rows of another batch are never touched")
         assertFailsWith<Exception>("the guard is on again") { fresh.db.jdbi.useHandle<Exception> { h -> h.execute("UPDATE app.visit SET opened_at = now() WHERE business_date = DATE '$b'") } }
         assertEquals(1, loader(b, "t6").aggregate(b, 1))
+        assertEquals(true to true, loader(b, "t6").state(b), "a run that starts again skips it")
         assertEquals(1, q("SELECT sum(memo_no_internet) FROM dw.agg_daily_sr_efficiency WHERE business_date = DATE '$b'"))
         assertEquals(1, q("SELECT offline_calls FROM dw.agg_daily_route a JOIN app.route r ON r.id = a.route_id WHERE r.code = 'MIR-SR-D' AND business_date = DATE '$b'"))
     }

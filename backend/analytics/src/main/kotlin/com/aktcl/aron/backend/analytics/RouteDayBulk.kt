@@ -49,7 +49,9 @@ object RouteDayBulk {
         STAGE.forEach { run(it) }
         val zones = h.createQuery("SELECT zone_id FROM bk_r WHERE zone_id IS NOT NULL UNION SELECT a.zone_id FROM dw.agg_daily_route a JOIN bk_r r ON r.route_id = a.route_id WHERE a.business_date = :d")
             .bind("d", date).mapTo(Long::class.java).set()
-        CLEAR.forEach { run(it) }
+        // Looking for the fact rows of 28,000 calls one by one costs more than writing them. A route-day without its own report row was never built and has none.
+        val built = h.createQuery("SELECT EXISTS (SELECT 1 FROM dw.agg_daily_route a JOIN bk_r r ON r.route_id = a.route_id WHERE a.business_date = :d)").bind("d", date).mapTo(Boolean::class.java).one()
+        (if (built) CLEAR_FACTS + CLEAR else CLEAR).forEach { run(it) }
         FILL.forEach { run(it) }
         run(SrEfficiencyDay.clearSql("= ANY(:rs)")); run(SrEfficiencyDay.fillSql("= ANY(:rs)"))
         run(RouteCategoryDay.clearSql("= ANY(:rs)")); run(RouteCategoryDay.fillSql("= ANY(:rs)")); run(RouteCategoryDay.callsSql("= ANY(:rs)"))
@@ -87,10 +89,12 @@ object RouteDayBulk {
         "ANALYZE bk_r", "ANALYZE bk_o", "ANALYZE bk_u",
     )
 
-    private val CLEAR = listOf(
+    private val CLEAR_FACTS = listOf(
         "DELETE FROM dw.fact_memo_line x USING bk_m m WHERE x.memo_client_uuid = m.client_uuid AND x.business_date = :d",
         "DELETE FROM dw.fact_memo x USING bk_m m WHERE x.memo_client_uuid = m.client_uuid AND x.business_date = :d",
         "DELETE FROM dw.fact_visit x USING bk_v v WHERE x.visit_client_uuid = v.client_uuid AND x.business_date = :d",
+    )
+    private val CLEAR = listOf(
         "DELETE FROM dw.agg_daily_outlet x USING bk_o o WHERE x.outlet_id = o.outlet_id AND x.business_date = :d",
     ) + listOf("agg_daily_route", "agg_daily_route_sku", "agg_daily_route_brand", "agg_daily_route_segment", "agg_daily_route_variant", "agg_daily_outlet_sku", "route_last_position")
         .map { "DELETE FROM dw.$it x USING bk_r r WHERE x.route_id = r.route_id AND x.business_date = :d" }

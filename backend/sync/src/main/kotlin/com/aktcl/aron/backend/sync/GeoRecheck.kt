@@ -196,18 +196,24 @@ class GeoRecheckHandler : RecordHandler {
      * end): no domain event comes from a sweep, and the dashboards' geo-valid counts read `server_verdict`.
      * Returns the number of verdicts stored.
      */
-    fun sweep(h: Handle, today: LocalDate, days: Int, limit: Int, now: Instant): Int {
-        data class Row(val uuid: String, val date: LocalDate, val route: Long?, val receivedAt: Instant)
-        val rows = h.createQuery(
+    fun sweep(h: Handle, today: LocalDate, days: Int, limit: Int, now: Instant): Int = recheck(h, unchecked(h, today, days, limit), now)
+
+    data class Unchecked(val uuid: String, val date: LocalDate, val route: Long?, val receivedAt: Instant)
+
+    /** The visits a sweep takes up. The query reads every visit of the window, so a tick runs it ONCE and works its rows off in short transactions ([recheck]). */
+    fun unchecked(h: Handle, today: LocalDate, days: Int, limit: Int): List<Unchecked> = h.createQuery(
             """
             SELECT client_uuid::text AS u, business_date, route_id, received_at FROM app.visit
             WHERE business_date BETWEEN :from AND :to AND server_checked_at IS NULL AND voided_at IS NULL
             ORDER BY random() LIMIT :n
             """.trimIndent(),
         ).bind("from", today.minusDays(days.toLong())).bind("to", today).bind("n", limit).map { rs, _ ->
-            Row(rs.getString("u"), rs.getObject("business_date", LocalDate::class.java), rs.getObject("route_id") as Long?,
+            Unchecked(rs.getString("u"), rs.getObject("business_date", LocalDate::class.java), rs.getObject("route_id") as Long?,
                 rs.getObject("received_at", OffsetDateTime::class.java).toInstant())
         }.list()
+
+    /** Checks [rows] in the caller's transaction; returns the verdicts stored. */
+    fun recheck(h: Handle, rows: List<Unchecked>, now: Instant): Int {
         val dirty = sortedSetOf<Pair<Long, LocalDate>>(compareBy({ it.first }, { it.second }))
         var stored = 0
         for (r in rows) {
@@ -248,11 +254,12 @@ class GeoRecheckSweepJob(
     /** Up to [limit] rows, [BATCH] per short transaction. */
     fun tick(): Int {
         var stored = 0
-        repeat(limit / BATCH) {
+        val today = LocalDate.ofInstant(clock.now(), ZoneId.of("Asia/Dhaka"))
+        val visits = db.jdbi.withHandle<List<GeoRecheckHandler.Unchecked>, Exception> { h -> handler.unchecked(h, today, days, limit) }.chunked(BATCH)
+        repeat(limit / BATCH) { i ->
             val now = clock.now()
             stored += db.jdbi.inTransaction<Int, Exception> { h ->
-                val today = LocalDate.ofInstant(now, ZoneId.of("Asia/Dhaka"))
-                handler.sweep(h, today, days, BATCH, now) + photos.sweep(h, today, days, BATCH, now)   // visits, then gift hand-over photos (V0193)
+                handler.recheck(h, visits.getOrElse(i) { emptyList() }, now) + photos.sweep(h, today, days, BATCH, now)   // visits, then gift hand-over photos (V0193)
             }
         }
         return stored
