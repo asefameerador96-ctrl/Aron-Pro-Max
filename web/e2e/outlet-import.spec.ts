@@ -12,7 +12,10 @@ const sheet = async (rows: string[][]) => ({ name: "outlets.xlsx", mimeType: XLS
 
 test("outlet form: the channel is required, it cannot be left empty", async ({ page }) => {
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
-  await page.goto("/admin/outlets/new");
+  await page.goto("/admin/outlets/new"); // the zone first: the form then offers the clusters and routes of that zone only
+  await page.getByTestId("choose-zone").locator("select").selectOption("14");
+  await page.getByTestId("choose-zone").locator('button[type="submit"]').click();
+  await expect(page.getByTestId("change-zone")).toBeVisible();
   await expect(page.locator("#f-channel")).toHaveAttribute("aria-required", "true");
   await expect(page.locator("#f-channel")).toHaveValue("");
   await page.locator("#f-name").fill("Channel Test Store");

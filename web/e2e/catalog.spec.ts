@@ -33,33 +33,40 @@ test("product tree: brand under a segment shows the parent label; SKU create wit
   await expect(page.locator("#f-base_per_pack")).toHaveCount(1);
 });
 
-test("classification lists: locked codes, add an item, retire another, audited with the reason", async ({ page }) => {
+test("code lists: a fixed set has no Add; elsewhere locked codes, add an item, retire another, audited with the reason", async ({ page }) => {
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
   await page.goto("/admin/master-data");
   await hydrated(page.getByTestId("codelist-geo_class")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
   await page.getByTestId("codelist-geo_class").click();
   await expect(page.getByTestId("codelist-row")).toHaveCount(4);
+  await expect(page.getByTestId("codelist-add")).toBeHidden();
+  await page.goto("/admin/code-lists/skip_reason");
+  await hydrated(page.getByTestId("codelist-add"));
+  await expect(page.getByTestId("codelist-row")).toHaveCount(2);
   await expect(page.getByTestId("codelist-row").first().getByLabel("কোড")).toHaveAttribute("readonly", "");
 
   await page.getByTestId("codelist-add").click();
-  const row = page.getByTestId("codelist-row").nth(4);
-  await row.getByLabel("কোড").fill("char_land");
-  await row.getByLabel("ইংরেজি লেবেল").fill("River char");
-  await row.getByLabel("বাংলা লেবেল").fill("চর");
-  await page.getByTestId("codelist-row").nth(3).getByLabel("বন্ধের তারিখ").fill("2026-12-31");
+  const row = page.getByTestId("codelist-row").nth(2);
+  await row.getByLabel("কোড").fill("road_blocked");
+  await row.getByLabel("ইংরেজি লেবেল").fill("Road blocked");
+  await row.getByLabel("বাংলা লেবেল").fill("রাস্তা বন্ধ");
+  await page.getByTestId("codelist-row").nth(1).getByLabel("বন্ধের তারিখ").fill("2026-12-31");
   await page.getByTestId("codelist-save").click();
   await expect(page.getByTestId("error-reason")).toBeVisible();
-  await page.locator("#reason").fill("Adding river chars and retiring hill");
+  await page.locator("#reason").fill("Adding a reason and retiring another");
   await page.getByTestId("codelist-save").click();
   await expect(page.getByTestId("form-ok")).toBeVisible();
-  expect((await stateOf()).audit.at(-1)).toMatchObject({ entity: "code_list", reason: "Adding river chars and retiring hill" });
+  expect((await stateOf()).audit.at(-1)).toMatchObject({ entity: "code_list", reason: "Adding a reason and retiring another" });
   await page.reload();
-  await expect(page.getByTestId("codelist-row")).toHaveCount(5);
+  await expect(page.getByTestId("codelist-row")).toHaveCount(3);
+  // the menu's QC fault types open here too
+  await page.goto("/admin/code-lists/qc_fault_type");
+  await expect(page.getByTestId("codelist-row")).toHaveCount(11);
 });
 
 test("code list: a bad code is flagged on its row and nothing is saved", async ({ page }) => {
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
-  await page.goto("/admin/code-lists/channel");
+  await page.goto("/admin/code-lists/skip_reason");
   await hydrated(page.getByTestId("codelist-add")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
   await page.getByTestId("codelist-add").click();
   const row = page.getByTestId("codelist-row").nth(2);

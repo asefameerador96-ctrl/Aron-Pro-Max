@@ -327,11 +327,11 @@ export function tableDefs(h: Holder): TableDef[] {
   ];
 }
 
-type Item = { id?: number; code: string; label_en: string; label_bn: string | null; sort: number; attrs?: Record<string, string | number | boolean | null>; valid_from?: string; valid_to?: string | null };
+type Item = { id?: number; code: string; label_en: string; label_bn: string | null; sort: number; attrs?: Record<string, string | number | boolean | null | string[]>; valid_from?: string; valid_to?: string | null };
 const it = (code: string, label_en: string, label_bn: string | null, sort: number, attrs?: Item["attrs"]): Item => ({ code, label_en, label_bn, sort, ...(attrs ? { attrs } : {}), valid_from: "2026-01-01", valid_to: null });
 
 export function seedCodeLists(): Record<string, Item[]> {
-  const qc = (code: string, en: string, bn: string | null, sort: number, group: string, applies_to: string) => it(code, en, bn, sort, { group, applies_to });
+  const qc = (code: string, en: string, bn: string | null, sort: number, group: string, applies_to: string) => it(code, en, bn, sort, { group, applies_to: applies_to.split(",") }); // an array, as the server holds it (V0027)
   return {
     channel: [it("retail", "Retail", "খুচরা", 1), it("wholesale", "Wholesale", "পাইকারি", 2)],
     sub_channel: [{ ...it("grocery", "Grocery", "মুদি", 1), id: 11 }, { ...it("tea_stall", "Tea stall", "চায়ের দোকান", 2), id: 12 }],

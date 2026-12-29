@@ -10,8 +10,8 @@ const KINDS = { options: ["retail", "wholesale"], optionKeys: { retail: "outlet.
 const STATUS = { options: ["active", "closed", "merged", "archived"], optionKeys: { active: "outlet.status.active", closed: "outlet.status.closed", merged: "outlet.status.merged", archived: "outlet.status.archived" } } as const;
 const SUB_CHANNEL_REF = { path: "/v1/admin/code-lists", codeList: "sub_channel", label: ["label_en", "label_bn"] } as const;
 const ZONE_REF = { path: "/v1/admin/geo/{level}", params: { level: "zone" }, label: ["code", "name"] } as const;
-const CLUSTER_REF = { path: "/v1/admin/clusters", label: ["name"] } as const;
-const ROUTE_REF = { path: "/v1/admin/routes", label: ["code", "name"] } as const;
+const CLUSTER_REF = { path: "/v1/admin/clusters", label: ["name"], byZone: true } as const;
+const ROUTE_REF = { path: "/v1/admin/routes", get: "/v1/admin/routes/{id}", label: ["code", "name"], byZone: true } as const;
 const WRITE = ["ADMIN", "SUPERADMIN"] as const;
 
 export const outlets = defineEntity<Outlet, OutletWrite, OutletPatch>({

@@ -55,7 +55,7 @@ interface RefLoad {
  * column and a filter is fetched once); `scope: "list"` loads only what the list shows (column fields and filters),
  * "form" loads the fields of the form.
  */
-async function loadAllRefs(meta: AnyEntity, token: string, scope: "list" | "create" | "update" | { fields: readonly AnyField[] }, current?: Record<string, unknown>): Promise<RefLoad> {
+async function loadAllRefs(meta: AnyEntity, token: string, scope: "list" | "create" | "update" | { fields: readonly AnyField[] }, current?: Record<string, unknown>, zoneId?: string, shownRows: readonly Record<string, unknown>[] = []): Promise<RefLoad> {
   const wanted: { slot: string; ref: NonNullable<AnyField["ref"]> }[] = [];
   const fields: readonly AnyField[] =
     typeof scope === "object" ? scope.fields
@@ -69,11 +69,21 @@ async function loadAllRefs(meta: AnyEntity, token: string, scope: "list" | "crea
   const picker = scope === "create" || scope === "update";
   const keepOf = (slot: string) => (current && current[slot] !== null && current[slot] !== undefined ? [String(current[slot])] : []);
   const tableKey = (r: NonNullable<AnyField["ref"]>, slot: string) => JSON.stringify([r.path, r.params, r.value, r.label, r.codeList, picker ? keepOf(slot) : null]);
-  for (const w of wanted) if (!byTable.has(tableKey(w.ref, w.slot))) byTable.set(tableKey(w.ref, w.slot), loadRefOptionsChecked(w.ref, token, picker ? { hideRetired: true, keep: keepOf(w.slot) } : undefined));
+  const zone = zoneId ?? (current?.zone_id === undefined || current.zone_id === null ? undefined : String(current.zone_id));
+  // A list without a chosen zone labels the rows it shows (one read each) and offers no options for a `byZone` filter: the whole table is never loaded for a page of 25.
+  const labelsOnly = async (w: { slot: string; ref: NonNullable<AnyField["ref"]> }) => {
+    const ids = [...new Set(shownRows.map((r) => r[w.slot]).filter((v) => v !== null && v !== undefined).map(String))];
+    const got = await Promise.all(ids.map(async (id) => ({ value: id, label: (await loadRefLabel(w.ref, id, token)) ?? id })));
+    return { options: got, failed: false };
+  };
+  const load = (w: { slot: string; ref: NonNullable<AnyField["ref"]> }) =>
+    scope === "list" && w.ref.byZone && !zone ? labelsOnly(w) : loadRefOptionsChecked(w.ref, token, picker ? { hideRetired: true, keep: keepOf(w.slot) } : undefined, zone);
+  const keyOf = (w: { slot: string; ref: NonNullable<AnyField["ref"]> }) => tableKey(w.ref, w.slot) + (scope === "list" && w.ref.byZone && !zone ? w.slot : "");
+  for (const w of wanted) if (!byTable.has(keyOf(w))) byTable.set(keyOf(w), load(w));
   const refs: RefOptions = {};
   let failed = false;
   for (const w of wanted) {
-    const r = await byTable.get(tableKey(w.ref, w.slot))!;
+    const r = await byTable.get(keyOf(w))!;
     refs[w.slot] = r.options;
     failed ||= r.failed;
   }
@@ -162,6 +172,9 @@ function toFormField(locale: Locale, f: AnyField, refs: RefOptions = {}, meta?: 
   return { name: f.name, label: t(locale, f.labelKey), section: f.section ? t(locale, f.section) : undefined, kind, required: Boolean(f.required), noDefault: f.noDefault, nullable: Boolean(f.nullable), maxLength: f.phone ? undefined : f.maxLength, options, maskBits, assetPurpose: f.kind === "asset" ? f.asset?.purpose : undefined, previewUrl: f.kind === "asset" && f.asset && typeof row?.[f.asset.previewKey] === "string" ? (row[f.asset.previewKey] as string) : undefined };
 }
 
+/** The chosen value of a filter stays chosen when its options are not loaded (a `byZone` filter opened from a link without the zone). */
+const withChosen = (options: RefOption[] | undefined, v: string | undefined) => (v && !(options ?? []).some((o) => o.value === v) ? [{ value: v, label: v }, ...(options ?? [])] : options);
+
 export async function EntityListPage({ meta, searchParams }: { meta: AnyEntity; searchParams: SearchParams }) {
   const [session, locale] = await Promise.all([requireSession(), getLocale()]);
   if (!canRead(meta, session.user.role)) return <Forbidden locale={locale} />;
@@ -174,7 +187,9 @@ export async function EntityListPage({ meta, searchParams }: { meta: AnyEntity; 
   for (const f of meta.filters) rawQuery[f.param] = one(searchParams[f.param]);
   const query = sanitizeFilters(meta, rawQuery);
   const cursor = one(searchParams.cursor, CURSOR_MAX);
-  const [r, { refs, failed }] = await Promise.all([listRows(meta, session.at, query, cursor), loadAllRefs(meta, session.at, "list")]);
+  const byZone = meta.fields.some((f) => f.column && f.ref?.byZone) || meta.filters.some((f) => f.ref?.byZone);
+  const rows = listRows(meta, session.at, query, cursor);
+  const [r, { refs, failed }] = await Promise.all([rows, byZone && !query.zone_id ? rows.then((x) => loadAllRefs(meta, session.at, "list", undefined, undefined, x.ok ? x.data.items : [])) : loadAllRefs(meta, session.at, "list", undefined, query.zone_id)]);
   if (!r.ok) return onApiFailure(r.status, r.problem, locale);
   Object.assign(refs, await loadMediaRefs(meta.fields.filter((f) => f.column), session.at, r.data.items)); // tso-manual W1 (FB-12)
 
@@ -221,7 +236,7 @@ export async function EntityListPage({ meta, searchParams }: { meta: AnyEntity; 
     label: t(locale, f.labelKey),
     kind: f.kind === "ref" ? "enum" : f.kind,
     value: query[f.param] ?? "",
-    options: f.kind === "ref" ? refs[`filter:${f.param}`] : f.options?.map((o) => ({ value: o, label: optionLabel(locale, f, o) })),
+    options: f.kind === "ref" ? withChosen(refs[`filter:${f.param}`], query[f.param]) : f.options?.map((o) => ({ value: o, label: optionLabel(locale, f, o) })),
   }));
   const keep = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) if (v) keep.set(k, v);
@@ -254,16 +269,53 @@ export async function EntityListPage({ meta, searchParams }: { meta: AnyEntity; 
   );
 }
 
-export async function EntityCreatePage({ meta }: { meta: AnyEntity }) {
+export async function EntityCreatePage({ meta, searchParams = {} }: { meta: AnyEntity; searchParams?: SearchParams }) {
   const [session, locale] = await Promise.all([requireSession(), getLocale()]);
   if (!canWrite(meta, session.user.role) || meta.canCreate === false || !canWriteModule(await loadGrants(session.at, session.user.role), moduleOfApiPath(meta.api.collection))) return <Forbidden locale={locale} />;
-  const { refs, failed } = await loadAllRefs(meta, session.at, "create");
+  // A table with `byZone` references (outlets) is entered zone by zone: the zone is chosen first, and the form offers the clusters and routes of that zone.
+  const zoneField = meta.fields.find((f) => f.name === "zone_id" && isWritable(f, "create"));
+  const needsZone = zoneField?.ref !== undefined && meta.fields.some((f) => f.ref?.byZone && isWritable(f, "create"));
+  const zoneRaw = one(searchParams.zone_id);
+  const zone = needsZone && zoneRaw && /^[0-9]{1,15}$/.test(zoneRaw) ? zoneRaw : undefined;
+  if (needsZone && !zone) {
+    const z = await loadRefOptionsChecked(zoneField!.ref!, session.at);
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-bold">{t(locale, "admin.new", { entity: t(locale, meta.singularKey) })}</h1>
+        {z.failed ? <RefFailure locale={locale} /> : null}
+        <form method="get" className="max-w-md space-y-3 rounded-lg border border-slate-200 bg-white p-4" data-testid="choose-zone">
+          <label className="block text-sm text-slate-700">
+            <span className="mb-1 block">{t(locale, zoneField!.labelKey)}</span>
+            <select name="zone_id" required defaultValue="" className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm">
+              <option value="">{t(locale, "common.none")}</option>
+              {z.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-sm text-slate-600">{t(locale, "admin.zone.pick_zone")}</p>
+          <button type="submit" className="rounded bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+            {t(locale, "admin.zone.continue")}
+          </button>
+        </form>
+      </div>
+    );
+  }
+  const { refs, failed } = await loadAllRefs(meta, session.at, "create", undefined, zone);
+  if (zone) refs.zone_id = (refs.zone_id ?? []).filter((o) => o.value === zone);
   const fields = meta.fields.filter((f) => isWritable(f, "create")).map((f) => toFormField(locale, f, refs, meta, session.user.role));
   const initial = Object.fromEntries(fields.map((f) => [f.name, f.kind === "enum" && f.required && !f.noDefault ? (f.options?.[0]?.value ?? "") : ""]));
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">{t(locale, "admin.new", { entity: t(locale, meta.singularKey) })}</h1>
       {failed ? <RefFailure locale={locale} /> : null}
+      {zone ? (
+        <Link href={`/admin/${meta.slug}/new`} data-testid="change-zone" className="text-sm text-brand-700 underline">
+          {t(locale, "admin.zone.change_zone")}
+        </Link>
+      ) : null}
       <EntityForm mode="create" slug={meta.slug} fields={fields} initial={initial} listHref={`/admin/${meta.slug}`} reasonStored={meta.reasonOnCreate !== null} preview={meta.preview ? { kind: meta.preview, base: {} } : undefined} />
     </div>
   );

@@ -9,6 +9,9 @@ import { getLocale } from "@/lib/auth/service";
 import { problemMessage, t } from "@/lib/i18n";
 import { codeListByKey } from "../../_codelists/registry";
 
+/** An attribute as the editor shows it: an array joined with commas, a flag as true or nothing. */
+const attrText = (v: unknown): string => (v == null || v === false ? "" : Array.isArray(v) ? v.join(",") : String(v));
+
 export default async function CodeListPage({ params }: { params: Promise<{ key: string }> }) {
   const [{ key }, session, locale] = await Promise.all([params, requireSession(), getLocale()]);
   const meta = codeListByKey(key);
@@ -32,14 +35,14 @@ export default async function CodeListPage({ params }: { params: Promise<{ key: 
       sort: String(i.sort),
       valid_from: i.valid_from ?? "",
       valid_to: i.valid_to ?? "",
-      attrs: Object.fromEntries((meta.attrs ?? []).map((a) => [a.key, i.attrs?.[a.key] == null ? "" : String(i.attrs[a.key])])),
+      attrs: Object.fromEntries((meta.attrs ?? []).map((a) => [a.key, attrText(i.attrs?.[a.key])])),
       rawAttrs: Object.fromEntries(Object.entries(i.attrs ?? {}).filter(([k]) => !(meta.attrs ?? []).some((a) => a.key === k))),
       saved: true,
     }));
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold">{t(locale, meta.labelKey)}</h1>
-      <CodeListEditor listKey={key} items={items} attrs={(meta.attrs ?? []).map((a) => ({ key: a.key, label: t(locale, a.labelKey), options: a.options ? [...a.options] : undefined }))} canWrite={(CODELIST_WRITE_ROLES as readonly string[]).includes(session.user.role)} />
+      <CodeListEditor listKey={key} items={items} attrs={(meta.attrs ?? []).map((a) => ({ key: a.key, label: t(locale, a.labelKey), options: a.type === "flag" ? ["true"] : a.options ? [...a.options] : undefined, flag: a.type === "flag", createOnly: a.createOnly }))} fixed={meta.fixed} noEndDate={meta.noEndDate} canWrite={(CODELIST_WRITE_ROLES as readonly string[]).includes(session.user.role)} />
     </div>
   );
 }
