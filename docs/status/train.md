@@ -514,6 +514,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 01:21 | see git log | train: row for train 207 (lane/portal-parity 0f984da33c161cb8531516844c72c0836b43a894: the Astha list activates its shops; campaign page shows names; CI run 52591714007 green) |
 | 2026-12-30 01:55 | see git log | train: row for train 208 (lane/portal-parity 47e3bade9e5b988baf0ddef94b06cf96a74e5b6a: an Astha volume target without a brand counts everywhere; the test-history report build says where its time goes; CI run 52597571315 green) |
 | 2026-12-30 02:35 | see git log | train: row for train 209 (lane/portal-parity ca49eda4fd717bf9949ee9401d69905a92384d2e: reports read only the days asked for and run once per screen; a slow download becomes a background file; CI run 52603061488 green) |
+| 2026-12-30 03:12 | see git log | train: row for train 210 (lane/portal-parity 8895963a87e7bd04283ca99fd49f882a8463caad: SR Efficiency reads a daily table; history days build side by side; a long upload keeps waiting for its answer; CI run 52610717149 green) |
 
 ## Open reds
 
