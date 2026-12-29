@@ -508,6 +508,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-28 17:28 | see git log | train: row for train 201 (lane/portal-parity 498cd13e791384e05ba5d56d89b1cd999956fe91: Discount report Sales_Volume from the sold quantity; the session is renewed in the gate, so an idle dashboard no longer goes blank; CI run 52282728432 green) |
 | 2026-12-28 17:49 | see git log | train: row for train 202 (lane/portal-parity 457bc9913288d9f64bfcf62efdf043301bdeb4dd: SR Sale list: minus and plus on every row again; phone app only, no server deploy; CI run 52285480401 green) |
 | 2026-12-29 18:49 | see git log | train: row for train 203 (lane/portal-parity 5574f78dd5e0aa1543957080a621d7ecff73c91f: test history loader for pre-production, D-TEST-HISTORY-01; CI run 52520743530 green) |
+| 2026-12-29 19:59 | see git log | train: row for train 204 (lane/portal-parity ca34e985757cd719639f1c77eae7899df79686dc: Campaign reports by the campaign's own rules (Maxim, Superstar Campaign, Superstar Reward); V0427 cheaper origin stamp; test history build five times faster; CI run 52533438298 green) |
 
 ## Open reds
 
