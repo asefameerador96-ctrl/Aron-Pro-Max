@@ -58,5 +58,12 @@ AsthaTargetWrite:
             pattern: ^(0|[1-9][0-9]{0,17})$
             description: Optional (1.15.0). Integer milli-taka, never negative or fractional (`400 ERR_VALIDATION`,
               pointer `body.rows[i].value_target_mtk`); omitted means "0".
+          tier:
+            type: string
+            minLength: 1
+            maxLength: 60
+            description: From 1.79.0. The Astha category of the shop, by code or name, in any case. The commit sets
+              the channel of the shop to Astha and its sub-channel to this category; the same on every row of the
+              shop.
     change_reason:
       $ref: '#/components/schemas/ChangeReason'

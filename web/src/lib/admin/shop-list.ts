@@ -15,7 +15,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 type Col = "outlet_code" | "slab" | "base_target" | "std_target" | "memo_target" | "month" | "brand_code" | "value_target_taka";
 const NAMES: Record<Col, readonly string[]> = {
   outlet_code: ["outlet_code", "c_code", "ccode", "outletcode", "outlet", "shop_code", "retailer_code", "code"],
-  slab: ["slab", "category", "tier", "tier_code", "incentive_slab"],
+  slab: ["slab", "category", "tier", "tier_code", "incentive_slab", "astha_category", "sub_channel", "subchannel"],
   base_target: ["base_target", "base"],
   std_target: ["std_target", "proposed_monthly_target", "monthly_target", "std", "target", "target_std", "stick_target"],
   memo_target: ["memo_target", "memo", "memos", "target_memo"],
@@ -108,11 +108,12 @@ export const quarterOf = (day: string): string => `${day.slice(0, 4)}-Q${Math.ce
 /** The Astha retailers of a quarter: a row with a month is that month's target; a list without months gives every month of the quarter the same target. */
 export function parseAsthaList(cells: readonly (readonly unknown[])[], quarter: string): Parsed {
   const months = monthsOfQuarter(quarter);
-  return read(cells, ["brand_code", "month", "std_target", "memo_target", "value_target_taka"], ["std_target", "memo_target"], MAX_ASTHA_ROWS, (get, issue) => {
+  return read(cells, ["slab", "brand_code", "month", "std_target", "memo_target", "value_target_taka"], ["std_target", "memo_target"], MAX_ASTHA_ROWS, (get, issue) => {
     const out: Record<string, unknown> = {};
     const code = codeOf(get("outlet_code"));
     if (code === null) issue("outlet_code", blank(get("outlet_code")) ? "required" : "invalid"); else out.outlet_code = code;
     if (!blank(get("brand_code"))) { const b = codeOf(get("brand_code")); if (b === null) issue("brand_code", "invalid"); else out.brand_code = b; }
+    if (!blank(get("slab"))) out.tier = String(get("slab")).trim().slice(0, 60);
     const std = dec3Of(get("std_target")); if (std === null) issue("std_target", blank(get("std_target")) ? "required" : "invalid"); else out.std_target = std;
     const memo = blank(get("memo_target")) ? null : wholeOf(get("memo_target"), MAX_MEMO_TARGET); if (memo === null) issue("memo_target", blank(get("memo_target")) ? "required" : "invalid"); else out.memo_target = memo;
     if (!blank(get("value_target_taka"))) { const v = takaCellToMtk(get("value_target_taka")); if (v === null) issue("value_target_taka", "invalid"); else out.value_target_mtk = String(v); }
@@ -124,7 +125,7 @@ export function parseAsthaList(cells: readonly (readonly unknown[])[], quarter: 
 }
 
 export const shopTemplate = (month: string, slab: string): string[][] => [["outlet_code", "slab", "std_target", "memo_target", "month"], ["DHK-334-001", slab, "2000", "14", month]];
-export const asthaTemplate = (quarter: string): string[][] => [["outlet_code", "month", "std_target", "memo_target"], ...monthsOfQuarter(quarter).map((m) => ["DHK-334-001", m, "5000", "12"])];
+export const asthaTemplate = (quarter: string): string[][] => [["outlet_code", "category", "month", "std_target", "memo_target"], ...monthsOfQuarter(quarter).map((m) => ["DHK-334-001", "Gold", m, "5000", "12"])];
 
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type Problem = { pointer: string; code: string };
@@ -143,6 +144,6 @@ export const shopListRules = (dry: boolean, body: Record<string, unknown>): Prob
   ...(body.dry_run === dry ? [] : [{ pointer: "/dry_run", code: "invalid" }]),
 ];
 export const asthaListRules = (body: Record<string, unknown>): Problem[] => [
-  ...rowsRule(body, ["batch_uuid", "rows", "quarter", "change_reason"], ["outlet_code", "brand_code", "month", "std_target", "memo_target", "value_target_mtk"], MAX_ASTHA_ROWS),
+  ...rowsRule(body, ["batch_uuid", "rows", "quarter", "change_reason"], ["outlet_code", "brand_code", "month", "std_target", "memo_target", "value_target_mtk", "tier"], MAX_ASTHA_ROWS),
   ...(typeof body.quarter === "string" && monthsOfQuarter(body.quarter).every((m) => MONTH.test(m)) && monthsOfQuarter(body.quarter).length === 3 ? [] : [{ pointer: "/quarter", code: "invalid" }]),
 ];

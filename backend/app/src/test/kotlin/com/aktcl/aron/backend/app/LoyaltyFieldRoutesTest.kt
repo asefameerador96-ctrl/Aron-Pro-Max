@@ -107,6 +107,34 @@ class LoyaltyFieldRoutesTest {
         }
     }
 
+    /** D-ASTHA-LIST-02: a list with categories makes its shops Astha shops of that category; an unknown category names its row, a second run changes no shop. */
+    @Test
+    fun aListWithCategoriesActivatesItsShops() = world.withApi {
+        with(world) {
+            fun text(sql: String) = fresh.db.jdbi.withHandle<String?, Exception> { h -> h.createQuery(sql).mapTo(String::class.java).one() }
+            val shop = one("SELECT id FROM app.outlet WHERE route_id = $routeMir AND status = 'active' ORDER BY id OFFSET 3 LIMIT 1") // a shop no other test uses
+            val was = text("SELECT channel || '|' || coalesce(sub_channel_id::text, '') FROM app.outlet WHERE id = $shop")!!
+            exec("UPDATE app.outlet SET channel = 'GT', sub_channel_id = NULL WHERE id = $shop")
+            val m = quarter.months[2].toString().substring(0, 7); val code = text("SELECT code FROM app.outlet WHERE id = $shop")
+            fun row(tier: String?, month: String = m) = """{"outlet_code":"$code"${tier?.let { ""","tier":"$it"""" } ?: ""},"month":"$month","std_target":"77","memo_target":4}"""
+            fun now() = text("SELECT o.channel || '|' || coalesce(s.code, '') FROM app.outlet o LEFT JOIN app.sub_channel s ON s.id = o.sub_channel_id WHERE o.id = $shop")
+            try {
+                putTargets(batch(listOf(row("Nobody"))), web = "superadmin1001").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.rows/0/tier")
+                putTargets(batch(listOf(row("Gold"), row("Diamond", quarter.months[1].toString().substring(0, 7)))), web = "superadmin1001").expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.rows/1/tier")
+                putTargets(batch(listOf(row(null))), web = "superadmin1001").expect(HttpStatusCode.OK)
+                assertEquals("GT|", now(), "a list without categories changes no shop")
+                val first = json(putTargets(batch(listOf(row("gOLD"))), web = "superadmin1001").also { it.expect(HttpStatusCode.OK) }.bodyAsText())
+                assertEquals("1", first["shops_changed"]!!.jsonPrimitive.content); assertEquals("Astha|Gold", now())
+                val again = json(putTargets(batch(listOf(row("Gold"))), web = "superadmin1001").bodyAsText())
+                assertEquals("0", again["shops_changed"]!!.jsonPrimitive.content)
+                assertEquals("Astha", text("SELECT channel FROM app.outlet_class_history WHERE outlet_id = $shop AND valid_to IS NULL"), "the reports read the class of a day from the history")
+            } finally {
+                exec("DELETE FROM app.astha_target WHERE outlet_id = $shop AND month = DATE '${quarter.months[2]}'")
+                exec("UPDATE app.outlet SET channel = '${was.substringBefore('|')}', sub_channel_id = ${was.substringAfter('|').ifEmpty { "NULL" }} WHERE id = $shop")
+            }
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ plumbing
 
     private suspend fun HttpClient.putTargets(body: String, web: String? = null, phone: TsoPhone? = null): HttpResponse = with(world) {

@@ -11462,6 +11462,8 @@ export interface components {
             /** @description Total value target in integer milli-taka (decimal string). */
             value_target_mtk: string;
             content_sha256?: components["schemas"]["ContentHash"];
+            /** @description Contract 1.79.0: shops whose channel or Astha category the commit would change (only when a row names a category). */
+            shops_changed?: number;
         };
         SalesPlanWrite: {
             valid_from: components["schemas"]["BusinessDate"];
@@ -12336,6 +12338,8 @@ export interface components {
             inserted: number;
             updated: number;
             unchanged: number;
+            /** @description Contract 1.79.0, Astha targets: shops whose channel or Astha category this batch changed. */
+            shops_changed?: number;
             /**
              * Format: int64
              * @description Monthly targets - the pending revision created (live after approval).
@@ -13450,6 +13454,8 @@ export interface components {
                 memo_target: number;
                 /** @description Optional (1.15.0). Integer milli-taka, never negative or fractional (`400 ERR_VALIDATION`, pointer `body.rows[i].value_target_mtk`); omitted means "0". */
                 value_target_mtk?: string;
+                /** @description From 1.79.0. The Astha category of the shop, by code or name, in any case. The commit sets the channel of the shop to Astha and its sub-channel to this category; the same on every row of the shop. */
+                tier?: string;
             }[];
             change_reason: components["schemas"]["ChangeReason"];
         };

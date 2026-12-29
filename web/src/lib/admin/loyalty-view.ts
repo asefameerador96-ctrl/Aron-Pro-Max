@@ -9,8 +9,11 @@ export const kindLabel = (locale: Locale, k: ProgrammeKind): string => t(locale,
 export const nameOf = (locale: Locale, p: { name_en: string; name_bn?: string | null }): string => (locale === "bn" && p.name_bn ? p.name_bn : p.name_en);
 export const tierName = (locale: Locale, tier: Pick<Tier, "label_en" | "label_bn">): string => (locale === "bn" && tier.label_bn ? tier.label_bn : tier.label_en);
 /** A scope or qualifying node: its type word and its id (the ids of channels and sub-channels have no name source in the portal yet). */
-export const scopeLabel = (locale: Locale, n: ScopeNode): string => `${t(locale, `loy.node.${n.node_type}` as "loy.node.wing")} · #${n.node_id}`;
-export const qualifyingLabel = (locale: Locale, q: { product_level: string; product_id: number }): string => `${t(locale, `loy.plevel.${q.product_level}` as "loy.plevel.sku")} · #${q.product_id}`;
+/** The pick lists of the campaign form (value = id): a listed item shows its name; one that is no longer in the list keeps its number. */
+type Picks = Record<string, readonly { value: string; label: string }[]>;
+const picked = (picks: Picks | undefined, level: string, id: number): string => picks?.[level]?.find((o) => o.value === String(id))?.label ?? `#${id}`;
+export const scopeLabel = (locale: Locale, n: ScopeNode, picks?: Picks): string => `${t(locale, `loy.node.${n.node_type}` as "loy.node.wing")} · ${picked(picks, n.node_type, n.node_id)}`;
+export const qualifyingLabel = (locale: Locale, q: { product_level: string; product_id: number }, picks?: Picks): string => `${t(locale, `loy.plevel.${q.product_level}` as "loy.plevel.sku")} · ${picked(picks, q.product_level, q.product_id)}`;
 
 /** Digits grouped in the western way with the UI language's digits; decimals kept exactly as the decimal text has them. */
 export function groupedDecimal(locale: Locale, text: string): string {
