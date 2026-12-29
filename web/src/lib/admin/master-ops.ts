@@ -21,6 +21,8 @@ export const MASTER_OPS = {
   "user-scope.put": { method: "PUT", path: "/v1/admin/users/{id}/scope", roles: ADMINS, reason: "change_reason" },
   "price.preview": { method: "POST", path: "/v1/admin/prices/preview", roles: ADMINS, reason: "change_reason" },
   "price.publish": { method: "POST", path: "/v1/admin/prices", roles: ADMINS, reason: "change_reason" },
+  // The second person's decision on a price batch above the change limit (docs/24 s8.5: ADMIN is the maker, SUPERADMIN the checker).
+  "price.decide": { method: "POST", path: "/v1/admin/prices/batches/{batch_uuid}/decision", roles: ["SUPERADMIN"], reason: "note" },
   "assignment.create": { method: "POST", path: "/v1/admin/route-assignments", roles: ADMINS, reason: "reason", reasonMax: 300 },
   // A TSO resets a password or unlocks an SR or AMO of its own zones (docs/24 s8.5); the server enforces the reach.
   "credential.manage": { method: "POST", path: "/v1/admin/users/{id}/credentials", roles: ["TSO", "SUPPORT", "ADMIN", "SUPERADMIN"], reason: "reason" },

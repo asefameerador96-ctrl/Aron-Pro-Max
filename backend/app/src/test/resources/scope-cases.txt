@@ -46,6 +46,7 @@ GET /v1/admin/outlets -> case ScopeLeakHttpTest#twoHundredRandomisedHttpQueriesF
 GET /v1/admin/outlets/{id} -> case AdminOutletsTest#outletScopeAndRoles
 GET /v1/admin/permissions -> exempt: company-wide reference data, identical for every reach; role-gated, no geography rows
 GET /v1/admin/prices -> gap: backend-admin
+GET /v1/admin/prices/batches -> exempt: ADMIN and SUPERADMIN only (national by definition), the price list is company-wide and has no geography rows; role refusal in AdminPricesTest#theSubmitterCanNeverDecideAndRejectLeavesPricesAlone
 GET /v1/admin/print-templates -> exempt: company-wide reference data, identical for every reach; role-gated, no geography rows
 GET /v1/admin/product-nodes/{level} -> exempt: company-wide reference data, identical for every reach; role-gated, no geography rows
 GET /v1/admin/quarantine -> gap: backend-reports

@@ -1,0 +1,112 @@
+PriceBatchItem:
+  type: object
+  required:
+  - batch_uuid
+  - status
+  - valid_from
+  - rows
+  - max_change_pct
+  - prices
+  additionalProperties: false
+  properties:
+    batch_uuid:
+      $ref: '#/components/schemas/Uuid'
+    status:
+      type: string
+      enum:
+      - pending_approval
+      - published
+      - rejected
+    valid_from:
+      $ref: '#/components/schemas/BusinessDate'
+    rows:
+      type: integer
+      minimum: 1
+    max_change_pct:
+      type: number
+      minimum: 0
+      description: Largest absolute change against the price in force when it was submitted.
+    change_reason:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+    submitted_by_user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    submitted_by_name:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    submitted_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    decided_by_user_id:
+      type:
+      - integer
+      - 'null'
+      format: int64
+      minimum: 1
+    decided_by_name:
+      type:
+      - string
+      - 'null'
+      maxLength: 200
+    decided_at:
+      oneOf:
+      - $ref: '#/components/schemas/Timestamp'
+      - type: 'null'
+    decision_note:
+      type:
+      - string
+      - 'null'
+      maxLength: 500
+    prices:
+      type: array
+      maxItems: 1000
+      items:
+        type: object
+        required:
+        - sku_id
+        - sku_code
+        - sku_name
+        - price_type
+        - amount_mtk
+        - per_base_qty
+        additionalProperties: false
+        properties:
+          sku_id:
+            $ref: '#/components/schemas/Id'
+          sku_code:
+            type: string
+            maxLength: 60
+          sku_name:
+            type: string
+            maxLength: 200
+          price_type:
+            $ref: '#/components/schemas/PriceType'
+          amount_mtk:
+            type: integer
+            format: int64
+            minimum: 0
+          per_base_qty:
+            type: integer
+            minimum: 1
+            maximum: 1000
+          current_amount_mtk:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            minimum: 0
+            description: The price in force before the start date; null when the SKU has none.
+          current_per_base_qty:
+            type:
+            - integer
+            - 'null'
+            minimum: 1

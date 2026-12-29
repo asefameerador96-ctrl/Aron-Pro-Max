@@ -1,0 +1,31 @@
+path: /v1/admin/prices/batches
+method: get
+operation:
+  tags:
+  - admin-products
+  operationId: listPriceBatches
+  summary: Price batches in a state, newest first (default the ones that wait for a second approver), at most 50.
+  parameters:
+  - name: status
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+      - pending_approval
+      - published
+      - rejected
+      default: pending_approval
+  responses:
+    '200':
+      description: The batches with their prices.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PriceBatchList'
+    '400':
+      $ref: '#/components/responses/BadRequest'
+    '401':
+      $ref: '#/components/responses/Unauthorized'
+    '403':
+      $ref: '#/components/responses/Forbidden'

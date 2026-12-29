@@ -21,7 +21,7 @@ export interface CustomState {
   /** KPI targets (contract 1.22.0): stored rows by section, and the batches seen (idempotent by batch_uuid). */
   kpi: { brand: Record<string, unknown>[]; month: Record<string, unknown>[]; programme: Record<string, unknown>[]; campaign: Record<string, unknown>[]; campaignSku: Record<string, unknown>[] };
   kpiBatches: Map<string, { hash: string; rows: number }>;
-  priceBatches: Map<string, { hash: string; status: "applied" | "pending_approval"; valid_from: string }>;
+  priceBatches: Map<string, { hash: string; status: "applied" | "pending_approval" | "published" | "rejected"; valid_from: string; reason?: string; by?: number }>;
   prices: { id: number; sku_id: number; price_type: string; amount_mtk: number; per_base_qty: number; valid_from: string; valid_to: string | null }[];
 }
 
@@ -66,7 +66,7 @@ export function seedCustom(): Pick<CustomState, "presets" | "scopes" | "salesPla
 const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean, method: string, url: URL, req: IncomingMessage, res: ServerResponse, role = ""): Promise<boolean> {
+export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean, method: string, url: URL, req: IncomingMessage, res: ServerResponse, role = "", userId = 0): Promise<boolean> {
   const path = url.pathname;
   const reasonOk = (r: unknown) => typeof r === "string" && Array.from(r).length >= 10 && Array.from(r).length <= 500;
 
@@ -538,6 +538,43 @@ export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean,
     if (q.get("price_type")) items = items.filter((p) => p.price_type === q.get("price_type"));
     return ctx.send(res, 200, { items, next_cursor: null }), true;
   }
+  if (path === "/v1/admin/prices/batches" && method === "GET") {
+    if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+    const want = url.searchParams.get("status") ?? "pending_approval";
+    const items = [...st.priceBatches].filter(([, b]) => b.status === want).map(([id, b]) => {
+      const [, prices] = JSON.parse(b.hash) as [string, { sku_id: number; price_type: string; amount_mtk: number; per_base_qty?: number }[]];
+      return {
+        batch_uuid: id, status: b.status, valid_from: b.valid_from, rows: prices.length, max_change_pct: 25, change_reason: b.reason ?? null, submitted_by_user_id: b.by ?? null, submitted_by_name: "Maker Admin",
+        submitted_at: "2026-10-24T05:00:00Z", decided_by_user_id: null, decided_by_name: null, decided_at: null, decision_note: null,
+        prices: prices.map((p) => {
+          const sku = st.tables.skus!.find((k) => k.id === p.sku_id);
+          const cur = st.prices.find((x) => x.sku_id === p.sku_id && x.price_type === p.price_type && !x.valid_to);
+          return { sku_id: p.sku_id, sku_code: String(sku?.code ?? p.sku_id), sku_name: String(sku?.name ?? ""), price_type: p.price_type, amount_mtk: p.amount_mtk, per_base_qty: p.per_base_qty ?? 1, current_amount_mtk: cur?.amount_mtk ?? null, current_per_base_qty: cur?.per_base_qty ?? null };
+        }),
+      };
+    });
+    return ctx.send(res, 200, { items }), true;
+  }
+  const decision = /^\/v1\/admin\/prices\/batches\/([0-9a-f-]{36})\/decision$/.exec(path);
+  if (decision && method === "POST") {
+    if (role !== "SUPERADMIN") return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
+    const b = st.priceBatches.get(decision[1]!);
+    const d = (await ctx.readJson(req)) as { decision?: string; note?: string } | undefined;
+    if (!b) return ctx.send(res, 404, ctx.problem(404, "ERR_NOT_FOUND")), true;
+    if (!d || (d.decision !== "approve" && d.decision !== "reject")) return ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION")), true;
+    if (b.status !== "pending_approval") return ctx.send(res, 409, ctx.problem(409, "ERR_REQUEST_STATE")), true;
+    if (b.by === userId) return ctx.send(res, 409, ctx.problem(409, "ERR_SEPARATION_OF_DUTIES")), true;
+    b.status = d.decision === "approve" ? "published" : "rejected";
+    if (b.status === "published") {
+      const [, prices] = JSON.parse(b.hash) as [string, { sku_id: number; price_type: string; amount_mtk: number; per_base_qty?: number }[]];
+      for (const p of prices) {
+        for (const old of st.prices.filter((x) => x.sku_id === p.sku_id && x.price_type === p.price_type && !x.valid_to)) old.valid_to = b.valid_from;
+        st.prices.push({ id: st.prices.length + 1, sku_id: p.sku_id, price_type: p.price_type, amount_mtk: p.amount_mtk, per_base_qty: p.per_base_qty ?? 1, valid_from: b.valid_from, valid_to: null });
+      }
+    }
+    ctx.audit("price_batch", decision[1]!, `price_batch.${d.decision}`, { status: "pending_approval" }, { status: b.status }, d.note ?? "");
+    return ctx.send(res, 200, { batch_uuid: decision[1], status: b.status, valid_from: b.valid_from, rows: 1 }), true;
+  }
   if ((path === "/v1/admin/prices/preview" || path === "/v1/admin/prices") && method === "POST") {
     if (!canWrite) return ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")), true;
     const b = (await ctx.readJson(req)) as { batch_uuid?: string; valid_from?: string; prices?: { sku_id: number; price_type: string; amount_mtk: number; per_base_qty?: number }[]; change_reason?: string } | undefined;
@@ -556,7 +593,7 @@ export async function handleCustom(st: CustomState, ctx: Ctx, canWrite: boolean,
     // A retry of the same batch answers the same result; the same id with other prices is a conflict (contract: 409).
     if (seen) return seen.hash === hash ? (ctx.send(res, 201, { items: [], price_list_version: st.priceBatches.size, batch_uuid: b.batch_uuid, status: seen.status, replayed: true }), true) : (ctx.send(res, 409, ctx.problem(409, "ERR_CONFLICT")), true);
     const status = maxPct > 10 ? "pending_approval" : "applied";
-    st.priceBatches.set(b.batch_uuid, { hash, status, valid_from: b.valid_from });
+    st.priceBatches.set(b.batch_uuid, { hash, status, valid_from: b.valid_from, reason: b.change_reason, by: userId });
     const before: Record<string, number> = {};
     const after: Record<string, number> = {};
     const created: CustomState["prices"] = [];

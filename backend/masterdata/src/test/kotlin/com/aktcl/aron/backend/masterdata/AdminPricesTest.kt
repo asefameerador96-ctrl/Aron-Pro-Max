@@ -321,8 +321,17 @@ class AdminPricesTest {
             assertEquals(HttpStatusCode.Conflict, self.status, d); assertEquals("ERR_SEPARATION_OF_DUTIES", self.obj()["code"]!!.jsonPrimitive.content)
         }
         assertEquals("pending_approval", t.scalar("SELECT status FROM app.price_batch WHERE batch_uuid = '$bu'"))
+        // The second person finds the batch in the list, with the price in force next to the one asked for.
+        suspend fun listed(q: String = "") = send(HttpMethod.Get, "/v1/admin/prices/batches$q", t.sup2).obj()["items"]!!.jsonArray.map { it.jsonObject }.filter { it["batch_uuid"]!!.jsonPrimitive.content == bu }
+        val waiting = listed().single()
+        assertEquals(40.0, waiting["max_change_pct"]!!.jsonPrimitive.content.toDouble()); assertEquals(fwd, waiting["valid_from"]!!.jsonPrimitive.content)
+        val asked = waiting["prices"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("PRC-F1", "outlet", "14000", "10000"), listOf("sku_code", "price_type", "amount_mtk", "current_amount_mtk").map { asked[it]!!.jsonPrimitive.content })
+        assertEquals(HttpStatusCode.Forbidden, send(HttpMethod.Get, "/v1/admin/prices/batches", t.tok("dmo1001", Role.DMO)).status)
+        assertEquals(HttpStatusCode.BadRequest, send(HttpMethod.Get, "/v1/admin/prices/batches?status=previewed", t.sup2).status)
         val v0 = listVersion()
         val rej = decide(t.sup2, bu, "reject", "Jump looks like a decimal slip")
+        assertEquals(0, listed().size); assertEquals("Jump looks like a decimal slip", listed("?status=rejected").single()["decision_note"]!!.jsonPrimitive.content)
         assertEquals(HttpStatusCode.OK, rej.status); assertEquals("rejected", rej.obj()["status"]!!.jsonPrimitive.content)
         assertEquals("10000@2026-01-01>open", rows(a, "outlet")); assertEquals(v0, listVersion())
         assertEquals("reject", t.scalar("SELECT action FROM app.audit_log WHERE entity = 'price_batch' AND entity_id = '$bu' ORDER BY id DESC LIMIT 1"))

@@ -27,6 +27,6 @@ tree); it takes only the loader's own file names. `purge --what input` empties t
 ## Before and after
 
 1. Note the UTC time before the first apply: the way back is a point-in-time restore of the server (captured rows cannot be deleted, by design).
-2. Load, then aggregate; both phases can be repeated. Watch the free space of the server: a national day takes about 1.2 GB with its report rows.
+2. Load, then aggregate; both phases can be repeated. Watch the free space of the server: a national day takes about 1.2 GB with its report rows. The phase `retime` gives days loaded before 2026-12-30 the real call times, the no-internet flag and the zero-sale reasons (file `calls-<date>.tsv.gz`); aggregate again afterwards. Never deploy while an aggregate runs: it holds the report tables a migration may have to change.
 3. Compare the counts and sums per date and wing with the control file of the preparation.
 4. Before go-live the database starts clean; test history never moves to it.

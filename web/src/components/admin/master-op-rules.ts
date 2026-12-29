@@ -90,6 +90,12 @@ export async function masterOpRules(op: MasterOpKey, body: Record<string, unknow
       });
       break;
     }
+    case "price.decide": {
+      strict(["decision", "note"]);
+      if (body.decision !== "approve" && body.decision !== "reject") out.push({ pointer: "/body/decision", code: "invalid" });
+      if (typeof params.batch_uuid !== "string" || !UUID_V4.test(params.batch_uuid)) out.push({ pointer: "/params/batch_uuid", code: "invalid" });
+      break;
+    }
     case "assignment.create": {
       strict(["route_id", "user_id", "kind", "valid_from", "valid_to", "reason"]);
       if (!isId(body.route_id)) out.push({ pointer: "/body/route_id", code: "invalid" });

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.79.0
+  version: 1.80.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -132,6 +132,7 @@ info:
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
     - 1.76.0 (lane portal-parity, D-PORTAL-PARITY-14; no migration; additive except THREE new values of the response enum `ReportKey`; request file `docs/requests/contract-1.76-tso-sr-daily.md`): the TSO SR Daily Dashboard Report of the current portal: `tso-sr-daily`, `tso-sr-daily-missed` and `tso-sr-daily-workbook` (ONE xlsx file, a Summary sheet and one sheet of missed outlets per brand). Request side: `ReportQuery.classification` (`total` default, `channel`, `sub_channel`) is the Classification Type of `std-memo-by-route`.
+    - 1.80.0 (lane portal-parity, D-PRICE-APPROVAL-01; no migration; additive; request file `docs/requests/contract-1.80-price-batches.md`): `listPriceBatches`, the price batches that wait for a second person (or were published or rejected), with the price in force next to each asked price.
     - 1.79.0 (lane portal-parity, D-ASTHA-LIST-02; no migration; additive; request file `docs/requests/contract-1.79-astha-category.md`): a row of `AsthaTargetWrite` may carry `tier`, the Astha category of the shop (code or name of an active Astha sub-channel): the commit then makes the shop an Astha shop of that category. `AsthaTargetPreview` and `TargetBatchResult` gain the optional `shops_changed`.
     - 1.78.0 (lane portal-parity, D-CAMPAIGN-SHOPS-01; no migration; additive; request file `docs/requests/contract-1.78-campaign-shops.md`): the shop list of a programme by outlet CODE, `putProgrammeShops` (slab, base target and the stick and memo target of a month, with `dry_run`). `ProgrammeEnrolment` gains the read-only `outlet_code` and `outlet_name`. A row of `AsthaTargetWrite` may name its shop by `outlet_code` and its brand by `brand_code` instead of the ids.
     - 1.77.0 (lane portal-parity, D-PORTAL-PARITY-17; no migration; additive, request side only; request file `docs/requests/contract-1.77-sub-channel-list.md`): `ReportQuery.pick_list` gains `sub_channel`, the options of the Sub Channel filter of the outlet reports (the ids that `ReportQuery.sub_channels` compares).
@@ -6734,6 +6735,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PricePreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/admin/prices/batches:
+    get:
+      tags: [admin-products]
+      operationId: listPriceBatches
+      summary: Price batches in a state, newest first (default the ones that wait for a second approver), at most 50.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [pending_approval, published, rejected], default: pending_approval }
+      responses:
+        '200':
+          description: The batches with their prices.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriceBatchList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -20974,6 +20994,46 @@ components:
         rows: { type: integer, minimum: 0 }
         decided_by_user_id: { type: [integer, 'null'], format: int64, minimum: 1 }
         decided_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+    PriceBatchList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/PriceBatchItem' } }
+    PriceBatchItem:
+      type: object
+      required: [batch_uuid, status, valid_from, rows, max_change_pct, prices]
+      additionalProperties: false
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        status: { type: string, enum: [pending_approval, published, rejected] }
+        valid_from: { $ref: '#/components/schemas/BusinessDate' }
+        rows: { type: integer, minimum: 1 }
+        max_change_pct: { type: number, minimum: 0, description: Largest absolute change against the price in force when it was submitted. }
+        change_reason: { type: [string, 'null'], maxLength: 500 }
+        submitted_by_user_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        submitted_by_name: { type: [string, 'null'], maxLength: 200 }
+        submitted_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        decided_by_user_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+        decided_by_name: { type: [string, 'null'], maxLength: 200 }
+        decided_at: { oneOf: [{ $ref: '#/components/schemas/Timestamp' }, { type: 'null' }] }
+        decision_note: { type: [string, 'null'], maxLength: 500 }
+        prices:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [sku_id, sku_code, sku_name, price_type, amount_mtk, per_base_qty]
+            additionalProperties: false
+            properties:
+              sku_id: { $ref: '#/components/schemas/Id' }
+              sku_code: { type: string, maxLength: 60 }
+              sku_name: { type: string, maxLength: 200 }
+              price_type: { $ref: '#/components/schemas/PriceType' }
+              amount_mtk: { type: integer, format: int64, minimum: 0 }
+              per_base_qty: { type: integer, minimum: 1, maximum: 1000 }
+              current_amount_mtk: { type: [integer, 'null'], format: int64, minimum: 0, description: The price in force before the start date; null when the SKU has none. }
+              current_per_base_qty: { type: [integer, 'null'], minimum: 1 }
     OutletKindBulkWrite:
       type: object
       required: [batch_uuid, outlet_kind, outlet_ids, reason]
