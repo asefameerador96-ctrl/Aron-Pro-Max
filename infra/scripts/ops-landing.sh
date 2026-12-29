@@ -17,7 +17,7 @@
 #       --env-group when not given (deploy the environment with ARON_OPS_RUNNER=true first).
 #   ops-landing.sh upload G --account <name> --file <path outside any git tree> --as bootstrap-admin.csv|master.csv|roster.csv|geo-radius.csv|products.csv|packshots.zip|passwords.csv
 #   ops-landing.sh upload-test-history G --account <name> --from <folder outside any git tree>
-#       the prepared test history (docs/runbooks/test-history-load.md): <set>/<days|visits|lines|attendance>-<date>.tsv.gz only, to ops-input/test-history/
+#       the prepared test history (docs/runbooks/test-history-load.md): <set>/<days|visits|lines|attendance|calls>-<date>.tsv.gz only, to ops-input/test-history/
 #   ops-landing.sh list G --account <name> [--execution <name>]          counts per container (or of one execution)
 #   ops-landing.sh download G --account <name> --execution <name> --to <new or empty folder outside any git tree>
 #   ops-landing.sh purge G --account <name> --what output|input|all      deletes the blobs (soft delete keeps them one day)
@@ -151,7 +151,7 @@ case "$cmd" in
     [ -d "$from" ] || die "--from <folder> is required"
     if inside_git_tree "$from"; then die "the test history must not lie inside a git working tree (the repository is public); nothing was uploaded"; fi
     # Only the loader's own file names go up: one other file in the folder stops the upload.
-    other="$(find "$from" -type f -printf '%P\n' | grep -cvE '^[a-z0-9]{1,20}/(days|visits|lines|attendance)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tsv\.gz$' || true)"
+    other="$(find "$from" -type f -printf '%P\n' | grep -cvE '^[a-z0-9]{1,20}/(days|visits|lines|attendance|calls)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.tsv\.gz$' || true)"
     [ "$other" = 0 ] || die "$other file(s) in the folder are not test-history files; nothing was uploaded"
     n="$(find "$from" -type f | wc -l | tr -d ' ')"
     [ "$n" -gt 0 ] || die "the folder holds no file; nothing was uploaded"
