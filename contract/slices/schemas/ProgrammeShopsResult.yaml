@@ -1,0 +1,65 @@
+ProgrammeShopsResult:
+  type: object
+  required:
+  - batch_uuid
+  - rows
+  - inserted
+  - updated
+  - unchanged
+  - targets
+  - skipped
+  - replayed
+  - errors
+  - errors_truncated
+  additionalProperties: false
+  description: From 1.78.0. In a dry run the counts are what a commit would do.
+  properties:
+    batch_uuid:
+      $ref: '#/components/schemas/Uuid'
+    rows:
+      type: integer
+      minimum: 0
+      description: Rows that can be (or were) loaded.
+    inserted:
+      type: integer
+      minimum: 0
+      description: Shops newly enrolled.
+    updated:
+      type: integer
+      minimum: 0
+    unchanged:
+      type: integer
+      minimum: 0
+    targets:
+      type: integer
+      minimum: 0
+      description: Month targets stored.
+    skipped:
+      type: integer
+      minimum: 0
+      description: Rows with a problem.
+    replayed:
+      type: boolean
+    errors:
+      type: array
+      maxItems: 1000
+      items:
+        type: object
+        required:
+        - row
+        - column
+        - code
+        additionalProperties: false
+        properties:
+          row:
+            type: integer
+            minimum: 1
+            description: 1-based row of the list.
+          column:
+            type: string
+            maxLength: 40
+          code:
+            type: string
+            maxLength: 40
+    errors_truncated:
+      type: boolean

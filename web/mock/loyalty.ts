@@ -18,9 +18,9 @@ const KINDS = ["astha", "diamond_league", "superstar", "campaign"];
 interface Tier { tier_code: string; sort_order: number; label_en: string; label_bn: string | null; threshold: string | null; threshold_basis: "std" }
 interface Node { node_type: string; node_id: number }
 interface Ref { product_level: string; product_id: number }
-interface Version { programme_version_id: number; programme_id: number; version_no: number; is_current: boolean; name_en: string; name_bn: string | null; period_label: string | null; active_from: string; active_to: string; tiers: Tier[]; qualifying: Ref[]; scope: Node[]; change_reason: string | null; created_at: string }
+interface Version { rules?: Record<string, unknown>; programme_version_id: number; programme_id: number; version_no: number; is_current: boolean; name_en: string; name_bn: string | null; period_label: string | null; active_from: string; active_to: string; tiers: Tier[]; qualifying: Ref[]; scope: Node[]; change_reason: string | null; created_at: string }
 interface Row { id: number; kind: string; code: string; status: "draft" | "active" | "inactive"; version: number; created_at: string; updated_at: string; versions: Version[] }
-interface Enrol { id: number; programme_id: number; outlet_id: number; league_label: string | null; tier_code: string | null; base_target: string | null; valid_from: string; valid_to: string | null }
+interface Enrol { id: number; programme_id: number; outlet_id: number; league_label: string | null; tier_code: string | null; base_target: string | null; valid_from: string; valid_to: string | null; outlet_code?: string; outlet_name?: string }
 interface Gift { gift_id: number; programme_id: number; code: string; name_en: string; name_bn: string | null; points_cost: number | null; tier_codes: string[]; image_url: string | null; asset: string | null; status: "active" | "inactive"; version: number }
 type Stored = { kind: "version" | "status"; fp: string; programmeId: number; versionNo?: number; status: number; body: unknown };
 type StoredGift = { kind: "create" | "update"; fp: string; giftId: number; status: number; body: unknown };
@@ -176,7 +176,7 @@ function visible(me: LoyaltyCaller, v: Pick<Version, "qualifying" | "scope">): b
 
 function view(r: Row) {
   const v = r.versions[0]!;
-  return { programme_id: r.id, programme_version_id: v.programme_version_id, kind: r.kind, code: r.code, name_en: v.name_en, name_bn: v.name_bn, period_label: v.period_label, active_from: v.active_from, active_to: v.active_to, points_expire_on: null, rules: {}, status: r.status, version: r.version, version_no: v.version_no, tiers: v.tiers, qualifying: v.qualifying, scope: v.scope, change_reason: v.change_reason, created_at: r.created_at, updated_at: r.updated_at };
+  return { programme_id: r.id, programme_version_id: v.programme_version_id, kind: r.kind, code: r.code, name_en: v.name_en, name_bn: v.name_bn, period_label: v.period_label, active_from: v.active_from, active_to: v.active_to, points_expire_on: null, rules: v.rules ?? {}, status: r.status, version: r.version, version_no: v.version_no, tiers: v.tiers, qualifying: v.qualifying, scope: v.scope, change_reason: v.change_reason, created_at: r.created_at, updated_at: r.updated_at };
 }
 const giftView = (g: Gift) => { const { asset, ...rest } = g; return { ...rest, image_url: asset ? `http://127.0.0.1/mock-blob/${asset}` : null }; };
 
@@ -185,8 +185,8 @@ const TIER_RE = TCODE;
 const PRODUCT_LEVELS = ["category", "brand", "variant", "sku"];
 const SCOPE_TYPES = ["wing", "division", "territory", "zone", "route", "channel", "sub_channel"];
 
-interface Spec { nameEn: string; nameBn: string | null; period: string | null; from: string; to: string; expire: string | null; tiers: Tier[]; qualifying: Ref[]; scope: Node[] }
-const specOf = (v: Version): Spec => ({ nameEn: v.name_en, nameBn: v.name_bn, period: v.period_label, from: v.active_from, to: v.active_to, expire: null, tiers: v.tiers, qualifying: v.qualifying, scope: v.scope });
+interface Spec { rules: Record<string, unknown>; nameEn: string; nameBn: string | null; period: string | null; from: string; to: string; expire: string | null; tiers: Tier[]; qualifying: Ref[]; scope: Node[] }
+const specOf = (v: Version): Spec => ({ rules: v.rules ?? {}, nameEn: v.name_en, nameBn: v.name_bn, period: v.period_label, from: v.active_from, to: v.active_to, expire: null, tiers: v.tiers, qualifying: v.qualifying, scope: v.scope });
 
 function readTiers(o: Body): Tier[] {
   const a = o.tiers;
@@ -252,7 +252,7 @@ function readSpec(o: Body, base: Spec | null): Spec {
   if (to < from) bad("body.active_to", "before_active_from");
   if (expire !== null && expire < to) bad("body.points_expire_on", "before_active_to");
   if (scope.some((n) => n.node_type === "channel")) bad("body.scope", "channel_not_supported");
-  return { nameEn, nameBn, period, from, to, expire, tiers, qualifying, scope };
+  return { rules: has("rules") ? (o.rules as Record<string, unknown>) : base?.rules ?? {}, nameEn, nameBn, period, from, to, expire, tiers, qualifying, scope };
 }
 /** refsExist: the mock knows products and places numbered 1..1000. */
 function refsExist(sp: Spec): void {
@@ -295,7 +295,17 @@ function readEnrolRows(o: Body, programmeId: number): EnrolRow[] {
 
 export async function handleLoyalty(s: LoyaltyStore, ctx: Ctx, me: LoyaltyCaller, method: string, url: URL, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const path = url.pathname;
-  const m = /^\/v1\/admin\/(?:programmes(?:\/([^/]+))?(?:\/(enrolments|versions|status|adjustments|ledger))?|gifts(?:\/([^/]+))?)$/.exec(path);
+  // putAsthaTargets (contract 1.78.0): the counts of a preview and of a commit; an unknown shop is a 400 with its row
+  if (path === "/v1/programmes/astha/targets" && method === "PUT") {
+    if (me.role !== "ADMIN" && me.role !== "SUPERADMIN") { ctx.send(res, 403, ctx.problem(403, "ERR_FORBIDDEN")); return true; }
+    const o = await ctx.readJson(req) as { batch_uuid: string; rows: { outlet_code: string }[] };
+    const errors = o.rows.flatMap((r, i) => (r.outlet_code.startsWith("SHOP-") ? [] : [{ pointer: `body.rows/${i}/outlet_code`, code: "unknown_outlet" }]));
+    const counts = { batch_uuid: o.batch_uuid, inserted: o.rows.length, updated: 0, unchanged: 0 };
+    if (errors.length) ctx.send(res, 400, ctx.problem(400, "ERR_VALIDATION", { errors } as never));
+    else ctx.send(res, 200, url.searchParams.get("dry_run") === "true" ? { ...counts, dry_run: true, programme_binding: "single", value_target_mtk: "0", content_sha256: "0".repeat(64) } : counts);
+    return true;
+  }
+  const m = /^\/v1\/admin\/(?:programmes(?:\/([^/]+))?(?:\/(enrolments|shops|versions|status|adjustments|ledger))?|gifts(?:\/([^/]+))?)$/.exec(path);
   if (!m) return false;
   const { send, problem } = ctx;
   const done = (status: number, body: unknown, headers?: Record<string, string>): true => { send(res, status, body, headers); return true; };
@@ -423,7 +433,7 @@ export async function handleLoyalty(s: LoyaltyStore, ctx: Ctx, me: LoyaltyCaller
       const at = new Date().toISOString();
       const id = s.nextId++;
       const r: Row = { id, kind, code, status: "draft", version: 2, created_at: at, updated_at: at, versions: [] }; // the server: the insert plus the link to the first version make the row version 2
-      r.versions.push(version(s.nextVersionId++, id, 1, { name_en: sp.nameEn, name_bn: sp.nameBn, period_label: sp.period, active_from: sp.from, active_to: sp.to, tiers: sp.tiers, qualifying: sp.qualifying, scope: sp.scope }, reason, at));
+      r.versions.push(version(s.nextVersionId++, id, 1, { name_en: sp.nameEn, name_bn: sp.nameBn, period_label: sp.period, active_from: sp.from, active_to: sp.to, tiers: sp.tiers, qualifying: sp.qualifying, scope: sp.scope, rules: sp.rules }, reason, at));
       s.rows.push(r);
       ctx.audit("programme", id, "create", {}, { code, status: "draft" }, reason);
       const out = view(r);
@@ -487,6 +497,37 @@ export async function handleLoyalty(s: LoyaltyStore, ctx: Ctx, me: LoyaltyCaller
       ctx.audit("programme", id, "enrol", {}, { inserted, updated }, reason);
       const out = { batch_uuid: batch, inserted, updated, unchanged };
       s.batches.set(batch, { fp: print, programmeId: id, body: out });
+      return done(200, out);
+    }
+
+    // ------------------------------- the shop list by outlet code (contract 1.78.0): the mock knows the shops SHOP-1 to SHOP-1000
+    if (sub === "shops" && method === "PUT") {
+      const o = await bodyOf();
+      only(o, ["batch_uuid", "rows", "dry_run", "skip_errors", "change_reason"]);
+      const batch = uuidOf(o, "batch_uuid");
+      const dry = o.dry_run === true;
+      const reason = dry ? "" : reasonOf(o);
+      if (!row) return notFound();
+      if (row.status === "inactive") return state("an ended programme takes no new enrolments");
+      const v = row.versions[0]!;
+      const rows = o.rows as { outlet_code: string; slab?: string; base_target?: string; std_target?: string; memo_target?: number; month?: string }[];
+      const errors: { row: number; column: string; code: string }[] = [];
+      const staged = [...s.enrolments];
+      let inserted = 0, updated = 0, unchanged = 0, targets = 0, next = s.nextEnrolId;
+      rows.forEach((r, i) => {
+        const n = Number(/^SHOP-(\d{1,4})$/.exec(r.outlet_code)?.[1] ?? 0);
+        const tier = r.slab === undefined ? null : v.tiers.find((x) => [x.tier_code, x.label_en.toLowerCase()].includes(r.slab!.toLowerCase()));
+        if (n < 1 || n > 1000) { errors.push({ row: i + 1, column: "outlet_code", code: "unknown_outlet" }); return; }
+        if (tier === undefined) { errors.push({ row: i + 1, column: "slab", code: "unknown_tier" }); return; }
+        if (r.std_target !== undefined) targets++;
+        const at = staged.findIndex((e) => e.programme_id === id && e.outlet_id === n);
+        const e = { id: at < 0 ? next++ : staged[at]!.id, programme_id: id, outlet_id: n, league_label: null, tier_code: tier?.tier_code ?? null, base_target: r.base_target ?? null, valid_from: v.active_from, valid_to: null, outlet_code: r.outlet_code, outlet_name: `Mock shop ${n}` };
+        if (at < 0) { staged.push(e); inserted++; } else if (fp(staged[at]) === fp(e)) unchanged++; else { staged[at] = e; updated++; }
+      });
+      const ok = errors.length === 0 || o.skip_errors === true;
+      if (!dry && !ok) return done(400, problem(400, "ERR_VALIDATION", { errors: errors.map((e) => ({ pointer: `body.rows/${e.row - 1}/${e.column}`, code: e.code })) } as never));
+      const out = { batch_uuid: batch, rows: rows.length - errors.length, inserted, updated, unchanged, targets, skipped: ok ? errors.length : 0, replayed: false, errors, errors_truncated: false };
+      if (!dry) { s.nextEnrolId = next; s.enrolments.splice(0, s.enrolments.length, ...staged); ctx.audit("programme", id, "shops", {}, { inserted, updated }, reason); }
       return done(200, out);
     }
 
@@ -623,7 +664,7 @@ export async function handleLoyalty(s: LoyaltyStore, ctx: Ctx, me: LoyaltyCaller
       const sp = readSpec(o, specOf(cur)); // the full body is judged only now
       if (specKey(sp) === specKey(specOf(cur))) bad("body", "no_change");
       refsExist(sp);
-      const next = version(s.nextVersionId++, id, cur.version_no + 1, { name_en: sp.nameEn, name_bn: sp.nameBn, period_label: sp.period, active_from: sp.from, active_to: sp.to, tiers: sp.tiers, qualifying: sp.qualifying, scope: sp.scope }, reason, new Date().toISOString());
+      const next = version(s.nextVersionId++, id, cur.version_no + 1, { name_en: sp.nameEn, name_bn: sp.nameBn, period_label: sp.period, active_from: sp.from, active_to: sp.to, tiers: sp.tiers, qualifying: sp.qualifying, scope: sp.scope, rules: sp.rules }, reason, new Date().toISOString());
       cur.is_current = false;
       row.versions.unshift(next);
       row.version += 1;

@@ -5,6 +5,7 @@ import { accessShapeRules, PRESET_CODE_RE } from "./access-grants";
 import { rolePresetRules } from "./role-presets";
 import { outletImportRules } from "./outlet-import";
 import { kpiTargetRules } from "./kpi-targets";
+import { asthaListRules, shopListRules } from "./shop-list";
 import { routeTargetRules } from "./route-targets";
 import { levelTargetRules } from "./level-targets";
 import { containsMask } from "./mask";
@@ -41,6 +42,8 @@ export function opRules(op: string, body: Record<string, unknown>): FieldProblem
   if (op === "route-targets.validate" || op === "route-targets.commit") return routeTargetRules(op === "route-targets.validate" ? "validate" : "commit", body);
   if (op === "level-targets.validate" || op === "level-targets.commit") return levelTargetRules(op === "level-targets.validate" ? "validate" : "commit", body);
   if (op === "kpi-targets.validate" || op === "kpi-targets.commit") return kpiTargetRules(op === "kpi-targets.validate" ? "validate" : "commit", body);
+  if (op === "programme-shops.validate" || op === "programme-shops.commit") return shopListRules(op === "programme-shops.validate", body);
+  if (op === "astha-targets.validate" || op === "astha-targets.commit") return asthaListRules(body);
   if (op === "quarantine.resolve") {
     const out: FieldProblem[] = [];
     const fix = body.fixed_record;

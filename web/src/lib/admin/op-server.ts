@@ -53,7 +53,7 @@ export async function handleOp(req: NextRequest, table: "admin" | "team" = "admi
   errors.push(...opRules(input.op as string, body));
   if (errors.length) return auth.finish(problemResponse(400, "ERR_VALIDATION", { errors }));
 
-  const r = await rawRequest<unknown>({ method: def.method, path, token: auth.session.at, body: def.method === "DELETE" || def.noBody ? undefined : body, ifMatch });
+  const r = await rawRequest<unknown>({ method: def.method, path: def.query ? `${path}?${def.query}` : path, token: auth.session.at, body: def.method === "DELETE" || def.noBody ? undefined : body, ifMatch });
   if (!r.ok) return auth.finish(NextResponse.json(r.problem as Problem, { status: r.status, headers: { "Content-Type": "application/problem+json" } }));
   return auth.finish(NextResponse.json({ data: r.data ?? null }, { status: r.status === 204 ? 200 : r.status }));
 }

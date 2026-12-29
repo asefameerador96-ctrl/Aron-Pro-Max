@@ -36,7 +36,10 @@ object Aggregator {
     private fun watermark(h: Handle): Long =
         h.createQuery("SELECT coalesce(max(id), 0) FROM app.domain_event").mapTo(Long::class.java).one()
 
-    /** Full refresh of the four dimensions from master data; idempotent upserts. */
+    /**
+     * Full refresh of the four dimensions from master data; idempotent upserts. Outlets and users write only the rows that are new or differ (D-DIM-REFRESH-01): the
+     * worker runs this every ten minutes, and rewriting 739,000 unchanged outlets each time kept a processor busy for two minutes and doubled the table.
+     */
     fun refreshDimensions(h: Handle) {
         h.execute(
             """
@@ -70,7 +73,10 @@ object Aggregator {
             INSERT INTO dw.dim_outlet (outlet_id, outlet_code, outlet_name, route_id, cluster_id, zone_id, channel, sub_channel_id, geo_class,
                                        outlet_kind, location_confirmed, status, updated_at)
             SELECT id, code, name, route_id, cluster_id, zone_id, channel, sub_channel_id, geo_class, outlet_kind, location_confirmed, status, now()
-              FROM app.outlet
+              FROM app.outlet o
+             WHERE NOT EXISTS (SELECT 1 FROM dw.dim_outlet x WHERE x.outlet_id = o.id
+               AND (x.outlet_code, x.outlet_name, x.route_id, x.cluster_id, x.zone_id, x.channel, x.sub_channel_id, x.geo_class, x.outlet_kind, x.location_confirmed, x.status)
+                   IS NOT DISTINCT FROM (o.code, o.name, o.route_id, o.cluster_id, o.zone_id, o.channel, o.sub_channel_id, o.geo_class, o.outlet_kind, o.location_confirmed, o.status))
             ON CONFLICT (outlet_id) DO UPDATE SET outlet_code = excluded.outlet_code, outlet_name = excluded.outlet_name, route_id = excluded.route_id,
               cluster_id = excluded.cluster_id, zone_id = excluded.zone_id, channel = excluded.channel, sub_channel_id = excluded.sub_channel_id,
               geo_class = excluded.geo_class, outlet_kind = excluded.outlet_kind, location_confirmed = excluded.location_confirmed,
@@ -80,7 +86,9 @@ object Aggregator {
         h.execute(
             """
             INSERT INTO dw.dim_user (user_id, role, designation, home_zone_id, status, pilot, updated_at)
-            SELECT id, role, designation, home_zone_id, status, pilot, now() FROM app.app_user
+            SELECT id, role, designation, home_zone_id, status, pilot, now() FROM app.app_user u
+             WHERE NOT EXISTS (SELECT 1 FROM dw.dim_user x WHERE x.user_id = u.id
+               AND (x.role, x.designation, x.home_zone_id, x.status, x.pilot) IS NOT DISTINCT FROM (u.role, u.designation, u.home_zone_id, u.status, u.pilot))
             ON CONFLICT (user_id) DO UPDATE SET role = excluded.role, designation = excluded.designation, home_zone_id = excluded.home_zone_id,
               status = excluded.status, pilot = excluded.pilot, updated_at = now()
             """,

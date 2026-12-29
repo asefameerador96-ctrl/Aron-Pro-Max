@@ -92,6 +92,21 @@ class LoyaltyFieldRoutesTest {
 
     @AfterAll fun tearDown() = world.close()
 
+    @Test
+    fun aSheetNamesShopsAndBrandsByCodeAndEveryUnknownCodeIsReported() = world.withApi {
+        with(world) {
+            fun text(sql: String) = fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery(sql).mapTo(String::class.java).one() }
+            val shop = one("SELECT id FROM app.outlet WHERE route_id = $routeMir AND status = 'active' ORDER BY id OFFSET 2 LIMIT 1") // a shop no other test uses
+            val outletCode = text("SELECT code FROM app.outlet WHERE id = $shop"); val brandCode = text("SELECT upper(name) FROM app.product_node WHERE id = $brand"); val m = quarter.months[2].toString().substring(0, 7)
+            fun coded(o: String, b: String?) = """{"outlet_code":"$o"${b?.let { ""","brand_code":"$it"""" } ?: ""},"month":"$m","std_target":"77","memo_target":4}"""
+            val bad = putTargets(batch(listOf(coded(outletCode, brandCode), coded("NO-SHOP", null), coded(outletCode, "NO-BRAND"))), web = "superadmin1001").also { it.expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.rows/1/outlet_code") }
+            assertTrue("body.rows/2/brand_code" in bad.bodyAsText())
+            putTargets(batch(listOf(coded(outletCode, brandCode), coded(outletCode, null))), web = "superadmin1001").expect(HttpStatusCode.OK)
+            assertEquals(2L, one("SELECT count(*) FROM app.astha_target WHERE outlet_id = $shop AND month = DATE '${quarter.months[2]}' AND std_target = 77 AND (brand_id = $brand OR brand_id IS NULL)"))
+            fresh.db.jdbi.useHandle<Exception> { it.execute("DELETE FROM app.astha_target WHERE outlet_id = $shop AND month = DATE '${quarter.months[2]}'") }
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ plumbing
 
     private suspend fun HttpClient.putTargets(body: String, web: String? = null, phone: TsoPhone? = null): HttpResponse = with(world) {

@@ -10,6 +10,8 @@ export interface OpDef {
   method: OpMethod;
   /** Contract path with `{name}` placeholders filled from `params` (each must match PARAM_PATTERN). */
   path: string;
+  /** A fixed query of the operation (a preview flag); never taken from the browser. */
+  query?: string;
   /** Roles allowed to call it from the portal (the API repeats the check; this is the first gate). */
   roles: RoleList;
   /** Body member that carries the mandatory reason (ChangeReason, 10 to 500 code points); null = the operation has none. */
@@ -101,6 +103,11 @@ export const OPS = {
   // KPI targets of the SR programme screens (contract 1.22.0, D-TKPI): one section per request; same preview-then-commit contract as the route targets.
   "kpi-targets.validate": { method: "PUT", path: "/v1/admin/route-kpi-targets", roles: ADMINS, reason: null },
   "kpi-targets.commit": { method: "PUT", path: "/v1/admin/route-kpi-targets", roles: ADMINS, reason: "change_reason" },
+  // Shop lists by outlet code (contract 1.78.0, D-CAMPAIGN-SHOPS-01): the shops of a programme, and the Astha retailers of a quarter (that one previews by a query flag).
+  "programme-shops.validate": { method: "PUT", path: "/v1/admin/programmes/{id}/shops", roles: ADMINS, reason: null },
+  "programme-shops.commit": { method: "PUT", path: "/v1/admin/programmes/{id}/shops", roles: ADMINS, reason: "change_reason" },
+  "astha-targets.validate": { method: "PUT", path: "/v1/programmes/astha/targets", query: "dry_run=true", roles: ADMINS, reason: null },
+  "astha-targets.commit": { method: "PUT", path: "/v1/programmes/astha/targets", roles: ADMINS, reason: "change_reason" },
   // Wave 4 outlet import (docs/34 s2: channel mandatory): preview, then commit. REQUEST: docs/requests/backend-admin-outlet-import.md
   "outlet-import.validate": { method: "POST", path: "/v1/admin/outlets/import", roles: ADMINS, reason: null },
   "outlet-import.commit": { method: "POST", path: "/v1/admin/outlets/import", roles: ADMINS, reason: "change_reason" },

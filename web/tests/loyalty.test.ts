@@ -134,10 +134,10 @@ describe("programme form to the wire body", () => {
     });
     expect(Object.keys(r.body!)).not.toContain("channels");
   });
-  it("an edit maps to ProgrammePatch: neither kind nor code, no scope or qualifying (they keep their value)", () => {
+  it("an edit maps to ProgrammePatch: neither kind nor code; the products and the area go along as the form shows them (D-CAMPAIGN-SHOPS-01)", () => {
     const r = validateForm(good({ code: "", tiers: [] }), "edit", U);
     expect(r.errors).toEqual([]);
-    expect(Object.keys(r.body!).sort()).toEqual(["active_from", "active_to", "change_reason", "name_bn", "name_en", "period_label", "request_uuid", "tiers"]);
+    expect(Object.keys(r.body!).sort()).toEqual(["active_from", "active_to", "change_reason", "name_bn", "name_en", "period_label", "qualifying", "request_uuid", "scope", "tiers"]);
   });
   it("an empty threshold stays null: nothing is invented", () => {
     const r = validateForm(good({ tiers: [{ ...emptyTier(), tier_code: "silver", label_en: "Silver" }] }), "create", U);
@@ -173,10 +173,14 @@ describe("programme form to the wire body", () => {
   it("a programme opens into the form in tier order with thresholds as short text and the reason empty", () => {
     const p: Programme = { programme_id: 1, kind: "astha", code: "A", name_en: "A", name_bn: null, period_label: "2026-Q4", active_from: "2026-10-01", active_to: "2026-12-31", status: "draft", version: 3, tiers: [{ tier_code: "silver", sort_order: 2, label_en: "Silver", label_bn: "সিলভার", threshold: null, threshold_basis: "std" }, { tier_code: "gold", sort_order: 1, label_en: "Gold", label_bn: null, threshold: "3000.500", threshold_basis: "std" }] };
     const f = formFromProgramme(p);
-    expect(f.tiers).toEqual([{ tier_code: "gold", label_en: "Gold", label_bn: "", threshold: "3000.5" }, { tier_code: "silver", label_en: "Silver", label_bn: "সিলভার", threshold: "" }]);
+    expect(f.tiers).toEqual([{ tier_code: "gold", label_en: "Gold", label_bn: "", threshold: "3000.5", reward: "" }, { tier_code: "silver", label_en: "Silver", label_bn: "সিলভার", threshold: "", reward: "" }]);
     expect(f.reason).toBe("");
     // opening and saving again changes nothing on the wire
     expect(validateForm({ ...f, reason: "Same programme saved again" }, "edit", U).body?.tiers).toEqual([p.tiers![1], p.tiers![0]].map((x, i) => ({ ...x, sort_order: i + 1 })));
+    const placed: Programme = { ...p, qualifying: [{ product_level: "sku", product_id: 7 }], scope: [{ node_type: "zone", node_id: 14 }] };
+    const again = validateForm({ ...formFromProgramme(placed), reason: "Same programme saved again" }, "edit", U).body!;
+    expect(again).toMatchObject({ qualifying: placed.qualifying, scope: placed.scope });
+    expect(again).not.toHaveProperty("rules");
   });
 });
 
@@ -267,9 +271,9 @@ describe("server pointers map to form fields (both styles)", () => {
     for (const [ptr, field] of [
       ["body.name_en", "name_en"], ["/name_en", "name_en"], ["body.change_reason", "reason"], ["/change_reason", "reason"], ["body.code", "code"], ["body.active_to", "active_to"],
       ["body.tiers[0].threshold", "tier.0.threshold"], ["/tiers/2/threshold", "tier.2.threshold"], ["body.tiers[1].tier_code", "tier.1.tier_code"], ["body.tiers[3].sort_order", "tier.3.tier_code"],
-      ["body.tiers[0].label_en", "tier.0.label_en"], ["body.tiers", "tiers"], ["/tiers", "tiers"],
+      ["body.tiers[0].label_en", "tier.0.label_en"], ["body.tiers", "tiers"], ["/tiers", "tiers"], ["body.scope[0]", "scope"], ["/scope", "scope"], ["body.qualifying[2]", "qualifying"],
     ] as const) expect(pointerToField(ptr, "programme"), ptr).toBe(field);
-    for (const ptr of ["header.If-Match", "query.status", "body", "body.request_uuid", "body.scope", ""]) expect(pointerToField(ptr, "programme"), ptr).toBeNull();
+    for (const ptr of ["header.If-Match", "query.status", "body", "body.request_uuid", "body.scopes", ""]) expect(pointerToField(ptr, "programme"), ptr).toBeNull();
   });
   it("gift and enrolment", () => {
     for (const [ptr, field] of [["body.points_cost", "points"], ["body.tier_codes[1]", "tier_codes"], ["body.tier_codes", "tier_codes"], ["body.programme_id", "programme_id"], ["body.change_reason", "reason"], ["/code", "code"]] as const) expect(pointerToField(ptr, "gift"), ptr).toBe(field);

@@ -32,3 +32,13 @@ ProgrammeEnrolment:
       oneOf:
       - $ref: '#/components/schemas/BusinessDate'
       - type: 'null'
+    outlet_code:
+      type: string
+      maxLength: 60
+      readOnly: true
+      description: From 1.78.0. The outlet's code; in answers only.
+    outlet_name:
+      type: string
+      maxLength: 200
+      readOnly: true
+      description: From 1.78.0. The outlet's name; in answers only.

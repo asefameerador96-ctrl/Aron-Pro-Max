@@ -51,6 +51,9 @@ const PROGRAMME_COMMON = {
   change_reason: REASON,
   // Programme rules (D-PROGRAMME-RULES-03): flat scalars as the contract has them (at most 160 members, a key up to 80 characters, a text up to 2000), sent only when the ladder editor changed them.
   rules: z.record(z.string().min(1).max(80), z.union([z.string().max(2000), z.number(), z.boolean(), z.null()])).refine((r) => Object.keys(r).length <= 160, { message: "length" }).optional(),
+  // The products that count and the area (sent when the form changed them; an empty list means all).
+  qualifying: z.array(z.object({ product_level: z.enum(["category", "brand", "variant", "sku"]), product_id: z.number().int().min(1) }).strict()).max(100).optional(),
+  scope: z.array(z.object({ node_type: z.enum(["wing", "division", "territory", "zone", "route", "channel", "sub_channel"]), node_id: z.number().int().min(1) }).strict()).max(200).optional(),
 };
 // createProgramme and updateProgramme are closed in the contract: a create names kind and code; a patch never does.
 const ProgrammeBody = z.object({ ...PROGRAMME_COMMON, kind: z.enum(PROGRAMME_KINDS), code: z.string().regex(PROGRAMME_CODE) }).strict();

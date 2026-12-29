@@ -789,6 +789,50 @@ class AdminLoyaltyTest {
     }
 
     @Test
+    fun theShopListLoadsByOutletCodeWithSlabsAndTargetsAfterADryRun() = app {
+        val prog = createId(createBody(kind = "campaign", tiers = tiers2)); val month = from.substring(0, 7)
+        fun shop(code: String, slab: String? = null, std: String? = null, memo: Int? = null, base: String? = null, month: String? = null) = "{" + listOfNotNull("\"outlet_code\":\"$code\"", slab?.let { "\"slab\":\"$it\"" },
+            std?.let { "\"std_target\":\"$it\"" }, memo?.let { "\"memo_target\":$it" }, base?.let { "\"base_target\":\"$it\"" }, month?.let { "\"month\":\"$it\"" }).joinToString(",") + "}"
+        suspend fun put(rows: List<String>, t: String = adminW, batch: String = uuid(), extra: String = "", why: String? = this@AdminLoyaltyTest.why, id: Long = prog) =
+            call(HttpMethod.Put, "/v1/admin/programmes/$id/shops", t, """{"batch_uuid":"$batch","rows":[${rows.joinToString(",")}]$extra${why?.let { ""","change_reason":"$it"""" } ?: ""}}""")
+        suspend fun HttpResponse.n(k: String) = obj().getValue(k).jsonPrimitive.content.toInt()
+        val list = listOf(shop("L-O1", "SILVER", "200", 10), shop("L-O2", null, "1600", 14, "90"), shop("NO-SUCH", "gold", "10", 1))
+        for (t in listOf(adminR, nat, brand1, tok("ltso1", Role.TSO))) put(list, t).expect(HttpStatusCode.Forbidden, "ERR_FORBIDDEN")
+        // The dry run needs no reason, names the bad row and writes nothing; the commit refuses the list until the bad row is left out.
+        val dry = put(list, extra = ""","dry_run":true""", why = null); dry.expect(HttpStatusCode.OK)
+        assertEquals(listOf(2, 2, 0, 0, 2, 1), listOf("rows", "inserted", "updated", "unchanged", "targets", "skipped").map { dry.n(it) })
+        assertEquals("""[{"row":3,"column":"outlet_code","code":"unknown_outlet"}]""", dry.obj().getValue("errors").toString())
+        put(list).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.rows/2/outlet_code")
+        put(list, why = null).expect(HttpStatusCode.BadRequest, "ERR_VALIDATION", "body.change_reason")
+        assertEquals(0, count("SELECT count(*) FROM app.programme_enrolment WHERE programme_id = $prog"))
+        val batch = uuid()
+        put(list, batch = batch, extra = ""","skip_errors":true""").also { it.expect(HttpStatusCode.OK); assertEquals(listOf(2, 2, 1), listOf("inserted", "targets", "skipped").map { k -> it.n(k) }) }
+        // The slab by its label in any case, and without one by the target: 1,600 reaches gold (1,500.5).
+        assertEquals("L-O1:silver:200.000:10,L-O2:gold:1600.000:14", scalar("SELECT string_agg(o.code || ':' || e.tier_code || ':' || t.std_target || ':' || t.memo_target, ',' ORDER BY o.code) FROM app.programme_enrolment e JOIN app.outlet o ON o.id = e.outlet_id JOIN app.outlet_campaign_target t ON t.outlet_id = o.id AND t.programme_id = e.programme_id WHERE e.programme_id = $prog AND t.month = DATE '$month-01' AND e.valid_from = DATE '$from'"))
+        assertEquals(1, count("SELECT count(*) FROM app.audit_log WHERE entity = 'programme' AND entity_id = '$prog' AND action = 'shops' AND reason = '$why'"))
+        // A repeat answers the stored counts; the same batch with another list is a conflict.
+        put(list, batch = batch, extra = ""","skip_errors":true""").also { it.expect(HttpStatusCode.OK); assertEquals("true", it.obj().getValue("replayed").jsonPrimitive.content); assertEquals(2, it.n("inserted")) }
+        put(list.take(1), batch = batch).expect(HttpStatusCode.Conflict, "ERR_CONFLICT")
+        // A corrected list changes the shop in place, keeps the base target it does not name, and never enrols it twice.
+        put(listOf(shop("L-O2", "silver", "250", 9), shop("L-O1", "silver", "200", 10))).also { it.expect(HttpStatusCode.OK); assertEquals(listOf(0, 1, 1), listOf("inserted", "updated", "unchanged").map { k -> it.n(k) }) }
+        assertEquals("silver:90.000", scalar("SELECT e.tier_code || ':' || e.base_target FROM app.programme_enrolment e JOIN app.outlet o ON o.id = e.outlet_id WHERE e.programme_id = $prog AND o.code = 'L-O2'"))
+        assertEquals("250.000", scalar("SELECT t.std_target::text FROM app.outlet_campaign_target t JOIN app.outlet o ON o.id = t.outlet_id WHERE t.programme_id = $prog AND o.code = 'L-O2'"))
+        // Row problems, each with its column.
+        suspend fun problem(vararg rows: String, id: Long = prog) = put(rows.toList(), extra = ""","dry_run":true""", why = null, id = id).obj().getValue("errors").jsonArray.joinToString(",") { e -> e.jsonObject.let { "${it.getValue("row")}${it.getValue("column").jsonPrimitive.content}:${it.getValue("code").jsonPrimitive.content}" } }
+        assertEquals("1slab:unknown_tier", problem(shop("L-O1", "bronze")))
+        assertEquals("2outlet_code:duplicate_row", problem(shop("L-O1", "gold"), shop("L-O1", "gold")))
+        assertEquals("1memo_target:required", problem(shop("L-O1", "gold", "100")))
+        assertEquals("1std_target:invalid", problem(shop("L-O1", "gold", "-5", 3)))
+        assertEquals("1month:outside_period", problem(shop("L-O1", "gold", "100", 3, month = "2020-01")))
+        val astha = createId(createBody(tiers = tiers2))
+        assertEquals("1std_target:no_targets_here", problem(shop("L-O1", "gold", "100", 3), id = astha))
+        put(list, id = 999999).expect(HttpStatusCode.NotFound, "ERR_NOT_FOUND")
+        // The list shows the shop, not a number.
+        val item = call(HttpMethod.Get, "/v1/admin/programmes/$prog/enrolments?limit=1", adminR).obj().getValue("items").jsonArray.single().jsonObject
+        assertEquals("L-O2|Outlet L-O2", item.getValue("outlet_code").jsonPrimitive.content + "|" + item.getValue("outlet_name").jsonPrimitive.content)
+    }
+
+    @Test
     fun enrolmentReadsAreCutToTheCallersReachAndNeverGoToBrand() = app {
         val prog = createId(createBody(tiers = tiers2))
         val o1 = fx["L-O1"]!!; val o2 = fx["L-O2"]!!; val o3 = fx["L-O3"]!!

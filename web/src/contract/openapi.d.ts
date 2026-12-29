@@ -5291,6 +5291,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/programmes/{id}/shops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Load the shop list of a programme by outlet code, with slab and month targets (dry run first; idempotent by batch_uuid).
+         * @description From 1.78.0. Permission module `loyalty`, `w` grant (SUPERADMIN, or ADMIN with `w`). One row per outlet code (a campaign of several months may repeat the outlet with another `month`). `slab` is a tier of the current version by code or by label, in any case; without one the highest tier whose threshold `std_target` (else `base_target`) reaches is taken. The shop is enrolled from the first day of the programme; a shop already enrolled in the period is corrected in place and never enrolled twice; a shop that is not in the list keeps what it has. `std_target` and `memo_target` are the target of `month` (the first month of the programme when omitted) and are accepted for the kinds `campaign` and `superstar` only. With `dry_run: true` every row is judged and nothing is written. A commit with a problem is refused (`400`, pointers `body.rows/<index>/<column>`) unless `skip_errors` leaves those rows out; otherwise all is stored in one transaction with one audit row. A repeat of a `batch_uuid` answers the stored counts (`replayed` true); with other rows it is `409`. An ended programme is `409`.
+         */
+        put: operations["putProgrammeShops"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/programmes/{id}/adjustments": {
         parameters: {
             query?: never;
@@ -13131,6 +13151,10 @@ export interface components {
             base_target?: components["schemas"]["Decimal3"] | null;
             valid_from: components["schemas"]["BusinessDate"];
             valid_to?: components["schemas"]["BusinessDate"] | null;
+            /** @description From 1.78.0. The outlet's code; in answers only. */
+            readonly outlet_code?: string;
+            /** @description From 1.78.0. The outlet's name; in answers only. */
+            readonly outlet_name?: string;
         };
         ProgrammeEnrolmentPage: {
             items: components["schemas"]["ProgrammeEnrolment"][];
@@ -13140,6 +13164,50 @@ export interface components {
             batch_uuid: components["schemas"]["Uuid"];
             rows: components["schemas"]["ProgrammeEnrolment"][];
             change_reason: components["schemas"]["ChangeReason"];
+        };
+        /** @description From 1.78.0. `change_reason` is required unless `dry_run` is true. */
+        ProgrammeShopsWrite: {
+            batch_uuid: components["schemas"]["Uuid"];
+            /** @default false */
+            dry_run: boolean;
+            /**
+             * @description Load the good rows and leave the others out.
+             * @default false
+             */
+            skip_errors: boolean;
+            rows: {
+                outlet_code: string;
+                /** @description A tier's code or label. */
+                slab?: string | null;
+                base_target?: string | null;
+                /** @description Target of the month in base units. Goes with memo_target. */
+                std_target?: string | null;
+                memo_target?: number | null;
+                month?: components["schemas"]["Month"] | null;
+            }[];
+            change_reason?: components["schemas"]["ChangeReason"];
+        };
+        /** @description From 1.78.0. In a dry run the counts are what a commit would do. */
+        ProgrammeShopsResult: {
+            batch_uuid: components["schemas"]["Uuid"];
+            /** @description Rows that can be (or were) loaded. */
+            rows: number;
+            /** @description Shops newly enrolled. */
+            inserted: number;
+            updated: number;
+            unchanged: number;
+            /** @description Month targets stored. */
+            targets: number;
+            /** @description Rows with a problem. */
+            skipped: number;
+            replayed: boolean;
+            errors: {
+                /** @description 1-based row of the list. */
+                row: number;
+                column: string;
+                code: string;
+            }[];
+            errors_truncated: boolean;
         };
         /** @description From 1.23.0. */
         ProgrammeAdjustmentWrite: {
@@ -13369,9 +13437,13 @@ export interface components {
             preview_sha256?: components["schemas"]["ContentHash"];
             quarter: string;
             rows: {
-                outlet_id: components["schemas"]["Id"];
+                outlet_id?: components["schemas"]["Id"];
+                /** @description From 1.78.0. */
+                outlet_code?: string;
                 /** Format: int64 */
                 brand_id?: number | null;
+                /** @description From 1.78.0. The code or the name of the brand, in any case (many brands carry no code). */
+                brand_code?: string;
                 month: components["schemas"]["Month"];
                 /** @description Never negative. */
                 std_target: string;
@@ -25823,6 +25895,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TargetBatchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    putProgrammeShops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgrammeShopsWrite"];
+            };
+        };
+        responses: {
+            /** @description The counts, and in a dry run (or with skip_errors) the rows that cannot be loaded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgrammeShopsResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

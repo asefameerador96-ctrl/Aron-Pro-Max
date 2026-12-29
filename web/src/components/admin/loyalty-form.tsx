@@ -10,12 +10,19 @@ import { Banner } from "@/components/kit/banner";
 import { Button } from "@/components/kit/button";
 import type { Problem } from "@/contract/types";
 import type { MessageKey } from "@/lib/i18n";
-import { PROGRAMME_KINDS, emptyTier, failureKey, starFor, fieldErrorsOf, unplacedText, nextAttempt, programmeUnchanged, validateForm, type FieldError, type LoyaltyForm, type Programme, type ProgrammePatch } from "@/lib/admin/loyalty";
+import type { CampaignRules } from "@/lib/admin/loyalty-campaign";
+import { isCampaignKind, PROGRAMME_KINDS, emptyTier, failureKey, starFor, fieldErrorsOf, unplacedText, nextAttempt, programmeUnchanged, validateForm, type FieldError, type LoyaltyForm, type Programme, type ProgrammePatch } from "@/lib/admin/loyalty";
 import { STAR_CATEGORIES, STAR_MAX_BANDS, STAR_MAX_SLABS, emptyBand, emptySlab, type BandRow, type SlabRow, type StarForm } from "@/lib/admin/loyalty-ladder";
 import { Field, inputClass } from "./kit/field";
+import { PairPicker, type PickOption } from "./kit/pair-picker";
 import { ReasonField } from "./kit/reason-field";
 
-export function LoyaltyFormView({ mode, programmeId, version, initial, original, backHref }: { mode: "create" | "edit"; programmeId?: number; version?: number; initial: LoyaltyForm; original?: Programme; backHref: string }) {
+/** Names for the pickers, loaded on the server. */
+export interface LoyaltyRefs { nodes: Record<string, PickOption[]>; products: Record<string, PickOption[]>; failed: boolean }
+const NODE_LEVELS = ["wing", "division", "territory", "zone", "route"] as const;
+const PRODUCT_LEVELS = ["sku", "variant", "brand", "category"] as const;
+
+export function LoyaltyFormView({ mode, programmeId, version, initial, original, refs, backHref }: { mode: "create" | "edit"; programmeId?: number; version?: number; initial: LoyaltyForm; original?: Programme; refs: LoyaltyRefs; backHref: string }) {
   const { t, problem } = useI18n();
   const router = useRouter();
   const [f, setF] = useState<LoyaltyForm>(initial);
@@ -26,6 +33,8 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
   const set = <K extends keyof LoyaltyForm>(k: K, v: LoyaltyForm[K]) => setF((s) => ({ ...s, [k]: v }));
   const setTier = (i: number, patch: Partial<LoyaltyForm["tiers"][number]>) => setF((s) => ({ ...s, tiers: s.tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
   const err = (name: string): string | null => errors[name] ?? null;
+  const campaign = isCampaignKind(f.kind) && f.camp ? f.camp : null;
+  const setCamp = (patch: Partial<CampaignRules>) => setF((s) => (s.camp ? { ...s, camp: { ...s.camp, ...patch } } : s));
   const star: StarForm | null = f.star;
   const setStar = (patch: Partial<StarForm>) => setF((s) => (s.star ? { ...s, star: { ...s.star, ...patch } } : s));
   const setSlab = (i: number, patch: Partial<SlabRow>) => star && setStar({ slabs: star.slabs.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -131,6 +140,11 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
                   <Field label={t("loy.form.tier_label_bn")} htmlFor={`lf-tier-${i}-bn`} error={err(`tier.${i}.label_bn`)}>
                     <input id={`lf-tier-${i}-bn`} value={tier.label_bn} onChange={(ev) => setTier(i, { label_bn: ev.target.value })} maxLength={80} className={inputClass} lang="bn" />
                   </Field>
+                  {campaign ? (
+                    <Field label={t("loy.camp.reward")} htmlFor={`lf-tier-${i}-reward`} error={err(`tier.${i}.reward`)}>
+                      <input id={`lf-tier-${i}-reward`} inputMode="numeric" value={tier.reward ?? ""} onChange={(ev) => setTier(i, { reward: ev.target.value })} className={inputClass} />
+                    </Field>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -138,6 +152,45 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
         )}
         <Button type="button" variant="secondary" onClick={() => set("tiers", [...f.tiers, emptyTier()])} testId="lf-add-tier">{t("loy.form.add_tier")}</Button>
       </section>
+
+      {campaign ? (
+        <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="lf-camp-h" data-testid="lf-camp">
+          <div>
+            <h2 id="lf-camp-h" className="text-heading text-primary">{t("loy.camp.heading")}</h2>
+            <p className="text-caption text-secondary">{t("loy.camp.hint")}</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label={t("loy.camp.memo_qty")} htmlFor="lf-camp-memo" hint={t("loy.camp.memo_qty_hint")} error={err("camp.memoQty")}>
+              <input id="lf-camp-memo" inputMode="numeric" value={campaign.memoQty} onChange={(ev) => setCamp({ memoQty: ev.target.value })} className={inputClass} />
+            </Field>
+            <Field label={t("loy.camp.memo_qty_high")} htmlFor="lf-camp-memo-high" hint={t("loy.camp.memo_qty_high_hint")} error={err("camp.memoQtyHigh")}>
+              <input id="lf-camp-memo-high" inputMode="numeric" value={campaign.memoQtyHigh} onChange={(ev) => setCamp({ memoQtyHigh: ev.target.value })} className={inputClass} />
+            </Field>
+            <Field label={t("loy.camp.check_day")} htmlFor="lf-camp-day" hint={t("loy.camp.check_hint")} error={err("camp.checkpointDay")}>
+              <input id="lf-camp-day" inputMode="numeric" value={campaign.checkpointDay} onChange={(ev) => setCamp({ checkpointDay: ev.target.value })} className={inputClass} />
+            </Field>
+            <Field label={t("loy.camp.check_pct")} htmlFor="lf-camp-pct" error={err("camp.checkpointPct")}>
+              <input id="lf-camp-pct" inputMode="numeric" value={campaign.checkpointPct} onChange={(ev) => setCamp({ checkpointPct: ev.target.value })} className={inputClass} />
+            </Field>
+          </div>
+          <h3 className="text-body-strong text-primary">{t("loy.camp.low_skus")}</h3>
+          <PairPicker id="lf-low" value={campaign.lowSkuIds.map((id) => ({ level: "sku", id }))} onChange={(v) => setCamp({ lowSkuIds: v.map((p) => p.id) })} options={refs.products} levels={["sku"]} levelKey={(l) => `disc.plevel.${l}`} max={100} emptyText={t("loy.camp.low_none")} levelLabel={t("camp.form.product_level")} itemLabel={t("camp.form.product")} />
+        </section>
+      ) : null}
+
+      {f.qualifying ? (
+        <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="lf-qual-h">
+          <h2 id="lf-qual-h" className="text-heading text-primary">{t("loy.detail.qualifying")}</h2>
+          <PairPicker id="lf-qual" value={f.qualifying.map((q) => ({ level: q.product_level, id: q.product_id }))} onChange={(v) => set("qualifying", v.map((p) => ({ product_level: p.level as NonNullable<LoyaltyForm["qualifying"]>[number]["product_level"], product_id: p.id })))} options={refs.products} levels={PRODUCT_LEVELS} levelKey={(l) => `disc.plevel.${l}`} max={100} emptyText={t("loy.detail.qualifying_all")} levelLabel={t("camp.form.product_level")} itemLabel={t("camp.form.product")} error={err("qualifying")} />
+        </section>
+      ) : null}
+
+      {f.scope ? (
+        <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="lf-scope-h">
+          <h2 id="lf-scope-h" className="text-heading text-primary">{t("loy.detail.scope")}</h2>
+          <PairPicker id="lf-scope" value={f.scope.map((n) => ({ level: n.node_type, id: n.node_id }))} onChange={(v) => set("scope", v.map((p) => ({ node_type: p.level as NonNullable<LoyaltyForm["scope"]>[number]["node_type"], node_id: p.id })))} options={refs.nodes} levels={NODE_LEVELS} levelKey={(l) => `loy.node.${l}`} max={200} emptyText={t("loy.detail.scope_all")} levelLabel={t("camp.form.node_type")} itemLabel={t("loy.camp.place")} error={err("scope")} />
+        </section>
+      ) : null}
 
       {star ? (
         <section className="glass-card space-y-4 p-(--card-pad)" aria-labelledby="lf-star-h" data-testid="lf-star">

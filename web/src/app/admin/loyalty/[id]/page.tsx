@@ -7,20 +7,37 @@ import { AuditHistory } from "@/components/admin/audit-history";
 import { DataTable, type Column } from "@/components/admin/kit/data-table";
 import { LoyaltyAdjustForm } from "@/components/admin/loyalty-adjust-form";
 import { LoyaltyEnrolForm } from "@/components/admin/loyalty-enrol-form";
+import { ProgrammeShopsUpload } from "@/components/admin/shop-list-upload";
 import { LoyaltyStatusPanel } from "@/components/admin/loyalty-status-panel";
 import { Card, NextLink, PageHeading, one, qs, type SearchParams } from "@/components/admin/kit/page";
 import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
-import { activationBlocked, canReadLoyalty, cursorParam, ID_RE, canWriteLoyalty, nextProgrammeStatuses, type Enrolment, type ProgrammeVersion } from "@/lib/admin/loyalty";
+import { activationBlocked, canReadLoyalty, cursorParam, ID_RE, canWriteLoyalty, isCampaignKind, nextProgrammeStatuses, type Enrolment, type ProgrammeVersion, type Tier } from "@/lib/admin/loyalty";
+import { campaignFromRules, rewardOf } from "@/lib/admin/loyalty-campaign";
+import type { RulesMap } from "@/lib/admin/loyalty-ladder";
 import { loadEnrolments, loadGifts, loadLedger, loadProgramme, loadVersions, type LedgerEntry } from "@/lib/admin/loyalty-load";
 import { signed } from "@/lib/admin/loyalty-adjust";
 import { kindLabel, nameOf, pointsText, qualifyingLabel, scopeLabel, statusLabel, stdText, thresholdText, tierName } from "@/lib/admin/loyalty-view";
 import type { MessageKey } from "@/lib/i18n";
 import { requireSession } from "@/lib/auth/require";
 import { getLocale } from "@/lib/auth/service";
-import { businessDate, formatBusinessDate, formatDateTime, formatNumber, t } from "@/lib/i18n";
+import { businessDate, formatBusinessDate, formatDateTime, formatNumber, t, type Locale } from "@/lib/i18n";
 
 const TONE: Record<"draft" | "active" | "inactive", ChipTone> = { draft: "warning", active: "success", inactive: "quiet" };
+
+/** The campaign settings the reports work with, in words. */
+function CampaignSettings({ locale, rules, tiers }: { locale: Locale; rules: RulesMap; tiers: Tier[] }) {
+  const c = campaignFromRules(rules);
+  const n = (v: string) => (v ? formatNumber(locale, Number(v)) : "—");
+  const rewards = tiers.filter((x) => rewardOf(rules, x.tier_code)).map((x) => `${tierName(locale, x)}: ${t(locale, "loy.cash_value", { amount: formatNumber(locale, Number(rewardOf(rules, x.tier_code))) })}`);
+  return (
+    <div data-testid="programme-campaign">
+      <h3 className="text-label text-secondary">{t(locale, "loy.camp.heading")}</h3>
+      <p className="text-body text-primary">{t(locale, "loy.camp.view", { memo: n(c.memoQty), high: n(c.memoQtyHigh), day: n(c.checkpointDay), pct: n(c.checkpointPct) })}</p>
+      <p className="text-body text-primary">{t(locale, "loy.camp.view_rewards", { list: rewards.length ? rewards.join(", ") : "—" })}</p>
+    </div>
+  );
+}
 
 // One programme: rules, tiers, channels, status panel, progress (dw aggregates, read only), enrolments, gifts, versions and the audit trail.
 export default async function LoyaltyDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
@@ -64,7 +81,7 @@ export default async function LoyaltyDetailPage({ params, searchParams }: { para
     return x ? tierName(locale, x) : code ?? "—";
   };
   const enrolCols: Column<Enrolment>[] = [
-    { key: "outlet", header: t(locale, "loy.enrol.col.outlet"), render: (e) => `#${e.outlet_id}` },
+    { key: "outlet", header: t(locale, "loy.enrol.col.outlet"), render: (e) => (e.outlet_code ? `${e.outlet_code} · ${e.outlet_name ?? ""}` : `#${e.outlet_id}`) },
     { key: "tier", header: t(locale, "loy.enrol.col.tier"), render: (e) => tierLabel(e.tier_code) },
     { key: "league", header: t(locale, "loy.enrol.col.league"), render: (e) => e.league_label ?? "—" },
     { key: "target", header: t(locale, "loy.enrol.col.target"), align: "right", render: (e) => stdText(locale, e.base_target) },
@@ -106,11 +123,11 @@ export default async function LoyaltyDetailPage({ params, searchParams }: { para
             {[...tiers].sort((a, b) => a.sort_order - b.sort_order).map((x) => <li key={x.tier_code} className="flex flex-wrap justify-between gap-2 [overflow-wrap:anywhere]" data-testid={`tier-${x.tier_code}`}><span className="text-body-strong text-primary">{tierName(locale, x)}</span><span className="text-body text-primary">{thresholdText(locale, x)}</span></li>)}
           </ol>
         )}
+        {isCampaignKind(p.kind) ? <CampaignSettings locale={locale} rules={(p.rules ?? {}) as RulesMap} tiers={tiers} /> : null}
         <h3 className="text-label text-secondary">{t(locale, "loy.detail.scope")}</h3>
         <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-scope">{scope.length === 0 ? t(locale, "loy.detail.scope_all") : scope.map((n) => scopeLabel(locale, n)).join(", ")}</p>
         <h3 className="text-label text-secondary">{t(locale, "loy.detail.qualifying")}</h3>
         <p className="text-body text-primary [overflow-wrap:anywhere]" data-testid="programme-qualifying">{qualifying.length === 0 ? t(locale, "loy.detail.qualifying_all") : qualifying.map((q) => qualifyingLabel(locale, q)).join(", ")}</p>
-        {canWrite && p.status === "draft" ? <p className="text-caption text-secondary">{t(locale, "loy.detail.scope_kept")}</p> : null}
       </Card>
       {canWrite ? <LoyaltyStatusPanel programmeId={p.programme_id} moves={moves} pastEnd={activationBlocked(p.active_to, businessDate())} superOnlyNote={p.status === "draft" && moves.length === 0} /> : null}
       <Card title={t(locale, "loy.progress.heading")} testId="programme-progress">
@@ -119,7 +136,14 @@ export default async function LoyaltyDetailPage({ params, searchParams }: { para
       <Card title={t(locale, "loy.enrol.heading")} testId="programme-enrolments">
         {!enrolments.ok ? <p role="alert" className="text-body text-secondary" data-testid="enrol-failed">{t(locale, "loy.enrol.failed")}</p> : <DataTable columns={enrolCols} rows={enrolments.data.items} rowKey={(e) => `${e.outlet_id}:${e.valid_from}`} empty={t(locale, "loy.enrol.empty")} caption={t(locale, "loy.enrol.heading")} />}
         {enrolments.ok ? <NextLink href={enrolments.data.next ? `/admin/loyalty/${p.programme_id}${qs({ vc: cursorParam(one(sp.vc, 20)), ec: enrolments.data.next })}` : null} label={t(locale, "loy.more")} /> : null}
-        {canWrite ? (p.status === "inactive" ? <p className="text-body text-secondary" data-testid="enrol-ended">{t(locale, "loy.enrol.ended")}</p> : <LoyaltyEnrolForm programmeId={p.programme_id} tiers={tiers} />) : null}
+        {canWrite ? (p.status === "inactive" ? <p className="text-body text-secondary" data-testid="enrol-ended">{t(locale, "loy.enrol.ended")}</p> : (
+          <>
+            <h3 className="text-body-strong text-primary">{t(locale, "shl.title")}</h3>
+            <ProgrammeShopsUpload programmeId={p.programme_id} month={p.active_from.slice(0, 7)} slabs={tiers.map((x) => x.label_en)} targets={isCampaignKind(p.kind)} />
+            <h3 className="text-body-strong text-primary">{t(locale, "shl.one")}</h3>
+            <LoyaltyEnrolForm programmeId={p.programme_id} tiers={tiers} />
+          </>
+        )) : null}
       </Card>
       {canWrite ? <Card title={t(locale, "loy.adj.heading")} testId="programme-adjust"><LoyaltyAdjustForm programmeId={p.programme_id} active={p.status === "active"} /></Card> : null}
       {ledger ? (

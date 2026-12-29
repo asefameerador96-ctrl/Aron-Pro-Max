@@ -122,6 +122,24 @@ class SrCampaignsBundleTest {
     }
 
     @Test
+    fun aShopWithoutSkuTargetsCountsTheCampaignsOwnProducts() {
+        // An uploaded shop list has one stick and one memo target, no target per SKU: what counts is the campaign's qualifying products.
+        val b = "'00000000-0000-4000-8000-00000000b004'"
+        val v = q("INSERT INTO app.programme_version (programme_id, version_no, name_en, active_from, active_to, change_reason, request_uuid, request_fingerprint) VALUES ($programme, 1, 'Own products', DATE '2026-12-01', DATE '2027-01-31', 'test of the own products', gen_random_uuid(), 'own-products') RETURNING id")
+        x("INSERT INTO app.programme_version_product (programme_version_id, product_level, product_id) VALUES ($v, 'sku', $skuC)")
+        x("UPDATE app.programme SET current_version_id = $v WHERE id = $programme")
+        val had = fresh.db.jdbi.withHandle<List<Pair<Long, Long>>, Exception> { h -> h.createQuery("SELECT sku_id, qty_base FROM app.outlet_campaign_sku_target WHERE programme_id = $programme AND outlet_id = $o1").map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.list() }
+        x("DELETE FROM app.outlet_campaign_sku_target WHERE programme_id = $programme AND outlet_id = $o1")
+        try {
+            val c = campaigns().single()
+            val month = "m.outlet_id = $o1 AND l.sku_id = $skuC AND m.business_date >= DATE '2027-01-01'" // what the shop bought of the one qualifying product, whatever the other tests sold it
+            assertEquals(q("SELECT sum(l.qty_base) FROM app.memo m JOIN app.memo_line l ON l.memo_client_uuid = m.client_uuid AND l.business_date = m.business_date WHERE $month"), c["std"]!!.jsonObject.l("achieved")); assertTrue(c["memo"]!!.jsonObject.l("achieved") >= 1L); assertTrue(c["skus"]!!.jsonArray.isEmpty())
+        } finally {
+            for ((sku, qty) in had) x("INSERT INTO app.outlet_campaign_sku_target (programme_id, month, outlet_id, sku_id, qty_base, batch_uuid) VALUES ($programme, DATE '2027-01-01', $o1, $sku, $qty, $b)")
+        }
+    }
+
+    @Test
     fun aSecondCampaignOnTheOutletNeverMixesItsMemosIntoTheShownOne() {
         // another campaign programme of the same outlet and month owns SKU C; the memo of SKU C (the "a SKU without a campaign target" line of the set-up) must stay out of campaign 1
         val p2 = q("INSERT INTO app.programme (kind, code, name_en, name_bn, active_from, active_to, status) VALUES ('campaign', 'SSL2', 'Second campaign', NULL, DATE '2026-12-01', DATE '2027-01-31', 'active') RETURNING id")

@@ -129,6 +129,35 @@ private fun fingerprint(quarter: String, rows: List<TargetRow>, reason: String):
 private fun forbidden(msg: String, pointer: String? = null) =
     ApiProblem(ProblemCode.ERR_FORBIDDEN, msg, errors = pointer?.let { listOf(FieldError(it, "out_of_reach")) } ?: emptyList())
 
+/** A sheet names shops and brands by code (`outlet_code`, `brand_code`, contract 1.78.0): each is turned into its id here, and every unknown code is reported with its row. */
+private fun asthaIds(h: Handle, o: JsonObject): JsonObject {
+    val rows = (o["rows"] as? JsonArray)?.takeIf { it.size <= MAX_ROWS } ?: return o
+    fun codes(k: String) = rows.mapNotNull { ((it as? JsonObject)?.get(k) as? JsonPrimitive)?.takeIf { v -> v.isString }?.content?.trim() }.distinct()
+    val outletCodes = codes("outlet_code"); val brandCodes = codes("brand_code")
+    if (outletCodes.isEmpty() && brandCodes.isEmpty()) return o
+    fun ids(sql: String, c: List<String>) = h.createQuery(sql).bindArray("c", String::class.java, c).map { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap()
+    val outlets = ids("SELECT code, id FROM app.outlet WHERE code = ANY(:c)", outletCodes)
+    // Many brands carry no code, so a brand is known by its name too, in any case. A name of two brands is not a name.
+    val brands = ids(
+        "SELECT x.c, min(b.id) FROM unnest(CAST(:c AS text[])) AS x(c) JOIN app.product_node b ON b.level = 'brand' AND (lower(b.code) = lower(x.c) OR lower(b.name) = lower(x.c)) GROUP BY x.c HAVING count(*) = 1", brandCodes,
+    )
+    val errors = ArrayList<FieldError>()
+    val out = rows.mapIndexed { i, e ->
+        val r = e as? JsonObject ?: return@mapIndexed e
+        val m = LinkedHashMap(r)
+        for ((from, to, known) in listOf(Triple("outlet_code", "outlet_id", outlets), Triple("brand_code", "brand_id", brands))) {
+            val v = m.remove(from) ?: continue
+            if (to in m) { errors += FieldError("body.rows/$i/$from", "two_names"); continue }
+            val c = (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            if (c.isNullOrEmpty()) { if (from == "outlet_code") errors += FieldError("body.rows/$i/$from", "required"); continue }
+            known[c]?.let { m[to] = JsonPrimitive(it) } ?: run { errors += FieldError("body.rows/$i/$from", if (from == "outlet_code") "unknown_outlet" else "unknown_brand") }
+        }
+        JsonObject(m)
+    }
+    if (errors.isNotEmpty()) throw ApiProblem(ProblemCode.ERR_VALIDATION, "the sheet names shops or brands that do not exist", errors = errors.take(1_000))
+    return JsonObject(o + ("rows" to JsonArray(out)))
+}
+
 /** Subject type key of the Astha target upload in the approval engine. */
 const val ASTHA_TARGET_SUBJECT = "astha_target_upload"
 
@@ -220,7 +249,8 @@ private fun asthaValue(rows: List<TargetRow>): Long = rows.fold(0L) { a, r -> if
 private suspend fun putAsthaTargets(call: ApplicationCall, d: AsthaTargetUploadDeps): JsonElement {
     val p: AronPrincipal = call.principal
     if (p.role !in asthaEntryRoles(d.config)) throw forbidden("Astha targets are entered by the roles of cfg.astha.target_entry_roles")
-    val o = call.bodyObject()
+    val given = call.bodyObject()
+    val o = mapDb { d.db.jdbi.withHandle<JsonObject, Exception> { h -> asthaIds(h, given) } }
     o.only(setOf("batch_uuid", "quarter", "rows", "change_reason", "preview_sha256"))
     val preview = TargetPortal.previewHashOf(o)
     val hash = TargetPortal.contentHash("quarter" to o["quarter"], "rows" to o["rows"])

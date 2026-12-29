@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Aron API
-  version: 1.77.0
+  version: 1.78.0
   summary: The one API of the Aron rebuild (SR, AMO and TSO apps, web dashboards and admin portal).
   description: |
     Binding contract for every lane of the seven-day build. Rules that apply to every operation are in
@@ -132,6 +132,7 @@ info:
     - 1.71.0 (lane portal-parity, D-PORTAL-PARITY-05; no migration; additive except ONE new value of the response enum `ReportKey`): `ReportKey` gains `route-std-live` (the Route Wise Live STD Report: a row per route, a column per chosen product and a total per category). `ReportQuery.active_status` now also narrows the product columns of `std-memo-by-route`, `cpr-bsr-by-route`, `dss-by-route` and `route-std-live`; the default `all` is unchanged.
     - 1.72.0 (lane portal-parity, D-PORTAL-PARITY-06; no migration; additive, request side only): `ReportQuery.date_grouping` gains `year`, `ReportQuery.location` `house` is served by `std-memo-by-route` too, and the new `ReportQuery.std_memo_type` (`std_memo` default, `std`, `memo`) chooses its columns; `ReportQuery.output.page_size` gains `20`. Request file `docs/requests/contract-1.72-portal-parity.md`.
     - 1.76.0 (lane portal-parity, D-PORTAL-PARITY-14; no migration; additive except THREE new values of the response enum `ReportKey`; request file `docs/requests/contract-1.76-tso-sr-daily.md`): the TSO SR Daily Dashboard Report of the current portal: `tso-sr-daily`, `tso-sr-daily-missed` and `tso-sr-daily-workbook` (ONE xlsx file, a Summary sheet and one sheet of missed outlets per brand). Request side: `ReportQuery.classification` (`total` default, `channel`, `sub_channel`) is the Classification Type of `std-memo-by-route`.
+    - 1.78.0 (lane portal-parity, D-CAMPAIGN-SHOPS-01; no migration; additive; request file `docs/requests/contract-1.78-campaign-shops.md`): the shop list of a programme by outlet CODE, `putProgrammeShops` (slab, base target and the stick and memo target of a month, with `dry_run`). `ProgrammeEnrolment` gains the read-only `outlet_code` and `outlet_name`. A row of `AsthaTargetWrite` may name its shop by `outlet_code` and its brand by `brand_code` instead of the ids.
     - 1.77.0 (lane portal-parity, D-PORTAL-PARITY-17; no migration; additive, request side only; request file `docs/requests/contract-1.77-sub-channel-list.md`): `ReportQuery.pick_list` gains `sub_channel`, the options of the Sub Channel filter of the outlet reports (the ids that `ReportQuery.sub_channels` compares).
     - 1.75.0 (lane portal-parity, D-PORTAL-PARITY-11 to 13; no migration; additive except FOUR new values of the response enum `ReportKey`; request file `docs/requests/contract-1.75-gigo.md`): the GIGO Report of the current portal. New report keys `gigo-outlets`, `gigo-summary` and `gigo-workbook` (the eight sheets in ONE xlsx file); `gigo` stays the attendance list. `by-outlet-product` takes `std_memo_type` and `sub_channels`, `by-outlet-by-day` the product filters. New key `outlet-approval` (the undecided outlet requests, read only); `outlet-requests` with one `request_type` answers that category's own columns.
     - 1.74.0 (lane portal-parity, D-KPI-ENGINE-01..08; migration V0426; additive; no enum widens; request file `docs/requests/contract-1.74-kpi-engine.md`): the KPI engine. A KPI plan may carry engine `rules` (`KpiEngineRules`); its months are prepared and calculated by the worker and every reader shows what was stored. New `listKpiRuns`, `requestKpiRun` and `getKpiPayoutLines`; `KpiPlan` and `KpiPlanWrite` gain the optional `rules`; `achieved_mtk`, `achievement_bp` and `kpi_today_mtk` have values in a month the engine calculated.
@@ -8104,6 +8105,37 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TargetBatchResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/admin/programmes/{id}/shops:
+    put:
+      tags: [admin-content]
+      operationId: putProgrammeShops
+      summary: Load the shop list of a programme by outlet code, with slab and month targets (dry run first; idempotent by batch_uuid).
+      description: >-
+        From 1.78.0. Permission module `loyalty`, `w` grant (SUPERADMIN, or ADMIN with `w`). One row per outlet code (a campaign of several months may repeat the outlet with another `month`).
+        `slab` is a tier of the current version by code or by label, in any case; without one the highest tier whose threshold `std_target` (else `base_target`) reaches is taken. The shop is
+        enrolled from the first day of the programme; a shop already enrolled in the period is corrected in place and never enrolled twice; a shop that is not in the list keeps what it has.
+        `std_target` and `memo_target` are the target of `month` (the first month of the programme when omitted) and are accepted for the kinds `campaign` and `superstar` only. With
+        `dry_run: true` every row is judged and nothing is written. A commit with a problem is refused (`400`, pointers `body.rows/<index>/<column>`) unless `skip_errors` leaves those rows out;
+        otherwise all is stored in one transaction with one audit row. A repeat of a `batch_uuid` answers the stored counts (`replayed` true); with other rows it is `409`. An ended programme
+        is `409`.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProgrammeShopsWrite' }
+      responses:
+        '200':
+          description: The counts, and in a dry run (or with skip_errors) the rows that cannot be loaded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProgrammeShopsResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -19538,6 +19570,8 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/BusinessDate' }
             - type: 'null'
+        outlet_code: { type: string, maxLength: 60, readOnly: true, description: From 1.78.0. The outlet's code; in answers only. }
+        outlet_name: { type: string, maxLength: 200, readOnly: true, description: From 1.78.0. The outlet's name; in answers only. }
     ProgrammeEnrolmentPage:
       type: object
       required: [items, next_cursor]
@@ -19562,6 +19596,57 @@ components:
           maxItems: 20000
           items: { $ref: '#/components/schemas/ProgrammeEnrolment' }
         change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    ProgrammeShopsWrite:
+      type: object
+      required: [batch_uuid, rows]
+      additionalProperties: false
+      description: From 1.78.0. `change_reason` is required unless `dry_run` is true.
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        dry_run: { type: boolean, default: false }
+        skip_errors: { type: boolean, default: false, description: Load the good rows and leave the others out. }
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 20000
+          items:
+            type: object
+            required: [outlet_code]
+            additionalProperties: false
+            properties:
+              outlet_code: { type: string, maxLength: 60 }
+              slab: { type: [string, 'null'], maxLength: 80, description: A tier's code or label. }
+              base_target: { type: [string, 'null'], pattern: '^\d{1,13}(\.\d{1,3})?$' }
+              std_target: { type: [string, 'null'], pattern: '^\d{1,13}(\.\d{1,3})?$', description: Target of the month in base units. Goes with memo_target. }
+              memo_target: { type: [integer, 'null'], minimum: 0, maximum: 1000000 }
+              month: { oneOf: [{ $ref: '#/components/schemas/Month' }, { type: 'null' }] }
+        change_reason: { $ref: '#/components/schemas/ChangeReason' }
+    ProgrammeShopsResult:
+      type: object
+      required: [batch_uuid, rows, inserted, updated, unchanged, targets, skipped, replayed, errors, errors_truncated]
+      additionalProperties: false
+      description: From 1.78.0. In a dry run the counts are what a commit would do.
+      properties:
+        batch_uuid: { $ref: '#/components/schemas/Uuid' }
+        rows: { type: integer, minimum: 0, description: Rows that can be (or were) loaded. }
+        inserted: { type: integer, minimum: 0, description: Shops newly enrolled. }
+        updated: { type: integer, minimum: 0 }
+        unchanged: { type: integer, minimum: 0 }
+        targets: { type: integer, minimum: 0, description: Month targets stored. }
+        skipped: { type: integer, minimum: 0, description: Rows with a problem. }
+        replayed: { type: boolean }
+        errors:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            required: [row, column, code]
+            additionalProperties: false
+            properties:
+              row: { type: integer, minimum: 1, description: 1-based row of the list. }
+              column: { type: string, maxLength: 40 }
+              code: { type: string, maxLength: 40 }
+        errors_truncated: { type: boolean }
     ProgrammeAdjustmentWrite:
       type: object
       required: [request_uuid, outlet_id, points, reason]
@@ -19795,11 +19880,14 @@ components:
           maxItems: 50000
           items:
             type: object
-            required: [outlet_id, month, std_target, memo_target]
+            required: [month, std_target, memo_target]
             additionalProperties: false
+            description: The shop is named by `outlet_id` or by `outlet_code` (1.78.0), exactly one of them; the brand by `brand_id` or `brand_code`, or by neither (the All Brand row).
             properties:
               outlet_id: { $ref: '#/components/schemas/Id' }
+              outlet_code: { type: string, maxLength: 60, description: From 1.78.0. }
               brand_id: { type: [integer, 'null'], format: int64, minimum: 1 }
+              brand_code: { type: string, maxLength: 120, description: 'From 1.78.0. The code or the name of the brand, in any case (many brands carry no code).' }
               month: { $ref: '#/components/schemas/Month' }
               std_target: { type: string, pattern: '^\d{1,13}(\.\d{1,3})?$', description: Never negative. }
               memo_target: { type: integer, minimum: 0 }
