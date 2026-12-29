@@ -21,20 +21,29 @@ AsthaTargetWrite:
       items:
         type: object
         required:
-        - outlet_id
         - month
         - std_target
         - memo_target
         additionalProperties: false
+        description: The shop is named by `outlet_id` or by `outlet_code` (1.78.0), exactly one of them; the brand
+          by `brand_id` or `brand_code`, or by neither (the All Brand row).
         properties:
           outlet_id:
             $ref: '#/components/schemas/Id'
+          outlet_code:
+            type: string
+            maxLength: 60
+            description: From 1.78.0.
           brand_id:
             type:
             - integer
             - 'null'
             format: int64
             minimum: 1
+          brand_code:
+            type: string
+            maxLength: 120
+            description: From 1.78.0. The code or the name of the brand, in any case (many brands carry no code).
           month:
             $ref: '#/components/schemas/Month'
           std_target:

@@ -15,9 +15,9 @@ import { ReasonField, REASON_MIN_LENGTH } from "./kit/reason-field";
 const MAX_FILE = 5 * 1024 * 1024;
 const SHOWN = 200;
 
-export async function callOp(op: string, body: Record<string, unknown>, reason?: string): Promise<{ ok: true; data: unknown } | { ok: false; status: number; problem: Partial<Problem> }> {
+export async function callOp(op: string, body: Record<string, unknown>, reason?: string, params?: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false; status: number; problem: Partial<Problem> }> {
   try {
-    const res = await fetch("/api/bff/admin-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op, body, ...(reason ? { reason } : {}) }) });
+    const res = await fetch("/api/bff/admin-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op, body, ...(params ? { params } : {}), ...(reason ? { reason } : {}) }) });
     const json = (await res.json().catch(() => ({}))) as { data?: unknown } & Partial<Problem>;
     return res.ok ? { ok: true, data: json.data } : { ok: false, status: res.status, problem: json };
   } catch {
@@ -84,6 +84,16 @@ export interface SheetImportConfig<P extends PreviewBase> {
   flags?: ImportFlag[];
   /** Message key of a warning code (`oi.warning.<code>`); a code without a message shows the code. */
   warningKey?: (code: string) => string;
+  /** Path parameters of the operations (the programme of a shop list). */
+  params?: Record<string, unknown>;
+  /** The request body when an operation does not take the shared one (batch_uuid, rows, dry_run). */
+  bodyOf?: (dry: boolean, base: { batch_uuid: string; rows: unknown[] }) => Record<string, unknown>;
+  /** The preview of an operation that answers another shape. */
+  previewOf?: (data: unknown) => P;
+  /** Shown instead of `committedKey` when the upload waits for an approval. */
+  pendingKey?: MessageKey;
+  /** Label of the button that leaves refused rows out, for an operation that takes all rows or none. */
+  leaveOutKey?: MessageKey;
   /** Shown after a commit that skipped rows ({n}). */
   skippedKey?: MessageKey;
 }
@@ -147,7 +157,7 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
 
   const flagBody = Object.fromEntries((cfg.flags ?? []).filter((f) => ticked[f.member]).map((f) => [f.member, f.value]));
   const skipOn = (cfg.flags ?? []).some((f) => f.skipsBadRows && ticked[f.member]);
-  const body = (dry: boolean) => ({ batch_uuid: batch, [cfg.rowsMember ?? "rows"]: parsed!.rows, dry_run: dry, ...flagBody });
+  const body = (dry: boolean): Record<string, unknown> => cfg.bodyOf ? cfg.bodyOf(dry, { batch_uuid: batch, rows: parsed!.rows }) : ({ batch_uuid: batch, [cfg.rowsMember ?? "rows"]: parsed!.rows, dry_run: dry, ...flagBody });
   // (7) push 1b: with "skip rows" ticked, rows the browser already found bad are left out (and listed) and the good rows still load.
   const clientSkipped = parsed ? new Set(parsed.issues.filter((i) => !SHEET_LEVEL.has(i.code)).map((i) => i.row)).size : 0;
   const blocked = !parsed || parsed.rows.length === 0 || (parsed.issues.length > 0 && !(skipOn && parsed.issues.every((i) => !SHEET_LEVEL.has(i.code))));
@@ -156,9 +166,9 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
     if (blocked) return;
     setBusy(true);
     setBanner(null);
-    const r = await callOp(cfg.validateOp, body(true));
+    const r = await callOp(cfg.validateOp, body(true), undefined, cfg.params);
     setBusy(false);
-    if (r.ok) setPreview(r.data as P);
+    if (r.ok) setPreview(cfg.previewOf ? cfg.previewOf(r.data) : (r.data as P));
     else {
       setRefused(rowIssuesOf((r.problem as { errors?: unknown }).errors, cfg.memberColumn)); // e.g. a blank channel is a 400 even on preview
       setBanner({ ok: false, text: problem(r.problem.code) });
@@ -171,13 +181,13 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
     setReasonError(undefined);
     setBusy(true);
     setBanner(null);
-    const r = await callOp(cfg.commitOp, body(false), reason.trim());
+    const r = await callOp(cfg.commitOp, body(false), reason.trim(), cfg.params);
     setBusy(false);
     if (r.ok) {
-      const d = r.data as { rows?: number; replayed?: boolean; skipped?: number } | null;
+      const d = r.data as { rows?: number; replayed?: boolean; skipped?: number; status?: string } | null;
       const nSkipped = (d?.skipped ?? 0) + (skipOn ? clientSkipped : 0);
       const skipped = cfg.skippedKey && nSkipped > 0 ? ` ${t(cfg.skippedKey, { n: number(nSkipped) })}` : "";
-      setBanner({ ok: true, text: d?.replayed ? t("rt.replayed") : t(cfg.committedKey, { rows: d?.rows ?? parsed.rows.length }) + skipped });
+      setBanner({ ok: true, text: d?.status === "pending_approval" && cfg.pendingKey ? t(cfg.pendingKey) : d?.replayed ? t("rt.replayed") : t(cfg.committedKey, { rows: d?.rows ?? parsed.rows.length }) + skipped });
       reset();
       router.refresh();
     } else {
@@ -199,6 +209,29 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
   };
   const sheetRowOf = (n: number) => parsed?.sheetRows[n - 1] ?? n;
   const serverIssues = [...(preview?.errors ?? []), ...refused];
+
+  // One line per row, column and problem: a row that stands for several months is named once.
+  const shownIssues = [...new Set(serverIssues.map((e) => `${t("rt.col.row")} ${number(sheetRowOf(e.row))} · ${colText(e.column)} · ${issueText(e)}`))].slice(0, SHOWN);
+  /** Takes the refused rows out of the batch; the file itself is not changed. */
+  function leaveOut() {
+    const gone = new Set(refused.map((e) => e.row - 1));
+    setParsed((p) => p && { ...p, rows: p.rows.filter((_, n) => !gone.has(n)), sheetRows: p.sheetRows.filter((_, n) => !gone.has(n)) });
+    setRefused([]);
+    setPreview(null);
+    setBanner(null);
+  }
+  const issuesList = serverIssues.length > 0 ? (
+    <div data-testid={`${cfg.tid}-server-issues`} className="space-y-2">
+      <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-800">{t(skipOn ? "oi.skip_note" : "rt.server_issues", { n: number(serverIssues.length) })}</p>
+      <ul className="list-disc pl-5 text-sm">
+        {shownIssues.map((x) => <li key={x}>{x}</li>)}
+      </ul>
+      {preview?.errors_truncated ? <p data-testid={`${cfg.tid}-truncated`} className="text-sm text-slate-600">{t("rt.errors_truncated")}</p> : null}
+      {refused.length > 0 && cfg.leaveOutKey ? (
+        <button type="button" data-testid={`${cfg.tid}-leave-out`} onClick={leaveOut} className="min-h-11 rounded border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100">{t(cfg.leaveOutKey)}</button>
+      ) : null}
+    </div>
+  ) : null;
 
   return (
     <div className="space-y-4" data-testid={`${cfg.tid}-upload`}>
@@ -250,6 +283,7 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
         </section>
       ) : null}
 
+      {!preview ? issuesList : null}
       {preview ? (
         <section className="space-y-3" data-testid={`${cfg.tid}-preview`}>
           <p data-testid={`${cfg.tid}-summary`} className="text-sm font-medium">{cfg.summaryText(preview, number)}</p>
@@ -271,17 +305,7 @@ export function SheetImport<P extends PreviewBase>({ cfg }: { cfg: SheetImportCo
               </details>
             </div>
           ) : null}
-          {serverIssues.length > 0 ? (
-            <div data-testid={`${cfg.tid}-server-issues`} className="space-y-2">
-              <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-800">{t(skipOn ? "oi.skip_note" : "rt.server_issues", { n: number(serverIssues.length) })}</p>
-              <ul className="list-disc pl-5 text-sm">
-                {serverIssues.slice(0, SHOWN).map((e, k) => (
-                  <li key={k}>{t("rt.col.row")} {number(sheetRowOf(e.row))} · {colText(e.column)} · {issueText(e)}</li>
-                ))}
-              </ul>
-              {preview?.errors_truncated ? <p data-testid={`${cfg.tid}-truncated`} className="text-sm text-slate-600">{t("rt.errors_truncated")}</p> : null}
-            </div>
-          ) : null}
+          {issuesList}
           {serverIssues.length === 0 || skipOn ? (
             <>
               <ReasonField value={reason} onChange={setReason} error={reasonError} />

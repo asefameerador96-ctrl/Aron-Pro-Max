@@ -1,12 +1,12 @@
 // Row errors of a refused batch: the API answers 400 ERR_VALIDATION with `errors[].pointer` "body.rows/<0-based index>/<member>"
-// (putRouteTargets, importOutlets). The sheet shows them like the preview's errors, so the pointer becomes {row (1-based), column, code}.
+// (putRouteTargets, importOutlets), or "body.rows[<index>].<member>" (putAsthaTargets). The sheet shows them like the preview's errors, so the pointer becomes {row (1-based), column, code}.
 export interface PointerIssue {
   row: number;
   column: string;
   code: string;
 }
 
-const ROW_POINTER = /^(?:body\.|\/)?(?:[a-z]+_)*rows\/(\d{1,5})(?:\/([A-Za-z_]+))?$/;
+const ROW_POINTER = /^(?:body\.|\/)?(?:[a-z]+_)*rows(?:\/|\[)(\d{1,5})\]?(?:[/.]([A-Za-z_]+))?$/;
 
 /** Row errors found in a problem's `errors` member; anything that is not a row pointer is ignored. `columnOf` maps a body member to the sheet column. */
 export function rowIssuesOf(errors: unknown, columnOf: (member: string) => string = (m) => m): PointerIssue[] {

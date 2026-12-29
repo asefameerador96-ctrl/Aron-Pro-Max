@@ -91,6 +91,7 @@ data class GiftListOut(val items: List<GiftOut>)
 @Serializable
 data class EnrolmentOut(
     val programme_id: Long, val outlet_id: Long, val league_label: String?, val tier_code: String?, val base_target: String?, val valid_from: String, val valid_to: String?,
+    val outlet_code: String, val outlet_name: String,
 )
 
 @Serializable
@@ -142,6 +143,7 @@ fun Route.adminLoyaltyRoutes(d: AdminLoyaltyDeps) {
         }
         get("/admin/programmes/{id}/enrolments") { call.respond(listEnrolments(call, d)) }
         put("/admin/programmes/{id}/enrolments") { call.respond(putEnrolments(call, d)) }
+        put("/admin/programmes/{id}/shops") { call.respond(putProgrammeShops(call, d)) }
         post("/admin/programmes/{id}/adjustments") { val (o, code) = postAdjustment(call, d); call.respond(code, o) }
         put("/admin/programmes/{id}/adjustments") { call.respond(putAdjustments(call, d)) }
         get("/admin/programmes/{id}/ledger") { call.respond(listLedger(call, d)) }
@@ -195,6 +197,12 @@ private fun ApplicationCall.loyaltyPrincipal(need: Need, strict: Boolean = false
     }
     return p
 }
+
+// The shop list upload (ProgrammeShops.kt) uses the same gate, reason, request id and fingerprint.
+internal fun ApplicationCall.loyaltyWriter(): AronPrincipal = loyaltyPrincipal(Need.WRITE)
+internal fun loyaltyReason(o: JsonObject): String = loyReason(o)
+internal fun loyaltyRequestUuid(o: JsonObject, key: String): UUID = loyRequestUuid(o, key)
+internal fun loyaltyFingerprint(kind: String, id: Long, o: JsonObject): String = fingerprint(kind, id, o, "batch_uuid")
 
 /** What a reader may see (server-side, from rows: the token's `brands` and `geo` claims are informational and never read here). */
 private sealed interface LVis {
@@ -813,14 +821,14 @@ private fun listEnrolments(call: ApplicationCall, d: AdminLoyaltyDeps): Enrolmen
             where += "(o.zone_id IN (<vz>) OR o.route_id IN (<vr>))"
         } else if (vis == LVis.Nobody) where += "FALSE"
         val q = h.createQuery(
-            "SELECT e.id, e.programme_id, e.outlet_id, e.league_label, e.tier_code, e.base_target, e.valid_from, e.valid_to FROM app.programme_enrolment e JOIN app.outlet o ON o.id = e.outlet_id " +
+            "SELECT e.id, e.programme_id, e.outlet_id, e.league_label, e.tier_code, e.base_target, e.valid_from, e.valid_to, o.code, o.name FROM app.programme_enrolment e JOIN app.outlet o ON o.id = e.outlet_id " +
                 "WHERE ${where.joinToString(" AND ")} ORDER BY e.id DESC LIMIT :lim",
         ).bind("p", id).bind("lim", limit + 1)
         if (cursor != null) q.bind("cursor", cursor)
         if (zone != null) q.bind("zone", zone)
         if (geo != null) { q.bindList("vz", geo.scope.reachZones.ifEmpty { listOf(-1L) }); q.bindList("vr", geo.scope.routes.ifEmpty { listOf(-1L) }) }   // held zones and routes, as before B4
         val rows = q.map { rs, _ ->
-            rs.getLong(1) to EnrolmentOut(rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getBigDecimal(6)?.toPlainString(), rs.getObject(7, LocalDate::class.java).toString(), rs.getObject(8, LocalDate::class.java)?.toString())
+            rs.getLong(1) to EnrolmentOut(rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getBigDecimal(6)?.toPlainString(), rs.getObject(7, LocalDate::class.java).toString(), rs.getObject(8, LocalDate::class.java)?.toString(), rs.getString(9), rs.getString(10))
         }.list()
         val page = rows.take(limit)
         EnrolmentPageOut(page.map { it.second }, if (rows.size > limit) page.last().first.toString() else null)

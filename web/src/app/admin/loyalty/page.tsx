@@ -50,7 +50,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
       <PageHeading
         title={t(locale, "loy.title")}
         intro={t(locale, "loy.intro")}
-        actions={<><Link href="/admin/loyalty/gifts" className={buttonClass("secondary")} data-testid="loyalty-gifts-link">{t(locale, "loy.gifts_link")}</Link>{canWrite ? <Link href="/admin/loyalty/new" className={buttonClass("primary")} data-testid="programme-new">{t(locale, "loy.new")}</Link> : null}</>}
+        actions={<><Link href="/admin/loyalty/gifts" className={buttonClass("secondary")} data-testid="loyalty-gifts-link">{t(locale, "loy.gifts_link")}</Link>{canWrite ? <Link href="/admin/loyalty/astha-retailers" className={buttonClass("secondary")} data-testid="astha-retailers-link">{t(locale, "shl.astha.title")}</Link> : null}{canWrite ? <Link href="/admin/loyalty/new" className={buttonClass("primary")} data-testid="programme-new">{t(locale, "loy.new")}</Link> : null}</>}
       />
       <FilterBar controls={controls} applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "loy.filter.all")} clearHref="/admin/loyalty" />
       {!r.ok ? (

@@ -57,7 +57,18 @@ object SrCampaigns {
         // into the query (matched by a join, so another campaign's SKU is never counted), exactly as the target (`std_target`, `memo_target`) is the whole campaign's. A cut table therefore never
         // under-reports the achieved STD or memo count (T1 follow-up of train 131); the per-outlet `truncated` flag tells the phone which outlets show a partial table.
         val shown = skuTargets.mapValues { it.value.take(maxSkus) }
-        val pairs = skuTargets.flatMap { (o, rows) -> rows.map { o to it[2] } }
+        // An outlet without a target per SKU counts the campaign's own products (its qualifying products), as the campaign reports do (D-CAMPAIGN-RULES-01).
+        val open = outletIds.filter { it !in skuTargets }
+        val own = if (open.isEmpty()) emptyMap() else h.createQuery(
+            """
+            SELECT DISTINCT p.id, s.id FROM app.programme p JOIN app.programme_version_product q ON q.programme_version_id = p.current_version_id
+              JOIN app.sku s ON true JOIN app.product_node va ON va.id = s.variant_id
+              LEFT JOIN app.product_node b1 ON b1.id = va.parent_id LEFT JOIN app.product_node b2 ON b2.id = b1.parent_id LEFT JOIN app.product_node b3 ON b3.id = b2.parent_id
+             WHERE p.id = ANY(:p) AND CASE WHEN q.product_level = 'sku' THEN s.id = q.product_id ELSE q.product_id IN (va.id, b1.id, b2.id, b3.id) END
+            """,
+        ).bindArray("p", Long::class.javaObjectType, open.map { camps.getValue(it).programmeId }.distinct()).map { rs, _ -> rs.getLong(1) to rs.getLong(2) }.list().groupBy({ it.first }, { it.second })
+        val counted = outletIds.associateWith { o -> skuTargets[o]?.map { it[2] } ?: own[camps.getValue(o).programmeId].orEmpty() }
+        val pairs = counted.flatMap { (o, skus) -> skus.map { o to it } }
         val sold = HashMap<Pair<Long, Long>, Long>(); val memoSets = HashMap<Long, MutableSet<java.util.UUID>>()
         val (lines, outletAt) = SrMemoFigures.forOutletPairs(h, pairs, first, through)
         for (l in lines) { sold.merge(l.outlet to l.skuId, l.qty, Long::plus); memoSets.getOrPut(l.outlet) { HashSet() }.add(l.memo) }
@@ -70,7 +81,7 @@ object SrCampaigns {
             val rows = ids.take(maxOutlets).map { oid ->
                 val c = camps.getValue(oid)
                 val skus = shown[oid].orEmpty()
-                val achievedStd = skuTargets[oid].orEmpty().sumOf { sold[oid to it[2]] ?: 0L }   // ALL the campaign's SKUs, not only the ones listed below
+                val achievedStd = counted[oid].orEmpty().sumOf { sold[oid to it] ?: 0L }   // ALL the campaign's SKUs, not only the ones listed below
                 val cut = (skuTargets[oid]?.size ?: 0) > maxSkus || oid in moreThanOne
                 if (cut) anyCut = true
                 buildJsonObject {

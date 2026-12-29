@@ -580,6 +580,10 @@ class ContractConformanceTest {
                     n.removeAll(); n.put("batch_uuid", java.util.UUID.randomUUID().toString()); n.put("change_reason", "conformance check enrolment")
                     n.putArray("rows").addObject().put("programme_id", x.need("programme_id").toLong()).put("outlet_id", outlet).put("tier_code", "silver").put("base_target", "100").put("valid_from", FUTURE)
                 }),
+            "PUT /v1/admin/programmes/{}/shops" to Fx(after = listOf("PUT /v1/admin/programmes/{}/enrolments"), path = { _, x -> mapOf("id" to x.need("programme_id")) }, body = { n, _, x ->
+                val code = x.world.fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT code FROM app.outlet ORDER BY id LIMIT 1").mapTo(String::class.java).one() }
+                n.removeAll(); n.put("batch_uuid", java.util.UUID.randomUUID().toString()); n.put("dry_run", true); n.putArray("rows").addObject().put("outlet_code", code)
+            }),
             // Loyalty field side (contract 1.15.0): the Astha target upload with an explicit body (a real outlet, a month of the business date's quarter, integers as
             // milli-taka text); the three reads are narrowed by route for the national callers (a national reader must narrow, else 400, which is declared).
             "PUT /v1/programmes/astha/targets" to Fx(body = { n, _, x ->

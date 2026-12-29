@@ -3,6 +3,7 @@ import { Forbidden } from "@/components/forbidden";
 import { Banner } from "@/components/kit/banner";
 import { LoyaltyFormView } from "@/components/admin/loyalty-form";
 import { PageHeading } from "@/components/admin/kit/page";
+import { loadCampaignRefs } from "@/lib/admin/campaigns-load";
 import { loadGrants } from "@/lib/admin/modules";
 import { canWriteLoyalty, formFromProgramme, ID_RE } from "@/lib/admin/loyalty";
 import { loadProgramme } from "@/lib/admin/loyalty-load";
@@ -25,10 +26,12 @@ export default async function EditLoyaltyPage({ params }: { params: Promise<{ id
   if (p.status !== "draft") {
     return <Banner tone="warning" role="alert" testId="loyalty-not-draft">{t(locale, "loy.draft_only")} <Link href={back} className="underline">{t(locale, "loy.back_detail")}</Link></Banner>;
   }
+  const refs = await loadCampaignRefs(session.at);
   return (
     <div className="space-y-4" data-testid="loyalty-edit-page">
       <PageHeading title={t(locale, "loy.edit.title", { code: p.code })} actions={<Link href={back} className="text-body-strong text-accent hover:underline">{t(locale, "loy.back_detail")}</Link>} />
-      <LoyaltyFormView mode="edit" programmeId={p.programme_id} version={p.version} initial={formFromProgramme(p)} original={p} backHref={back} />
+      {refs.failed ? <Banner tone="warning" role="alert" testId="loyalty-refs-failed">{t(locale, "error.ref_load")}</Banner> : null}
+      <LoyaltyFormView mode="edit" programmeId={p.programme_id} version={p.version} initial={formFromProgramme(p)} original={p} refs={refs} backHref={back} />
     </div>
   );
 }

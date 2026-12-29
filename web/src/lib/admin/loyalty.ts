@@ -5,6 +5,7 @@ import type { Role, Schemas } from "@/contract/types";
 import { accessOf, type ModuleAccess, type ModuleGrants } from "./modules";
 import { displayUnit, type DisplayUnit } from "./offers";
 import { latinDigits } from "./taka";
+import { campaignFromRules, campaignRulesOf, emptyCampaignRules, rewardOf, sameRulesMap, withoutCampaignRules, type CampaignRules } from "./loyalty-campaign";
 import { carriedRules, emptyStar, rulesFromStar, sameStar, starFromRules, type RulesMap, type StarForm } from "./loyalty-ladder";
 
 // ---------- wire types (generated from contract 1.13.0: a drift fails tsc) ----------
@@ -111,7 +112,11 @@ export function basisUnit(basis: ThresholdBasis | "pack" | "dozen" | "piece", ca
 
 // ---------- the form ----------
 
-export interface TierForm { tier_code: string; label_en: string; label_bn: string; threshold: string }
+export type QualifyingRef = NonNullable<Programme["qualifying"]>[number];
+/** `reward`: whole taka of the slab, kept in the programme rules (campaign kinds). */
+export interface TierForm { tier_code: string; label_en: string; label_bn: string; threshold: string; reward?: string }
+/** The kinds with a month target, the memo criteria and a reward per slab. */
+export const isCampaignKind = (k: ProgrammeKind): boolean => k === "campaign" || k === "superstar";
 export interface LoyaltyForm {
   kind: ProgrammeKind;
   code: string;
@@ -126,19 +131,26 @@ export interface LoyaltyForm {
   star: StarForm | null;
   /** The rules the programme has now (an empty map for a new one): the keys the ladder editor does not own are sent back unchanged. */
   rules: RulesMap;
+  /** The campaign settings (kinds campaign and superstar). */
+  camp?: CampaignRules;
+  /** The products that count (none = every product) and the area (none = everywhere); left out of an edit that did not change them. */
+  qualifying?: QualifyingRef[];
+  scope?: ScopeNode[];
 }
-export const emptyForm = (): LoyaltyForm => ({ kind: "astha", code: "", name_en: "", name_bn: "", period_label: "", active_from: "", active_to: "", tiers: [], reason: "", star: null, rules: {} });
+export const emptyForm = (): LoyaltyForm => ({ kind: "astha", code: "", name_en: "", name_bn: "", period_label: "", active_from: "", active_to: "", tiers: [], reason: "", star: null, rules: {}, camp: emptyCampaignRules(), qualifying: [], scope: [] });
 /** The form for a kind: a superstar programme gets the ladder editor (empty until filled), any other kind none. */
 export const starFor = (kind: ProgrammeKind, star: StarForm | null): StarForm | null => (kind === "superstar" ? star ?? emptyStar() : null);
-export const emptyTier = (): TierForm => ({ tier_code: "", label_en: "", label_bn: "", threshold: "" });
+export const emptyTier = (): TierForm => ({ tier_code: "", label_en: "", label_bn: "", threshold: "", reward: "" });
 
 export function formFromProgramme(p: Programme): LoyaltyForm {
   return {
     kind: p.kind, code: p.code, name_en: p.name_en, name_bn: p.name_bn ?? "", period_label: p.period_label ?? "", active_from: p.active_from, active_to: p.active_to,
-    tiers: [...(p.tiers ?? [])].sort((x, y) => x.sort_order - y.sort_order).map((t) => ({ tier_code: t.tier_code, label_en: t.label_en, label_bn: t.label_bn ?? "", threshold: t.threshold == null ? "" : decimal3Text(parseDecimal3(t.threshold) ?? 0n) })),
+    tiers: [...(p.tiers ?? [])].sort((x, y) => x.sort_order - y.sort_order).map((t) => ({ tier_code: t.tier_code, label_en: t.label_en, label_bn: t.label_bn ?? "", threshold: t.threshold == null ? "" : decimal3Text(parseDecimal3(t.threshold) ?? 0n), reward: rewardOf((p.rules ?? {}) as RulesMap, t.tier_code) })),
     reason: "",
     star: p.kind === "superstar" ? starFromRules(p.rules as RulesMap | undefined) : null,
     rules: (p.rules ?? {}) as RulesMap,
+    camp: campaignFromRules((p.rules ?? {}) as RulesMap),
+    qualifying: [...(p.qualifying ?? [])], scope: [...(p.scope ?? [])],
   };
 }
 
@@ -197,8 +209,15 @@ export function validateForm(f: LoyaltyForm, mode: "create" | "edit", requestUui
     for (const e of built.errors) err(e.field, e.code);
     if (built.errors.length === 0 && !sameStar(f.star, starFromRules(f.rules))) rules = built.rules;
   }
+  if (isCampaignKind(f.kind) && f.camp) {
+    const c = campaignRulesOf(f.camp, f.tiers);
+    for (const e of c.errors) err(e.field, e.code);
+    const next = { ...withoutCampaignRules(rules ?? f.rules), ...c.rules };
+    if (c.errors.length === 0 && !sameRulesMap(next, f.rules)) rules = next;
+  }
   if (errors.length > 0) return { errors, body: null };
   const common = {
+    ...(f.qualifying && (mode === "edit" || f.qualifying.length) ? { qualifying: f.qualifying } : {}), ...(f.scope && (mode === "edit" || f.scope.length) ? { scope: f.scope } : {}),
     request_uuid: requestUuid, name_en: f.name_en.trim(), name_bn: f.name_bn.trim() ? f.name_bn.trim() : null, period_label: f.period_label.trim() ? f.period_label.trim() : null,
     active_from: f.active_from, active_to: f.active_to, tiers, change_reason: f.reason.trim(), ...(rules ? { rules } : {}),
   };
@@ -311,6 +330,7 @@ export function pointerToField(pointer: string, form: "programme" | "gift" | "en
   if (t) return `tier.${t[1]}.${t[2] === "sort_order" ? "tier_code" : t[2]}`;
   if (p === "tiers") return "tiers";
   if (p === "rules" || p.startsWith("rules.")) return "rules";
+  if (/^(qualifying|scope)(\.|$)/.test(p)) return p.startsWith("scope") ? "scope" : "qualifying";
   return ["kind", "code", "name_en", "name_bn", "period_label", "active_from", "active_to"].includes(p) ? p : null;
 }
 
@@ -370,7 +390,9 @@ const sameRules = (a: RulesMap | undefined, b: RulesMap | undefined): boolean =>
   const key = (r: RulesMap | undefined) => JSON.stringify(Object.entries(r ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
   return key(a) === key(b);
 };
-export function programmeUnchanged(p: Programme, body: Pick<ProgrammePatch, "name_en" | "name_bn" | "period_label" | "active_from" | "active_to" | "tiers"> & { rules?: RulesMap }): boolean {
+export function programmeUnchanged(p: Programme, body: Pick<ProgrammePatch, "name_en" | "name_bn" | "period_label" | "active_from" | "active_to" | "tiers"> & { rules?: RulesMap; qualifying?: readonly QualifyingRef[]; scope?: readonly ScopeNode[] }): boolean {
+  const refs = (a: readonly object[] | undefined, b: readonly object[] | undefined) => b === undefined || JSON.stringify([...(a ?? [])].map((x) => JSON.stringify(Object.values(x))).sort()) === JSON.stringify([...b].map((x) => JSON.stringify(Object.values(x))).sort());
+  if (!refs(p.qualifying, body.qualifying) || !refs(p.scope, body.scope)) return false;
   const key = (t: Tier) => JSON.stringify([t.tier_code, t.sort_order, t.label_en, t.label_bn ?? null, decNorm(t.threshold), t.threshold_basis ?? "std"]);
   const a = sortedTiers(p.tiers ?? []).map(key);
   const b = sortedTiers(body.tiers ?? []).map(key);

@@ -54,6 +54,18 @@ class AsWasBrandScopeTest {
     private fun b(code: String) = id("SELECT id FROM app.product_node WHERE code = '$code'")
     private fun summary(reach: Reach = national, brands: Set<Long>? = null) = dash().summary(reach, null, null, day, day, brands)
 
+    @Test
+    fun aRefreshWritesOnlyOutletsAndUsersThatChanged() {   // D-DIM-REFRESH-01: 739,000 unchanged outlets were rewritten every ten minutes
+        fun versions(t: String) = fresh.db.jdbi.withHandle<Map<Long, String>, Exception> { h -> h.createQuery("SELECT $t, xmin::text FROM dw.dim_${t.removeSuffix("_id")}").map { rs, _ -> rs.getLong(1) to rs.getString(2) }.list().toMap() }
+        val outlets = versions("outlet_id"); val users = versions("user_id")
+        fresh.db.jdbi.useHandle<Exception> { Aggregator.refreshDimensions(it) }
+        assertEquals(outlets, versions("outlet_id")); assertEquals(users, versions("user_id"))
+        val one = outlets.keys.min()
+        exec("UPDATE app.outlet SET name = name || ' x' WHERE id = $one")
+        assertEquals(setOf(one), versions("outlet_id").filter { (k, v) -> outlets[k] != v }.keys)
+        assertEquals(1L, id("SELECT count(*) FROM dw.dim_outlet d JOIN app.outlet o ON o.id = d.outlet_id WHERE o.id = $one AND d.outlet_name = o.name"))
+    }
+
     /** The unscoped figures of one brand, keyed by code: the control the scoped caller must equal. */
     private fun natBrand(s: DashboardSummary, code: String) = s.by_brand.single { it.name == name(code) }
     private fun name(code: String) = mapOf("B1" to "BrandOne", "B2" to "BrandTwo").getValue(code)
