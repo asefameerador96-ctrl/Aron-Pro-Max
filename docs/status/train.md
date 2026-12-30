@@ -528,6 +528,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 11:53 | see git log | train: row for train 221 (lane/portal-parity c8bb153beaab5cacb97a2ac86b8d0d95030d5c76: KPI page adds routes in small groups: the country view no longer exhausts the server memory; CI run 52684323676 green) |
 | 2026-12-30 12:44 | see git log | train: row for train 222 (lane/portal-parity 80460ae6564c362c896fc90a1b444eb68a4b02c4: Settings pages show an error instead of a default when a value cannot be read; delayed settings say when they start; KPI answers kept five minutes per scope; CI run 52694907567 green) |
 | 2026-12-30 13:27 | see git log | train: row for train 223 (lane/portal-parity 7a0cae1009e08ce78b03aead2a275b2bae913fb8: SR transfer ends only the route the SR leaves when they work more than one; whole-day builds never join row by row; CI run 52700381345 green) |
+| 2026-12-30 14:29 | see git log | train: row for train 224 (lane/portal-parity 248889fb650b1d19ef98a3fd020b1a338a671045: Statistics of the partitioned tables taken daily by the worker; Astha report reads the chosen area first (V0436); CI run 52709041131 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
