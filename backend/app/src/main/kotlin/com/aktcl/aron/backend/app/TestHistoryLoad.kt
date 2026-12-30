@@ -59,6 +59,7 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
             val there = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)").bind("d", date).bind("b", batch).mapTo(Boolean::class.java).one()
             if (there) return@inTransaction DayCount(0, 0, 0, 0, 0, emptyMap(), skipped = true)
             val unknown = stage(h, date)
+            h.execute(RouteDayBulk.WHOLE_DAY)
             fun run(sql: String) = h.createUpdate(sql).bind("d", date).bind("b", batch).bind("s", "$set|$date").execute()
             val routeDays = run(ROUTE_DAY)
             if (!stampByTrigger) h.execute("SET LOCAL session_replication_role = 'replica'")

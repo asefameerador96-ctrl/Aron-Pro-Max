@@ -49,6 +49,7 @@ object RouteDayBulk {
         if (routes.isEmpty()) return emptySet()
         // The triggers are off for this transaction only and without a lock on the tables, so several dates can be built side by side.
         h.execute("SET LOCAL session_replication_role = 'replica'")
+        h.execute(WHOLE_DAY)
         val wm = h.createQuery("SELECT coalesce(max(id), 0) FROM app.domain_event").mapTo(Long::class.java).one()
         fun run(sql: String) = h.createUpdate(sql).also {
             if (":d" in sql) it.bind("d", date)
@@ -69,6 +70,12 @@ object RouteDayBulk {
         listOf("bk_r", "bk_v", "bk_m", "bk_l", "bk_s", "bk_o", "bk_u").forEach { h.execute("DROP TABLE $it") }
         return zones
     }
+
+    /**
+     * A date the statistics have not seen yet is estimated at one row, and a row-by-row join over the 300,000 calls of a day then runs for half an hour instead of seconds
+     * (seen on pre-prod, 2026-12-30). Whole days are always joined by hash or merge.
+     */
+    const val WHOLE_DAY = "SET LOCAL enable_nestloop = off"
 
     private const val ACTIVE = "(m.status = 'active' AND m.line_count > 0 AND m.voided_at IS NULL)"
     private const val DONE = "(v.visit_kind = 'sr_call' AND v.voided_at IS NULL AND v.outcome_code IS NOT NULL AND v.outcome_code NOT IN ('abandoned', 'not_reached'))"
