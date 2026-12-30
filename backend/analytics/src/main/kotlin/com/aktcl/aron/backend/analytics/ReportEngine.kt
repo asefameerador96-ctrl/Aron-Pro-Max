@@ -103,6 +103,13 @@ class ReportContext(
     internal fun withPace(p: Pace) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, p)
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
+
+    /**
+     * [routeClause], and the routes that are or ever were in the caller's zones: the most a place filter on the as-was geography can keep. For the fact and aggregate rows a report
+     * adds up BEFORE it joins the geography; without it one wing adds up the whole country.
+     */
+    fun placeClause(col: String) = routeClause(col) + if (zoneIds == null) "" else
+        " AND $col IN (SELECT pc.route_id FROM dw.dim_geo pc WHERE pc.zone_id = ANY(:zones) UNION SELECT ph.route_id FROM dw.v_dim_geo_history ph WHERE ph.zone_id = ANY(:zones))"
     fun dateClause(col: String) = "$col BETWEEN :from AND :to"
 
     internal fun bind(q: Query): Query {
