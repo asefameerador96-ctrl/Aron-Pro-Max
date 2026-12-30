@@ -208,7 +208,7 @@ const pairs = {
   "loy.star.divisor": ["Unit divisor", "এককের ভাজক"],
   "loy.star.category": ["Pack category", "প্যাকের ধরন"],
   "loy.star.category_any": ["Not set", "নির্ধারিত নেই"],
-  "loy.star.sku_ids": ["SKU numbers (comma separated)", "এসকেইউ নম্বর (কমা দিয়ে)"],
+  "loy.star.sku_ids": ["SKUs", "এসকেইউ"],
   "loy.star.slabs": ["Payout slabs", "পেআউট স্ল্যাব"],
   "loy.star.slab_n": ["Slab {n}", "স্ল্যাব {n}"],
   "loy.star.slab_label": ["Label", "নাম"],

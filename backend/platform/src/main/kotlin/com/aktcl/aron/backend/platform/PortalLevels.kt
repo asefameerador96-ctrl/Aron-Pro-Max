@@ -49,8 +49,14 @@ object PortalLevels {
     /** The one field role each phone flavour serves (login refuses any other; a role change must not carry over). */
     val PHONE_ROLE: Map<String, Role> = mapOf("sr" to Role.SR, "amo" to Role.AMO, "tso" to Role.TSO)
 
+    /** The Daily Tracking grid (and its Excel file) and the two leaderboards take their filter as a POST body too: reads, nothing is stored (seen on pre-prod 2026-12-30: the head office was refused both pages). */
+    val TRACKING_READS: List<Pattern> = listOf(
+        Pattern("POST", "/v1/dashboards/tracking/route-brand-grid"), Pattern("POST", "/v1/dashboards/tracking/route-brand-grid/xlsx"),
+        Pattern("POST", "/v1/leaderboard/performance"), Pattern("POST", "/v1/leaderboard/by-product"),
+    )
+
     /** NATIONAL's non-read calls besides [OWN_SESSION]: a report query is a read sent as POST (it may queue an export). */
-    val NATIONAL_WRITES: List<Pattern> = OWN_SESSION + Pattern("POST", "/v1/reports/{report_key}/query") +
+    val NATIONAL_WRITES: List<Pattern> = OWN_SESSION + TRACKING_READS + Pattern("POST", "/v1/reports/{report_key}/query") +
         Pattern("POST", "/v1/dashboards/national/**") +   // the dashboard cards take their filter object as a POST body: reads
         Pattern("POST", "/v1/admin/approvals/{request_id}/decide") +   // portal-parity (D-TARGET-ENGINE-05): the National level of the target chain; the engine judges level and reach
         Pattern("POST", "/v1/admin/campaigns/simulate")   // the campaign preview is a read sent as POST (nothing is stored)

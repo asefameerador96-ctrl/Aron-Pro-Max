@@ -82,6 +82,7 @@ export function SalesPlanEditor({ zoneId, siblingZones, territoryLabel, skus, se
       <p aria-live="polite" className="text-sm font-semibold" data-testid="plan-count">
         {t("salesplan.count", { n: ids.size })}
       </p>
+      {ids.size === 0 ? <p className="text-sm text-secondary" data-testid="plan-none">{t("salesplan.none")}</p> : null}
       {groups.length === 0 ? <EmptyNote /> : null}
       {groups.map(([key, g]) => {
         const all = g.items.every((s) => ids.has(s.id));

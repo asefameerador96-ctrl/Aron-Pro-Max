@@ -2,6 +2,7 @@
 // The KPI definition form (D-OWNER-CONFIG-PORTALS-01): a new KPI (key typed, If-Match 0) or the next version of one (If-Match = the latest
 // version read). Everything is a choice from the fixed catalogue; there is no expression field. The save uuid is made once per
 // attempt-set, so a retry after a lost answer is the same save. The API repeats every rule (one slot per measure, effective month).
+import { IdListPicker } from "@/components/admin/kit/id-list-picker";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
@@ -19,6 +20,11 @@ const ERR_KEYS: Record<DraftError, MessageKey> = {
   order: "kreg.err.order",
   month: "kreg.err.month",
   reason: "kreg.err.reason",
+};
+/** A measure that counts one category only (Volume total: cigarettes) has it chosen already; the API refuses the measure without it. */
+const onlyCategory = (c: KpiMeasureCatalogue, code: string): string[] => {
+  const m = c.measures.find((x) => x.code === code);
+  return code === "volume_total" ? ["cigarette"] : m?.categories.length === 1 ? [...m.categories] : [];
 };
 const inputCls = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-body";
 
@@ -106,7 +112,7 @@ export function KpiDefEditor({ catalogue, initial, today, latestVersion, keyEdit
 
       <label className="block text-sm">
         <span className="font-medium">{t("kreg.f.measure")}</span>
-        <select value={d.measure} onChange={(e) => set({ measure: e.target.value, categories: [] })} className={inputCls} data-testid="kpi-measure">
+        <select value={d.measure} onChange={(e) => set({ measure: e.target.value, categories: onlyCategory(catalogue, e.target.value) })} className={inputCls} data-testid="kpi-measure">
           {catalogue.measures.map((m) => (
             <option key={m.code} value={m.code}>
               {labelFor(m.code, m.label_en)}
@@ -117,18 +123,18 @@ export function KpiDefEditor({ catalogue, initial, today, latestVersion, keyEdit
       </label>
 
       {measure?.filters.includes("brand_ids") ? (
-        <label className="block text-sm">
-          <span className="font-medium">{t("kreg.f.brands")}</span>
-          <input inputMode="numeric" value={d.brandIds} onChange={(e) => set({ brandIds: e.target.value })} className={inputCls} data-testid="kpi-brands" />
+        <div className="block text-sm">
+          <label htmlFor="kpi-brands" className="font-medium">{t("kreg.f.brands")}</label>
+          <IdListPicker id="kpi-brands" kind="brand" value={d.brandIds} onChange={(v) => set({ brandIds: v })} className={inputCls} testId="kpi-brands" />
           <span className="block text-secondary">{t("kreg.f.ids_hint")}</span>
-        </label>
+        </div>
       ) : null}
       {measure?.filters.includes("sku_ids") ? (
-        <label className="block text-sm">
-          <span className="font-medium">{t("kreg.f.skus")}</span>
-          <input inputMode="numeric" value={d.skuIds} onChange={(e) => set({ skuIds: e.target.value })} className={inputCls} data-testid="kpi-skus" />
+        <div className="block text-sm">
+          <label htmlFor="kpi-skus" className="font-medium">{t("kreg.f.skus")}</label>
+          <IdListPicker id="kpi-skus" kind="sku" value={d.skuIds} onChange={(v) => set({ skuIds: v })} className={inputCls} testId="kpi-skus" />
           <span className="block text-secondary">{t("kreg.f.ids_hint")}</span>
-        </label>
+        </div>
       ) : null}
       {measure && measure.categories.length > 0 ? (
         <fieldset data-testid="kpi-categories">

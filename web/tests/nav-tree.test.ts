@@ -69,8 +69,9 @@ describe("the head-office menu is the vendor's national tree, narrowed by role",
       for (const id of OPS_IDS) expect(n.flatMap((x) => x.items.map((i) => i.id)), r).not.toContain(id);
     }
   });
-  it("BRAND: no Target, no Outlet approval, no Administration", () => {
+  it("BRAND: only the pages the server answers for its brands; no Target, no Outlet approval, no Administration", () => {
     const n = nav("BRAND");
+    expect(n.flatMap((x) => (x.items.length ? x.items.map((i) => i.id) : [x.id])).sort()).toEqual(["admin-kpi-payout", "credentials", "dashboard", "kpi", "promotions", "report-promotion"]);
     expect(n.map((x) => x.id)).not.toContain("target");
     expect(n.map((x) => x.id)).not.toContain("administration");
   });

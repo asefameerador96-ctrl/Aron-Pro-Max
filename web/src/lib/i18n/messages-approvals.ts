@@ -133,7 +133,7 @@ const pairs = {
   "appr.pol.band_levels": ["Levels needed", "প্রয়োজনীয় ধাপ"],
   "appr.pol.scope_rule": ["The approver's reach must cover the change's geography", "যাচাইকারীর আওতা পরিবর্তনের ভৌগোলিক এলাকা ঢাকতে হবে"],
   "appr.pol.distinct": ["One person cannot sign two levels", "একজন দুই ধাপে সই করতে পারবেন না"],
-  "appr.pol.fallback": ["Fallback approver (user id)", "বিকল্প যাচাইকারী (ব্যবহারকারী আইডি)"],
+  "appr.pol.fallback": ["Fallback approver", "বিকল্প যাচাইকারী (ব্যবহারকারী আইডি)"],
   "appr.pol.fallback_hint": ["Optional. This person may decide any level. Needed when a level has only one possible approver.", "ঐচ্ছিক। ইনি যেকোনো ধাপে সিদ্ধান্ত দিতে পারেন। কোনো ধাপে মাত্র একজন সম্ভাব্য যাচাইকারী থাকলে প্রয়োজন।"],
   "appr.pol.expire": ["Expires after (days)", "মেয়াদ (দিন)"],
   "appr.pol.expire_hint": ["Optional, 1 to 365. A waiting request expires after this many days.", "ঐচ্ছিক, ১ থেকে ৩৬৫। অপেক্ষমাণ অনুরোধ এত দিন পরে মেয়াদোত্তীর্ণ হয়।"],

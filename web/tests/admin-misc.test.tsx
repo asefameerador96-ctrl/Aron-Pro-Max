@@ -50,7 +50,7 @@ describe("print templates", () => {
 describe("supervisory targets", () => {
   const rows = [{ user_id: 7, month: "2026-10", total_call_target: 40, control_call_target: 10, joint_call_target: 20, daily_call_target: null }];
   it("asks for a zone first, then shows an editable row per officer", () => {
-    expect(text(html(<SupervisorTargetsView locale="en" month="2026-10" zone="" rows={null} canWrite />))).toContain("Enter a zone id");
+    expect(text(html(<SupervisorTargetsView locale="en" month="2026-10" zone="" rows={null} canWrite />))).toContain("Choose a zone");
     const m = html(<SupervisorTargetsView locale="en" month="2026-10" zone="334" rows={rows} canWrite />);
     expect(m).toContain('data-testid="target-7"');
     expect(m).toContain('value="40"');

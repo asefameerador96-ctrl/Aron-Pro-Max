@@ -51,7 +51,7 @@ const pairs = {
   "kp.c.key": ["Key", "কী"],
   "kp.c.section": ["Section", "অংশ"],
   "kp.c.label": ["Column title", "কলামের শিরোনাম"],
-  "kp.c.brand": ["Brand id", "ব্র্যান্ড আইডি"],
+  "kp.c.brand": ["Brand", "ব্র্যান্ড"],
   "kp.c.category": ["Category", "ক্যাটাগরি"],
   "kp.c.source": ["Target from", "টার্গেটের উৎস"],
   "kp.c.display": ["Achievement shown", "অর্জন যেভাবে দেখাবে"],

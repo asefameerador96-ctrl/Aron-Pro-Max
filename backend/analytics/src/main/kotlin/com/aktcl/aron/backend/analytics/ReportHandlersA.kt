@@ -206,16 +206,16 @@ private fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
     val d = if (byDay) "business_date" else "NULL::date"
     return SqlSpec(
         """
-        WITH memo AS (SELECT m.outlet_id, m.route_id, $d AS d, count(*) AS n, sum(m.net_mtk) AS net, sum(m.due_mtk) AS due FROM dw.fact_memo m
-                       WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
-                       GROUP BY 1, 2, 3),
+        WITH fm AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date, m.outlet_id, m.route_id, m.net_mtk, m.due_mtk FROM dw.fact_memo m   -- read once: the memos and their lines both start here
+                       WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0),
+        memo AS (SELECT m.outlet_id, m.route_id, $d AS d, count(*) AS n, sum(m.net_mtk) AS net, sum(m.due_mtk) AS due FROM fm m GROUP BY 1, 2, 3),
         qty AS (SELECT m.outlet_id, m.route_id, ${if (byDay) "m.business_date" else "NULL::date"} AS d,
                        sum(ml.qty_base) FILTER (WHERE s.category_code = 'cigarette') AS cig, sum(ml.qty_base) FILTER (WHERE s.category_code = 'bidi') AS bidi,
                        sum(ml.qty_base) FILTER (WHERE s.category_code = 'lighter') AS lighter, sum(ml.qty_base) FILTER (WHERE s.category_code = 'match') AS match
-                  FROM app.memo_line ml JOIN app.sku s ON s.id = ml.sku_id   -- the category from the master, not from the 10-minute dimension copy
-                  JOIN dw.fact_memo m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
-                 WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.dateClause("ml.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
-                   AND ml.voided_at IS NULL AND ml.line_kind = 'sale' GROUP BY 1, 2, 3),
+                  FROM dw.fact_memo_line ml JOIN app.sku s ON s.id = ml.sku_id   -- the category from the master, not from the 10-minute dimension copy
+                  JOIN fm m ON m.memo_client_uuid = ml.memo_client_uuid AND m.business_date = ml.business_date
+                 WHERE ${ctx.dateClause("ml.business_date")} AND ml.route_id = ANY (ARRAY(SELECT DISTINCT route_id FROM fm))   -- by route and day (index), not memo by memo
+                   AND NOT ml.voided AND ml.line_kind = 'sale' GROUP BY 1, 2, 3),
         dues AS (SELECT c.outlet_id, c.route_id, ${if (byDay) "c.business_date" else "NULL::date"} AS d, sum(c.amount_mtk) AS amt FROM app.due_collection c JOIN dw.dim_geo g ON g.route_id = c.route_id
                   WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2, 3),
         vis AS (SELECT v.outlet_id, v.route_id, ${if (byDay) "v.business_date" else "NULL::date"} AS d FROM dw.fact_visit v

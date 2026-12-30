@@ -81,7 +81,7 @@ class DashboardKpiTest {
         x("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) VALUES ($route, ${rows[0][1]}, DATE '2027-01-01', 10800, $b), ($route, ${rows[1][1]}, DATE '2027-01-01', 16000, $b), ($other, ${rows[0][1]}, DATE '2027-01-01', 999, $b)")
         x("INSERT INTO app.route_brand_kpi_target (route_id, brand_id, month, memo_target, kpi_alloc_mtk, batch_uuid) VALUES ($route, ${rows[0][0]}, DATE '2027-01-01', 119, 2000000, $b), ($route, ${rows[1][0]}, DATE '2027-01-01', 146, 3000000, $b), ($other, ${rows[0][0]}, DATE '2027-01-01', 5, 0, $b)")
         x("INSERT INTO app.route_kpi_month (route_id, month, kpi_alloc_mtk, cpr_target_bp, cpr_alloc_mtk, batch_uuid) VALUES ($route, DATE '2027-01-01', 5700000, 5000, 600000, $b)")
-        // Real accepted memos (D-TKPI-12): the brand figures are read from app.memo / app.memo_line (the brand's cigarette SKU), grouped by the current tree.
+        // Real accepted memos (D-TKPI-12): the phone's brand figures are read from app.memo / app.memo_line (the brand's cigarette SKU), grouped by the current tree.
         val o = q("SELECT id FROM app.outlet WHERE route_id = $route ORDER BY id LIMIT 1")
         val fx = SrMemoFixture({ x(it) }, sr)
         val at = "TIMESTAMPTZ '2027-01-03T01:00:00Z'"
@@ -94,6 +94,11 @@ class DashboardKpiTest {
         fx.bulk("f000", route, o, "2027-01-02", rows[2][1], 3, 40, "TIMESTAMPTZ '2027-01-02T06:00:00Z'")   // sells, no target: shown with null percentages
         // The dashboards read the route's place from dw.dim_geo, which the aggregator job refreshes (not a trigger): refresh it for the fixture routes.
         fresh.db.jdbi.useHandle<Exception> { h -> com.aktcl.aron.backend.analytics.Aggregator.refreshDimensions(h) }
+        // The dashboard reads the achievement from the stored day totals, which the aggregator writes from the same memos: build every day a fixture memo has, the ones outside the window too.
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            for ((r, d) in listOf(route to "2026-12-31", route to "2027-01-01", route to "2027-01-02", route to "2027-01-03", other to "2027-01-02"))
+                com.aktcl.aron.backend.analytics.Aggregator.rebuildRouteDay(h, r, java.time.LocalDate.parse(d))
+        }
     }
 
     @AfterAll fun tearDown() = fresh.close()

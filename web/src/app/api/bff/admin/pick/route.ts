@@ -14,7 +14,8 @@ function source(kind: PickKind): { path: string; query: Record<string, string>; 
   if (kind === "route") return { path: "/v1/admin/routes", query: { status: "active" }, label: codeName };
   if (kind === "outlet") return { path: "/v1/admin/outlets", query: {}, label: codeName };
   if (kind === "sku") return { path: "/v1/admin/skus", query: { status: "active" }, label: codeName };
-  return { path: "/v1/admin/users", query: { status: "active" }, label: (r) => `${String(r.full_name ?? "")} (${String(r.username ?? "")})` };
+  if (kind === "brand") return { path: "/v1/admin/product-nodes/brand", query: { status: "active" }, label: codeName };
+  return { path: "/v1/admin/users", query: { status: "active", ...(kind === "amo" ? { role: "AMO" } : {}) }, label: (r) => `${String(r.full_name ?? "")} (${String(r.username ?? "")})` };
 }
 
 export async function GET(req: NextRequest): Promise<NextResponse> {

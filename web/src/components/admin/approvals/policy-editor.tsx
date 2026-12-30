@@ -3,6 +3,7 @@
 // fallback approver, expiry, effective date and the mandatory reason. Saving makes a new version (If-Match = the version read, 0 for the
 // first one). The save uuid is made once per attempt-set so a retry after a lost answer is the same save. The API repeats every rule,
 // including the deadlock guard (a level with fewer than two possible approvers is refused).
+import { IdPicker } from "@/components/admin/kit/id-picker";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
@@ -139,7 +140,7 @@ export function PolicyEditor({ subjectType, policy, latestVersion, today }: { su
           </label>
           <label className="block text-sm">
             <span className="font-medium">{t("appr.pol.fallback")}</span>
-            <input inputMode="numeric" value={d.fallback} onChange={(e) => set({ fallback: e.target.value })} className={inputCls} data-testid="policy-fallback" />
+            <IdPicker id="policy-fallback" kind="user" value={d.fallback} onChange={(v) => set({ fallback: v })} className={inputCls} />
             <span className="block text-secondary">{t("appr.pol.fallback_hint")}</span>
           </label>
           <label className="block text-sm">

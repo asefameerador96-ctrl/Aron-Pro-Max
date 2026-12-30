@@ -2,6 +2,8 @@
 
 // The editor of one KPI month's plan and the copy form (lane kpi-payout, contract 1.65.0). Everything typed stays text until it is saved; taka
 // becomes integer milli-taka and a percentage integer basis points by digits, never through floating point. The BFF and the API judge again.
+import { IdPicker } from "@/components/admin/kit/id-picker";
+import { pickKindOf } from "@/lib/admin/pick";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SrPicker } from "@/components/admin/sr-picker";
@@ -313,7 +315,7 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
                       </select>
                     </td>
                     <td className="px-1 py-1"><input value={c.label_en} onChange={(e) => patchComponent(i, { label_en: e.target.value })} maxLength={80} className={`${input} w-36`} aria-label={t("kp.c.label")} data-testid={`kp-c-label-${i}`} /></td>
-                    <td className="px-1 py-1"><input value={c.brand} onChange={(e) => patchComponent(i, { brand: digitsOnly(e.target.value) })} disabled={c.section !== "cig_sales" && c.section !== "cig_memo"} inputMode="numeric" className={`${input} w-20`} aria-label={t("kp.c.brand")} data-testid={`kp-c-brand-${i}`} /></td>
+                    <td className="px-1 py-1"><IdPicker id={`kp-c-brand-${i}`} kind="brand" value={c.brand} onChange={(v) => patchComponent(i, { brand: v })} disabled={c.section !== "cig_sales" && c.section !== "cig_memo"} className={`${input} w-40`} ariaLabel={t("kp.c.brand")} /></td>
                     <td className="px-1 py-1">
                       <select value={c.category} onChange={(e) => patchComponent(i, { category: e.target.value })} disabled={c.section !== "blm"} className={input} aria-label={t("kp.c.category")}>
                         <option value="" />
@@ -386,6 +388,8 @@ export function KpiPlanEditor({ plan, canWrite, areas }: { plan: KpiPlan; canWri
                           {r.scope_id !== "" && !areas[r.scope_type]!.some((a) => String(a.id) === r.scope_id) ? <option value={r.scope_id}>{r.scope_id}</option> : null}
                           {areas[r.scope_type]!.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
                         </select>
+                      ) : pickKindOf(r.scope_type) ? (
+                        <IdPicker key={r.scope_type} id={`kp-a-scope-id-${i}`} kind={pickKindOf(r.scope_type)!} value={r.scope_id} onChange={(v) => patchRow(i, { scope_id: v })} className={`${input} w-48`} ariaLabel={t("kp.a.scope_id")} />
                       ) : (
                         <input value={r.scope_id} onChange={(e) => patchRow(i, { scope_id: digitsOnly(e.target.value) })} inputMode="numeric" className={`${input} w-24`} aria-label={t("kp.a.scope_id")} data-testid={`kp-a-scope-id-${i}`} />
                       )}

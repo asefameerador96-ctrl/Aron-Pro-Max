@@ -19,9 +19,9 @@ const base: GeofenceViewProps = {
 };
 
 describe("GeofenceView", () => {
-  it("asks for a level and id before showing anything", () => {
+  it("asks for a level and area before showing anything", () => {
     const m = text(html(<GeofenceView {...base} level="" areaId="" current={null} whatIf={null} blast={null} density={null} calibration={null} whatIfValue={null} />));
-    expect(m).toContain("Enter the id of the area");
+    expect(m).toContain("Choose a level, then the area");
     expect(m).not.toContain("Radius in force here");
   });
   it("shows the radius in force with where it was set, the map and the save form", () => {

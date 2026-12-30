@@ -11,6 +11,7 @@ import type { MessageKey } from "@/lib/i18n";
 import { formatMtkExact } from "@/lib/admin/money";
 import { simulationBody, type CampaignSimulation, type SimLineInput } from "@/lib/admin/campaigns";
 import { Field, inputClass } from "./kit/field";
+import { IdPicker } from "@/components/admin/kit/id-picker";
 
 const TOTAL_ROWS = [
   ["sale_gross_mtk", "camp.sim.t.sale_gross"], ["free_goods_value_mtk", "camp.sim.t.free_goods"], ["cash_discount_mtk", "camp.sim.t.cash_discount"], ["offer_discount_mtk", "camp.sim.t.offer_discount"],
@@ -78,17 +79,17 @@ export function CampaignSimulator({ campaignId }: { campaignId: number }) {
             <input id="sim-date" type="date" value={date} onChange={(ev) => setDate(ev.target.value)} className={inputClass} />
           </Field>
           <Field label={t("camp.sim.outlet")} htmlFor="sim-outlet">
-            <input id="sim-outlet" inputMode="numeric" value={outletId} onChange={(ev) => setOutletId(ev.target.value)} className={inputClass} />
+            <IdPicker id="sim-outlet" kind="outlet" value={outletId} onChange={(v) => setOutletId(v)} className={inputClass} />
           </Field>
           <Field label={t("camp.sim.route")} htmlFor="sim-route">
-            <input id="sim-route" inputMode="numeric" value={routeId} onChange={(ev) => setRouteId(ev.target.value)} className={inputClass} />
+            <IdPicker id="sim-route" kind="route" value={routeId} onChange={(v) => setRouteId(v)} className={inputClass} />
           </Field>
         </div>
         <ul className="space-y-3" data-testid="sim-lines">
           {lines.map((l, i) => (
             <li key={i} className="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
               <Field label={t("camp.sim.sku")} htmlFor={`sim-sku-${i}`}>
-                <input id={`sim-sku-${i}`} inputMode="numeric" value={l.sku_id} onChange={(ev) => setLine(i, { sku_id: ev.target.value })} className={inputClass} />
+                <IdPicker id={`sim-sku-${i}`} kind="sku" value={l.sku_id} onChange={(v) => setLine(i, { sku_id: v })} className={inputClass} />
               </Field>
               <Field label={t("camp.sim.qty")} htmlFor={`sim-qty-${i}`}>
                 <input id={`sim-qty-${i}`} inputMode="numeric" value={l.qty} onChange={(ev) => setLine(i, { qty: ev.target.value })} className={inputClass} />

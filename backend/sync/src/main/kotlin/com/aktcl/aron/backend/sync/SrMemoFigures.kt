@@ -83,6 +83,36 @@ object SrMemoFigures {
         return rows.groupBy { it.route }.mapValues { (_, l) -> Figures(l.map { it.line }, l.maxOf { it.at }) }
     }
 
+    /**
+     * The same achievement read from the stored day totals (`dw.agg_daily_route_sku`, `dw.agg_daily_route_brand`) instead of the memos: what the dashboard needs for hundreds or thousands of
+     * routes (2026-12-30: the memo read took longer than the request limit for one territory of a full month). The totals run through the last closed day, are written by the aggregator with the
+     * filters named above and follow a late correction at its next run. A memo count is stored per brand AS SOLD (as every dashboard), so it differs from the phone's only for a SKU whose brand changed in the window.
+     */
+    fun stored(h: Handle, routeIds: Collection<Long>, from: LocalDate, through: LocalDate): Map<Long, Achieved> {
+        if (routeIds.isEmpty() || through.isBefore(from)) return emptyMap()
+        val out = HashMap<Long, Achieved>()
+        fun of(r: Long) = out.getOrPut(r) { Achieved(HashMap(), HashMap(), Instant.EPOCH) }
+        fun q(sql: String) = h.createQuery(sql).bindArray("r", Long::class.javaObjectType, routeIds.toList()).bind("f", from).bind("t", through)
+        q("SELECT route_id, sku_id, sum(sold_qty_base)::bigint, max(updated_at) FROM dw.agg_daily_route_sku WHERE route_id = ANY(:r) AND business_date BETWEEN :f AND :t AND memo_count > 0 GROUP BY 1, 2")
+            .map { rs, _ -> of(rs.getLong(1)).let { a -> a.skuQty[rs.getLong(2)] = rs.getLong(3); rs.getTimestamp(4).toInstant().let { at -> if (at.isAfter(a.asOf)) a.asOf = at } } }.list()
+        q("SELECT route_id, brand_id, sum(memo_count)::bigint FROM dw.agg_daily_route_brand WHERE route_id = ANY(:r) AND business_date BETWEEN :f AND :t AND memo_count > 0 GROUP BY 1, 2")
+            .map { rs, _ -> of(rs.getLong(1)).brandMemos[rs.getLong(2)] = rs.getLong(3) }.list()
+        return out
+    }
+
+    /** What a route sold in a window: base quantity per SKU with a sale, distinct memos with a sale per brand. */
+    class Achieved(val skuQty: MutableMap<Long, Long>, val brandMemos: MutableMap<Long, Long>, var asOf: Instant)
+
+    fun achieved(f: Figures, dim: Dim): Achieved {
+        val qty = HashMap<Long, Long>(); val memos = HashMap<Long, MutableSet<UUID>>()
+        for (l in f.lines) {
+            if (l.saleLines == 0) continue
+            qty.merge(l.skuId, l.saleQty, Long::plus)
+            dim.skus[l.skuId]?.brandId?.let { memos.getOrPut(it) { HashSet() }.add(l.memo) }
+        }
+        return Achieved(qty, memos.mapValuesTo(HashMap()) { it.value.size.toLong() }, f.asOf)
+    }
+
     /** One campaign-figure row: the SALE lines of one (outlet, SKU) pair, per memo. */
     class OutletLine(val outlet: Long, val skuId: Long, val memo: UUID, val qty: Long)
 
