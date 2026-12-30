@@ -31,13 +31,19 @@ internal object ReportLimits {
  *  - [airWorkingDaysOnly] true leaves non-working days out of the SR Efficiency sheets; false counts every calendar day, as the previous system does.
  *  - [airFirstCallCutoff] (HH:mm, Dhaka), [airShortCallSeconds], [airOutsideGeoCalls], [airGradeAMax], [airGradeBMax]: the cut-offs and grade bands of the SR Efficiency sheets (V0430).
  *  - [geoLayout] `vendor`, `both` or `new` (Geo Fencing Progression columns).
+ *  - [geoCountRule] `any_location` (every completed call with a real position counts as captured, as the previous system counts) or `in_radius` (only a call inside the shop's radius) (V0435).
  *  - [stdMemoSubtotals] zone, territory, division, wing and grand total rows in the STD Memo Excel file.
  */
 class ReportSettings(
     val airFlagRule: String = "min_days", val airFlagMinDays: Int = 14, val airWorkingDaysOnly: Boolean = false,
     val geoLayout: String = "both", val stdMemoSubtotals: Boolean = true,
     val airFirstCallCutoff: String = "10:00", val airShortCallSeconds: Int = 180, val airOutsideGeoCalls: Int = 10, val airGradeAMax: Int = 20, val airGradeBMax: Int = 40,
+    val geoCountRule: String = "any_location",
 ) {
+    /** The condition of a captured call on `dw.v_visit` [alias], see [geoCountRule]. A mocked position never counts. */
+    fun capturedClause(alias: String): String =
+        if (geoCountRule == "in_radius") "$alias.within_fence" else "NOT coalesce($alias.is_mock, false) AND ($alias.within_fence OR coalesce($alias.server_verdict, $alias.device_verdict) = 'out_of_range' OR coalesce($alias.server_distance_m, $alias.distance_m) IS NOT NULL)"
+
     /** `10 AM`, or `09:30 AM` when the cut-off is not a full hour. */
     val cutoffLabel: String get() = java.time.LocalTime.parse(airFirstCallCutoff).format(java.time.format.DateTimeFormatter.ofPattern(if (airFirstCallCutoff.endsWith(":00")) "h a" else "h:mm a", java.util.Locale.ENGLISH))
 
@@ -57,6 +63,7 @@ class ReportSettings(
             airGradeAMax = runCatching { config.int("cfg.report.air_grade_a_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 20,
             airGradeBMax = runCatching { config.int("cfg.report.air_grade_b_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 40,
             geoLayout = runCatching { config.string("cfg.report.geo_progression_layout") }.getOrNull()?.takeIf { it in setOf("vendor", "both", "new") } ?: "both",
+            geoCountRule = runCatching { config.string("cfg.report.geo_count_rule") }.getOrNull()?.takeIf { it == "any_location" || it == "in_radius" } ?: "any_location",
             stdMemoSubtotals = runCatching { config.bool("cfg.report.std_memo_subtotals") }.getOrDefault(true),
         )
     }

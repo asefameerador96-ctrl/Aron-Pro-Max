@@ -63,6 +63,7 @@ private val PROGRESSION_TOTAL_COLS = listOf(
  * Total Outlets, Scheduled Outlets, Geo-Fencing Covered Outlets and Cover % per non-Friday day, then the Total block of the period.
  *  - Total Outlets of a day: outlets assigned to the route on that date AND active that date (`dw.v_outlet_route_period`): historical, never today's list.
  *  - Scheduled Outlets: the same outlets when the route's visit days (`app.route_planned`, else the route's mask) include the weekday, else 0. Cover % = Covered / Scheduled (null when 0).
+ *  - Which calls count as covered: `cfg.report.geo_count_rule` (V0435), `any_location` (default, as the previous system) or `in_radius`, the rule of the next line.
  *  - Covered: distinct outlets with at least one completed, non-voided call of that day inside the radius applied (`within_fence`: the server's verdict, else the phone's), counted under the route
  *    the outlet was assigned to on that date. A mocked fix is never in range.
  *  - Total block: outlets assigned to the route and active on the LAST day of the period; covered = those with a geo-fenced call at any time in the period (a distinct count, never the sum of the days);
@@ -128,7 +129,7 @@ object GeoFencingProgressionReport : ReportHandler {
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val days = WideLayout.days(ctx)
-        val fence = "v.visit_kind = 'sr_call' AND v.entry_source = 'device' AND v.is_effective AND v.completed AND v.within_fence AND extract(isodow FROM v.business_date) <> 5"
+        val fence = "v.visit_kind = 'sr_call' AND v.entry_source = 'device' AND v.is_effective AND v.completed AND ${ctx.settings.capturedClause("v")} AND extract(isodow FROM v.business_date) <> 5"
         val perDay = days.joinToString(",\n               ") { d ->
             val l = WideLayout.lit(d)
             "coalesce(max(b.total_n) FILTER (WHERE b.day = $l), 0)::int AS \"${WideLayout.key(d, "total_outlets")}\", " +
@@ -226,6 +227,8 @@ object GeoFencingProgressionReport : ReportHandler {
  * `by-outlet-geo-capture` (docs/reports/10): one row per outlet assigned to a route of the reach at any time in the period while active, closed-during-period outlets included (their current status
  * is the last column), with the days the outlet was called on inside its geo-fence and whether its base location was updated.
  *  - Route: the outlet's latest assignment in the period (`dw.v_outlet_route_period`).
+ *  - Which calls count: `cfg.report.geo_count_rule` (V0435). `any_location` (default, the previous system: checked on 738,279 shops) counts every completed call with a real position from the
+ *    start of the period; `in_radius` is the rule of the next lines.
  *  - Capture_Count: distinct non-Friday business dates in the period with a completed, non-voided phone call at the outlet inside the radius applied, counted only from the date of the first approved
  *    base location update on (`dw.v_outlet_base_location.first_update_on`); an outlet with no such update (it carries its migrated location) counts from the start of the period (D-GEOREP-03).
  *    Several calls on one day count once. Link to report 01: outlets with Capture_Count > 0 = the covered outlets of the period; SUM(Capture_Count) = the sum of the daily covered outlets.
@@ -245,7 +248,9 @@ object ByOutletGeoCaptureReport : ReportHandler {
         listOf("period", "geo"), bn = "আউটলেট অনুযায়ী জিও ক্যাপচার",
     )
 
-    override fun spec(ctx: ReportContext) = SqlSpec(
+    override fun spec(ctx: ReportContext): SqlSpec {
+        val sinceUpdate = if (ctx.settings.geoCountRule == "in_radius") "\n             AND (b.first_update_on IS NULL OR v.business_date >= b.first_update_on)" else ""
+        return SqlSpec(
         """
         WITH per AS MATERIALIZED (
           SELECT DISTINCT ON (p.outlet_id) p.outlet_id, p.route_id
@@ -260,8 +265,7 @@ object ByOutletGeoCaptureReport : ReportHandler {
             FROM per JOIN dw.v_visit v ON v.outlet_id = per.outlet_id
             LEFT JOIN b ON b.outlet_id = per.outlet_id
            WHERE v.outlet_id = ANY (ARRAY(SELECT outlet_id FROM per)) AND v.business_date BETWEEN :from AND :to AND extract(isodow FROM v.business_date) <> 5
-             AND v.visit_kind = 'sr_call' AND v.entry_source = 'device' AND v.is_effective AND v.completed AND v.within_fence
-             AND (b.first_update_on IS NULL OR v.business_date >= b.first_update_on)
+             AND v.visit_kind = 'sr_call' AND v.entry_source = 'device' AND v.is_effective AND v.completed AND ${ctx.settings.capturedClause("v")}$sinceUpdate
            GROUP BY per.outlet_id
         )
         SELECT g.wing_name AS wing, g.division_name AS division, t.code AS territory_code, g.territory_name AS territory, g.house_name AS house, z.code AS zone_code, g.zone_name AS zone,
@@ -273,7 +277,8 @@ object ByOutletGeoCaptureReport : ReportHandler {
          WHERE o.outlet_id = ANY (ARRAY(SELECT outlet_id FROM per))
         """,
         totalColumns = listOf("capture_count"),
-    )
+        )
+    }
 }
 
 /** The identifying columns of the two call-detail layouts (report 12), one order for both: Sr_Id before Outlet_Code. */

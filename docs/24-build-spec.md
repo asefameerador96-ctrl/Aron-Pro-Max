@@ -1083,6 +1083,7 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.report.air_grade_a_max_pct` | int | 20 (SR Efficiency: grade A up to this AIR %) | 0..100 | G | S | B | srv | C2 |
 | `cfg.report.air_grade_b_max_pct` | int | 40 (SR Efficiency: grade B up to this AIR %, C above) | 0..100 | G | S | B | srv | C2 |
 | `cfg.report.air_working_days_only` | bool | false (every calendar day counts, as the previous system; true leaves Fridays and holidays out) | — | G | S | B | srv | C2 |
+| `cfg.report.geo_count_rule` | enum(any_location, in_radius) | any_location (every completed call with a real position counts as captured, as in the previous system; in_radius = only inside the shop radius) | — | G | S | B | srv | C1 |
 | `cfg.report.geo_progression_layout` | enum(vendor, both, new) | both (the old daily % beside the scheduled-basis one) | — | G | S | B | srv | C1 |
 | `cfg.report.std_memo_subtotals` | bool | true (zone, territory, division, wing and grand total rows in the STD Memo Excel file) | — | G | S | B | srv | C1 |
 | `cfg.leaderboard.bar_amber_from` (lane national-tracking, V0417) | int | 60 (percent from which a Performance Leaderboard bar is amber instead of red; inferred from the portal capture, not stated by the vendor) | 1..99 | G | S | B | srv | C2 |

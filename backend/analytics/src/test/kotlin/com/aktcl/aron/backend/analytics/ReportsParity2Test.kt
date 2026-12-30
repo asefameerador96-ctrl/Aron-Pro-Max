@@ -123,6 +123,7 @@ class SrAirThresholdSettingsTest : ReportFixture() {
 /** Geo Fencing Progression, default layout `both` (G-38): the old daily % (covered / Total Outlets, a fraction of 1) beside the scheduled-basis percentage. */
 class GeoProgressionLayoutTest : ReportFixture() {
     override val extraSql = GeoCallReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf("cfg.report.geo_count_rule" to JsonPrimitive("in_radius"))
     private val d = "d20261004"
 
     @Test
@@ -148,6 +149,20 @@ class GeoProgressionVendorLayoutTest : ReportFixture() {
         val res = run(10, Role.ANALYST, "geo-fencing-progression").result()
         val keys = res["columns"]!!.jsonArray.map { it.jsonObject["key"]!!.jsonPrimitive.content }
         assertEquals(listOf("d20261004_total_outlets", "d20261004_covered_outlets", "d20261004_total_cover_pct", "tot_total_outlets", "tot_any_time", "tot_any_cover_pct", "amo_visit"), keys.drop(12))
+    }
+}
+
+/** The default rule of a captured call (`cfg.report.geo_count_rule` = `any_location`, D-GEO-COUNT-01): a call outside the radius counts as in the previous system, a mocked position never does. */
+class GeoCountRuleTest : ReportFixture() {
+    override val extraSql = GeoCallReportsTest().extraSql
+
+    @Test
+    fun aCallOutsideTheRadiusCountsInBothGeoReportsAndAMockedOneDoesNot() = app {
+        val r1 = run(10, Role.ANALYST, "geo-fencing-progression").result().rows().by("route_code", "R1")
+        assertEquals(3.0, r1.num("d20261004_covered_outlets"), "O1 and O3 in range, O2 outside the radius")
+        assertEquals(3.0, r1.num("tot_any_time"))
+        val rows = run(10, Role.ANALYST, "by-outlet-geo-capture").result().rows()
+        assertEquals(1.0, rows.by("outlet_code", "O2").num("capture_count")); assertEquals(1.0, rows.by("outlet_code", "O1").num("capture_count"))
     }
 }
 

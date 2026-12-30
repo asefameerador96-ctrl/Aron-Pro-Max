@@ -26,7 +26,8 @@ import kotlin.test.assertTrue
 class GeoCallReportsTest : ReportFixture() {
     // D-REPORTS-PARITY-07: the default Geo Fencing Progression layout is now `both` (the old daily % beside the new one). This class keeps pinning the layout it was
     // written for, which is the setting value `new`; `both` and `vendor` are pinned by GeoProgressionLayoutTest.
-    override val configOverrides: Map<String, kotlinx.serialization.json.JsonElement> = mapOf("cfg.report.geo_progression_layout" to kotlinx.serialization.json.JsonPrimitive("new"))
+    override val configOverrides: Map<String, kotlinx.serialization.json.JsonElement> = mapOf("cfg.report.geo_progression_layout" to kotlinx.serialization.json.JsonPrimitive("new"),
+        "cfg.report.geo_count_rule" to kotlinx.serialization.json.JsonPrimitive("in_radius")) // the rule this class pins; the default is pinned by GeoCountRuleTest
     public override val extraSql = """
         INSERT INTO app.outlet_placement_history (outlet_id, route_id, cluster_id, valid_from) SELECT id, route_id, cluster_id, DATE '2026-01-01' FROM app.outlet;
         CREATE FUNCTION pg_temp.zero_call(p_uuid uuid, p_user text, p_route text, p_outlet text, p_seq int, p_opened timestamptz, p_verdict text, p_action text, p_outcome text,
