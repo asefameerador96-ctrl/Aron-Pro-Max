@@ -158,7 +158,8 @@ class KpiEngineFlowTest {
         )
         for ((r, s, n) in sales) x("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) VALUES ($r, $s, DATE '2027-06-01', $n, $b)")
         for ((r, v, n) in listOf(Triple(r1, variant("Maxim"), 60), Triple(r2, variant("Maxim"), 40), Triple(r1, variant("Avon"), 100), Triple(r1, variant("Marise"), 10))) {
-            x("INSERT INTO app.route_variant_memo_target (route_id, variant_id, month, memo_target, batch_uuid) VALUES ($r, $v, DATE '2027-06-01', $n, $b)")
+            // The brand table alone, as the admin's KPI target upload leaves it (a territory target set writes its sum per brand there too).
+            x("INSERT INTO app.route_brand_kpi_target (route_id, brand_id, month, memo_target, batch_uuid) SELECT $r, v.parent_id, DATE '2027-06-01', $n, $b FROM app.product_node v WHERE v.id = $v")
         }
         assertEquals("yes", rows("SELECT CASE WHEN app.seed_kpi_engine_plan(DATE '2027-06-01') THEN 'yes' ELSE 'no' END").single(), "the owner's sheet is written for the seeded brands")
     }
