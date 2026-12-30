@@ -519,6 +519,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 04:38 | see git log | train: row for train 212 (lane/portal-parity 7253b65cd78385993bffde91e7e4b22c9bbee86f: Large price changes wait for a second person in the portal; test history with real call times, no-internet flag and zero-sale reasons; CI run 52625926395 green) |
 | 2026-12-30 05:06 | see git log | train: row for train 213 (lane/portal-parity a689cdf284ca246bdf0e4b2c3c764a7470caf58d: Every code list has an editor; the shop form keeps the sub-channel and offers its zone's clusters and routes; SR Efficiency cut-offs are settings; CI run 52630976800 green) |
 | 2026-12-30 05:49 | see git log | train: row for train 214 (lane/portal-parity fcbbd8529e0ef75d0bf40f2c6db811efb5687332: Discounts, campaigns and loyalty programmes can aim at a shop's sub-channel; test history loads side by side with the shops' routes back to October; no-internet memo prints speed 0; CI run 52637329416 green) |
+| 2026-12-30 06:10 | see git log | train: row for train 215 (lane/portal-parity b5290759d617059f779fb9653f40e77e11b15c87: Campaigns and sales plans can be saved (missing database right); the position re-check reads the week once per run; the test-history build goes on where it stopped; CI run 52640892540 green) |
 
 ## Open reds
 
