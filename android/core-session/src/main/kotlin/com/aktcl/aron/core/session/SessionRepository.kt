@@ -463,6 +463,25 @@ class SessionRepository(
      */
     suspend fun fullAccessToken(userId: Long): String? = withContext(dispatchers.io) { store.tokens(userId).accessToken }
 
+    /**
+     * The token an upload of [userId]'s rows and photos goes out with (D-UPLOAD-GRANT-01). Normally the upload grant's; once that grant has
+     * ended (it idles out after 7 days without an upload, a phone's sign-in after 30) the signed-in user's own full token, which the server
+     * takes on the same routes. Without this a phone unused for a week sold on and never sent a row, and nobody was told. A user who
+     * logged out holds no full token, so nothing changes for them.
+     */
+    suspend fun uploadToken(userId: Long): String? = withContext(dispatchers.io) {
+        store.tokens(userId).let { it.uploadAccessToken ?: if (it.uploadRefreshToken == null) it.accessToken else null }
+    }
+
+    /** Renews what [uploadToken] returns: the upload grant, or the full one when the upload grant has ended (never because the network failed). */
+    suspend fun refreshForUpload(userId: Long, rejected: String? = null): Boolean {
+        suspend fun ended() = withContext(dispatchers.io) { store.tokens(userId).uploadRefreshToken == null }
+        if (!ended() && refresh(userId, Grant.UPLOAD, rejected)) return true
+        if (!ended()) return false
+        val held = fullAccessToken(userId)
+        return (held != null && held != rejected) || refresh(userId, Grant.FULL, rejected)
+    }
+
     override suspend fun refreshAfterUnauthorized(grant: Grant, rejectedToken: String?, code: ProblemCode?): Boolean {
         val active = settled() as? SessionState.Active ?: return false
         return refresh(active.user.userId, grant, rejectedToken)

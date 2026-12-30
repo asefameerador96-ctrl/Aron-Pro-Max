@@ -63,8 +63,8 @@ class SessionReadAuth(private val session: SessionRepository) : UploadAuth {
 }
 
 class SessionUploadAuth(private val session: SessionRepository) : UploadAuth {
-    override suspend fun token(userId: Long): String? = session.uploadAccessToken(userId)
-    override suspend fun refresh(userId: Long, rejected: String?): Boolean = session.refresh(userId, Grant.UPLOAD, rejected)
+    override suspend fun token(userId: Long): String? = session.uploadToken(userId)
+    override suspend fun refresh(userId: Long, rejected: String?): Boolean = session.refreshForUpload(userId, rejected)
 }
 
 /** Why a run ended. Every value except [DRAINED] leaves rows for a later trigger; none of them loses a row. */
