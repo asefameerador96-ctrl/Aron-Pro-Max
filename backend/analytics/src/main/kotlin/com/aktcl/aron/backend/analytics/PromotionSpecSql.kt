@@ -9,7 +9,7 @@ package com.aktcl.aron.backend.analytics
  * What a row is (D-REPORT-PROMO-01):
  *  - Discount type. A `free_goods` row of an offer whose version carries `cross_sku: true` is `Product Discount` (a free product of another kind, train 153 cross-SKU
  *    free goods); any other `free_goods` row is `Gift` (the same product, more of it); an `offer` row (percent, per unit, slab, stacked, entire memo) is `Absolute Cash`.
- *    Ladder offers (lane promo-engine-2, contract 1.59.0, read through `dw.v_memo_promotion_tier`): a row a prize draw gave is `Card` whatever it gave; a gift row
+ *    Ladder offers (lane promo-engine-2, contract 1.59.0, tier, prize and gift of the row itself): a row a prize draw gave is `Card` whatever it gave; a gift row
  *    (`gift_id`) is `Gift`; a free SKU of a ladder tier is `Product Discount`; ladder cash is `Absolute Cash`.
  *  - `basis_qty_base` is the bought quantity the offer was measured on for the row (the vendor's Sales_Volume). Rows of one offer on one memo line (or on the memo,
  *    for a memo-level offer) repeat it, so a caller takes it once per (memo, offer, line), never as a plain sum of rows. The phone stores it for ladder offers only;
@@ -41,8 +41,9 @@ internal object PromotionSpecSql {
                  coalesce(bp.category_id, mp.category_id) AS category_id, coalesce(bp.category_code, mp.category_code) AS category_code
             FROM dw.v_memo_promotion v
             LEFT JOIN dw.v_offer_version ov ON ov.offer_version_id = v.offer_version_id
-            LEFT JOIN dw.v_memo_promotion_tier vt ON vt.discount_id = v.discount_id
+            LEFT JOIN app.memo_discount vt ON vt.id = v.discount_id
             LEFT JOIN dw.v_memo_line bl ON bl.memo_client_uuid = v.memo_client_uuid AND bl.business_date = v.business_date AND bl.line_no = v.line_no AND bl.line_kind = 'sale'
+                 AND (v.kind <> 'offer' OR v.sku_id IS NULL OR vt.basis_qty_base IS NULL)
             LEFT JOIN dw.v_dim_product bp ON bp.sku_id = coalesce(bl.sku_id, v.sku_id)
             LEFT JOIN LATERAL (
               SELECT p2.category_id, p2.category_code
