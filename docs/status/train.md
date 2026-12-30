@@ -526,6 +526,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 10:25 | see git log | train: row for train 219 (lane/portal-parity f1d1d2081cd59355a955e7da2620bfc68c954ff0: head office opens tracking and leaderboards, brand menu, KPI page and outlet reports from stored totals, search boxes instead of ids, clear refusals; CI run 52676665955 green) |
 | 2026-12-30 11:05 | see git log | train: row for train 220 (lane/portal-parity cecd924c72f4086c944227b7e0747023c3e5855b: geo reports count captured calls as the previous portal does, with a setting (V0435); CI run 52681587452 green) |
 | 2026-12-30 11:53 | see git log | train: row for train 221 (lane/portal-parity c8bb153beaab5cacb97a2ac86b8d0d95030d5c76: KPI page adds routes in small groups: the country view no longer exhausts the server memory; CI run 52684323676 green) |
+| 2026-12-30 12:44 | see git log | train: row for train 222 (lane/portal-parity 80460ae6564c362c896fc90a1b444eb68a4b02c4: Settings pages show an error instead of a default when a value cannot be read; delayed settings say when they start; KPI answers kept five minutes per scope; CI run 52694907567 green) |
 
 ## Open reds
 
