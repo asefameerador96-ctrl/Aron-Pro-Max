@@ -72,7 +72,7 @@ object SuspiciousLocationReport : ReportHandler {
                (SELECT count(*) FROM app.risk_signal_review r WHERE r.signal_id = s.id AND r.voided_at IS NULL)::int AS reviews,
                lr.action AS last_review_action, lr.note AS last_review_note, lr.captured_at AS last_reviewed_at
           FROM sig s LEFT JOIN app.app_user u ON u.id = s.user_id LEFT JOIN dw.dim_geo g ON g.route_id = s.route_id
-          LEFT JOIN app.visit v ON s.subject_type = 'visit' AND v.client_uuid::text = s.subject_id AND v.business_date = s.business_date LEFT JOIN dw.dim_outlet o ON o.outlet_id = v.outlet_id
+          LEFT JOIN app.visit v ON s.subject_type = 'visit' AND v.client_uuid = CASE WHEN s.subject_type = 'visit' AND s.subject_id ~ '^[0-9a-fA-F-]{36}$' THEN s.subject_id::uuid END AND v.business_date = s.business_date LEFT JOIN dw.dim_outlet o ON o.outlet_id = v.outlet_id
           LEFT JOIN LATERAL (SELECT r.action, r.note, r.captured_at FROM app.risk_signal_review r WHERE r.signal_id = s.id AND r.voided_at IS NULL ORDER BY r.captured_at DESC, r.id DESC LIMIT 1) lr ON true
          WHERE ${ctx.zoneClause("coalesce(s.zone_id, g.zone_id)")} AND ${ctx.routeClause("coalesce(s.route_id, -1)")}
         """,
