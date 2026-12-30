@@ -182,6 +182,9 @@ import com.aktcl.aron.backend.masterdata.supportTicketRoutes
 import com.aktcl.aron.backend.notify.notificationRoutes
 import com.aktcl.aron.backend.notify.pushRoutes
 
+/** How long a KPI dashboard answer is kept where the national cards are cached (a PROD environment): its figures run through the last closed day, so minutes change nothing but a new target. */
+private const val KPI_CACHE_MS = 300_000L
+
 /** The object graph of the API process; tests build their own with throwaway keys and in-memory stores. */
 class Wiring(
     val clock: AronClock,
@@ -475,7 +478,8 @@ class Wiring(
                 inboxRoutes(com.aktcl.aron.backend.notify.InboxDeps(db, guard, clock)) // tso-manual B1
                 supportTicketRoutes(com.aktcl.aron.backend.masterdata.SupportTicketDeps(db, config, push, guard, clock)) // tso-manual B1
                 com.aktcl.aron.backend.analytics.TargetAchievementDeps(com.aktcl.aron.backend.analytics.TargetAchievementService(db, config, clock), reach, guard, clock).install(this)   // tso-manual B2
-                com.aktcl.aron.backend.analytics.DashboardKpiDeps(com.aktcl.aron.backend.analytics.DashboardKpiService(db, clock), reach, guard, clock).install(this)   // portal-target-kpi (contract 1.29.0)
+                com.aktcl.aron.backend.analytics.DashboardKpiDeps(com.aktcl.aron.backend.analytics.DashboardKpiService(db, clock), reach, guard, clock,
+                    com.aktcl.aron.backend.analytics.NationalCardCache(if (cardCacheSeconds > 0) KPI_CACHE_MS else 0)).install(this)   // portal-target-kpi (contract 1.29.0)
                 com.aktcl.aron.backend.analytics.KpiPayoutDeps(com.aktcl.aron.backend.analytics.KpiPayoutService(db, clock), reach, guard, clock).install(this)   // lane kpi-payout (contract 1.65.0)
                 com.aktcl.aron.backend.analytics.PromotionReportDeps(com.aktcl.aron.backend.analytics.PromotionReportService(db, clock), reach, guard, clock).install(this)   // S-PROMO1 (contract 1.30.0)
             }, frontDoorId = s.frontDoorId, admission = admission, cachedGeneration = generation::cached,

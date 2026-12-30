@@ -29,7 +29,7 @@ type DenRow = DensityReport["rows"][number];
 export function GeofenceView({ locale, key_, level, areaId, current, whatIfValue, whatIfDays, whatIf, blast, density, calibration, canWrite }: GeofenceViewProps) {
   const chosen = level !== "" && (level === "global" || /^[1-9]\d*$/.test(areaId));
   const here = { level, id: level === "global" ? "0" : areaId };
-  const radius = Number(current?.value ?? key_.default_value);
+  const radius = Number(current?.value);
   const n = (v: number) => formatNumber(locale, v);
   const calCols: Column<CalRow>[] = [
     { key: "t", header: t(locale, "geo.cal.col.territory"), render: (r) => n(r.territory_id) },
@@ -78,6 +78,9 @@ export function GeofenceView({ locale, key_, level, areaId, current, whatIfValue
       </form>
       {!chosen ? (
         <p className="rounded border border-dashed border-slate-300 bg-white p-6 text-center text-slate-600">{t(locale, "geo.need_id")}</p>
+      ) : !current ? (
+        // The value could not be read: the registry default must not stand in for it, or an administrator would save it over the real one.
+        <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-red-800">{t(locale, "geo.current_failed")}</p>
       ) : (
         <>
           <div className="relative" data-testid="geo-current">
@@ -85,7 +88,7 @@ export function GeofenceView({ locale, key_, level, areaId, current, whatIfValue
             <aside className="mt-3 space-y-2 rounded-[var(--radius-sheet)] border border-[var(--border-hairline)] bg-[var(--surface)] p-5 shadow-[var(--elev-1)] [-webkit-backdrop-filter:var(--glass-blur,none)] [backdrop-filter:var(--glass-blur,none)] transition-all duration-[var(--motion-base)] md:absolute md:left-4 md:top-4 md:mt-0 md:w-80" aria-label={t(locale, "geo.current")}>
               <p className="text-sm text-[var(--text-secondary)]">{t(locale, "geo.current")}</p>
               <p className="text-3xl font-semibold tabular-nums" data-testid="current-radius">{t(locale, "geo.metres", { m: n(radius) })}</p>
-              <p className="text-xs text-[var(--text-secondary)]">{current ? t(locale, `cfgk.from.${current.scope_type}` as MessageKey) : t(locale, "cfgk.from.default")}</p>
+              <p className="text-xs text-[var(--text-secondary)]">{t(locale, `cfgk.from.${current.scope_type}` as MessageKey)}</p>
               {whatIf ? <p className="border-t border-[var(--border-line)] pt-2 text-sm" data-testid="whatif-result">{t(locale, "geo.whatif.result", { evaluated: n(whatIf.visits_evaluated), valid: n(whatIf.to_valid), invalid: n(whatIf.to_invalid), same: n(whatIf.unchanged) })}</p> : null}
             </aside>
           </div>

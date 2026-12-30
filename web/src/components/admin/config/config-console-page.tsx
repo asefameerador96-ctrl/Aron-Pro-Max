@@ -23,9 +23,12 @@ export async function ConfigConsolePage({ searchParams, basePath, titleKey, intr
   const area = a && areas.includes(a) ? a : undefined;
   const keys = scoped.filter((k) => !area || k.area === area);
   const version = await latestVersion(session.at);
-  const v = version.ok ? (version.data?.version ?? null) : null;
+  // A failed read must not show the registry defaults as if they were in force: saving the form would write them over the real values.
+  if (!version.ok) return onApiFailure(version.status, version.problem, locale);
+  const v = version.data?.version ?? null;
   const [detail, reach] = v === null ? [null, null] : await Promise.all([versionDetail(session.at, v), reachOf(session.at, v)]);
   const values: Record<string, ResolvedConfigValue> = {};
-  if (detail?.ok) Object.assign(values, globalValues(detail.data));
+  if (detail && !detail.ok) return onApiFailure(detail.status, detail.problem, locale);
+  if (detail) Object.assign(values, globalValues(detail.data));
   return <ConfigConsoleView locale={locale} basePath={basePath} titleKey={titleKey} introKey={introKey} keys={keys} areas={areas} area={area} values={values} reach={reach?.ok ? reach.data : null} canWrite={gate("config.change")} switches={switches} />;
 }
