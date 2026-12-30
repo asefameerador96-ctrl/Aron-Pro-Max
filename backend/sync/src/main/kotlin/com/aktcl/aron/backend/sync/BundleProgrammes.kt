@@ -287,7 +287,8 @@ object BundleProgrammes {
      * Astha target rows of the quarter's months for the caller's routes, with server-side achievement up to `as_of` = [now]: value = sum of the
      * SALE lines' gross milli-taka per brand (memo-level deductions are not split by brand; the memo offer line is zero; D-LOY-API-10), or, ONLY when `cfg.kpi.value_net_of_discount` is on (D-MONEY-05,
      * default off), the gross LESS the offers priced on that line ([ValueNetOfDiscount]: a memo-level offer, which belongs to no line, is left out), qty in base units (STD basis) in total and per `pack_factor` (the SKU's base units per pack: `by_pack`, whose std_achieved sum to the row total),
-     * memos `active` and not voided only (a superseded memo is replaced by its editing memo). The brand-NULL row is the memo target: achievement is the
+     * memos `active` and not voided only (a superseded memo is replaced by its editing memo; the editing memo is looked for among
+     * the same outlets, by their index: over the whole table it read every memo of every month and passed the statement limit). The brand-NULL row is the memo target: achievement is the
      * count of the outlet's active sale memos in the month that hold at least one cigarette SALE line (the vendor's Till Date Memo; a bidi, lighter or match-only memo does not count).
      */
     fun asthaTargets(h: Handle, routeIds: List<Long>, outlets: List<Long>, q: AsthaQuarter, asOf: Instant, limit: Int = 20000, offset: Int = 0): List<JsonObject> =
@@ -313,7 +314,7 @@ object BundleProgrammes {
               JOIN app.product_node b ON b.id = v.parent_id
               WHERE m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale' AND m.business_date >= :first AND m.business_date < :after
                 AND m.outlet_id = ANY(CAST(:outlets AS bigint[]))
-                AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.outlet_id = ANY(CAST(:outlets AS bigint[])) AND e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
               GROUP BY 1, 2, 3, 4
             ), sales AS (
               SELECT outlet_id, month, brand_id, SUM(std)::numeric(16,3) AS std, SUM(value_mtk)::bigint AS value_mtk,
@@ -324,7 +325,7 @@ object BundleProgrammes {
             ), memos AS (
               SELECT m.outlet_id, date_trunc('month', m.business_date)::date AS month, count(*)::int AS n
               FROM app.memo m WHERE m.status = 'active' AND m.voided_at IS NULL AND m.memo_kind = 'sale' AND m.business_date >= :first AND m.business_date < :after
-                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
+                AND m.outlet_id = ANY(CAST(:outlets AS bigint[])) AND NOT EXISTS (SELECT 1 FROM app.memo e WHERE e.outlet_id = ANY(CAST(:outlets AS bigint[])) AND e.supersedes_client_uuid = m.client_uuid AND e.status = 'active' AND e.voided_at IS NULL)
                 AND EXISTS (SELECT 1 FROM app.memo_line cl JOIN app.sku cs ON cs.id = cl.sku_id WHERE cl.memo_client_uuid = m.client_uuid AND cl.business_date = m.business_date AND cl.voided_at IS NULL AND cl.line_kind = 'sale' AND cs.category_code = 'cigarette')
               GROUP BY 1, 2
             )
