@@ -20,6 +20,11 @@ const ERR_KEYS: Record<DraftError, MessageKey> = {
   month: "kreg.err.month",
   reason: "kreg.err.reason",
 };
+/** A measure that counts one category only (Volume total: cigarettes) has it chosen already; the API refuses the measure without it. */
+const onlyCategory = (c: KpiMeasureCatalogue, code: string): string[] => {
+  const m = c.measures.find((x) => x.code === code);
+  return code === "volume_total" ? ["cigarette"] : m?.categories.length === 1 ? [...m.categories] : [];
+};
 const inputCls = "mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-body";
 
 export function KpiDefEditor({ catalogue, initial, today, latestVersion, keyEditable, testId = "kpi-editor" }: { catalogue: KpiMeasureCatalogue; initial?: KpiDraft; today: string; latestVersion: number; keyEditable: boolean; testId?: string }) {
@@ -106,7 +111,7 @@ export function KpiDefEditor({ catalogue, initial, today, latestVersion, keyEdit
 
       <label className="block text-sm">
         <span className="font-medium">{t("kreg.f.measure")}</span>
-        <select value={d.measure} onChange={(e) => set({ measure: e.target.value, categories: [] })} className={inputCls} data-testid="kpi-measure">
+        <select value={d.measure} onChange={(e) => set({ measure: e.target.value, categories: onlyCategory(catalogue, e.target.value) })} className={inputCls} data-testid="kpi-measure">
           {catalogue.measures.map((m) => (
             <option key={m.code} value={m.code}>
               {labelFor(m.code, m.label_en)}
