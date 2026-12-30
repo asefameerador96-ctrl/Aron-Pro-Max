@@ -15,11 +15,14 @@ export default async function AppBlockPage() {
   const keys = await listKeys(session.at, "device");
   if (!keys.ok) return onApiFailure(keys.status, keys.problem, locale);
   const ver = await latestVersion(session.at);
-  const v = ver.ok ? (ver.data?.version ?? null) : null;
+  // A failed read must not show the registry defaults as if they were in force: saving the form would write them over the real values.
+  if (!ver.ok) return onApiFailure(ver.status, ver.problem, locale);
+  const v = ver.data?.version ?? null;
   const values: Record<string, ResolvedConfigValue> = {};
   if (v !== null) {
     const d = await versionDetail(session.at, v);
-    if (d.ok) Object.assign(values, globalValues(d.data));
+    if (!d.ok) return onApiFailure(d.status, d.problem, locale);
+    Object.assign(values, globalValues(d.data));
   }
   return <AppBlockView locale={locale} keys={keys.data.items} values={values} version={v} canWrite={gate("config.change")} />;
 }

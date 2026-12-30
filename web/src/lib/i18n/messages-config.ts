@@ -423,6 +423,7 @@ const pairs = {
   "geo.title": ["Geofence radius", "জিওফেন্সের ব্যাসার্ধ"],
   "geo.intro": ["How close a rep must be to an outlet to sell. Set it for all of Aron, a territory, a zone, a route or one outlet; the most specific level wins. Phones receive it at their next sync.", "একজন প্রতিনিধি আউটলেটের কত কাছে থাকলে বিক্রি করতে পারবেন। পুরো আরন, টেরিটরি, জোন, রুট বা একটি আউটলেটের জন্য ঠিক করা যায়; সবচেয়ে নির্দিষ্ট স্তর জেতে। ফোন পরের সিঙ্কে পাবে।"],
   "geo.pick": ["Choose a level", "একটি স্তর বেছে নিন"],
+  "geo.current_failed": ["The radius in force could not be read. Reload the page.", "কার্যকর ব্যাসার্ধ পড়া যায়নি। পাতাটি আবার লোড করুন।"],
   "geo.current": ["Radius in force here", "এখানে কার্যকর ব্যাসার্ধ"],
   "geo.metres": ["{m} m", "{m} মি"],
   "geo.whatif": ["What if the radius were…", "ব্যাসার্ধ যদি হতো…"],

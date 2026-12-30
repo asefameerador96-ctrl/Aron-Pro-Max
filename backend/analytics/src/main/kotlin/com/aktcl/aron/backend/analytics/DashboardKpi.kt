@@ -255,7 +255,13 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
 /** Who reads the KPI dashboard: the dashboard readers (TSO and above, ANALYST, ADMIN) and BRAND (own brands only). SR and AMO have it in their apps; SUPPORT reads sync health only. */
 internal val KPI_ROLES: Set<Role> = DASHBOARD_ROLES
 
-class DashboardKpiDeps(val service: DashboardKpiService, val reach: ReachResolver, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM) {
+/**
+ * [cards] keeps an answer per caller scope and question ([NationalCardCache]): the figures run through the last closed day, so users of one scope ask for the same sums again and again,
+ * and the country view adds up 11,000 routes. Off (0) unless the wiring sets a time.
+ */
+class DashboardKpiDeps(
+    val service: DashboardKpiService, val reach: ReachResolver, val guard: AuthGuardDeps, val clock: AronClock = AronClock.SYSTEM, val cards: NationalCardCache = NationalCardCache(0),
+) {
     /** Mounts the route on [route]: one appended line in Wiring.kt's routes block. */
     fun install(route: Route) = route.dashboardKpiRoutes(this)
 }
@@ -269,7 +275,10 @@ fun Route.dashboardKpiRoutes(d: DashboardKpiDeps) {
             val nodeId = q["node_id"]?.let { it.toLongOrNull()?.takeIf { v -> v >= 0 } ?: throw ApiProblem(ProblemCode.ERR_VALIDATION, "bad node_id", errors = listOf(FieldError("query.node_id", "invalid_value"))) }
             val today = BusinessDate.of(d.clock.now().toEpochMilli()).toJavaLocalDate()
             val reach = d.reach.reach(p.userId, p.role, p.scopeVersion, today)
-            call.respond(d.service.kpi(reach, p.brands, p.role == Role.BRAND, q["month"], q["level"], nodeId, p.role))
+            val answer: JsonObject = d.cards.get("kpi", NationalCaller(reach, if (p.role == Role.BRAND) p.brands.orEmpty().toSet() else null, p.pii), listOf(q["month"], q["level"], nodeId)) {
+                d.service.kpi(reach, p.brands, p.role == Role.BRAND, q["month"], q["level"], nodeId, p.role)
+            }
+            call.respond(answer)
         }
     }
 }

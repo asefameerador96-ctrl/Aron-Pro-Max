@@ -40,6 +40,12 @@ describe("GeofenceView", () => {
     expect(x).toContain("Median neighbours within 100 m");
     expect(m).toContain("/admin/config/geofence?level=zone&amp;id=5012&amp;value=90&amp;days=30");
   });
+  it("says the radius could not be read instead of offering the default as if it were in force", () => {
+    const m = html(<GeofenceView {...base} current={null} />);
+    expect(text(m)).toContain("The radius in force could not be read");
+    expect(m).not.toContain("data-key=");
+    expect(m).not.toContain('data-testid="current-radius"');
+  });
   it("read-only roles get no save form", () => {
     expect(html(<GeofenceView {...base} canWrite={false} />)).not.toContain("data-key=");
   });

@@ -23,10 +23,13 @@ export default async function ReleasesPage() {
     latestVersion(session.at),
   ]);
   if (!rel.ok) return onApiFailure(rel.status, rel.problem, locale);
+  // A failed read must not show the registry defaults as if they were in force: saving the form would write them over the real values.
+  if (!ver.ok) return onApiFailure(ver.status, ver.problem, locale);
   const values: Record<string, ResolvedConfigValue> = {};
-  if (ver.ok && ver.data) {
+  if (ver.data) {
     const d = await versionDetail(session.at, ver.data.version);
-    if (d.ok) Object.assign(values, globalValues(d.data));
+    if (!d.ok) return onApiFailure(d.status, d.problem, locale);
+    Object.assign(values, globalValues(d.data));
   }
   const apkDefault = keys.ok ? keys.data.items.find((k) => k.key === "cfg.release.apk_max_mb")?.default_value : undefined;
   const apkMax = Number(values["cfg.release.apk_max_mb"]?.value ?? apkDefault ?? 30);
