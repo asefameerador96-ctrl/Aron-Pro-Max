@@ -46,6 +46,7 @@ const pairs = {
   "cfgc.error.not_allowed": ["Not one of the allowed values.", "অনুমোদিত মানের মধ্যে নেই।"],
   "cfgc.error.too_many": ["Too many entries.", "অনেক বেশি এন্ট্রি।"],
   "cfgc.status.applied": ["Applied.", "প্রয়োগ হয়েছে।"],
+  "cfgc.change.starts": ["It starts at {time}.", "এটি {time} থেকে কার্যকর হবে।"],
   "cfgc.status.scheduled": ["Scheduled.", "নির্ধারিত সময়ে প্রয়োগ হবে।"],
   "cfgc.status.pending_approval": ["Waiting for approval.", "অনুমোদনের অপেক্ষায়।"],
   "cfgc.status.rejected": ["Rejected.", "বাতিল করা হয়েছে।"],

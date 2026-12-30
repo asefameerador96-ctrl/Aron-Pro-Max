@@ -7,7 +7,7 @@ import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
 import { configInputText, parseConfigInput, type ValueType } from "@/lib/admin/config";
 import type { ConfigBounds, ConfigScopeType } from "@/lib/admin/types";
-import type { MessageKey } from "@/lib/i18n";
+import { formatDateTime, type MessageKey } from "@/lib/i18n";
 import { Field, inputClass } from "../kit/field";
 import { IdPicker } from "../kit/id-picker";
 import { pickKindOf } from "@/lib/admin/pick";
@@ -43,7 +43,7 @@ const STATUS_KEY: Record<string, MessageKey> = {
 };
 
 export function ConfigSetForm({ keyName, valueType, bounds, scopeLevels, scope, current, optionLabels, label, futureOnly, duration, testId = "config-set-form" }: ConfigSetFormProps) {
-  const { t, problem } = useI18n();
+  const { t, problem, locale } = useI18n();
   const router = useRouter();
   const [raw, setRaw] = useState(valueType === "bool" ? String(current === true) : configInputText(current));
   const [level, setLevel] = useState<ConfigScopeType>(scope?.type ?? scopeLevels[0] ?? "global");
@@ -81,10 +81,13 @@ export function ConfigSetForm({ keyName, valueType, bounds, scopeLevels, scope, 
         credentials: "same-origin",
         body: JSON.stringify({ op: "config.change", body: { changes: [item] }, reason: reason.trim() }),
       });
-      const data = (await res.json().catch(() => ({}))) as { data?: { status?: string } | null } & Partial<Problem>;
+      const data = (await res.json().catch(() => ({}))) as { data?: { status?: string; apply_at?: string | null } | null } & Partial<Problem>;
       if (res.ok) {
         const status = data.data?.status ?? "applied";
-        setBanner({ kind: "ok", text: `${t("cfgc.change.sent")} ${t(STATUS_KEY[status] ?? "cfgc.status.applied")}` });
+        // A delayed change says when it starts: without the time the unchanged value on the page looks like a lost save.
+        const at = status === "scheduled" ? data.data?.apply_at : null;
+        const starts = at ? ` ${t("cfgc.change.starts", { time: formatDateTime(locale, at) })}` : "";
+        setBanner({ kind: "ok", text: `${t("cfgc.change.sent")} ${t(STATUS_KEY[status] ?? "cfgc.status.applied")}${starts}` });
         setReason("");
         router.refresh();
         return;
