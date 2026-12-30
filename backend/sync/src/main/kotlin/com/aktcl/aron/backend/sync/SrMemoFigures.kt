@@ -88,8 +88,8 @@ object SrMemoFigures {
      * routes (2026-12-30: the memo read took longer than the request limit for one territory of a full month). The totals run through the last closed day, are written by the aggregator with the
      * filters named above and follow a late correction at its next run. A memo count is stored per brand AS SOLD (as every dashboard), so it differs from the phone's only for a SKU whose brand changed in the window.
      */
-    fun stored(h: Handle, routeIds: Collection<Long>, from: LocalDate, through: LocalDate): Map<Long, Achieved> {
-        if (routeIds.isEmpty() || through.isBefore(from)) return emptyMap()
+    fun stored(h: Handle, routeIds: Collection<Long>, from: LocalDate, through: LocalDate): MutableMap<Long, Achieved> {
+        if (routeIds.isEmpty() || through.isBefore(from)) return HashMap()
         val out = HashMap<Long, Achieved>()
         fun of(r: Long) = out.getOrPut(r) { Achieved(HashMap(), HashMap(), Instant.EPOCH) }
         fun q(sql: String) = h.createQuery(sql).bindArray("r", Long::class.javaObjectType, routeIds.toList()).bind("f", from).bind("t", through)

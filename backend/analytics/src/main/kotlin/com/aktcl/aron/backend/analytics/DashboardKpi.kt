@@ -54,9 +54,10 @@ private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this
  *   recalculated; in any other month the uploaded allocation, and null for the other two.
  * - `routes` counts every route of the node in `dw.dim_geo`, active or not (a retired route can still carry a month's memos); `routes_with_kpi` counts those with any target or sale.
  * READING COST: a read sums the stored day totals per route in the database and the routes of the node in the JVM. It no longer reads memos: with a full month loaded that took longer than the
- * request limit for one territory (pre-prod, 2026-12-30).
+ * request limit for one territory (pre-prod, 2026-12-30). The members of [routesAtOnce] routes are built, added to the node's and the child's sums and dropped before the next ones:
+ * the members of all 11,000 routes of the country together filled the server's memory and restarted it (pre-prod, 2026-12-30).
  */
-class DashboardKpiService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM) {
+class DashboardKpiService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM, private val routesAtOnce: Int = 400) {
 
     private class Geo(
         val route: Long, val routeCode: String, val routeName: String, val zone: Long, val zoneName: String,
@@ -130,11 +131,10 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
             )).map { rs, _ -> Geo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getLong(6), rs.getString(7), rs.getLong(8), rs.getString(9), rs.getLong(10), rs.getString(11)) }.list()
             val view = KpiRegistry.view(h, date, audience)
             val ids = geos.map { it.route }
-            val perRoute = SrKpi.loadFrom(h, ids, date, through, SrMemoFigures.stored(h, ids, month.atDay(1), through), SrMemoFigures.dim(h), view)
             val volumeShown = view.single(KpiMeasures.VOLUME_TOTAL) != null
             val names = h.createQuery("SELECT id, name, name_bn FROM app.product_node WHERE level = 'brand'").map { rs, _ -> rs.getLong(1) to (rs.getString(2) to rs.getString(3)) }.list().toMap()
             val money = if (filter == null && view.single(KpiMeasures.MONTH_ALLOCATION) != null) storedMoney(h, month.atDay(1)) else emptyList()
-            val all = Agg(filter, volumeShown).also { a -> geos.forEach { g -> perRoute[g.route]?.let(a::add) }; a.money = moneyOf(money, geos, false) }
+            val all = Agg(filter, volumeShown).also { it.money = moneyOf(money, geos, false) }
             val groups = when (node.ref.type) {
                 "national" -> geos.groupBy { Triple("wing", it.wing, it.wingName) }
                 "wing" -> geos.groupBy { Triple("division", it.division, it.divisionName) }
@@ -143,8 +143,17 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
                 else -> geos.groupBy { Triple("route", it.route, "${it.routeCode} ${it.routeName}") }
             }
             val srNames = if (node.ref.type == "zone" && geos.isNotEmpty()) srNamesOf(h, geos.map { it.route }, date) else emptyMap()
-            val children = groups.entries.sortedBy { it.key.third }.take(MAX_CHILDREN).map { (key, members) ->
-                val a = Agg(filter, volumeShown).also { x -> members.forEach { g -> perRoute[g.route]?.let(x::add) }; x.money = moneyOf(money, members, key.first == "route") }
+            val shown = groups.entries.sortedBy { it.key.third }.take(MAX_CHILDREN).map { (key, members) ->
+                Triple(key, members, Agg(filter, volumeShown).also { it.money = moneyOf(money, members, key.first == "route") })
+            }
+            val childOf = HashMap<Long, Agg>().also { m -> shown.forEach { (_, members, a) -> members.forEach { g -> m[g.route] = a } } }
+            val figures = SrMemoFigures.stored(h, ids, month.atDay(1), through)
+            val dim = SrMemoFigures.dim(h)
+            ids.chunked(routesAtOnce).forEach { part ->
+                val own = HashMap<Long, SrMemoFigures.Achieved>().also { m -> part.forEach { id -> figures.remove(id)?.let { m[id] = it } } }
+                SrKpi.loadFrom(h, part, date, through, own, dim, view).forEach { (route, k) -> all.add(k); childOf[route]?.add(k) }
+            }
+            val children = shown.map { (key, members, a) ->
                 buildJsonObject {
                     put("node", buildJsonObject { put("type", key.first); put("id", key.second); put("code", if (key.first == "route") members.first().routeCode else null as String?); put("name", key.third) })
                     if (key.first == "route") put("sr_name", srNames[key.second]?.let(::JsonPrimitive) ?: JsonNull)

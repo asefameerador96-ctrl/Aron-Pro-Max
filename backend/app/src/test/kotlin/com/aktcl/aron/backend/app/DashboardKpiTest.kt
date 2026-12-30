@@ -173,4 +173,15 @@ class DashboardKpiTest {
         assertTrue(kids.isNotEmpty() && kids.all { it["node"]!!.jsonObject["type"]!!.jsonPrimitive.content == "wing" })
         assertEquals(web["memo"]!!.jsonObject.long("achieved"), kids.sumOf { it["memo"]!!.jsonObject.long("achieved") }, "the wings add up to the national total")
     }
+
+    /** The routes are added up in small groups so the whole country never sits in memory at once: the size of the group must not change a figure. */
+    @Test
+    fun theAnswerIsTheSameHoweverManyRoutesAreAddedAtOnce() {
+        assertTrue(q("SELECT count(*) FROM dw.dim_geo") > 2, "more routes than one group holds")
+        for (brand in listOf(null, brands.take(2))) {
+            val whole = DashboardKpiService(fresh.db, clock, routesAtOnce = 100_000).kpi(nationalReach(), brand, brand != null, "2027-01", null, null)
+            assertTrue(whole["memo"]!!.jsonObject.long("achieved") > 0)
+            for (n in listOf(1, 2, 400)) assertEquals(whole, DashboardKpiService(fresh.db, clock, routesAtOnce = n).kpi(nationalReach(), brand, brand != null, "2027-01", null, null), "$n routes at once")
+        }
+    }
 }
