@@ -47,7 +47,7 @@ internal data class SasResponseItemDto(
 
 /**
  * One user's upload grant, which survives logout and user switch (docs/24 s5.3, D24-57): the app implements it with
- * `SessionRepository.uploadAccessToken(userId)` and `refresh(userId, Grant.UPLOAD, rejected)`, as core-sync does.
+ * `SessionRepository.uploadToken(userId)` and `refreshForUpload(userId, rejected)`, as core-sync does.
  */
 interface MediaUploadAuth {
     suspend fun token(): String?

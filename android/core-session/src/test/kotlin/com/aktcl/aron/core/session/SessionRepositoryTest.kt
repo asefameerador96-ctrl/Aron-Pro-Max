@@ -462,6 +462,36 @@ class SessionRepositoryTest {
         assertFalse(phone.store.tokens(1001).uploadReauthRequired)
     }
 
+    /** D-UPLOAD-GRANT-01: a week without an upload ends the upload grant; the signed-in user's rows still go out, under the full token. */
+    @Test
+    fun anEndedUploadGrantFallsBackToTheSignedInUsersOwnToken() = runTest {
+        val phone = Phone()
+        phone.loginOnline()
+        server.enqueue(api(401, problem(401, "ERR_AUTH_REFRESH_INVALID")))
+        assertEquals(null, phone.session.uploadToken(1001))
+        assertTrue(phone.session.refreshForUpload(1001))
+        assertEquals(contractAccessToken, phone.session.uploadToken(1001))
+        // that token has expired: the full grant is renewed, and the upload goes on with the new one
+        server.enqueue(api(200, tokenPair("access-2", "r".repeat(43))))
+        assertTrue(phone.session.refreshForUpload(1001, contractAccessToken))
+        assertEquals("access-2", phone.session.uploadToken(1001))
+        // logged out: no token at all, the rows wait for the next sign-in
+        server.close()
+        phone.session.logout()
+        assertEquals(null, phone.session.uploadToken(1001))
+        assertFalse(phone.session.refreshForUpload(1001))
+    }
+
+    /** A dead network is not an ended grant: the full token is not used for the upload. */
+    @Test
+    fun aFailedNetworkDoesNotSwitchTheUploadToTheFullToken() = runTest {
+        val phone = Phone()
+        phone.loginOnline()
+        server.close()
+        assertFalse(phone.session.refreshForUpload(1001))
+        assertEquals(null, phone.session.uploadToken(1001))
+    }
+
     @Test
     fun logoutKeepsTheUploadGrantAndWorksOffline() = runTest {
         val phone = Phone()

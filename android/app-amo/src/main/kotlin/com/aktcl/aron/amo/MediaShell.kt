@@ -21,7 +21,6 @@ import com.aktcl.aron.core.media.MediaUploader
 import com.aktcl.aron.core.media.MediaWorkScheduler
 import com.aktcl.aron.core.media.OutboxRecordProbe
 import com.aktcl.aron.core.media.WifiOnlySetting
-import com.aktcl.aron.core.network.Grant
 import com.aktcl.aron.core.session.SessionComponents
 import com.aktcl.aron.core.sync.SyncEngine
 import com.aktcl.aron.core.sync.SyncReport
@@ -122,8 +121,8 @@ class MediaShell(context: Context, private val components: SessionComponents, pr
     }
 
     private fun uploadAuth(userId: Long) = object : MediaUploadAuth {
-        override suspend fun token(): String? = components.session.uploadAccessToken(userId)
-        override suspend fun refresh(rejected: String?): Boolean = components.session.refresh(userId, Grant.UPLOAD, rejected)
+        override suspend fun token(): String? = components.session.uploadToken(userId)
+        override suspend fun refresh(rejected: String?): Boolean = components.session.refreshForUpload(userId, rejected)
     }
 
     /**
