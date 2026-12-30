@@ -369,6 +369,7 @@ export const bn: Record<MessageKey, string> = {
   "salesplan.title": "সেলস প্ল্যান",
   "salesplan.pick_zone": "জোনের এসকেইউ দেখতে ও বদলাতে একটি জোন বাছুন।",
   "salesplan.count": "{n}টি এসকেইউ চালু",
+  "salesplan.none": "এই জোনের কোনো প্ল্যান নেই: সব এসকেইউ বিক্রি করা যাবে। শুধু কিছু এসকেইউ বিক্রি করতে চাইলে সেগুলোতে টিক দিন।",
   "salesplan.since": "কার্যকর প্ল্যান শুরু {date}",
   "salesplan.apply_to": "প্রয়োগ করুন",
   "salesplan.this_zone": "শুধু এই জোনে",

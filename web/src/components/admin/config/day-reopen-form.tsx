@@ -118,6 +118,7 @@ export function DayReopenForm({ zone, date, today, testId = "reopen-form" }: { z
   const [errors, setErrors] = useState<Partial<Record<ReopenField, string>>>({});
   const [banner, setBanner] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [zoneName, setZoneName] = useState("");
   const last = useRef<ReopenAttempt | null>(null);
   const inFlight = useRef(false);
 
@@ -130,7 +131,7 @@ export function DayReopenForm({ zone, date, today, testId = "reopen-form" }: { z
     if (Object.keys(p).length) return;
     const shownDate = formatBusinessDate(locale, values.date);
     const zoneId = latinDigits(values.zone.trim());
-    if (!window.confirm(t("tsoman.reopen.confirm", { zone: zoneId, date: shownDate }))) return;
+    if (!window.confirm(t("tsoman.reopen.confirm", { zone: zoneName || zoneId, date: shownDate }))) return;
     const signature = reopenSignature(values);
     const key = reopenKey(last.current, signature, () => crypto.randomUUID());
     const { reason, ...body } = reopenBody(values, key);
@@ -150,7 +151,7 @@ export function DayReopenForm({ zone, date, today, testId = "reopen-form" }: { z
     setBusy(false);
     if (status !== null && status >= 200 && status < 300) {
       const at = typeof data.data?.reopened_at === "string" ? dateTime(data.data.reopened_at) : "";
-      setBanner({ kind: "ok", text: t("tsoman.reopen.done", { zone: zoneId, date: shownDate, at }) });
+      setBanner({ kind: "ok", text: t("tsoman.reopen.done", { zone: zoneName || zoneId, date: shownDate, at }) });
       setValues((v) => ({ ...v, reason: "" }));
       router.refresh();
       return;
@@ -172,7 +173,7 @@ export function DayReopenForm({ zone, date, today, testId = "reopen-form" }: { z
     <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-testid={testId}>
       <p className="text-sm text-slate-600" data-testid="reopen-window">{t("tsoman.reopen.window_hint")}</p>
       <Field label={t("cfgc.col.zone")} htmlFor="reopen-zone" required error={errors.zone_id}>
-        <IdPicker id="reopen-zone" kind="zone" value={values.zone} onChange={(v) => set("zone", v)} invalid={Boolean(errors.zone_id)} className={inputClass} />
+        <IdPicker id="reopen-zone" kind="zone" value={values.zone} onChange={(v, label) => { set("zone", v); setZoneName(label ?? ""); }} invalid={Boolean(errors.zone_id)} className={inputClass} />
       </Field>
       <Field label={t("cfgc.col.date")} htmlFor="reopen-date" required error={errors.business_date}>
         <input id="reopen-date" name="business_date" type="date" max={today} value={values.date} onChange={(e) => set("date", e.target.value)} aria-invalid={errors.business_date ? true : undefined} className={inputClass} />

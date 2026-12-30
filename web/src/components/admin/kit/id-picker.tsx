@@ -17,7 +17,7 @@ interface Props {
   id: string;
   kind: PickKind;
   value: string;
-  onChange?: (id: string) => void;
+  onChange?: (id: string, label?: string) => void;
   /** Set for a GET form: the id travels in a hidden input of this name. */
   name?: string;
   className: string;
@@ -47,9 +47,9 @@ export function IdPicker({ id, kind, value: given, onChange, name, className, in
   const key = `${kind}:${q}`;
   const known = names[`${kind}:${value}`];
 
-  const emit = (v: string) => {
+  const emit = (v: string, label?: string) => {
     setOwn(v);
-    onChange?.(v);
+    onChange?.(v, label);
   };
   useEffect(() => {
     if (q.length < 2) return;
@@ -88,7 +88,7 @@ export function IdPicker({ id, kind, value: given, onChange, name, className, in
   const hits = ready ? found.items : [];
   const choose = (h: Hit) => {
     setNames((s) => ({ ...s, [`${kind}:${h.id}`]: h.label }));
-    emit(h.id);
+    emit(h.id, h.label);
     setText(null);
     setOpen(false);
   };

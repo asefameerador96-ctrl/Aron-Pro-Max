@@ -366,6 +366,7 @@ export const en = {
   "salesplan.title": "Sales plan",
   "salesplan.pick_zone": "Choose a zone to see and change its SKUs.",
   "salesplan.count": "{n} SKUs enabled",
+  "salesplan.none": "No plan for this zone: every SKU can be sold. Tick SKUs to limit the zone to them.",
   "salesplan.since": "Plan in force since {date}",
   "salesplan.apply_to": "Apply to",
   "salesplan.this_zone": "This zone only",

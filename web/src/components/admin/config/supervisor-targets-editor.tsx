@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Problem } from "@/contract/types";
+import type { MessageKey } from "@/lib/i18n";
 import type { SupervisorTarget } from "@/lib/admin/types";
 import { inputClass } from "../kit/field";
 import { IdPicker } from "../kit/id-picker";
@@ -13,12 +14,25 @@ import { ReasonField, REASON_MIN_LENGTH } from "../kit/reason-field";
 
 const FIELDS = ["total_call_target", "control_call_target", "joint_call_target", "daily_call_target"] as const;
 type F = (typeof FIELDS)[number];
+const REFUSED: Record<string, MessageKey> = { not_an_amo: "st.err.not_an_amo", out_of_scope: "st.err.out_of_scope", past_month: "st.err.past_month", sum_exceeds_total: "st.sum_error" };
+
+/** The server's refusals ("body.rows/<index>/<member>") as messages of the officer and field they are about. */
+export function rowErrors(list: { pointer?: string; code?: string }[] | undefined, sent: { user_id: number }[], text: (code: string) => string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of list ?? []) {
+    const m = /^body\.rows\/(\d+)\/(\w+)$/.exec(e.pointer ?? "");
+    const row = m ? sent[Number(m[1])] : undefined;
+    if (row) out[`${row.user_id}.${m![2]}`] = text(e.code ?? "");
+  }
+  return out;
+}
 
 export function SupervisorTargetsEditor({ month, initial: stored, names, canWrite }: { month: string; initial: SupervisorTarget[]; names: Record<string, string>; canWrite: boolean }) {
   const { t, problem } = useI18n();
   const router = useRouter();
   const [initial, setInitial] = useState<SupervisorTarget[]>(stored);
   const [newId, setNewId] = useState("");
+  const [added, setAdded] = useState<Record<string, string>>({}); // names of the officers added on this page
   const [rows, setRows] = useState<Record<number, Record<F, string>>>(() => Object.fromEntries(stored.map((r) => [r.user_id, { total_call_target: String(r.total_call_target), control_call_target: String(r.control_call_target), joint_call_target: String(r.joint_call_target), daily_call_target: r.daily_call_target == null ? "" : String(r.daily_call_target) }])));
   const [reason, setReason] = useState("");
   const [batch, setBatch] = useState(() => crypto.randomUUID());
@@ -60,13 +74,16 @@ export function SupervisorTargetsEditor({ month, initial: stored, names, canWrit
     setBanner(null);
     try {
       const res = await fetch("/api/bff/admin-op", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ op: "supervisor-targets.put", body: { batch_uuid: batch, rows: out }, reason: reason.trim() }) });
-      const data = (await res.json().catch(() => ({}))) as Partial<Problem> & { status?: string };
+      const data = (await res.json().catch(() => ({}))) as Partial<Problem> & { status?: string; errors?: { pointer?: string; code?: string }[] };
       if (res.ok) {
         setBanner({ ok: true, text: data.status === "pending_approval" ? t("st.pending") : t("st.saved") });
         setBatch(crypto.randomUUID());
         setReason("");
         router.refresh();
-      } else setBanner({ ok: false, text: problem(data.code) });
+      } else {
+        setErrors(rowErrors(data.errors, out, (c) => t(REFUSED[c] ?? "error.field.invalid")));
+        setBanner({ ok: false, text: problem(data.code) });
+      }
     } catch {
       setBanner({ ok: false, text: t("error.network") });
     } finally {
@@ -91,7 +108,10 @@ export function SupervisorTargetsEditor({ month, initial: stored, names, canWrit
           <tbody className="divide-y divide-slate-100">
             {initial.map((r) => (
               <tr key={r.user_id} data-testid={`target-${r.user_id}`}>
-                <td className={cell}>{names[String(r.user_id)] ?? r.user_id}</td>
+                <td className={cell}>
+                  {names[String(r.user_id)] ?? added[String(r.user_id)] ?? r.user_id}
+                  {["user_id", "month"].map((f) => errors[`${r.user_id}.${f}`] ? <p key={f} role="alert" className="text-xs text-danger-on-container">{errors[`${r.user_id}.${f}`]}</p> : null)}
+                </td>
                 {FIELDS.map((f) => (
                   <td key={f} className={cell}>
                     <input aria-label={t(`st.col.${f}` as "st.col.total_call_target")} value={rows[r.user_id]![f]} disabled={!canWrite} inputMode="numeric" onChange={(ev) => setRows((s) => ({ ...s, [r.user_id]: { ...s[r.user_id]!, [f]: ev.target.value } }))} className={`${inputClass} w-24`} />
@@ -108,7 +128,7 @@ export function SupervisorTargetsEditor({ month, initial: stored, names, canWrit
         <div className="flex items-end gap-2" data-testid="add-officer">
           <label className="text-sm">
             <span className="mb-1 block">{t("st.add_user")}</span>
-            <IdPicker id="st-add-user" kind="user" ariaLabel={t("st.add_user")} value={newId} onChange={setNewId} className={`${inputClass} w-64`} />
+            <IdPicker id="st-add-user" kind="amo" ariaLabel={t("st.add_user")} value={newId} onChange={(v, label) => { setNewId(v); if (label) setAdded((s) => ({ ...s, [v]: label })); }} className={`${inputClass} w-64`} />
           </label>
           <button type="button" onClick={addOfficer} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100">{t("st.add")}</button>
           {errors.add ? <p role="alert" className="text-xs text-danger-on-container">{errors.add}</p> : null}
