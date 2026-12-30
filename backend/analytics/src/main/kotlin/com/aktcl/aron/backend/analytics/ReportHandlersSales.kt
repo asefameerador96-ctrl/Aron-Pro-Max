@@ -576,7 +576,8 @@ object ByOutletProductReport : ReportHandler {
                    (SELECT rd.assigned_user_id FROM app.route_day rd WHERE rd.route_id = k.rid AND rd.business_date BETWEEN CAST(:from AS date) AND CAST(:to AS date)
                        AND rd.assigned_user_id IS NOT NULL ORDER BY rd.business_date DESC LIMIT 1))) sr ON true
               LEFT JOIN pv ON $pvJoin LEFT JOIN tot ON tot.outlet_id = o.id
-             WHERE (CAST(:ocode AS text) IS NULL OR o.code = :ocode) $status $sub ${criteria.joinToString("") { " AND $it" }}
+             WHERE o.id = ANY (ARRAY(SELECT outlet_id FROM keys)) -- only the outlets of the rows are read, not the whole outlet table
+               AND (CAST(:ocode AS text) IS NULL OR o.code = :ocode) $status $sub ${criteria.joinToString("") { " AND $it" }}
         """.trimIndent()
         val binds = mutableMapOf<String, Any?>("ocode" to ctx.query.outlet_code?.takeIf { it.isNotBlank() })
         binds.putAll(prodBinds)

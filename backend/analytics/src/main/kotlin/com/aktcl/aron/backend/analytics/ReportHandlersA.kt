@@ -228,7 +228,7 @@ private fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
           FROM keys k JOIN dw.dim_outlet o ON o.outlet_id = k.outlet_id LEFT JOIN dw.dim_geo g ON g.route_id = k.route_id
           LEFT JOIN memo m ON m.outlet_id = k.outlet_id AND m.route_id = k.route_id AND m.d IS NOT DISTINCT FROM k.d LEFT JOIN qty q ON q.outlet_id = k.outlet_id AND q.route_id = k.route_id AND q.d IS NOT DISTINCT FROM k.d
           LEFT JOIN dues u ON u.outlet_id = k.outlet_id AND u.route_id = k.route_id AND u.d IS NOT DISTINCT FROM k.d
-         WHERE (CAST(:ocode AS text) IS NULL OR o.outlet_code = :ocode) $status $sub
+         WHERE o.outlet_id = ANY (ARRAY(SELECT outlet_id FROM keys)) AND (CAST(:ocode AS text) IS NULL OR o.outlet_code = :ocode) $status $sub
         """,
         mapOf("ocode" to ctx.query.outlet_code?.takeIf { it.isNotBlank() }) + (if (sub.isEmpty()) emptyMap() else mapOf("subs" to ctx.query.sub_channels.toTypedArray())),
         listOf("memos", "sold_cigarette_base", "sold_bidi_base", "sold_lighter_base", "sold_match_base", "net_mtk", "due_mtk", "dues_collected_mtk"),   // each category total is in its own unit

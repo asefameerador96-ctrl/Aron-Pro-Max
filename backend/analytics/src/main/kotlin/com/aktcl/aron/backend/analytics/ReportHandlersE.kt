@@ -247,17 +247,19 @@ object ByOutletGeoCaptureReport : ReportHandler {
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        WITH per AS (
+        WITH per AS MATERIALIZED (
           SELECT DISTINCT ON (p.outlet_id) p.outlet_id, p.route_id
             FROM dw.v_outlet_route_period p JOIN dw.dim_geo g ON g.route_id = p.route_id
            WHERE (p.valid_to IS NULL OR p.valid_to > :from) AND (p.valid_from IS NULL OR p.valid_from <= :to)
              AND g.route_kind = 'sr' AND g.route_class IN ('normal', 'manual') AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("p.route_id")}
            ORDER BY p.outlet_id, coalesce(p.valid_from, DATE '1900-01-01') DESC, p.route_id
+        ), b AS MATERIALIZED ( -- of the outlets listed only: the view groups the location history of every outlet
+          SELECT x.outlet_id, x.first_update_on, x.base_updated FROM dw.v_outlet_base_location x WHERE x.outlet_id = ANY (ARRAY(SELECT outlet_id FROM per))
         ), cap AS (
           SELECT per.outlet_id, count(DISTINCT v.business_date)::int AS n
             FROM per JOIN dw.v_visit v ON v.outlet_id = per.outlet_id
-            LEFT JOIN dw.v_outlet_base_location b ON b.outlet_id = per.outlet_id
-           WHERE v.business_date BETWEEN :from AND :to AND extract(isodow FROM v.business_date) <> 5
+            LEFT JOIN b ON b.outlet_id = per.outlet_id
+           WHERE v.outlet_id = ANY (ARRAY(SELECT outlet_id FROM per)) AND v.business_date BETWEEN :from AND :to AND extract(isodow FROM v.business_date) <> 5
              AND v.visit_kind = 'sr_call' AND v.entry_source = 'device' AND v.is_effective AND v.completed AND v.within_fence
              AND (b.first_update_on IS NULL OR v.business_date >= b.first_update_on)
            GROUP BY per.outlet_id
@@ -267,7 +269,8 @@ object ByOutletGeoCaptureReport : ReportHandler {
                CASE WHEN coalesce(b.base_updated, false) THEN 'Yes' ELSE 'No' END AS is_base_update, o.status AS outlet_status
           FROM per JOIN dw.dim_geo g ON g.route_id = per.route_id JOIN app.territory t ON t.id = g.territory_id JOIN app.zone z ON z.id = g.zone_id
           JOIN dw.v_dim_outlet o ON o.outlet_id = per.outlet_id
-          LEFT JOIN cap ON cap.outlet_id = per.outlet_id LEFT JOIN dw.v_outlet_base_location b ON b.outlet_id = per.outlet_id
+          LEFT JOIN cap ON cap.outlet_id = per.outlet_id LEFT JOIN b ON b.outlet_id = per.outlet_id
+         WHERE o.outlet_id = ANY (ARRAY(SELECT outlet_id FROM per))
         """,
         totalColumns = listOf("capture_count"),
     )
