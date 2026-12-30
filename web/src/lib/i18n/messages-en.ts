@@ -378,6 +378,8 @@ export const en = {
   "transfer.title": "SR transfer between routes",
   "transfer.pick_sr": "Choose an SR to move.",
   "transfer.current": "Current assignments",
+  "transfer.leaves": "This SR works more than one route. Tick the route they leave; the others stay.",
+  "transfer.leaves_required": "Tick at least one route the SR leaves.",
   "transfer.new_route": "New route",
   "transfer.from": "Moves from",
   "transfer.targets_note": "Targets stay with the route. The SR's next bundle carries the new route.",
