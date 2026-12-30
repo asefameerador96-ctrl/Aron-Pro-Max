@@ -27,8 +27,20 @@ package com.aktcl.aron.backend.analytics
 internal object PromotionSpecSql {
     const val DISCOUNT_TYPES = "Absolute Cash, Card, Gift, Product Discount"
 
-    /** `pr`: one row per effective promotion row with its discount type and category. `scopeWhere` is the full WHERE of the inner select (scope, dates, brand cut). */
-    fun prCte(scopeWhere: String): String =
+    private const val CATEGORY_JOIN = """
+            LEFT JOIN dw.v_dim_product bp ON bp.sku_id = coalesce(bl.sku_id, v.sku_id)
+            LEFT JOIN LATERAL (
+              SELECT p2.category_id, p2.category_code
+                FROM dw.v_memo_line l2 JOIN dw.v_dim_product p2 ON p2.sku_id = l2.sku_id
+               WHERE v.sku_id IS NULL AND bl.sku_id IS NULL AND l2.memo_client_uuid = v.memo_client_uuid AND l2.business_date = v.business_date
+                 AND l2.line_kind = 'sale' AND NOT l2.voided
+               GROUP BY p2.category_id, p2.category_code ORDER BY sum(l2.gross_mtk) DESC, p2.category_code LIMIT 1) mp ON true"""
+
+    /**
+     * `pr`: one row per effective promotion row with its discount type and category. `scopeWhere` is the full WHERE of the inner select (scope, dates, brand cut).
+     * With [category] false the category columns are null: a caller that neither shows nor filters it must not pay for a look at the memo's lines per row.
+     */
+    fun prCte(scopeWhere: String, category: Boolean = true): String =
         """
         pr AS (
           SELECT true AS is_effective, v.discount_id, v.memo_id, v.business_date, v.route_id, v.zone_id, v.territory_id, v.division_id, v.wing_id, v.kind, v.offer_id, v.brand_id, v.qty_base, v.value_mtk,
@@ -38,19 +50,13 @@ internal object PromotionSpecSql {
                       WHEN v.kind = 'offer' THEN 'Absolute Cash'
                       WHEN vt.tier_no IS NOT NULL OR coalesce(ov.rule ->> 'cross_sku', 'false') = 'true' THEN 'Product Discount'
                       ELSE 'Gift' END AS discount_type,
-                 coalesce(bp.category_id, mp.category_id) AS category_id, coalesce(bp.category_code, mp.category_code) AS category_code
+                 ${if (category) "coalesce(bp.category_id, mp.category_id) AS category_id, coalesce(bp.category_code, mp.category_code) AS category_code" else "NULL::bigint AS category_id, NULL::text AS category_code"}
             FROM dw.v_memo_promotion v
             LEFT JOIN dw.v_offer_version ov ON ov.offer_version_id = v.offer_version_id
             LEFT JOIN app.memo_discount vt ON vt.id = v.discount_id
             LEFT JOIN dw.v_memo_line bl ON bl.memo_client_uuid = v.memo_client_uuid AND bl.business_date = v.business_date AND bl.line_no = v.line_no AND bl.line_kind = 'sale'
                  AND (v.kind <> 'offer' OR v.sku_id IS NULL OR vt.basis_qty_base IS NULL)
-            LEFT JOIN dw.v_dim_product bp ON bp.sku_id = coalesce(bl.sku_id, v.sku_id)
-            LEFT JOIN LATERAL (
-              SELECT p2.category_id, p2.category_code
-                FROM dw.v_memo_line l2 JOIN dw.v_dim_product p2 ON p2.sku_id = l2.sku_id
-               WHERE v.sku_id IS NULL AND bl.sku_id IS NULL AND l2.memo_client_uuid = v.memo_client_uuid AND l2.business_date = v.business_date
-                 AND l2.line_kind = 'sale' AND NOT l2.voided
-               GROUP BY p2.category_id, p2.category_code ORDER BY sum(l2.gross_mtk) DESC, p2.category_code LIMIT 1) mp ON true
+            ${if (category) CATEGORY_JOIN else ""}
            WHERE v.is_effective AND $scopeWhere
         )
         """.trimIndent()
