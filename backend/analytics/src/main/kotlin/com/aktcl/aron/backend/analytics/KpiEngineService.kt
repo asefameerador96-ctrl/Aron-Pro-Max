@@ -110,7 +110,8 @@ class KpiEngineService(private val db: Database, private val clock: AronClock = 
             "SELECT t.route_id, v.parent_id, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id JOIN app.product_node v ON v.id = s.variant_id WHERE t.month = :m GROUP BY 1, 2",
         ) { it.getLong(2) }
         val categoryTarget = targets("SELECT t.route_id, s.category_code, sum(t.qty_base) FROM app.route_monthly_target t JOIN app.sku s ON s.id = t.sku_id WHERE t.month = :m GROUP BY 1, 2") { it.getString(2) }
-        val memoTarget = targets("SELECT t.route_id, v.parent_id, sum(t.memo_target) FROM app.route_variant_memo_target t JOIN app.product_node v ON v.id = t.variant_id WHERE t.month = :m GROUP BY 1, 2") { it.getLong(2) }
+        // The brand table, as every other reader: a territory target set writes its sum per brand there, and the admin's KPI target upload writes only there.
+        val memoTarget = targets("SELECT t.route_id, t.brand_id, sum(t.memo_target) FROM app.route_brand_kpi_target t WHERE t.month = :m GROUP BY 1, 2") { it.getLong(2) }
         val calls = HashMap<Long, LongArray>()
         h.createQuery("SELECT route_id, sum(successful_calls), sum(target_outlets), sum(visits) FROM dw.agg_daily_route WHERE business_date BETWEEN :f AND :t GROUP BY 1").bind("f", prevFrom).bind("t", prevTo)
             .map { rs, _ -> srOf[rs.getLong(1)]?.let { sr -> calls.getOrPut(sr) { LongArray(3) }.let { a -> for (i in 0..2) a[i] += rs.getLong(2 + i) } } }.list()

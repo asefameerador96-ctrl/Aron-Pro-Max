@@ -33,7 +33,7 @@ Memo: Maxim, Avon and ARIS carry their amount. Marise carries the shared amount 
 ## Targets
 
 - Cigarette and BLM: the SR's approved route targets of the month, added up over the SR's routes.
-- Memo: the Target Engine's memo targets ([14-territory-target.md](14-territory-target.md)), added up over the variants of the brand and the SR's routes; never calculated a second time.
+- Memo: the month's memo target per route and brand (`app.route_brand_kpi_target`: written by the Target Engine, [14-territory-target.md](14-territory-target.md), as the sum of the brand's variants, or by the admin's KPI target upload), added up over the SR's routes; never calculated a second time.
 - CPR (successful calls / planned visits), from the SR's CPR of the previous month: below 50 it is 50; from 50 to 80 the CPR plus a tenth of itself; above 80 the same; never above 90. No call record in the previous month: no CPR KPI.
 
 Worked example: CPR 66.66 last month gives the target 73.33. 70.00 this month is 95.46 per cent and pays 572.75 of 600.
