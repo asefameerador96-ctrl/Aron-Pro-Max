@@ -521,6 +521,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 05:49 | see git log | train: row for train 214 (lane/portal-parity fcbbd8529e0ef75d0bf40f2c6db811efb5687332: Discounts, campaigns and loyalty programmes can aim at a shop's sub-channel; test history loads side by side with the shops' routes back to October; no-internet memo prints speed 0; CI run 52637329416 green) |
 | 2026-12-30 06:10 | see git log | train: row for train 215 (lane/portal-parity b5290759d617059f779fb9653f40e77e11b15c87: Campaigns and sales plans can be saved (missing database right); the position re-check reads the week once per run; the test-history build goes on where it stopped; CI run 52640892540 green) |
 | 2026-12-30 07:07 | see git log | train: row for train 216 (lane/portal-parity f8f59844ef34f122a3cc76135abf162e3c8ebf72: Risk signal reviews applied by the worker; device check raises its signal; reports of a place no longer add up the whole country; CI run 52649688805 green) |
+| 2026-12-30 07:58 | see git log | train: row for train 217 (lane/portal-parity 590ce2f779ee3d529778d5f052baa07a2d1f7fb1: SR Efficiency rules as in the previous portal; records picked by code or name in every admin screen; CI run 52655752779 green) |
 
 ## Open reds
 
