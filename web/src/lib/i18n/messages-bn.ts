@@ -381,6 +381,8 @@ export const bn: Record<MessageKey, string> = {
   "transfer.title": "রুটের মধ্যে এসআর বদলি",
   "transfer.pick_sr": "বদলি করার জন্য একজন এসআর বাছুন।",
   "transfer.current": "বর্তমান দায়িত্ব",
+  "transfer.leaves": "এই এসআর একাধিক রুটে কাজ করেন। যে রুট ছাড়বেন সেটিতে টিক দিন; বাকিগুলো থাকবে।",
+  "transfer.leaves_required": "এসআর যে রুট ছাড়বেন তার অন্তত একটিতে টিক দিন।",
   "transfer.new_route": "নতুন রুট",
   "transfer.from": "কার্যকর হবে",
   "transfer.targets_note": "টার্গেট রুটেই থাকে। এসআরের পরের বান্ডিলে নতুন রুট থাকবে।",

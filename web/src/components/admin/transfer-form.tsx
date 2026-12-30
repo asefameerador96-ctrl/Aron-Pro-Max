@@ -23,6 +23,12 @@ interface Props {
 
 const REASON_MAX = 300; // route assignment reason maxLength in the contract
 
+/** The primaries a transfer ends: the only one an SR has, or the ones the administrator ticked when the SR works more than one route (most do). */
+export function assignmentsToEnd(open: OpenAssignment[], ticked: readonly number[]): OpenAssignment[] {
+  const primaries = open.filter((a) => a.kind === "primary");
+  return primaries.length > 1 ? primaries.filter((a) => ticked.includes(a.id)) : primaries;
+}
+
 /** Moves an SR to another route from a date: a new primary assignment starts, the old primary ends at the same date. */
 export function TransferForm({ userId, open, routes, minDate }: Props) {
   const { t, problem } = useI18n();
@@ -32,7 +38,10 @@ export function TransferForm({ userId, open, routes, minDate }: Props) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [leaves, setLeaves] = useState<number[]>([]);
   const [steps, setSteps] = useState<{ ok: boolean; text: string }[]>([]);
+
+  const several = open.filter((a) => a.kind === "primary").length > 1;
 
   async function submit() {
     const e: Record<string, string> = {};
@@ -41,6 +50,8 @@ export function TransferForm({ userId, open, routes, minDate }: Props) {
     else if (n > REASON_MAX) e.reason = t("error.field.too_long");
     if (!route) e.route = t("error.field.required");
     if (!date || date < minDate) e.date = t("error.field.past");
+    const ending = assignmentsToEnd(open, leaves);
+    if (several && ending.length === 0) e.leaves = t("transfer.leaves_required");
     setErrors(e);
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -50,7 +61,7 @@ export function TransferForm({ userId, open, routes, minDate }: Props) {
     out.push({ ok: created.ok, text: created.ok ? t("transfer.started") : problem(created.problem.code) });
     if (created.ok) {
       // 2. the old primaries end at the same date (exclusive end): history is kept, nothing is re-attributed.
-      for (const a of open.filter((x) => x.kind === "primary")) {
+      for (const a of ending) {
         const ended = await callMasterOp("assignment.end", { params: { id: a.id }, body: { valid_to: date }, reason: reason.trim() });
         out.push({ ok: ended.ok, text: ended.ok ? t("transfer.ended", { route: a.routeLabel }) : `${a.routeLabel}: ${problem(ended.problem.code)} ${t("transfer.end_failed")}` });
       }
@@ -59,6 +70,7 @@ export function TransferForm({ userId, open, routes, minDate }: Props) {
     setBusy(false);
     if (out.every((s) => s.ok)) {
       setReason("");
+      setLeaves([]);
       router.refresh();
     }
   }
@@ -73,11 +85,20 @@ export function TransferForm({ userId, open, routes, minDate }: Props) {
           <ul className="space-y-1" data-testid="transfer-current">
             {open.map((a) => (
               <li key={a.id}>
-                {a.routeLabel} · {t(a.kind === "primary" ? "entity.kind.primary" : "entity.kind.cover")} · {a.validFrom}
+                {several && a.kind === "primary" ? (
+                  <label className="inline-flex min-h-11 items-center gap-2">
+                    <input type="checkbox" className="size-5" checked={leaves.includes(a.id)} onChange={(ev) => setLeaves((l) => (ev.target.checked ? [...l, a.id] : l.filter((x) => x !== a.id)))} />
+                    <span>{a.routeLabel} · {t("entity.kind.primary")} · {a.validFrom}</span>
+                  </label>
+                ) : (
+                  <>{a.routeLabel} · {t(a.kind === "primary" ? "entity.kind.primary" : "entity.kind.cover")} · {a.validFrom}</>
+                )}
               </li>
             ))}
           </ul>
         )}
+        {several ? <p className="mt-2 text-sm text-slate-600">{t("transfer.leaves")}</p> : null}
+        {errors.leaves ? <p role="alert" className="mt-1 text-sm text-red-800">{errors.leaves}</p> : null}
       </section>
       <Field label={t("transfer.new_route")} htmlFor="f-route" required error={errors.route}>
         <select id="f-route" aria-required="true" value={route} onChange={(ev) => setRoute(ev.target.value)} className={`${inputClass} w-80`}>
