@@ -295,6 +295,15 @@ class DbRolesTest {
             c.scalar("SELECT to_regclass('$t') IS NOT NULL AND NOT (${listOf("api_rw", "worker_rw", "auth_rw", "jobs_rw").joinToString(" OR ") { r -> if (v == "DELETE") "has_table_privilege('$r', '$t', 'DELETE')" else "has_any_column_privilege('$r', '$t', '$v')" }})") == "t"
         }
         assertEquals(emptyList(), closed.map { "${it.first} ${it.second}" }, "no server login may do this")
+        // Code that answers requests runs as api_rw, whatever the worker may do. (InboxApi holds the worker's retention of notifications too.)
+        val api = java.io.File(main, "backend").walkTopDown().filter { f -> f.extension == "kt" && "/src/main/" in f.invariantSeparatorsPath && Regex("(Admin.*|.*Api|IngestService|DeviceService)\\.kt").matches(f.name) }
+            .flatMap { f -> f.readText().let { t -> verbs.flatMap { (v, r) -> r.findAll(t).map { Triple(f.name, v, it.groupValues[1]) }.toList() } } }.distinct().toList()
+        assertTrue(api.size > 100, "the scan found ${api.size} writes")
+        val refused = api.filter { (f, v, t) ->
+            !(f == "InboxApi.kt" && v == "DELETE") &&
+                c.scalar("SELECT to_regclass('$t') IS NOT NULL AND NOT ${if (v == "DELETE") "has_table_privilege('api_rw', '$t', 'DELETE')" else "has_any_column_privilege('api_rw', '$t', '$v')"}") == "t"
+        }
+        assertEquals(emptyList(), refused.map { "${it.first}: ${it.second} ${it.third}" }, "the API login may not do this")
     }
 
     @Test
