@@ -242,6 +242,20 @@ class DbRolesTest {
         }
     }
 
+    /** V0436: the function runs with the owner's rights, so a login of the API (every app function is granted to api_rw) is refused by the function itself. */
+    @Test
+    fun onlyTheWorkerAndTheJobsTakeStatistics() = db.connect().use { c ->
+        c.autoCommit = false
+        try {
+            val login = "stat_api_" + System.nanoTime()
+            c.exec("CREATE ROLE $login LOGIN IN ROLE api_rw")
+            c.exec("SET SESSION AUTHORIZATION $login")
+            assertEquals("42501", assertFailsWith<SQLException> { c.exec("SELECT app.analyze_partitioned('app.memo')") }.sqlState)
+        } finally {
+            c.rollback()
+        }
+    }
+
     /**
      * V0029 (docs/requests/db-runtime-roles-gaps.md): the statements the admin flows run, as api_rw. They match no row
      * here; PostgreSQL checks the privileges all the same, so a missing grant fails with 42501 exactly as on dev.
@@ -345,6 +359,10 @@ class DbRolesTest {
 
             c.exec("SET ROLE jobs_rw")
             assertTrue(c.scalar("SELECT app.ensure_partitions('2028-01-01', '2028-01-01')")!!.toInt() > 0, "jobs create partitions with the owner's rights")
+            assertEquals("t", c.scalar("SELECT app.analyze_partitioned('app.memo')"), "jobs take statistics with the owner's rights")
+            c.exec("SAVEPOINT s")
+            assertEquals("42P01", assertFailsWith<SQLException> { c.exec("SELECT app.analyze_partitioned('app.app_user')") }.sqlState, "a partitioned table only")
+            c.exec("ROLLBACK TO SAVEPOINT s")
             c.exec("RESET ROLE")
         } finally {
             c.rollback()
