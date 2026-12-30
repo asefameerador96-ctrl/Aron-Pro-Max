@@ -64,3 +64,19 @@ export async function openNav(page: Page, group: string): Promise<void> {
 
 /** The one source of the dashboard performance budget (docs/31): JS on the wire (KB), LCP (ms) and CLS. Used by dash-perf and discounts-quality. */
 export const BUDGET = { jsKbGzip: 300, lcpMs: 3500, cls: 0.1 } as const;
+
+/** Answers the record picker for outlets the mock's outlet list does not hold: every number typed is one shop of that id. */
+export async function anyRecordCanBePicked(page: Page): Promise<void> {
+  await page.route("**/api/bff/admin/pick?*", (route) => {
+    const u = new URL(route.request().url());
+    const id = u.searchParams.get("id") ?? u.searchParams.get("q") ?? "";
+    return route.fulfill({ json: { items: /^[1-9]\d*$/.test(id) ? [{ id, code: id, label: `${id} · Shop ${id}` }] : [] } });
+  });
+}
+
+/** Types into a record picker (kit/id-picker.tsx) and takes the first row found. */
+export async function pick(page: Page, selector: string, text: string): Promise<void> {
+  await page.locator(selector).fill(text);
+  await page.locator(`${selector}-list`).getByRole("option").first().click();
+  await expect(page.locator(selector)).toHaveValue(/ · /);
+}

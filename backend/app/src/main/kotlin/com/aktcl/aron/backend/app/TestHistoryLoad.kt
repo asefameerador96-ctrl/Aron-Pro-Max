@@ -125,6 +125,18 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         ).bind("d", date).bind("b", batchOf(date)).mapTo(Boolean::class.java).one())
     }
 
+    /** The route-days of this load on [date]. */
+    private fun routesOf(date: LocalDate): List<Long> = db.jdbi.withHandle<List<Long>, Exception> { h ->
+        h.createQuery(
+            """SELECT DISTINCT route_id FROM app.route_day WHERE business_date = :d AND route_id IN (
+                 SELECT route_id FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)
+               UNION SELECT route_id FROM app.route_day WHERE business_date = :d AND exception_reason = :m ORDER BY 1""",
+        ).bind("d", date).bind("b", batchOf(date)).bind("m", "test-history:$set").mapTo(Long::class.java).list()
+    }
+
+    /** Refreshes only the SR Efficiency rows of a day that is built already (a rule of that sheet changed); returns the rows written. */
+    fun efficiency(date: LocalDate): Int = routesOf(date).let { rs -> db.jdbi.inTransaction<Int, Exception> { h -> RouteDayBulk.efficiency(h, date, rs) } }
+
     /** Milliseconds of each step of the last [aggregate], for the operator's log. */
     val timing = LinkedHashMap<String, Long>()
     private fun <T> timed(step: String, block: () -> T): T { val t = System.nanoTime(); return block().also { timing[step] = (System.nanoTime() - t) / 1_000_000 } }
@@ -134,13 +146,7 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
      * others one by one by the production aggregator. Returns the route-days built.
      */
     fun aggregate(date: LocalDate, threads: Int, limit: Int = Int.MAX_VALUE, bulk: Boolean = true): Int {
-        val routes = db.jdbi.withHandle<List<Long>, Exception> { h ->
-            h.createQuery(
-                """SELECT DISTINCT route_id FROM app.route_day WHERE business_date = :d AND route_id IN (
-                     SELECT route_id FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)
-                   UNION SELECT route_id FROM app.route_day WHERE business_date = :d AND exception_reason = :m ORDER BY 1""",
-            ).bind("d", date).bind("b", batchOf(date)).bind("m", "test-history:$set").mapTo(Long::class.java).list()
-        }.take(limit)
+        val routes = routesOf(date).take(limit)
         timing.clear()
         // Without statistics the planner reads the whole month for every route. They are taken again only when a table grew by a fifth: ANALYZE reads much and waits for a load that runs beside it.
         timed("statistics") {
@@ -329,6 +335,7 @@ fun main() {
                     val t0 = System.nanoTime()
                     if ("load" in phases) load.load(d).let { c -> line("load set=$set date=$d skipped=${c.skipped} lines=${c.lines} memos=${c.memos} visits=${c.visits} route_days=${c.routeDays} attendance=${c.attendance} unknown=${c.unknown} ms=${(System.nanoTime() - t0) / 1_000_000}") }
                     val t1 = System.nanoTime()
+                    if ("efficiency" in phases) { line("efficiency set=$set date=$d rows=${load.efficiency(d)} ms=${(System.nanoTime() - t1) / 1_000_000}"); continue }
                     val (right, built) = if ("redo" in phases || "load" !in phases && "retime" !in phases) false to false else load.state(d)
                     if (right && built) { line("day set=$set date=$d done already"); continue }
                     if ("retime" in phases && !right) line("retime set=$set date=$d ${load.retime(d).let { c -> "visits=${c.first} memos=${c.second}" }} ms=${(System.nanoTime() - t1) / 1_000_000}")

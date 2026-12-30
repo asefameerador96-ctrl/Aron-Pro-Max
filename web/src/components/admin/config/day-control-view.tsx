@@ -34,7 +34,7 @@ export function DayControlView({ locale, zone, date, late, missing, canWrite, wi
     <div className="space-y-4">
       <PageHeading title={t(locale, withMissing ? "day.p15.title" : "day.title")} intro={t(locale, "day.intro")} />
       <FilterBar
-        controls={[{ param: "zone", label: t(locale, "cfgr.zone_filter"), kind: "int", value: zone }, { param: "date", label: t(locale, "cfgc.col.date"), kind: "search", value: date }]}
+        controls={[{ param: "zone", label: t(locale, "cfgr.zone_filter"), kind: "int", value: zone, pick: "zone" }, { param: "date", label: t(locale, "cfgc.col.date"), kind: "search", value: date }]}
         applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref={basePath}
       />
       <p className="text-sm text-slate-600">{formatBusinessDate(locale, date)}</p>

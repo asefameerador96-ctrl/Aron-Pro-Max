@@ -27,7 +27,7 @@ Raw Data: one row per route, SR and calendar day. For each SR only the route wor
 | Username, Sr_Name | SR login id and name | master | - |
 | Service_Start_Time | Time the SR started the day in the app (check-in / app start) | attendance | hh:mm AM/PM |
 | First_Call_Time | Time of the first outlet call of the day | MIN(call start) | time |
-| Min_Call_Duration, Max_Call_Duration | Shortest and longest call (opening the outlet to completing the memo); actual times | per call | hh:mm:ss |
+| Min_Call_Duration, Max_Call_Duration | Shortest and longest call with a sale (opening the outlet to completing the memo); actual times | per call | hh:mm:ss |
 | Avg_Call_Duration | Average call length, each call capped at 10 minutes before averaging | AVG(LEAST(duration, 600 s)) | hh:mm:ss |
 | Successfull_Call | Completed calls with a memo that day, any category | count | calls |
 | Memo_With_1_Sku(Cigarette) | Memos with exactly one cigarette SKU | count | memos |
@@ -36,7 +36,7 @@ Raw Data: one row per route, SR and calendar day. For each SR only the route wor
 | Memo_With_No_Internet | Memos created while the device was offline | count | memos |
 | Call_Done_Under_1_Min | Calls shorter than one minute | count | calls |
 | Memo_9_11_Am, Memo_11_01_Pm, Memo_01_03_Pm, Memo_03_05_Pm | Memos created in each two-hour window; memos before 9 AM or after 5 PM are in none | count | memos |
-| Sr_Inactive_More_Than_2_Hour | Yes if a gap of more than 2 hours between consecutive calls | derived | yes/no |
+| Sr_Inactive_More_Than_2_Hour | Yes when at least one of the four two-hour windows has no memo (exact on every row of a full month of the previous portal; V0433) | derived | yes/no |
 | Outside_Geo_Sales | Calls completed outside the geo-fence radius (Force Sale) | count | calls |
 
 ### Other sheets (headers as read)

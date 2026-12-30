@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { PickKind } from "@/lib/admin/pick";
+import { IdPicker } from "./id-picker";
 
 export interface FilterControl {
   param: string;
@@ -7,6 +9,8 @@ export interface FilterControl {
   kind: "int" | "enum" | "search" | "date" | "month";
   value: string;
   options?: { value: string; label: string }[];
+  /** An `int` id: searched by code or name; the URL still carries the id. */
+  pick?: PickKind | null;
 }
 
 /** GET form: filters live in the URL, so lists are linkable and survive reloads. */
@@ -27,6 +31,8 @@ export function FilterBar({ controls, applyLabel, clearLabel, allLabel, clearHre
                 </option>
               ))}
             </select>
+          ) : c.pick ? (
+            <IdPicker key={`${c.pick}-${c.value}`} id={`flt-${c.param}`} name={c.param} kind={c.pick} value={c.value} ariaLabel={c.label} className={`${cls} w-56`} />
           ) : (
             <input name={c.param} type={c.kind === "date" ? "date" : c.kind === "month" ? "month" : "text"} defaultValue={c.value} inputMode={c.kind === "int" ? "numeric" : undefined} className={`${cls} w-40`} />
           )}

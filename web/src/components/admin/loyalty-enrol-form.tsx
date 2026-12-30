@@ -11,6 +11,7 @@ import type { MessageKey } from "@/lib/i18n";
 import { emptyEnrolForm, failureKey, fieldErrorsOf, unplacedText, nextAttempt, validateEnrol, type EnrolForm, type FieldError, type Tier } from "@/lib/admin/loyalty";
 import { tierName } from "@/lib/admin/loyalty-view";
 import { Field, inputClass } from "./kit/field";
+import { IdPicker } from "./kit/id-picker";
 import { ReasonField } from "./kit/reason-field";
 
 export function LoyaltyEnrolForm({ programmeId, tiers }: { programmeId: number; tiers: Tier[] }) {
@@ -63,7 +64,7 @@ export function LoyaltyEnrolForm({ programmeId, tiers }: { programmeId: number; 
       {banner ? <Banner tone={banner.tone} role={banner.tone === "danger" ? "alert" : "status"} testId="loyalty-enrol-banner">{banner.text}</Banner> : null}
       <div className="grid gap-4 md:grid-cols-2">
         <Field label={t("loy.enrol.outlet")} htmlFor="le-outlet" required error={errors.outlet_id}>
-          <input id="le-outlet" inputMode="numeric" value={f.outlet_id} onChange={(ev) => set("outlet_id", ev.target.value)} className={inputClass} autoComplete="off" />
+          <IdPicker id="le-outlet" kind="outlet" value={f.outlet_id} onChange={(v) => set("outlet_id", v)} invalid={Boolean(errors.outlet_id)} className={inputClass} />
         </Field>
         <Field label={t("loy.enrol.tier")} htmlFor="le-tier" error={errors.tier_code}>
           <select id="le-tier" value={f.tier_code} onChange={(ev) => set("tier_code", ev.target.value)} className={inputClass}>

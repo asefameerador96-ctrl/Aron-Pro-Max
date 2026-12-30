@@ -4,6 +4,7 @@ import { DataTable, type Column } from "@/components/admin/kit/data-table";
 import { Card, PageHeading, qs } from "@/components/admin/kit/page";
 import type { BlastRadius, CalibrationReport, ConfigKey, ConfigScopeType, DensityReport, RadiusWhatIf, ResolvedConfigValue } from "@/lib/admin/types";
 import { formatNumber, t, type Locale, type MessageKey } from "@/lib/i18n";
+import { GeofenceArea } from "./geofence-area";
 import { ConfigSetForm } from "./config-set-form";
 import { RadiusMap } from "./radius-map";
 
@@ -72,21 +73,7 @@ export function GeofenceView({ locale, key_, level, areaId, current, whatIfValue
     <div className="space-y-4">
       <PageHeading title={t(locale, "geo.title")} intro={t(locale, "geo.intro")} />
       <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-3" data-testid="scope-picker">
-        <label className="text-sm">
-          <span className="mb-1 block">{t(locale, "geo.level")}</span>
-          <select name="level" defaultValue={level} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
-            <option value="">{t(locale, "geo.pick")}</option>
-            {key_.scope_levels.map((l) => (
-              <option key={l} value={l}>
-                {t(locale, `cfgc.scope.${l}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="mb-1 block">{t(locale, "geo.area_id")}</span>
-          <input name="id" defaultValue={areaId} inputMode="numeric" className="w-32 rounded border border-slate-300 px-2 py-1.5 text-sm" />
-        </label>
+        <GeofenceArea levels={key_.scope_levels} level={level} areaId={areaId} levelLabel={t(locale, "geo.level")} />
         <button type="submit" className="rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{t(locale, "geo.show")}</button>
       </form>
       {!chosen ? (

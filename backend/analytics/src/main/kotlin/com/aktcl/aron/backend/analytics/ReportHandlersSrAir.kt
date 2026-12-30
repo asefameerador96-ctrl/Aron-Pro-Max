@@ -81,7 +81,7 @@ private class SrAirRawSheet(key: String, title: String, private val condition: (
         """
         SELECT x.business_date, wc.code AS wing_code, g.wing_name AS wing, dc.code AS division_code, g.division_name AS division, tc.code AS territory_code, g.territory_name AS territory,
                hc.code AS house_code, g.house_name AS house, zc.code AS zone_code, g.zone_name AS zone, g.route_code, g.route_name AS route, u.username, u.full_name AS sr_name,
-               to_char(x.service_start_at AT TIME ZONE '$DASH', 'HH12:MI AM') AS service_start_time, to_char(x.first_call_at AT TIME ZONE '$DASH', 'HH12:MI:SS AM') AS first_call_time,
+               to_char(x.service_start_at AT TIME ZONE '$DASH', 'HH12:MI AM') AS service_start_time, to_char(x.first_call_at AT TIME ZONE '$DASH', 'HH12:MI AM') AS first_call_time,
                ${hms("x.min_call_s")} AS min_call_duration, ${hms("x.max_call_s")} AS max_call_duration, ${hms("x.avg_call_s")} AS avg_call_duration,
                x.successful_calls AS successful_call, x.memo_1_sku_cigarette AS memo_with_1_sku_cigarette, x.memo_2_sku_cigarette AS memo_with_2_sku_cigarette,
                x.memo_no_blm AS memo_with_no_blm, x.memo_no_internet AS memo_with_no_internet, x.calls_under_1_min AS call_done_under_1_min,

@@ -50,7 +50,7 @@ export function DevicesView({ locale, rows, filters, nextHref, canWrite }: { loc
       <FilterBar
         controls={[
           { param: "q", label: t(locale, "common.search"), kind: "search", value: filters.q },
-          { param: "zone_id", label: t(locale, "cfgr.zone_filter"), kind: "int", value: filters.zone_id },
+          { param: "zone_id", label: t(locale, "cfgr.zone_filter"), kind: "int", value: filters.zone_id, pick: "zone" },
           { param: "status", label: t(locale, "dev.filter.status"), kind: "enum", value: filters.status, options: opts(locale, "dev.state", STATES) },
           { param: "trust_level", label: t(locale, "dev.filter.trust"), kind: "enum", value: filters.trust_level, options: opts(locale, "dev.trust", TRUSTS) },
           { param: "flavour", label: t(locale, "dev.filter.flavour"), kind: "enum", value: filters.flavour, options: opts(locale, "dev.flavour", FLAVOURS) },

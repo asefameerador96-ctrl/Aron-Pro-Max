@@ -9,6 +9,8 @@ import { configInputText, parseConfigInput, type ValueType } from "@/lib/admin/c
 import type { ConfigBounds, ConfigScopeType } from "@/lib/admin/types";
 import type { MessageKey } from "@/lib/i18n";
 import { Field, inputClass } from "../kit/field";
+import { IdPicker } from "../kit/id-picker";
+import { pickKindOf } from "@/lib/admin/pick";
 import { ReasonField, REASON_MIN_LENGTH } from "../kit/reason-field";
 
 export interface ConfigSetFormProps {
@@ -121,7 +123,7 @@ export function ConfigSetForm({ keyName, valueType, bounds, scopeLevels, scope, 
       {scope ? null : (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t("cfgc.scope.type")} htmlFor={`s-${keyName}`}>
-            <select id={`s-${keyName}`} value={level} onChange={(e) => { setLevel(e.target.value as ConfigScopeType); if (e.target.value === "global") setScopeId("0"); }} className={inputClass}>
+            <select id={`s-${keyName}`} value={level} onChange={(e) => { setLevel(e.target.value as ConfigScopeType); setScopeId(e.target.value === "global" ? "0" : ""); }} className={inputClass}>
               {scopeLevels.map((l) => (
                 <option key={l} value={l}>
                   {t(`cfgc.scope.${l}` as MessageKey)}
@@ -131,7 +133,11 @@ export function ConfigSetForm({ keyName, valueType, bounds, scopeLevels, scope, 
           </Field>
           {level === "global" ? null : (
             <Field label={t("cfgc.scope.id")} htmlFor={`i-${keyName}`} error={errors.scope_id}>
-              <input id={`i-${keyName}`} value={scopeId} onChange={(e) => setScopeId(e.target.value)} inputMode="numeric" className={inputClass} />
+              {pickKindOf(level) ? (
+                <IdPicker key={level} id={`i-${keyName}`} kind={pickKindOf(level)!} value={scopeId === "0" ? "" : scopeId} onChange={setScopeId} invalid={Boolean(errors.scope_id)} className={inputClass} />
+              ) : (
+                <input id={`i-${keyName}`} value={scopeId} onChange={(e) => setScopeId(e.target.value)} inputMode="numeric" className={inputClass} />
+              )}
             </Field>
           )}
         </div>

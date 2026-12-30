@@ -35,6 +35,15 @@ object RouteDayBulk {
         """,
     ).bindArray("rs", Long::class.javaObjectType, routes.toList()).bind("d", date).bind("b", batch).mapTo(Long::class.java).list()
 
+    /** Refreshes only the SR Efficiency rows of [routes] on [date] from the facts already built: for days written before a rule of that sheet changed. */
+    fun efficiency(h: Handle, date: LocalDate, routes: Collection<Long>): Int {
+        if (routes.isEmpty()) return 0
+        val wm = h.createQuery("SELECT coalesce(max(id), 0) FROM app.domain_event").mapTo(Long::class.java).one()
+        fun bound(sql: String) = h.createUpdate(sql).bind("d", date).bindArray("rs", Long::class.javaObjectType, routes.toList())
+        bound(SrEfficiencyDay.clearSql("= ANY(:rs)")).execute()
+        return bound(SrEfficiencyDay.fillSql("= ANY(:rs)")).bind("wm", wm).execute()
+    }
+
     /** Rebuilds the route-days of [routes] (all [plain]) on [date]; returns the zones whose zone-day must follow. */
     fun rebuild(h: Handle, date: LocalDate, routes: Collection<Long>): Set<Long> {
         if (routes.isEmpty()) return emptySet()

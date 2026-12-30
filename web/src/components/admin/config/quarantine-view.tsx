@@ -42,7 +42,7 @@ export function QuarantineView({ locale, rows, filters, basePath, nextHref, canW
         controls={[
           { param: "status", label: t(locale, "cfgc.col.status"), kind: "enum", value: filters.status, options: STATUSES.map((s) => ({ value: s, label: t(locale, `qr.status.${s}` as MessageKey) })) },
           { param: "code", label: t(locale, "qr.col.reason"), kind: "search", value: filters.code },
-          { param: "zone_id", label: t(locale, "cfgr.zone_filter"), kind: "int", value: filters.zone_id },
+          { param: "zone_id", label: t(locale, "cfgr.zone_filter"), kind: "int", value: filters.zone_id, pick: "zone" },
         ]}
         applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref={basePath}
       />
