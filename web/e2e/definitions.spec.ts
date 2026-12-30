@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { MOCK, loginOk, resetMock, hydrated } from "./helpers";
+import { MOCK, anyRecordCanBePicked, loginOk, pick, resetMock, hydrated } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -44,6 +44,7 @@ test("a duplicate question key is refused in the form", async ({ page }) => {
 });
 
 test("content: a KV image is uploaded and the item is created for a zone", async ({ page }) => {
+  await anyRecordCanBePicked(page);
   await loginOk(page, "madmin1", "admin-pass-1", "123456");
   await page.goto("/admin/content");
   await hydrated(page.getByTestId("def-new")); // a click or fill before React attaches is lost or reverted (D-WEB-FIX-01)
@@ -54,7 +55,7 @@ test("content: a KV image is uploaded and the item is created for a zone", async
   await page.locator("#f-valid_to").fill("2026-12-01");
   await page.locator("#f-file").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: Buffer.from("png-bytes") });
   await page.getByRole("button", { name: /Add a place|স্থান যোগ/ }).click();
-  await page.getByRole("textbox", { name: /^Id$|^আইডি$/ }).fill("14");
+  await pick(page, "#f-node-0", "14");
   await page.locator("#reason").fill("Q4 poster for Banani");
   await page.getByTestId("def-submit").click();
   await expect(page.getByTestId("data-table")).toContainText("Poster");
