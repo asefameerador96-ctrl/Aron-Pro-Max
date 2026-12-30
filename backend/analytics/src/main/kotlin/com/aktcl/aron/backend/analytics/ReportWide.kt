@@ -120,9 +120,9 @@ internal fun webDays(ctx: ReportContext): String =
     "wday AS MATERIALIZED (SELECT DISTINCT e.route_id, e.business_date FROM app.web_entry_route_day e " +
         "WHERE ${ctx.dateClause("e.business_date")} AND ${ctx.placeClause("e.route_id")} AND e.replaced_at IS NULL AND e.voided_at IS NULL)"
 
-/** The SKUs a Web Entry counts for (alone or in place of the app's sales) on the days of `wday`: route_id, business_date, sku_id and [cols] of the view `v`. */
+/** The SKUs a Web Entry counts for (alone or in place of the app's sales) on the days of `wday`: route_id, business_date, sku_id and [cols] of the view `v`. OFFSET 0 keeps the lookup a step per day; merged into the join, the view added up every memo line there is (minutes with months of sales). */
 internal fun webSkus(ctx: ReportContext, cols: String): String =
-    "SELECT v.route_id, v.business_date, v.sku_id, $cols FROM wday d JOIN LATERAL (SELECT * FROM dw.v_route_day_sku_sales x WHERE x.route_id = d.route_id AND x.business_date = d.business_date) v ON true " +
+    "SELECT v.route_id, v.business_date, v.sku_id, $cols FROM wday d JOIN LATERAL (SELECT * FROM dw.v_route_day_sku_sales x WHERE x.route_id = d.route_id AND x.business_date = d.business_date OFFSET 0) v ON true " +
         "WHERE ${ctx.zoneClause("v.zone_id")} AND v.source IN ('web', 'web_replaces_app')"
 
 /**
