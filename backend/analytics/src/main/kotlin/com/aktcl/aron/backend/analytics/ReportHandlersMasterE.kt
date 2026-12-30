@@ -88,7 +88,7 @@ object PromotionSpecReport : ReportHandler {
         val date = if (byDate(ctx)) "business_date, " else ""
         return SqlSpec(
             """
-            WITH ${PromotionSpecSql.prCte(scope)},
+            WITH ${PromotionSpecSql.prCte(scope, category = ctx.query.category.isNotEmpty())},
             per AS (
               SELECT pr.business_date, coalesce($code, '') AS location_code, coalesce($name, '') AS location, coalesce(g.name_en, o.title_en, 'Offer ' || pr.offer_id) AS brand, pr.discount_type,
                      pr.memo_id, pr.offer_id, coalesce(pr.line_no, 0) AS ln,
