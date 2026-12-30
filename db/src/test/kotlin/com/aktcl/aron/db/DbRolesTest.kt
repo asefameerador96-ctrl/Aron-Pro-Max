@@ -279,6 +279,24 @@ class DbRolesTest {
         }
     }
 
+    /**
+     * Every table the server's code deletes from or updates by name must be open to one of its logins. The module tests run as the owner of the schema, so a missing grant shows
+     * only on a real environment (campaigns could not be saved at all until V0431).
+     */
+    @Test
+    fun everyTableTheServerWritesIsOpenToOneOfItsLogins() = db.connect().use { c ->
+        val main = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, "backend/masterdata/src/main").isDirectory }
+        val verbs = mapOf("DELETE" to Regex("""DELETE FROM (app\.[a-z_0-9]+)"""), "UPDATE" to Regex("""UPDATE (app\.[a-z_0-9]+) (?:[a-z]{1,3} )?SET"""), "INSERT" to Regex("""INSERT INTO (app\.[a-z_0-9]+)"""))
+        val used = java.io.File(main, "backend").listFiles()!!.map { java.io.File(it, "src/main") }.filter { it.isDirectory }
+            .flatMap { d -> d.walkTopDown().filter { it.extension == "kt" }.toList() }
+            .flatMap { f -> f.readText().let { t -> verbs.flatMap { (v, r) -> r.findAll(t).map { v to it.groupValues[1] }.toList() } } }.toSortedSet(compareBy({ it.second }, { it.first }))
+        assertTrue(used.size > 100, "the scan found ${used.size} writes")
+        val closed = used.filter { (v, t) ->
+            c.scalar("SELECT to_regclass('$t') IS NOT NULL AND NOT (${listOf("api_rw", "worker_rw", "auth_rw", "jobs_rw").joinToString(" OR ") { r -> if (v == "DELETE") "has_table_privilege('$r', '$t', 'DELETE')" else "has_any_column_privilege('$r', '$t', '$v')" }})") == "t"
+        }
+        assertEquals(emptyList(), closed.map { "${it.first} ${it.second}" }, "no server login may do this")
+    }
+
     @Test
     fun eachRoleWorksForRealUnderSetRole() = db.connect().use { c ->
         c.autoCommit = false

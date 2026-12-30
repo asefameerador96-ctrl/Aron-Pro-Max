@@ -110,6 +110,21 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         done
     }
 
+    /**
+     * True when the day's calls carry the server's check ([retime] or a load since then wrote it) and the report rows were built from them, so a run that was cut off goes on where it
+     * stopped. The first value: the calls are right; the second: so are the report rows.
+     */
+    fun state(date: LocalDate): Pair<Boolean, Boolean> = db.jdbi.withHandle<Pair<Boolean, Boolean>, Exception> { h ->
+        val timed = h.createQuery(
+            """SELECT EXISTS (SELECT 1 FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b)
+                  AND NOT EXISTS (SELECT 1 FROM app.visit WHERE business_date = :d AND first_batch_uuid = :b AND server_checked_at IS NULL)""",
+        ).bind("d", date).bind("b", batchOf(date)).mapTo(Boolean::class.java).one()
+        timed to (timed && h.createQuery(
+            """SELECT NOT EXISTS (SELECT 1 FROM app.visit v WHERE v.business_date = :d AND v.first_batch_uuid = :b
+                    AND NOT EXISTS (SELECT 1 FROM dw.fact_visit f WHERE f.business_date = :d AND f.visit_client_uuid = v.client_uuid AND f.server_verdict IS NOT NULL))""",
+        ).bind("d", date).bind("b", batchOf(date)).mapTo(Boolean::class.java).one())
+    }
+
     /** Milliseconds of each step of the last [aggregate], for the operator's log. */
     val timing = LinkedHashMap<String, Long>()
     private fun <T> timed(step: String, block: () -> T): T { val t = System.nanoTime(); return block().also { timing[step] = (System.nanoTime() - t) / 1_000_000 } }
@@ -314,7 +329,9 @@ fun main() {
                     val t0 = System.nanoTime()
                     if ("load" in phases) load.load(d).let { c -> line("load set=$set date=$d skipped=${c.skipped} lines=${c.lines} memos=${c.memos} visits=${c.visits} route_days=${c.routeDays} attendance=${c.attendance} unknown=${c.unknown} ms=${(System.nanoTime() - t0) / 1_000_000}") }
                     val t1 = System.nanoTime()
-                    if ("retime" in phases) line("retime set=$set date=$d ${load.retime(d).let { c -> "visits=${c.first} memos=${c.second}" }} ms=${(System.nanoTime() - t1) / 1_000_000}")
+                    val (right, built) = if ("redo" in phases || "load" !in phases && "retime" !in phases) false to false else load.state(d)
+                    if (right && built) { line("day set=$set date=$d done already"); continue }
+                    if ("retime" in phases && !right) line("retime set=$set date=$d ${load.retime(d).let { c -> "visits=${c.first} memos=${c.second}" }} ms=${(System.nanoTime() - t1) / 1_000_000}")
                     if ("aggregate" in phases) line("aggregate set=$set date=$d route_days=${load.aggregate(d, threads)} ms=${(System.nanoTime() - t1) / 1_000_000} steps=${load.timing}")
                 }
             }
