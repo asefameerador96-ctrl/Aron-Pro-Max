@@ -17,6 +17,7 @@ tables from them. It is not the migration of the vendor's history (`docs/runbook
 
 * `first_batch_uuid` is `nameUUID("aron-test-history|<set>|<date>")` on every visit, memo, line and attendance event; `route_day.exception_reason` is `test-history:<set>`. That is how the rows are found again.
 * Memos are cash sales without discounts: the source has no payment, due, stock or discount line.
+* The phase `promotions` (alone, after `load`; file `promos-<date>.tsv.gz`) adds the promotions as `app.memo_discount` rows on offers that are inactive from the start (code `TH_...`), so the Promotion report can be checked. The memo money is not changed. About 0.4 kB a row.
 * A route-day that already has a memo keeps its own state and target.
 
 ## Upload
