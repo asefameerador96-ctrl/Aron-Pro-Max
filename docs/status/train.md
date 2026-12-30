@@ -522,6 +522,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 06:10 | see git log | train: row for train 215 (lane/portal-parity b5290759d617059f779fb9653f40e77e11b15c87: Campaigns and sales plans can be saved (missing database right); the position re-check reads the week once per run; the test-history build goes on where it stopped; CI run 52640892540 green) |
 | 2026-12-30 07:07 | see git log | train: row for train 216 (lane/portal-parity f8f59844ef34f122a3cc76135abf162e3c8ebf72: Risk signal reviews applied by the worker; device check raises its signal; reports of a place no longer add up the whole country; CI run 52649688805 green) |
 | 2026-12-30 07:58 | see git log | train: row for train 217 (lane/portal-parity 590ce2f779ee3d529778d5f052baa07a2d1f7fb1: SR Efficiency rules as in the previous portal; records picked by code or name in every admin screen; CI run 52655752779 green) |
+| 2026-12-30 08:24 | see git log | train: row for train 218 (lane/portal-parity 419b73e80488d8f0c68c659ca56a50b4efaf6be3: Outlet reports of one place read only that place's outlets (index on the outlet copy); suspicious locations and geo capture made fast; CI run 52658971937 green) |
 
 ## Open reds
 
