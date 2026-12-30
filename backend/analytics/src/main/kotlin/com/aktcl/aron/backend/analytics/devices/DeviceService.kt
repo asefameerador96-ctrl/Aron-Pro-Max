@@ -320,16 +320,8 @@ class DeviceService(
                 put("device_verdicts", kotlinx.serialization.json.JsonArray(ev.deviceVerdicts.map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 ev.appVerdict?.let { put("app_verdict", kotlinx.serialization.json.JsonPrimitive(it)) }
             }
-            h.createUpdate(
-                """
-                INSERT INTO app.risk_signal (code, severity, business_date, subject_type, subject_id, user_id, score, evidence, config_version)
-                VALUES ('DEVICE_INTEGRITY_FAIL', 4, :bd, 'device', :sid, :u, 30, CAST(:ev AS jsonb), :cv)
-                ON CONFLICT (code, subject_type, subject_id, business_date) DO UPDATE SET severity = GREATEST(app.risk_signal.severity, EXCLUDED.severity),
-                    score = GREATEST(app.risk_signal.score, EXCLUDED.score), evidence = app.risk_signal.evidence || EXCLUDED.evidence, updated_at = now()
-                  WHERE app.risk_signal.status = 'open'
-                """.trimIndent(),
-            ).bind("bd", now.atZone(java.time.ZoneId.of("Asia/Dhaka")).toLocalDate()).bind("sid", d.uuid).bind("u", userId).bind("ev", evidence.toString())
-                .bind("cv", config.configVersion()).execute()
+            h.createQuery("SELECT 1 FROM app.raise_device_integrity(:bd, :sid, :u, NULL, CAST(:ev AS jsonb), :cv)").bind("bd", now.atZone(java.time.ZoneId.of("Asia/Dhaka")).toLocalDate()).bind("sid", d.uuid).bind("u", userId).bind("ev", evidence.toString())
+                .bind("cv", config.configVersion()).mapTo(Int::class.java).one()
         }
         return ev.verdict
     }

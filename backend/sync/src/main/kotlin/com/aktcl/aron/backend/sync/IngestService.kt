@@ -1664,19 +1664,11 @@ class IngestService(
         val sp = "devflag_${r.index}"
         h.savepoint(sp)
         try {
-            h.createUpdate(
-                """
-                INSERT INTO app.risk_signal (code, severity, business_date, subject_type, subject_id, user_id, route_id, score, evidence, config_version)
-                VALUES ('DEVICE_INTEGRITY_FAIL', 4, :bd, 'device', :sid, :u, :route, 30, CAST(:ev AS jsonb), :cv)
-                ON CONFLICT (code, subject_type, subject_id, business_date) DO UPDATE SET severity = GREATEST(app.risk_signal.severity, EXCLUDED.severity),
-                    score = GREATEST(app.risk_signal.score, EXCLUDED.score), evidence = app.risk_signal.evidence || EXCLUDED.evidence, updated_at = now()
-                  WHERE app.risk_signal.status = 'open' AND (app.risk_signal.severity < EXCLUDED.severity OR app.risk_signal.evidence ->> 'gate' IS NULL)
-                """.trimIndent(),
-            ).bind("bd", bd).bind("sid", ctx.up.deviceUuid).bind("u", ctx.up.userId).bind("route", routeId)
+            h.createQuery("SELECT 1 FROM app.raise_device_integrity(:bd, :sid, :u, :route, CAST(:ev AS jsonb), :cv, 'gate')").bind("bd", bd).bind("sid", ctx.up.deviceUuid).bind("u", ctx.up.userId).bind("route", routeId)
                 .bind("ev", kotlinx.serialization.json.buildJsonObject {
                     put("gate", JsonPrimitive(reason)); put("record_type", JsonPrimitive(r.type)); put("client_uuid", JsonPrimitive(r.clientUuid))
                     put("held", JsonPrimitive(if (reason == "device_not_enrolled") ctx.gate.requireEnrolled else ctx.gate.requireIntegrity))
-                }.toString()).bind("cv", config.configVersion()).execute()
+                }.toString()).bind("cv", config.configVersion()).mapTo(Int::class.java).one()
             h.release(sp)
         } catch (e: Exception) {
             h.rollbackToSavepoint(sp)

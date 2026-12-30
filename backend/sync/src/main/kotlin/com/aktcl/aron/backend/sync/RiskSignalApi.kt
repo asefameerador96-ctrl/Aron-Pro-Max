@@ -140,7 +140,9 @@ internal class RiskSignals(private val d: RiskSignalDeps) {
         LEFT JOIN LATERAL (SELECT v.action, v.user_id, v.note, v.captured_at FROM app.risk_signal_review v
                             WHERE v.signal_id = s.id AND v.voided_at IS NULL ORDER BY v.captured_at DESC, v.id DESC LIMIT 1) lr ON true
     """.trimIndent()
-    private val cols = "s.id, s.code, s.severity, s.business_date, s.subject_type, s.subject_id, s.user_id, s.route_id, $zoneExpr AS zone, s.score::float8, s.evidence::text, s.status, s.config_version, s.created_at, lr.action, lr.user_id AS reviewer, lr.note, lr.captured_at AS reviewed_at"
+    /** The latest review decides at once; the stored status follows when the worker applies it (`RiskSignalEvaluator.applyReviews`). */
+    private val statusExpr = "coalesce(lr.action, s.status)"
+    private val cols = "s.id, s.code, s.severity, s.business_date, s.subject_type, s.subject_id, s.user_id, s.route_id, $zoneExpr AS zone, s.score::float8, s.evidence::text, $statusExpr AS status, s.config_version, s.created_at, lr.action, lr.user_id AS reviewer, lr.note, lr.captured_at AS reviewed_at"
 
     private fun row(rs: java.sql.ResultSet) = RiskSignalDto(
         rs.getLong("id"), rs.getString("code"), rs.getInt("severity"), rs.getObject("business_date", LocalDate::class.java).toString(), rs.getString("subject_type"),
@@ -160,7 +162,7 @@ internal class RiskSignals(private val d: RiskSignalDeps) {
         val reach = reachOf(p)
         if (q.zoneId != null && !reach.coversZone(q.zoneId)) throw ApiProblem(ProblemCode.ERR_OUT_OF_SCOPE, "zone_id is outside your reach")
         val sql = StringBuilder("SELECT $cols $from WHERE s.business_date BETWEEN :from AND :to AND ${reachClause(reach)}")
-        if (q.status != null) sql.append(" AND s.status = :status")
+        if (q.status != null) sql.append(" AND $statusExpr = :status")
         if (q.code != null) sql.append(" AND s.code = :code")
         if (q.minSeverity != null) sql.append(" AND s.severity >= :sev")
         if (q.zoneId != null) sql.append(" AND $zoneExpr = :zone")
@@ -195,7 +197,8 @@ internal class RiskSignals(private val d: RiskSignalDeps) {
         return d.db.jdbi.inTransaction<RiskSignalDto, Exception> { h ->
             // Out of reach and unknown are the same answer.
             one(h, id, reach) ?: throw ApiProblem(ProblemCode.ERR_NOT_FOUND, "signal not found")
-            h.createQuery("SELECT id FROM app.risk_signal WHERE id = :id FOR UPDATE").bind("id", id).mapTo(Long::class.java).one()
+            // An advisory lock per signal: a row lock needs a right to change signals, which this login does not have on purpose.
+            h.execute("SELECT pg_advisory_xact_lock(hashtextextended('risk_signal:' || CAST(? AS text), 0))", id)
             // Read after the lock: reviews of one signal get captured_at in the order they apply, so the stored status
             // always equals the latest review's action.
             val now = d.clock.now()
@@ -217,8 +220,7 @@ internal class RiskSignals(private val d: RiskSignalDeps) {
                     .bind("sid", id).bind("a", req.action).bind("n", req.note).execute()
                 // The same uuid committed meanwhile (another signal's review, or a phone record): answer as a replay or 409.
                 if (inserted == 0) { same(prior()!!); return@inTransaction one(h, id, reach)!! }
-                // The status is the latest review's action; the signal itself is never deleted or re-scored.
-                h.createUpdate("UPDATE app.risk_signal SET status = :a, updated_at = now() WHERE id = :id").bind("a", req.action).bind("id", id).execute()
+                // The status is the latest review's action (statusExpr); the signal row itself is the worker's.
             }
             one(h, id, reach)!!
         }
@@ -247,14 +249,6 @@ class RiskReviewRecords(private val reach: ReachResolver) : com.aktcl.aron.backe
         return if (ok) null else out
     }
 
-    override fun afterStored(h: Handle, rec: com.aktcl.aron.backend.platform.IngestRecord, serverId: Long?) {
-        h.createUpdate(
-            """
-            UPDATE app.risk_signal s SET status = v.action, updated_at = now()
-              FROM app.risk_signal_review v
-             WHERE v.client_uuid = CAST(:c AS uuid) AND s.id = v.signal_id
-               AND NOT EXISTS (SELECT 1 FROM app.risk_signal_review w WHERE w.signal_id = v.signal_id AND w.voided_at IS NULL AND (w.captured_at, w.id) > (v.captured_at, v.id))
-            """.trimIndent(),
-        ).bind("c", rec.clientUuid).execute()
-    }
+    /** Nothing to do: the review row is the record, and the worker sets the signal's status from the latest review (the upload's login may not change a signal). */
+    override fun afterStored(h: Handle, rec: com.aktcl.aron.backend.platform.IngestRecord, serverId: Long?) = Unit
 }

@@ -28,7 +28,7 @@ object DataEntryLogReport : ReportHandler {
           SELECT rd.business_date, u.id AS uid, u.username, string_agg(g.route_code, ', ' ORDER BY g.route_code) AS route_codes, min(rd.target_frozen_at) AS bundle_downloaded_at,
                  min(rd.logged_in_at) AS logged_in_at, min(rd.in_field_at) AS in_field_at, max(rd.last_batch_at) AS last_batch_at, max(rd.synced_at) AS synced_at
             FROM app.route_day rd ${AsWasSql.geo("g", "rd.route_id", "rd.business_date", "JOIN", lo = ":from", hi = ":to")} JOIN app.app_user u ON u.id = $USER_OF_DAY
-           WHERE ${ctx.dateClause("rd.business_date")} AND rd.planned AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("rd.route_id")}
+           WHERE ${ctx.dateClause("rd.business_date")} AND rd.planned AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("rd.route_id")}
            GROUP BY rd.business_date, u.id, u.username)
         SELECT d.business_date, d.username, d.route_codes, d.bundle_downloaded_at, d.logged_in_at, d.in_field_at, d.last_batch_at, d.synced_at,
                (SELECT count(*) FROM app.sync_batch sb WHERE sb.user_id = d.uid AND (sb.received_at AT TIME ZONE 'Asia/Dhaka')::date = d.business_date)::int AS uploads,
@@ -55,7 +55,7 @@ object FinalSubmitLogReport : ReportHandler {
         """
         SELECT rd.business_date, g.zone_name, g.route_code, u.username, rd.sales_submitted_at, rd.final_submitted_at, rd.submit_cycle, rd.late_rows_after_final, rd.submit_voided, rd.submit_count_mismatch
           FROM app.route_day rd ${AsWasSql.geo("g", "rd.route_id", "rd.business_date", "JOIN", lo = ":from", hi = ":to")} LEFT JOIN app.app_user u ON u.id = $USER_OF_DAY
-         WHERE ${ctx.dateClause("rd.business_date")} AND rd.final_submitted_at IS NOT NULL AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("rd.route_id")}
+         WHERE ${ctx.dateClause("rd.business_date")} AND rd.final_submitted_at IS NOT NULL AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("rd.route_id")}
         """,
         totalColumns = listOf("late_rows_after_final"),
     )
@@ -172,7 +172,7 @@ object DsRrsReport : ReportHandler {
                    sum(a.free_qty_base)::bigint AS free_qty_base, sum(a.returned_qty_base)::bigint AS returned_qty_base,
                    sum(a.issued_qty_base - a.sold_qty_base - a.free_qty_base - a.returned_qty_base)::bigint AS closing_qty_base
               FROM dw.agg_daily_route_sku a ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")} ${AsWasSql.product("p", "a.sku_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
-             WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("a.route_id")} AND $prod
+             WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("a.route_id")} AND $prod
              GROUP BY 1, 2, 3, 4
             """,
             binds,   // no totals row: every column is a quantity, and quantities of different categories (stick, piece, dozen) are never added

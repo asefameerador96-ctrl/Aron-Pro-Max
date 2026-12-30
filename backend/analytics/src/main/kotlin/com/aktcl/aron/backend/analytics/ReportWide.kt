@@ -102,7 +102,7 @@ internal fun categoryPivot(ws: WideSet, alias: String, keyCol: String, std: Stri
  * Columns: route_id, business_date, k (the node id), std, memo.
  */
 internal fun levelFacts(level: String, ctx: ReportContext): String {
-    val where = "${ctx.dateClause("s.business_date")} AND ${ctx.routeClause("s.route_id")}"
+    val where = "${ctx.dateClause("s.business_date")} AND ${ctx.placeClause("s.route_id")}"
     return when (level) {
         "category" -> "SELECT route_id, business_date, cat AS k, std, memo FROM cat"
         "sku" -> "SELECT s.route_id, s.business_date, s.sku_id AS k, s.sold_qty_base AS std, s.memo_count AS memo FROM dw.agg_daily_route_sku s WHERE $where"
@@ -118,7 +118,7 @@ internal fun levelFacts(level: String, ctx: ReportContext): String {
  */
 internal fun webDays(ctx: ReportContext): String =
     "wday AS MATERIALIZED (SELECT DISTINCT e.route_id, e.business_date FROM app.web_entry_route_day e " +
-        "WHERE ${ctx.dateClause("e.business_date")} AND ${ctx.routeClause("e.route_id")} AND e.replaced_at IS NULL AND e.voided_at IS NULL)"
+        "WHERE ${ctx.dateClause("e.business_date")} AND ${ctx.placeClause("e.route_id")} AND e.replaced_at IS NULL AND e.voided_at IS NULL)"
 
 /** The SKUs a Web Entry counts for (alone or in place of the app's sales) on the days of `wday`: route_id, business_date, sku_id and [cols] of the view `v`. */
 internal fun webSkus(ctx: ReportContext, cols: String): String =
@@ -136,11 +136,11 @@ internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
     return """
         csold AS (SELECT s.route_id, s.business_date, p.category_id AS cat, sum(s.sold_qty_base) AS std
                     FROM dw.agg_daily_route_sku s JOIN dw.dim_product p ON p.sku_id = s.sku_id
-                   WHERE ${ctx.dateClause("s.business_date")} AND ${ctx.routeClause("s.route_id")} GROUP BY 1, 2, 3),
+                   WHERE ${ctx.dateClause("s.business_date")} AND ${ctx.placeClause("s.route_id")} GROUP BY 1, 2, 3),
         ${webDays(ctx)},
         wsk AS (${webSkus(ctx, "v.memo_count")}),
         capp AS (SELECT c.route_id, c.business_date, c.category_id AS cat, c.memo_count AS n FROM dw.agg_daily_route_category c
-                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.routeClause("c.route_id")}
+                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.placeClause("c.route_id")}
                     AND NOT EXISTS (SELECT 1 FROM wday d WHERE d.route_id = c.route_id AND d.business_date = c.business_date)
                  UNION ALL
                  SELECT l.route_id, l.business_date, p.category_id AS cat, count(DISTINCT l.memo_client_uuid) AS n
@@ -160,7 +160,7 @@ internal fun categoryFacts(ctx: ReportContext, needed: Boolean): String {
         cm AS (SELECT coalesce(a.route_id, w.route_id) AS route_id, coalesce(a.business_date, w.business_date) AS business_date, coalesce(a.cat, w.cat) AS cat,
                       greatest(coalesce(a.n, 0), coalesce(w.n, 0)) AS memo
                  FROM capp a FULL JOIN cweb w ON w.route_id = a.route_id AND w.business_date = a.business_date AND w.cat = a.cat),
-        cat AS (SELECT coalesce(s.route_id, m.route_id) AS route_id, coalesce(s.business_date, m.business_date) AS business_date, coalesce(s.cat, m.cat) AS cat,
+        cat AS MATERIALIZED (SELECT coalesce(s.route_id, m.route_id) AS route_id, coalesce(s.business_date, m.business_date) AS business_date, coalesce(s.cat, m.cat) AS cat,
                        coalesce(s.std, 0) AS std, coalesce(m.memo, 0) AS memo
                   FROM csold s FULL JOIN cm m ON m.route_id = s.route_id AND m.business_date = s.business_date AND m.cat = s.cat)
     """.trimIndent()
@@ -204,4 +204,4 @@ internal fun routeDayBase(ctx: ReportContext, byDay: Boolean): String =
             "WHERE ${ctx.routeClause("g0.route_id")} AND (${ctx.zoneClause("g0.zone_id")} OR EXISTS (SELECT 1 FROM app.route_zone_history zh WHERE zh.route_id = g0.route_id " +
             "AND ${ctx.zoneClause("zh.zone_id")} AND daterange(zh.valid_from, zh.valid_to, '[)') && daterange(CAST(:from AS date), CAST(:to AS date), '[]')))"
     else
-        "SELECT a.route_id, a.business_date FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")}"
+        "SELECT a.route_id, a.business_date FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.placeClause("a.route_id")}"

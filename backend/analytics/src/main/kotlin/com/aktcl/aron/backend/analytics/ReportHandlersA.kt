@@ -138,7 +138,7 @@ object RouteStdReport : ReportHandler {
                    CASE WHEN p.base_unit = 'dozen' THEN 'dozen' ELSE 'pack' END AS entry_unit, CASE WHEN p.base_unit = 'dozen' THEN 1 ELSE p.base_per_pack END AS base_per_pack, sum(a.sold_qty_base)::bigint AS sold_qty_base,
                    sum(a.free_qty_base)::bigint AS free_qty_base, sum(a.gross_mtk)::bigint AS gross_mtk, sum(a.memo_count)::int AS memos
               FROM dw.agg_daily_route_sku a ${AsWasSql.product("p", "a.sku_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")} ${AsWasSql.geo("g", "a.route_id", "a.business_date", "JOIN", lo = ":from", hi = ":to")}
-             WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("a.route_id")} AND $prod
+             WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("a.route_id")} AND $prod
              GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
             """,
             binds, listOf("gross_mtk"),   // quantities are in different base units per category (stick, piece, dozen): never summed across SKUs
@@ -217,7 +217,7 @@ private fun outletSpec(ctx: ReportContext, byDay: Boolean): SqlSpec {
                  WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.dateClause("ml.business_date")} AND ${ctx.zoneClause("m.zone_id")} AND ${ctx.routeClause("m.route_id")} AND m.status = 'active' AND m.line_count > 0
                    AND ml.voided_at IS NULL AND ml.line_kind = 'sale' GROUP BY 1, 2, 3),
         dues AS (SELECT c.outlet_id, c.route_id, ${if (byDay) "c.business_date" else "NULL::date"} AS d, sum(c.amount_mtk) AS amt FROM app.due_collection c JOIN dw.dim_geo g ON g.route_id = c.route_id
-                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2, 3),
+                  WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("c.route_id")} AND c.voided_at IS NULL GROUP BY 1, 2, 3),
         vis AS (SELECT v.outlet_id, v.route_id, ${if (byDay) "v.business_date" else "NULL::date"} AS d FROM dw.fact_visit v
                  WHERE ${ctx.dateClause("v.business_date")} AND ${ctx.zoneClause("v.zone_id")} AND ${ctx.routeClause("v.route_id")} AND NOT v.voided AND v.visit_kind = 'sr_call' GROUP BY 1, 2, 3),
         keys AS (SELECT outlet_id, route_id, d FROM memo UNION SELECT outlet_id, route_id, d FROM dues UNION SELECT outlet_id, route_id, d FROM vis)

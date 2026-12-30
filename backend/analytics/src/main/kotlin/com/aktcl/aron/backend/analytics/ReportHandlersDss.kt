@@ -53,7 +53,7 @@ object DssByRouteReport : ReportHandler {
             WITH base AS (${routeDayBase(ctx, false)}),
             ${categoryFacts(ctx, ws.level == "category")},
             f AS (${levelFacts(ws.level, ctx)}),
-            pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
+            pv AS MATERIALIZED (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
             rr AS (
               SELECT ${routeSelect.joinToString(", ")}
                 FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}

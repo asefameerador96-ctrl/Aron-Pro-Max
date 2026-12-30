@@ -155,8 +155,8 @@ object StdMemoByRouteReport : ReportHandler {
             WITH base AS (${routeDayBase(ctx, day)}),
             ${categoryFacts(ctx, ws.categories.isNotEmpty())},
             f AS (${levelFacts(ws.level, ctx)}),
-            pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
-            cv AS (SELECT $cv FROM cat c GROUP BY c.route_id, c.business_date)
+            pv AS MATERIALIZED (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
+            cv AS MATERIALIZED (SELECT $cv FROM cat c GROUP BY c.route_id, c.business_date)
             SELECT ${select.joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               $GEO_CODE_JOINS ${if (level == "route") SR_LATERAL else ""}
@@ -192,8 +192,8 @@ object StdMemoByRouteReport : ReportHandler {
                     UNION ALL
                     SELECT w.route_id, w.business_date, 'Not classified', w.sku_id, w.sold_qty_base, NULL::uuid, w.memo_count FROM web w),
             base AS (SELECT DISTINCT s.route_id, s.business_date, s.cls FROM src s),
-            pv AS (SELECT $pv FROM (${facts(node, "k")}) f GROUP BY f.route_id, f.business_date, f.cls),
-            cv AS (SELECT $cv FROM (${facts("p.category_id", "cat")}) c GROUP BY c.route_id, c.business_date, c.cls)
+            pv AS MATERIALIZED (SELECT $pv FROM (${facts(node, "k")}) f GROUP BY f.route_id, f.business_date, f.cls),
+            cv AS MATERIALIZED (SELECT $cv FROM (${facts("p.category_id", "cat")}) c GROUP BY c.route_id, c.business_date, c.cls)
             SELECT ${(id.select + "b.cls AS classification" + select.drop(id.select.size)).joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               $GEO_CODE_JOINS ${if (level == "route") SR_LATERAL else ""}
@@ -235,8 +235,8 @@ object RouteStdLiveReport : ReportHandler {
             WITH base AS (${routeDayBase(ctx, false)}),
             ${categoryFacts(ctx, ws.categories.isNotEmpty())},
             f AS (${levelFacts(ws.level, ctx)}),
-            pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
-            cv AS (SELECT $cv FROM cat c GROUP BY c.route_id, c.business_date)
+            pv AS MATERIALIZED (SELECT $pv FROM f GROUP BY f.route_id, f.business_date),
+            cv AS MATERIALIZED (SELECT $cv FROM cat c GROUP BY c.route_id, c.business_date)
             SELECT ${(listOf("min(g.wing_name) AS wing", "min(g.division_name) AS division", "min(g.territory_name) AS territory", "min(g.zone_name) AS zone", "min(g.route_name) AS route") + values).joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               LEFT JOIN pv ON pv.route_id = b.route_id AND pv.business_date = b.business_date
@@ -316,10 +316,10 @@ object CprBsrByRouteReport : ReportHandler {
                        LEFT JOIN app.route_day rd ON rd.route_id = a.route_id AND rd.business_date = a.business_date
                        LEFT JOIN app.web_entry_route_day we ON we.route_id = a.route_id AND we.business_date = a.business_date AND we.replaced_at IS NULL AND we.voided_at IS NULL
                        LEFT JOIN oc ON oc.route_id = a.route_id
-                      WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")} AND a.planned AND NOT a.exception_approved),
+                      WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.placeClause("a.route_id")} AND a.planned AND NOT a.exception_approved),
             ${categoryFacts(ctx, ws.level == "category")},
             f AS (${levelFacts(ws.level, ctx)}),
-            pv AS (SELECT $pv FROM f GROUP BY f.route_id, f.business_date)
+            pv AS MATERIALIZED (SELECT $pv FROM f GROUP BY f.route_id, f.business_date)
             SELECT ${sel.joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               $GEO_CODE_JOINS
@@ -395,10 +395,10 @@ object OnlineOfflineSalesReport : ReportHandler {
         val id = idSql11(level)
         val sel = id.select + split11Select("std", "ms.off_q", "ms.on_q")
         val sql = """
-            WITH base AS (SELECT a.route_id, a.business_date FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")}),
-            ms AS (SELECT c.route_id, c.business_date, sum(c.offline_qty_base) AS off_q, sum(c.online_qty_base) AS on_q
+            WITH base AS (SELECT a.route_id, a.business_date FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.placeClause("a.route_id")}),
+            ms AS MATERIALIZED (SELECT c.route_id, c.business_date, sum(c.offline_qty_base) AS off_q, sum(c.online_qty_base) AS on_q
                      FROM dw.agg_daily_route_category c
-                    WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.routeClause("c.route_id")} AND c.category_id IN (SELECT p.category_id FROM dw.dim_product p WHERE p.category_code = 'cigarette')
+                    WHERE ${ctx.dateClause("c.business_date")} AND ${ctx.placeClause("c.route_id")} AND c.category_id IN (SELECT p.category_id FROM dw.dim_product p WHERE p.category_code = 'cigarette')
                     GROUP BY c.route_id, c.business_date)
             SELECT ${sel.joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
@@ -430,7 +430,7 @@ object OnlineOfflineCallsReport : ReportHandler {
         val id = idSql11(level)
         val sel = id.select + split11Select("call", "b.offline_calls", "b.online_calls")
         val sql = """
-            WITH base AS (SELECT a.route_id, a.business_date, a.offline_calls, a.online_calls FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.routeClause("a.route_id")})
+            WITH base AS (SELECT a.route_id, a.business_date, a.offline_calls, a.online_calls FROM dw.agg_daily_route a WHERE ${ctx.dateClause("a.business_date")} AND ${ctx.placeClause("a.route_id")})
             SELECT ${sel.joinToString(", ")}
               FROM base b ${AsWasSql.geo("g", "b.route_id", "b.business_date", "JOIN", lo = ":from", hi = ":to")}
               $GEO_CODE_JOINS ${if (level == "route") SR_LATERAL else ""}
@@ -562,7 +562,7 @@ object ByOutletProductReport : ReportHandler {
                          WHERE ${ctx.dateClause("l.business_date")} AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
             ln AS (SELECT $PK, k$bd, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k$bd),
             tot AS (SELECT outlet_id, count(DISTINCT memo_client_uuid) AS memos, sum(qty_base) AS std FROM lm GROUP BY outlet_id),
-            pv AS (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),
+            pv AS MATERIALIZED (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),
             keys AS (SELECT $PK FROM (SELECT DISTINCT $PK FROM lm) q $zeroFill)
             SELECT ${sel.joinToString(", ")}
               FROM keys k JOIN app.outlet o ON o.id = k.outlet_id

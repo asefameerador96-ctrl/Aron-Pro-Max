@@ -41,7 +41,7 @@ private fun rawFrom(ctx: ReportContext): String =
         "LEFT JOIN dw.agg_daily_route rd ON rd.business_date = e.business_date AND rd.route_id = e.route_id) x " + (if (ctx.settings.airWorkingDaysOnly) "JOIN dw.v_working_day wd ON wd.day = x.business_date AND wd.working " else "") +
         AsWasSql.geo("g", "x.route_id", "x.business_date", "JOIN", lo = ":from", hi = ":to") + " JOIN app.app_user u ON u.id = x.user_id"
 
-private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("x.route_id")}"
+private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("x.route_id")}"
 
 private fun late(ctx: ReportContext) = "((x.first_call_at AT TIME ZONE '$DASH')::time > time '${ctx.settings.airFirstCallCutoff}')"
 private fun shortAvg(ctx: ReportContext) = "(x.avg_call_s IS NOT NULL AND x.avg_call_s < ${ctx.settings.airShortCallSeconds})"

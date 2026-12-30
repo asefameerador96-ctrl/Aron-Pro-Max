@@ -238,6 +238,24 @@ class RiskSignalEvaluator(private val db: Database, private val config: ServerCo
     }
 
     /**
+     * docs/16: a signal's status is derived by the worker from its latest review that still stands (by `captured_at`, then id), whether it came from the portal or from a phone, in any order.
+     * The user's route-day aggregates are rebuilt, so the suspicious counts follow. Idempotent; returns how many moved. Runs before the withdrawal, which touches only `open` signals.
+     */
+    fun applyReviews(): Int = db.jdbi.inTransaction<Int, Exception> { h -> applyReviews(h) }
+
+    fun applyReviews(h: Handle): Int {
+        val moved = h.createQuery(
+            """
+            WITH latest AS (SELECT DISTINCT ON (v.signal_id) v.signal_id, v.action FROM app.risk_signal_review v WHERE v.voided_at IS NULL ORDER BY v.signal_id, v.captured_at DESC, v.id DESC)
+            UPDATE app.risk_signal s SET status = l.action, updated_at = now() FROM latest l WHERE s.id = l.signal_id AND s.status <> l.action
+            RETURNING s.user_id, s.business_date
+            """.trimIndent(),
+        ).map { rs, _ -> (rs.getObject(1) as Long?) to rs.getObject(2, LocalDate::class.java) }.list()
+        moved.distinct().forEach { (user, date) -> if (user != null) markUserRoutesDirty(h, user, date, "risk_signal_reviewed") }
+        return moved.size
+    }
+
+    /**
      * Contract 1.20.0 (D-SV2-15): the worker rule that withdraws a `CHECKOUT_WITHOUT_SUBMIT` signal once an effective Sales Submit
      * ([effectiveSubmit]: a `day_submit` not data-voided, its route-day or supervisor-day not submit-voided) of the same user and business date is stored,
      * however it arrived (the rep's own Sales Submit after the check-out, a later cycle, an integrity-released or re-sent one). The ingest
@@ -245,8 +263,7 @@ class RiskSignalEvaluator(private val db: Database, private val config: ServerCo
      * withdrawal is this rule and no grant changed. Only a still `open` signal moves: a reviewer's `reviewed`, `dismissed` or `confirmed`
      * always stands. A withdrawn signal is `dismissed` with `evidence.withdrawn_by = "day_submit"`, `withdrawn_at` and `day_submit_client_uuid` ADDED to the
      * original evidence (`day_submit_found: false` keeps saying what the ingest saw); the status set has no `withdrawn`, and the dashboards count only `open` and `confirmed`.
-     * The user's route-day aggregates are marked dirty, so the dashboards' suspicious counts stop counting it (the reviewer path in `RiskSignalApi` has the same old gap and is not
-     * changed here). A submit voided or superseded AFTER the withdrawal does not re-raise the signal: the day stays withdrawn; the void trail shows it.
+     * The user's route-day aggregates are marked dirty, so the dashboards' suspicious counts stop counting it (a review does the same, [applyReviews]). A submit voided or superseded AFTER the withdrawal does not re-raise the signal: the day stays withdrawn; the void trail shows it.
      * Idempotent (a second run finds nothing open); returns how many moved. Looks back [lookbackDays] business dates.
      */
     fun withdrawCheckoutWithoutSubmit(today: LocalDate): Int =
@@ -442,6 +459,8 @@ class RiskSignalJob(private val evaluator: RiskSignalEvaluator, private val cloc
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "risk-signals").apply { isDaemon = true } }.scheduleWithFixedDelay({
             val today = runCatching { AdminSupport.today(clock) }.getOrNull() ?: return@scheduleWithFixedDelay
             runDates(today) { evaluator.evaluateDay(it) }
+            runCatching { evaluator.applyReviews().let { if (it > 0) log.info("risk signal reviews applied: {}", it) } }
+                .onFailure { it.exitIfFatal(log, "risk signal reviews"); log.error("risk signal reviews failed", it) }
             // The two checkout rules, each in its own guard: a failure of one never stops the others (lead review of 2f5922ee, low 5).
             runCatching { evaluator.withdrawCheckoutWithoutSubmit(today).let { if (it > 0) log.info("checkout-without-submit signals withdrawn: {}", it) } }
                 .onFailure { it.exitIfFatal(log, "risk signal withdrawal"); log.error("checkout-without-submit withdrawal failed", it) }

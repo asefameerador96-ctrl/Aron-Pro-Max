@@ -94,4 +94,27 @@ class SrCheckoutRoundTest {
         assertEquals(0, ev.withdrawCheckoutWithoutSubmit(today))
         assertEquals("dismissed", status(c, withdrawn))
     }
+
+    /** docs/16: the API only adds a review; the worker derives the signal's status from the latest one that stands, in whatever order they arrived. */
+    @Test
+    fun theWorkerSetsTheStatusFromTheLatestReview() {
+        val c = "GEO_TELEPORT"; val day = "2026-12-24"
+        signal(c, day); signal("GEO_ZERO_JITTER", day)
+        val id = env.sql("SELECT id FROM app.risk_signal WHERE code = '$c' AND user_id = $uid AND business_date = DATE '$day'")!!.toLong()
+        fun review(action: String, at: String) = env.db.fresh.db.jdbi.useTransaction<Exception> { h ->
+            h.execute("SET LOCAL ROLE api_rw")   // the login that stores reviews
+            h.execute("INSERT INTO app.risk_signal_review (client_uuid, family_uuid, business_date, user_id, captured_at, config_version, signal_id, action, source) " +
+                "SELECT u, u, DATE '$day', $uid, TIMESTAMPTZ '$at', 1, $id, '$action', 'online' FROM (SELECT gen_random_uuid() AS u) x")
+        }
+        val ev = RiskSignalEvaluator(env.db.fresh.db, DbServerConfig(env.db.fresh.db, RegistryDefaults()))
+        fun apply() = env.db.fresh.db.jdbi.inTransaction<Int, Exception> { h -> h.execute("SET LOCAL ROLE worker_rw"); ev.applyReviews(h) }
+        review("confirmed", "$day 10:00+00")
+        assertEquals("open", status(c, day)); assertEquals(1, apply()); assertEquals("confirmed", status(c, day))
+        review("dismissed", "$day 09:00+00")   // captured earlier, arrived later
+        assertEquals(0, apply()); assertEquals("confirmed", status(c, day))
+        review("reviewed", "$day 11:00+00")
+        assertEquals(1, apply()); assertEquals("reviewed", status(c, day)); assertEquals(0, apply())
+        assertEquals("open", status("GEO_ZERO_JITTER", day), "a signal nobody reviewed stays open")
+        assertTrue(env.count("SELECT count(*) FROM app.dirty_key WHERE kind = 'route_day_agg' AND reason = 'risk_signal_reviewed' AND business_date = DATE '$day'") > 0, "the suspicious counts are rebuilt")
+    }
 }
