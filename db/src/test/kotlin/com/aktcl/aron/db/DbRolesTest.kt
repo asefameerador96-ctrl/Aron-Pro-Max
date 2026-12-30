@@ -304,6 +304,17 @@ class DbRolesTest {
                 c.scalar("SELECT to_regclass('$t') IS NOT NULL AND NOT ${if (v == "DELETE") "has_table_privilege('api_rw', '$t', 'DELETE')" else "has_any_column_privilege('api_rw', '$t', '$v')"}") == "t"
         }
         assertEquals(emptyList(), refused.map { "${it.first}: ${it.second} ${it.third}" }, "the API login may not do this")
+        // An upsert needs the UPDATE right too, even when no row conflicts.
+        val upsert = Regex("INSERT INTO (app\\.\\w+)(?:(?!INSERT INTO|\"\"\").)*?ON CONFLICT(?:(?!INSERT INTO|\"\"\").)*?DO UPDATE", RegexOption.DOT_MATCHES_ALL)
+        val merges = java.io.File(main, "backend").walkTopDown().filter { f -> f.extension == "kt" && "/src/main/" in f.invariantSeparatorsPath && Regex("(Admin.*|.*Api|IngestService|DeviceService)\\.kt").matches(f.name) }
+            .flatMap { f -> upsert.findAll(f.readText()).map { f.name to it.groupValues[1] } }.distinct().toList()
+        assertTrue(merges.size > 20, "the scan found ${merges.size} upserts")
+        assertEquals(emptyList(), merges.filter { (_, t) -> c.scalar("SELECT to_regclass('$t') IS NOT NULL AND NOT has_any_column_privilege('api_rw', '$t', 'UPDATE')") == "t" }, "the API login may not merge into these")
+        // Risk signals: the API adds them and may raise only the device one, through its function; it never changes the table.
+        assertEquals("f", c.scalar("SELECT has_any_column_privilege('api_rw', 'app.risk_signal', 'UPDATE')"))
+        c.exec("SELECT app.apply_db_role_grants()")
+        assertEquals("t", c.scalar("SELECT has_function_privilege('api_rw', 'app.raise_device_integrity(date,text,bigint,bigint,jsonb,bigint,text)', 'EXECUTE')"))
+        assertEquals("f", c.scalar("SELECT has_function_privilege('web_ro', 'app.raise_device_integrity(date,text,bigint,bigint,jsonb,bigint,text)', 'EXECUTE')"))
     }
 
     @Test

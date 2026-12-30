@@ -91,7 +91,7 @@ object GeofenceCalibrationReport : ReportHandler {
           FROM dw.fact_visit v JOIN dw.dim_geo g ON g.route_id = v.route_id LEFT JOIN dw.dim_outlet o ON o.outlet_id = v.outlet_id
           LEFT JOIN app.visit av ON av.client_uuid = v.visit_client_uuid AND av.business_date = v.business_date
          WHERE ${ctx.dateClause("v.business_date")} AND v.visit_kind = 'sr_call' AND NOT v.voided AND v.distance_m IS NOT NULL
-           AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("v.route_id")}
+           AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("v.route_id")}
          GROUP BY 1, 2, 3
         """,
     )

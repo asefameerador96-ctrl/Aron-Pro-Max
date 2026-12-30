@@ -20,24 +20,29 @@ object MemoNumberGapsReport : ReportHandler {
 
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
-        WITH seen AS (
-          SELECT m.user_id, m.business_date, split_part(m.memo_no, '-', 3)::int AS seq, 'memo' AS src, NULL::text AS reason,
-                 (${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("m.route_id")}) AS in_scope
-            FROM app.memo m LEFT JOIN dw.dim_geo g ON g.route_id = m.route_id WHERE ${ctx.dateClause("m.business_date")}
+        WITH vis AS MATERIALIZED (
+          SELECT m.user_id, m.business_date FROM app.memo m LEFT JOIN dw.dim_geo g ON g.route_id = m.route_id
+           WHERE ${ctx.dateClause("m.business_date")} AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("m.route_id")}
+          UNION
+          SELECT a.user_id, a.business_date FROM app.sale_abort a LEFT JOIN dw.dim_geo g ON g.route_id = a.route_id
+           WHERE ${ctx.dateClause("a.business_date")} AND a.memo_no IS NOT NULL AND ${ctx.zoneClause("g.zone_id")} AND ${ctx.placeClause("a.route_id")}),
+        -- every number of a user-day in reach, whatever route it was used on
+        seen AS MATERIALIZED (
+          SELECT m.user_id, m.business_date, split_part(m.memo_no, '-', 3)::int AS seq, 'memo' AS src, NULL::text AS reason
+            FROM vis v JOIN app.memo m ON m.user_id = v.user_id AND m.business_date = v.business_date WHERE ${ctx.dateClause("m.business_date")}
           UNION ALL
-          SELECT a.user_id, a.business_date, split_part(a.memo_no, '-', 3)::int, 'abort', a.reason,
-                 (${ctx.zoneClause("g.zone_id")} AND ${ctx.routeClause("a.route_id")})
-            FROM app.sale_abort a LEFT JOIN dw.dim_geo g ON g.route_id = a.route_id WHERE ${ctx.dateClause("a.business_date")} AND a.memo_no IS NOT NULL),
-        vis AS (SELECT DISTINCT user_id, business_date FROM seen WHERE in_scope),
+          SELECT a.user_id, a.business_date, split_part(a.memo_no, '-', 3)::int, 'abort', a.reason
+            FROM vis v JOIN app.sale_abort a ON a.user_id = v.user_id AND a.business_date = v.business_date WHERE ${ctx.dateClause("a.business_date")} AND a.memo_no IS NOT NULL),
         blocked AS (SELECT *, CASE WHEN seq <= 5000 THEN ((seq - 1) / 500) * 500 ELSE 5000 + ((seq - 5001) / 1000) * 1000 END AS base FROM seen),
-        tops AS (SELECT b.user_id, b.business_date, b.base, max(b.seq) AS top FROM blocked b JOIN vis v ON v.user_id = b.user_id AND v.business_date = b.business_date GROUP BY 1, 2, 3),
-        wanted AS (SELECT t.user_id, t.business_date, t.base, s AS seq FROM tops t CROSS JOIN LATERAL generate_series(t.base + 1, t.top) AS s)
+        tops AS (SELECT b.user_id, b.business_date, b.base, max(b.seq) AS top FROM blocked b GROUP BY 1, 2, 3),
+        used AS (SELECT s.user_id, s.business_date, s.seq, bool_or(s.src = 'memo') AS memo, (array_agg(s.reason) FILTER (WHERE s.src = 'abort'))[1] AS reason FROM seen s GROUP BY 1, 2, 3),
+        wanted AS (SELECT t.user_id, t.business_date, t.base, n AS seq FROM tops t CROSS JOIN LATERAL generate_series(t.base + 1, t.top) AS n)
         SELECT u.username, w.business_date, CASE WHEN w.base < 5000 THEN w.base / 500 ELSE (w.base - 5000) / 1000 END AS device_ordinal, w.seq,
                u.username || '-' || to_char(w.business_date, 'YYMMDD') || '-' || lpad(w.seq::text, 3, '0') AS memo_no,
-               CASE WHEN ab.seq IS NOT NULL THEN 'sale_aborted' ELSE 'missing' END AS explanation, ab.reason AS abort_reason
+               CASE WHEN x.seq IS NOT NULL THEN 'sale_aborted' ELSE 'missing' END AS explanation, x.reason AS abort_reason
           FROM wanted w JOIN app.app_user u ON u.id = w.user_id
-          LEFT JOIN LATERAL (SELECT b.seq, b.reason FROM blocked b WHERE b.user_id = w.user_id AND b.business_date = w.business_date AND b.seq = w.seq AND b.src = 'abort' LIMIT 1) ab ON true
-         WHERE NOT EXISTS (SELECT 1 FROM blocked b WHERE b.user_id = w.user_id AND b.business_date = w.business_date AND b.seq = w.seq AND b.src = 'memo')
+          LEFT JOIN used x ON x.user_id = w.user_id AND x.business_date = w.business_date AND x.seq = w.seq
+         WHERE x.memo IS NOT TRUE
         """,
     )
 }
