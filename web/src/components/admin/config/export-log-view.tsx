@@ -20,7 +20,7 @@ export function ExportLogView({ locale, rows, filters, nextHref }: { locale: Loc
       <PageHeading title={t(locale, "xl.title")} intro={t(locale, "xl.intro")} />
       <FilterBar
         controls={[
-          { param: "user_id", label: t(locale, "audit.filter.actor"), kind: "int", value: filters.user_id },
+          { param: "user_id", label: t(locale, "audit.filter.actor"), kind: "int", value: filters.user_id, pick: "user" },
           { param: "report_key", label: t(locale, "xl.col.report"), kind: "search", value: filters.report_key },
           { param: "from", label: t(locale, "cfgc.from"), kind: "search", value: filters.from },
           { param: "to", label: t(locale, "cfgc.to"), kind: "search", value: filters.to },

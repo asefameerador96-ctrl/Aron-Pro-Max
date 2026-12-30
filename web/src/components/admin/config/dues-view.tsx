@@ -34,7 +34,7 @@ export function DuesView({ locale, rows, status, outlet, nextHref, userId, canCr
     },
   ];
   const fields: OpFieldDef[] = [
-    { name: "outlet_id", label: t(locale, "dues.col.outlet"), kind: "int", required: true },
+    { name: "outlet_id", label: t(locale, "dues.col.outlet"), kind: "int", required: true, pick: "outlet" },
     { name: "kind", label: t(locale, "cfgc.col.kind"), kind: "enum", required: true, options: [{ value: "correction", label: t(locale, "dues.kind.correction") }, { value: "write_off", label: t(locale, "dues.kind.write_off") }] },
     { name: "amount_mtk", label: t(locale, "dues.amount_tk"), kind: "int", required: true, scale: 1000, min: -MAX_ADJUSTMENT_MTK, max: MAX_ADJUSTMENT_MTK, hint: t(locale, "dues.amount.hint") },
     { name: "memo_client_uuid", label: t(locale, "dues.memo"), kind: "text", pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$", nullable: true, maxLength: 36, hint: t(locale, "dues.memo.hint") },
@@ -43,7 +43,7 @@ export function DuesView({ locale, rows, status, outlet, nextHref, userId, canCr
     <div className="space-y-4">
       <PageHeading title={t(locale, "dues.title")} intro={t(locale, "dues.intro")} />
       <FilterBar
-        controls={[{ param: "outlet_id", label: t(locale, "dues.col.outlet"), kind: "int", value: outlet }, { param: "status", label: t(locale, "cfgc.col.status"), kind: "enum", value: status, options: (["pending", "approved", "rejected"] as const).map((s) => ({ value: s, label: t(locale, `dues.status.${s}` as MessageKey) })) }]}
+        controls={[{ param: "outlet_id", label: t(locale, "dues.col.outlet"), kind: "int", value: outlet, pick: "outlet" }, { param: "status", label: t(locale, "cfgc.col.status"), kind: "enum", value: status, options: (["pending", "approved", "rejected"] as const).map((s) => ({ value: s, label: t(locale, `dues.status.${s}` as MessageKey) })) }]}
         applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/dues"
       />
       <DataTable columns={columns} rows={rows} rowKey={(a) => String(a.adjustment_id)} empty={t(locale, "common.empty")} caption={t(locale, "dues.title")} />

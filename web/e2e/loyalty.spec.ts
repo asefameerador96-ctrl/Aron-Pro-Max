@@ -3,7 +3,7 @@
 // enrol an outlet, the gift catalogue, plus the error, offline and long-Bangla states. Seed ids: 1 ASTHA-Q4 (active), 2 DL-OCT (active),
 // 3 SS-NOV (draft), 4 ASTHA-Q3 (ended).
 import { expect, test, type Page } from "@playwright/test";
-import { MOCK, hydrated, loginOk, resetMock } from "./helpers";
+import { anyRecordCanBePicked, MOCK, hydrated, loginOk, resetMock, pick } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
@@ -12,7 +12,7 @@ test.beforeEach(async () => {
 // Login stores the user's own language (Bangla); the text assertions read English, so these switch after login.
 const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
 const superLogin = (page: Page) => loginOk(page, "super1", "super-pass-1", "123456");
-const superEnglish = async (page: Page) => { await superLogin(page); await english(page); };
+const superEnglish = async (page: Page) => { await anyRecordCanBePicked(page); await superLogin(page); await english(page); };
 const REASON = "Owner asked for this programme";
 
 test("gating: Super Admin sees the menu entry, the list and the New button", async ({ page }) => {
@@ -165,7 +165,7 @@ test("enrol an outlet: a negative target is refused, a valid row appears in the 
   await page.goto("/admin/loyalty/1");
   await hydrated(page.getByTestId("loyalty-enrol-form"));
   await hydrated(page.locator("#le-outlet"));
-  await page.locator("#le-outlet").fill("301");
+  await pick(page, "#le-outlet", "301");
   await page.locator("#le-tier").selectOption("gold");
   await page.locator("#le-target").fill("-37500");
   await page.locator("#le-from").fill("2027-01-01");
@@ -288,7 +288,7 @@ test("enrolment refusals: end not after start, an unknown outlet, an overlapping
   await page.goto("/admin/loyalty/1");
   await hydrated(page.getByTestId("loyalty-enrol-form"));
   await hydrated(page.locator("#le-outlet"));
-  await page.locator("#le-outlet").fill("5000");
+  await pick(page, "#le-outlet", "5000");
   await page.locator("#le-from").fill("2027-01-01");
   await page.locator("#le-to").fill("2027-01-01");
   await page.locator("#le-reason").fill("Owner enrolled the outlet");
@@ -297,7 +297,7 @@ test("enrolment refusals: end not after start, an unknown outlet, an overlapping
   await page.locator("#le-to").fill("2027-02-01");
   await page.getByTestId("le-submit").click();
   await expect(page.getByTestId("error-le-outlet")).toContainText("Nothing with this number exists"); // the server's rows[0].outlet_id pointer
-  await page.locator("#le-outlet").fill("102"); // enrolled open-ended since 2026-10-01
+  await pick(page, "#le-outlet", "102"); // enrolled open-ended since 2026-10-01
   await page.getByTestId("le-submit").click();
   await expect(page.getByTestId("loyalty-enrol-banner")).toContainText("already enrolled");
   await page.goto("/admin/loyalty/4");

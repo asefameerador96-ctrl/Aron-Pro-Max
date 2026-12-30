@@ -32,7 +32,7 @@ export function ReachView({ locale, reach, pending, version, zone, nextHref }: {
       <FilterBar
         controls={[
           { param: "version", label: t(locale, "cfgr.version"), kind: "int", value: version === null ? "" : String(version) },
-          { param: "zone", label: t(locale, "cfgr.zone_filter"), kind: "int", value: zone },
+          { param: "zone", label: t(locale, "cfgr.zone_filter"), kind: "int", value: zone, pick: "zone" },
         ]}
         applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/config/reach"
       />

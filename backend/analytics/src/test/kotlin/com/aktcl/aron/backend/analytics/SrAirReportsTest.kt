@@ -82,13 +82,19 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         fun rows(from: String) = fresh.db.jdbi.withHandle<List<String>, Exception> { h -> h.createQuery("SELECT to_jsonb(x)::text FROM (SELECT $cols FROM $from) x ORDER BY 1").mapTo(String::class.java).list() }
         assertEquals(3, rows("dw.v_sr_efficiency_day").size)
         assertEquals(rows("dw.v_sr_efficiency_day"), rows("dw.agg_daily_sr_efficiency"))
-        // The migration's own backfill of the days that were already there gives the same rows.
+        // Days filled by the older rules of V0428 become equal to the view with the refresh of this table alone (the loader's `efficiency` phase).
         val sql = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { it.resolve("db/migrations/V0428__daily_sr_efficiency.sql") }.first { it.isFile }.readText().replace("\r\n", "\n")
         fresh.dataSource.connection.use { c ->
             c.createStatement().use { st ->
                 st.execute("TRUNCATE dw.agg_daily_sr_efficiency")
                 st.execute(sql.substring(sql.indexOf("DO \$do\$"), sql.indexOf("END \$do\$;") + "END \$do\$;".length))
             }
+        }
+        assertTrue(rows("dw.v_sr_efficiency_day") != rows("dw.agg_daily_sr_efficiency"))
+        fresh.db.jdbi.useTransaction<Exception> { h ->
+            val days = h.createQuery("SELECT DISTINCT business_date FROM dw.fact_visit").mapTo(java.time.LocalDate::class.java).list()
+            val routes = h.createQuery("SELECT id FROM app.route").mapTo(Long::class.java).list()
+            assertEquals(3, days.sumOf { RouteDayBulk.efficiency(h, it, routes) })
         }
         assertEquals(rows("dw.v_sr_efficiency_day"), rows("dw.agg_daily_sr_efficiency"))
     }
@@ -100,11 +106,12 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         val a = r.rows().by("username", "sr001")
         assertEquals("2026-10-04", a.str("business_date")); assertEquals("W1", a.str("wing_code")); assertEquals("Div", a.str("division")); assertEquals("T1", a.str("territory_code"))
         assertEquals("Z1", a.str("zone_code")); assertEquals("Zone1", a.str("zone")); assertEquals("R1", a.str("route_code")); assertNull(a.str("house_code"))
-        assertEquals("10:00:00 AM", a.str("first_call_time")); assertEquals("00:05:00", a.str("min_call_duration")); assertEquals("00:05:00", a.str("max_call_duration")); assertEquals("00:05:00", a.str("avg_call_duration"))
+        assertEquals("10:00 AM", a.str("first_call_time")); assertEquals("00:05:00", a.str("min_call_duration")); assertEquals("00:05:00", a.str("max_call_duration")); assertEquals("00:05:00", a.str("avg_call_duration"))
         assertEquals(2, a.num("successful_call").toInt()); assertEquals(1, a.num("memo_with_1_sku_cigarette").toInt()); assertEquals(1, a.num("memo_with_2_sku_cigarette").toInt())
         assertEquals(2, a.num("memo_with_no_blm").toInt()); assertEquals(0, a.num("memo_with_no_internet").toInt()); assertEquals(0, a.num("call_done_under_1_min").toInt())
         assertEquals(1, a.num("memo_9_11_am").toInt()); assertEquals(1, a.num("memo_11_01_pm").toInt()); assertEquals(0, a.num("memo_01_03_pm").toInt()); assertEquals(0, a.num("memo_03_05_pm").toInt())
-        assertEquals("No", a.str("sr_inactive_more_than_2_hour")); assertEquals(1, a.num("outside_geo_sales").toInt())
+        assertEquals("Yes", a.str("sr_inactive_more_than_2_hour")) // no memo from 1 to 5 PM: the previous portal's rule (V0433)
+        assertEquals(1, a.num("outside_geo_sales").toInt())
         // The voided memo and the zero-line memo of sr001 are no successful call; the abandoned call is no completed call.
         val b = r.rows().by("username", "sr002")
         assertEquals(1, b.num("successful_call").toInt()); assertEquals(0, b.num("memo_with_no_blm").toInt()) // the bidi line makes it a BLM memo
@@ -136,7 +143,7 @@ ALTER TABLE app.visit ENABLE TRIGGER USER;
         }
         val raw = run(10, Role.ANALYST, "sr-air-raw").result().rows()
         val b = raw.by("username", "sr002") // still an SR on 2026-10-04: its call AND its memo stay together
-        assertEquals(1, b.num("successful_call").toInt()); assertEquals("10:30:00 AM", b.str("first_call_time"))
+        assertEquals(1, b.num("successful_call").toInt()); assertEquals("10:30 AM", b.str("first_call_time"))
         assertTrue(raw.none { it.str("username") == "amo001" }) // an AMO on that day: neither its Control Call nor its memo is an SR figure
         val s = run(10, Role.ANALYST, "sr-air-summary").result().rows()
         assertEquals(3, s.single { it.str("head") == "Total SR" }.num("sr").toInt()); assertEquals(4, s.single { it.str("head") == "Total Successful Call" }.num("call_number").toInt())

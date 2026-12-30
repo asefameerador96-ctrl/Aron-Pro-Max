@@ -8,7 +8,9 @@ import type { Problem } from "@/contract/types";
 import type { OpKey, TeamOpKey } from "@/lib/admin/ops";
 import { latinDigits, scaledInt } from "@/lib/admin/taka";
 import type { MessageKey } from "@/lib/i18n";
+import { pickKindOf, type PickKind } from "@/lib/admin/pick";
 import { Field, inputClass } from "./field";
+import { IdPicker } from "./id-picker";
 import { ReasonField, REASON_MIN_LENGTH } from "./reason-field";
 
 export interface OpFieldDef {
@@ -29,6 +31,8 @@ export interface OpFieldDef {
   min?: number;
   /** A date field: the earliest allowed date (YYYY-MM-DD). */
   minDate?: string;
+  /** An `int` id field: the record is searched by code or name instead of typing its id. `{ by }` names the field that holds the level (a scope type). */
+  pick?: PickKind | { by: string };
   /** An `*_id` field that may be 0 (the global scope). */
   allowZero?: boolean;
   /** An enum whose option values are numbers (sent as numbers). */
@@ -187,10 +191,12 @@ export function OpForm({ op, endpoint, uuidMembers, params, fields, fixed, versi
     }
   }
 
-  const set = (name: string, v: string) => setValues((s) => ({ ...s, [name]: v }));
+  // A changed level makes the chosen place of the old level meaningless: it is emptied (0 for the whole company).
+  const set = (name: string, v: string) => setValues((s) => ({ ...s, ...Object.fromEntries(fields.filter((f) => typeof f.pick === "object" && f.pick.by === name).map((f) => [f.name, v === "global" ? "0" : ""])), [name]: v }));
+  const kindOf = (f: OpFieldDef): PickKind | null => (typeof f.pick === "object" ? pickKindOf(values[f.pick.by]) : (f.pick ?? null));
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-testid={testId}>
-      {fields.map((f) => (
+      {fields.filter((f) => !(typeof f.pick === "object" && values[f.pick.by] === "global")).map((f) => (
         <Field key={f.name} label={f.label} htmlFor={`f-${f.name}`} required={f.required} hint={f.hint} error={errors[f.name]}>
           {f.kind === "enum" ? (
             <select id={`f-${f.name}`} name={f.name} value={values[f.name] ?? ""} onChange={(e) => set(f.name, e.target.value)} className={inputClass}>
@@ -205,6 +211,8 @@ export function OpForm({ op, endpoint, uuidMembers, params, fields, fixed, versi
             <textarea id={`f-${f.name}`} name={f.name} value={values[f.name] ?? ""} onChange={(e) => set(f.name, e.target.value)} maxLength={f.maxLength} rows={3} className={inputClass} />
           ) : f.kind === "checkbox" ? (
             <input id={`f-${f.name}`} name={f.name} type="checkbox" checked={values[f.name] === "true"} onChange={(e) => set(f.name, e.target.checked ? "true" : "false")} className="h-4 w-4" />
+          ) : kindOf(f) ? (
+            <IdPicker key={kindOf(f)} id={`f-${f.name}`} kind={kindOf(f)!} value={values[f.name] ?? ""} onChange={(v) => set(f.name, v)} invalid={Boolean(errors[f.name])} className={inputClass} />
           ) : (
             <input
               id={`f-${f.name}`}

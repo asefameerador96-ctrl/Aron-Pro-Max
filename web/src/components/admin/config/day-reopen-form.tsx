@@ -18,6 +18,7 @@ import { latinDigits } from "@/lib/admin/taka";
 import type { Schemas } from "@/contract/types";
 import { formatBusinessDate, type MessageKey } from "@/lib/i18n";
 import { Field, inputClass } from "../kit/field";
+import { IdPicker } from "../kit/id-picker";
 
 export const REOPEN_REASON_MIN = 10;
 export const REOPEN_REASON_MAX = 500;
@@ -171,7 +172,7 @@ export function DayReopenForm({ zone, date, today, testId = "reopen-form" }: { z
     <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-testid={testId}>
       <p className="text-sm text-slate-600" data-testid="reopen-window">{t("tsoman.reopen.window_hint")}</p>
       <Field label={t("cfgc.col.zone")} htmlFor="reopen-zone" required error={errors.zone_id}>
-        <input id="reopen-zone" name="zone_id" type="text" inputMode="numeric" value={values.zone} onChange={(e) => set("zone", e.target.value)} maxLength={15} aria-invalid={errors.zone_id ? true : undefined} className={inputClass} />
+        <IdPicker id="reopen-zone" kind="zone" value={values.zone} onChange={(v) => set("zone", v)} invalid={Boolean(errors.zone_id)} className={inputClass} />
       </Field>
       <Field label={t("cfgc.col.date")} htmlFor="reopen-date" required error={errors.business_date}>
         <input id="reopen-date" name="business_date" type="date" max={today} value={values.date} onChange={(e) => set("date", e.target.value)} aria-invalid={errors.business_date ? true : undefined} className={inputClass} />

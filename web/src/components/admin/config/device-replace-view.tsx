@@ -16,7 +16,7 @@ export function DeviceReplaceView({ locale, device }: { locale: Locale; device: 
         { value: "revoke_now", label: t(locale, "dev.replace.revoke_now") },
       ],
     },
-    { name: "new_device_user_id", label: t(locale, "dev.replace.user"), kind: "int", nullable: true, hint: t(locale, "dev.replace.user.hint"), initial: "" },
+    { name: "new_device_user_id", label: t(locale, "dev.replace.user"), kind: "int", nullable: true, hint: t(locale, "dev.replace.user.hint"), initial: "", pick: "user" },
   ];
   if (device.status !== "active" && device.status !== "suspended") {
     return (

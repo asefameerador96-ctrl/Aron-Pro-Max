@@ -1,5 +1,6 @@
 // F-ADM-043 Config page P6: versions, compare two, revert or roll back (always a NEW version).
 import { DataTable, type Column } from "@/components/admin/kit/data-table";
+import { pickKindOf } from "@/lib/admin/pick";
 import { FilterBar } from "@/components/admin/kit/filter-bar";
 import { OpInline } from "@/components/admin/kit/op-inline";
 import { Card, NextLink, PageHeading } from "@/components/admin/kit/page";
@@ -69,7 +70,7 @@ export function HistoryView({ locale, versions, nextHref, canWrite, compare, a, 
           controls={[
             { param: "key", label: t(locale, "cfgc.col.key"), kind: "search", value: keyFilter.key },
             { param: "scope_type", label: t(locale, "cfgc.scope.type"), kind: "search", value: keyFilter.scope_type },
-            { param: "scope_id", label: t(locale, "cfgc.scope.id"), kind: "int", value: keyFilter.scope_id },
+            { param: "scope_id", label: t(locale, "cfgc.scope.id"), kind: "int", value: keyFilter.scope_id, pick: pickKindOf(keyFilter.scope_type) },
           ]}
           applyLabel={t(locale, "common.filter")} clearLabel={t(locale, "common.clear")} allLabel={t(locale, "common.all")} clearHref="/admin/config/history"
         />

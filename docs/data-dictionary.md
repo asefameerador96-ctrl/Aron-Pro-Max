@@ -8893,20 +8893,20 @@ Stable view: one row per business date, route and SR with the day's call and mem
 | `user_id` | bigint | null |  | The SR (app.app_user) who made the calls or memos; names are resolved by the API, not in dw. |
 | `service_start_at` | timestamp with time zone | null |  | UTC time the SR started the day in the app: the day's check-in, else the route's first day_open; null when neither exists. |
 | `first_call_at` | timestamp with time zone | null |  | UTC time the first completed SR call of the day was opened; null when the SR has memos but no completed call row. |
-| `min_call_s` | integer | null |  | Shortest call of the day in seconds (opened to ended; a negative duration is left out). |
-| `max_call_s` | integer | null |  | Longest call of the day in seconds (actual, not capped). |
-| `avg_call_s` | numeric | null |  | Average call length in seconds with each call capped at 600 s before averaging; null when no call has a valid duration. |
+| `min_call_s` | integer | null |  | Shortest call with a sale of the day in seconds (opened to ended; a negative length is left out). |
+| `max_call_s` | integer | null |  | Longest call with a sale of the day in seconds (actual, not capped). |
+| `avg_call_s` | numeric | null |  | Average length in seconds of the calls with a sale, each capped at 600 s before averaging. |
 | `successful_calls` | integer | null |  | Active device memos of the route-day with a sale line of quantity above 0 (a call with a sale, any category). |
 | `memo_1_sku_cigarette` | integer | null |  | Memos with exactly one distinct cigarette SKU. |
 | `memo_2_sku_cigarette` | integer | null |  | Memos with exactly two distinct cigarette SKUs (information only, not in AIR). |
 | `memo_no_blm` | integer | null |  | Memos with no bidi, lighter or match SKU (cigarette-only memos). |
 | `memo_no_internet` | integer | null |  | Memos captured while the phone had no connection (information only, not in AIR). |
-| `calls_under_1_min` | integer | null |  | Completed calls shorter than one minute (information only, not in AIR). |
+| `calls_under_1_min` | integer | null |  | Calls with a sale shorter than one minute (information only, not in AIR). |
 | `memo_9_11` | integer | null |  | Memos committed from 09:00 to before 11:00 Dhaka time. |
 | `memo_11_13` | integer | null |  | Memos committed from 11:00 to before 13:00 Dhaka time. |
 | `memo_13_15` | integer | null |  | Memos committed from 13:00 to before 15:00 Dhaka time. |
 | `memo_15_17` | integer | null |  | Memos committed from 15:00 to before 17:00 Dhaka time; memos before 09:00 or from 17:00 are in no window. |
-| `inactive_over_2h` | boolean | null |  | True when a call started more than two hours after the latest end of the calls before it. |
+| `inactive_over_2h` | boolean | null |  | True when at least one of the windows 09-11, 11-13, 13-15 and 15-17 has no memo. |
 | `outside_geo_calls` | integer | null |  | Completed calls made outside the geo-fence radius (geo_action force_sale). |
 | `data_origin` | app.data_origin | null |  | Origin of the route (production, pilot, test, seed): app.route.data_origin via dw.v_dim_geo. |
 | `is_effective` | boolean | null |  | Always true: the row is an aggregate built from effective calls and memos only. |

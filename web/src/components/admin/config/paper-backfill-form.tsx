@@ -8,11 +8,16 @@ import type { Problem } from "@/contract/types";
 import { takaToMtk } from "@/lib/admin/taka";
 import type { MessageKey } from "@/lib/i18n";
 import { Field, inputClass } from "../kit/field";
+import { IdPicker } from "../kit/id-picker";
+import type { PickKind } from "@/lib/admin/pick";
 import { ReasonField, REASON_MIN_LENGTH } from "../kit/reason-field";
 
 const MEMO_NO = /^[a-z][a-z0-9]{2,31}-\d{6}-\d{3,4}$/;
 const KINDS = ["sale"] as const; // promotion and free lines are deferred (docs/27); the server accepts only sale
 type Line = { sku_id: string; qty: string; kind: (typeof KINDS)[number] };
+
+/** The fields that hold a record: searched by code or name. */
+const PICKS: Partial<Record<string, PickKind>> = { user_id: "user", route_id: "route", outlet_id: "outlet" };
 
 export function PaperBackfillForm() {
   const { t, problem } = useI18n();
@@ -73,7 +78,7 @@ export function PaperBackfillForm() {
 
   const field = (k: keyof typeof v, label: string, hint?: string) => (
     <Field label={label} htmlFor={`pb-${k}`} required hint={hint} error={errors[k]}>
-      <input id={`pb-${k}`} type={k === "business_date" ? "date" : "text"} value={v[k]} onChange={(ev) => set(k, ev.target.value)} className={inputClass} />
+      {PICKS[k] ? <IdPicker id={`pb-${k}`} kind={PICKS[k]!} value={v[k]} onChange={(x) => set(k, x)} invalid={Boolean(errors[k])} className={inputClass} /> : <input id={`pb-${k}`} type={k === "business_date" ? "date" : "text"} value={v[k]} onChange={(ev) => set(k, ev.target.value)} className={inputClass} />}
     </Field>
   );
   return (
@@ -90,7 +95,7 @@ export function PaperBackfillForm() {
         <p className="text-sm font-medium">{t("de.lines")}</p>
         {lines.map((l, i) => (
           <div key={i} className="flex flex-wrap items-start gap-2">
-            <input aria-label={t("de.sku_id")} placeholder={t("de.sku_id")} value={l.sku_id} onChange={(ev) => setLines((s) => s.map((x, j) => (j === i ? { ...x, sku_id: ev.target.value } : x)))} className={`${inputClass} w-28`} />
+            <IdPicker id={`pb-sku-${i}`} kind="sku" ariaLabel={t("de.sku_id")} value={l.sku_id} onChange={(id) => setLines((s) => s.map((x, j) => (j === i ? { ...x, sku_id: id } : x)))} className={`${inputClass} w-56`} />
             <input aria-label={t("de.qty")} placeholder={t("de.qty")} value={l.qty} inputMode="numeric" onChange={(ev) => setLines((s) => s.map((x, j) => (j === i ? { ...x, qty: digitsOnly(ev.target.value) } : x)))} className={`${inputClass} w-28`} />
             <select aria-label={t("cfgc.col.kind")} value={l.kind} onChange={(ev) => setLines((s) => s.map((x, j) => (j === i ? { ...x, kind: ev.target.value as Line["kind"] } : x)))} className={`${inputClass} w-44`}>
               {KINDS.map((k) => (<option key={k} value={k}>{t(`de.kind.${k}` as MessageKey)}</option>))}

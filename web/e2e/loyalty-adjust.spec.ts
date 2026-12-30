@@ -1,14 +1,14 @@
 // Points adjustment of a programme (portal-loyalty, contract 1.23.0): the single form, the CSV upload with its dry-run preview then apply, the ledger view,
 // role checks (a read-only grant sees the ledger and no form), and the Bangla screen. Seed: programme 1 ASTHA-Q4 (active), 3 SS-NOV (draft).
 import { expect, test, type Page } from "@playwright/test";
-import { hydrated, loginOk, resetMock } from "./helpers";
+import { anyRecordCanBePicked, hydrated, loginOk, resetMock, pick } from "./helpers";
 
 test.beforeEach(async () => {
   await resetMock();
 });
 
 const english = async (page: Page) => { await page.getByTestId("user-menu").locator("summary").click(); await page.getByRole("link", { name: "English" }).click(); await page.waitForLoadState("networkidle"); };
-const superEnglish = async (page: Page) => { await loginOk(page, "super1", "super-pass-1", "123456"); await english(page); };
+const superEnglish = async (page: Page) => { await anyRecordCanBePicked(page); await loginOk(page, "super1", "super-pass-1", "123456"); await english(page); };
 const csv = (text: string) => ({ name: "points.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
 
 test("single adjustment: errors sit beside their fields, a valid post shows in the ledger with its reason, an overdraw needs the box", async ({ page }) => {
@@ -22,7 +22,7 @@ test("single adjustment: errors sit beside their fields, a valid post shows in t
   await expect(page.getByTestId("error-adj-outlet")).toBeVisible();
   await expect(page.getByTestId("error-adj-points")).toBeVisible();
   await expect(page.getByTestId("error-adj-reason")).toBeVisible();
-  await page.locator("#adj-outlet").fill("101");
+  await pick(page, "#adj-outlet", "101");
   await page.locator("#adj-points").fill("50");
   await page.locator("#adj-reason").fill("Opening balance loaded by the office");
   await page.getByTestId("adj-submit").click();
@@ -31,7 +31,7 @@ test("single adjustment: errors sit beside their fields, a valid post shows in t
   await expect(page.getByTestId("programme-ledger")).toContainText("+50");
   await expect(page.getByTestId("programme-ledger")).toContainText("Opening balance loaded by the office");
   // A debit past zero is refused until the box is ticked.
-  await page.locator("#adj-outlet").fill("101");
+  await pick(page, "#adj-outlet", "101");
   await page.locator("#adj-points").fill("-80");
   await page.locator("#adj-reason").fill("Correction of a wrong load");
   await page.getByTestId("adj-submit").click();

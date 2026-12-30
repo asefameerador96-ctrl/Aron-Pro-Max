@@ -13,6 +13,7 @@ import { businessDate } from "@/lib/i18n";
 import { ADJ_MAX_FILE_BYTES, ADJ_MAX_DEBITS, adjustFailureKey, debitRows, emptyAdjustForm, parseAdjustFile, signed, validateAdjust, type AdjustForm, type AdjustRow } from "@/lib/admin/loyalty-adjust";
 import { nextAttempt } from "@/lib/admin/loyalty";
 import { Field, inputClass } from "./kit/field";
+import { IdPicker } from "./kit/id-picker";
 import { ReasonField } from "./kit/reason-field";
 
 type RowError = { row: number; column: string; code: string; balance_points?: number };
@@ -138,7 +139,7 @@ export function LoyaltyAdjustForm({ programmeId, active }: { programmeId: number
         <form onSubmit={submitSingle} noValidate className="space-y-4" data-testid="adjust-form">
           <div className="grid gap-4 md:grid-cols-3">
             <Field label={t("loy.adj.outlet")} htmlFor="adj-outlet" required error={errors.outlet_id}>
-              <input id="adj-outlet" inputMode="numeric" value={f.outlet_id} onChange={(ev) => set("outlet_id", ev.target.value)} className={inputClass} autoComplete="off" />
+              <IdPicker id="adj-outlet" kind="outlet" value={f.outlet_id} onChange={(v) => set("outlet_id", v)} invalid={Boolean(errors.outlet_id)} className={inputClass} />
             </Field>
             <Field label={t("loy.adj.points")} htmlFor="adj-points" required hint={t("loy.adj.points_hint")} error={errors.points}>
               <input id="adj-points" inputMode="numeric" value={f.points} onChange={(ev) => set("points", ev.target.value)} className={inputClass} autoComplete="off" />

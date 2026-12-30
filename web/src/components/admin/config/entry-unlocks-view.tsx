@@ -17,7 +17,7 @@ export function EntryUnlocksView({ locale, rows, nextHref, canWrite }: { locale:
   ];
   const fields: OpFieldDef[] = [
     { name: "scope_type", label: t(locale, "cfgc.scope.type"), kind: "enum", required: true, options: [{ value: "zone", label: t(locale, "cfgc.scope.zone") }, { value: "route", label: t(locale, "cfgc.scope.route") }] },
-    { name: "scope_id", label: t(locale, "cfgc.scope.id"), kind: "int", required: true },
+    { name: "scope_id", label: t(locale, "cfgc.scope.id"), kind: "int", required: true, pick: { by: "scope_type" } },
     { name: "from", label: t(locale, "cfgc.from"), kind: "date", required: true },
     { name: "to", label: t(locale, "cfgc.to"), kind: "date", required: true },
     { name: "ttl_h", label: t(locale, "eu.ttl"), kind: "int", hint: t(locale, "eu.ttl.hint"), max: 168, min: 1 },
