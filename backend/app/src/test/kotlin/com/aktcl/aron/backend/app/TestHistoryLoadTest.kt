@@ -158,6 +158,27 @@ class TestHistoryLoadTest {
     }
 
     @Test
+    fun `the promotions of a day become rows of its memos on inactive offers, once, and the memo's own money stays`() {
+        val d = LocalDate.parse("2026-10-20"); val set = "t7"
+        loader(d, set).load(d)
+        fresh.db.jdbi.useTransaction<Exception> { h -> com.aktcl.aron.backend.analytics.Aggregator.refreshDimensions(h) } // the command does this once at its start
+        val cat = fresh.db.jdbi.withHandle<String, Exception> { h -> h.createQuery("SELECT p.category_code FROM dw.v_dim_product p JOIN app.sku s ON s.id = p.sku_id WHERE s.short_name = :s").bind("s", sku).mapTo(String::class.java).one() }
+        val file = gz("MIR-SR-D\t${out[0]}\tCash name\tcash\t$cat\t0\t20000\nMIR-SR-D\t${out[0]}\tCash name\tcash\t$cat\t0\t5000\nMIR-SR-D\t${out[1]}\tCard name\tcard\t$cat\t0\t10000\n" +
+            "MIR-SR-D\t${out[1]}\tGift name\tgift\t$cat\t2\t0\nMIR-SR-D\t${out[0]}\tBox name\tproduct\t$cat\t1\t0\nMIR-SR-D\t${out[2]}\tCash name\tcash\t$cat\t0\t7000\n")
+        val before = q("SELECT sum(net_mtk + offer_discount_mtk) FROM app.memo WHERE business_date = DATE '$d'")
+        fun once() = TestHistoryLoad(fresh.db, set, { n -> if (n.startsWith("promos")) ByteArrayInputStream(file) else null }, {}, LocalDate.parse("2026-12-29")).promotions(d)
+        assertEquals(4 to 1L, once(), "two rows of one promotion and shop are one; a shop without a memo is counted, not invented")
+        assertEquals(0 to 0L, once(), "the second run changes nothing")
+        val at = "FROM app.memo_discount x JOIN app.offer o ON o.id = x.offer_id JOIN app.offer_version v ON v.id = x.offer_version_id AND o.current_version_id = v.id WHERE x.business_date = DATE '$d'"
+        assertEquals(4, q("SELECT count(*) $at AND o.status = 'inactive' AND x.line_no IS NOT NULL AND x.data_origin IS NOT NULL"))
+        assertEquals(25_000, q("SELECT sum(x.value_mtk) $at AND v.title_en = 'Cash name' AND x.kind = 'offer' AND x.tier_no IS NULL"))
+        assertEquals(1, q("SELECT count(*) $at AND v.title_en = 'Card name' AND x.prize_no = 1"))
+        assertEquals(2, q("SELECT sum(x.qty_base) $at AND v.title_en = 'Gift name' AND x.kind = 'free_goods' AND x.tier_no IS NULL"))
+        assertEquals(1, q("SELECT count(*) $at AND v.title_en = 'Box name' AND x.kind = 'free_goods' AND x.tier_no = 1"))
+        assertEquals(before, q("SELECT sum(net_mtk + offer_discount_mtk) FROM app.memo WHERE business_date = DATE '$d'"))
+    }
+
+    @Test
     fun `Fridays, today and future dates are refused`() {
         for (d in listOf("2026-10-02", "2026-12-29", "2027-01-04")) assertFailsWith<IllegalArgumentException>(d) { loader(LocalDate.parse(d)).load(LocalDate.parse(d)) }
         assertEquals(0, q("SELECT count(*) FROM app.visit WHERE extract(isodow FROM business_date) = 5 OR business_date >= DATE '2026-12-29'"))

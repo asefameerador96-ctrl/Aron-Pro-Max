@@ -28,6 +28,7 @@ import kotlin.system.exitProcess
  *  - `lines-<date>.tsv.gz`       route, user, outlet, sku, quantity in base units, price in milli-taka, time
  *  - `attendance-<date>.tsv.gz`  user, check_in|check_out, time, lat, lng
  *  - `calls-<date>.tsv.gz`       (optional) route, outlet, 1 when the phone had no internet, the zero-sale reason code; only the calls that have one of the two
+ *  - `promos-<date>.tsv.gz`      (phase `promotions`) route, outlet, promotion name, cash|card|gift|product, category code, units given, value in milli-taka
  *
  * A call starts at the time of its sale and ends when the position was taken: that is how the previous system measured a call (its first call, call lengths and two-hour windows
  * come out of the same two times). A call without a sale has the one time. [retime] gives the days loaded before this rule the same times, flags and reasons.
@@ -109,6 +110,28 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
         h.execute("SET LOCAL session_replication_role = 'origin'")
         DROP.forEach { h.execute(it) }
         done
+    }
+
+    /**
+     * The promotions the memos of a loaded date were given, as `app.memo_discount` rows. Each promotion of the files becomes one offer, INACTIVE from the start, so no phone ever
+     * gets it. The amounts are a record of what the previous system paid: the memo's own money stays as loaded, because the source's price is the price before the incentive
+     * (D-ASTHA-VALUE-01). A date is done once. Returns the rows written and the file rows without a memo.
+     */
+    fun promotions(date: LocalDate): Pair<Int, Long> = db.jdbi.inTransaction<Pair<Int, Long>, Exception> { h ->
+        val done = h.createQuery("SELECT EXISTS (SELECT 1 FROM app.memo_discount WHERE business_date = :d AND first_batch_uuid = :b)").bind("d", date).bind("b", batchOf(date)).mapTo(Boolean::class.java).one()
+        if (done) return@inTransaction 0 to 0L
+        h.execute("CREATE TEMP TABLE th_promos (route text, outlet text, title text, kind text, category text, qty bigint, value bigint) ON COMMIT DROP")
+        copy(h, "th_promos", "promos-$date")
+        // Several sets run side by side; the offers are made by one of them.
+        h.execute("SELECT pg_advisory_xact_lock(hashtext('aron-test-history-offers'))")
+        PROMO_OFFERS.forEach { h.execute(it) }
+        PROMO_STAGE.forEach { q -> h.createUpdate(q).also { if (":d" in q) it.bind("d", date).bind("b", batchOf(date)) }.execute() }
+        h.execute("SET LOCAL session_replication_role = 'replica'")
+        val rows = h.createUpdate(PROMO).bind("d", date).bind("b", batchOf(date)).bind("s", "$set|$date").execute()
+        h.execute("SET LOCAL session_replication_role = 'origin'")
+        val lost = h.createQuery("SELECT count(*) FROM th_p WHERE memo_uuid IS NULL").mapTo(Long::class.java).one()
+        for (t in listOf("th_promos", "th_p")) h.execute("DROP TABLE $t")
+        rows to lost
     }
 
     /**
@@ -287,6 +310,42 @@ class TestHistoryLoad(private val db: Database, private val set: String, private
                    row_number() OVER (PARTITION BY v.route_id, v.user_id, v.outlet_id ORDER BY v.sku_id), v.sku_id, 'sale', v.qty, s.base_unit, 1, v.qty, 'outlet', :d, v.price, 1, v.qty::bigint * v.price, t.origin
               FROM th_l v JOIN app.sku s ON s.id = v.sku_id JOIN th_v t USING (route_id, user_id, outlet_id) ORDER BY v.route_id"""
 
+        /** One inactive offer per promotion name, kind and category. */
+        private const val PROMO_CODE = "'TH_' || upper(substr(md5(x.title || '|' || x.kind || '|' || x.category), 1, 12))"
+        private val PROMO_OFFERS = listOf(
+            "INSERT INTO app.offer (code, group_code, status) SELECT DISTINCT $PROMO_CODE, $PROMO_CODE, 'inactive' FROM th_promos x WHERE NOT EXISTS (SELECT 1 FROM app.offer o WHERE o.code = $PROMO_CODE)",
+            """INSERT INTO app.offer_version (offer_id, version_no, offer_type, level, title_en, valid_from, valid_to, threshold_qty_base, discount_mtk_per_unit, reward_sku_id, reward_qty_base, stacking, rule, change_reason)
+               SELECT o.id, 1, CASE WHEN x.kind IN ('cash', 'card') THEN 'amount_per_unit' ELSE 'free_qty' END, 'line', x.title, DATE '2026-10-01', DATE '2026-12-31',
+                      CASE WHEN x.kind NOT IN ('cash', 'card') THEN 1 END, CASE WHEN x.kind IN ('cash', 'card') THEN 1 END,
+                      CASE WHEN x.kind NOT IN ('cash', 'card') THEN (SELECT min(p.sku_id) FROM dw.v_dim_product p WHERE p.category_code = x.category) END, CASE WHEN x.kind NOT IN ('cash', 'card') THEN 1 END,
+                      'stackable', '{}'::jsonb, 'test history'
+                 FROM (SELECT DISTINCT title, kind, category FROM th_promos) x JOIN app.offer o ON o.code = $PROMO_CODE WHERE o.current_version_id IS NULL""",
+            "UPDATE app.offer o SET current_version_id = v.id FROM app.offer_version v WHERE v.offer_id = o.id AND o.current_version_id IS NULL AND o.code LIKE 'TH\\_%'",
+        )
+
+        /** The rows of the file on the memos of this load: the line is the biggest one of the promotion's category; without one the category's first SKU carries the category. */
+        private val PROMO_STAGE = listOf(
+            "ANALYZE th_promos",
+            """CREATE TEMP TABLE th_p ON COMMIT DROP AS
+               WITH m AS MATERIALIZED (SELECT DISTINCT ON (route_id, outlet_id) route_id, outlet_id, client_uuid, user_id, captured_at, received_at, data_origin
+                                         FROM app.memo WHERE business_date = :d AND first_batch_uuid = :b ORDER BY route_id, outlet_id, gross_mtk DESC),
+               l AS MATERIALIZED (SELECT DISTINCT ON (l.memo_client_uuid, p.category_code) l.memo_client_uuid, p.category_code, l.line_no, l.sku_id, l.qty_base
+                                    FROM app.memo_line l JOIN dw.v_dim_product p ON p.sku_id = l.sku_id WHERE l.business_date = :d AND l.first_batch_uuid = :b
+                                   ORDER BY l.memo_client_uuid, p.category_code, l.gross_mtk DESC, l.line_no),
+               x AS MATERIALIZED (SELECT r.id AS route_id, u.id AS outlet_id, o.id AS offer_id, o.current_version_id, x.kind, x.category, sum(x.qty)::int AS qty, sum(x.value)::bigint AS value
+                                    FROM th_promos x JOIN app.route r ON r.code = x.route JOIN app.outlet u ON u.code = x.outlet JOIN app.offer o ON o.code = $PROMO_CODE GROUP BY 1, 2, 3, 4, 5, 6)
+               SELECT x.*, m.client_uuid AS memo_uuid, m.user_id, m.captured_at, m.received_at, m.data_origin, l.line_no, l.qty_base AS basis,
+                      coalesce(l.sku_id, (SELECT min(p.sku_id) FROM dw.v_dim_product p WHERE p.category_code = x.category)) AS sku_id
+                 FROM x LEFT JOIN m ON m.route_id = x.route_id AND m.outlet_id = x.outlet_id LEFT JOIN l ON l.memo_client_uuid = m.client_uuid AND l.category_code = x.category""",
+        )
+        private val PROMO = """
+            INSERT INTO app.memo_discount (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, memo_client_uuid, kind, sku_id, qty_base, value_mtk,
+                                           offer_id, offer_version_id, basis_qty_base, line_no, data_origin, tier_no, prize_no)
+            SELECT md5(:s || '|p|' || route_id || '|' || outlet_id || '|' || offer_id)::uuid, md5(:s || '|p|' || route_id || '|' || outlet_id || '|' || offer_id)::uuid, :d, user_id, route_id, captured_at, 1, :b, received_at,
+                   memo_uuid, CASE WHEN kind IN ('cash', 'card') THEN 'offer' ELSE 'free_goods' END, sku_id, qty, value, offer_id, current_version_id, basis, line_no, data_origin,
+                   CASE WHEN kind IN ('card', 'product') THEN 1 END, CASE WHEN kind = 'card' THEN 1 END
+              FROM th_p WHERE memo_uuid IS NOT NULL ORDER BY route_id, outlet_id"""
+
         private val ATTENDANCE = """
             INSERT INTO app.attendance_event (client_uuid, family_uuid, business_date, user_id, route_id, captured_at, config_version, first_batch_uuid, received_at, kind, fix_status, fix_lat, fix_lng)
             SELECT md5(:s || '|a|' || u.id || '|' || x.kind)::uuid, md5(:s || '|a|' || u.id || '|' || x.kind)::uuid, :d, u.id,
@@ -336,6 +395,7 @@ fun main() {
                     val t0 = System.nanoTime()
                     if ("load" in phases) load.load(d).let { c -> line("load set=$set date=$d skipped=${c.skipped} lines=${c.lines} memos=${c.memos} visits=${c.visits} route_days=${c.routeDays} attendance=${c.attendance} unknown=${c.unknown} ms=${(System.nanoTime() - t0) / 1_000_000}") }
                     val t1 = System.nanoTime()
+                    if ("promotions" in phases) { line("promotions set=$set date=$d ${load.promotions(d).let { c -> "rows=${c.first} no_memo=${c.second}" }} ms=${(System.nanoTime() - t1) / 1_000_000}"); continue }
                     if ("efficiency" in phases) { line("efficiency set=$set date=$d rows=${load.efficiency(d)} ms=${(System.nanoTime() - t1) / 1_000_000}"); continue }
                     val (right, built) = if ("redo" in phases || "load" !in phases && "retime" !in phases) false to false else load.state(d)
                     if (right && built) { line("day set=$set date=$d done already"); continue }

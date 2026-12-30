@@ -19,6 +19,8 @@ import kotlin.test.assertTrue
  */
 class AsthaOutletReportTest : ReportFixture() {
     override val extraSql: String get() = javaClass.classLoader.getResourceAsStream("astha_report_extra.sql")!!.bufferedReader().readText()
+    /** This class pins the net value; the default (list-price value) is pinned by [AsthaListValueTest]. */
+    override val configOverrides = mapOf<String, kotlinx.serialization.json.JsonElement>("cfg.kpi.value_net_of_discount" to kotlinx.serialization.json.JsonPrimitive(true))
 
     private fun month(extra: String = "") = """{"period":{"from":"2026-10-01","to":"2026-10-31"},"output":{"format":"json","page_size":500}$extra}"""
     private fun JsonObject.long(k: String) = num(k).toLong()
@@ -82,5 +84,18 @@ class AsthaOutletReportTest : ReportFixture() {
         val later = run(10, Role.ANALYST, "astha", """{"period":{"from":"2026-10-05","to":"2026-10-31"},"output":{"format":"json","page_size":500}}""").result().rows()
         assertEquals(4, later.size); assertTrue(later.all { it.long("volume_till_date") == 0L && it.long("memo_till_date") == 0L })
         assertEquals(emptyList(), run(10, Role.ANALYST, "astha", """{"period":{"from":"2026-11-01","to":"2026-11-30"},"output":{"format":"json","page_size":500}}""").result().rows())
+    }
+}
+
+/** The default of `cfg.kpi.value_net_of_discount` (off, D-ASTHA-VALUE-01): the Astha value is the value of the sales at their price, offers not taken off; volume and memos are the same. */
+class AsthaListValueTest : ReportFixture() {
+    override val extraSql: String get() = javaClass.classLoader.getResourceAsStream("astha_report_extra.sql")!!.bufferedReader().readText()
+
+    @Test
+    fun theValueIsTheSalesAtTheirPriceWithoutTheOffers() = app {
+        val rows = run(10, Role.ANALYST, "astha", """{"period":{"from":"2026-10-01","to":"2026-10-31"},"output":{"format":"json","page_size":500}}""").result().rows()
+        val o1 = rows.by("outlet_code", "O1"); val o4 = rows.by("outlet_code", "O4")
+        assertEquals(16_000L, o1.num("value_till_date_mtk").toLong()); assertEquals(984_000L, o1.num("value_remaining_mtk").toLong()); assertEquals(20L, o1.num("volume_till_date").toLong())
+        assertEquals(5_000L, o4.num("value_till_date_mtk").toLong()); assertEquals(1L, o1.num("memo_till_date").toLong())
     }
 }

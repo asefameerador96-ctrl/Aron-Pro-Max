@@ -32,13 +32,14 @@ internal object ReportLimits {
  *  - [airFirstCallCutoff] (HH:mm, Dhaka), [airShortCallSeconds], [airOutsideGeoCalls], [airGradeAMax], [airGradeBMax]: the cut-offs and grade bands of the SR Efficiency sheets (V0430).
  *  - [geoLayout] `vendor`, `both` or `new` (Geo Fencing Progression columns).
  *  - [geoCountRule] `any_location` (every completed call with a real position counts as captured, as the previous system counts) or `in_radius` (only a call inside the shop's radius) (V0435).
+ *  - [valueNetOfDiscount] `cfg.kpi.value_net_of_discount`: the Astha value is the list-price value of the sales (false, the default and the previous system) or that less the offers given.
  *  - [stdMemoSubtotals] zone, territory, division, wing and grand total rows in the STD Memo Excel file.
  */
 class ReportSettings(
     val airFlagRule: String = "min_days", val airFlagMinDays: Int = 14, val airWorkingDaysOnly: Boolean = false,
     val geoLayout: String = "both", val stdMemoSubtotals: Boolean = true,
     val airFirstCallCutoff: String = "10:00", val airShortCallSeconds: Int = 180, val airOutsideGeoCalls: Int = 10, val airGradeAMax: Int = 20, val airGradeBMax: Int = 40,
-    val geoCountRule: String = "any_location",
+    val geoCountRule: String = "any_location", val valueNetOfDiscount: Boolean = false,
 ) {
     /** The condition of a captured call on `dw.v_visit` [alias], see [geoCountRule]. A mocked position never counts. */
     fun capturedClause(alias: String): String =
@@ -64,6 +65,7 @@ class ReportSettings(
             airGradeBMax = runCatching { config.int("cfg.report.air_grade_b_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 40,
             geoLayout = runCatching { config.string("cfg.report.geo_progression_layout") }.getOrNull()?.takeIf { it in setOf("vendor", "both", "new") } ?: "both",
             geoCountRule = runCatching { config.string("cfg.report.geo_count_rule") }.getOrNull()?.takeIf { it == "any_location" || it == "in_radius" } ?: "any_location",
+            valueNetOfDiscount = runCatching { config.bool("cfg.kpi.value_net_of_discount") }.getOrDefault(false),
             stdMemoSubtotals = runCatching { config.bool("cfg.report.std_memo_subtotals") }.getOrDefault(true),
         )
     }

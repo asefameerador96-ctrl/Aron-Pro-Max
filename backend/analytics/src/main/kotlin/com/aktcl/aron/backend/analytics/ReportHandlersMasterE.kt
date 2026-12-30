@@ -152,8 +152,9 @@ object PromotionSpecReport : ReportHandler {
  *    is the target for all cigarettes (D-ASTHA-LIST-02); Memo target: the outlet's all-brand memo row (the memo target is per
  *    outlet, never per brand); Value target: the sum of every row's `value_target_mtk`.
  *  - Till Date Volume: cigarette sale-line quantity (base units, sticks) of the outlet's ACTIVE (latest version) memos, whoever made them. Till Date Memo: the distinct
- *    such memos that contain a cigarette line. Till Date Value: the cigarette sale lines' gross LESS the offers priced on those lines, which is what the SR's device
- *    showed at the sale (not quantity times a list price). A memo-level (Entire Memo) offer (no line, no SKU) is put on the memo's cigarette lines: all of it for a
+ *    such memos that contain a cigarette line. Till Date Value: the cigarette sale lines' gross at the price of the sale, as the previous system counts it (checked on a
+ *    quarter of one wing: every shop with the same volume has the same value). With `cfg.kpi.value_net_of_discount` on it is that LESS the offers priced on those lines,
+ *    which is what the SR's device showed at the sale; the KPI and programme figures follow the same switch. A memo-level (Entire Memo) offer (no line, no SKU) is put on the memo's cigarette lines: all of it for a
  *    cigarette-only memo, pro rata by gross (cigarette gross over the gross of all the memo's sale lines) for a mixed memo, so the device's total is matched.
  *  - Achievement % = Till Date / Total Target x 100 (null when the target is 0); Remaining = max(Target - Till Date, 0).
  *  - From Q4 2026 the volume target is by brand: `brands_with_target` and `brands_reached` (the brand's till-date quantity at least its brand target) are the per-outlet
@@ -206,6 +207,20 @@ object AsthaOutletReport : ReportHandler {
 
     override fun spec(ctx: ReportContext): SqlSpec {
         val months = "t.outlet_id IS NOT NULL AND t.month BETWEEN (CAST(:from AS date) - (extract(day FROM CAST(:from AS date))::int - 1)) AND CAST(:to AS date)"
+        // The value is the list-price value of the sales, as in the previous system; the switch of the programme and KPI figures takes the offers off (D-MONEY-05, D-ASTHA-VALUE-01).
+        val net = ctx.settings.valueNetOfDiscount
+        val value = if (net) "l.gross_mtk - coalesce(d.v, 0) - coalesce(mo.v::numeric * l.gross_mtk / nullif(mt.gross, 0), 0)" else "l.gross_mtk"
+        val offerJoins = if (!net) "" else """
+                LEFT JOIN pr d ON d.memo_client_uuid = l.memo_client_uuid AND d.business_date = l.business_date AND d.line_no = l.line_no
+                LEFT JOIN pr mo ON mo.memo_client_uuid = l.memo_client_uuid AND mo.business_date = l.business_date AND mo.line_no IS NULL
+                LEFT JOIN mt ON mt.memo_client_uuid = l.memo_client_uuid AND mt.business_date = l.business_date"""
+        val offers = if (!net) "" else """pr AS MATERIALIZED (
+              SELECT pp.memo_client_uuid, pp.business_date, pp.line_no, sum(pp.value_mtk) AS v
+                FROM dw.v_memo_promotion pp JOIN me ON me.memo_client_uuid = pp.memo_client_uuid AND me.business_date = pp.business_date
+               WHERE pp.is_effective AND pp.kind = 'offer' AND (pp.line_no IS NOT NULL OR pp.sku_id IS NULL) AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2, 3),
+            mt AS (SELECT x.memo_client_uuid, x.business_date, sum(x.gross_mtk)::numeric AS gross FROM sl x
+                    WHERE x.memo_client_uuid IN (SELECT pr.memo_client_uuid FROM pr WHERE pr.line_no IS NULL) GROUP BY 1, 2),
+            """
         return SqlSpec(
             """
             WITH tg0 AS (
@@ -220,20 +235,10 @@ object AsthaOutletReport : ReportHandler {
               SELECT l.outlet_id, l.memo_client_uuid, l.business_date, l.line_no, l.sku_id, l.qty_base, l.gross_mtk
                 FROM me JOIN dw.v_memo_line l ON l.memo_client_uuid = me.memo_client_uuid AND l.business_date = me.business_date
                WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")}),
-            pr AS MATERIALIZED (
-              SELECT pp.memo_client_uuid, pp.business_date, pp.line_no, sum(pp.value_mtk) AS v
-                FROM dw.v_memo_promotion pp JOIN me ON me.memo_client_uuid = pp.memo_client_uuid AND me.business_date = pp.business_date
-               WHERE pp.is_effective AND pp.kind = 'offer' AND (pp.line_no IS NOT NULL OR pp.sku_id IS NULL) AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2, 3),
-            mt AS (SELECT x.memo_client_uuid, x.business_date, sum(x.gross_mtk)::numeric AS gross FROM sl x
-                    WHERE x.memo_client_uuid IN (SELECT pr.memo_client_uuid FROM pr WHERE pr.line_no IS NULL) GROUP BY 1, 2),
-            ln AS (
-              SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base,
-                     l.gross_mtk - coalesce(d.v, 0) - coalesce(mo.v::numeric * l.gross_mtk / nullif(mt.gross, 0), 0) AS net_mtk
+            ${offers}ln AS (
+              SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base, $value AS net_mtk
                 FROM sl l
-                JOIN dw.v_dim_product p ON p.sku_id = l.sku_id AND p.category_code = 'cigarette'
-                LEFT JOIN pr d ON d.memo_client_uuid = l.memo_client_uuid AND d.business_date = l.business_date AND d.line_no = l.line_no
-                LEFT JOIN pr mo ON mo.memo_client_uuid = l.memo_client_uuid AND mo.business_date = l.business_date AND mo.line_no IS NULL
-                LEFT JOIN mt ON mt.memo_client_uuid = l.memo_client_uuid AND mt.business_date = l.business_date),
+                JOIN dw.v_dim_product p ON p.sku_id = l.sku_id AND p.category_code = 'cigarette'$offerJoins),
             act AS (SELECT outlet_id, sum(qty_base)::bigint AS vol, sum(net_mtk)::bigint AS val, count(DISTINCT memo_client_uuid)::bigint AS memos FROM ln GROUP BY outlet_id),
             br AS (SELECT outlet_id, brand_id, sum(qty_base) AS q FROM ln GROUP BY outlet_id, brand_id),
             brt AS (SELECT t.outlet_id, t.brand_id, sum(t.std_target) AS tq FROM app.astha_target t WHERE $months AND t.brand_id IS NOT NULL GROUP BY t.outlet_id, t.brand_id),
