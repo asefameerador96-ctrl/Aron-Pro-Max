@@ -171,7 +171,7 @@ object AdminModules {
         PortalLevels.Pattern("POST", "/v1/dashboards/national/**"),
         // Lane audience-rules (contract 1.57.0): the audience preview evaluates a rule and stores nothing, so discounts:r runs it.
         PortalLevels.Pattern("POST", "/v1/admin/audiences/preview"),
-    )
+    ) + PortalLevels.TRACKING_READS
 
     /**
      * Routes that need a second module besides their own (checker row 2, B1): creating a user answers its temporary

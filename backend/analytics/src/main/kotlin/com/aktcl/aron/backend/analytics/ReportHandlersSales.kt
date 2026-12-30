@@ -559,7 +559,7 @@ object ByOutletProductReport : ReportHandler {
                           JOIN oo ${AsWasSql.outletOn("oo", "m.outlet_id", "m.business_date")}
                           LEFT JOIN mg ${AsWasSql.geoOn("mg", "m.route_id", "m.business_date")}
                           JOIN dw.dim_product p ON p.sku_id = l.sku_id
-                         WHERE ${ctx.dateClause("l.business_date")} AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
+                         WHERE ${ctx.dateClause("l.business_date")} AND l.route_id = ANY (ARRAY(SELECT DISTINCT route_id FROM fm)) AND NOT l.voided AND l.line_kind = 'sale' AND $prod),
             ln AS (SELECT $PK, k$bd, count(DISTINCT memo_client_uuid) AS memo, sum(qty_base) AS std FROM lm GROUP BY $PK, k$bd),
             tot AS (SELECT outlet_id, count(DISTINCT memo_client_uuid) AS memos, sum(qty_base) AS std FROM lm GROUP BY outlet_id),
             pv AS MATERIALIZED (SELECT $pv FROM ln GROUP BY ${pkCols.joinToString { "ln.$it" }}),

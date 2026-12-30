@@ -1,4 +1,6 @@
 "use client";
+import { IdPicker } from "@/components/admin/kit/id-picker";
+import { pickKindOf } from "@/lib/admin/pick";
 import { TableScroll } from "@/components/admin/kit/table-scroll";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -315,12 +317,14 @@ export function DefinitionManager({ kind, items, canWrite }: { kind: DefKind; it
                 <p className="text-xs text-slate-500">{t("def.scope_hint")}</p>
                 {scope.map((s, i) => (
                   <div key={i} className="flex gap-2">
-                    <select aria-label={t("def.node_type")} value={s.node_type} onChange={(ev) => setScope(scope.map((x, j) => (j === i ? { ...x, node_type: ev.target.value } : x)))} className={`${inputClass} w-40`}>
+                    <select aria-label={t("def.node_type")} value={s.node_type} onChange={(ev) => setScope(scope.map((x, j) => (j === i ? { node_type: ev.target.value, node_id: "" } : x)))} className={`${inputClass} w-40`}>
                       {SCOPE_TYPES.map((n) => (
                         <option key={n} value={n}>{t(`def.node.${n}` as MessageKey)}</option>
                       ))}
                     </select>
-                    <input aria-label={t("def.node_id")} inputMode="numeric" value={s.node_id} onChange={(ev) => setScope(scope.map((x, j) => (j === i ? { ...x, node_id: ev.target.value } : x)))} className={`${inputClass} w-32`} />
+                    <div className="w-72">
+                      <IdPicker key={s.node_type} id={`f-node-${i}`} kind={pickKindOf(s.node_type)!} value={s.node_id} onChange={(v) => setScope(scope.map((x, j) => (j === i ? { ...x, node_id: v } : x)))} className={inputClass} ariaLabel={t("def.node_id")} />
+                    </div>
                     <button type="button" onClick={() => setScope(scope.filter((_, j) => j !== i))} className="text-sm text-red-700 underline">{t("def.remove")}</button>
                   </div>
                 ))}

@@ -573,7 +573,7 @@ export const en = {
   "def.scope": "Assigned to",
   "def.scope_hint": "Empty means every outlet of the user's routes.",
   "def.node_type": "Level",
-  "def.node_id": "Id",
+  "def.node_id": "Place",
   "def.add_scope": "Add a place",
   "menu.admin.team": "Team passwords",
   "team.reset_password": "Reset password",

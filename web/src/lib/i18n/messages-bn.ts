@@ -576,7 +576,7 @@ export const bn: Record<MessageKey, string> = {
   "def.scope": "বরাদ্দ",
   "def.scope_hint": "খালি মানে ব্যবহারকারীর সব রুটের সব আউটলেট।",
   "def.node_type": "স্তর",
-  "def.node_id": "আইডি",
+  "def.node_id": "স্থান",
   "def.add_scope": "স্থান যোগ করুন",
   "menu.admin.team": "দলের পাসওয়ার্ড",
   "team.reset_password": "পাসওয়ার্ড রিসেট",

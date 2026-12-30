@@ -2,6 +2,7 @@
 // Create-draft and edit-draft form of a loyalty programme (portal-loyalty-web, D-LOY-WEB-01): kind, code, names, period, dates, tier
 // editor (STD thresholds as stored, rising by tier), outlet channels and the mandatory reason. One request_uuid per submission, kept
 // for a retry of the same body. The browser sends no scope: the API derives it from the token.
+import { IdListPicker } from "@/components/admin/kit/id-list-picker";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -209,7 +210,7 @@ export function LoyaltyFormView({ mode, programmeId, version, initial, original,
               </select>
             </Field>
             <Field label={t("loy.star.sku_ids")} htmlFor="lf-star-skus" error={err("star.skuIds")}>
-              <input id="lf-star-skus" value={star.skuIds} onChange={(ev) => setStar({ skuIds: ev.target.value })} className={inputClass} autoComplete="off" />
+              <IdListPicker id="lf-star-skus" kind="sku" value={star.skuIds} onChange={(v) => setStar({ skuIds: v })} className={inputClass} />
             </Field>
           </div>
 

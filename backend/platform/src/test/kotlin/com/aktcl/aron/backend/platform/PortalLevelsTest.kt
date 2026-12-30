@@ -23,6 +23,10 @@ class PortalLevelsTest {
     fun theTable() {
         val forbidden = ProblemCode.ERR_FORBIDDEN
         val rows = listOf(
+            // The Daily Tracking grid and the leaderboards are reads sent as POST: the head office opens them; BRAND does not (no brand cut), nor does NATIONAL save a tracking action.
+            Triple(Role.NATIONAL, "POST /v1/dashboards/tracking/route-brand-grid", null), Triple(Role.NATIONAL, "POST /v1/dashboards/tracking/route-brand-grid/xlsx", null),
+            Triple(Role.NATIONAL, "POST /v1/leaderboard/performance", null), Triple(Role.NATIONAL, "POST /v1/leaderboard/by-product", null),
+            Triple(Role.NATIONAL, "POST /v1/dashboards/daily-tracking/actions", forbidden), Triple(Role.BRAND, "POST /v1/leaderboard/performance", forbidden),
             // NATIONAL and the retired TOP: every read passes; writes only for their own session and report queries.
             Triple(Role.NATIONAL, "GET /v1/admin/users", null), Triple(Role.NATIONAL, "HEAD /v1/outlets", null),
             Triple(Role.NATIONAL, "POST /v1/reports/sales-summary/query", null), Triple(Role.NATIONAL, "POST /v1/auth/logout", null),

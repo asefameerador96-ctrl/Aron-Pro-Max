@@ -13,6 +13,7 @@ import com.aktcl.aron.backend.platform.kpi.KpiRegistry
 import com.aktcl.aron.backend.platform.principal
 import com.aktcl.aron.backend.platform.wire
 import com.aktcl.aron.backend.sync.SrKpi
+import com.aktcl.aron.backend.sync.SrMemoFigures
 import com.aktcl.aron.contract.ProblemCode
 import com.aktcl.aron.contract.Role
 import com.aktcl.aron.rules.BusinessDate
@@ -44,7 +45,7 @@ private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this
  * KPI dashboard (contract 1.29.0 `getDashboardKpi`, `GET /v1/dashboards/kpi`; lane portal-target-kpi, D-OWNER-PROMO-01).
  * The figures are the SR app's brand-wise KPI ([SrKpi], the same rule set that fills the bundle), summed over the routes of a node of the caller's
  * reach, so the portal and the phone agree: one source of targets (`app.route_monthly_target`, `app.route_brand_kpi_target`, `app.route_kpi_month`),
- * one source of achievement (accepted memos through the last CLOSED day, [SrKpi]), integer base units and basis points, one rounding per figure.
+ * one source of achievement (accepted memos through the last CLOSED day, read from the stored day totals of every route, [SrMemoFigures.stored]), integer base units and basis points, one rounding per figure.
  * - Node: `level` + `node_id` as the other dashboards, 403 `ERR_OUT_OF_SCOPE` outside the reach; no id means the caller's top node. Scope comes from the token only.
  * - `children`: one entry per node one level down (national: wings; wing: divisions; division: territories; territory or house: zones; zone: routes with their SR).
  * - Brand rows carry the brand's name; a BRAND user reads only the brand rows of `app.user_brand_scope` (the token's `brands`): the month allocation, the CPR block,
@@ -52,9 +53,8 @@ private fun kotlinx.serialization.json.JsonElement.longOrNullOf(): Long? = (this
  * - `allocated_mtk`, `achieved_mtk`, `achievement_bp`: in a month the KPI engine calculated, the stored amounts and payouts of the SRs of the node (D-KPI-ENGINE-07), nothing is
  *   recalculated; in any other month the uploaded allocation, and null for the other two.
  * - `routes` counts every route of the node in `dw.dim_geo`, active or not (a retired route can still carry a month's memos); `routes_with_kpi` counts those with any target or sale.
- * READING COST (must be settled before the fleet grows): a read loads [SrKpi.load] for EVERY route of the node and sums the JSON in the JVM, so a national read at
- * 8,500 routes does that much work and memory per request. Before fleet size it must move to SQL-side aggregation (sum the target tables and the memo lines by brand per
- * node in the database, one pass) or sit behind a cache keyed by (node, month, last closed day). Measure at the pilot first (`docs/28` section "KPI dashboard read").
+ * READING COST: a read sums the stored day totals per route in the database and the routes of the node in the JVM. It no longer reads memos: with a full month loaded that took longer than the
+ * request limit for one territory (pre-prod, 2026-12-30).
  */
 class DashboardKpiService(private val db: Database, private val clock: AronClock = AronClock.SYSTEM) {
 
@@ -129,7 +129,8 @@ class DashboardKpiService(private val db: Database, private val clock: AronClock
                 """,
             )).map { rs, _ -> Geo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getLong(6), rs.getString(7), rs.getLong(8), rs.getString(9), rs.getLong(10), rs.getString(11)) }.list()
             val view = KpiRegistry.view(h, date, audience)
-            val perRoute = SrKpi.load(h, geos.map { it.route }, date, through, audience = audience, defs = view)
+            val ids = geos.map { it.route }
+            val perRoute = SrKpi.loadFrom(h, ids, date, through, SrMemoFigures.stored(h, ids, month.atDay(1), through), SrMemoFigures.dim(h), view)
             val volumeShown = view.single(KpiMeasures.VOLUME_TOTAL) != null
             val names = h.createQuery("SELECT id, name, name_bn FROM app.product_node WHERE level = 'brand'").map { rs, _ -> rs.getLong(1) to (rs.getString(2) to rs.getString(3)) }.list().toMap()
             val money = if (filter == null && view.single(KpiMeasures.MONTH_ALLOCATION) != null) storedMoney(h, month.atDay(1)) else emptyList()

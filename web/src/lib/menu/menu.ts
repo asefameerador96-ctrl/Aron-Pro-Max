@@ -27,7 +27,10 @@ export interface MenuItem {
 const NOT_SUPPORT: RoleList = WEB_ROLES.filter((r) => r !== "SUPPORT");
 const rolesFor = (href: string): RoleList => (SUPPORT_DASHBOARD_PATHS.some((p) => href === p) ? WEB_ROLES : NOT_SUPPORT);
 
-export const DASHBOARD_MENU: readonly MenuItem[] = [
+/** What the server answers a BRAND user (`PortalLevels.BRAND_ROUTES`: the reads that can be cut to its brands). Every other page would only say "You are not allowed", so it is not in that menu. */
+const BRAND_PAGES: ReadonlySet<string> = new Set(["dashboard", "kpi", "promotions", "credentials", "report-promotion"]);
+
+const ALL_DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "dashboard", labelKey: "menu.dashboard", href: "/", roles: rolesFor("/"), group: "main" },
   { id: "daily-tracking", labelKey: "menu.daily_tracking", href: "/daily-tracking", roles: rolesFor("/daily-tracking"), group: "main" },
   { id: "leaderboard", labelKey: "report.leaderboard", href: "/leaderboard", roles: REPORT_ROLES, group: "main" },
@@ -48,6 +51,8 @@ export const DASHBOARD_MENU: readonly MenuItem[] = [
   { id: "products-tree", labelKey: "menu.products.tree", href: "/products/tree", roles: rolesFor("/products/tree"), group: "products" },
   ...WEB_REPORTS.filter((r) => r.menu !== false).map((r): MenuItem => ({ id: `report-${r.slug}`, labelKey: r.titleKey, href: `/reports/${r.slug}`, roles: r.roles ?? REPORT_ROLES, group: "reports" })),
 ];
+
+export const DASHBOARD_MENU: readonly MenuItem[] = ALL_DASHBOARD_MENU.map((m) => (BRAND_PAGES.has(m.id) ? m : { ...m, roles: m.roles.filter((r) => r !== "BRAND") }));
 
 export const MENU: readonly MenuItem[] = [...DASHBOARD_MENU, ...ADMIN_MENU, ...CONFIG_MENU];
 

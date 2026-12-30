@@ -449,7 +449,7 @@ const pairs = {
   "geo.map.capped": ["The map is paused for today (daily limit reached).", "আজকের জন্য মানচিত্র বন্ধ (দৈনিক সীমা পৌঁছেছে)।"],
   "geo.map.failed": ["The map could not be loaded.", "মানচিত্র লোড করা যায়নি।"],
   "geo.save": ["Save radius", "ব্যাসার্ধ সংরক্ষণ"],
-  "geo.need_id": ["Enter the id of the area to see and edit its radius.", "ব্যাসার্ধ দেখতে ও বদলাতে এলাকার আইডি দিন।"],
+  "geo.need_id": ["Choose a level, then the area, to see and edit its radius.", "ব্যাসার্ধ দেখতে ও বদলাতে স্তর, তারপর এলাকা বেছে নিন।"],
   "geo.level": ["Level", "স্তর"],
   "geo.area_id": ["Area", "এলাকা"],
   "geo.show": ["Show", "দেখান"],
