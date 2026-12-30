@@ -531,6 +531,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 14:29 | see git log | train: row for train 224 (lane/portal-parity 248889fb650b1d19ef98a3fd020b1a338a671045: Statistics of the partitioned tables taken daily by the worker; Astha report reads the chosen area first (V0436); CI run 52709041131 green) |
 | 2026-12-30 14:54 | see git log | train: row for train 225 (lane/portal-parity 7c45dd78557946f14fdb1c4359267c2c0429fb76: Astha value at the price of the sale, as the previous system counts it (the switch for net values applies here too); the test-history loader can add promotions.; CI run 52713485765 green) |
 | 2026-12-30 16:21 | see git log | train: row for train 226 (lane/portal-parity 327e6db690d8cb06de8267018ce72cb829d72990: The Promotion report and the flagged-memo pages are much faster on a full month (V0437).; CI run 52727167133 green) |
+| 2026-12-30 16:43 | see git log | train: row for train 227 (lane/portal-parity 59212c2170c6e812c3aa5d57403b87cc6bd29774: Phone apps: records and photos still go out after a week without an upload (the upload sign-in had ended silently).; CI run 52731567139 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
