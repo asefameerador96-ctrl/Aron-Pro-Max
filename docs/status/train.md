@@ -533,6 +533,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 16:21 | see git log | train: row for train 226 (lane/portal-parity 327e6db690d8cb06de8267018ce72cb829d72990: The Promotion report and the flagged-memo pages are much faster on a full month (V0437).; CI run 52727167133 green) |
 | 2026-12-30 16:43 | see git log | train: row for train 227 (lane/portal-parity 59212c2170c6e812c3aa5d57403b87cc6bd29774: Phone apps: records and photos still go out after a week without an upload (the upload sign-in had ended silently).; CI run 52731567139 green) |
 | 2026-12-30 17:05 | see git log | train: row for train 228 (lane/portal-parity e02a8b8b4eb25c5e1cd64f3b56135c247282327c: The Promotion report no longer looks up a category when none is chosen; a wing-month file takes about half the time.; CI run 52734664494 green) |
+| 2026-12-30 18:18 | see git log | train: row for train 229 (lane/portal-parity 9bd92884a821c259c542bec3e1461df718d5e32b: Phones refresh their route data again with three months of sales loaded; the Promotion report filters by area first.; CI run 52746142182 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
