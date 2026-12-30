@@ -96,6 +96,29 @@ class SrAirFlagRuleTest : ReportFixture() {
         // share_of_days gives 30, 40 and 80 on the same data (SrAirReportsTest); min_days = 14 drops the SR-basis flags (late start: sr002, sr003; short calls: sr003).
         assertEquals(listOf("sr001" to 30.0, "sr002" to 20.0, "sr003" to 40.0), sr.map { it.str("username")!! to it.num("air_pct") }.sortedBy { it.first })
     }
+
+    /** D-REPORTS-SRAIR-07: the Summary and the unit sheets count SR-days with the issue / working days, a half to the even number; the SR sheet keeps its 14 days. */
+    @Test
+    fun theSummaryAndTheUnitsCountTheSrsOfAnAverageWorkingDay() = app {
+        suspend fun air(k: String, to: String) = run(10, Role.ANALYST, k, """{"period":{"from":"2026-10-04","to":"$to"},"output":{"format":"json","page_size":500}}""").result().rows()
+        suspend fun counts(to: String) = air("sr-air-summary", to).filter { it.str("no") in setOf("3", "6", "7") }.map { it.num("sr").toInt() }
+        // One day: two late SRs, one with short calls. The days after the last call of the period do not divide it.
+        assertEquals(listOf(2, 1, 0), counts("2026-10-04")); assertEquals(listOf(2, 1, 0), counts("2026-10-08"))
+        assertEquals(50.0, air("sr-air-top-division", "2026-10-08").single().num("air_pct"))
+        // A second working day on which only sr001 calls, in time: 2 late SR-days / 2 = 1; 1 short SR-day / 2 = a half = 0.
+        fresh.dataSource.connection.use { c ->
+            c.createStatement().use {
+                it.execute(
+                    "INSERT INTO dw.agg_daily_sr_efficiency SELECT (jsonb_populate_record(e, jsonb_build_object('business_date', '2026-10-05', 'first_call_at', '2026-10-05T03:00:00Z'))).* " +
+                        "FROM dw.agg_daily_sr_efficiency e JOIN app.app_user u ON u.id = e.user_id WHERE u.username = 'sr001'",
+                )
+            }
+        }
+        assertEquals(listOf(1, 0, 0), counts("2026-10-08"))
+        // 6 calls: 4 with one cigarette SKU, 5 without bidi, lighter or match; one late SR of three.
+        assertEquals(36.67, air("sr-air-top-division", "2026-10-08").single().num("air_pct"))
+        assertEquals(20.0, air("sr-air-top-sr", "2026-10-08").by("username", "sr002").num("air_pct"))
+    }
 }
 
 /** V0430: the cut-offs and grade bands are settings. Fixture: first calls 10:00, 10:30 and 13:00, average calls of 5 minutes (sr001, sr002) and less (sr003). */

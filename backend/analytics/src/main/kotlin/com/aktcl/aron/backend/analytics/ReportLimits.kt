@@ -27,7 +27,7 @@ internal object ReportLimits {
 
 /**
  * The `cfg.report.*` settings of one run (V0403), read once per request; a key the server config does not carry yet reads its registry default.
- *  - [airFlagRule] `min_days` (an SR is flagged when the issue happened on at least [airFlagMinDays] days of the period) or `share_of_days` (on more than half of the days worked).
+ *  - [airFlagRule] `min_days` (SR sheet: the issue happened on at least [airFlagMinDays] days of the period; Summary and unit sheets: SR-days with the issue / working days) or `share_of_days` (on more than half of the days worked).
  *  - [airWorkingDaysOnly] true leaves non-working days out of the SR Efficiency sheets; false counts every calendar day, as the previous system does.
  *  - [airFirstCallCutoff] (HH:mm, Dhaka), [airShortCallSeconds], [airOutsideGeoCalls], [airGradeAMax], [airGradeBMax]: the cut-offs and grade bands of the SR Efficiency sheets (V0430).
  *  - [geoLayout] `vendor`, `both` or `new` (Geo Fencing Progression columns).
