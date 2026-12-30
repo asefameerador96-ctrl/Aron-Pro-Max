@@ -34,6 +34,9 @@ import java.util.concurrent.TimeUnit
  *    (`expires_at` is far in the past), so ingest behaves as before. Safe with several worker replicas: a chunk runs under a transaction-level
  *    advisory lock taken without waiting, so one replica purges at a time and the others skip the step. Idempotent.
  *
+ * 7. `app.analyze_partitioned()` (V0436): the statistics of every partitioned table of `app` and `dw`, which autovacuum never takes: at once when a table has none, else once a
+ *    day between 00:00 and 06:00 Dhaka. Each table in its own transaction.
+ *
  * Needs `jobs_rw` (EXECUTE on ensure_partitions, the manifest INSERT): the worker's `app_jobs` login when infra turns on
  * per-app logins (`dbPerAppLogins`, infra/sql/runtime-logins.sql); until then the worker runs as the admin login, which
  * holds those rights too. Each step in its own short transaction (`RetentionJobTest` runs it as `jobs_rw`).
@@ -54,6 +57,7 @@ class RetentionJob(
         val clientErrorsDeleted: Int = 0,
         val registryRowsPruned: Long = 0,
         val syncBatchesPurged: Long = 0,
+        val tablesAnalyzed: List<String> = emptyList(),
     )
 
     /** Each step on its own: a failure in one is logged and never skips the others. */
@@ -147,7 +151,30 @@ class RetentionJob(
             if (n < batchChunk) break
         }
         if (batches > 0) log.info("retention: {} sync batch row(s) past the telemetry keep window deleted", batches)
-        return Report(created, failed, defaults, planned, clientErrors, pruned, batches)
+        // 7. Statistics of the partitioned tables. A table without any is done now; the daily renewal waits for the night, because it reads a sample of every month.
+        val hour = clock.now().atZone(java.time.ZoneId.of("Asia/Dhaka")).hour
+        val due = step("statistics due", emptyList()) {
+            db.jdbi.withHandle<List<String>, Exception> { h ->
+                h.createQuery(
+                    """
+                    SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE c.relkind = 'p' AND n.nspname IN ('app', 'dw')
+                       AND (pg_stat_get_last_analyze_time(c.oid) IS NULL OR :night AND pg_stat_get_last_analyze_time(c.oid) < now() - interval '18 hours') ORDER BY 1
+                    """.trimIndent(),
+                ).bind("night", hour < 6).mapTo(String::class.java).list()
+            }
+        }
+        val analyzed = due.filter { table ->
+            step("statistics of $table", false) {
+                db.jdbi.inTransaction<Boolean, Exception> { h ->
+                    h.execute("SET LOCAL statement_timeout = '15min'")
+                    h.execute("SET LOCAL lock_timeout = '5s'")
+                    h.createQuery("SELECT app.analyze_partitioned(:t)").bind("t", table).mapTo(Boolean::class.java).one()
+                }
+            }
+        }
+        if (analyzed.isNotEmpty()) log.info("retention: statistics taken of {}", analyzed)
+        return Report(created, failed, defaults, planned, clientErrors, pruned, batches, analyzed)
     }
 
     private fun <T> step(name: String, fallback: T, body: () -> T): T = runCatching(body).getOrElse { e ->

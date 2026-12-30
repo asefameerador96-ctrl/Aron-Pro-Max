@@ -46,6 +46,22 @@ class RetentionJobTest {
         assertEquals(0, job.tick().partitionsCreated)
     }
 
+    /** V0436: autovacuum never analyzes a partitioned table, so the job does: at once when it has no statistics, and only at night when it has. */
+    @Test
+    @Order(2)
+    fun everyPartitionedTableGetsStatistics() {
+        fun without() = one("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'p' AND n.nspname IN ('app', 'dw') AND pg_stat_get_last_analyze_time(c.oid) IS NULL")
+        val db = FreshDb.create()
+        db.use { f ->
+            val day = RetentionJob(f.db, AronClock { Instant.parse("2026-10-07T06:00:00Z") })
+            val first = day.tick().tablesAnalyzed
+            assertTrue(listOf("app.memo", "app.memo_line", "app.visit", "dw.fact_memo", "dw.fact_memo_line", "dw.fact_visit").all { it in first }, "analyzed: $first")
+            Thread.sleep(1500) // the server publishes its counters after a second
+            assertEquals(emptyList(), day.tick().tablesAnalyzed, "by day a table with statistics is left alone")
+        }
+        assertEquals("0", without())
+    }
+
     @Test
     @Order(2)
     fun aPartitionPastItsHotWindowGetsOnePlannedManifestAndIsNeverDropped() {

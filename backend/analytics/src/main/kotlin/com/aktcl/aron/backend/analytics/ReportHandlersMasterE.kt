@@ -208,26 +208,32 @@ object AsthaOutletReport : ReportHandler {
         val months = "t.outlet_id IS NOT NULL AND t.month BETWEEN (CAST(:from AS date) - (extract(day FROM CAST(:from AS date))::int - 1)) AND CAST(:to AS date)"
         return SqlSpec(
             """
-            WITH tg AS (
+            WITH tg0 AS (
               SELECT t.outlet_id, sum(t.std_target) FILTER (WHERE t.brand_id IS NOT NULL OR NOT t.by_brand) AS vol_target, sum(t.value_target_mtk)::bigint AS val_target,
                      coalesce(sum(t.memo_target) FILTER (WHERE t.brand_id IS NULL), 0)::bigint AS memo_target,
                      (array_agg(t.route_id ORDER BY t.month DESC, t.id DESC))[1] AS route_id
                 FROM (SELECT t.*, bool_or(t.brand_id IS NOT NULL) OVER (PARTITION BY t.outlet_id, t.month) AS by_brand FROM app.astha_target t WHERE $months) t GROUP BY t.outlet_id),
+            -- The caller's area first: a quarter of the whole country is tens of millions of lines, and the shops of one area are found through their own memos.
+            tg AS MATERIALIZED (SELECT x.* FROM tg0 x JOIN app.route r0 ON r0.id = x.route_id WHERE ${ctx.zoneClause("r0.zone_id")} AND ${ctx.routeClause("r0.id")}),
+            me AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date FROM tg JOIN dw.v_memo m ON m.outlet_id = tg.outlet_id AND ${ctx.dateClause("m.business_date")}),
+            sl AS MATERIALIZED (
+              SELECT l.outlet_id, l.memo_client_uuid, l.business_date, l.line_no, l.sku_id, l.qty_base, l.gross_mtk
+                FROM me JOIN dw.v_memo_line l ON l.memo_client_uuid = me.memo_client_uuid AND l.business_date = me.business_date
+               WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")}),
+            pr AS MATERIALIZED (
+              SELECT pp.memo_client_uuid, pp.business_date, pp.line_no, sum(pp.value_mtk) AS v
+                FROM dw.v_memo_promotion pp JOIN me ON me.memo_client_uuid = pp.memo_client_uuid AND me.business_date = pp.business_date
+               WHERE pp.is_effective AND pp.kind = 'offer' AND (pp.line_no IS NOT NULL OR pp.sku_id IS NULL) AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2, 3),
+            mt AS (SELECT x.memo_client_uuid, x.business_date, sum(x.gross_mtk)::numeric AS gross FROM sl x
+                    WHERE x.memo_client_uuid IN (SELECT pr.memo_client_uuid FROM pr WHERE pr.line_no IS NULL) GROUP BY 1, 2),
             ln AS (
               SELECT l.outlet_id, l.memo_client_uuid, p.brand_id, l.qty_base,
                      l.gross_mtk - coalesce(d.v, 0) - coalesce(mo.v::numeric * l.gross_mtk / nullif(mt.gross, 0), 0) AS net_mtk
-                FROM dw.v_memo_line l
+                FROM sl l
                 JOIN dw.v_dim_product p ON p.sku_id = l.sku_id AND p.category_code = 'cigarette'
-                LEFT JOIN (SELECT pp.memo_client_uuid, pp.business_date, pp.line_no, sum(pp.value_mtk) AS v FROM dw.v_memo_promotion pp
-                            WHERE pp.is_effective AND pp.kind = 'offer' AND pp.line_no IS NOT NULL AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2, 3) d
-                       ON d.memo_client_uuid = l.memo_client_uuid AND d.business_date = l.business_date AND d.line_no = l.line_no
-                LEFT JOIN (SELECT pp.memo_client_uuid, pp.business_date, sum(pp.value_mtk) AS v FROM dw.v_memo_promotion pp
-                            WHERE pp.is_effective AND pp.kind = 'offer' AND pp.line_no IS NULL AND pp.sku_id IS NULL AND ${ctx.dateClause("pp.business_date")} GROUP BY 1, 2) mo
-                       ON mo.memo_client_uuid = l.memo_client_uuid AND mo.business_date = l.business_date
-                LEFT JOIN (SELECT x.memo_client_uuid, x.business_date, sum(x.gross_mtk)::numeric AS gross FROM dw.v_memo_line x
-                            WHERE x.is_effective AND x.line_kind = 'sale' AND ${ctx.dateClause("x.business_date")} GROUP BY 1, 2) mt
-                       ON mt.memo_client_uuid = l.memo_client_uuid AND mt.business_date = l.business_date
-               WHERE l.is_effective AND l.line_kind = 'sale' AND ${ctx.dateClause("l.business_date")} AND l.outlet_id IN (SELECT outlet_id FROM tg)),
+                LEFT JOIN pr d ON d.memo_client_uuid = l.memo_client_uuid AND d.business_date = l.business_date AND d.line_no = l.line_no
+                LEFT JOIN pr mo ON mo.memo_client_uuid = l.memo_client_uuid AND mo.business_date = l.business_date AND mo.line_no IS NULL
+                LEFT JOIN mt ON mt.memo_client_uuid = l.memo_client_uuid AND mt.business_date = l.business_date),
             act AS (SELECT outlet_id, sum(qty_base)::bigint AS vol, sum(net_mtk)::bigint AS val, count(DISTINCT memo_client_uuid)::bigint AS memos FROM ln GROUP BY outlet_id),
             br AS (SELECT outlet_id, brand_id, sum(qty_base) AS q FROM ln GROUP BY outlet_id, brand_id),
             brt AS (SELECT t.outlet_id, t.brand_id, sum(t.std_target) AS tq FROM app.astha_target t WHERE $months AND t.brand_id IS NOT NULL GROUP BY t.outlet_id, t.brand_id),
