@@ -542,6 +542,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2027-01-02 14:40 | see git log | train: row for train 235 (lane/portal-parity fea4615c7c5369f6d19cdedbe97b7b76b3d0ec7e: Astha and campaign report pages read the sales of their own shops only; CI run 53271343527 green) |
 | 2027-01-02 18:13 | see git log | train: row for train 236 (lane/portal-parity 8d0e3d27799a9c484d96ac3ca702be6bdf0db518: daily totals speed, KPI month lock waits for totals, four slow reports, discount preview and gift picker; CI run 53293918901 green) |
 | 2027-01-02 19:11 | see git log | train: row for train 237 (lane/portal-parity d0e97e35a51b92cfc8bce47cf2a80ad350f8add3: Sales Submit names refused days once, no JIT on the four set-join reports; CI run 53300415338 green) |
+| 2027-01-02 21:48 | see git log | train: row for train 238 (lane/portal-parity 5b24dba7b5d26152fc18bc3f6d7e56ab0e3fab69: TSO Final Submit reopens, TSO camera shown, route names in pickers and My Team; CI run 53317547570 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
