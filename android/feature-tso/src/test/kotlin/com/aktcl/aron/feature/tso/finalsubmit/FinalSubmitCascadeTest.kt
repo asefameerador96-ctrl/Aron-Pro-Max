@@ -1,6 +1,9 @@
 package com.aktcl.aron.feature.tso.finalsubmit
 
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,6 +61,26 @@ class FinalSubmitCascadeTest {
         assertNull("two zones: the TSO chooses, Get Sales Data stays off", s.ui.value.zoneId)
         s.pickLevel(4, 41); assertEquals(41L, s.ui.value.zoneId)
         assertEquals(1, t.reads) // one read for the whole cascade, no request per level
+    }
+
+    /** D-TSO-FS-REOPEN-01: the source hides the cancellation as null, as the app's own read does. */
+    private class Slow(val o: FsFilterOptions) : FinalSubmitApi {
+        val open = kotlinx.coroutines.CompletableDeferred<Unit>()
+        override suspend fun zones(): List<Long>? = runCatching { open.await() }.getOrNull()?.let { listOf(50L) }
+        override suspend fun filterOptions(): FsFilterOptions? = runCatching { open.await() }.getOrNull()?.let { o }
+        override suspend fun preview(zoneId: Long, date: String) = FsPreviewOutcome.Failed(FsFailure.SERVER)
+        override suspend fun submit(clientUuid: String, zoneId: Long, date: String) = FsSubmitOutcome.Failed(FsFailure.SERVER)
+    }
+
+    @Test fun aReadCutShortByLeavingIsNotKeptAsNoInternetAndTheNextVisitLoads() = runBlocking {
+        val api = Slow(screenshot23); val s = FinalSubmitState(api, 7) { "2026-10-26" }
+        val visit = launch { s.loadCascade(); s.loadZones() }
+        yield(); visit.cancelAndJoin()
+        assertFalse("nothing was answered, so nothing is remembered", s.ui.value.cascadeTried)
+        api.open.complete(Unit)
+        s.loadCascade()
+        assertTrue(s.ui.value.cascade)
+        assertEquals(listOf(41L, 42L), s.ui.value.options[4]!!.map { it.id })
     }
 
     @Test fun aSingleZoneIsPreselectedTooSoGetIsReadyAtOnce() = runBlocking {

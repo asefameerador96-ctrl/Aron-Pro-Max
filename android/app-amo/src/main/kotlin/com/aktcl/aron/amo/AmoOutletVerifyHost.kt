@@ -41,7 +41,7 @@ internal fun VerifyListHost(day: AmoDay, group: VerifyGroup, onOpen: (String) ->
     LaunchedEffect(day, group) {
         val pending = runCatching { day.pendingVerifications() }.getOrDefault(emptyList()).filter { group.matches(it.type) }
         val days = runCatching { day.routes() }.getOrDefault(emptyList())
-        val routeNames = days.associate { it.route.routeId to (it.route.displayLabel ?: it.route.name) }
+        val routeNames = days.associate { it.route.routeId to com.aktcl.aron.core.common.routeTitle(it.route.name, it.route.displayLabel) }
         val clusterNames = day.zoneOutlets.mapNotNull { o -> o.clusterId?.let { it to (o.clusterName ?: it.toString()) } }.toMap()
         // the plain list first, then the details fill in; one failed fetch leaves its row with dashes
         rows = pending.map { VerifyListRow(it, it.routeId?.let(routeNames::get), it.clusterId?.let(clusterNames::get), it.outletName, null, null) }

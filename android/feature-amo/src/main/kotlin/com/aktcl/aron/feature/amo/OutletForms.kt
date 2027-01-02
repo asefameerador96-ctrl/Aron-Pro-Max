@@ -15,10 +15,10 @@ enum class AmoFormError { ROUTE, CLUSTER, RETAILER, NAME, OWNER, MOBILE, SUB_CHA
 
 /** Data of the drop-downs and the shop lists, from the local bundle (works offline). */
 object AmoOutletLists {
-    /** Active routes, ordered by code; the vendor's label is the display label (name plus visit days) or the name. */
+    /** Active routes, ordered by code; the vendor's label is the name plus the visit days. */
     fun routes(days: List<RouteDay>): List<AmoOption> =
         days.filter { it.route.status == "active" }.sortedWith(compareBy({ it.route.code }, { it.route.routeId }))
-            .map { AmoOption(it.route.routeId, it.route.displayLabel ?: it.route.name) }.distinctBy { it.id }
+            .map { AmoOption(it.route.routeId, com.aktcl.aron.core.common.routeTitle(it.route.name, it.route.displayLabel)) }.distinctBy { it.id }
 
     /** Distinct clusters of [outlets] by name; an outlet without a cluster adds none. */
     fun clusters(outlets: List<OutletEntity>): List<AmoOption> =

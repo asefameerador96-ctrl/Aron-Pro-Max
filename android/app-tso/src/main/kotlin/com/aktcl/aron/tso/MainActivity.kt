@@ -206,11 +206,10 @@ class MainActivity : ComponentActivity() {
                                     }
                             }
                             // The bundle head check of Day 1 stays the source of the status row; nothing on Home waits for it.
-                            // F-SYS-030: this user's camera and photo queue; the overlay is drawn once at the top of the day
+                            // F-SYS-030: this user's camera and photo queue; the overlay is drawn once, after the screens (below)
                             val mediaState = androidx.compose.runtime.produceState<com.aktcl.aron.core.media.MediaComponents?>(null, s.user.userId) {
                                 value = runCatching { mediaShell.componentsFor(s.user.userId) { components.trustedClock.businessDate().toString() } }.getOrNull()
                             }
-                            mediaState.value?.let { com.aktcl.aron.core.media.CameraCaptureOverlay(it.camera) }
                             // a1-stubs: one host per signed-in user; the lanes' hosts build their ports from it (A2 TicketsHost, A3 AreasHost)
                             val host = remember(s.user.userId) {
                                 TsoHost(
@@ -304,6 +303,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenRequestHandled = { pushOpen.value = null },
                             ) } }
                             }
+                            // D-AMO-CAMERA-01: after the screens, so the camera covers them and its Back wins while a capture is open
+                            mediaState.value?.let { com.aktcl.aron.core.media.CameraCaptureOverlay(it.camera) }
                         }
                     }
                 }

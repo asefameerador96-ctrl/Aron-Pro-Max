@@ -235,13 +235,13 @@ class FinalSubmitState(private val api: FinalSubmitApi, private val userId: Long
     private val locked get() = _s.value.phase.let { it is FsPhase.Loading || it is FsPhase.Submitting || it is FsPhase.Done || it is FsPhase.Review }
 
     suspend fun loadZones() {
-        val z = runCatching { api.zones() }.getOrNull()
+        val z = com.aktcl.aron.feature.tso.answerOrNull { api.zones() }
         _s.value = _s.value.copy(zones = z.orEmpty().sorted(), zonesLoaded = z != null)
     }
 
     /** One read of the filter options; levels with a single option are picked down the tree. A failure leaves the flat zone list. */
     suspend fun loadCascade() {
-        val o = runCatching { api.filterOptions() }.getOrNull()
+        val o = com.aktcl.aron.feature.tso.answerOrNull { api.filterOptions() }
         filter = o
         if (o == null || o.wings.isEmpty()) { _s.value = _s.value.copy(cascade = false, cascadeTried = true); return }
         _s.value = _s.value.copy(cascade = true, cascadeTried = true, options = mapOf(0 to FsGeo.children(o, 0, emptyMap())), picks = emptyMap(), zoneId = null)

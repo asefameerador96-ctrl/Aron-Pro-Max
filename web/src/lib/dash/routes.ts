@@ -1,6 +1,7 @@
 // Browse Routes (F-WEB-010): join routes with their primary assignees. An AMO route has no SR ("SR Not Set" is normal); an SR
 // route shows the AMO who owns the AMO route of the same zone, when there is one.
 import type { Schemas } from "@/contract/types";
+import { routeTitle } from "@/lib/route-title";
 
 export interface RouteLine {
   route_id: number;
@@ -26,7 +27,7 @@ export function joinRoutes(routes: readonly Schemas["Route"][], assignments: rea
   return routes.map((r) => ({
     route_id: r.id,
     code: r.code,
-    name: r.display_label ?? r.name,
+    name: routeTitle(r),
     kind: r.kind,
     visit_kind: r.visit_kind ?? null,
     zone_id: r.zone_id,
@@ -45,7 +46,7 @@ export function linesFromAssignees(routes: readonly Schemas["Route"][]): RouteLi
   return routes.map((r) => ({
     route_id: r.id,
     code: r.code,
-    name: r.display_label ?? r.name,
+    name: routeTitle(r),
     kind: r.kind,
     visit_kind: r.visit_kind ?? null,
     zone_id: r.zone_id,
