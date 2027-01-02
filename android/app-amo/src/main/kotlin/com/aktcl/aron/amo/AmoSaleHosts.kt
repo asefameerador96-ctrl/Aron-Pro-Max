@@ -211,6 +211,7 @@ fun AmoSubmitHost(day: AmoDay, onSupport: (() -> Unit)? = null) {
     val vm = viewModel(key = "submit-" + day.userId) { day.sale.newSubmitViewModel() }
     val st by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.refresh() }
+    com.aktcl.aron.feature.dayclose.FollowSubmitState(day.database, day.submitDigests) { vm.refresh() }
     // DISPLAY ONLY: the manual's nine rows, from the admin's AMO reconciliation rows (the gate and the day_submit rows stay per record type)
     var rowGroups by remember { mutableStateOf<List<List<String>>?>(null) }
     val priceCounted = st.counts.any { it.recordType == com.aktcl.aron.feature.amo.AmoReconciliation.PRICE_TYPE && (it.device != 0 || (it.server ?: 0) != 0) }

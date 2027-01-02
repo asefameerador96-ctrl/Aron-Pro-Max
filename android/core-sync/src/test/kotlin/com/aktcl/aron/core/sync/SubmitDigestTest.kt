@@ -83,4 +83,18 @@ class SubmitDigestTest {
         assertNull(src.digest("2026-10-24"))
         assertEquals(5_000L, testScheduler.currentTime - started)
     }
+
+    /** D-SUBMIT-LIVE-01: after the connection returns the server is asked at once, also when the failed read from before ends late; a good answer is kept. */
+    @Test fun aReturnedConnectionAsksTheServerAgain() = runTest {
+        val ok: ApiResult<SubmitDigest?> = ApiResult.Success(SubmitDigest.parse(body), com.aktcl.aron.core.network.ResponseMeta(200, null, null, null, null, null, null, null))
+        val auth = object : UploadAuth { override suspend fun token(userId: Long) = "t"; override suspend fun refresh(userId: Long, rejected: String?) = false }
+        var calls = 0; var answer: ApiResult<SubmitDigest?> = ApiResult.Transport(TransportFailure.OFFLINE); var whileReading: () -> Unit = {}
+        val src = SubmitDigestSource(7, auth, { _, _ -> calls++; whileReading(); answer }, { 0L })
+        assertNull(src.digest("2026-10-24"))
+        src.connectionReturned(); whileReading = { src.connectionReturned() }
+        assertNull(src.digest("2026-10-24")); assertEquals(2, calls)
+        whileReading = {}; answer = ok
+        assertEquals(4, src.digest("2026-10-24")!!.deviceReceived!!["memo"]); assertEquals("the late failure was not kept", 3, calls)
+        src.connectionReturned(); src.digest("2026-10-24"); assertEquals("a good answer stays", 3, calls)
+    }
 }

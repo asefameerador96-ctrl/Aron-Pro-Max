@@ -72,6 +72,7 @@ internal class AmoLockFixture(
     context: Context, latePolicy: String?, private val settled: Boolean = true,
     /** D-AGATE-30: the fixture's clock (trusted time) at construction; default a PINNED instant, 05:00 Dhaka of 2026-10-06, never the real clock, so no test takes its business date from the wall clock. */
     clockMs: Long = FIXTURE_NOON_MS,
+    scheduler: SyncScheduler = SyncScheduler.None,
 ) : AutoCloseable {
     val work = TestWork()
     val db: AronDatabase = Room.inMemoryDatabaseBuilder(context, AronDatabase::class.java).allowMainThreadQueries()
@@ -123,7 +124,7 @@ internal class AmoLockFixture(
         override fun save(printer: SavedPrinter?) = Unit
     }, work.printerScope)
 
-    val day = AmoDay(9L, context, db, components, SyncScheduler.None, fixManager, printerManager, "amo", memoNumbering = MemoNumbering("amo334001", 0, 500), parentJob = work.dayJob)
+    val day = AmoDay(9L, context, db, components, scheduler, fixManager, printerManager, "amo", memoNumbering = MemoNumbering("amo334001", 0, 500), parentJob = work.dayJob)
     init { if (settled) day.attendance.settle() } // the production start has run (D-AGATE-18)
 
     val date: String get() = day.businessDate()
