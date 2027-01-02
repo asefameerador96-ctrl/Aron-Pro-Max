@@ -282,14 +282,16 @@ class MainActivity : ComponentActivity() {
                                         val navigate = com.aktcl.aron.feature.amo.LocalAmoNavigate.current
                                         // screenshots 14 to 16: the user card "<name> (<username>)" over "<zone> AMO, <date>"
                                         val attendanceHeader = com.aktcl.aron.feature.amo.AmoHomeHeader.of(HomeUser(s.user.fullName, s.user.username, s.user.role, false, false, false), home.businessDate, reach.zoneName, stringResource(com.aktcl.aron.feature.amo.R.string.amo_shell_header_zone), stringResource(com.aktcl.aron.feature.amo.R.string.amo_shell_header_plain))
-                                        androidx.compose.foundation.layout.Column {
+                                        val rolloverText = com.aktcl.aron.feature.attendance.rolloverNoticeText(d.rolloverNotice.collectAsStateWithLifecycle().value)
+                                        val gateNotice = d.dayGate.collectAsStateWithLifecycle().value.takeIf { it == com.aktcl.aron.core.database.repo.AttendanceRefusal.NOT_CHECKED_IN || it == com.aktcl.aron.core.database.repo.AttendanceRefusal.CHECKED_OUT }
+                                        com.aktcl.aron.core.ui.aron.NoticesAbovePage(rolloverText != null || gateNotice != null || attendance.checkOutBlockedBy != null, {
                                             // what the phone did after Dhaka midnight: told here and on Home until the rep has seen this screen
-                                            com.aktcl.aron.feature.attendance.rolloverNoticeText(d.rolloverNotice.collectAsStateWithLifecycle().value)?.let { t ->
+                                            rolloverText?.let { t ->
                                                 com.aktcl.aron.core.ui.AronBanner(t, kind = com.aktcl.aron.core.ui.BannerKind.Warning)
                                                 androidx.compose.runtime.DisposableEffect(Unit) { onDispose { d.dismissRolloverNotice() } }
                                             }
                                             // the check-in gate's reason on the Attendance screen, both ways (D-LEAD-PREREQ-04 step 3 S7): check in first, or the day is over after the check-out
-                                            when (d.dayGate.collectAsStateWithLifecycle().value) {
+                                            when (gateNotice) {
                                                 com.aktcl.aron.core.database.repo.AttendanceRefusal.NOT_CHECKED_IN -> com.aktcl.aron.core.ui.AronBanner(stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_notice), kind = com.aktcl.aron.core.ui.BannerKind.Warning)
                                                 com.aktcl.aron.core.database.repo.AttendanceRefusal.CHECKED_OUT -> com.aktcl.aron.core.ui.AronBanner(stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_out_body), kind = com.aktcl.aron.core.ui.BannerKind.Info)
                                                 else -> Unit
@@ -301,7 +303,7 @@ class MainActivity : ComponentActivity() {
                                                     kind = com.aktcl.aron.core.ui.BannerKind.Warning,
                                                 )
                                             }
-                                            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                        }) {
                                                 com.aktcl.aron.feature.amo.AmoAttendance(
                                                     attendance, d.checkoutAtLabel(), onCheckIn = { dayScope.launch { d.attendance.checkIn() } },
                                                     onCheckOut = { dayScope.launch { d.attendance.checkOut() } }, onBack = back,
@@ -309,7 +311,6 @@ class MainActivity : ComponentActivity() {
                                                     offline = !d.online(),
                                                     userTitle = attendanceHeader.title, userSubtitle = attendanceHeader.subtitle,
                                                 )
-                                            }
                                         }
                                     },
                                 )
