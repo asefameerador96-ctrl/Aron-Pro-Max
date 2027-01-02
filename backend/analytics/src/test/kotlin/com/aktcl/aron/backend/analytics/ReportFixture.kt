@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.assertEquals
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import java.time.Instant
@@ -130,6 +131,37 @@ abstract class ReportFixture {
 
     protected suspend fun ApplicationTestBuilder.run(uid: Long, role: Role, key: String, json: String = body(), pii: Boolean = false): HttpResponse =
         client.post("/v1/reports/$key/query") { bearerAuth(TestTokens.web(uid, role, pii = pii)); contentType(ContentType.Application.Json); setBody(json) }
+
+    /**
+     * A page of a report with [PageSales] reads the sales of its own rows only: pages of ten, put together, must be the report that reads every sale (sorted on [salesColumn],
+     * a sort that cannot be paged), cell for cell. Returns the rows in page order.
+     */
+    protected suspend fun ApplicationTestBuilder.pagesAreTheWholeReport(uid: Long, role: Role, key: String, from: String, to: String, salesColumn: String, extra: String = ""): List<JsonObject> {
+        suspend fun get(size: Int, page: Int, sort: String = "") =
+            run(uid, role, key, """{"period":{"from":"$from","to":"$to"},"output":{"format":"json","page_size":$size,"page":$page$sort}$extra}""").result()
+        val whole = get(500, 1, ""","sort":[{"col":"$salesColumn","dir":"desc"}]""").rows().associateBy { it.str("outlet_code") }
+        val rows = (1..(whole.size + 9) / 10).flatMap { p -> get(10, p).also { assertEquals(whole.size, it["total_rows"]!!.jsonPrimitive.content.toInt(), "$key page $p") }.rows() }
+        assertEquals(get(500, 1).rows(), rows, "$key: the pages are the one large page, in order")
+        assertEquals(whole.size, rows.map { it.str("outlet_code") }.toSet().size, "$key: no shop twice, none missing")
+        for (r in rows) assertEquals(whole[r.str("outlet_code")], r, "$key ${r.str("outlet_code")}")
+        return rows
+    }
+
+    /** [column] of [outlet] in October 2026 when only the sales of [keys] are read. */
+    internal fun salesRead(handler: ReportHandler, column: String, outlet: String, keys: List<String>): Long {
+        val query = Json.decodeFromString(ReportQuery.serializer(), """{"period":{"from":"2026-10-01","to":"2026-10-31"},"output":{"format":"json"}}""")
+        val who = com.aktcl.aron.backend.platform.AronPrincipal(10, "user10", Role.ANALYST, 1, "aron-api", null, null, "web", emptyList(), false, emptyList(), "j", Instant.now())
+        val ctx = ReportContext(query, LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"), who, null, null, false).withPageKeys(keys)
+        return fresh.db.jdbi.withHandle<Long, Exception> { h ->
+            ctx.bind(h.createQuery("SELECT \"$column\" FROM (${handler.spec(ctx).sql}) r WHERE outlet_code = :o")).bind("o", outlet).mapTo(Long::class.java).one()
+        }
+    }
+
+    /** Twelve more outlets N01 to N12 on route R1: with them the seed's O outlets are on the second page of ten. */
+    protected fun twelveMoreOutlets() = fresh.db.jdbi.useHandle<Exception> { h ->
+        h.execute("INSERT INTO app.outlet (code, name, owner_name, zone_id, route_id, cluster_id, channel) SELECT 'N' || lpad(n::text, 2, '0'), 'New ' || n, 'Owner', r.zone_id, r.id, " +
+            "(SELECT id FROM app.cluster WHERE zone_id = r.zone_id), 'GT' FROM generate_series(1, 12) n JOIN app.route r ON r.code = 'R1'")
+    }
 
     protected suspend fun HttpResponse.result(): JsonObject = Json.parseToJsonElement(bodyAsText()).jsonObject
     protected fun JsonObject.rows(): List<JsonObject> = this["rows"]!!.jsonArray.map { it.jsonObject }

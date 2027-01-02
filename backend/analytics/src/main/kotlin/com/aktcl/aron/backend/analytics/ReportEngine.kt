@@ -14,9 +14,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.jdbi.v3.core.Handle
 import org.jdbi.v3.core.statement.Query
+import org.jdbi.v3.core.transaction.TransactionIsolationLevel
 import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.LocalDate
@@ -79,7 +81,17 @@ interface ReportHandler {
      * positions with it (lane national-reports).
      */
     val maskedColumnsStay: Boolean get() = false
+
+    /**
+     * For a report with one row per outlet whose sales are far heavier than its rows: how a page reads the sales of its own rows only ([ReportContext.pageKeys]). Null = every
+     * page reads the whole report. The key column must be unique per row, never personal, and come before every [PageSales.columns] column, so the order of the rows
+     * does not depend on the sales.
+     */
+    val pageSales: PageSales? get() = null
 }
+
+/** [key]: the column that names a row. [columns]: every column that needs the sales; a sort or a header search on one of them reads the whole report. */
+class PageSales(val key: String, val columns: Set<String>)
 
 /**
  * What one report run is allowed to read, derived on the server: the caller's reach narrowed by the optional geo selectors
@@ -97,10 +109,13 @@ class ReportContext(
     /** The `cfg.report.*` settings of this run (V0403). */ val settings: ReportSettings = ReportSettings(),
     /** Reads the working days of the period, for a report that sets sales against a monthly target; the handler's `prepare` calls it and keeps the answer in [pace]. */
     val readPace: ((Handle) -> Pace)? = null, val pace: Pace? = null,
+    /** The row keys whose sales are read ([ReportHandler.pageSales]); null = every row, as in an export. The other rows are still listed and counted. */ val pageKeys: List<String>? = null,
 ) {
     /** A copy carrying [w]; every other field is carried over (a dropped field would be a silent bug). */
-    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings, readPace, pace)
-    internal fun withPace(p: Pace) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, p)
+    fun withWide(w: WideSet) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, w, settings, readPace, pace, pageKeys)
+    internal fun withPace(p: Pace) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, p, pageKeys)
+    internal fun withPageKeys(k: List<String>) = ReportContext(query, from, to, principal, zoneIds, routeIds, pii, suspiciousThreshold, successfulLogin, plainProduct, repeatSaleEnabled, asthaStartMonth, wide, settings, readPace, pace, k)
+    fun pageClause(col: String) = if (pageKeys == null) "true" else "$col = ANY(:page_keys)"
     fun zoneClause(col: String) = if (zoneIds == null) "true" else "$col = ANY(:zones)"
     fun routeClause(col: String) = if (routeIds == null) "true" else "$col = ANY(:routes)"
 
@@ -116,6 +131,7 @@ class ReportContext(
         q.bind("from", from).bind("to", to)
         zoneIds?.let { q.bindArray("zones", Long::class.javaObjectType, it) }
         routeIds?.let { q.bindArray("routes", Long::class.javaObjectType, it) }
+        pageKeys?.let { q.bindArray("page_keys", String::class.java, it) }
         return q
     }
 }
@@ -331,7 +347,23 @@ class ReportEngine(
     fun quickCount(h: Handle, key: String, ctx: ReportContext): Int? =
         try { h.inTransaction<Int, Exception> { it.execute("SET LOCAL statement_timeout = '$QUICK_COUNT'"); count(it, key, ctx) } } catch (e: Exception) { if (timedOut(e)) null else throw e }
 
-    fun json(h: Handle, key: String, ctx: ReportContext): ReportResult = jsonUncharged(h, key, ctx).also { if (readsPii(key, ctx)) chargeListRead(ctx, it.rows.size) }
+    fun json(h: Handle, key: String, ctx: ReportContext): ReportResult = oneView(h, key) { jsonUncharged(it, key, paged(it, key, ctx)) }.also { if (readsPii(key, ctx)) chargeListRead(ctx, it.rows.size) }
+
+    /** The two statements of a paged report see the same data: a shop enrolled between them would be on the page without its sales. */
+    private fun <T> oneView(h: Handle, key: String, block: (Handle) -> T): T =
+        if (handler(key).pageSales == null || h.isInTransaction) block(h) else h.inTransaction<T, Exception>(TransactionIsolationLevel.REPEATABLE_READ) { block(it) }
+
+    /**
+     * [ctx] narrowed to the sales of the page's own rows, when the handler allows it and neither the order nor a header search needs the sales: the same SQL is first run
+     * with no sales at all, which gives the same rows in the same order, and its keys are the page.
+     */
+    private fun paged(h: Handle, key: String, ctx: ReportContext): ReportContext {
+        val handler = handler(key); val ps = handler.pageSales ?: return ctx
+        val used = (if (ctx.query.output.sort.isNotEmpty()) ctx.query.output.sort.map { it.col } else handler.defaultSort.map { it.first }) + ctx.query.column_filters.keys
+        if (ctx.pageKeys != null || used.any { it in ps.columns } || handler.spec(ctx).totalColumns.isNotEmpty()) return ctx
+        val page = jsonUncharged(h, key, ctx.withPageKeys(emptyList()))
+        return ctx.withPageKeys(page.rows.mapNotNull { (it[ps.key] as? JsonPrimitive)?.contentOrNull })
+    }
 
     private fun jsonUncharged(h: Handle, key: String, ctx: ReportContext): ReportResult {
         val handler = handler(key); val cols = handler.columns(ctx); val q = ctx.query

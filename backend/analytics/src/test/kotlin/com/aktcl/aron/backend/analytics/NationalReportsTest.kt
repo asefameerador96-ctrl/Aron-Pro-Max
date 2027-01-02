@@ -44,6 +44,32 @@ class NationalReportsTest : ReportFixture() {
     }
 
     @Test
+    fun aPageReadsTheSalesOfItsOwnShopsAndEqualsTheWholeReport() = app {
+        twelveMoreOutlets()
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.programme_enrolment (programme_id, outlet_id, tier_code, base_target, valid_from) SELECT p.id, o.id, 'gold', 10, DATE '2026-10-01' " +
+                "FROM app.programme p, app.outlet o WHERE p.code IN ('NR-MTS-OCT', 'NR-SS-A') AND o.code LIKE 'N%'")
+        }
+        val maxim = pagesAreTheWholeReport(10, Role.ANALYST, "maxim-trend-setter", "2026-10-01", "2026-10-31", "std_achievement")
+        assertEquals(16, maxim.size); assertEquals("O1", maxim[12].str("outlet_code")); assertEquals(20.0, maxim[12].num("std_achievement"), "a shop of the second page has its sales")
+        assertEquals(15, pagesAreTheWholeReport(11, Role.TSO, "maxim-trend-setter", "2026-10-01", "2026-10-31", "memo_achievement").size, "the caller's own area")
+        val ssA = run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows().by("label", "Super Star (October A)").num("id").toLong()
+        val star = pagesAreTheWholeReport(10, Role.ANALYST, "superstar-campaign", "2026-10-01", "2026-10-31", "sales_criteria_achieved", ""","programme":$ssA""")
+        assertEquals("Yes", star.by("outlet_code", "O1").str("sales_criteria_achieved")); assertEquals("No", star.by("outlet_code", "N01").str("sales_criteria_achieved"))
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.programme (kind, code, name_en, active_from, active_to, status) VALUES ('campaign', 'NR-TS-OCT', 'Trend Setter (October)', DATE '2026-10-01', DATE '2026-10-31', 'active')")
+            h.execute("INSERT INTO app.outlet_campaign_target (programme_id, month, outlet_id, std_target, memo_target, batch_uuid) SELECT p.id, DATE '2026-10-01', o.id, 10, 1, '00000000-0000-4000-8000-0000000000d1' " +
+                "FROM app.programme p, app.outlet o WHERE p.code = 'NR-TS-OCT' AND (o.code LIKE 'N%' OR o.code = 'O1')")
+            h.execute("INSERT INTO app.outlet_campaign_sku_target (programme_id, month, outlet_id, sku_id, qty_base, batch_uuid) SELECT p.id, DATE '2026-10-01', o.id, s.id, 10, '00000000-0000-4000-8000-0000000000d1' " +
+                "FROM app.programme p, app.outlet o, app.sku s WHERE p.code = 'NR-TS-OCT' AND o.code = 'O1' AND s.code = 'SKU1'")
+        }
+        val trend = pagesAreTheWholeReport(10, Role.ANALYST, "trend-setter", "2026-10-01", "2026-10-31", "achievement")
+        assertEquals(13, trend.size); assertEquals(20.0, trend.by("outlet_code", "O1").num("achievement"))
+        // the narrowing itself: without O1 among the keys its sales are not read
+        assertEquals(listOf(20L, 0L), listOf("O1", "N01").map { k -> salesRead(MaximTrendSetterReport, "std_achievement", "O1", listOf(k)) })
+    }
+
+    @Test
     fun theCampaignSettingsDecideTheCriteriaTheCheckpointTheSlabAndTheReward() = app {
         val progs = run(10, Role.ANALYST, "report-pick-list", pick("superstar")).result().rows()
         suspend fun rows(name: String) = run(10, Role.ANALYST, "superstar-reward", day(extra = ""","programme":${progs.by("label", name).num("id").toLong()}""")).result().rows()
