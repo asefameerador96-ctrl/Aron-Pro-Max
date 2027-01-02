@@ -93,6 +93,23 @@ class SalesSubmitScreenTest {
         compose.onNodeWithText("You still have due with 1 retailer(s). Do you want to submit your sales?").assertExists()
     }
 
+    // D-SRSUBMIT-SEEN-01: the refusal dialog names the days it is about, and OK marks what it stood for as seen (never a record the phone gave up on)
+    @Test fun theSrRefusalDialogNamesTheDaysAndOkMarksThemSeen() {
+        val counts = listOf(CountRow("memo", 6, 6))
+        val gate = SalesSubmitRules.gate(clean, counts, DuesAtSubmit(0, 0), false)
+        val rows = listOf(
+            RejectedRow("a", "memo", "2026-12-08", "day_final_submitted", RejectedOutcome.DROPPED),
+            RejectedRow("b", "visit_close", "2026-12-31", "day_final_submitted", RejectedOutcome.DROPPED),
+            RejectedRow("c", "memo", "2026-12-31", "retry_exhausted", RejectedOutcome.PHONE_GAVE_UP),
+        )
+        var seen = emptyList<String>()
+        compose.setContent { AronTheme(AppLanguage.EN) { SalesSubmitScreen(true, counts, gate, SubmitProgress.Idle, { it }, {}, {}, vendorDialogs = true, srDuesInDialog = true, rejected = rows, onMarkAllSeen = { seen = it }) } }
+        compose.onNodeWithText("2026-12-31, 2026-12-08", substring = true).assertExists()
+        compose.onNodeWithText("OK").performClick(); compose.waitForIdle()
+        assertEquals(listOf("a", "b"), seen)
+        compose.onNodeWithText("2026-12-31, 2026-12-08", substring = true).assertDoesNotExist()
+    }
+
     // SR parity D68 (manual 40): Submit is grey until Sync data completed in this visit, even when every count already matches
     @Test fun theSrSubmitStaysGreyUntilSyncDataRanInThisVisit() {
         val counts = listOf(CountRow("memo", 6, 6))
