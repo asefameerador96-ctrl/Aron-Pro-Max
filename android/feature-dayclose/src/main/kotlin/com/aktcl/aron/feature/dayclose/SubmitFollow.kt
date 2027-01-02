@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.aktcl.aron.core.database.AronDatabase
+import com.aktcl.aron.core.sync.SubmitDigestSource
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -26,16 +27,16 @@ import kotlinx.coroutines.flow.transform
  * record had been sent. No polling (F-SYS-011): Android and Room say when something changed.
  */
 @Composable
-fun FollowSubmitState(db: AronDatabase, onChange: () -> Unit) {
+fun FollowSubmitState(db: AronDatabase, digests: SubmitDigestSource, onChange: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val latest by rememberUpdatedState(onChange)
-    LaunchedEffect(db) { submitChanges(db, validatedChanges(context)).collect { latest() } }
+    LaunchedEffect(db, digests) { submitChanges(db, validatedChanges(context)) { digests.connectionReturned() }.collect { latest() } }
 }
 
 /** One signal per burst: an upload of many records changes the queue many times. */
-internal fun submitChanges(db: AronDatabase, connection: Flow<Boolean>): Flow<Unit> = merge(
+internal fun submitChanges(db: AronDatabase, connection: Flow<Boolean>, onReturned: () -> Unit): Flow<Unit> = merge(
     db.invalidationTracker.createFlow("outbox", "sync_meta", emitInitialState = false).map { },
-    connection.distinctUntilChanged().map { },
+    connection.distinctUntilChanged().map { if (it) onReturned() },
 ).conflate().transform { delay(SETTLE_MS); emit(Unit) }
 
 /** True while the default network is validated; signal-strength callbacks repeat the same value and are dropped by the reader. */

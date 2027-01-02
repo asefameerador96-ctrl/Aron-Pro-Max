@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,14 +31,14 @@ class SubmitFollowTest {
     @After fun tearDown() = db.close()
 
     @Test fun aStoredServerAnswerAndAReturnedConnectionEachReReadThePage() = runBlocking<Unit> {
-        val online = MutableStateFlow(false); val heard = Channel<Unit>(Channel.UNLIMITED)
-        val job = launch(Dispatchers.Default) { submitChanges(db, online.drop(1)).collect { heard.send(it) } }
+        var returned = 0; val online = MutableStateFlow(false); val heard = Channel<Unit>(Channel.UNLIMITED)
+        val job = launch(Dispatchers.Default) { submitChanges(db, online.drop(1)) { returned++ }.collect { heard.send(it) } }
         delay(500)
         assertNull("nothing changed yet", withTimeoutOrNull(600) { heard.receive() })
         db.referenceDao().putMeta(SyncMetaEntity("server_totals:2026-10-05", "{}"))
         assertNotNull(withTimeout(5_000) { heard.receive() })
         online.value = true
-        assertNotNull(withTimeout(5_000) { heard.receive() })
+        assertNotNull(withTimeout(5_000) { heard.receive() }); assertEquals("the server is asked again", 1, returned)
         job.cancel()
     }
 }

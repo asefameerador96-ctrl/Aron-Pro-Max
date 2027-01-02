@@ -133,9 +133,14 @@ class SubmitDigestSource(
 ) {
     /** Date, read time and answer; a failed or empty read is kept too, so a refresh and the Submit after it never retry it twice. */
     @Volatile private var cached: Triple<String, Long, SubmitDigest?>? = null
+    @Volatile private var connection = 0
+
+    /** D-SUBMIT-LIVE-01: the connection came back: a kept "no answer", or one still on its way from before, no longer stands for the server. */
+    fun connectionReturned() { connection++; if (cached?.third == null) cached = null }
 
     suspend fun digest(businessDate: String): SubmitDigest? {
         cached?.let { (d, at, v) -> if (d == businessDate && nowMs() - at in 0 until maxAgeMs) return v }
+        val asked = connection
         val answer = try {
             // the token read is inside the cap too (a refresh may touch the network)
             kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
@@ -146,7 +151,7 @@ class SubmitDigestSource(
         } catch (_: Exception) {
             null
         }
-        cached = Triple(businessDate, nowMs(), answer)
+        if (answer != null || asked == connection) cached = Triple(businessDate, nowMs(), answer)
         return answer
     }
 
