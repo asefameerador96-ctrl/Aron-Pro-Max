@@ -502,18 +502,21 @@ fun SrApp(
                     val st = day.attendance.state.value
                     if (st.addressText == null && st.coordinatesText == null) day.attendance.refreshFix()
                 }
-                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                val rolloverText = com.aktcl.aron.feature.attendance.rolloverNoticeText(rollover)
+                val dayOver = dayGate == com.aktcl.aron.core.database.repo.AttendanceRefusal.CHECKED_OUT
+                val checkInFirst = checkInNotice && dayGate == com.aktcl.aron.core.database.repo.AttendanceRefusal.NOT_CHECKED_IN
+                com.aktcl.aron.core.ui.aron.NoticesAbovePage(rolloverText != null || dayOver || checkInFirst || attendance.checkOutBlockedBy != null, {
                     // what the phone did after Dhaka midnight (closed the day, ended a call): told here and on Home until the rep has seen the Attendance screen
-                    com.aktcl.aron.feature.attendance.rolloverNoticeText(rollover)?.let { t ->
+                    rolloverText?.let { t ->
                         com.aktcl.aron.core.ui.AronBanner(t, kind = com.aktcl.aron.core.ui.BannerKind.Warning)
                         DisposableEffect(Unit) { onDispose { day.dismissRolloverNotice() } }
                     }
                     // after the check-out the day is over: say so on the Attendance screen too (D-LEAD-PREREQ-04 step 3 S7), not only on a gated screen
-                    if (dayGate == com.aktcl.aron.core.database.repo.AttendanceRefusal.CHECKED_OUT) {
+                    if (dayOver) {
                         com.aktcl.aron.core.ui.AronBanner(stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_out_body), kind = com.aktcl.aron.core.ui.BannerKind.Info)
                     }
                     // arrived from a locked tile: say why (rule 1); gone once the rep has checked in
-                    if (checkInNotice && dayGate == com.aktcl.aron.core.database.repo.AttendanceRefusal.NOT_CHECKED_IN) {
+                    if (checkInFirst) {
                         com.aktcl.aron.core.ui.AronBanner(stringResource(com.aktcl.aron.feature.attendance.R.string.att_gate_notice), kind = com.aktcl.aron.core.ui.BannerKind.Warning)
                     }
                     // a call or a memo edit still open refuses the check-out (it submits the day), and says so (D-AGATE-06)
@@ -523,7 +526,7 @@ fun SrApp(
                             kind = com.aktcl.aron.core.ui.BannerKind.Warning,
                         )
                     }
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                }) {
                         SrAttendanceContent(
                             attendance, day.checkoutAtLabel(), onCheckIn = { scope.launch { day.attendance.checkIn(); resumeTick++ } }, onCheckOut = { scope.launch { day.attendance.checkOut(); resumeTick++ } },
                             userTitle = who.title, userSubtitle = who.subtitle, // Latin digits, as in the reference
@@ -531,7 +534,6 @@ fun SrApp(
                             offline = !day.isOnline(), // read on each composition of the screen (one capabilities read, no callback)
                             onRefreshFix = { scope.launch { day.attendance.refreshFix() } },
                         )
-                    }
                 }
             }
         }
