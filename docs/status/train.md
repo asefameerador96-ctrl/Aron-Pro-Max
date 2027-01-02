@@ -537,6 +537,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2026-12-30 19:17 | see git log | train: row for train 230 (lane/portal-parity 0cfc9715592b3c4a8498ec4025cd41d1a9072ab6: Memo targets uploaded by an admin now count in the KPI bonus.; CI run 52755035458 green) |
 | 2026-12-30 19:58 | see git log | train: row for train 231 (lane/portal-parity f63d055cf78b9c6a3020767894f125fb087c5478: CPR and BSR by Route for the whole country no longer takes minutes.; CI run 52761936492 green) |
 | 2026-12-31 01:03 | see git log | train: row for train 232 (lane/portal-parity 469ec6ec4c36f495831512ed8d7b0ccc20c68e7c: SR Efficiency summary and rankings count the SRs of an average working day, as the previous portal does; CI run 52816834531 green) |
+| 2027-01-02 11:52 | see git log | train: row for train 233 (lane/portal-parity 6c8cdae24c31157cd854e800f6e236dab30d7bef: SR Efficiency: where Memo With No BLM counts is an admin setting (rule and territory list); CI run 53254766873 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
