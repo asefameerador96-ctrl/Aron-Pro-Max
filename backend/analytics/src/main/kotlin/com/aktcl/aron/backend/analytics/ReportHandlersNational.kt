@@ -70,6 +70,8 @@ internal object NatReportSql {
         val progs = ProgrammeFamilies.ids(family, ctx.query.programme, single)
         val asOf = if (rewardPeriod) "coalesce(pr.active_to, CAST(:to AS date))" else "CAST(:to AS date)"
         val within = if (rewardPeriod) "l.business_date BETWEEN pr.active_from AND coalesce(pr.active_to, CAST(:to AS date))" else ctx.dateClause("l.business_date")
+        fun days(col: String) = if (rewardPeriod) "$col BETWEEN (SELECT min(p.active_from) FROM app.programme p WHERE p.id IN (SELECT id FROM progs)) AND (SELECT max(coalesce(p.active_to, CAST(:to AS date))) FROM app.programme p WHERE p.id IN (SELECT id FROM progs))"
+            else ctx.dateClause(col)
         return """
             progs AS ($progs),
             tg AS (SELECT DISTINCT ON (t.programme_id, t.outlet_id) t.programme_id, t.outlet_id, t.month, t.std_target, t.memo_target
@@ -96,13 +98,20 @@ internal object NatReportSql {
                      LEFT JOIN app.product_node b1 ON b1.id = va.parent_id LEFT JOIN app.product_node b2 ON b2.id = b1.parent_id LEFT JOIN app.product_node b3 ON b3.id = b2.parent_id
                     WHERE p.id IN (SELECT id FROM progs)
                       AND CASE WHEN q.product_level = 'sku' THEN s.id = q.product_id ELSE q.product_id IN (va.id, b1.id, b2.id, b3.id) END),
-            sold AS (SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, ks.programme_id
-                       FROM dw.v_memo_line l JOIN ks ON ks.outlet_id = l.outlet_id AND ks.sku_id = l.sku_id JOIN app.programme pr ON pr.id = ks.programme_id
-                      WHERE l.is_effective AND l.line_kind = 'sale' AND $within
-                     UNION ALL
-                     SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, mp.programme_id
-                       FROM dw.v_memo_line l JOIN mp ON mp.outlet_id = l.outlet_id JOIN qs ON qs.programme_id = mp.programme_id AND qs.sku_id = l.sku_id JOIN app.programme pr ON pr.id = mp.programme_id
-                      WHERE l.is_effective AND l.line_kind = 'sale' AND $within AND NOT EXISTS (SELECT 1 FROM ks WHERE ks.outlet_id = l.outlet_id)),
+            -- The sale lines are found through the members' own memos: the line table has no index on the outlet, so asking it for outlets reads the whole period. The caller's
+            -- area first, and on the screen the page's own outlets only (`pageSales`). Each outlet carries its campaign and its SKU targets (sku -> campaign) down to the line:
+            -- a join of the lines to those lists is estimated at one row and can compare every line with every target.
+            kj AS (SELECT outlet_id, jsonb_object_agg(sku_id::text, programme_id) AS skus FROM ks GROUP BY outlet_id),
+            mo AS MATERIALIZED (SELECT o.id AS outlet_id, mp.programme_id, kj.skus FROM mp JOIN app.outlet o ON o.id = mp.outlet_id LEFT JOIN kj ON kj.outlet_id = mp.outlet_id
+                                 WHERE ${scope(ctx)} AND ${ctx.pageClause("o.code")}),
+            mm AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date, mo.programme_id, mo.skus FROM mo JOIN dw.v_memo m ON m.outlet_id = mo.outlet_id AND ${days("m.business_date")}),
+            sl AS MATERIALIZED (SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, mm.skus IS NULL AS by_product,
+                                       CASE WHEN mm.skus IS NULL THEN mm.programme_id ELSE (mm.skus->>(l.sku_id::text))::bigint END AS programme_id
+                                  FROM mm JOIN dw.v_memo_line l ON l.memo_client_uuid = mm.memo_client_uuid AND l.business_date = mm.business_date
+                                 WHERE l.is_effective AND l.line_kind = 'sale' AND ${days("l.business_date")}),
+            sold AS (SELECT l.outlet_id, l.sku_id, l.qty_base, l.memo_client_uuid, l.business_date, l.programme_id
+                       FROM sl l JOIN app.programme pr ON pr.id = l.programme_id
+                      WHERE $within AND (NOT l.by_product OR (l.programme_id, l.sku_id) IN (SELECT qs.programme_id, qs.sku_id FROM qs))),
             ach AS (SELECT s.outlet_id, sum(s.qty_base)::bigint AS std_ach, count(DISTINCT s.memo_client_uuid)::bigint AS memo_ach,
                            coalesce(sum(s.qty_base) FILTER (WHERE s.business_date < rl.active_from + rl.cp_day), 0) AS cp_ach
                       FROM sold s JOIN rl ON rl.id = s.programme_id GROUP BY s.outlet_id),
@@ -190,6 +199,8 @@ private val CAMPAIGN_SELECT = """w.name AS wing, dv.name AS division, t.code AS 
     ${NatReportSql.CRITERIA} AS sales_criteria_achieved, enr.base_target AS base_target, tsum.std_target AS std_target, tsum.memo_target AS memo_target,
     coalesce(ach.std_ach, 0) AS std_achievement, coalesce(ach.memo_ach, 0) AS memo_achievement"""
 
+private val CAMPAIGN_PAGE_SALES = PageSales("outlet_code", setOf("sales_criteria_achieved", "std_achievement", "memo_achievement"))
+
 private fun campaignColumns() = listOf(
     col("wing", "Wing", "string"), col("division", "Division", "string"), col("territory_code", "Territory Code", "string"), col("territory", "Territory", "string"),
     col("house", "House", "string"), col("zone_code", "Zone Code", "string"), col("zone", "Zone", "string"), col("route_code", "Route Code", "string"), col("route", "Route", "string"),
@@ -201,6 +212,7 @@ private fun campaignColumns() = listOf(
 
 /** `maxim-trend-setter`: the Maxim Trend Setter Campaign page (menu Reports). */
 object MaximTrendSetterReport : ProgrammeOutletReport("maxim-trend-setter", "Maxim Trend Setter Campaign", "sales", campaignColumns(), "maxim_trend_setter", single = true) {
+    override val pageSales get() = CAMPAIGN_PAGE_SALES
     override fun select() = CAMPAIGN_SELECT
 
     override fun xlsxLayout(h: Handle, ctx: ReportContext): ReportOutputs.XlsxLayout? {
@@ -211,6 +223,7 @@ object MaximTrendSetterReport : ProgrammeOutletReport("maxim-trend-setter", "Max
 
 /** `superstar-campaign`: the Superstar Campaign Report page (Campaign Portal). */
 object SuperstarCampaignReport : ProgrammeOutletReport("superstar-campaign", "Superstar Campaign Report", "sales", campaignColumns(), "superstar", single = true) {
+    override val pageSales get() = CAMPAIGN_PAGE_SALES
     override fun select() = CAMPAIGN_SELECT
 }
 
@@ -226,6 +239,7 @@ object TrendSetterReport : ProgrammeOutletReport(
     ),
     "trend_setter", single = false,
 ) {
+    override val pageSales get() = PageSales("outlet_code", setOf("achievement"))
     override fun select() = """w.code AS wing_code, w.name AS wing, dv.code AS division_code, dv.name AS division, t.code AS territory_code, t.name AS territory,
         hs.code AS house_code, hs.name AS house, z.code AS zone_code, z.name AS zone, r.code AS route_code, r.name AS route, o.code AS outlet_code, o.name AS outlet_name,
         cl.name AS cluster_name, tsum.std_target AS target, coalesce(ach.std_ach, 0) AS achievement"""

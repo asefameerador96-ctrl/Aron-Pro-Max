@@ -166,6 +166,13 @@ object AsthaOutletReport : ReportHandler {
     override val roles = REPORT_ROLES - Role.BRAND
     /** Mobile No keeps the vendor's place and is empty without the reveal. */
     override val maskedColumnsStay get() = true
+    override val pageSales = PageSales(
+        "outlet_code",
+        setOf(
+            "volume_till_date", "volume_achievement_pct", "volume_remaining", "value_till_date_mtk", "value_achievement_pct", "value_remaining_mtk",
+            "memo_till_date", "memo_achievement_pct", "memo_remaining", "brands_reached",
+        ),
+    )
     override val definition = definition(
         "astha", "Astha Outlet", "outlet", "outlet",
         listOf(
@@ -230,7 +237,9 @@ object AsthaOutletReport : ReportHandler {
                 FROM (SELECT t.*, bool_or(t.brand_id IS NOT NULL) OVER (PARTITION BY t.outlet_id, t.month) AS by_brand FROM app.astha_target t WHERE $months) t GROUP BY t.outlet_id),
             -- The caller's area first: a quarter of the whole country is tens of millions of lines, and the shops of one area are found through their own memos.
             tg AS MATERIALIZED (SELECT x.* FROM tg0 x JOIN app.route r0 ON r0.id = x.route_id WHERE ${ctx.zoneClause("r0.zone_id")} AND ${ctx.routeClause("r0.id")}),
-            me AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date FROM tg JOIN dw.v_memo m ON m.outlet_id = tg.outlet_id AND ${ctx.dateClause("m.business_date")}),
+            -- A page on the screen reads the sales of its own shops only (`pageSales`); an export reads them all.
+            me AS MATERIALIZED (SELECT m.memo_client_uuid, m.business_date FROM tg JOIN app.outlet po ON po.id = tg.outlet_id AND ${ctx.pageClause("po.code")}
+                                  JOIN dw.v_memo m ON m.outlet_id = tg.outlet_id AND ${ctx.dateClause("m.business_date")}),
             sl AS MATERIALIZED (
               SELECT l.outlet_id, l.memo_client_uuid, l.business_date, l.line_no, l.sku_id, l.qty_base, l.gross_mtk
                 FROM me JOIN dw.v_memo_line l ON l.memo_client_uuid = me.memo_client_uuid AND l.business_date = me.business_date

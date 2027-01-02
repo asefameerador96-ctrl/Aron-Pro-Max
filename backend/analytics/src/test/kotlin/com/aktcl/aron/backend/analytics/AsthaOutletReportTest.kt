@@ -58,6 +58,24 @@ class AsthaOutletReportTest : ReportFixture() {
     }
 
     @Test
+    fun aPageReadsTheSalesOfItsOwnShopsAndEqualsTheWholeReport() = app {
+        twelveMoreOutlets()
+        fresh.db.jdbi.useHandle<Exception> { h ->
+            h.execute("INSERT INTO app.astha_target (month, route_id, outlet_id, brand_id, std_target, memo_target) SELECT DATE '2026-10-01', route_id, id, NULL, 30, 2 FROM app.outlet WHERE code LIKE 'N%'")
+        }
+        val rows = pagesAreTheWholeReport(10, Role.ANALYST, "astha", "2026-10-01", "2026-10-31", "volume_till_date")
+        assertEquals(16, rows.size); assertEquals((1L..16L).toList(), rows.map { it.long("sl") }); assertEquals("O1", rows[12].str("outlet_code"))
+        assertEquals(20L, rows[12].long("volume_till_date"), "a shop of the second page has its sales"); assertEquals(13_900L, rows[12].long("value_till_date_mtk"))
+        assertEquals(1L, rows.by("outlet_code", "O5").long("brands_reached"))
+        assertEquals(15, pagesAreTheWholeReport(11, Role.TSO, "astha", "2026-10-01", "2026-10-31", "memo_remaining").size, "the caller's own area")
+        // the narrowing itself: without O1 among the keys its sales are not read
+        assertEquals(listOf(20L, 0L), listOf("O1", "O5").map { k -> salesRead(AsthaOutletReport, "volume_till_date", "O1", listOf(k)) })
+        // a header search on a sales column needs every sale: the page cannot be chosen without them
+        val found = run(10, Role.ANALYST, "astha", """{"period":{"from":"2026-10-01","to":"2026-10-31"},"output":{"format":"json","page_size":10},"column_filters":{"volume_till_date":"20"}}""").result().rows()
+        assertEquals(listOf("O1"), found.map { it.str("outlet_code") })
+    }
+
+    @Test
     fun theColumnsAreTheVendorsInOrderAndThePhoneIsPersonal() = app {
         fun keys(r: JsonObject) = (r["columns"] as JsonArray).map { it.jsonObject.str("key")!! }
         val plain = keys(run(10, Role.ANALYST, "astha", month()).result())
