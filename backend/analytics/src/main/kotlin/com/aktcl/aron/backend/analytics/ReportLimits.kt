@@ -2,6 +2,8 @@ package com.aktcl.aron.backend.analytics
 
 import com.aktcl.aron.backend.platform.ServerConfig
 import com.aktcl.aron.contract.Role
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.jdbi.v3.core.Handle
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -30,6 +32,7 @@ internal object ReportLimits {
  *  - [airFlagRule] `min_days` (SR sheet: the issue happened on at least [airFlagMinDays] days of the period; Summary and unit sheets: SR-days with the issue / working days) or `share_of_days` (on more than half of the days worked).
  *  - [airWorkingDaysOnly] true leaves non-working days out of the SR Efficiency sheets; false counts every calendar day, as the previous system does.
  *  - [airFirstCallCutoff] (HH:mm, Dhaka), [airShortCallSeconds], [airOutsideGeoCalls], [airGradeAMax], [airGradeBMax]: the cut-offs and grade bands of the SR Efficiency sheets (V0430).
+ *  - [noBlmRule] `listed_territories` (memos without bidi, lighter or match count only in the territories whose code is in [noBlmTerritories]; an empty list = everywhere) or `all_territories` (V0439).
  *  - [geoLayout] `vendor`, `both` or `new` (Geo Fencing Progression columns).
  *  - [geoCountRule] `any_location` (every completed call with a real position counts as captured, as the previous system counts) or `in_radius` (only a call inside the shop's radius) (V0435).
  *  - [valueNetOfDiscount] `cfg.kpi.value_net_of_discount`: the Astha value is the list-price value of the sales (false, the default and the previous system) or that less the offers given.
@@ -40,6 +43,7 @@ class ReportSettings(
     val geoLayout: String = "both", val stdMemoSubtotals: Boolean = true,
     val airFirstCallCutoff: String = "10:00", val airShortCallSeconds: Int = 180, val airOutsideGeoCalls: Int = 10, val airGradeAMax: Int = 20, val airGradeBMax: Int = 40,
     val geoCountRule: String = "any_location", val valueNetOfDiscount: Boolean = false,
+    val noBlmRule: String = "listed_territories", val noBlmTerritories: List<String> = emptyList(),
 ) {
     /** The condition of a captured call on `dw.v_visit` [alias], see [geoCountRule]. A mocked position never counts. */
     fun capturedClause(alias: String): String =
@@ -52,6 +56,7 @@ class ReportSettings(
     val shortCallLabel: String get() = if (airShortCallSeconds % 60 == 0) "${airShortCallSeconds / 60} Min" else "$airShortCallSeconds Sec"
 
     companion object {
+        private val CODE = Regex("[A-Za-z0-9_-]{1,40}")
         private val TIME = Regex("([01][0-9]|2[0-3]):[0-5][0-9]")
 
         fun read(config: ServerConfig): ReportSettings = ReportSettings(
@@ -63,6 +68,8 @@ class ReportSettings(
             airOutsideGeoCalls = runCatching { config.int("cfg.report.air_outside_geo_calls") }.getOrNull()?.takeIf { it in 0..200 } ?: 10,
             airGradeAMax = runCatching { config.int("cfg.report.air_grade_a_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 20,
             airGradeBMax = runCatching { config.int("cfg.report.air_grade_b_max_pct") }.getOrNull()?.takeIf { it in 0..100 } ?: 40,
+            noBlmRule = runCatching { config.string("cfg.report.no_blm_rule") }.getOrNull()?.takeIf { it == "listed_territories" || it == "all_territories" } ?: "listed_territories",
+            noBlmTerritories = runCatching { (config.value("cfg.report.no_blm_territories") as JsonArray).map { it.jsonPrimitive.content } }.getOrDefault(emptyList()).filter { CODE.matches(it) }.distinct(),
             geoLayout = runCatching { config.string("cfg.report.geo_progression_layout") }.getOrNull()?.takeIf { it in setOf("vendor", "both", "new") } ?: "both",
             geoCountRule = runCatching { config.string("cfg.report.geo_count_rule") }.getOrNull()?.takeIf { it == "any_location" || it == "in_radius" } ?: "any_location",
             valueNetOfDiscount = runCatching { config.bool("cfg.kpi.value_net_of_discount") }.getOrDefault(false),
