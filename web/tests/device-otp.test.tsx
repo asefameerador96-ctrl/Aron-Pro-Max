@@ -69,6 +69,22 @@ describe("geo cascade loader", () => {
   });
 });
 
+describe("geo cascade: zones of a territory", () => {
+  const stub = () => h.stub({ method: "GET", path: /^\/v1\/admin\/geo\/(\w+)$/, fn: (c) => {
+    const level = c.path.split("/").pop() as GeoNode["level"];
+    const rows: GeoNode[] = [node(1, "wing", "Dhaka", null), node(11, "division", "Gulshan", 1), node(21, "territory", "Gulshan", 11), node(31, "house", "House", 21), node(41, "zone", "Banani", 21)];
+    const parent = c.query.parent_id === undefined ? null : Number(c.query.parent_id);
+    return { status: 200, body: { next_cursor: null, items: rows.filter((n) => n.level === level && n.parent_id === parent) } };
+  } });
+  it("lists the zones of the territory with a house chosen and with no house chosen", async () => {
+    stub();
+    const t = token(await admin());
+    const sel = { wing: "1", division: "11", territory: "21" };
+    expect((await loadGeoOptions(t, { ...sel, house: "31" })).zone.map((z) => z.id)).toEqual([41]);
+    expect((await loadGeoOptions(t, sel)).zone.map((z) => z.id)).toEqual([41]);
+  });
+});
+
 describe("POST device-otp.issue", () => {
   it("issues for a user with the reason; SUPPORT may, TSO may not through the portal proxy", async () => {
     h.stub({ method: "POST", path: "/v1/admin/device-otps", fn: () => ({ status: 201, body: otp(5, { otp: "1234" }) }) });

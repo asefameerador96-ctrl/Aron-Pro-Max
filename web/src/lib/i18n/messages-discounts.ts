@@ -5,7 +5,7 @@ const pairs = {
   "menu.admin.discounts": ["Discount programmes", "ডিসকাউন্ট কর্মসূচি"],
   "grant.module.discounts": ["Discount programmes", "ডিসকাউন্ট কর্মসূচি"],
   "disc.title": ["Discount programmes", "ডিসকাউন্ট কর্মসূচি"],
-  "disc.intro": ["Create and end price-off and quantity offers. Active in the portal does not reach the field yet: memos keep the offer line at zero.", "মূল্য ছাড় ও পরিমাণভিত্তিক অফার তৈরি ও শেষ করুন। পোর্টালে সক্রিয় হলেও এখনই মাঠে পৌঁছায় না: মেমোতে অফারের লাইন শূন্যই থাকে।"],
+  "disc.intro": ["Create and end price-off and quantity offers. An active programme reaches the phones at their next sync, and memos then carry the offer.", "মূল্য ছাড় ও পরিমাণভিত্তিক অফার তৈরি ও শেষ করুন। সক্রিয় কর্মসূচি পরের সিঙ্কে ফোনে পৌঁছায়, তারপর মেমোতে অফার যোগ হয়।"],
   "disc.new": ["New programme", "নতুন কর্মসূচি"],
   "disc.new.title": ["New discount programme (draft)", "নতুন ডিসকাউন্ট কর্মসূচি (খসড়া)"],
   "disc.edit": ["Edit draft", "খসড়া সম্পাদনা"],
