@@ -48,11 +48,11 @@ param storageSku = 'Standard_LRS'
 // already existed in rg-aron-dev).
 param lakeStorageSku = 'Standard_LRS'
 
-// Tier, storage type and geo backup are fixed at creation; the deploy refuses changes. 128 GiB SSD v2 holds the Apsis history with room; storage grows, never shrinks.
+// Tier, storage type and geo backup are fixed at creation; the deploy refuses changes. 256 GiB SSD v2 since 2027-01-02 (D-FINAL-DISK-256: 89 % of 128 was used); storage grows, never shrinks.
 param postgresSkuTier = 'GeneralPurpose'
 param postgresStorageType = 'PremiumV2_LRS'
 param postgresSkuName = 'Standard_D2ds_v5'
-param postgresStorageSizeGb = 128
+param postgresStorageSizeGb = 256
 param postgresStorageIops = 3000
 param postgresStorageThroughputMBps = 125
 param postgresHaMode = 'Disabled'

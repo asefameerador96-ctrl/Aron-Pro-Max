@@ -4015,7 +4015,7 @@ class FinalPilotEnvironment(unittest.TestCase):
                      ("deployBudget", True)):
             self.assertEqual(p[k], v, k)
         self.assertEqual(p["postgresSkuName"], "Standard_D2ds_v5")
-        self.assertEqual(p["postgresStorageSizeGb"], 128)
+        self.assertEqual(p["postgresStorageSizeGb"], 256)  # D-FINAL-DISK-256 (owner, 2027-01-02)
         self.assertTrue(p["privateEndpointSubnetPrefix"], "the Apsis landing endpoint needs its subnet")
         ap = params("final.apps.parameters.json")
         self.assertEqual(ap["environmentName"], "final")
