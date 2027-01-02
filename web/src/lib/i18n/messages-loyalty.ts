@@ -5,7 +5,7 @@ const pairs = {
   "menu.admin.loyalty": ["Loyalty programmes", "লয়্যালটি কর্মসূচি"],
   "grant.module.loyalty": ["Loyalty programmes", "লয়্যালটি কর্মসূচি"],
   "loy.title": ["Loyalty programmes", "লয়্যালটি কর্মসূচি"],
-  "loy.intro": ["Define Astha, Diamond League, Superstar and campaign programmes, their tiers, enrolment and gifts. Active in the portal does not reach the field yet: the apps show no loyalty and memos keep the offer line at zero.", "আস্থা, ডায়মন্ড লিগ, সুপারস্টার ও ক্যাম্পেইন কর্মসূচি, তাদের ধাপ, তালিকাভুক্তি ও উপহার নির্ধারণ করুন। পোর্টালে সক্রিয় হলেও তা এখনও মাঠে পৌঁছায় না: অ্যাপে লয়্যালটি দেখা যায় না এবং মেমোর অফার লাইন শূন্যই থাকে।"],
+  "loy.intro": ["Define Astha, Diamond League, Superstar and campaign programmes, their tiers, enrolment and gifts. An active programme reaches the phones at their next sync.", "আস্থা, ডায়মন্ড লিগ, সুপারস্টার ও ক্যাম্পেইন কর্মসূচি, তাদের ধাপ, তালিকাভুক্তি ও উপহার নির্ধারণ করুন। সক্রিয় কর্মসূচি পরের সিঙ্কে ফোনে পৌঁছায়।"],
   "loy.new": ["New programme", "নতুন কর্মসূচি"],
   "loy.new.title": ["New loyalty programme (draft)", "নতুন লয়্যালটি কর্মসূচি (খসড়া)"],
   "loy.edit": ["Edit draft", "খসড়া সম্পাদনা"],
