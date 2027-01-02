@@ -422,7 +422,7 @@ class TsoReadModels(private val env: TsoEnv, private val databases: UserDatabase
 
         override suspend fun zones() = runCatching { plan.routes() }.getOrNull()?.let { com.aktcl.aron.feature.tso.mycall.zonesOf(it) }
 
-        override suspend fun routeCodes(): Map<Long, String> = runCatching { plan.routes() }.getOrNull().orEmpty().associate { it.id to it.code }
+        override suspend fun routeCodes(): Map<Long, String> = runCatching { plan.routes() }.getOrNull().orEmpty().associate { it.id to it.name.ifBlank { it.code } }
 
         /** tso-manual A3: the Retailer radii and the stale age of My Team from the bundle config (D-TSO-MAN-34). */
         override suspend fun config(): com.aktcl.aron.feature.tso.periphery.PeripheryConfig {

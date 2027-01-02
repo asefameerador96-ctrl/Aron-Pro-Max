@@ -118,7 +118,7 @@ interface PeripherySource {
     /** The answer for a position; a cached copy is only ever returned for the SAME rounded position (see [positionKey]). */
     suspend fun nearby(lat: Double, lng: Double, radiusM: Int, zoneId: Long?): Stamped<Nearby>?
     suspend fun team(zoneId: Long?, date: String): Stamped<List<TeamMember>>?
-    /** Route code labels for the legend (id to code), from the cached routes. */
+    /** Route labels for the legend and the pins (id to the route's name; the code when it has no name), from the cached routes. */
     suspend fun routeCodes(): Map<Long, String>
     /** The radii and the stale age from the bundle config ([PeripheryConfig]); the defaults when the bundle has none. */
     suspend fun config(): PeripheryConfig = PeripheryConfig()
@@ -160,7 +160,7 @@ fun nearbyPoints(n: Nearby, distance: (Int) -> String = { "$it m" }, centre: Pai
 /** The radius circle around the TSO's fix of a shown answer. */
 fun nearbyCircle(shown: RetailerUi.Shown): MapCircle = MapCircle(shown.lat, shown.lng, shown.radiusM)
 
-/** One route of My Team with its SRs (D-TSO-MAN-34 "group by route"); [label] is the route code, "-" for SRs without a route. */
+/** One route of My Team with its SRs (D-TSO-MAN-34 "group by route"); [label] is the route name, "-" for SRs without a route. */
 data class RouteGroup(val routeId: Long?, val label: String, val members: List<TeamMember>)
 
 /** SRs grouped by their first route, routes in label order, SRs by name inside a route; members with no route last. */

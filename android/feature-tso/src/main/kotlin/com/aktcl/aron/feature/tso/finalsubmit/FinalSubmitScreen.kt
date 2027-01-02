@@ -97,7 +97,7 @@ fun FinalSubmitScreen(state: FinalSubmitState, onBack: () -> Unit, modifier: Mod
     val ui by state.ui.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     // one read per screen state: a recreation (rotation, language) keeps the picks, the routes and the phase
-    LaunchedEffect(state) { if (!state.ui.value.cascadeTried) { state.loadCascade(); if (!state.ui.value.cascade) state.loadZones() } }
+    LaunchedEffect(state) { if (!state.ui.value.cascade && !state.ui.value.zonesLoaded) { state.loadCascade(); if (!state.ui.value.cascade) state.loadZones() } }
     val phase = ui.phase
     val onRoutes = phase is FsPhase.Review || phase is FsPhase.Submitting || phase is FsPhase.Done
     // system back and the on-screen back do the same in every phase: from the routes to the pickers (Done: on to the next zone), from the

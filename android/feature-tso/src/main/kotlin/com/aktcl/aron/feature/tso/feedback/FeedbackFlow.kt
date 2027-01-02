@@ -24,8 +24,8 @@ fun FeedbackNewEntry(source: FeedbackSource, queue: FeedbackQueue, photos: Feedb
     val setup = rememberRetained("tso-$userKey-fb-new-setup-$epoch") { FormSetup() }
     LaunchedEffect(epoch) {
         if (setup.categories == null) {
-            setup.maxImages = runCatching { source.maxImages() }.getOrDefault(1)
-            setup.categories = runCatching { source.categories() }.getOrDefault(emptyList())
+            setup.maxImages = com.aktcl.aron.feature.tso.answerOrNull { source.maxImages() } ?: 1
+            setup.categories = com.aktcl.aron.feature.tso.answerOrNull { source.categories() } ?: emptyList()
         }
     }
     val cats = setup.categories
@@ -44,7 +44,7 @@ fun FeedbackNewEntry(source: FeedbackSource, queue: FeedbackQueue, photos: Feedb
 @Composable
 fun FeedbackListEntry(source: FeedbackSource, canWrite: Boolean, userKey: String, nav: TsoNav) {
     val cats = rememberRetained("tso-$userKey-fb-list-cats") { CategoryHolder() }
-    LaunchedEffect(Unit) { if (cats.list == null) cats.list = runCatching { source.categories() }.getOrDefault(emptyList()) }
+    LaunchedEffect(Unit) { if (cats.list == null) cats.list = com.aktcl.aron.feature.tso.answerOrNull { source.categories() } ?: emptyList() }
     val list = rememberRetained("tso-$userKey-fb-list") { FeedbackListState(source) }
     FeedbackListScreen(list, cats.list ?: emptyList(), onBack = { nav.back() }, onNew = if (canWrite) ({ nav.open(TsoScreen.FEEDBACK_NEW) }) else null, nav = nav)
 }
