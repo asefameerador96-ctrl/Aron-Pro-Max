@@ -1085,6 +1085,8 @@ Legend. **Levels:** G global, ROLE, W wing, D division, T territory, GC geo_clas
 | `cfg.report.air_working_days_only` | bool | false (every calendar day counts, as the previous system; true leaves Fridays and holidays out) | — | G | S | B | srv | C2 |
 | `cfg.report.geo_count_rule` | enum(any_location, in_radius) | any_location (every completed call with a real position counts as captured, as in the previous system; in_radius = only inside the shop radius) | — | G | S | B | srv | C1 |
 | `cfg.report.geo_progression_layout` | enum(vendor, both, new) | both (the old daily % beside the scheduled-basis one) | — | G | S | B | srv | C1 |
+| `cfg.report.no_blm_rule` (V0439) | enum(listed_territories, all_territories) | listed_territories (SR Efficiency: memos without bidi, lighter or match count only in the listed territories, as in the previous system; all_territories = everywhere) | — | G | S | B | srv | C1 |
+| `cfg.report.no_blm_territories` (V0439) | list of territory codes | [] (an empty list counts every territory) | ≤ 1000 items | G | S | B | srv | C1 |
 | `cfg.report.std_memo_subtotals` | bool | true (zone, territory, division, wing and grand total rows in the STD Memo Excel file) | — | G | S | B | srv | C1 |
 | `cfg.leaderboard.bar_amber_from` (lane national-tracking, V0417) | int | 60 (percent from which a Performance Leaderboard bar is amber instead of red; inferred from the portal capture, not stated by the vendor) | 1..99 | G | S | B | srv | C2 |
 | `cfg.leaderboard.bar_blue_from` (lane national-tracking, V0417) | int | 80 (percent from which a bar is blue instead of amber; green from 100 is fixed; inferred from the portal capture) | 1..99 | G | S | B | srv | C2 |

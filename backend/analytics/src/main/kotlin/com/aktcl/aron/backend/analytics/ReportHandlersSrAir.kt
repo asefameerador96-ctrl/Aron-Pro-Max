@@ -17,6 +17,8 @@ import com.aktcl.aron.contract.Role
  *    (SR-days with the issue / working days of the period, a half rounded to the even number). `share_of_days` flags an SR on MORE THAN HALF of the days worked in the unit, at every level.
  *  - Unit AIR = (P2 + P3 + F) / 5 with P2 and P3 pooled over the unit (memos / successful calls) and F = (SRs counted for first call + average call + outside geo) / SRs of the unit.
  *    For one SR this is (P2 + P3 + F1 + F4 + F5) / 5; for the company it is (P1 + P2 + P3 + P4 + P5) / 5. The SR sheet has one row per SR and zone worked (flags and ratios are the SR's own days in that zone).
+ *  - Memo with no BLM: `cfg.report.no_blm_rule` (V0439, D-REPORTS-SRAIR-08). `listed_territories` (default, the previous system) counts it only in the territories of
+ *    `cfg.report.no_blm_territories`, every other territory reads 0 in every sheet (its calls stay in the division of P3); `all_territories`, or an empty list, counts it everywhere.
  *  - Grade: A when AIR <= 20 %, B when <= 40 %, C above (the proposed bands; the business's own text leaves the edges open).
  *  - The cut-offs and bands are settings (V0430, `cfg.report.air_first_call_cutoff`, `air_short_call_seconds`, `air_outside_geo_calls`, `air_grade_a_max_pct`, `air_grade_b_max_pct`);
  *    the numbers above are their defaults. The Summary's row names follow the settings. Every value is checked by [ReportSettings.read] before it becomes SQL text.
@@ -46,6 +48,12 @@ private fun rawWhere(ctx: ReportContext) = "${ctx.dateClause("x.business_date")}
 
 private fun late(ctx: ReportContext) = "((x.first_call_at AT TIME ZONE '$DASH')::time > time '${ctx.settings.airFirstCallCutoff}')"
 private fun shortAvg(ctx: ReportContext) = "(x.avg_call_s IS NOT NULL AND x.avg_call_s < ${ctx.settings.airShortCallSeconds})"
+/** The no-BLM memos of a route-day that count, see the rule above. The codes are checked by [ReportSettings.read] (letters, digits, `-` and `_`) before they become SQL text. */
+private fun noBlm(ctx: ReportContext): String {
+    val codes = ctx.settings.noBlmTerritories
+    return if (ctx.settings.noBlmRule == "all_territories" || codes.isEmpty()) "x.memo_no_blm"
+    else "(CASE WHEN g.territory_id IN (SELECT nbt.id FROM app.territory nbt WHERE nbt.code IN (${codes.joinToString { "'$it'" }})) THEN x.memo_no_blm ELSE 0 END)"
+}
 private fun geoBad(ctx: ReportContext) = "(x.outside_geo_calls > ${ctx.settings.airOutsideGeoCalls})"
 
 /**
@@ -96,7 +104,7 @@ private class SrAirRawSheet(key: String, title: String, private val condition: (
                to_char(x.service_start_at AT TIME ZONE '$DASH', 'HH12:MI AM') AS service_start_time, to_char(x.first_call_at AT TIME ZONE '$DASH', 'HH12:MI AM') AS first_call_time,
                ${hms("x.min_call_s")} AS min_call_duration, ${hms("x.max_call_s")} AS max_call_duration, ${hms("x.avg_call_s")} AS avg_call_duration,
                x.successful_calls AS successful_call, x.memo_1_sku_cigarette AS memo_with_1_sku_cigarette, x.memo_2_sku_cigarette AS memo_with_2_sku_cigarette,
-               x.memo_no_blm AS memo_with_no_blm, x.memo_no_internet AS memo_with_no_internet, x.calls_under_1_min AS call_done_under_1_min,
+               ${noBlm(ctx)} AS memo_with_no_blm, x.memo_no_internet AS memo_with_no_internet, x.calls_under_1_min AS call_done_under_1_min,
                x.memo_9_11 AS memo_9_11_am, x.memo_11_13 AS memo_11_01_pm, x.memo_13_15 AS memo_01_03_pm, x.memo_15_17 AS memo_03_05_pm,
                CASE WHEN x.inactive_over_2h THEN 'Yes' ELSE 'No' END AS sr_inactive_more_than_2_hour, x.outside_geo_calls AS outside_geo_sales
           FROM ${rawFrom(ctx)}
@@ -125,7 +133,7 @@ private class SrAirRank(
             """
             WITH raw AS (
               SELECT x.business_date, g.wing_id, g.wing_name, g.division_id, g.division_name, g.territory_id, g.territory_name, g.zone_id, g.zone_name, x.user_id, u.username, u.full_name AS sr_name,
-                     x.successful_calls, x.memo_1_sku_cigarette AS m1, x.memo_no_blm AS nb, ${late(ctx)} AS late, ${shortAvg(ctx)} AS short_avg, ${geoBad(ctx)} AS geo_bad
+                     x.successful_calls, x.memo_1_sku_cigarette AS m1, ${noBlm(ctx)} AS nb, ${late(ctx)} AS late, ${shortAvg(ctx)} AS short_avg, ${geoBad(ctx)} AS geo_bad
                 FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
             $AIR_WORKING_DAYS,
             srd AS (
@@ -171,7 +179,7 @@ object SrAirSummaryReport : ReportHandler {
     override fun spec(ctx: ReportContext) = SqlSpec(
         """
         WITH raw AS (
-          SELECT x.business_date, x.user_id, x.successful_calls AS succ, x.memo_1_sku_cigarette AS m1, x.memo_2_sku_cigarette AS m2, x.memo_no_blm AS nb, x.memo_no_internet AS ni, x.calls_under_1_min AS u1,
+          SELECT x.business_date, x.user_id, x.successful_calls AS succ, x.memo_1_sku_cigarette AS m1, x.memo_2_sku_cigarette AS m2, ${noBlm(ctx)} AS nb, x.memo_no_internet AS ni, x.calls_under_1_min AS u1,
                  ${late(ctx)} AS late, ${shortAvg(ctx)} AS short_avg, ${geoBad(ctx)} AS geo_bad
             FROM ${rawFrom(ctx)} WHERE ${rawWhere(ctx)}),
         $AIR_WORKING_DAYS,
@@ -217,7 +225,7 @@ internal object SrAirReports {
         SrAirRawSheet("sr-air-first-call", "SR Efficiency: First Call After 10am", ::late),
         SrAirRawSheet("sr-air-memo-one-sku", "SR Efficiency: Memo With 1 SKU (Cigarette)", { "x.memo_1_sku_cigarette > 0" }),
         SrAirRawSheet("sr-air-memo-two-sku", "SR Efficiency: Memo With 2 SKU (Cigarette)", { "x.memo_2_sku_cigarette > 0" }),
-        SrAirRawSheet("sr-air-memo-no-blm", "SR Efficiency: Memo With No BLM", { "x.memo_no_blm > 0" }),
+        SrAirRawSheet("sr-air-memo-no-blm", "SR Efficiency: Memo With No BLM", { "${noBlm(it)} > 0" }),
         SrAirRawSheet("sr-air-memo-no-internet", "SR Efficiency: Memo With No Internet", { "x.memo_no_internet > 0" }),
         SrAirRawSheet("sr-air-short-calls", "SR Efficiency: Avg Call < 3 Min", ::shortAvg),
         SrAirRawSheet("sr-air-outside-geo", "SR Efficiency: Outside Geo > 10 Calls", ::geoBad),

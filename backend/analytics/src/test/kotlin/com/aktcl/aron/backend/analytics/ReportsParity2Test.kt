@@ -121,6 +121,51 @@ class SrAirFlagRuleTest : ReportFixture() {
     }
 }
 
+/**
+ * D-REPORTS-SRAIR-08: Memo With No BLM counts only in the listed territories. Three of the four calls of the fixture have no bidi, lighter or match; they are in territory T1,
+ * which is not listed here, so every sheet reads 0 while the calls stay counted. [SrAirFlagRuleTest] and [SrAirReportsTest] keep the empty list (everywhere).
+ */
+class SrAirNoBlmOtherTerritoryTest : ReportFixture() {
+    override val extraSql = SrAirReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf("cfg.report.no_blm_territories" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(9999), JsonPrimitive("x'; --"))))
+
+    @Test
+    fun aTerritoryThatIsNotListedReadsZeroInEverySheet() = app {
+        val s = run(10, Role.ANALYST, "sr-air-summary").result().rows()
+        val nb = s.single { it.str("head") == "Memo With No BLM" }
+        assertEquals(0, nb.num("call_number").toInt()); assertEquals(0.0, nb.num("pct")); assertEquals(4, s.single { it.str("head") == "Total Successful Call" }.num("call_number").toInt())
+        assertEquals(35.0, s.single { it.str("head") == "AIR %" }.num("pct")) // 50 with the three memos: (2/3 + 3/4 + 0 + 1/3 + 0) / 5
+        assertEquals(35.0, run(10, Role.ANALYST, "sr-air-top-division").result().rows().single().num("air_pct"))
+        assertTrue(run(10, Role.ANALYST, "sr-air-raw").result().rows().all { it.num("memo_with_no_blm").toInt() == 0 })
+        assertEquals(0, run(10, Role.ANALYST, "sr-air-memo-no-blm").result().rows().size)
+    }
+}
+
+/** The same with T1 in the list, and with a list but the rule `all_territories`: both count the three memos. */
+class SrAirNoBlmListedTest : ReportFixture() {
+    override val extraSql = SrAirReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf("cfg.report.no_blm_territories" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(9999), JsonPrimitive("T1"))))
+
+    @Test
+    fun aListedTerritoryCounts() = app {
+        assertEquals(3, run(10, Role.ANALYST, "sr-air-summary").result().rows().single { it.str("head") == "Memo With No BLM" }.num("call_number").toInt())
+        assertEquals(2, run(10, Role.ANALYST, "sr-air-memo-no-blm").result().rows().size)
+    }
+}
+
+class SrAirNoBlmEverywhereTest : ReportFixture() {
+    override val extraSql = SrAirReportsTest().extraSql
+    override val configOverrides: Map<String, JsonElement> = mapOf(
+        "cfg.report.no_blm_territories" to kotlinx.serialization.json.JsonArray(listOf(JsonPrimitive(9999))), "cfg.report.no_blm_rule" to JsonPrimitive("all_territories"),
+    )
+
+    @Test
+    fun theOtherRuleIgnoresTheList() = app {
+        assertEquals(3, run(10, Role.ANALYST, "sr-air-summary").result().rows().single { it.str("head") == "Memo With No BLM" }.num("call_number").toInt())
+        assertEquals(50.0, run(10, Role.ANALYST, "sr-air-top-division").result().rows().single().num("air_pct"))
+    }
+}
+
 /** V0430: the cut-offs and grade bands are settings. Fixture: first calls 10:00, 10:30 and 13:00, average calls of 5 minutes (sr001, sr002) and less (sr003). */
 class SrAirThresholdSettingsTest : ReportFixture() {
     override val extraSql = SrAirReportsTest().extraSql
