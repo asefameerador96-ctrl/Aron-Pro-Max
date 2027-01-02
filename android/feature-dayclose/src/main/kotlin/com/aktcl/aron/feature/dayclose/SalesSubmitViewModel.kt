@@ -129,6 +129,12 @@ class SalesSubmitViewModel(
         viewModelScope.launch { lock.withLock { runCatching { source.markSeen(clientUuid) }.onFailure { logRead("mark_seen", it) }; recompute() } }
     }
 
+    /** D-SRSUBMIT-SEEN-01: OK on the refusal dialog: every record it stood for is seen, with one recompute. */
+    fun markAllSeen(clientUuids: List<String>) {
+        if (clientUuids.isEmpty()) return
+        viewModelScope.launch { lock.withLock { clientUuids.forEach { u -> runCatching { source.markSeen(u) }.onFailure { logRead("mark_seen", it) } }; recompute() } }
+    }
+
     /** D-AGATE-04: "send again" for a record the phone gave up on: the same client uuid goes back to the queue and a sync is asked for. */
     fun sendAgain(clientUuid: String) {
         viewModelScope.launch {

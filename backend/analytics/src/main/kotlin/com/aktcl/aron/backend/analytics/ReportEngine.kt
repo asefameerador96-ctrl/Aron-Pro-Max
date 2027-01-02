@@ -339,9 +339,10 @@ class ReportEngine(
         return q
     }
 
-    /** A report sorts and groups whole wings: with the server's 4 MB per sort it spills to disk. The setting ends with the transaction. */
+    /** A report sorts and groups whole wings: with the server's 4 MB per sort it spills to disk. The setting ends with the transaction.
+     * Without nested loops the planner adds a huge artificial cost, which would make the server compile (JIT) every such query: off with it. */
     private fun <T> roomy(h: Handle, handler: ReportHandler, block: (Handle) -> T): T {
-        fun settings(hh: Handle) { hh.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); if (handler.setJoins) hh.execute("SET LOCAL enable_nestloop = off") }
+        fun settings(hh: Handle) { hh.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); if (handler.setJoins) hh.execute("SET LOCAL enable_nestloop = off; SET LOCAL jit = off") }
         return if (h.isInTransaction) { settings(h); block(h) } else h.inTransaction<T, Exception> { settings(it); block(it) }
     }
 

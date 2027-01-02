@@ -160,6 +160,7 @@ fun SalesSubmitScreen(
     onRetryRead: () -> Unit = {},
     /** D-AGATE-04: "seen" and "send again" for a listed record; null hides the button (a host that cannot act). */
     onMarkSeen: ((String) -> Unit)? = null,
+    onMarkAllSeen: ((List<String>) -> Unit)? = null,
     onSendAgain: ((String) -> Unit)? = null,
     /** D-AGATE-04 round 2: undo of "seen". */
     onMarkUnseen: ((String) -> Unit)? = null,
@@ -313,10 +314,15 @@ fun SalesSubmitScreen(
         if (srDuesInDialog && srRefused.isNotEmpty() && srRefusedShown) {
             val first = srRefused.first()
             val why = (if (bn) first.reasonBn ?: first.reasonEn else first.reasonEn ?: first.reasonBn) ?: reasonOfCode(first.code)
+            val refusedDays = srRefused.map { it.businessDate }.distinct().sortedDescending().take(REFUSED_DAYS_SHOWN).map { localizedDigits(it) }.joinToString(", ")
             com.aktcl.aron.core.ui.AronManualDialog(
                 com.aktcl.aron.core.ui.ManualDialogKind.Warning, null,
-                listOfNotNull(stringResource(R.string.submit_rejected_title, localizedNumber(srRefused.size.toLong())), why).joinToString(" "),
-                stringResource(R.string.submit_ok), { srRefusedShown = false },
+                listOfNotNull(stringResource(R.string.submit_rejected_title, localizedNumber(srRefused.size.toLong())), why, refusedDays).joinToString(" "),
+                stringResource(R.string.submit_ok), {
+                    srRefusedShown = false
+                    // D-SRSUBMIT-SEEN-01: read once is read: OK marks them seen, so an old refusal does not come back at every opening
+                    onMarkAllSeen?.invoke(srRefused.filter { it.canMarkSeen }.map { it.clientUuid })
+                },
             )
         }
         if (vendorDialogs && duesAsk) {
@@ -479,6 +485,9 @@ private fun recordTypeLabels(): Map<String, String> = mapOf(
     "content_view" to stringResource(R.string.submit_type_content_view), "device_status" to stringResource(R.string.submit_type_device_status),
     "config_ack" to stringResource(R.string.submit_type_config_ack), "consent_accept" to stringResource(R.string.submit_type_consent_accept),
 )
+
+/** The refusal dialog names at most this many business dates, newest first. */
+private const val REFUSED_DAYS_SHOWN = 3
 
 /** D-NIGHT-DAYCLOSE-01 (b): one card listing each refused, held or retry row: what it is, why, and what happens to it. */
 @Composable
