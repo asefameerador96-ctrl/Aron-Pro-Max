@@ -9,6 +9,7 @@ package com.aktcl.aron.backend.analytics
  * `missing`; a number a `sale_abort` explains is `sale_aborted`. Computed on read from the stored records of the caller's scope.
  */
 object MemoNumberGapsReport : ReportHandler {
+    override val setJoins get() = true
     override val definition = definition(
         "memo-number-gaps", "Memo Number Gaps", "ops", "user x day x number",
         listOf(

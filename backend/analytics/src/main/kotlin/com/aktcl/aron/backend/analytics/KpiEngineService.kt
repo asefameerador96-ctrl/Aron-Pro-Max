@@ -230,20 +230,89 @@ class KpiEngineService(private val db: Database, private val clock: AronClock = 
     }
 
     /**
+     * True when the daily totals of [from]..[to] are finished: no route-day of the range waits in the rebuild queue, and every planned route of the last day has its row.
+     * A key that failed for good (`dead_at`) does not hold the month up; the sync-health page shows it.
+     */
+    private fun totalsReady(from: LocalDate, to: LocalDate): Boolean = db.jdbi.withHandle<Boolean, Exception> { h ->
+        h.createQuery(
+            """
+            SELECT NOT EXISTS (SELECT 1 FROM app.dirty_key k WHERE k.kind = 'route_day_agg' AND k.business_date BETWEEN :f AND :t AND k.dead_at IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM app.route_day rd WHERE rd.business_date = :t AND rd.planned
+                                  AND NOT EXISTS (SELECT 1 FROM dw.agg_daily_route a WHERE a.route_id = rd.route_id AND a.business_date = rd.business_date))
+            """,
+        ).bind("f", from).bind("t", to).mapTo(Boolean::class.java).one()
+    }
+
+    /**
+     * True when an SR was prepared without any sales target (or any memo target) and a target of that kind arrived for one of the SR's routes afterwards: the targets of a month are
+     * often approved after the 1st, and the SR would earn nothing until somebody pressed "Run preparation again" (D-KPI-ENGINE-10). A change of an existing target still waits for that button.
+     */
+    private fun targetsArrived(month: LocalDate): Boolean = db.jdbi.withHandle<Boolean, Exception> { h ->
+        val prep = KpiEngineStore.current(h, month)?.takeIf { it.closedAt == null } ?: return@withHandle false
+        fun arrived(table: String, quantity: String, sections: Set<String>): Boolean {
+            val keys = prep.plan.components.filter { it.section in sections }.map { it.key }
+            return keys.isNotEmpty() && h.createQuery(
+                """
+                SELECT EXISTS (SELECT 1 FROM app.kpi_prepared_sr s JOIN app.kpi_preparation p ON p.id = s.preparation_id CROSS JOIN LATERAL unnest(s.route_ids) AS r(id)
+                                 JOIN $table t ON t.route_id = r.id AND t.month = p.month AND t.$quantity > 0 AND t.updated_at > p.prepared_at
+                                WHERE s.preparation_id = :p AND NOT EXISTS (SELECT 1 FROM app.kpi_sr_result x WHERE x.preparation_id = s.preparation_id AND x.user_id = s.user_id
+                                                                               AND x.component_key = ANY(:k) AND x.target > 0))
+                """,
+            ).bind("p", prep.id).bindArray("k", String::class.java, keys).mapTo(Boolean::class.java).one()
+        }
+        arrived("app.route_monthly_target", "qty_base", setOf("cig_sales", "blm")) || arrived("app.route_brand_kpi_target", "memo_target", setOf("cig_memo"))
+    }
+
+    private var changedCheckAt: Instant = Instant.EPOCH
+
+    /** Totals of [month]..[through] that changed after the last calculation (a phone that uploaded late). Looked at once an hour, and a calculation is repeated after [RECALC_HOURS] at the earliest. */
+    private fun changedSince(month: LocalDate, through: LocalDate): Boolean {
+        if (clock.now().isBefore(changedCheckAt.plusSeconds(3_600))) return false
+        changedCheckAt = clock.now()
+        return db.jdbi.withHandle<Boolean, Exception> { h ->
+            h.createQuery(
+                """
+                SELECT EXISTS (SELECT 1 FROM (SELECT c.finished_at FROM app.kpi_calculation c JOIN app.kpi_preparation p ON p.id = c.preparation_id
+                                               WHERE p.month = :m AND p.is_current ORDER BY c.id DESC LIMIT 1) l
+                                 JOIN dw.agg_daily_route a ON a.business_date BETWEEN :m AND :t AND a.updated_at > l.finished_at
+                                WHERE l.finished_at < CAST(:before AS timestamptz))
+                """,
+            ).bind("m", month).bind("t", through).bind("before", java.time.OffsetDateTime.ofInstant(clock.now().minusSeconds(RECALC_HOURS * 3_600L), java.time.ZoneOffset.UTC)).mapTo(Boolean::class.java).one()
+        }
+    }
+
+    /**
      * The scheduled work of the day; safe to call again (it does nothing once the day is done). Every ended month that is still open is calculated with its last day and closed, so a
      * worker that was down on the 1st closes it on its next day; then the running month is prepared if it is not, and calculated up to yesterday.
+     *
+     * A locked month cannot be corrected and the decisions and CPR targets of a month come from the month before, so both wait until the daily totals of the ended month are finished
+     * (D-KPI-ENGINE-09): on 1 January 2027 pre-prod locked December with two days of calls missing. Until then the ended month shows its figures so far. After [WAIT_DAYS] days they go ahead.
      */
     fun daily() {
         val today = today()
         val yesterday = today.minusDays(1)
         val running = first(today)
         if (first(yesterday) != running && !prepared(first(yesterday))) prepare(first(yesterday))
+        val late = today.dayOfMonth > WAIT_DAYS
         val ended = db.jdbi.withHandle<List<LocalDate>, Exception> { h ->
             h.createQuery("SELECT month FROM app.kpi_preparation WHERE is_current AND closed_at IS NULL AND month < :m ORDER BY month").bind("m", running).mapTo(LocalDate::class.java).list()
         }
-        ended.forEach { calculate(it, last(it), close = true) }
-        if (!prepared(running)) prepare(running)
-        if (!yesterday.isBefore(running) && !calculated(running, yesterday)) calculate(running, yesterday)
+        for (month in ended) {
+            if (targetsArrived(month)) prepare(month)
+            val ready = totalsReady(month, last(month))
+            if (!ready && late) log.error("kpi month {} is closed with daily totals still waiting", YearMonth.from(month))
+            if (ready || late) calculate(month, last(month), close = true)
+            else if (!calculated(month, last(month))) { calculate(month, last(month)); log.warn("kpi month {} stays open: daily totals are still waiting", YearMonth.from(month)) }
+        }
+        if (!prepared(running)) {
+            val previous = running.minusMonths(1)
+            if (!late && !totalsReady(previous, last(previous))) return
+            prepare(running)
+        }
+        if (yesterday.isBefore(running)) return
+        val due = !calculated(running, yesterday)
+        if (due && targetsArrived(running)) prepare(running)
+        if (due || changedSince(running, yesterday)) calculate(running, yesterday)
     }
 
     /** The open "Run preparation again" requests, oldest first: prepare, then calculate what the month has so far. A failed one is answered `failed` and does not stop the others. */
@@ -282,6 +351,10 @@ class KpiEngineService(private val db: Database, private val clock: AronClock = 
 
     companion object {
         const val HOUR_KEY = "cfg.kpi.engine_hour"
+
+        /** The last day of a month on which the closing of the month before still waits for its daily totals. */
+        const val WAIT_DAYS = 3
+        const val RECALC_HOURS = 3
         private val DHAKA = java.time.ZoneId.of("Asia/Dhaka")
     }
 }

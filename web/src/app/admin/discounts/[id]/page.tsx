@@ -11,7 +11,7 @@ import { Card, PageHeading, one, type SearchParams } from "@/components/admin/ki
 import { apiClient, outcome } from "@/lib/api/client";
 import { loadGrants } from "@/lib/admin/modules";
 import { activationBlocked, canReadOffers, canWriteOffers, nextStatuses, type Offer, type OfferVersion } from "@/lib/admin/offers";
-import { loadOfferRefs } from "@/lib/admin/offers-load";
+import { loadGiftOptions, loadOfferRefs } from "@/lib/admin/offers-load";
 import { choiceLabel } from "@/lib/admin/audiences";
 import { loadAudienceChoice } from "@/lib/admin/audiences-load";
 import { comboLines, comboRepeat, memoCondition, statusLabel, tierLines, titleOf, typeLabel, valueText } from "@/lib/admin/offers-view";
@@ -41,11 +41,13 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
   }
   const offer = r.data;
   const audienceNode = offer.scope.find((s) => s.node_type === "audience");
-  const [versions, hist, refs, audience] = await Promise.all([
+  const [versions, hist, refs, audience, gifts, firstRoute] = await Promise.all([
     outcome(api.GET("/v1/admin/offers/{id}/versions", { params: { path: { id: offer.id }, query: { limit: 50 } } })),
     outcome(api.GET("/v1/admin/audit", { params: { query: { entity: "offer", entity_id: String(offer.id), limit: 20 } } })),
     loadOfferRefs(session.at, { skus: true, productLevels: ["category", "brand", "variant"], nodeTypes: [...new Set(offer.scope.map((s) => s.node_type))].filter((x) => ["wing", "division", "territory", "zone", "route", "sub_channel"].includes(x)) }),
     audienceNode ? loadAudienceChoice(session.at, audienceNode.node_id) : null, // contract 1.57.0: the audience version the scope node names (an old version included)
+    offer.offer_type === "ladder" ? loadGiftOptions(session.at) : [],
+    offer.offer_type === "ladder" ? outcome(api.GET("/v1/admin/routes", { params: { query: { status: "active", limit: 1 } } })) : null, // the preview needs a route that exists
   ]);
   const geoScope = offer.scope.filter((s) => s.node_type !== "audience");
   const productLabel = (level: string, pid: number): string => {
@@ -58,7 +60,9 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
   const moves = nextStatuses(offer.status, role, grants);
   const today = businessDate();
   const saved = one(sp.saved);
-  const ladder = offer.offer_type === "ladder" && offer.rule ? ladderLines(locale, offer.rule, (sid) => refs.skus.find((s) => s.id === sid)?.label ?? `#${sid}`) : null;
+  const ladder = offer.offer_type === "ladder" && offer.rule ? ladderLines(locale, offer.rule, (sid) => refs.skus.find((s) => s.id === sid)?.label ?? `#${sid}`, (gid) => gifts.find((g) => g.value === String(gid))?.label ?? t(locale, "lad.gift_no", { id: gid })) : null;
+  const previewRoute = String(offer.scope.find((s) => s.node_type === "route")?.node_id ?? (firstRoute?.ok ? firstRoute.data.items[0]?.id : null) ?? "");
+  const previewDay = today < offer.valid_from ? offer.valid_from : today > offer.valid_to ? offer.valid_to : today; // an offer that starts next week gives nothing today
   const rewardName = offer.reward_sku_id != null ? productLabel("sku", offer.reward_sku_id) : null;
   const dl = (label: string, value: string) => (
     <div className="min-w-0"><dt className="text-label text-secondary">{label}</dt><dd className="text-body text-primary [overflow-wrap:anywhere]">{value}</dd></div>
@@ -137,7 +141,7 @@ export default async function DiscountDetailPage({ params, searchParams }: { par
       </Card>
       {offer.rule && offer.offer_type === "ladder" ? (
         <Card title={t(locale, "lad.prev.title")} testId="offer-preview">
-          <OfferLivePreview offerId={offer.id} groupCode={offer.group_code} rule={offer.rule} skus={refs.skus.map((s) => ({ value: String(s.id), label: s.label }))} defaultSku={String(offer.qualifying.find((q) => q.product_level === "sku")?.product_id ?? refs.skus[0]?.id ?? "")} />
+          <OfferLivePreview offerId={offer.id} groupCode={offer.group_code} rule={offer.rule} skus={refs.skus.map((s) => ({ value: String(s.id), label: s.label }))} gifts={gifts} defaultRoute={previewRoute} date={previewDay} defaultSku={String(offer.qualifying.find((q) => q.product_level === "sku")?.product_id ?? refs.skus[0]?.id ?? "")} />
         </Card>
       ) : null}
       {canWrite ? <OfferStatusPanel offerId={offer.id} moves={moves} pastEnd={activationBlocked(offer.valid_to, today)} superOnlyNote={offer.status === "draft" && moves.length === 0} madeByYou={offer.made_by_you === true} /> : null}

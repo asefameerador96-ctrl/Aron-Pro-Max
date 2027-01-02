@@ -471,6 +471,7 @@ object ByOutletProductReport : ReportHandler {
     private const val PK = "outlet_id, rid, ch, sc, gz, gt, gd, gw, gh, sr"
 
     override val roles = SALES_ROLES
+    override val setJoins get() = true
     override val definition = definition(
         "by-outlet-product", "By Outlet by Product", "outlet", "outlet x product", idColumns03(),
         listOf("period", "geo", "category", "product_type", "products", "active_status", "sub_channels", "std_criteria", "memo_criteria", "outlet_code"), bn = "আউটলেট ও পণ্য অনুযায়ী",
@@ -529,7 +530,7 @@ object ByOutletProductReport : ReportHandler {
             "FROM dw.dim_outlet x LEFT JOIN dw.dim_geo xg ON xg.route_id = x.route_id WHERE ${ctx.zoneClause("x.zone_id")} AND ${ctx.routeClause("x.route_id")} AND NOT EXISTS (SELECT 1 FROM tot t0 WHERE t0.outlet_id = x.outlet_id)" else ""
         val pkCols = PK.split(", ")
         val pv = (pkCols.map { "ln.$it" } + (if (byDay) ws.products.flatMap { p -> days(ctx).map { d -> "sum(ln.std) FILTER (WHERE ln.k = ${p.id} AND ln.bd = DATE '$d') AS ${dayKey(p, d)}" } } else productPivot(ws, "ln", "k", "std", "memo"))).joinToString(", ")
-        val pvJoin = pkCols.joinToString(" AND ") { "pv.$it IS NOT DISTINCT FROM k.$it" }
+        val pvJoin = pkCols.joinToString(" AND ") { if (it == "outlet_id") "pv.outlet_id = k.outlet_id" else "pv.$it IS NOT DISTINCT FROM k.$it" } // the plain equality (never null) is what lets the join use a hash
         val reach = "(${ctx.zoneClause("k.gz")} AND ${ctx.routeClause("k.rid")})"
         val sel = listOf(
             "CASE WHEN $reach THEN wg.code END AS wing_code", "CASE WHEN $reach THEN wg.name END AS wing", "CASE WHEN $reach THEN dv.code END AS division_code", "CASE WHEN $reach THEN dv.name END AS division", "CASE WHEN $reach THEN tr.code END AS territory_code",

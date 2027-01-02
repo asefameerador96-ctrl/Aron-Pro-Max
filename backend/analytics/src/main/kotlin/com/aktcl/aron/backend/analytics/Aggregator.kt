@@ -362,7 +362,11 @@ object Aggregator {
         h.createUpdate(attendanceSql("= :r")).bind("r", routeId).bind("d", date).bind("wm", wm).execute()
     }
 
-    /** [routes] is the condition on `route_id`: one route here, many in [RouteDayBulk]. */
+    /**
+     * [routes] is the condition on `route_id`: one route here, many in [RouteDayBulk]. The users come from an ARRAY(...) that is read once, never from a join: the
+     * newest day is not in the statistics yet, the planner expects one row for it, and a join then read the whole day again for every check-in of the day
+     * (16 s a route on pre-prod, 220 routes an hour; D-AGG-SPEED-01).
+     */
     internal fun attendanceSql(routes: String) = """
             INSERT INTO dw.fact_attendance (business_date, user_id, role, zone_id, check_in_at, check_in_lat, check_in_lng, check_in_accuracy_m, check_in_is_mock,
                                             check_out_at, check_out_lat, check_out_lng, check_out_accuracy_m, check_out_is_mock, last_event_id, updated_at)
@@ -378,7 +382,7 @@ object Aggregator {
               LEFT JOIN LATERAL (SELECT x.role FROM dw.v_dim_user_history x WHERE x.user_id = e.user_id
                                     AND (x.valid_from IS NULL OR x.valid_from <= e.business_date) AND (x.valid_to IS NULL OR x.valid_to > e.business_date) LIMIT 1) uh ON true
              WHERE e.business_date = :d AND e.voided_at IS NULL
-               AND e.user_id IN (SELECT user_id FROM app.attendance_event WHERE route_id $routes AND business_date = :d)
+               AND e.user_id = ANY (ARRAY(SELECT x.user_id FROM app.attendance_event x WHERE x.route_id $routes AND x.business_date = :d))
              GROUP BY e.business_date, e.user_id, coalesce(uh.role, u.role)
             ON CONFLICT (business_date, user_id) DO UPDATE SET role = excluded.role, zone_id = excluded.zone_id, check_in_at = excluded.check_in_at, check_in_lat = excluded.check_in_lat,
               check_in_lng = excluded.check_in_lng, check_in_accuracy_m = excluded.check_in_accuracy_m, check_in_is_mock = excluded.check_in_is_mock, check_out_at = excluded.check_out_at,

@@ -112,6 +112,23 @@ test("a prize ladder shows its outcomes with their shares, and an edit saves a n
   await expect(page.getByTestId("offer-ladder-steps").locator("li").first()).toContainText("10 to 39");
 });
 
+test("a gift is picked by its name, and an offer that starts later is judged on its first day", async ({ page }) => {
+  await superEnglish(page);
+  await openBuilder(page);
+  await page.getByTestId("lad-preset").selectOption("gift");
+  const gift = page.getByTestId("lad-t0-b0-gift");
+  await expect(gift).toHaveJSProperty("tagName", "SELECT");
+  const name = (await gift.locator("option").nth(1).textContent())!;
+  for (const id of ["lad-t0-b0-gift", "lad-t1-b0-gift"]) await page.getByTestId(id).selectOption({ index: 1 });
+  await basics(page, "GIFT-LAD");
+  await page.getByTestId("lad-from").fill("2099-01-01");
+  await page.getByTestId("lad-submit").click();
+  await expect(page.getByTestId("offer-saved")).toBeVisible();
+  await expect(page.getByTestId("offer-ladder-steps").locator("li").first()).toContainText(name);
+  await expect(page.getByTestId("prev-date")).toContainText("2099");
+  await expect(page.getByTestId("prev-route")).not.toHaveValue("");
+});
+
 test("the builder reads in Bangla and an ADMIN with a read grant has no way in", async ({ page }) => {
   await loginOk(page, "super1", "super-pass-1", "123456");
   await page.goto("/admin/discounts/ladder/new");
