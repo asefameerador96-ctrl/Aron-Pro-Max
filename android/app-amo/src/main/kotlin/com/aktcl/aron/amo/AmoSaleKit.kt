@@ -151,7 +151,7 @@ class AmoSaleKit(private val day: AmoDay, private val context: Context, private 
 
     /** D-AGATE-19 (step-5 low 1, as the SR): the commit runs under the SAME close lock as every close of a call, and a NEW sale on a call that is already closed is refused inside it. An edit is not. */
     private suspend fun commitUnderCloseLock(): com.aktcl.aron.core.printing.flow.CommittedMemo = day.closeLock.withLock {
-        commitStep() // the closed-call refusal is the flow's own (isCallClosed), after its "already committed" answer
+        commitStep().also { runCatching { day.requestSyncSoon() } } // the closed-call refusal is the flow's own (isCallClosed), after its "already committed" answer
     }
 
     /** The Save as the sale screen runs it (also the entry the retry test uses). */

@@ -142,6 +142,8 @@ class AmoDay(
     }
     fun dhakaMinutesNow(): Int = ((clock.nowMs() + BusinessDate.DHAKA_OFFSET_MS) / 60_000L).mod(24 * 60L).toInt()
     fun requestSync() = scheduler.requestSync(userId, SyncTrigger.WRITE_DEBOUNCE)
+    /** D-AMO-SALE-SYNC-01: a saved memo goes up at once, as in the SR app, before any print question and before the call closes. */
+    fun requestSyncSoon() = scheduler.requestSync(userId, SyncTrigger.FOREGROUND)
     /** D-NIGHT-DAYCLOSE-01, contract 1.9 row 4: the Sales Submit digest (`GET /v1/sync/totals`), read when the screen asks. */
     val submitDigests = com.aktcl.aron.core.sync.SubmitDigestSource(
         userId, com.aktcl.aron.core.sync.SessionReadAuth(components.session), com.aktcl.aron.core.sync.SyncTotalsDigestApi(components.apiClient),
