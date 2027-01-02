@@ -540,6 +540,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2027-01-02 11:52 | see git log | train: row for train 233 (lane/portal-parity 6c8cdae24c31157cd854e800f6e236dab30d7bef: SR Efficiency: where Memo With No BLM counts is an admin setting (rule and territory list); CI run 53254766873 green) |
 | 2027-01-02 13:07 | see git log | train: row for train 234 (lane/portal-parity bf79b562c6f466cd9ed5f330d2ca7c88a722c5d4: zone list on Final Submit, Web Entry and QC pages; offer and loyalty page notes corrected; CI run 53262612665 green) |
 | 2027-01-02 14:40 | see git log | train: row for train 235 (lane/portal-parity fea4615c7c5369f6d19cdedbe97b7b76b3d0ec7e: Astha and campaign report pages read the sales of their own shops only; CI run 53271343527 green) |
+| 2027-01-02 18:13 | see git log | train: row for train 236 (lane/portal-parity 8d0e3d27799a9c484d96ac3ca702be6bdf0db518: daily totals speed, KPI month lock waits for totals, four slow reports, discount preview and gift picker; CI run 53293918901 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
