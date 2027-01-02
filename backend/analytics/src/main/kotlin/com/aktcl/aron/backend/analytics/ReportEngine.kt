@@ -88,6 +88,13 @@ interface ReportHandler {
      * does not depend on the sales.
      */
     val pageSales: PageSales? get() = null
+
+    /**
+     * True for a report that joins several large intermediate results of its own (CTEs) to each other. The planner has no statistics for those, expects a handful of rows and
+     * joins them row by row: 55,000 shops against 55,000 shops ran for minutes on pre-prod. The statement then runs without nested loop joins (D-REPORTS-SPEED-02). Only for a
+     * report measured both ways: one that looks up single rows by index is slower with it.
+     */
+    val setJoins: Boolean get() = false
 }
 
 /** [key]: the column that names a row. [columns]: every column that needs the sales; a sort or a header search on one of them reads the whole report. */
@@ -333,12 +340,13 @@ class ReportEngine(
     }
 
     /** A report sorts and groups whole wings: with the server's 4 MB per sort it spills to disk. The setting ends with the transaction. */
-    private fun <T> roomy(h: Handle, block: (Handle) -> T): T =
-        if (h.isInTransaction) { h.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); block(h) }
-        else h.inTransaction<T, Exception> { it.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); block(it) }
+    private fun <T> roomy(h: Handle, handler: ReportHandler, block: (Handle) -> T): T {
+        fun settings(hh: Handle) { hh.execute("SET LOCAL work_mem = '$REPORT_WORK_MEM'"); if (handler.setJoins) hh.execute("SET LOCAL enable_nestloop = off") }
+        return if (h.isInTransaction) { settings(h); block(h) } else h.inTransaction<T, Exception> { settings(it); block(it) }
+    }
 
     /** Row count without fetching rows (used to choose inline or job and to refuse oversized exports). */
-    fun count(h: Handle, key: String, ctx: ReportContext, only: String? = null): Int = roomy(h) { hh ->
+    fun count(h: Handle, key: String, ctx: ReportContext, only: String? = null): Int = roomy(h, handler(key)) { hh ->
         val (from, spec) = wrapped(handler(key), ctx, only)
         query(hh, "SELECT count(*) FROM $from", ctx, spec).mapTo(Int::class.java).one()
     }
@@ -378,7 +386,7 @@ class ReportEngine(
         """.trimIndent()
         var total = 0
         var totals: Map<String, JsonElement>? = null
-        val rows = roomy(h) { hh ->
+        val rows = roomy(h, handler) { hh ->
             query(hh, sql, ctx, spec).bind("lim", q.output.page_size).bind("off", (q.output.page - 1).toLong() * q.output.page_size).map { rs, _ ->
                 total = rs.getInt("__n")
                 if (totalCols.isNotEmpty() && totals == null) totals = totalCols.withIndex().associate { (i, k) -> k to scalar(rs.getObject("__t$i")) }
@@ -399,7 +407,7 @@ class ReportEngine(
             query(hh, "SELECT * FROM $from ORDER BY ${orderBy(handler, cols, ctx.query)}", ctx, spec).setFetchSize(1000)
                 .map { rs, _ -> rowOf(rs, cols, ctx.pii, handler.maskedColumnsStay) }.useStream<Exception> { s -> s.forEach { sink(it); n++ } }
         }
-        roomy(h) { read(it) }
+        roomy(h, handler) { read(it) }
         return n
     }
 

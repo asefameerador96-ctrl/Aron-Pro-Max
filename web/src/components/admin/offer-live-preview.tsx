@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import type { Schemas } from "@/contract/types";
+import { formatBusinessDate } from "@/lib/i18n";
 import { formatMtkExact } from "@/lib/admin/money";
 import { newRequestUuid } from "@/lib/admin/offers";
 import { nextStep, prizeShares, tierIndexFor, type LadderRule } from "@/lib/admin/offer-scheme";
@@ -14,12 +15,12 @@ import { Field, inputClass } from "./kit/field";
 type Simulation = Schemas["CampaignSimulation"];
 interface Option { value: string; label: string }
 
-export function OfferLivePreview({ offerId, groupCode, rule, skus, defaultSku }: { offerId: number; groupCode: string; rule: LadderRule; skus: Option[]; defaultSku: string }) {
+export function OfferLivePreview({ offerId, groupCode, rule, skus, gifts, defaultSku, defaultRoute, date }: { offerId: number; groupCode: string; rule: LadderRule; skus: Option[]; gifts: Option[]; defaultSku: string; defaultRoute: string; /** the day the memo is judged on: today, or the offer's first or last day when today is outside it */ date: string }) {
   const { t, problem, number, locale } = useI18n();
   const mtkText = (m: number) => formatMtkExact(locale, m);
   const [sku, setSku] = useState(defaultSku);
   const [qty, setQty] = useState("");
-  const [route, setRoute] = useState("1");
+  const [route, setRoute] = useState(defaultRoute);
   const [priorQty, setPriorQty] = useState("");
   const [priorCash, setPriorCash] = useState("");
   const [memo, setMemo] = useState(() => newRequestUuid());
@@ -40,7 +41,7 @@ export function OfferLivePreview({ offerId, groupCode, rule, skus, defaultSku }:
       setState((s) => ({ ...s, status: "loading" }));
       try {
         const body = {
-          price_type: "outlet", route_id: routeId, lines: [{ sku_id: Number(sku), qty_base: q }], offer_ids: [offerId], memo_uuid: memo,
+          date, price_type: "outlet", route_id: routeId, lines: [{ sku_id: Number(sku), qty_base: q }], offer_ids: [offerId], memo_uuid: memo,
           ...(prior > 0 ? { day_prior: [{ offer_id: offerId, qty_base: prior }] } : {}), ...(capPrior > 0 ? { cap_prior: [{ group_code: groupCode, value_mtk: capPrior }] } : {}),
         };
         const res = await fetch("/api/bff/admin/campaigns/simulate", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body), signal: ctl.signal });
@@ -52,19 +53,20 @@ export function OfferLivePreview({ offerId, groupCode, rule, skus, defaultSku }:
     }, 400);
     return () => { clearTimeout(timer); ctl.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the translators are stable per locale; the request depends only on what was entered
-  }, [ready, sku, q, routeId, prior, capPrior, memo, offerId, groupCode]);
+  }, [ready, sku, q, routeId, prior, capPrior, memo, offerId, groupCode, date]);
 
   const applied = state.data?.applied.filter((a) => a.offer_id === offerId) ?? [];
   const measured = q + prior;
   const reached = q >= 1 ? tierIndexFor(rule, measured) : -1;
   const next = q >= 1 ? nextStep(rule, measured) : null;
   const shares = reached >= 0 ? prizeShares(rule.tiers[reached]!) : [];
+  const giftName = (id: number) => gifts.find((o) => o.value === String(id))?.label ?? t("lad.gift_no", { id });
   const skuName = (id: number) => skus.find((o) => o.value === String(id))?.label ?? `#${id}`;
-  const prizeText = (p: (typeof shares)[number]["entry"]) => (p.amount_mtk != null ? t("lad.prev.cash", { amount: mtkText(p.amount_mtk) }) : p.sku_id != null ? t("lad.prev.free", { name: skuName(p.sku_id), qty: number(p.qty ?? 0) }) : t("lad.prev.gift", { id: p.gift_id ?? 0, qty: number(p.qty ?? 0) }));
+  const prizeText = (p: (typeof shares)[number]["entry"]) => (p.amount_mtk != null ? t("lad.prev.cash", { amount: mtkText(p.amount_mtk) }) : p.sku_id != null ? t("lad.prev.free", { name: skuName(p.sku_id), qty: number(p.qty ?? 0) }) : t("lad.prev.gift", { id: giftName(p.gift_id ?? 0), qty: number(p.qty ?? 0) }));
 
   return (
     <div className="space-y-3" data-testid="ladder-preview">
-      <p className="text-caption text-secondary">{t("lad.prev.intro")}</p>
+      <p className="text-caption text-secondary">{t("lad.prev.intro")} <span data-testid="prev-date">{t("lad.prev.date", { date: formatBusinessDate(locale, date) })}</span></p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t("lad.prev.sku")} htmlFor="prev-sku">
           <select id="prev-sku" data-testid="prev-sku" className={`${inputClass} !w-64`} value={sku} onChange={(e) => setSku(e.target.value)}>
@@ -94,13 +96,14 @@ export function OfferLivePreview({ offerId, groupCode, rule, skus, defaultSku }:
         {state.status === "error" ? <p role="alert" className="text-body text-red-700" data-testid="prev-error">{state.error}</p> : null}
         {state.data && state.status !== "idle" && state.status !== "error" ? (
           <div className={state.status === "loading" ? "opacity-60" : ""} data-testid="prev-result" data-state={state.status}>
-            <p className="text-body-strong text-primary" data-testid="prev-cash">{t("lad.prev.cash_total", { amount: mtkText(state.data.totals.offer_discount_mtk) })}</p>
+            {/* what the shop pays less, in cash: the value of free goods is not cash and stands on its own line */}
+            <p className="text-body-strong text-primary" data-testid="prev-cash">{t("lad.prev.cash_total", { amount: mtkText(state.data.totals.sale_gross_mtk - state.data.totals.net_mtk) })}</p>
             <p className="text-body text-secondary" data-testid="prev-net">{t("lad.prev.net", { gross: mtkText(state.data.totals.sale_gross_mtk), net: mtkText(state.data.totals.net_mtk) })}</p>
             {applied.length === 0 ? <p className="text-body text-secondary" data-testid="prev-none">{t("lad.prev.none")}</p> : (
               <ul className="list-disc space-y-1 ps-5 text-body text-primary" data-testid="prev-rows">
                 {applied.map((a, i) => (
                   <li key={i}>
-                    {t("lad.step_n", { n: a.tier_no ?? 0 })}: {a.kind === "offer" ? t("lad.prev.cash", { amount: mtkText(a.value_mtk) }) : a.gift_id != null ? t("lad.prev.gift", { id: a.gift_id, qty: number(a.qty_base) }) : t("lad.prev.free", { name: skuName(a.sku_id), qty: number(a.qty_base) })}
+                    {t("lad.step_n", { n: a.tier_no ?? 0 })}: {a.kind === "offer" ? t("lad.prev.cash", { amount: mtkText(a.value_mtk) }) : a.gift_id != null ? t("lad.prev.gift", { id: giftName(a.gift_id), qty: number(a.qty_base) }) : t("lad.prev.free", { name: skuName(a.sku_id), qty: number(a.qty_base) })}
                     {a.prize_no != null ? ` · ${t("lad.prev.prize_no", { n: a.prize_no })}` : ""}
                   </li>
                 ))}

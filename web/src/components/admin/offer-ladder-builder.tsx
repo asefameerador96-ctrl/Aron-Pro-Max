@@ -44,8 +44,8 @@ function Num({ value, onChange, taka, label, testId, id }: { value: number | nul
   );
 }
 
-export function OfferLadderBuilder({ mode, offerId, version, initial, skus, productNodes, groups, backHref }: {
-  mode: "create" | "edit"; offerId?: number; version?: number; initial: LadderDraft; skus: LadderOption[]; productNodes: Record<"category" | "brand" | "variant", LadderOption[]>;
+export function OfferLadderBuilder({ mode, offerId, version, initial, skus, gifts, productNodes, groups, backHref }: {
+  mode: "create" | "edit"; offerId?: number; version?: number; initial: LadderDraft; skus: LadderOption[]; /** the gifts of the gift catalogue; empty when they could not be read, then the number is typed */ gifts: LadderOption[]; productNodes: Record<"category" | "brand" | "variant", LadderOption[]>;
   groups: Schemas["OfferGroup"][]; backHref: string;
 }) {
   const { t, problem, number } = useI18n();
@@ -117,6 +117,12 @@ export function OfferLadderBuilder({ mode, offerId, version, initial, skus, prod
           <select className={`${inputClass} !w-56`} aria-label={t("lad.b.sku")} data-testid={`${id}-sku`} value={v.sku_id ? String(v.sku_id) : ""} onChange={(e) => onChange({ sku_id: e.target.value ? Number(e.target.value) : null })}>
             <option value="">{t("lad.b.sku")}</option>
             {skus.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        ) : gifts.length > 0 ? (
+          <select className={`${inputClass} !w-56`} aria-label={t("lad.b.gift")} data-testid={`${id}-gift`} value={v.gift_id ? String(v.gift_id) : ""} onChange={(e) => onChange({ gift_id: e.target.value ? Number(e.target.value) : null })}>
+            <option value="">{t("lad.b.gift")}</option>
+            {v.gift_id && !gifts.some((o) => o.value === String(v.gift_id)) ? <option value={String(v.gift_id)}>{t("lad.gift_no", { id: v.gift_id })}</option> : null}
+            {gifts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         ) : <Num key={`${id}-g`} value={v.gift_id} onChange={(n) => onChange({ gift_id: n })} label={t("lad.b.gift_id")} testId={`${id}-gift`} />}
         <Num key={`${id}-q`} value={v.qty} onChange={(n) => onChange({ qty: n })} label={t("lad.b.qty")} testId={`${id}-qty`} />

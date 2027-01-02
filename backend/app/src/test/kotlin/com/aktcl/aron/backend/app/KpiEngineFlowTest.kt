@@ -232,6 +232,13 @@ class KpiEngineFlowTest {
     @Order(4)
     fun onTheFirstTheEndedMonthIsCountedToItsLastDayAndLockedAndTheNextIsPrepared() {
         now = Instant.parse("2027-07-01T02:00:00Z")
+        // The daily totals of a route-day of the 30th still wait in the queue: June is counted so far but stays open, and July, which is decided by June, is not prepared (D-KPI-ENGINE-09).
+        val waiting = q("SELECT min(route_id) FROM dw.agg_daily_route WHERE business_date = DATE '2027-06-16'")
+        x("SELECT app.mark_dirty('route_day_agg', $waiting, DATE '2027-06-30', 'test')")
+        engine.daily()
+        assertEquals("0|0", rows("SELECT concat_ws('|', count(closed_at), count(*) FILTER (WHERE month = DATE '2027-07-01')) FROM app.kpi_preparation").single())
+        assertEquals("93000", figures(srA).getValue("sales_maxim").split('|')[2], "the figures so far are shown while the month waits")
+        x("DELETE FROM app.dirty_key WHERE subject_id = $waiting AND business_date = DATE '2027-06-30'")
         engine.daily()
         assertEquals("2027-06-30|5", rows("SELECT concat_ws('|', c.through_date, c.days_elapsed) FROM app.kpi_calculation c JOIN app.kpi_preparation p ON p.id = c.preparation_id WHERE p.month = DATE '2027-06-01' ORDER BY c.id DESC LIMIT 1").single())
         assertEquals("93000", figures(srA).getValue("sales_maxim").split('|')[2], "the 16th counts now")
@@ -242,5 +249,31 @@ class KpiEngineFlowTest {
         assertEquals(closed, stored(srA))
         // July runs on the June plan until a newer one is published.
         assertEquals("2027-06-01|1", rows("SELECT concat_ws('|', plan_month, version) FROM app.kpi_preparation WHERE month = DATE '2027-07-01' AND is_current").single())
+    }
+
+    @Test
+    @Order(5)
+    fun targetsThatArriveAfterTheFirstAreTakenByTheNextDailyRunAndAChangedTargetIsNot() {
+        fun julyTarget() = rows("SELECT concat_ws('|', p.version, x.target) FROM app.kpi_sr_result x JOIN app.kpi_preparation p ON p.id = x.preparation_id WHERE p.month = DATE '2027-07-01' AND p.is_current AND x.user_id = $srA AND x.component_key = 'bidi'").single()
+        assertEquals("1|0", julyTarget())
+        x("INSERT INTO app.route_monthly_target (route_id, sku_id, month, qty_base, batch_uuid) SELECT route_id, sku_id, DATE '2027-07-01', qty_base, batch_uuid FROM app.route_monthly_target WHERE month = DATE '2027-06-01'")
+        now = Instant.parse("2027-07-06T02:00:00Z")
+        engine.daily()
+        assertEquals("2|1000", julyTarget())
+        x("UPDATE app.route_monthly_target SET qty_base = qty_base * 2, updated_at = now() WHERE month = DATE '2027-07-01'")
+        now = Instant.parse("2027-07-07T02:00:00Z")
+        engine.daily()
+        assertEquals("2|1000", julyTarget(), "a changed target waits for the button")
+    }
+
+    @Test
+    @Order(6)
+    fun aMonthIsNotHeldOpenForEver() {
+        val waiting = q("SELECT min(route_id) FROM dw.agg_daily_route WHERE business_date = DATE '2027-06-16'")
+        x("SELECT app.mark_dirty('route_day_agg', $waiting, DATE '2027-07-31', 'test')")
+        now = Instant.parse("2027-08-04T02:00:00Z")
+        engine.daily()
+        assertEquals(1L, q("SELECT count(*) FROM app.kpi_preparation WHERE month = DATE '2027-07-01' AND closed_at IS NOT NULL"))
+        assertEquals(1L, q("SELECT count(*) FROM app.kpi_preparation WHERE month = DATE '2027-08-01'"))
     }
 }

@@ -477,6 +477,7 @@ export const en = {
   "error.ERR_PRECONDITION_FAILED": "Someone else changed this record. Reload and apply your change again.",
   "error.ERR_MASTER_DUPLICATE_CODE": "A record with this code already exists.",
   "error.ERR_APP_VERSION_UNSUPPORTED": "This version is no longer supported. Reload the page.",
+  "error.ERR_REPORT_TOO_LARGE": "This is too much for one screen. Choose a smaller area or a shorter period, or use the download.",
   "error.ERR_SERVICE_UNAVAILABLE": "The service is busy. Try again in a moment.",
   "error.ERR_READ_ONLY_MODE": "The system is read-only right now. Try again later.",
   ...dashEn,

@@ -480,6 +480,7 @@ export const bn: Record<MessageKey, string> = {
   "error.ERR_PRECONDITION_FAILED": "অন্য কেউ এই রেকর্ড বদলে দিয়েছে। পাতা নতুন করে খুলে আবার পরিবর্তন করুন।",
   "error.ERR_MASTER_DUPLICATE_CODE": "এই কোডের রেকর্ড আগে থেকেই আছে।",
   "error.ERR_APP_VERSION_UNSUPPORTED": "এই সংস্করণ আর চলবে না। পাতাটি রিলোড করুন।",
+  "error.ERR_REPORT_TOO_LARGE": "এক স্ক্রিনে দেখানোর জন্য তথ্য অনেক বেশি। ছোট এলাকা বা কম দিন বেছে নিন, অথবা ডাউনলোড করুন।",
   "error.ERR_SERVICE_UNAVAILABLE": "সার্ভিস এখন ব্যস্ত। কিছুক্ষণ পর আবার চেষ্টা করুন।",
   "error.ERR_READ_ONLY_MODE": "সিস্টেম এখন শুধু পড়ার অবস্থায় আছে। পরে চেষ্টা করুন।",
   ...dashBn,

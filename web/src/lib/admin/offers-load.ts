@@ -1,3 +1,4 @@
+import { apiClient, outcome } from "@/lib/api/client";
 // Server-side reference data of the discount screens (portal-discount-web): the SKUs with their pack units, product nodes and
 // geography/route nodes for the pickers and for the labels of ids. A failed load never blocks reading a programme: the ids show.
 import type { RefMeta } from "@/components/admin/crud/meta";
@@ -55,4 +56,10 @@ async function loadNodes(token: string, wanted?: readonly string[]): Promise<{ n
     return r.failed;
   }));
   return { nodes, failed: got.some(Boolean) };
+}
+
+/** The gifts a ladder can give, by name. Empty when the caller may not read the gift catalogue (module `loyalty`): the builder then takes the gift's number. */
+export async function loadGiftOptions(token: string): Promise<{ value: string; label: string }[]> {
+  const r = await outcome(apiClient(token).GET("/v1/admin/gifts", { params: { query: { status: "active" } } }));
+  return r.ok ? r.data.items.map((g) => ({ value: String(g.gift_id), label: `${g.name_en} (${g.code})` })) : [];
 }

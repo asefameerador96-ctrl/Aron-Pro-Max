@@ -248,6 +248,7 @@ object ByOutletByDayReport : ReportHandler {
     /** A Product Type asks for the current portal's layout (D-PORTAL-PARITY-11): one row per outlet, a STD column per day. */
     private fun wide(ctx: ReportContext) = ctx.query.product_type != null
     override val dynamicColumns: Boolean get() = true
+    override val setJoins get() = true
 
     /** That layout has the SR's name and phone number, the earlier one has no personal column. */
     override fun personal(ctx: ReportContext): Boolean = wide(ctx)

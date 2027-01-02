@@ -236,6 +236,7 @@ object GeoFencingProgressionReport : ReportHandler {
  * Not verified: whether a location change needs both the AMO and the TSO in our workflow (the source says so; our pipeline is AMO verification then portal approval).
  */
 object ByOutletGeoCaptureReport : ReportHandler {
+    override val setJoins get() = true
     override val roles: Set<Role> = GEO_REPORT_ROLES
     override val definition = definition(
         "by-outlet-geo-capture", "By Outlet Geo Capture", "geo", "outlet",

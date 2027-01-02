@@ -52,6 +52,7 @@ private val XLSX = ContentType.parse("application/vnd.openxmlformats-officedocum
 private val ADMIN_VIEWERS = setOf(Role.ADMIN, Role.SUPERADMIN)
 
 fun Route.reportRoutes(d: ReportDeps) {
+    val log = org.slf4j.LoggerFactory.getLogger("aron.reports")
     authenticated(d.guard) {
         get("/reports") {
             val p = call.principal
@@ -70,7 +71,12 @@ fun Route.reportRoutes(d: ReportDeps) {
             val format = q.output.format
             val result = d.db.readJdbi.withHandle<Any, Exception> { h ->
                 val ctx = d.engine.context(h, key, q, reach, p, today)
-                if (format == "json") return@withHandle d.engine.json(h, key, ctx)
+                // Out of time is not "busy, try again": the same run would fail again. The answer says what helps, a smaller area or period or the download, which has no such limit.
+                if (format == "json") return@withHandle try { d.engine.json(h, key, ctx) } catch (e: Exception) {
+                    if (!timedOut(e)) throw e
+                    log.warn("report {} stopped at the time limit, {} to {}, zones {}", key, ctx.from, ctx.to, ctx.zoneIds?.size ?: "all")
+                    throw ApiProblem(ProblemCode.ERR_REPORT_TOO_LARGE, "the report took too long on the screen; narrow the area or the period, or download it")
+                }
                 if (handler is WorkbookHandler) return@withHandle workbookJob(d, h, handler, q, reach, p, today, ctx, call.requestId)
                 // A download too big to be counted at once is made in the background, where the time and the row limit are checked again. A file with personal columns is always
                 // counted here: its rows are taken from the reader's daily budget.
