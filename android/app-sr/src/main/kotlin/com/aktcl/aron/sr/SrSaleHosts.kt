@@ -412,6 +412,7 @@ fun SubmitHost(day: SrDay, onSupport: (() -> Unit)? = null) {
     val st by vm.state.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { vm.beginVisit(); vm.refresh() }
+    com.aktcl.aron.feature.dayclose.FollowSubmitState(day.database) { vm.refresh() }
     val recordLabels = mapOf(
         "visit" to stringResource(R.string.sr_rec_visit), "memo" to stringResource(R.string.sr_rec_memo), "stock_movement" to stringResource(R.string.sr_rec_stock_movement),
         "qc_line" to stringResource(R.string.sr_rec_qc_line), "memo_discount" to stringResource(R.string.sr_rec_memo_discount), "visit_close" to stringResource(R.string.sr_rec_visit_close),
