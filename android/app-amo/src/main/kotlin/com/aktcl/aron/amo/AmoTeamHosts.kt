@@ -142,7 +142,7 @@ fun AmoLiveDataHost(day: AmoDay, onBack: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
     var zoneFallback by remember { mutableStateOf(false) }
-    LaunchedEffect(day) { routes = runCatching { day.routes() }.getOrDefault(emptyList()).map { it.route.routeId.toString() to (it.route.displayLabel ?: it.route.name) } }
+    LaunchedEffect(day) { routes = runCatching { day.routes() }.getOrDefault(emptyList()).map { it.route.routeId.toString() to com.aktcl.aron.core.common.routeTitle(it.route.name, it.route.displayLabel) } }
     LaunchedEffect(day, applied, tick) {
         loaded = false; zoneFallback = false
         val date = day.businessDate()

@@ -383,6 +383,9 @@ class MainActivity : ComponentActivity() {
                             }
                             }
 
+                            // D-AMO-CAMERA-01: drawn after the screens so the camera covers them while a capture is open (F-SYS-030), as in the SR and TSO apps
+                            day?.media?.let { com.aktcl.aron.core.media.CameraCaptureOverlay(it.camera) }
+
                             // D-AGATE-22 (item 5): the lock-out fallback (see SrApp): a forgotten day or an earlier call that kept failing to close is a plain full-screen message with a short code and Try again
                             closeLockout?.let { f ->
                                 com.aktcl.aron.feature.attendance.DayCloseFailedScreen(f.code, tryingAgain, onTryAgain = {

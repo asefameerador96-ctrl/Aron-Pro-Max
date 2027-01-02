@@ -2,6 +2,7 @@
 import type { Me, Problem, Schemas } from "@/contract/types";
 import { apiBase, transportProblem, type ApiOutcome } from "@/lib/api/client";
 import { rawRequest } from "@/lib/api/raw";
+import { routeTitle } from "@/lib/route-title";
 import type { ReportKey } from "./catalog";
 import type { GeoTree } from "./geo-cascade";
 import type { GeoLevel, ReportQuery } from "./query";
@@ -26,7 +27,7 @@ export async function geoOptions(token: string, level: GeoLevel, parentId?: numb
   if (level === "route") {
     if (!parentId) return { ok: true, status: 200, data: [], response: new Response(null) };
     const r = await rawRequest<{ items: Schemas["Route"][] }>({ method: "GET", path: "/v1/admin/routes", token, query: { zone_id: parentId, status: "active", limit: 500 } });
-    return r.ok ? { ...r, data: r.data.items.map((x) => ({ id: x.id, label: x.display_label ?? x.name })) } : r;
+    return r.ok ? { ...r, data: r.data.items.map((x) => ({ id: x.id, label: routeTitle(x) })) } : r;
   }
   const r = await rawRequest<{ items: Schemas["GeoNode"][] }>({ method: "GET", path: `/v1/admin/geo/${level}`, token, query: { parent_id: parentId, status: "active", limit: 500 } });
   return r.ok ? { ...r, data: r.data.items.map((x) => ({ id: x.id, label: x.name })) } : r;

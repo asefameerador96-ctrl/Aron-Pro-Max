@@ -863,7 +863,7 @@ class AmoDay(
         val v = visitSession.current.value ?: return null to null
         val o = db.referenceDao().outlet(v.outletId)
         val r = routes().firstOrNull { it.route.routeId == v.routeId }?.route
-        return o?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) } to (r?.displayLabel ?: r?.name)
+        return o?.let { com.aktcl.aron.feature.outlet.OutletPicker.label(it) } to r?.let { com.aktcl.aron.core.common.routeTitle(it.name, it.displayLabel) }
     }
 
     /** The open call's outlet for the sale screens (screenshots 24, 25): the retailer pill label, the name and code (digits are localised by the screen), the route name and the cluster. */
@@ -874,7 +874,7 @@ class AmoDay(
         val r = routes().firstOrNull { it.route.routeId == v.routeId }?.route
         return SaleHeader(
             com.aktcl.aron.feature.outlet.OutletPicker.label(o), o.name, o.code,
-            (r?.displayLabel ?: r?.name)?.takeIf { it.isNotBlank() }, o.clusterName.takeIf { it.isNotBlank() },
+            r?.let { com.aktcl.aron.core.common.routeTitle(it.name, it.displayLabel) }?.takeIf { it.isNotBlank() }, o.clusterName.takeIf { it.isNotBlank() },
         )
     }
 
@@ -882,7 +882,7 @@ class AmoDay(
     suspend fun memoHeader(outletId: Long): Pair<String?, String?> {
         val o = db.referenceDao().outlet(outletId) ?: return null to null
         val r = routes().firstOrNull { it.route.routeId == o.routeId }?.route
-        return com.aktcl.aron.feature.outlet.OutletPicker.label(o) to (r?.displayLabel ?: r?.name)?.takeIf { it.isNotBlank() }
+        return com.aktcl.aron.feature.outlet.OutletPicker.label(o) to r?.let { com.aktcl.aron.core.common.routeTitle(it.name, it.displayLabel) }?.takeIf { it.isNotBlank() }
     }
 
     /** The AMO's record writes (joint call, assessment, survey, price, verification, exceptions, tasks), testable on their own. */
