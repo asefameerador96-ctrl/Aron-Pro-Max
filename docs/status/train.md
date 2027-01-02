@@ -544,6 +544,7 @@ INT only moves by fast-forward to a green candidate. Owner of this file: integra
 | 2027-01-02 19:11 | see git log | train: row for train 237 (lane/portal-parity d0e97e35a51b92cfc8bce47cf2a80ad350f8add3: Sales Submit names refused days once, no JIT on the four set-join reports; CI run 53300415338 green) |
 | 2027-01-02 21:48 | see git log | train: row for train 238 (lane/portal-parity 5b24dba7b5d26152fc18bc3f6d7e56ab0e3fab69: TSO Final Submit reopens, TSO camera shown, route names in pickers and My Team; CI run 53317547570 green) |
 | 2027-01-02 22:30 | see git log | train: row for train 239 (lane/portal-parity 6fb189c2c507b90f7261adaeaab17995b6e29ba8: AMO sale sent at once; Sales Submit page follows the connection and the send queue (SR, AMO); CI run 53323625320 green) |
+| 2027-01-02 23:36 | see git log | train: row for train 240 (lane/portal-parity b72fb7b8f54c87d8d9160020aeb33adae82c9dd5: Attendance notices keep clear of the phone status bar in the AMO app; CI run 53331292194 green) |
 | 2026-12-30 13:07 | see git log | train: row for train 223 (lane/portal-parity 145cdae5d96c5f1bbe43af7894f85f3bcefd7037: SR transfer ends only the route the SR leaves when they work more than one; CI run 52698032519 green) |
 
 ## Open reds
