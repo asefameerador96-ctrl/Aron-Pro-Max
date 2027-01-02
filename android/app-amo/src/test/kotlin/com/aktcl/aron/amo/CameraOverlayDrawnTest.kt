@@ -12,9 +12,8 @@ import java.io.File
 class CameraOverlayDrawnTest {
     private val android = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "app-amo/src/main").isDirectory }
 
-    /** The AMO app joins with branch lane/amo-camera: its camera waits for a decision on the app size limit. */
-    @Test fun theSrAndTsoAppsDrawTheCameraOverTheirScreens() {
-        for ((app, screens) in listOf("sr" to "SrApp(", "tso" to "TsoApp(")) {
+    @Test fun everyAppDrawsTheCameraOverItsScreens() {
+        for ((app, screens) in listOf("sr" to "SrApp(", "amo" to "AmoApp(", "tso" to "TsoApp(")) {
             val code = File(android, "app-$app/src/main/kotlin/com/aktcl/aron/$app/MainActivity.kt").readLines()
                 .filterNot { it.trim().startsWith("//") || it.trim().startsWith("*") }.joinToString("\n")
             val overlay = code.indexOf("CameraCaptureOverlay(")
